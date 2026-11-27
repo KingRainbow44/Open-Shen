@@ -126,7 +126,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
-- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-286, PLT-287, PLT-180
+- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
@@ -477,7 +477,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 
 - [ ] human decision (016 open question: reword 001's data principle to name the zip form): PLT-166
-- [ ] human decision (018 open questions): PLT-181
+- [ ] human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 - [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
 
@@ -586,6 +586,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the rogue diary start and shikigami requests): FEA-283, PRO-178
 - [ ] prerequisite (the 7.2 client lacks two Fleur Fair requests): PRO-179
 - [ ] prerequisite (the 7.2 client lacks two Sea Lamp requests): PRO-174
+- [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
+- [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256

@@ -12871,13 +12871,16 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-176** The pack build tool turns the extracted 7.2 data into a pack: excel merge, rename and normalisation, binout with real path hashes, name indexes from both text map sets, scripts with a compile check and scene point arrays, placeholder file names recovered, `build --zip`, format 2, and a `validate` command against `open-shen-resources`.
   - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue and the nearby teleport waypoint are interactable.
   - plan: 018 (built in the pack repository, not on this repository's main; the 018 tasks are ticked)
-- [ ] **PLT-177** The pack build merges overlays from `overlay/` with their provenance and seeds the drop, vision, quest accept and world spawn tables.
+- [x] **PLT-177** The pack build merges overlays from `overlay/` with their provenance and seeds the drop, vision, quest accept and world spawn tables.
   - unit-tested: open-shen-pack `version_overlay_rows_replace_common_rows_with_the_same_key`, `directory_overlay_files_replace_common_files_by_name`, `overlay_sources_count_each_tables_rows_and_files_by_the_layer_they_came_from`
-  - partial: the build merges `overlay/common/` and `overlay/<version>/` (rule 6 directories included) into `Server/`; `report.json`'s `overlaySources` counts each table's rows by layer on the resource pack repository's `feat/resources-overlay-merge-step` / that branch is not merged, no released pack carries it, and the `MonsterDrop` and `GadgetDropTag` seeds are not written
-  - plan: 018
+  - plan: 018 (on the resource pack repository's main since `feat/resources-overlay-merge-step` merged: the build merges `overlay/common/` and `overlay/<version>/`, rule 6 directories included, into `Server/`, `overlay/README.md` gives each table's provenance, and the live 7.2.0 pack's `report.json` counts every seeded table's rows by layer in `overlaySources`; the plan's `MonsterDrop` seed landed as `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`, from the same two files under their official names (049), and `GadgetDropTag` as `Server/GadgetController.json`, whose source holds no drop tag, so `ChestDrop` carries the chest tags)
 - [ ] **PLT-178** The pack tool's `validate` runs as a CI job against the pinned Open Shen revision.
+  - partial: `validate` and its pinned Open Shen revision are on the resource pack repository's main / no CI job runs it
+  - blocked: prerequisite (the end of the project: the human wants CI only then, in a private repository)
   - plan: 018
 - [ ] **PLT-281** A `packs/7.2.0` pack is built and released, passing `the_real_pack_loads_without_errors`.
+  - partial: the live 7.2.0 pack is built from the resource pack repository's main (format 2.16) and passes `the_real_pack_loads_without_errors` (seen 11-27-2026) / it is not released
+  - blocked: prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from)
   - plan: 018
 - [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
   - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`) / the special proud skill opens and the glider id pair are not
@@ -12897,12 +12900,12 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-309** The pack tool seeds `DungeonChallengeConfigData`'s `isSettleWhenAllRelatedPlayerExitSightAsChild` on every row from the official 3.4 values (`seeds/DungeonChallengeSettleOnExitSight.json`), pack format 2.14.
   - plan: 018, 047
   - see also: DUN-111
-- [ ] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
-  - plan: 018, 048
-  - partial: the pack branch `feat/resources-viewpoint-oneoff-build` generates it (73 rows on the 7.2.0 pack, pack format 2.15) / not merged, and no live pack is rebuilt with it yet
+- [x] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
+  - unit-tested: open-shen-pack `placed_viewpoints_without_one_off_are_written_sorted_by_group_then_config`, `a_pack_without_the_codex_table_gets_no_file`, `an_overlay_carrying_the_generated_table_fails_the_build`, `a_group_script_that_fails_to_run_fails_the_build_naming_it`
+  - plan: 018, 048 (on the resource pack repository's main since `feat/resources-viewpoint-oneoff-build` merged, pack format 2.16; the live 7.2.0 pack carries the file, 73 rows)
 - [ ] **PLT-287** `names/SOURCES.md` exists and carries the name entries server plans asked for, each with its evidence.
   - plan: 018
-  - partial: the pack branch `feat/resources-name-sources` adds the 18 located excel keys and the 3 card game declared value kinds the plans read by alias, each with its `names/SOURCES.md` row / not merged, and the entries only the 7.2 client can place are missing
+  - partial: `names/SOURCES.md` is on the resource pack repository's main with a row for every `names/` entry, the located excel keys and the 3 card game declared value kinds the plans read by alias included (`feat/resources-name-sources` merged), and the live 7.2.0 pack carries them / the entries only the 7.2 client can place are missing
   - blocked: client recovery (018's name map rows the 7.2 values cannot place: order-only pairs and unconfirmed candidates)
 - [ ] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`).
   - blocked: human decision (018: the extraction is still undesigned)
@@ -12910,7 +12913,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
 - [ ] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
-  - blocked: human decision (018 open questions)
+  - partial: overlay keys are settled (the build keys each table by its server row's key fields, SPEC.md rule 3) and so are group script fixes (human, 048: `Server/ChestDropFix.json`, keyed by scene, group and config id) / the two report shapes are not
+  - blocked: human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape)
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
 - [ ] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand (calendar: MP 13.7, FEA events menu).
   - partial: operator calendar entries work / there is no `Server/ActivitySchedule` table and no pack in multi
