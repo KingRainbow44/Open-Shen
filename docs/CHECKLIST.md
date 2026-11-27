@@ -32,9 +32,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   skills as the snapshot does (076 and 037, 11-26 entries). Tests: GCG-80, GCG-95, GCG-29.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
-  official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
+  official 3.4, and npc 30249 is not drawn on 7.2 (1250 and 1251 are invisible readable NPCs that never draw). The 7.2
   client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
   (PRO-304) is not read on any appear, so its fill changes nothing here.
+  The 7.2 client draws group NPCs from its own born data, gated by `GroupSuiteNotify` and
+  `GroupUnloadNotify` and its daily-disable and ban lists; it reads no `SceneNpcInfo` field.
+  The 11-27 client probe found 30249's suite applied, its born position enabled, it on neither
+  list, and the client's born spawn run for it; the server appear never reaches the client's NPC
+  module. Not caused by sending group NPCs: 30064 is sent the same way (official 3.4 creates suite
+  NPCs as server entities) and is drawn, and 30249 stays undrawn after a relog's MEET appear too,
+  so no server change. Next: probe whether the born spawn returns an entity and actor for 30249.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
@@ -107,9 +114,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
-  rebel lines of `UidOpNotifyExcelConfigData`, queued on the in-level page's notice channel, so
-  no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
-  and the seek's end"). Tests: WLD-347.
+- [ ] **L21-4** A shield Mitachurl whose shield the host broke is sent again with no
+  `weapon_list` once a guest joins (both the host's re-entry and the guest's appears), and both
+  7.2 clients draw the shield again. Tests: WLD-267.
+  rebel lines of `UidOpNotifyExcelConfigData`, shown as a Banner notice for `duration` seconds,
+  so no server change. Tests: WLD-347.
+  - Next: a live probe at the hide on both clients: trace the handler and every Banner call, read
+    the tips page, find the drawn line's owner (051, "Hide and seek gallery", "Next for L19-3").
 
 ## 2. Unbuilt work
 
@@ -117,21 +128,21 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
 - [ ] **QST 9.5** Quest effects (execs) (M5, M8 (the later feature execs)): QST-222
+- [ ] **QST 9.16** Story co-op (hangouts) (M8): QST-135
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146 (QST-234 and QST-237 are built but for QST-237's arena kind, which waits on FEA-285; their assumed slot orders wait on the human, section 4)
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
-- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
-- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-286, PLT-287, PLT-180
+- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
+- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
-- [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94, QST-276
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
 
-- [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
+- [ ] **PRO 15.22** The message catalogue (Final): PRO-148
 
 ## 3. Test batches
 
@@ -141,7 +152,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (38 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, DUN-110, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (23 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-237
 - [ ] **Batch 4** Needs time shift / reset (38 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (38 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-357, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185, DUN-113
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (39 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-357, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131
 - [ ] **Batch 6** Serenitea Pot (own realm) (65 tests): WLD-115, WLD-333, DUN-22, QST-213, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (6 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244
@@ -343,7 +354,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
-- [ ] **PRO 15.12** Quests, talks, watchers and the codex (1 test): PRO-87
+- [ ] **PRO 15.12** Quests, talks, watchers and the codex (2 tests): PRO-87, PRO-89
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (1 test): PRO-168
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (2 tests): PRO-104
 - [ ] **PRO 15.15** Dungeons, tower and matching (5 tests): PRO-113
@@ -356,6 +367,7 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
+- [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids): PRO-13
 - [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
@@ -379,8 +391,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught rules and messages): FUT-12
 - [ ] client recovery (`AbilityInvocationFixedNotify` invoke fields): PRO-50
-- [ ] client recovery (`ActivityBannerClearReq` and `ActivityPlayOpenAnimNotify` have no 7.2 type): FEA-235
-- [ ] client recovery (`ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` cmd ids): PRO-131
+- [ ] client recovery (`ActivityPlayOpenAnimNotify` has no 7.2 type): FEA-235
+- [ ] client recovery (`ActivityPlayOpenAnimNotify` cmd id): PRO-131
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 - [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
@@ -395,7 +407,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
 - [ ] client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`): GCG-102
 - [ ] client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers): GCG-102
-- [ ] client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id): GCG-102
 - [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
 - [ ] client recovery (the invited character's 7.2 point): GCG-41
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
@@ -410,7 +421,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`PlayerEyePointStateNotify` region ids): WLD-360
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
 - [ ] client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`): PRO-17
-- [ ] client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate): PRO-89
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (`SeaLampTakePhaseRewardReq` cmd id): PRO-174
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
@@ -424,7 +434,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
 - [ ] client recovery (each cond's meaning, by the recovery rule of 059): QST-39
 - [ ] client recovery (each exec's meaning, by the recovery rule of 059): QST-77
-- [ ] client recovery (no 7.2 command id; 060 open question 1): QST-135
 - [ ] client recovery (no 7.2 field carries them): FEA-153
 - [ ] client recovery (rule 3's reaction rule text): GCG-65
 - [ ] client recovery (scene play invite and owner messages): WLD-352
@@ -474,7 +483,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 
 - [ ] human decision (016 open question: reword 001's data principle to name the zip form): PLT-166
-- [ ] human decision (018 open questions): PLT-181
+- [ ] human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 - [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
 
@@ -583,6 +592,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the rogue diary start and shikigami requests): FEA-283, PRO-178
 - [ ] prerequisite (the 7.2 client lacks two Fleur Fair requests): PRO-179
 - [ ] prerequisite (the 7.2 client lacks two Sea Lamp requests): PRO-174
+- [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
+- [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
@@ -669,7 +680,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
-- [ ] server data (079 "Scene point arrays"): WLD-102, WLD-275
+- [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test)
 - [ ] server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies"): PLT-164

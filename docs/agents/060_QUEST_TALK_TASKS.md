@@ -669,10 +669,9 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 
 ## Open questions
 
-1. `SaveCoopDialogReq` and `Rsp` have no base command id and no 7.2 mapping: 009's batch 4 found
-   no request in the 7.2 client's coop module carrying a main coop id and a dialog id. Is the
-   request gone from 7.2, or sent from another module? Its handler is not built until a 7.2
-   command is recovered (009 open question 4).
+1. Settled from the 7.2 client (009's 11-27-2026 progress entry): `SaveCoopDialogReq` is base
+   command 1866, 7.2 9800, answered by `SaveCoopDialogRsp` (1867, 7.2 25449). The handler is
+   still to build (QST-135).
 2. Encounter points: what do `DailyAttendanceDataNotify` fields 1 and 13 and
    `DailyAttendanceTakeRewardRsp` field 9 carry, and does the score request's bool mean "claim
    the open stages too"?
@@ -1460,3 +1459,7 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `a_random_quest_takes_a_slot_beside_the_tasks_under_the_comp_cap` and
   `a_zone_without_entrances_takes_the_const_entrance`. Not built: official `clearRandQuestByGm`.
   In-game checks recorded on QST-16, not run.
+- [11-27-2026] (13:00:25) 009 recovered `SaveCoopDialogReq` (9800) and its reply (25449) from the
+  7.2 client, base commands 1866 and 1867; open question 1 is settled and QST-135 is unblocked but
+  not built. The 7.2 client keeps a saved dialog list per key and sends nothing for a dialog
+  already in it.

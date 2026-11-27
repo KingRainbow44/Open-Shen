@@ -2632,3 +2632,5 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `unlock_authority` drops the forced hold with the lock. Tests seen failing first. WLD-403 and
   WLD-404 reworded, WLD-405 gained a check; all unticked, not run. `RefreshEntityAuthNotify`
   (official `onRefreshEntityAuthNotify`) not built: the 7.2 client's command id is not mapped.
+- [11-27-2026] (13:00:25) 009 mapped `RefreshEntityAuthNotify` to 21859 (`entity_id_list` 8) from
+  the 7.2 client; its handler is still not built.

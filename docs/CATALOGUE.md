@@ -1188,7 +1188,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
-  - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
+  - [x] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
   - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
 
 ### 1.42 Quest commands
@@ -2328,7 +2328,7 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     `the_init_game_time_reads_fractional_hours`,
     `the_owners_spawn_restores_the_saved_game_clock_and_lock`, `a_locked_game_time_does_not_advance`
   - see also: ACC-84
-  - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky shows
+  - [x] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky shows
     morning and the gate trace's `PlayerGameTimeNotify` reads `game_time` about 438 (07:18), repeated
     unchanged by the 10 s syncs (the fresh Paimon menu has no clock yet).
 - [x] **WLD-91** The clock menu sets the time (`ChangeGameTimeReq`): only the scene owner, at most
@@ -2451,7 +2451,7 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
 - [x] **WLD-102** A script moves the avatar along a point array (`MoveAvatarByPointArray`): a lead
   point facing each array point, the script speed over the points' velocity, seen by every viewer
   (`AvatarFollowRouteNotify`).
-  - unit-tested: world-scene `facing_turns_level_and_vertical_directions_as_a_look_rotation`,
+  - unit-tested: world-scene `facing_is_officials_direction_to_rotation_in_radians`,
     `the_route_starts_at_the_avatar_and_follows_the_listed_points`,
     `a_script_speed_overrides_each_array_points_velocity`,
     `a_point_array_move_sends_one_follow_route_notify_to_viewers`,
@@ -2461,9 +2461,14 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
     travels along the path facing its way with its effect and ends at the last point, and a co-op
     partner sees the same movement.
-- [ ] **WLD-103** The avatar faces its route the way official does.
-  - partial: a look rotation stands in for official's decompiled facing (041 open question); settled
-    by the route in-game check
+- [x] **WLD-103** The avatar faces its route the way official does: each lead and array point
+  carries official `directionToRotation(dir, false)` of its step, in radians.
+  - unit-tested: world-scene `facing_is_officials_direction_to_rotation_in_radians`,
+    `the_route_starts_at_the_avatar_and_follows_the_listed_points`
+  - blocked: server data (079 "Scene point arrays")
+  - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray` on a route that
+    turns (a leg towards negative x included); the avatar keeps about its facing along the route,
+    with no visible turn per leg, the same as the official server.
 
 ### 2.15 Pathfinding
 Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
@@ -2807,7 +2812,7 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
     the gate opens once and stepping on it again does nothing more.
 - [x] **WLD-131** A `forbid_guest` trigger ignores a co-op guest, and fires for the host.
   - unit-tested: world-group `a_forbid_guest_trigger_ignores_a_guest_uid`
-  - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
+  - [x] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
     fires. The host walking in fires it.
 - [x] **WLD-132** Default triggers join the table once, only from the script, and leave with the
   suite that lists them.
@@ -4090,17 +4095,17 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
     `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - blocked: server data (079 "Boss and blossom chests")
-  - [ ] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
+  - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.
   - [ ] **In-game:** defeat the Electro Hypostasis and leave its chest for ten minutes; the chest
     fades unclaimed.
-  - [ ] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
+  - [x] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
   - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
     reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
     later.
-  - [ ] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
+  - [x] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
     3, group 133001313); the resin shortage message shows and the chest stays.
 - [x] **WLD-240** Weekly bosses show the weekly discount (half resin) in the chest dialog for the
   first three claims of the week, the fourth costing full resin, and a claim past the weekly take
@@ -4566,7 +4571,13 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
-    and walk up; the guest sees the Mitachurl without its shield.
+    and walk up at once; the guest sees the Mitachurl without its shield until the Mitachurl grows
+    a new one (its own skill, `TriggerCreateGadgetToEquipPartNotify` with gadget 50004012), which
+    both players then see.
+    - FAIL 2026-11-27 L21-4: after the join both clients got the Mitachurl's appear with no
+      `weapon_list` and both drew the shield again.
+      Resolved as procedure: the shield seen was the Mitachurl's own regrown one (17:06:19); look
+      closer, right after the join.
   - [ ] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and fight
     a Cryo Hilichurl Grenadier (monster 21011301) until it lifts a slime bomb to throw (gadget
     42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in its hand
@@ -5820,11 +5831,12 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     - FAIL 2026-11-27 L19-3: `NormalUidOpNotify` (8577) went to each player with `param_index` 16
       or 17 and `duration` 5, but neither client drew a role banner, only a small "Adventure Rank
       40" line at the top centre for those seconds
-    - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent and
+    - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent,
       maps 16 and 17 through `UidOpNotifyExcelConfigData` to the hunter and rebel lines of the
-      7.2 text map, queued on the in-level page's notice channel; what the run drew instead
-  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
-      needs a live trace of that handler (051, "Hide and seek gallery and the seek's end").
+      7.2 text map and shows the line in the in-level tips page's Banner slot (type 1) for
+      `duration` seconds (3 when 0); a banner already showing keeps the slot and drops ours.
+      What the run drew instead needs a live trace of that handler (051, "Hide and seek gallery
+      and the seek's end").
   - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     on both clients, which names the hunter and the hider (each player's card shows its current
     avatar); the gate trace shows `MultistagePlayInfoNotify` with play type 16, stage type 36 at
@@ -6640,7 +6652,7 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - unit-tested: world-group `the_last_viewer_leaving_fails_the_challenge`, `a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify`, `a_guest_walking_into_a_running_challenge_gets_its_banner_each_time`, `an_effigy_dungeon_keeps_its_challenge_when_the_last_viewer_looks_away`, `an_effigy_dungeon_fails_its_challenge_when_the_last_viewer_leaves_the_scene`, `a_view_reset_fails_the_challenges_of_the_last_viewer`; game `a_leaving_guest_is_told_what_its_scene_leave_sent_it_before_it_moves_on`
   - [x] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
   - [x] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
-  - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
+  - [x] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
   - [x] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
 - [x] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`): the request's row needs an `interruptButtonType`, a host button the sender in its own world; the challenge fails with the group's fail event (official checks the finish reason, not the interrupt stat, before skipping events), and a row with `isTransBackWhenInterrupt` moves the sender to the group's block entry. Every refusal answers -1.
   - unit-tested: world-group `a_button_lets_through_everyone_but_a_host_button_only_the_world_owner`, `a_host_interrupt_fails_the_challenge_with_its_event`, `a_host_button_refuses_a_guest_and_a_row_without_one_refuses_everyone`, `an_interrupt_needs_a_known_row_a_loaded_group_and_a_running_index`, `a_trans_back_row_moves_the_interrupter_to_the_group_entry`
@@ -6757,7 +6769,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
   - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50; it stays locked. Then `give 102` adventure experience until Adventure Rank 10; the entrance shows its to-be-explored mark, and walking up to it again unlocks it.
 - [x] **DUN-110** The rest of official 3.4's explore state reaches the client: `GetScenePointRsp`'s not-explored, to-be-explored and not-interacted entrance lists by config id (to-be-explored: explorable at login or since, still locked; not-interacted: those the owner's Domains tab has not marked through `InteractDailyDungeonInfoNotify`, a set saved per scene), and `GetDungeonEntryExploreConditionReq`'s hint for a held, locked entrance (`LOGIC_OR` its first level condition, `LOGIC_AND` several, no comb its first condition), `FAIL` for any other point.
   - unit-tested: world-dungeon `only_the_scenes_explorable_explore_entrances_still_locked_are_to_be_explored`, `an_or_entrance_hints_its_first_level_condition_or_nothing`, `an_and_entrance_hints_several_conditions`, `without_a_comb_the_first_condition_is_hinted_and_padding_alone_fails`, `a_comb_past_or_hints_nothing`; player-core `a_released_entrance_is_to_be_explored_until_it_unlocks`, `a_login_replaces_the_to_be_explored_entrances`, `the_point_answer_lists_the_held_and_to_be_explored_entrances_by_config_id`, `an_interaction_marks_every_to_be_explored_entrance_seen`, `scene_progress_round_trips_every_set`, `the_to_be_explored_entrances_are_not_saved`
-  - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50 and open its popup; it names Adventure Rank 10 as what opens it.
+  - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50 and open its popup; it names Adventure Rank 10 as what opens it.
   - [ ] **In-game:** on that account, `give 102` adventure experience until Adventure Rank 10, then open the Adventurer's Handbook, Domains tab; the domain at point 50 carries the new mark, which clears once the tab is open and stays cleared after logging in again.
 
 ### 8.6 The handbook's Domains tab
@@ -6778,7 +6790,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** type `dungeon 2205 @<uid>` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
 - [x] **DUN-24** A plot dungeon is refused to the host in co-op (official `enterDungeon`), and a guest asking for one gets plot-in-MP first.
   - unit-tested: world-dungeon `only_a_plot_dungeon_is_refused_to_the_host_in_co_op`; game `a_guest_asking_for_a_plot_dungeon_in_co_op_gets_plot_in_mp_first`
-  - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the entry is refused with the co-op notice and nothing loads.
+  - [x] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the 7.2 client opens the panel with Start greyed for each entry, so it sends no enter. Then type `dungeon 1001 @<host uid>`; the console answers `cannot enter dungeon 1001: Retcode(1118)` (`DUNGEON_CANNOT_ENTER_PLOT_IN_MP`) and nothing loads.
 - [x] **DUN-82** A guest cannot enter a dungeon from the host's world alone (`MP_IN_MP_MODE` while the host has a team).
   - unit-tested: world-dungeon `a_guest_cannot_enter_from_the_host_world`; game `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`
   - [x] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon 5008 @<guest uid>`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
@@ -6851,7 +6863,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - crates: world-dungeon (`data.rs`)
   - partial: dungeon id, revise level and scene level are built / the 7.2 message maps only `dungeon_id`, so the two levels never reach the client
   - unit-tested: world-dungeon `an_arrival_is_told_the_dungeon_and_its_level_revise`
-  - [ ] **In-game:** `tp 1710 258 -663 3` and enter Valley of Remembrance I (5008, level revise 46) from scene 3 point 42; the gate trace shows `DungeonReviseLevelNotify` (7864) with `dungeon_id` 5008 just before `PostEnterSceneRsp` (official sends it from `postEnterScene`, ahead of the reply), the client logs no decode error, and the monsters show Lv. 47 as before.
+  - [x] **In-game:** `tp 1710 258 -663 3` and enter Valley of Remembrance I (5008, level revise 46) from scene 3 point 42; the gate trace shows `DungeonReviseLevelNotify` (7864) with `dungeon_id` 5008 just before `PostEnterSceneRsp` (official sends it from `postEnterScene`, ahead of the reply), the client logs no decode error, and the monsters show Lv. 47 as before.
 - [x] **DUN-91** An `ITEM_USE_ADD_DUNGEON_COND_TIME` item (7.2's maze time items 2026 and 2027, used on gain) extends the running dungeon's time limit by its seconds times the count (official `useItemAddDungeonCondTime` and `relaxTimeRestriction`): play type 0 or the row's, the time limit timer moved, the new end time sent to the scene.
   - crates: world-dungeon (`data.rs`, `pass.rs`), resources (`excel/item.rs`), player-core (`item/mod.rs`), game seam (`dungeon.rs`)
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
@@ -7897,7 +7909,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`
   - blocked: server data (079 "Coop point ends and quest coop points")
 - [ ] **QST-135** Hangout dialogue saves (`SaveCoopDialogReq`).
-  - blocked: client recovery (no 7.2 command id; 060 open question 1)
+  - partial: the 7.2 commands exist (PRO-89: 9800, answered on 25449) / no handler answers the request
   - see also: PRO-89
 
 ### 9.17 Story quests and story keys
@@ -8930,8 +8942,9 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     list does.
 - [x] **FEA-88** The own profile's co-op state reads the `IsMpModeAvailable` prop.
   - unit-tested: feature-social `the_own_detail_carries_the_players_co_op_availability`
-  - [ ] **In-game:** open your own profile card while in a story quest domain; the co-op state shows
-    unavailable; after leaving the domain it shows available again.
+  - [ ] **In-game:** enter a story quest domain (plot domain 1001) and leave it; in the domain the gate
+    trace's `PlayerPropNotify` carries `IsMpModeAvailable` (10018) 0 and the HUD 1P co-op icon has its
+    red mark, after leaving 10018 is 1 and the mark is gone (no 7.2 profile screen reads 10018).
 - [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
   - unit-tested: feature-social `the_brief_carries_the_showcase_in_display_order`; multi `an_old_sessions_late_leave_is_older_than_a_new_logins_brief`, `a_restarted_games_reset_count_wins_under_its_newer_epoch`, `within_a_login_the_count_orders_and_a_redelivery_is_not_older`, `a_row_from_before_the_version_loses_even_with_a_later_last_active`, `a_brief_older_than_the_stored_one_is_dropped`; game `a_brief_is_stamped_with_its_sessions_login_epoch_and_count`
   - [x] **In-game:** with a friend online, run `time shift +1d`, change the signature, run `time reset`, relog and change the signature again; the friend reopens this profile and sees the second signature, and the server log shows no "older than the stored one dropped" line for this uid.
@@ -10101,7 +10114,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     - blocked: prerequisite (a kind that raises an activity score)
 - [x] **FEA-235** `ActivityBannerClearReq` clears the banner once and `ActivityPlayOpenAnimNotify` marks the opening animation played.
   - unit-tested: feature-activity `a_banner_clears_once`, `the_open_animation_counts_as_played_once_the_client_says_so`
-  - blocked: client recovery (`ActivityBannerClearReq` and `ActivityPlayOpenAnimNotify` have no 7.2 type)
+  - blocked: client recovery (`ActivityPlayOpenAnimNotify` has no 7.2 type; `ActivityBannerClearReq` is 26842, PRO-131)
 - [x] **FEA-339** `ActivitySelectAvatarCardReq` (4473) stores the chosen character card reward on an open activity's record (closed: `ACTIVITY_CLOSE`); granting it is the kind's.
   - [ ] **In-game:** on an open activity whose page offers a character card choice, pick one; the gate trace shows `ActivitySelectAvatarCardRsp` with retcode 0 and the chosen reward id.
 - [x] **FEA-236** Push tips: `TryRecordActivityPushTips` records an opening activity's tip once and lists every recorded tip as `START` in its info.
@@ -10578,7 +10591,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
     accepts step 7368201; `tp 1830.5 235 -931 3`; the gate trace shows `SceneEntityAppearNotify`
     with npc 30249 at 1831.9 234.4 -931.9 and `GroupSuiteNotify` with group 133002165 at suite 1.
-    Talk 7368201 itself cannot be played: the 7.2 client draws no server-sent NPC of block 3002.
+    Talk 7368201 itself cannot be played: the 7.2 client does not draw npc 30249 (1250 and 1251 are
+    `invisiable` readable NPCs of group 133002226 that never draw on any client).
     - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
   - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
@@ -11313,7 +11327,6 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
 - [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
   - partial: designed (074 "Activity duels from the 7.2 client"; set deck, start and cancel have 7.2 ids) / not built
-  - blocked: client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id)
   - partial: the schedule, history and honor commands have 7.2 ids (`GCGGetArenaScheduleInfoReq` 26854 / `Rsp` 27786, `GCGArenaScheduleBriefInfoNotify` 545, `GCGGetArenaHistoryInfoReq` 25428 / `Rsp` 26385, `GCGGetArenaHistoryDeckDetailInfoReq` 7104 / `Rsp` 25844, `GCGGetArenaHonorCharacterInfoReq` 20245 / `Rsp` 422, `GCGDeckHonorCharacterInfoNotify` 4172) / five `GCGArenaScheduleDetailInfo` counts stay unmapped
   - blocked: client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`)
   - blocked: client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers)
@@ -11475,9 +11488,9 @@ Crates: feature-gcg (`invite.rs`, `matching.rs`), multi (`matching/`), game (`mu
 
 - [x] **GCG-44** Inviting a co-op guest to a duel (`GCGInviteGuestBattleReq` 8032): the checks in official order (invite bans included) and the guest's prompt with its countdown; the guest's answer (`GCGApplyInviteBattleReq` 26351, official `inviteApply`): the invite checked and cleared, the host told by `GCGApplyInviteBattleNotify`, and an accept creating one PvP duel (game 10) for both.
   - unit-tested: feature-gcg `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`, `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`, `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`, `a_banned_host_or_guest_cannot_be_part_of_an_invite`, `accepting_an_invite_creates_one_pvp_duel_for_both_and_tells_the_host`, `declining_an_invite_tells_the_host_and_clears_it`, `an_answer_without_a_matching_invite_is_not_allowed`, `an_expired_invite_cannot_be_accepted`, `a_banned_guest_cannot_answer_and_learns_the_ban_end`, `a_guest_who_cannot_enter_a_duel_is_refused_and_the_host_hears_nothing`, `a_host_who_cannot_enter_a_duel_is_named_to_both`, `an_invite_duel_is_active_as_pvp`, `a_failed_invite_duel_drops_the_creating_link`; game `an_invite_create_seats_the_host_then_the_guest_as_pvp`
-  - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host sends the guest a card game duel invite; the guest gets the duel prompt with a 30 s countdown and the host sees no error toast.
-  - [ ] **In-game:** in co-op, the guest declines one duel invite and accepts the next; the gate trace shows `GCGApplyInviteBattleReq` (26351) decoded each time, `is_agree` false then true, never undecodable.
-  - [ ] **In-game:** in co-op, the guest declines a duel invite, then accepts the next; the host is told of the decline, and after the accept both clients load onto the duel table and see each other's deck characters.
+  - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host sends the guest a card game duel invite (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only); the guest gets the duel prompt with a 30 s countdown and the host sees no error toast.
+  - [ ] **In-game:** in co-op, the guest declines one duel invite and accepts the next (invites sent (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only)); the gate trace shows `GCGApplyInviteBattleReq` (26351) decoded each time, `is_agree` false then true, never undecodable.
+  - [ ] **In-game:** in co-op, the guest declines a duel invite, then accepts the next (invites sent (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only)); the host is told of the decline, and after the accept both clients load onto the duel table and see each other's deck characters.
 - [x] **GCG-45** Random card game matching: `check_can_match` (3302, ban, row, punishment, no duel, a valid current deck), two units pair and confirm in multi's card game pool, and the formed team gets one duel (game 10) pushed to both games; a unit past its AI time is paired with an AI seat.
   - unit-tested: feature-gcg `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`, `a_match_needs_a_valid_current_deck_and_no_duel`, `a_formed_match_duel_is_active_and_briefs_the_client`; multi `two_card_game_units_pair_and_form_after_both_agree`, `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`, `a_card_game_unit_past_its_ai_time_is_paired_with_an_ai_seat`
   - see also: FEA-212
@@ -12872,13 +12885,16 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-176** The pack build tool turns the extracted 7.2 data into a pack: excel merge, rename and normalisation, binout with real path hashes, name indexes from both text map sets, scripts with a compile check and scene point arrays, placeholder file names recovered, `build --zip`, format 2, and a `validate` command against `open-shen-resources`.
   - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue and the nearby teleport waypoint are interactable.
   - plan: 018 (built in the pack repository, not on this repository's main; the 018 tasks are ticked)
-- [ ] **PLT-177** The pack build merges overlays from `overlay/` with their provenance and seeds the drop, vision, quest accept and world spawn tables.
+- [x] **PLT-177** The pack build merges overlays from `overlay/` with their provenance and seeds the drop, vision, quest accept and world spawn tables.
   - unit-tested: open-shen-pack `version_overlay_rows_replace_common_rows_with_the_same_key`, `directory_overlay_files_replace_common_files_by_name`, `overlay_sources_count_each_tables_rows_and_files_by_the_layer_they_came_from`
-  - partial: the build merges `overlay/common/` and `overlay/<version>/` (rule 6 directories included) into `Server/`; `report.json`'s `overlaySources` counts each table's rows by layer on the resource pack repository's `feat/resources-overlay-merge-step` / that branch is not merged, no released pack carries it, and the `MonsterDrop` and `GadgetDropTag` seeds are not written
-  - plan: 018
+  - plan: 018 (on the resource pack repository's main since `feat/resources-overlay-merge-step` merged: the build merges `overlay/common/` and `overlay/<version>/`, rule 6 directories included, into `Server/`, `overlay/README.md` gives each table's provenance, and the live 7.2.0 pack's `report.json` counts every seeded table's rows by layer in `overlaySources`; the plan's `MonsterDrop` seed landed as `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`, from the same two files under their official names (049), and `GadgetDropTag` as `Server/GadgetController.json`, whose source holds no drop tag, so `ChestDrop` carries the chest tags)
 - [ ] **PLT-178** The pack tool's `validate` runs as a CI job against the pinned Open Shen revision.
+  - partial: `validate` and its pinned Open Shen revision are on the resource pack repository's main / no CI job runs it
+  - blocked: prerequisite (the end of the project: the human wants CI only then, in a private repository)
   - plan: 018
 - [ ] **PLT-281** A `packs/7.2.0` pack is built and released, passing `the_real_pack_loads_without_errors`.
+  - partial: the live 7.2.0 pack is built from the resource pack repository's main (format 2.16) and passes `the_real_pack_loads_without_errors` (seen 11-27-2026) / it is not released
+  - blocked: prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from)
   - plan: 018
 - [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
   - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`) / the special proud skill opens and the glider id pair are not
@@ -12898,12 +12914,12 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-309** The pack tool seeds `DungeonChallengeConfigData`'s `isSettleWhenAllRelatedPlayerExitSightAsChild` on every row from the official 3.4 values (`seeds/DungeonChallengeSettleOnExitSight.json`), pack format 2.14.
   - plan: 018, 047
   - see also: DUN-111
-- [ ] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
-  - plan: 018, 048
-  - partial: the pack branch `feat/resources-viewpoint-oneoff-build` generates it (73 rows on the 7.2.0 pack, pack format 2.15) / not merged, and no live pack is rebuilt with it yet
+- [x] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
+  - unit-tested: open-shen-pack `placed_viewpoints_without_one_off_are_written_sorted_by_group_then_config`, `a_pack_without_the_codex_table_gets_no_file`, `an_overlay_carrying_the_generated_table_fails_the_build`, `a_group_script_that_fails_to_run_fails_the_build_naming_it`
+  - plan: 018, 048 (on the resource pack repository's main since `feat/resources-viewpoint-oneoff-build` merged, pack format 2.16; the live 7.2.0 pack carries the file, 73 rows)
 - [ ] **PLT-287** `names/SOURCES.md` exists and carries the name entries server plans asked for, each with its evidence.
   - plan: 018
-  - partial: the pack branch `feat/resources-name-sources` adds the 18 located excel keys and the 3 card game declared value kinds the plans read by alias, each with its `names/SOURCES.md` row / not merged, and the entries only the 7.2 client can place are missing
+  - partial: `names/SOURCES.md` is on the resource pack repository's main with a row for every `names/` entry, the located excel keys and the 3 card game declared value kinds the plans read by alias included (`feat/resources-name-sources` merged), and the live 7.2.0 pack carries them / the entries only the 7.2 client can place are missing
   - blocked: client recovery (018's name map rows the 7.2 values cannot place: order-only pairs and unconfirmed candidates)
 - [ ] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`).
   - blocked: human decision (018: the extraction is still undesigned)
@@ -12911,7 +12927,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
 - [ ] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
-  - blocked: human decision (018 open questions)
+  - partial: overlay keys are settled (the build keys each table by its server row's key fields, SPEC.md rule 3) and so are group script fixes (human, 048: `Server/ChestDropFix.json`, keyed by scene, group and config id) / the two report shapes are not
+  - blocked: human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape)
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
 - [ ] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand (calendar: MP 13.7, FEA events menu).
   - partial: operator calendar entries work / there is no `Server/ActivitySchedule` table and no pack in multi
@@ -13204,11 +13221,10 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
 - [x] **PRO-11** Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
 - [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
-  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game / `GetPlayerTokenRsp` and `PlayerLoginReq`/`Rsp` keep unmapped fields (PRO-16, PRO-17)
-- [ ] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
-  - partial: the M1 login, scene entry and team commands entered base with commands 1661-1723 / the 009 plan box stays open and no list says which M1 messages remain
-- [ ] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
-  - partial: batches added base commands 1736-1799 as plans needed them (extra level, daily task city filter, card game deck and duel, expedition start list, Escoffier cook, reward plan, mist trial, draft replies) / the 009 plan box stays open and no list says which listed messages remain
+  - partial: 009's "Base gap lists" checks every M1 message and field; every field the server reads or writes is mapped but four / `PlayerLoginRsp.is_new_player` (PRO-17) and `PlayerEyePointStateNotify`'s three region fields (PRO-34), which the server writes, have no 7.2 number
+  - blocked: client recovery (`PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids)
+- [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
+- [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
   - partial: the ticked checks below were seen; the unticked ones were not
   - [ ] **In-game:** log in fresh with the patched 7.2 client; login completes and the world loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it lists per command are all accounted for in the gap notes of the v72 plan.
@@ -13554,7 +13570,7 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
 - [x] **PRO-217** Player props, pause and language decode on their 7.2 ids: `PlayerPropNotify` (22660), `PlayerPropChangeReasonNotify` (27727), `SetPlayerPropReq` (8505), `SetPlayerPropRsp` (8100), `OpenStateChangeNotify` (22263), `PlayerSetPauseReq` (28734), `PlayerSetPauseRsp` (24681), `PlayerSetLanguageReq` (9823), `PlayerSetLanguageRsp` (5892), `PlayerLevelRewardUpdateNotify` (26146), `TakePlayerLevelRewardRsp` (24429). Behaviour: ACC-65, WLD-363, ACC-67, ACC-68, ACC-85, WLD-93.
   - [x] **In-game:** open the Paimon menu (the game pauses), change the game language in Settings and gain Adventure EXP; the gate trace shows `PlayerSetPauseReq` (28734), `PlayerSetLanguageReq` (9823) and `PlayerPropNotify` (22660), each answered where it has a reply, none undecodable.
 - [x] **PRO-218** Naming and the opening decode on their 7.2 ids: `SetPlayerNameReq` (9429), `SetPlayerNameRsp` (21931), `PlayerNicknameNotify` (20881), `PlayerNicknameAuditDataNotify` (7718), `SetPlayerBornDataReq` (8541), `SetPlayerBornDataRsp` (414), `DoSetPlayerBornDataNotify` (5008). Behaviour: ACC-53, ACC-22.
-  - [ ] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) carrying the name, answered by `SetPlayerBornDataRsp` (414), none undecodable, and the name shows on the profile (the 7.2 opening sends no `SetPlayerNameReq`).
+  - [x] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) carrying the name, answered by `SetPlayerBornDataRsp` (414), none undecodable, and the name shows on the profile (the 7.2 opening sends no `SetPlayerNameReq`).
 - [x] **PRO-219** Namecards, signature and birthday decode on their 7.2 ids: `SetNameCardReq` (3230), `SetNameCardRsp` (5735), `UnlockNameCardNotify` (23430), `SetPlayerSignatureReq` (4867), `SetPlayerSignatureRsp` (1869), `PlayerSignatureNotify` (344), `PlayerSignatureAuditDataNotify` (24086), `SetPlayerBirthdayReq` (26764), `SetPlayerBirthdayRsp` (459), `UpdatePlayerShowNameCardListReq` (28628), `UpdatePlayerShowNameCardListRsp` (21097). Behaviour: ACC-55, ACC-56, ACC-54, ACC-256, FEA-90.
   - [x] **In-game:** on the profile, pick another namecard, change the signature and set a birthday; the gate trace shows `SetNameCardReq` (3230), `SetPlayerSignatureReq` (4867) and `SetPlayerBirthdayReq` (26764), each answered, none undecodable, and the profile shows them after a relog.
 
@@ -13656,8 +13672,8 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [x] **In-game:** open a hangout chapter not viewed before; the gate trace shows `SetCoopChapterViewedReq` on 29066 with the chapter id at 13, not undecodable.
   - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
-- [ ] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
-  - blocked: client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate)
+- [x] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
+  - unit-tested: proto-v72 `v72_save_coop_dialog_req_is_9800_with_the_main_coop_at_13`, `v72_save_coop_dialog_rsp_is_25449_with_the_dialog_at_11`
   - [ ] **In-game:** in Noelle's hangout (Act I, chapter 1), pick a dialogue option that branches the story, leave the hangout and resume it; the gate trace shows `SaveCoopDialogReq` decoded, and the hangout resumes after that choice.
 - [x] **PRO-90** `AddAranaraCollectionNotify` (870) carries the old state at 8 and the new at 12.
   - unit-tested: proto-v72 `v72_add_aranara_collection_notify_carries_from_state_at_8_and_target_state_at_12`
@@ -13912,7 +13928,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** with two finished forge queues, press claim all; the gate trace shows `TakeAllForgeOutputReq` on 20915 answered by `TakeAllForgeOutputRsp` on 5436, and the reward popup lists the forged items.
 - [x] **PRO-117** The cooking pot decodes: `PlayerCookArgsReq` (3024), `GetCompoundDataReq` (29739), `PlayerCompoundMaterialBoostReq` (3054), `TakeCompoundOutputReq` (1715, `is_claim_all` 10), `TakeCompoundOutputRsp` (8528, `retcode_list` 11) and `CompoundQueueData` (6, 9, 10).
   - unit-tested: proto-v72 `v72_compound_messages_read_the_client_numbering`, `v72_take_compound_output_req_reads_the_claim_all_flag_at_10`, `v72_take_compound_output_rsp_reads_the_retcode_list_at_11`
-  - [ ] **In-game:** at a cooking pot, open the recipe list, start processing meat, boost it and collect; the gate trace shows `PlayerCookArgsReq` on 3024, `GetCompoundDataReq` on 29739, `PlayerCompoundMaterialBoostReq` on 3054 and `TakeCompoundOutputReq` on 1715, and the pot shows its ready and waiting counts, which needs `CompoundQueueData` read at 6, 9 and 10.
+  - [x] **In-game:** at a cooking pot, open the recipe list, start processing meat, boost it and collect; the gate trace shows `PlayerCookArgsReq` on 3024, `GetCompoundDataReq` on 29739, `PlayerCompoundMaterialBoostReq` on 3054 and `TakeCompoundOutputReq` on 1715, and the pot shows its ready and waiting counts, which needs `CompoundQueueData` read at 6, 9 and 10.
   - [x] **In-game:** process two kinds of meat at the cooking pot, wait for both and press claim all; the gate trace shows `TakeCompoundOutputReq` on 1715 with `is_claim_all` at 10 and no group or compound, and both outputs reach the bag.
   - [ ] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself raw meat up to its stack limit, then press claim all; the gate trace shows `TakeCompoundOutputRsp` on 8528 with the raw meat's retcode in `retcode_list` at 11, and the flour reaches the bag.
 - [x] **PRO-118** Cooking and combining carry their recovered fields, and Escoffier's skill cook decodes as `AvatarEscoffierSkillCookReq` (2787, empty), `Rsp` (2713) and `DataNotify` (9613).
@@ -14020,7 +14036,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - partial: `GalleryStopNotify.reason` is unmapped, so a timeout reads like an interrupt
   - [x] **In-game:** quit a single-player gallery from its exit button; the gate trace shows `InterruptGalleryReq` on 29535 with the gallery at 13, and after login `GetAllSceneGalleryInfoReq` on 346 is decoded, not undecodable.
 - [ ] **PRO-131** The activity page requests have 7.2 commands: `ActivityBannerClearReq` (its `ActivityBannerClearRsp` is 28239) and `ActivityPlayOpenAnimNotify`.
-  - blocked: client recovery (`ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` cmd ids)
+  - partial: `ActivityBannerClearReq` is 26842 (`schedule_id` 3, `activity_id` 10) / `ActivityPlayOpenAnimNotify` is unmapped
+  - unit-tested: proto-v72 `v72_activity_banner_clear_req_is_26842_with_the_activity_at_10`
+  - blocked: client recovery (`ActivityPlayOpenAnimNotify` cmd id: six unmapped commands hold `activity_id` alone, 009 11-27)
   - [ ] **In-game:** with a new activity scheduled, open the Events menu and dismiss the activity's banner; the gate trace shows `ActivityBannerClearReq` decoded, never undecodable, and the banner stays dismissed after a relog.
 - [ ] **PRO-159** Entering an activity dungeon has 7.2 commands: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `EnterTrialAvatarActivityDungeonReq` (its `Rsp` is 29493), `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartArenaChallengeLevelReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`.
   - partial: `EnterTrialAvatarActivityDungeonReq` is 20741 (`trial_avatar_index_id` 3, `activity_id` 7, `enter_point_id` 10)
@@ -14265,7 +14283,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-145** The tavern and guest duels decode: `GCGTavernNpcInfoNotify` (week guests 5, regulars 9) and `GCGInviteGuestBattleReq` (8032, guest uid 4).
   - unit-tested: proto-v72 `v72_gcg_tavern_npc_info_notify_reads_the_week_guests_at_5_and_the_regulars_at_9`, `v72_single_field_requests_read_their_recovered_numbers`
   - [ ] **In-game:** at Invokation level 3, enter the Cat's Tail tavern; this week's guest players stand at their tables, from `GCGTavernNpcInfoNotify`'s week guests at 5 (regulars at 9).
-  - [ ] **In-game:** invite a guest to a card game duel; the gate trace shows `GCGInviteGuestBattleReq` on 8032 with the guest's uid at 4.
+  - [ ] **In-game:** in co-op, invite the guest to a card game duel (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only); the gate trace shows `GCGInviteGuestBattleReq` on 8032 with the guest's uid at 4.
 - [x] **PRO-285** The rest of the deck messages decode on their 7.2 ids: `GCGDSChangeCurDeckRsp` (9624), `GCGDSChangeDeckNameRsp` (24095), `GCGDSDeckSaveReq` (24208), `GCGDSDeckSaveRsp` (8471), `GCGDSDeckUpdateNotify` (28711), `GCGDSDeleteDeckRsp` (25230). Behaviour: GCG-11.
   - [ ] **In-game:** save a deck in the deck builder, make another deck current and delete one; the gate trace shows `GCGDSDeckSaveReq` (24208) answered on 8471, `GCGDSChangeCurDeckRsp` (9624), `GCGDSDeleteDeckRsp` (25230) and `GCGDSDeckUpdateNotify` (28711), none undecodable.
 - [x] **PRO-303** `GCGDSDeckCodeReq` decodes on 27768 with the code at 1 (base 1837), answered by `GCGDSDeckCodeRsp` on 5218 with the code at 11 and the retcode at 13 (base 1838). Behaviour: GCG-94.
@@ -14276,7 +14294,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-287** Card game progression decodes on their 7.2 ids: `GCGBasicDataNotify` (26708), `GCGBossChallengeUpdateNotify` (29369), `GCGGrowthLevelNotify` (6893), `GCGGrowthLevelRewardNotify` (4434), `GCGLevelChallengeNotify` (20732), `GCGLevelChallengeFinishNotify` (7313), `GCGTCTavernChallengeDataNotify` (22616), `GCGWeekChallengeInfoNotify` (9792). Behaviour: GCG-17, GCG-2, GCG-4, GCG-34, GCG-42.
   - [x] **In-game:** log in with Invokation level 2 or more; the gate trace shows `GCGBasicDataNotify` (26708), `GCGLevelChallengeNotify` (20732) and `GCGWeekChallengeInfoNotify` (9792), and no `GCGGrowthLevelNotify` (official sends it only on an exp change). Then win a world NPC duel for the first time, whose finished challenge pays Invokation exp (item 146); `GCGLevelChallengeFinishNotify` (7313) and `GCGGrowthLevelNotify` (6893, the new level and exp) follow, none undecodable. A tavern boss level such as 220101 pays no exp, so its win sends no `GCGGrowthLevelNotify`, as official.
 - [x] **PRO-288** Card game invites decode on their 7.2 ids: `GCGInviteBattleNotify` (9200), `GCGInviteGuestBattleRsp` (27960). Behaviour: GCG-44.
-  - [ ] **In-game:** invite a guest to a duel; the gate trace shows `GCGInviteGuestBattleRsp` (27960) and, on the guest, `GCGInviteBattleNotify` (9200), none undecodable.
+  - [ ] **In-game:** in co-op, invite the guest to a duel (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only); the gate trace shows `GCGInviteGuestBattleRsp` (27960) and, on the guest, `GCGInviteBattleNotify` (9200), none undecodable.
 - [x] **PRO-292** `GCGWorldChallengeUnlockNotify` decodes on 5231 with the unlocked world challenge ids at 10. Behaviour: GCG-16.
   - unit-tested: proto-v72 `v72_gcg_world_challenge_unlock_notify_is_5231_with_the_ids_at_10`
   - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the gate trace decodes `GCGWorldChallengeUnlockNotify` on 5231 with the new world challenge ids at 10, none undecodable.
@@ -14290,10 +14308,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.
 
 - [x] **PRO-146** Plan 081 lists every client message each component sends, handles or forwards, with its direction, 7.2 cmd id, the fields used, its 7.2 state, how it was recovered or what blocks it, and where, plus the gaps by priority and a message index.
-- [ ] **PRO-147** The catalogue matches the protocol on main.
-  - partial: built against protocol `5a3f4bf` / later batches made rows stale: the card game deck, duel and settle rows (now mapped), `DungeonRestartReq` (now 7857), `FinishMainCoopRsp`/`SaveMainCoopRsp` (the co-op graph exists), `DoGachaRsp.make_win_50_50` (now 462), `ShopGoods` prices, `FurnitureMakeReq` and `GetPlayerHomeCompInfoReq` (now 28799, 9546), the home wood info and exchange (now mapped), `GCGDSCardData`, card counts and proficiency (now mapped), the controller update and card move (now mapped), `GCGOperationReq.op_seq` (now 15), deck rename, card back and field replies (now mapped), `AnchorPointDataNotify` (anchors at 2), the mansion stairs and doors, `HomeLimitedShopGoods` and `HomePlantSubFieldData` gather and seed (now mapped), `AbilityMetaModifierChange` (two flags now mapped), the `GachaInfo.item_parent_type` row (the field sits on `GachaUpInfo`, mapped at 14), and messages handled since have no row (fishing, home blueprints and fish farming, daily attendance, card game tavern and duel prepare, mist trial, dungeon restart invites)
+- [x] **PRO-147** The catalogue matches the protocol on main.
 - [ ] **PRO-148** Every field of the messages the server sends is checked against the 7.2 client's reader, not only paired by name.
-  - partial: the field audit checked the login, scene entry, item, quest and chat messages, then 64 more (combat props, death, peers, rewards, daily tasks, tower, activity watchers, stores, drafts), then 50 more (ability sync and invokes, AI, eye point, skill depots, expeditions, widgets, dungeon entries, matching), then 2 more (gacha info and wish request) and the hit's ability identifier / 40 messages stay unchecked (009 field audit progress notes)
+  - partial: the field audit checked the login, scene entry, item, quest and chat messages, then 64 more (combat props, death, peers, rewards, daily tasks, tower, activity watchers, stores, drafts), then 50 more (ability sync and invokes, AI, eye point, skill depots, expeditions, widgets, dungeon entries, matching), then 2 more (gacha info and wish request) and the hit's ability identifier, then the 40 most-sent server-sent messages not yet read (combat and ability forwarding, entity and AI sync, props, locations, scene time, team and play team entities, authority, path queries, drop hints, scene entry replies), no wrong number found / 40 messages of the earlier list stay unchecked, 8 of the latest batch are only partly checked (scene entity appear and move, team update, element op batch, the four scene entry replies) and the less-sent server-sent messages are still paired by name only (009 field audit progress notes)
 - [ ] **PRO-149** Shared types the dump has no counterpart for (36 messages, 48 enums, `ProtEntityType` 10 and 434 `Retcode` numbers) are settled as shared or moved to base.
   - blocked: human decision (009 q2)
 
@@ -14358,7 +14375,6 @@ Crates: all. Plans: 002 (each milestone names its plans). A milestone is closed 
 - [ ] **FUT-25** UGC (073, a stub plan); closed when FEA's user-generated content features are.
   - plan: 073
 - [x] **FUT-10** Final step, the message catalogue: every message the server sends, handles or forwards, with its 7.2 cmd id, mapped state and recovery method, in one artifact.
-  - partial: the catalogue exists / rows are stale since 11-23 (GCG rows, `DungeonRestartReq`, co-op rows, `HomeChangeBgmReq`); regenerate it (PRO-147)
   - plan: 081
 
 ### 16.2 After the roadmap

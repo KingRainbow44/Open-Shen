@@ -813,9 +813,10 @@ pub fn move_avatar_by_point_array(world: &mut World, scene: Entity, mv: PointArr
    `PlatformRoute::initByPointArray`, a one-way base `Route`). Before each array point goes a lead
    point at the previous position (the avatar's for the first), velocity 1, arrive range 2; both
    take the facing of the step towards the array point, and a non-zero `speed` replaces the array
-   point's velocity. The facing is a look rotation in radians (pitch `-asin(y)`, yaw
-   `atan2(x, z)`, roll 0 of the unit direction; a zero step faces 0), an assumption the in-game
-   check settles (Open questions).
+   point's velocity. The facing is official `directionToRotation(dir, false)` in radians: for the
+   unit step `t` (zero when the step is no longer than `f32::EPSILON`, official
+   `Vector3::unitize`), `(-atan2(t.y * t.z, t.x * t.x + t.y * t.y), -asin(t.z * -t.x),
+   -atan2(t.y, t.x))`. It is not a look rotation; it is copied as official computes it.
 4. `AvatarFollowRouteNotify { entity_id, route, client_params, start_scene_time_ms, template_id }`
    goes to every viewer of the avatar, the owner included (official `notifyViewingPlayers`), with
    the scene time plus the player's round trip time, capped at 999 ms (official
@@ -990,7 +991,7 @@ Unit tests:
 - `avatar_route.rs`: `a_point_array_move_sends_one_follow_route_notify_to_viewers`,
   `the_route_starts_at_the_avatar_and_follows_the_listed_points`,
   `a_script_speed_overrides_each_array_points_velocity`,
-  `facing_turns_level_and_vertical_directions_as_a_look_rotation`,
+  `facing_is_officials_direction_to_rotation_in_radians`,
   `an_unknown_point_array_or_point_is_refused`, `an_empty_or_overlong_point_list_is_refused`,
   `a_player_outside_the_scene_is_refused`.
 
@@ -1129,13 +1130,15 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 ## Open questions
 
-- Official `internalMoveAvatarByPointArray` turns each lead point and array point to face the
-  step through `directionToRotation(dir, false)`. Its decompiled body reads, for the unit
-  direction `t`, `(-atan2f(t.z * t.y, t.x * t.x + t.y * t.y), -asin(-t.z * t.x),
-  -atan2f(t.y, t.x))`, which gives yaw 0 for every level direction, so it is taken as a
-  register misread. `avatar_route.rs` uses a look rotation instead (pitch `-asin(y)`, yaw
-  `atan2(x, z)`, roll 0, radians): an assumption. The in-game check on `avatar_route.rs` settles
-  it; confirm against the 7.2 client if the avatar faces the wrong way.
+- ~~Official `internalMoveAvatarByPointArray` turns each lead point and array point to face the
+  step through `directionToRotation(dir, false)`; is its decompiled body a register misread?~~
+  Closed (11-27-2026): no. The dataflow of the decompiled `directionToRotation` reads reliably,
+  the calling convention fixes its argument order, and its only caller (`script_lib.cpp:24049`)
+  passes the value raw to `ArrayRoutePoint::toClient`, so the body is read as written and
+  `avatar_route.rs` copies it (step 3 of "Point-array moves"). Those radians land in
+  `RoutePoint.rotation`, a field the server otherwise fills with degrees from data. Official's
+  `rotationToDirection` does not invert it, so the facing does not round-trip; the in-game check
+  on `avatar_route.rs` (WLD-103) shows what the 7.2 client makes of it.
 
 ## Progress
 
@@ -1454,3 +1457,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_guests_join_update_carries_the_hosts_new_resonance_embryos` (game), reordered and seen
   failing first. ACC-190's check gets a FAIL line; CMB-152's two ticked co-op checks are unticked,
   the host's delivery changed.
+- [11-27-2026] (12:29:35) On `fix/world-scene-route-facing` (WLD-103): `avatar_route.rs` faces each
+  lead and array point with official `directionToRotation(dir, false)` as decompiled, replacing
+  the look rotation; the open question is closed. Tests
+  `facing_is_officials_direction_to_rotation_in_radians` and the two-point route test were seen
+  failing first. Not run in-game.

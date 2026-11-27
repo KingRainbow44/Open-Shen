@@ -524,7 +524,7 @@ Initial tables:
 | `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seeded; read for `autoPick` (row `{"itemId": 305, "autoPick": true}`, the Anemo Sigil), the stand-in for the hidden `autoEnterBag` until the name map locates it | 048, M3 |
 | `ChestDropFix` | `sceneId`, `groupId`, `configId` | none: hand-authored, community-collected (human); `chestDropId` or `dropTag` per chest, read by 048 over the script's fields | seeded empty | 017 Drop area, 048 |
 | `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seed available; read for `autoPick` (row `{"itemId": 221001, "autoPick": true}`), the stand-in for the hidden `autoEnterBag` until the name map locates it; the 7.2.0 pack does not carry it yet | 048, M3 |
-| `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
+| `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | no table of its own: both files are seeded as `DropSubfield` and `EntityDropSubfield` (pack format 2.4), the official names | 049, M3 |
 | `GadgetController` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` (fan-made, rows as they are: `{"gadgetId", "serverController"}`) | seeded (pack format 2.3); official `server_script`, which no 7.2 excel or config carries; it holds no drop tag, so `ChestDrop` carries the chest tags | 048, 053, M2 |
 | `MonsterDropTag` | `dropTag`, `minLevel` | AstaPS `src/main/resources/defaults/data/MonsterDrop.json` (fan-made; `index` written as `dropTag`), the official `findMonsterDropConfig` shape; AstaPS-Resource `MonsterMapping.json` holds no tag | seeded | 049, M3 |
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` and `BinOutput/Quest/` (fan-made accept conds, begin execs and combs, written by `seed-quest-accept`, which 058's Data section details; quest 0 placeholders left out) | seeded | 058, 059, M5 |
@@ -552,7 +552,7 @@ Initial tables:
 | `NewActivityExec` | `activityId`, `openDay`, `type`, `param` (a whole repeated row is refused) | none: official `NewActivityExec` with its activity day (`079#fleur-fair-dungeon-params-and-section-execs`); keeps the official name | optional | 017, 062 |
 | `FleurFairDungeonExcelConfigData` server columns | `id` | none: `galleryWeights` and `abilityGroups` on the client table's rows (`079#fleur-fair-dungeon-params-and-section-execs`), not a `Server/` table | optional; rows without them load with them empty | 017, 051 |
 | `Gcg/Skill/` (rule 6) | file name | authored from `gcg-text` output | blocked: authored | 076 |
-| `ViewpointOneoff` | `groupId`, `configId` | generated from the pack's own `ExcelBinOutput/ViewCodexExcelConfigData.json` and group scripts (below); not official: a deviation the human chose (048 "Viewpoints") | optional; the 7.2.0 pack does not carry it yet | 017, 046, 048 |
+| `ViewpointOneoff` | `groupId`, `configId` | generated from the pack's own `ExcelBinOutput/ViewCodexExcelConfigData.json` and group scripts (below); not official: a deviation the human chose (048 "Viewpoints") | optional; generated since pack format 2.16, 73 rows on the 7.2.0 pack | 017, 046, 048 |
 
 `ViewpointOneoff` is a plain rule 1 table, `Server/ViewpointOneoff.json`, one row per viewpoint
 gadget: `[{"configId": 728001, "groupId": 133403728}]`. Rule 6's directory form is for
@@ -741,7 +741,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   (034 reads it through 017).
 - [x] Scripts step with compile check, and the scene point arrays written to
   `BinOutput/Scene/PointArray/` (041 reads them through 017); tests first.
-- [ ] Overlay merge, including rule 6 directories; seed `VisionLevel`, `DropTable`,
+- [x] Overlay merge, including rule 6 directories; seed `VisionLevel`, `DropTable`,
   `DropSubTable`, `DropMaterial`, `MonsterDrop`, `GadgetDropTag`, `MonsterDropTag`,
   `QuestAccept` and `WorldSpawns` (Grasscutter's `Spawns.json` shape) with provenance in
   `overlay/README.md`.
@@ -790,7 +790,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   which reads those lists by name only (017).
 - [ ] M3: the 7.2 binout rename table for `LevelEntity` and `dungeonAbilities` (once 044 names its
   key), from 7.2 client evidence.
-- [ ] Generate `Server/ViewpointOneoff.json` in the build (048's every-viewpoint-one-off
+- [x] Generate `Server/ViewpointOneoff.json` in the build (048's every-viewpoint-one-off
   decision; the rule is under the overlay table) and list it in `overlay/README.md`; Open Shen's
   reader is built (017).
 - [ ] `names/SOURCES.md`, then the entries server plans have asked for, each with its evidence:
@@ -807,13 +807,17 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - `namesUnresolved` is now counted per language, `{ "<LANG>": { "<KIND>": n } }`, since each
   `Names/<LANG>.json` leaves different rows out; the example above shows one map. Is per language
   the intended shape?
-- Overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool has no
-  per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that the
-  intended stand-in?
-- `Scripts/` is copied from the 7.1-era scripts with no script overlay, so a fix to a group script
+- Settled: overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool
+  has no per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that
+  the intended stand-in? The row structs exist and the build now keys each table by its row's
+  key fields (SPEC.md rule 3), so no stand-in remains.
+- Answered (human, in 048: "a pack overlay Server/ChestDropFix.json keyed (scene, group,
+  config_id) -> chest_drop_id or drop_tag, read by the loader over the script's fields"):
+  `Scripts/` is copied from the 7.1-era scripts with no script overlay, so a fix to a group script
   (the 3,674 bare chests in `docs/wiki/missing-resources/chest-drops.md` need a `drop_tag` or
   `chest_drop_id`) is lost on the next build. Should the build gain a script overlay, or should
-  such fixes live in a `Server/` table keyed by scene, group and config id?
+  such fixes live in a `Server/` table keyed by scene, group and config id? The `Server/` table:
+  `ChestDropFix`.
 
 ## Progress
 
@@ -1291,3 +1295,14 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   141098), 1,949 ids in all; no 3.4 id drops out. No format change: the column and its reader are
   as before. One tool test pins the seed, seen failing on the 1,941-id seed first. WLD-222 gains an
   unticked check, blocked until a spincrystal dropping one of them is located.
+- [11-27-2026] (12:24:13) Catalogue audit of the pack items against the resource pack repository's
+  `main` and the live 7.2.0 pack (format 2.16): `feat/resources-overlay-merge-step`,
+  `feat/resources-viewpoint-oneoff-build` and `feat/resources-name-sources` are merged, and the
+  live pack carries `overlaySources` in `report.json`, `Server/ViewpointOneoff.json` (73 rows) and
+  the located names. The overlay merge and `ViewpointOneoff` tasks are ticked. The overlay task's
+  `MonsterDrop` seed landed as `DropSubfield` and `EntityDropSubfield`, from the same two
+  AstaPS-Resource files under their official names (049), and `GadgetDropTag` as
+  `GadgetController`, whose rows hold no drop tag; the overlay table's `MonsterDrop` row says so.
+  The `validate` CI job and the release wait on the end of the project (the human
+  wants CI only then, in a private repository); 016's `the_real_pack_loads_without_errors` passes
+  on the live pack. Open questions 3 and 4 are settled; 1 and 2 stay open.
