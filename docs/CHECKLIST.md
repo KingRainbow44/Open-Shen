@@ -292,7 +292,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.25** Traveler elements (M5): ACC-149
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
@@ -310,7 +309,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (6 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
-- [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (24 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-124, FEA-125, FEA-131, FEA-142, FEA-143, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
+- [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (26 tests): ACC-149, WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-124, FEA-125, FEA-131, FEA-142, FEA-143, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (39 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
 - [ ] **Batch 13** Gadgets and widgets (20 tests): ACC-200, WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244

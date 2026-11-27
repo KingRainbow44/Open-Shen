@@ -773,9 +773,12 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
 - [x] **ACC-148** A quest that changes the traveler's element moves the current avatar to the depot whose energy skill costs that element, opens its state, rebuilds its stats and abilities, tells the scene (`AvatarSkillDepotChangeNotify`) and the watchers; every depot used stays listed with its levels.
   - unit-tested: player-core `the_wind_depot_is_the_candidate_whose_energy_skill_costs_wind`, `changing_to_wind_moves_the_current_avatar_and_tells_the_client`, `changing_element_tells_the_watchers_the_old_and_new_element`, `the_unlocked_depot_list_names_every_depot_the_avatar_has_used`, `a_depot_change_swaps_the_skill_depot_source`, `a_round_trip_keeps_every_depot_of_a_traveler`
   - [ ] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
-- [ ] **ACC-149** Resonating with another element at a Statue of The Seven (`AvatarChangeElementTypeReq`).
-  - partial: `change_element` is built / the request (9279) has no handler; the reply stays unmapped, since the scene module's four retcode-only replies (7958, 24165, 34656 toast a non-zero retcode, 21521 also sets a module flag on success) are not told apart, and the 7.2 sender sends 9279 without waiting for any reply, so the handler can answer through the depot notifies alone
+- [x] **ACC-149** Resonating with another element at a Statue of The Seven (`AvatarChangeElementTypeReq`, official `onAvatarChangeElementTypeReq`): in the world scene the player stands in, an area the world owner unlocked (`AREA_LOCKED` otherwise) whose level 1 row names an element, for the traveler only; the energy is zeroed and the depot changes as ACC-148.
+  - crates: player-core (`avatar/depot.rs`), resources (`excel/scene.rs`), game seam `avatar.rs`
+  - unit-tested: player-core `a_statue_area_moves_the_traveler_to_its_element`, `the_area_must_be_an_unlocked_level_one_area_of_the_world_scene_the_player_is_in`, `a_guest_resonates_with_the_areas_the_world_owner_unlocked`, `only_the_traveler_resonates_at_a_statue`; resources `a_level_one_area_reads_its_statue_element`
+  - partial: the request is handled / no `AvatarChangeElementTypeRsp` is sent: its 7.2 id is not told apart from the scene module's other retcode-only replies, and the 7.2 statue sends 9279 without waiting for one, so a refusal is only logged
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
+  - [ ] **In-game:** with Liyue's statue activated, choose 'Resonate with Geo' at it; the gate trace shows `AvatarChangeElementTypeReq` 9279 with area 9 and scene 3, then `AvatarSkillDepotChangeNotify` with the Geo depot, the traveler's elemental skill on the field is Geo, and the server log has no refusal.
 - [ ] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
   - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 
@@ -7960,6 +7963,7 @@ Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Pla
   - [x] **In-game:** `avatar add 10000021 @<uid>`, `give 202 1000000`, `give 104003 20`, `give 104111 1`, `give 100055 3`, `give 112011 3`; level Amber to 20 and ascend her once; handbook row 62000 (`AVATAR_PROMOTE_EXCLUDING_PLAYER` 1, Pyro) shows done.
 - [x] **QST-156** `ELEMENT_TYPE_CHANGE` counts the traveler's resonance with a new element.
   - unit-tested: player-watcher `element_type_change_counts_a_change_to_its_element`
+  - see also: ACC-149 (the statue sends `AvatarChangeElementTypeReq` with area 9 and scene 3 for Geo)
   - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002 (`ELEMENT_TYPE_CHANGE` 8) completes.
 - [x] **QST-157** `AVATAR_EXPEDITION` counts a finished expedition (an empty p0 or one listing its city).
   - unit-tested: player-watcher `avatar_expedition_counts_its_cities_or_any_when_none_are_listed`
