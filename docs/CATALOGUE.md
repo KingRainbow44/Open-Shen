@@ -108,6 +108,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - unit-tested: game `an_account_ban_notify_kicks_every_online_uid_of_the_account`, `an_account_ban_notify_cancels_a_login_waiting_for_sdk`, `an_account_ban_notify_makes_a_committed_login_leave_as_it_enters`, `a_ban_sdk_publishes_reaches_the_presence_feed_and_kicks`
   - see also: PLT-28, PLT-29
   - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is disconnected, and the next attempt passes the account login but stops at the gate's black-uid prompt with the ban's end date and reason.
+    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right.
   - [ ] **In-game:** ban the account through the admin CLI while its client shows the loading screen after pressing enter; the client is disconnected and never enters the world.
 - [x] **ACC-9** A login reads the account's permission set from sdk, and a permissions change reaches every online uid of the account (and logins still loading) without a relog or a kick.
   - unit-tested: game `a_login_holds_the_permissions_sdk_answered`, `a_permissions_notify_while_a_login_loads_reaches_its_entry`, `a_permissions_notify_replaces_the_set_of_every_online_uid_of_the_account`, `an_unreadable_permission_set_grants_nothing`, `a_permissions_change_kicks_no_one`
@@ -11932,6 +11933,7 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
   - unit-tested: sdk `banning_an_account_sends_account_changed_with_banned`, `banning_an_online_account_publishes_account_changed_with_banned`; gate `account_ban_kicks_every_session_of_that_account`, `account_ban_closes_unrouted_sessions_of_that_account`, `account_ban_leaves_routed_sessions_to_their_game`
   - see also: PLT-211, ACC-7, ACC-8
   - [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is disconnected within a second, and the next connection stops at the black-uid prompt.
+    - FAIL 2026-11-27 L18-11: disconnected within 0.5 s, but the next connection shows "Server connection lost" (session closed 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt shows only on the click after, with no new connection.
 - [x] **PLT-30** Deleting an account refuses its logins and starts a grace period; reactivating inside the grace restores it with its save.
   - unit-tested: sdk `a_deleted_account_is_refused_and_reactivation_restores_it`, `deleting_a_deleted_account_keeps_its_purge_time_and_sends_nothing`, `a_login_racing_a_delete_leaves_no_token_behind`
   - see also: PLT-303
@@ -12681,8 +12683,8 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
   - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
-  - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000` prints "queued for next login"; after logging in, Mora is 1000 higher.
-  - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 104003 5`; the CLI says queued; log in; five Hero's Wit are in the bag.
+  - [x] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000` prints "queued for next login"; after logging in, Mora is 1000 higher.
+  - [x] **In-game:** with the player logged out, `open-shen-cli player give <uid> 104003 5`; the CLI says queued; log in; five Hero's Wit are in the bag.
 - [x] **PLT-205** `player tp <uid> <x> <y> <z> [--scene <id>]` moves an online player (scene 0 is the current one), printing the console's line.
   - unit-tested: cli `tp_takes_negative_coordinates`; admin `every_run_op_variant_converts_to_the_internal_op`
   - see also: ACC 1.39 to 1.44
@@ -12705,7 +12707,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - unit-tested: cli `recharge_parses_uid_kind_and_config_id`, `recharge_battle_pass_needs_no_config_id_and_the_others_do`; admin `a_battle_pass_product_converts_to_the_battle_pass_kind`
   - [x] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world; the CLI prints `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
   - [x] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid> battle-pass` with the player in the world; the CLI prints `granted the paid battle pass to <uid>` and the Battle Pass shows the paid track unlocked without a relog.
-  - [ ] **In-game:** `open-shen-cli player recharge <uid> mcoin 6` twice with the player online; the Genesis Crystals rise by 12960, then by 8080 (the first-purchase bonus once).
+  - [x] **In-game:** `open-shen-cli player recharge <uid> mcoin 6` twice with the player online; the Genesis Crystals rise by 12960, then by 8080 (the first-purchase bonus once).
 - [x] **PLT-296** `player audit-result <uid> nickname|signature <content> pass|fail` applies a moderation verdict.
   - unit-tested: cli `audit_result_parses_kind_content_and_verdict`
   - [ ] **In-game:** change the nickname in the client while `[game.audit] url` points at a stub service, then `open-shen-cli player audit-result <uid> nickname <name> pass`; the profile shows the new name (online at once, or after the next login when logged out).
@@ -12720,7 +12722,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-207** `player kick <uid>` goes through node with the server kick reason; an offline player answers player offline.
   - unit-tested: transport `kick_goes_through_node_with_the_server_kick_reason`, `kick_of_an_offline_player_is_player_offline`
   - see also: PLT-96
-  - [ ] **In-game:** `open-shen-cli player kick <uid>` while the player is in the world; the client shows the disconnect prompt.
+  - [x] **In-game:** `open-shen-cli player kick <uid>` while the player is in the world; the client shows the disconnect prompt.
 - [x] **PLT-298** `server announce <seconds> <text>` shows a banner on every client of the region.
   - unit-tested: transport `announce_publishes_one_topic_with_a_nonzero_config_id`
   - [ ] **In-game:** `open-shen-cli server announce 60 "Maintenance soon"`; every logged-in client shows the banner.
@@ -12746,11 +12748,13 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - unit-tested: cli `a_ban_without_until_is_permanent`; admin `bans_carry_their_end_and_reason`, `an_account_keeps_its_standing`
   - see also: PLT-241, PLT-29
   - [ ] **In-game:** `open-shen-cli account ban <id> --reason test` while the player is in the world; the client shows the disconnect prompt, and logging in again passes the account login but stops at the black-uid prompt with the ban's end date and reason. `account unban <id>`; login works again.
+    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right.
 - [x] **PLT-301** `player ban <uid>` and `player unban <uid>` region-ban and unban one uid, kicking it if online.
   - unit-tested: admin `a_player_standing_keeps_its_times`
   - see also: PLT-117
   - [ ] **In-game:** `open-shen-cli player ban <uid> --reason test` while the player is in the world; the client is kicked, and logging in again stops at the black-uid prompt after the account login, which shows the ban's end date and reason.
-  - [ ] **In-game:** after `open-shen-cli player ban <uid>`, `player unban <uid>`; logging in again passes the black-uid check and reaches the world.
+    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right.
+  - [x] **In-game:** after `open-shen-cli player ban <uid>`, `player unban <uid>`; logging in again passes the black-uid check and reaches the world.
 - [x] **PLT-302** `player delete <uid>` refuses the player's logins and `player reactivate <uid>` inside the grace restores it with its save.
   - see also: PLT-118
   - [ ] **In-game:** `open-shen-cli player delete <uid>`; after the account login, the login is refused as an unknown player; `player reactivate <uid>` inside the grace; the same login reaches the world with its save.
