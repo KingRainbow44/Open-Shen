@@ -746,8 +746,39 @@ the guid in place of the old card's.
 `GCGOperationVehicle` is the engine's `Operation::Attack` with its skill and dice, as 076 uses a
 Technique through `Attack`; its target list is dropped, since no Technique script reads
 `Selected` (agent). `Discover` is `Operation::Discover`. `DiscoverRefresh` and
-`ChangeCharacterIndex` stay `WireError::Unsupported`: official 3.4 has neither operation and no
-plan defines what they do.
+`ChangeCharacterIndex` stay `WireError::Unsupported` until the client recovery below lands.
+
+PvE intentions: `plan` fills the AI seat's `SeatSetup.intentions` from the game's
+`GcgTables::pve_intentions` rows (076 "PvE intentions"); a player seat gets none. `wire.rs` maps
+`Msg::PveIntentionInfo` to `GCGMsgPVEIntentionInfo` (the map keyed by card guid, each value
+naming its guid again) and `Msg::PveIntentionChange` to `GCGMsgPVEIntentionChange`
+(`GCG_INTENTION_CHANGE_TYPE_RM`), and `duel_snapshot` fills `GCGDuel.intention_list` from
+`Duel::intentions`, as official `GCGMonsterController::toClient`.
+
+#### Discover refresh and character order (7.2)
+
+Official 3.4 has neither operation. What the 7.2 client holds (static, from its metadata and protobuf classes):
+
+- `GCGMessage` has three cases 3.4 lacks: `change_character_index` (248: a side and its new
+  character index list), `discover_refresh_count` (1137: a side and a count) and
+  `discover_refresh` (1539: a side, the new offer guids and a count); also `discover_end` (230).
+  The client raises `DiscoverRefreshCountUpdate`, `DiscoverCandidateUpdate` and
+  `ChangeCharacterIndex` events from them.
+- The 7.2 `Discover` phase detail carries five fields beside `guid_list` (three `uint32`, two
+  `bool`); 6.6 named one of the bools `is_can_refresh`.
+- No 7.2 card game table holds a refresh count, and no card script of the pack reorders
+  characters; the client's `ABC_DISCOVER_PHASE` (beside the `ActivityGCGPVPABC*` tables) points
+  at an activity duel mode as their source, not a card.
+
+Design, pending the client recovery: `Operation::DiscoverRefresh` is allowed only in a `Discover`
+wait of its side while that side's refresh count is above 0; it draws a new offer from the same
+pending discover's pool, takes one off the count, and sends `discover_refresh` then
+`discover_refresh_count`. `Operation::ChangeCharacterIndex` reorders the side's character zone by
+the list (a permutation of the current slots) and sends `change_character_index`. Still to
+recover from the 7.2 binary before either is built: which field of the `Discover` detail is the
+refresh flag and which the count, what grants a refresh count, in which phase the client sends
+op 3, and the 7.2 numbering of the four messages' fields beyond the side. Until then both stay
+refused (GCG-30).
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1059,14 +1090,18 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
    directory drops any update older than the last one seen for that uid, also after the logout.
    The counter survives a move between games by leading with node's login epoch; see the
    co-op directory design.
-2. What do the client's `GCGOperationDiscoverRefresh` and `GCGOperationChangeCharacterIndex`
+2. ~~What do the client's `GCGOperationDiscoverRefresh` and `GCGOperationChangeCharacterIndex`
    (`new_character_index_list`) do, and in which phases are they allowed? Official 3.4 has
    neither operation, and neither 076 nor this plan defines them, so the wire refuses both as
-   unsupported (GCG-30).
-3. Build PvE intentions anyway? Official 3.4's `PVEIntentionMgr` runs only for a
+   unsupported (GCG-30).~~ Answered (human, 11-26-2026): "Recover from the 7.2 client and build".
+   See "Discover refresh and character order (7.2)" under the card game hosting design; the
+   operations stay refused until the client recovery listed there lands.
+3. ~~Build PvE intentions anyway? Official 3.4's `PVEIntentionMgr` runs only for a
    `GCGMonsterController`, which its controller factory never creates (it makes player and AI
    controllers only), and it needs the deck's adventure rule and the adventure rule table, which
-   the 7.2 client does not carry (GCG-68).
+   the 7.2 client does not carry (GCG-68).~~ Answered (human, 11-26-2026): build them from server
+   data and the 7.2 client. The AI seat of a game with `Server/Gcg/PveIntention.json` rows carries
+   them into the engine (076 "PvE intentions"); `079#gcg-pve-intentions`.
 
 ## Progress
 
@@ -1332,3 +1367,13 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `GCGMsgSkillResult.detail_list` names the skills that changed the hit (the reaction skill on
   card 0), as official `doDamage` fills `skill_detail_vec`. The engine's damage order now follows
   official, so `RULES_REVISION` is 20 and rooms of an older revision settle on start.
+- [11-26-2026] (18:55:13) Fix on `fix/game-general-match-confirm-notify` (PRO-261, 071): a domain
+  match sends no `PlayerGeneralMatchConfirmNotify` in official 3.4 (only the general and card game
+  pools' `confirmGuestUnit` do); a team `Dismissed` with `Refused` now reaches each member as a
+  confirm notify with `is_agree: false` before the dismiss, which reads `PLAYER_CANCEL`.
+- [11-26-2026] (18:40:45) On `feat/feature-gcg-arena-pve-pick-design`: open questions 2 and 3
+  answered (human). PvE intentions built (GCG-68): `plan` fills the AI seat from
+  `GcgTables::pve_intentions`, `wire.rs` maps the info, the `RM` change and the snapshot's
+  `intention_list`; tests watched failing first. Discover refresh and character order designed
+  from the 7.2 client (four `GCGMessage` cases 3.4 lacks); still refused until the client recovery
+  listed under "Discover refresh and character order (7.2)" lands (GCG-30).

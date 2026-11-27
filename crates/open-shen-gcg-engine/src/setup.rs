@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::ids::{CardId, Controller, RuleId};
+use crate::ids::{CardId, Controller, RuleId, SkillId};
 
 /// Three characters and 30 cards when built; a fixed deck holds one to four characters.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -33,6 +33,16 @@ pub struct SeatSetup {
     pub field_show: u32,
     /// Per character slot, 0 keeps the card's own HP; empty for built decks.
     pub hp_override: Vec<u32>,
+    /// A PvE monster side's recorded intentions; empty for every other seat.
+    pub intentions: Vec<PlannedIntention>,
+}
+
+/// The character in starting slot `slot` intends to use `skills` in `round`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedIntention {
+    pub round: u32,
+    pub slot: usize,
+    pub skills: Vec<SkillId>,
 }
 
 /// Official `GCGOperationTimer`: each wait gets `turn_ms` plus what is left of its phase's pool.

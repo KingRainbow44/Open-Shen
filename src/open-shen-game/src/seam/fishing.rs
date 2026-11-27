@@ -504,13 +504,18 @@ mod tests {
     use open_shen_player_core::avatar::{AddNotify, ChooseAvatar, TrialId, by_id, obtain};
     use open_shen_proto::Packet;
     use open_shen_resources::{DropTables, FishPoolRow, FishRow, GadgetTables, RewardRow, Table};
-    use open_shen_types::{AvatarId, RewardId};
+    use open_shen_types::{AbilityHash, AvatarId, RewardId};
+    use open_shen_world_ability::{GroupTarget, attach_ability_groups};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::coop::testing::{self, HOST};
     use crate::login::born::tests::HERO;
+    use crate::seam::facts::tests::{
+        ALL_DIFFERENT, ANEMO, ELECTRO, FISHING, FISHING_GROUP, HYDRO, PYRO, ability_registry,
+        embryo_sends, entity_id, field_team, loaded, obtained, resonance_pack,
+    };
 
     const POOL: u32 = 1002;
     const FISH: u32 = 101;
@@ -605,6 +610,50 @@ mod tests {
             .collect();
         assert_eq!(leads, [traveler_guid.0]);
         assert!(world.get::<InScene>(traveler).is_some());
+    }
+
+    /// Four elements lose the all-different resonance once a second Anemo, the traveler, joins.
+    #[test]
+    fn a_swap_that_changes_the_resonance_tells_the_stayers_then_updates_once_then_attaches() {
+        let registry = ability_registry();
+        let mut world = testing::world(&registry, HOST);
+        world.insert_resource(GameData(resonance_pack()));
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let traveler = obtained(&mut world, player, &[AvatarId(HERO)])[0];
+        let traveler_guid = world.get::<ObjectGuid>(traveler).unwrap().0;
+        world.entity_mut(player).insert(ChooseAvatar(traveler_guid));
+        let team = field_team(
+            &mut world,
+            &registry,
+            player,
+            &[PYRO, HYDRO, ELECTRO, ANEMO],
+        );
+        loaded(&mut world, &team);
+        testing::sent(&mut world);
+
+        swap_team(&mut world, player, Entity::PLACEHOLDER).unwrap();
+        let group = [FISHING_GROUP];
+        attach_ability_groups(&mut world, player, GroupTarget::Avatars, group);
+        let (mut react, limits) = (registry.build_react(), SettleLimits::default());
+        settle(&mut world, registry.routes(), &mut react, limits);
+
+        let traveler = entity_id(&world, traveler);
+        let team: Vec<u32> = team
+            .iter()
+            .map(|avatar| entity_id(&world, *avatar))
+            .collect();
+        let mut expected: Vec<(&str, u32, Vec<AbilityHash>)> = Vec::new();
+        for avatar in &team {
+            expected.push(("change", *avatar, Vec::new()));
+        }
+        for avatar in team.iter().chain([&traveler]) {
+            expected.push(("team", *avatar, Vec::new()));
+        }
+        for avatar in [&traveler].into_iter().chain(&team) {
+            expected.push(("change", *avatar, vec![FISHING]));
+        }
+        let watched = [ALL_DIFFERENT, FISHING];
+        assert_eq!(embryo_sends(testing::sent(&mut world), &watched), expected);
     }
 
     #[test]

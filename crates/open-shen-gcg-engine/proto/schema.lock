@@ -25,6 +25,10 @@ message PhaseTimersBin
   field 2 start_bonus_ms uint64 implicit
   field 3 roll_bonus_ms uint64 implicit
   field 4 round_bonus_ms uint64 implicit
+message PlannedIntentionBin
+  field 1 round uint32 implicit
+  field 2 slot uint32 implicit
+  field 3 skills uint32 repeated
 message PlayCardBin
   field 1 card uint32 implicit
   field 2 dice uint32 repeated
@@ -42,6 +46,7 @@ message SeatSetupBin
   field 5 field_show uint32 implicit
   field 6 hp_override uint32 repeated
   field 7 fixed_deck bool implicit
+  field 8 intentions PlannedIntentionBin repeated
 message SelectOnStageBin
   field 1 character uint32 implicit
   field 2 dice uint32 repeated

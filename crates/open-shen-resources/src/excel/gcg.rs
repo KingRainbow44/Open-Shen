@@ -11,6 +11,7 @@ use crate::excel::item::{ConstValueRow, ConstValues};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
+use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
 use crate::table::{Row, Table};
 
 const CHAR_EXCEL: &str = "ExcelBinOutput/GCGCharExcelConfigData.json";
@@ -914,6 +915,8 @@ pub struct GcgTables {
     pub limits: GcgLimits,
     /// The optional `Server/Gcg/CardLimit.json`; a card without a row has no copy limit.
     pub card_limits: Table<GcgCardLimitRow>,
+    /// The optional `Server/Gcg/PveIntention.json`; a game without rows sends no intentions.
+    pub pve_intentions: Table<GcgPveIntentionRow>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
     /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
@@ -957,6 +960,7 @@ impl GcgTables {
             scene_const_npcs: load.table(SCENE_CONST_NPC_EXCEL),
             limits: limits(pack, &mut load.errors),
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
+            pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };

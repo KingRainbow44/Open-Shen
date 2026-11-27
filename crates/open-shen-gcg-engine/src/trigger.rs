@@ -805,7 +805,7 @@ impl Duel {
             Condition::HitReacted => event.is_some_and(|event| event.reaction.is_some()),
             Condition::PlungingAttack => {
                 let normal = event
-                    .and_then(|event| event.skill)
+                    .map_or(Some(ctx.skill), |event| event.skill)
                     .and_then(|skill| catalog.skill(skill))
                     .is_some_and(|def| def.tag == Some(SkillTag::Normal));
                 let character = event
@@ -820,11 +820,11 @@ impl Duel {
                         })
                     })
                 };
-                normal
-                    && character.is_some_and(|character| {
-                        let field = &self.fields[self.owner(character).index()];
-                        field.round_vars.switched_in.contains(&character) || falling(character)
-                    })
+                character.is_some_and(|character| {
+                    let field = &self.fields[self.owner(character).index()];
+                    let switched_in = field.round_vars.switched_in.contains(&character);
+                    (normal && switched_in) || falling(character)
+                })
             }
             Condition::CurCardCost { cmp, value } => {
                 let dice = event
@@ -2743,6 +2743,60 @@ mod tests {
 
         assert!(!before);
         assert!(holds_on(&duel, &catalog, &ctx, plunging));
+    }
+
+    #[test]
+    fn any_skill_of_a_holder_of_a_fall_attack_card_is_plunging() {
+        let fall = TestCatalog::EVENT.0 + 5;
+        let catalog = with_card(
+            CardCatalog::for_tests().tags(fall, &["GCG_TAG_FALL_ATTACK"]),
+            CARD,
+            GcgCardType::OnStage,
+            "",
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let elemental = Event {
+            character: Some(a),
+            skill: Some(SkillId(11012)),
+            ..any_event()
+        };
+        let ctx = ScriptCtx {
+            event: Some(elemental),
+            ..ScriptCtx::new(status, SkillId(0))
+        };
+        let plunging = r#"{"type": "PlungingAttack"}"#;
+        duel.fields[0].round_vars.switched_in.insert(a);
+        let switched_in = holds_on(&duel, &catalog, &ctx, plunging);
+
+        create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            fall,
+            Place::Status { on: Target::Active },
+        );
+
+        assert!(!switched_in);
+        assert!(holds_on(&duel, &catalog, &ctx, plunging));
+    }
+
+    #[test]
+    fn plunging_attack_in_a_skills_own_effects_reads_the_running_skill() {
+        let catalog = holding(GcgCardType::OnStage, "");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let plunging = r#"{"type": "PlungingAttack"}"#;
+        let running = |skill| ScriptCtx::new(a, SkillId(skill));
+        let before = holds_on(&duel, &catalog, &running(11011), plunging);
+
+        duel.fields[0].round_vars.switched_in.insert(a);
+
+        assert!(!before);
+        assert!(holds_on(&duel, &catalog, &running(11011), plunging));
+        assert!(!holds_on(&duel, &catalog, &running(11012), plunging));
     }
 
     #[test]

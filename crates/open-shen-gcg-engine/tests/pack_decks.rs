@@ -112,6 +112,17 @@ const MOONSIGN_INVITATION_GAMES: [u32; 24] = [
     141701, 141702, 141703, 141704, 121601, 121602, 121603, 121604, 141801, 141802, 141803, 141804,
     171101, 171102, 171103, 171104, 171201, 171202, 171203, 171204, 151601, 151602, 151603, 151604,
 ];
+/// One game per enemy deck of weekly guests 280, 282, 285, 288 and 297, whose decks hold Iansan,
+/// Varesa, Gaming, Mika or Varka.
+const LAST_GUEST_GAMES: [u32; 20] = [
+    2801, 2802, 2803, 2805, 2821, 2822, 2823, 2825, 2851, 2852, 2853, 2855, 2881, 2882, 2883, 2885,
+    2971, 2972, 2973, 2975,
+];
+/// The character invitation games of Iansan, Varesa, Gaming, Mika and Varka.
+const LAST_INVITATION_GAMES: [u32; 20] = [
+    141401, 141402, 141403, 141404, 141501, 141502, 141503, 141504, 131601, 131602, 131603, 131604,
+    111701, 111702, 111703, 111704, 151701, 151702, 151703, 151704,
+];
 /// Candace's character invitation games, whose decks hold her talent The Overflow.
 const TALENT_INVITATION_GAMES: [u32; 4] = [120701, 120702, 120703, 120704];
 /// The character invitation games of Wriothesley, Chevreuse, Zhongli and Navia.
@@ -176,6 +187,8 @@ fn scripted_games() -> impl Iterator<Item = u32> {
         .chain(LATEST_INVITATION_GAMES)
         .chain(MOONSIGN_GUEST_GAMES)
         .chain(MOONSIGN_INVITATION_GAMES)
+        .chain(LAST_GUEST_GAMES)
+        .chain(LAST_INVITATION_GAMES)
 }
 
 fn starter() -> DeckList {
@@ -193,6 +206,7 @@ fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
         card_back: 0,
         field_show: 0,
         hp_override: Vec::new(),
+        intentions: Vec::new(),
     }
 }
 

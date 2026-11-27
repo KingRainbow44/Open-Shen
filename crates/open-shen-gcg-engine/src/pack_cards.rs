@@ -60,6 +60,7 @@ fn seat(characters: [u32; 3]) -> SeatSetup {
         card_back: 0,
         field_show: 0,
         hp_override: Vec::new(),
+        intentions: Vec::new(),
     }
 }
 
@@ -5233,4 +5234,529 @@ fn backstreet_guile_copies_two_opposing_cards_once_a_round_as_jahoda_switches_in
     assert!(elsewhere);
     assert_eq!(copied, 2);
     assert_eq!(hand_size(&duel, A), before + 2);
+}
+
+/// Iansan with Hydro Barbara and Pyro Diluc.
+const IANSAN: [u32; 3] = [1414, 1201, 1301];
+const IANSAN_BLESSING: u32 = 114141;
+const KINETIC_ENERGY_SCALE: u32 = 114142;
+const TEACHINGS_OF_PLENTY: u32 = 214141;
+const AGILE_SWITCH_STACKS: u32 = 170;
+/// Varesa's Guardian Vent: Volcano Kablam, a status preparing a skill.
+const VOLCANO_KABLAM_PREPARING: u32 = 114153;
+
+/// Puts A's active character in Iansan's Nightsoul's Blessing at `points`.
+fn iansan_blessing(duel: &mut Duel, catalog: &CardCatalog, points: i32) -> CardGuid {
+    let blessing = create(
+        duel,
+        catalog,
+        A,
+        IANSAN_BLESSING,
+        Place::Status { on: Target::Active },
+    );
+    let tokens = &mut duel.cards.get_mut(&blessing).unwrap().tokens;
+    tokens.insert(TokenKey::NYX_VALUE, points);
+
+    blessing
+}
+
+fn switch_by_effect(duel: &mut Duel, catalog: &CardCatalog) {
+    effect(
+        duel,
+        catalog,
+        A,
+        r#"{"type": "ChangeOnstage", "to": "Next"}"#,
+    );
+}
+
+#[test]
+fn iansans_skill_enters_nightsoul_with_an_agile_switch_and_her_burst_makes_a_scale() {
+    let catalog = pack!();
+    let mut duel = table(catalog, IANSAN, FOES);
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let points = nightsoul(&duel, IANSAN_BLESSING);
+    let switches = in_play(&duel, A, AGILE_SWITCH_STACKS);
+    b_passes(&mut duel, catalog);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let scale = in_play(&duel, A, KINETIC_ENERGY_SCALE);
+
+    assert_eq!((skill, points), (2, 1));
+    assert_eq!(token(&duel, switches[0], TokenKey::LIFE), 1);
+    assert_eq!((burst, nightsoul(&duel, IANSAN_BLESSING)), (2, 2));
+    assert_eq!(token(&duel, scale[0], TokenKey::LIFE), 2);
+}
+
+#[test]
+fn kinetic_energy_scale_adds_two_spending_a_usage_or_iansans_point_while_she_is_in_nightsoul() {
+    let catalog = pack!();
+    let mut duel = table(catalog, IANSAN, FOES);
+    let combat = Place::CombatStatus { side: Side::Own };
+    let scale = create(&mut duel, catalog, A, KINETIC_ENERGY_SCALE, combat);
+    let hit = damage("Physical", 1, "OpponentActive");
+
+    let plain = loss(&mut duel, catalog, A, &hit);
+    let usages = token(&duel, scale, TokenKey::LIFE);
+    iansan_blessing(&mut duel, catalog, 2);
+    let blessed = loss(&mut duel, catalog, A, &hit);
+
+    assert_eq!((plain, usages), (3, 1));
+    assert_eq!(blessed, 3);
+    assert_eq!(token(&duel, scale, TokenKey::LIFE), 1);
+    assert_eq!(nightsoul(&duel, IANSAN_BLESSING), 1);
+}
+
+#[test]
+fn caloric_balancing_plan_gains_a_point_on_a_prepare_then_heals_the_most_hurt() {
+    let catalog = pack!();
+    let mut duel = table(catalog, IANSAN, FOES);
+    iansan_blessing(&mut duel, catalog, 1);
+    set_own_hp(&mut duel, [11, 8, 4]);
+    let on = |slot| Place::Status {
+        on: Target::OwnCharacter(CardId(IANSAN[slot])),
+    };
+
+    create(&mut duel, catalog, A, VOLCANO_KABLAM_PREPARING, on(1));
+    let gained = nightsoul(&duel, IANSAN_BLESSING);
+    create(&mut duel, catalog, A, VOLCANO_KABLAM_PREPARING, on(2));
+
+    assert_eq!(gained, 2);
+    assert_eq!(nightsoul(&duel, IANSAN_BLESSING), 2);
+    assert_eq!(own_hp(&duel), [11, 8, 5]);
+}
+
+#[test]
+fn caloric_balancing_plan_acts_every_second_switch_three_times_a_round_in_nightsoul_only() {
+    let catalog = pack!();
+    let mut duel = table(catalog, IANSAN, FOES);
+    let mut outside = table(catalog, IANSAN, FOES);
+    iansan_blessing(&mut duel, catalog, 1);
+    set_own_hp(&mut duel, [11, 4, 4]);
+
+    switch_by_effect(&mut duel, catalog);
+    let once = nightsoul(&duel, IANSAN_BLESSING);
+    switch_by_effect(&mut duel, catalog);
+    let twice = nightsoul(&duel, IANSAN_BLESSING);
+    for _ in 0..6 {
+        switch_by_effect(&mut duel, catalog);
+    }
+    for _ in 0..2 {
+        switch_by_effect(&mut outside, catalog);
+    }
+
+    assert_eq!((once, twice), (1, 2));
+    assert_eq!(own_hp(&duel), [11, 6, 4]);
+    assert_eq!(in_play(&outside, A, IANSAN_BLESSING), []);
+}
+
+#[test]
+fn teachings_of_the_collective_of_plenty_bursts_on_equip_and_its_scale_starts_with_three() {
+    let catalog = pack!();
+    let mut duel = table(catalog, IANSAN, FOES);
+    let elsewhere = refused_on(&duel, catalog, TEACHINGS_OF_PLENTY, 1);
+    charge_full(&mut duel, A, 0);
+
+    equip(&mut duel, catalog, TEACHINGS_OF_PLENTY, 0);
+    let scale = in_play(&duel, A, KINETIC_ENERGY_SCALE);
+
+    assert!(elsewhere);
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 2);
+    assert_eq!(token(&duel, scale[0], TokenKey::LIFE), 3);
+}
+
+/// Varesa with Hydro Barbara and Pyro Diluc.
+const VARESA: [u32; 3] = [1415, 1201, 1301];
+const VARESA_BLESSING: u32 = 114151;
+const APEX_DRIVE: u32 = 114152;
+const SUDDEN_ONRUSH: u32 = 114154;
+const HERO_OF_JUSTICE: u32 = 214151;
+
+fn forget_switches(duel: &mut Duel) {
+    duel.fields[A.index()].round_vars.switched_in.clear();
+}
+
+#[test]
+fn varesas_normal_attack_deals_two_and_enters_nightsoul_only_as_a_plunging_attack() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARESA, FOES);
+    forget_switches(&mut duel);
+
+    let plain = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let entered = in_play(&duel, A, VARESA_BLESSING).len();
+    b_passes(&mut duel, catalog);
+    let active = character(&duel, A, 0);
+    duel.fields[A.index()].round_vars.switched_in.insert(active);
+    let plunging = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!((plain, entered), (1, 0));
+    assert_eq!(plunging, 2);
+    assert_eq!(nightsoul(&duel, VARESA_BLESSING), 1);
+}
+
+#[test]
+fn varesas_skill_switches_out_and_sudden_onrush_switches_her_back_as_the_next_turn_opens() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARESA, FOES);
+    let varesa = character(&duel, A, 0);
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let away = duel.active(A).unwrap();
+    let rushing = in_play(&duel, A, SUDDEN_ONRUSH).len();
+    b_passes(&mut duel, catalog);
+
+    assert_eq!((skill, rushing), (2, 1));
+    assert_eq!(away, character(&duel, A, 1));
+    assert_eq!(nightsoul(&duel, VARESA_BLESSING), 1);
+    assert_eq!(duel.active(A), Some(varesa));
+    assert_eq!(in_play(&duel, A, SUDDEN_ONRUSH), []);
+}
+
+#[test]
+fn apex_drive_prepares_volcano_kablam_when_varesa_switches_in_and_it_deals_three() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARESA, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let driven = in_play(&duel, A, APEX_DRIVE).len();
+    b_passes(&mut duel, catalog);
+    switch_to(&mut duel, catalog, 1);
+    switch_to(&mut duel, catalog, 0);
+
+    assert_eq!((burst, driven), (3, 1));
+    assert_eq!(in_play(&duel, A, APEX_DRIVE), []);
+    assert_eq!(in_play(&duel, A, VOLCANO_KABLAM_PREPARING), []);
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 6);
+}
+
+#[test]
+fn tag_team_triple_jump_trades_two_points_for_apex_drive_and_the_talent_charges_and_adds() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARESA, FOES);
+    let mut bare = table(catalog, VARESA, FOES);
+    for duel in [&mut duel, &mut bare] {
+        forget_switches(duel);
+        let blessing = create(
+            duel,
+            catalog,
+            A,
+            VARESA_BLESSING,
+            Place::Status { on: Target::Active },
+        );
+        duel.cards
+            .get_mut(&blessing)
+            .unwrap()
+            .tokens
+            .insert(TokenKey::NYX_VALUE, 2);
+    }
+    equip(&mut duel, catalog, HERO_OF_JUSTICE, 0);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    attack(&mut bare, catalog, A, SkillTag::Normal);
+    let charged = own_energy(&duel, 0);
+    b_passes(&mut duel, catalog);
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!(in_play(&bare, A, VARESA_BLESSING), []);
+    assert_eq!(in_play(&bare, A, APEX_DRIVE).len(), 1);
+    assert_eq!((own_energy(&bare, 0), charged), (1, 2));
+    assert_eq!(burst, 4);
+}
+
+/// Gaming with Hydro Barbara and Pyro Diluc.
+const GAMING: [u32; 3] = [1316, 1201, 1301];
+const WUSHOU_ARTS: u32 = 113161;
+const SUANNI_MAN_CHAI: u32 = 113162;
+const BRINGER_OF_BLESSING: u32 = 213161;
+
+#[test]
+fn gamings_skill_switches_out_and_wushou_arts_strikes_for_two_when_he_is_active_again() {
+    let catalog = pack!();
+    let mut duel = table(catalog, GAMING, FOES);
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let away = duel.active(A) == Some(character(&duel, A, 1));
+    let armed = in_play(&duel, A, WUSHOU_ARTS).len();
+    b_passes(&mut duel, catalog);
+    switch_to(&mut duel, catalog, 0);
+
+    assert_eq!((skill, armed), (1, 1));
+    assert!(away);
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 3);
+    assert_eq!(in_play(&duel, A, WUSHOU_ARTS), []);
+}
+
+#[test]
+fn suanni_man_chai_cuts_and_adds_to_his_skill_piercing_him_from_five_hp_else_using_a_usage() {
+    let catalog = pack!();
+    let mut duel = table(catalog, GAMING, FOES);
+    let mut weak = table(catalog, GAMING, FOES);
+    let on = Place::Status { on: Target::Active };
+    let chai = create(&mut duel, catalog, A, SUANNI_MAN_CHAI, on);
+    let weak_chai = create(&mut weak, catalog, A, SUANNI_MAN_CHAI, on);
+    set_own_hp(&mut weak, [4, 10, 10]);
+
+    let before = dice(&duel, A);
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let spent = before - dice(&duel, A);
+    attack(&mut weak, catalog, A, SkillTag::Elemental);
+
+    assert_eq!((skill, spent), (2, 2));
+    assert_eq!(
+        (hp(&duel, A, 0), token(&duel, chai, TokenKey::LIFE)),
+        (9, 2)
+    );
+    assert_eq!(
+        (hp(&weak, A, 0), token(&weak, weak_chai, TokenKey::LIFE)),
+        (4, 1)
+    );
+}
+
+#[test]
+fn suanni_gilded_dance_deals_two_and_attaches_man_chai_with_two_usages() {
+    let catalog = pack!();
+    let mut duel = table(catalog, GAMING, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+    let chai = in_play(&duel, A, SUANNI_MAN_CHAI);
+
+    assert_eq!(burst, 2);
+    assert_eq!(token(&duel, chai[0], TokenKey::LIFE), 2);
+}
+
+#[test]
+fn bringer_of_blessing_bursts_on_equip_adds_one_to_a_plunge_and_heals_two_on_his_skill() {
+    let catalog = pack!();
+    let mut duel = table(catalog, GAMING, FOES);
+    let elsewhere = refused_on(&duel, catalog, BRINGER_OF_BLESSING, 1);
+    charge_full(&mut duel, A, 0);
+
+    equip(&mut duel, catalog, BRINGER_OF_BLESSING, 0);
+    let burst = FOE_HP - hp(&duel, B, 0);
+    b_passes(&mut duel, catalog);
+    let active = character(&duel, A, 0);
+    duel.fields[A.index()].round_vars.switched_in.insert(active);
+    let plunge = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    set_own_hp(&mut duel, [3, 10, 10]);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+
+    assert!(elsewhere);
+    assert_eq!((burst, plunge), (2, 3));
+    assert_eq!(hp(&duel, A, 0), 5);
+}
+
+/// Mika with Hydro Barbara and Pyro Diluc.
+const MIKA: [u32; 3] = [1117, 1201, 1301];
+const SOULWIND: u32 = 111171;
+const EAGLEPLUME_EXPERIENCE: u32 = 111172;
+const SUPPRESSIVE_BARRAGE: u32 = 111173;
+const DETECTOR: u32 = 111174;
+const EAGLEPLUME_ENCOMIUM: u32 = 111176;
+const COMPANIONS_COUNSEL: u32 = 211171;
+
+#[test]
+fn soulwind_leaves_the_attacker_a_normal_attack_two_cheaper_on_any_later_turn() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MIKA, FOES);
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let made = in_play(&duel, A, SOULWIND).len();
+    b_passes(&mut duel, catalog);
+    let first = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+    let detected = in_play(&duel, A, DETECTOR).len();
+    a_ends_round(&mut duel, catalog);
+    if matches!(duel.awaiting(), Awaiting::Action { who: B }) {
+        b_passes(&mut duel, catalog);
+    }
+    let later = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((skill, made), (2, 1));
+    assert_eq!((first, detected), (3, 1));
+    assert_eq!(in_play(&duel, A, SOULWIND), []);
+    assert_eq!(later, 1);
+    assert_eq!(in_play(&duel, A, DETECTOR), []);
+}
+
+#[test]
+fn skyfeather_song_heals_all_then_its_eagleplumes_cut_and_heal_normal_attacks() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MIKA, FOES);
+    set_own_hp(&mut duel, [5, 5, 5]);
+
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let healed = own_hp(&duel);
+    b_passes(&mut duel, catalog);
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!(healed, [6, 6, 6]);
+    assert_eq!(cost, 2);
+    assert_eq!(own_hp(&duel), [7, 6, 6]);
+    let experience = in_play(&duel, A, EAGLEPLUME_EXPERIENCE);
+    let encomium = in_play(&duel, A, EAGLEPLUME_ENCOMIUM);
+    assert_eq!(token(&duel, experience[0], TokenKey::LIFE), 1);
+    assert_eq!(token(&duel, encomium[0], TokenKey::LIFE), 1);
+}
+
+#[test]
+fn suppressive_barrage_adds_one_to_the_next_physical_hit_after_each_skill_twice_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MIKA, FOES);
+    let hit = damage("Physical", 1, "OpponentActive");
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let cryo = loss(&mut duel, catalog, A, &damage("Cryo", 1, "OpponentActive"));
+    let boosted = loss(&mut duel, catalog, A, &hit);
+    let plain = loss(&mut duel, catalog, A, &hit);
+    b_passes(&mut duel, catalog);
+    let first = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let second = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let after = loss(&mut duel, catalog, A, &hit);
+
+    assert_eq!((cryo, boosted, plain), (1, 2, 1));
+    assert_eq!((first, second, after), (2, 3, 1));
+    assert_eq!(in_play(&duel, A, SUPPRESSIVE_BARRAGE), []);
+}
+
+#[test]
+fn companions_counsel_uses_starfrost_swirl_and_soulwind_adds_two_to_that_next_normal_attack() {
+    let catalog = pack!();
+    let mut duel = table(catalog, MIKA, FOES);
+    let elsewhere = refused_on(&duel, catalog, COMPANIONS_COUNSEL, 1);
+
+    equip(&mut duel, catalog, COMPANIONS_COUNSEL, 0);
+    let skill = FOE_HP - hp(&duel, B, 0);
+    b_passes(&mut duel, catalog);
+    let first = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let second = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert!(elsewhere);
+    assert_eq!(skill, 2);
+    assert_eq!((first, second), (3, 5));
+}
+
+/// Varka with Hydro Barbara and Pyro Diluc.
+const VARKA: [u32; 3] = [1517, 1201, 1301];
+const STURM_UND_DRANG: u32 = 115171;
+const WINDBOUND_EXECUTION: u32 = 115172;
+const FOUR_WINDS_ASCENSION: u32 = 115173;
+const AZURE_DEVOUR: u32 = 115174;
+const FOUR_WINDS_IN_EFFECT: u32 = 115175;
+const AZURE_DEVOUR_IN_EFFECT: u32 = 115176;
+const FREEDOM_OF_SONG: u32 = 215171;
+const DAWNS_RETURN: u32 = 215172;
+
+#[test]
+fn windbound_execution_infuses_pyro_and_sturm_und_drang_adds_anemo_and_a_card_on_two_attacks() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARKA, FOES);
+
+    let skill = skill_loss(&mut duel, catalog, SkillTag::Elemental);
+    let attached = in_play(&duel, A, STURM_UND_DRANG).len();
+    b_passes(&mut duel, catalog);
+    let first = skill_loss(&mut duel, catalog, SkillTag::Normal);
+    let swirled = hp(&duel, B, 1);
+    let none_yet = held(&duel, A, WINDBOUND_EXECUTION).len();
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!((skill, attached), (1, 1));
+    assert_eq!((first, swirled, none_yet), (3, FOE_HP - 1, 0));
+    assert_eq!(held(&duel, A, WINDBOUND_EXECUTION).len(), 1);
+}
+
+#[test]
+fn northwind_avatar_deals_three_of_the_party_element_then_two_anemo() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARKA, FOES);
+
+    let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
+
+    assert_eq!(burst, 5);
+    assert_eq!(hp(&duel, B, 1), FOE_HP - 1);
+}
+
+#[test]
+fn windbound_execution_selects_four_winds_ascension_which_strikes_six_next_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARKA, FOES);
+    let varka = character(&duel, A, 0);
+    switch_to(&mut duel, catalog, 1);
+    b_passes(&mut duel, catalog);
+
+    let card = hand(&mut duel, A, WINDBOUND_EXECUTION);
+    play(&mut duel, catalog, A, card, &[]);
+    let offer = offered(&duel);
+    pick_card(&mut duel, catalog, A, FOUR_WINDS_ASCENSION);
+    let waiting = in_play(&duel, A, FOUR_WINDS_IN_EFFECT).len();
+    let before = hp(&duel, B, 0);
+    duel.apply(catalog, A, Operation::Pass, T0).unwrap();
+    for who in [A, B] {
+        if duel.awaiting().waits_for(who) {
+            let reroll = Operation::Reroll { dice: Vec::new() };
+            duel.apply(catalog, who, reroll, T0).unwrap();
+        }
+    }
+    let rolled = dice(&duel, A);
+    let switched = duel.active(A);
+    b_passes(&mut duel, catalog);
+
+    assert_eq!(offer, [FOUR_WINDS_ASCENSION, AZURE_DEVOUR]);
+    assert_eq!(waiting, 1);
+    assert_eq!(in_play(&duel, A, FOUR_WINDS_ASCENSION), []);
+    assert_eq!((rolled, switched), (7, Some(varka)));
+    assert_eq!(before - hp(&duel, B, 0), 6);
+    assert_eq!(in_play(&duel, A, FOUR_WINDS_IN_EFFECT), []);
+}
+
+#[test]
+fn azure_devour_takes_an_own_aura_as_infusion_and_strikes_twice_next_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARKA, FOES);
+
+    let card = hand(&mut duel, A, WINDBOUND_EXECUTION);
+    play(&mut duel, catalog, A, card, &[]);
+    pick_card(&mut duel, catalog, A, AZURE_DEVOUR);
+    aura(&mut duel, A, Element::Hydro);
+    let before = hp(&duel, B, 0);
+    pass_round(catalog, &mut duel);
+    let removed = in_play(&duel, A, AZURE_DEVOUR_IN_EFFECT).is_empty();
+    if matches!(duel.awaiting(), Awaiting::Action { who: B }) {
+        b_passes(&mut duel, catalog);
+    }
+
+    assert!(removed);
+    assert_eq!(before - hp(&duel, B, 0), 4);
+    let foe = duel.character(character(&duel, B, 0)).unwrap();
+    assert!(foe.aura.elements().contains(&Element::Hydro));
+}
+
+#[test]
+fn freedom_of_song_uses_windbound_execution_and_a_swirl_adds_one_to_the_next_anemo_and_its_element()
+{
+    let catalog = pack!();
+    let mut duel = table(catalog, VARKA, FOES);
+    let elsewhere = refused_on(&duel, catalog, FREEDOM_OF_SONG, 1);
+
+    equip(&mut duel, catalog, FREEDOM_OF_SONG, 0);
+    let skill = FOE_HP - hp(&duel, B, 0);
+    aura(&mut duel, B, Element::Pyro);
+    effect(&mut duel, catalog, A, &damage("Anemo", 1, "OpponentActive"));
+    let anemo = loss(&mut duel, catalog, A, &damage("Anemo", 1, "OpponentActive"));
+    let pyro = loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+    let plain = loss(&mut duel, catalog, A, &damage("Anemo", 1, "OpponentActive"));
+
+    assert!(elsewhere);
+    assert_eq!(skill, 1);
+    assert_eq!((anemo, pyro, plain), (2, 2, 1));
+}
+
+#[test]
+fn dawns_return_creates_windbound_execution_and_reduces_one_after_each_normal_attack() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VARKA, FOES);
+
+    equip(&mut duel, catalog, DAWNS_RETURN, 0);
+    let made = held(&duel, A, WINDBOUND_EXECUTION);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!(made.len(), 1);
+    assert_eq!(mark_count(&duel, made[0], CardMark::CostReduction), 1);
 }

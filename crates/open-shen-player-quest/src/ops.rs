@@ -39,6 +39,13 @@ pub(crate) enum RemoveKind {
     Rollback,
 }
 
+/// Official `is_move_instant`: a deferred rewind move waits for the next login entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RewindMove {
+    Instant,
+    Deferred,
+}
+
 /// Official `QuestOperator` ops: quest state never changes re-entrantly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum QuestOp {
@@ -74,6 +81,7 @@ pub(crate) enum QuestOp {
     RollbackParent {
         main: MainQuestId,
         to: QuestId,
+        mode: RewindMove,
     },
     /// Official `updateServerCondMeetStatus` over the quests checked since the last one.
     CondMeet,

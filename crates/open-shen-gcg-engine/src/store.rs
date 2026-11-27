@@ -2,7 +2,9 @@ use crate::error::StoreError;
 use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
 use crate::ops::Operation;
 use crate::proto::{self, operation_bin::Op};
-use crate::setup::{DeckList, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+use crate::setup::{
+    DeckList, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+};
 
 impl DuelSetup {
     pub fn to_bin(&self) -> proto::DuelSetupBin {
@@ -70,6 +72,16 @@ fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
         field_show: seat.field_show,
         hp_override: seat.hp_override.clone(),
         fixed_deck: seat.kind == SeatKind::Fixed,
+        intentions: seat.intentions.iter().map(planned_intention_bin).collect(),
+        ..Default::default()
+    }
+}
+
+fn planned_intention_bin(planned: &PlannedIntention) -> proto::PlannedIntentionBin {
+    proto::PlannedIntentionBin {
+        round: planned.round,
+        slot: u32::try_from(planned.slot).expect("a character slot fits u32"),
+        skills: planned.skills.iter().map(|skill| skill.0).collect(),
         ..Default::default()
     }
 }
@@ -95,6 +107,15 @@ fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
         card_back: bin.card_back,
         field_show: bin.field_show,
         hp_override: bin.hp_override,
+        intentions: bin.intentions.into_iter().map(planned_intention).collect(),
+    }
+}
+
+fn planned_intention(bin: proto::PlannedIntentionBin) -> PlannedIntention {
+    PlannedIntention {
+        round: bin.round,
+        slot: bin.slot as usize,
+        skills: bin.skills.into_iter().map(SkillId).collect(),
     }
 }
 
@@ -209,7 +230,7 @@ mod tests {
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
     use crate::output::Pack;
-    use crate::setup::{DeckList, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+    use crate::setup::{DeckList, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup};
     use crate::state::Duel;
     use crate::testing::{T0, timed};
     use crate::view::DuelView;
@@ -229,6 +250,7 @@ mod tests {
             card_back: 2,
             field_show: 3,
             hp_override: Vec::new(),
+            intentions: Vec::new(),
         };
         let fixed = SeatSetup {
             kind: SeatKind::Fixed,
@@ -240,6 +262,7 @@ mod tests {
             card_back: 0,
             field_show: 0,
             hp_override: vec![0, 20],
+            intentions: Vec::new(),
         };
 
         DuelSetup {
@@ -260,6 +283,28 @@ mod tests {
         \x1a\x06\x08\x91\x92\x14\x10\x07\x20\x02\x28\x03\
         \x1a\x0a\x0a\x02\xb1\x09\x32\x02\x00\x14\x38\x01\
         \x22\x06\x08\xe8\x07\x18\xac\x02";
+
+    #[test]
+    fn a_planned_seats_intentions_round_trip_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.seats[1].intentions = vec![
+            PlannedIntention {
+                round: 1,
+                slot: 0,
+                skills: vec![SkillId(33021), SkillId(33022)],
+            },
+            PlannedIntention {
+                round: 2,
+                slot: 1,
+                skills: vec![SkillId(33031)],
+            },
+        ];
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
 
     #[test]
     fn duel_setup_and_operation_store_bins_match_their_golden_bytes_and_round_trip() {

@@ -509,6 +509,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
+- `server/gcg_pve_intention.rs`: `GcgPveIntentionRow`, the optional `Server/Gcg/PveIntention.json`
+  (recorded PvE intentions by game, round and character slot) read as
+  `GcgTables::pve_intentions`; a repeated game, round and slot or an unknown field fails the load.
 - `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
   (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
   lacks, or one listed twice, fails the load.

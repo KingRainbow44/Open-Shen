@@ -1183,17 +1183,13 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   producers; tests first.
 - [x] M8 avatar kinds (Progress, 11-25, 22:58): `START_AVATAR_EXPEDITION`,
   `FULL_SATIATION_TEAM_AVATAR_NUM` and `SHIELD_SOURCE_NUM`, with their producers; tests first.
-- [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `GADGET_INTERACTABLE`,
-  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each);
-  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
-  `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and
-  stay out.
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, waits on an arena challenge activity),
-  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 each); `GADGET_INTERACTABLE`,
-  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` are built (Progress,
-  11-26 05:37). `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (open
-  question 2) have no 7.2 row and stay out.
+- [ ] The 3.4 kinds that had no entry (QST-234, QST-237): `GADGET_INTERACTABLE`,
+  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (Progress, 11-26 05:37),
+  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (Progress, 11-26 06:30) are built, and
+  `OBTAIN_AVATAR` on open question 1's recommended slots (Progress, 11-26 00:16). Still out:
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3 rows) waits on an arena challenge activity
+  (FEA-285) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (no row) on open question 2 (Progress,
+  11-26 19:27).
 
 ## Open questions
 
@@ -2451,3 +2447,12 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   and refreshes once at its end, instead of once per combat row it enables or disables. Tests
   `a_held_refresh_grants_the_group_once_the_hold_ends`,
   `a_hold_without_a_combat_change_leaves_the_avatars_untouched`, seen failing first.
+- [11-26-2026] (19:27:51) QST-234 and QST-237 checked against main on
+  `feat/player-watcher-avatar-and-dungeon-kinds`: every kind they name whose owner exists is built
+  with its producer and tests (QST-250 to QST-254, QST-262). Nothing new is built here:
+  - `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` waits on its owner, as QST-181's kinds do:
+    feature-activity's arena challenge requests are stubs (FEA-285) and no arena table is loaded.
+  - `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` waits on open question 2; `OBTAIN_AVATAR` stays on open
+    question 1's recommended slots until the human confirms them.
+  - The tasks entry for these kinds is reworded to one list, and `START_AVATAR_EXPEDITION` gets
+    the in-game check QST-253 lacked, blocked like `OBTAIN_AVATAR`'s as no 7.2 row uses it.

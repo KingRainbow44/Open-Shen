@@ -195,7 +195,7 @@ mod tests {
     use super::*;
     use crate::gate::Gate;
     use crate::handler::Handlers;
-    use crate::ops::{AcceptSource, QuestOp};
+    use crate::ops::{AcceptSource, QuestOp, RewindMove};
     use crate::testing::{
         BEGIN_TRIAL, BEGIN_TRIAL_END, Harness, MAIN, NEXT, OTHER_TRIAL, QUEST, REWIND, REWIND_MAIN,
         SINGLE, SINGLE_QUEST, TRIAL, kinds, run_exec,
@@ -450,6 +450,7 @@ mod tests {
         let rollback = QuestOp::RollbackParent {
             main: REWIND_MAIN,
             to: REWIND,
+            mode: RewindMove::Instant,
         };
         harness.push(rollback);
 

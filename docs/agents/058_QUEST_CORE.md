@@ -99,7 +99,7 @@ crates/open-shen-player-quest/
   src/reward.rs     parent quest rewards
   src/random.rs     RandomInfo, roll_entrance, roll_elements, substitute
   src/inference.rs  InferencePage, WordState, interpret, associate, submit
-  src/scripts.rs    QuestScripts, QuestShare, RewindPoint (plain data, filled by the game crate)
+  src/scripts.rs    QuestScripts and the share config types, resolved by the game crate at load
   src/persist.rs    QUEST_BOOK PersistEntry, encode and decode
   src/handlers.rs   AddQuestContentProgressReq, QuestUpdateQuestVarReq
   src/api.rs        the public functions other crates call
@@ -313,13 +313,109 @@ is then removed and accepted again unforced, begin exec or not (a deviation: off
 only for a target with a `beginExec` and resets one without in place; see the 11-21 Progress
 entries). When the accept checks refuse it (no accept row, conds not met, a gate-blocked main),
 it stays out of the book, as official's unforced `acceptQuest` leaves it (11-25 Progress).
-Quest vars return to the rewind snapshot in `QuestScripts` when one exists, and when the share
-config names a rewind position the player is moved there with `TransferPlayer { reason: Quest }`
-(official `movePosAfterRollbackQuest`). A rollback's removals push no post quests.
+When the target is live and not `Unstarted`, right after queueing its removal and accept (both
+run later, as official's queued ops do), the parent's vars return to the target's
+`rewind_data[<target>].quest_var` (official `rollbackQuestVar`: a negative entry keeps the var, a
+non-empty list is one server write with its sequence bump and notify, an empty one only reruns
+the var-driven accepts and contents), and the player is moved to its rewind avatar point (official
+`movePosAfterRollbackQuest`, below). A rollback's removals push no post quests.
 
 Remove (`internalRemoveQuest`): drop from `quests`, unregister its scene ranges, push the post
 quest accepts unless a rollback removes it, notify `QuestDelNotify { quest_id }` unless a parent
 finish removes it.
+
+### Quest scripts (`scripts.rs`)
+
+Official `LuaConfigMgr::loadAllQuestScript`, `fillQuestScriptConfig` and `rewriteQuestScript`.
+The game reads every `Quest/Share/Q<main>ShareConfig.lua` once at startup (`quest_scripts.rs`,
+in the same pass and `Vm` as the dummy points) into `QuestScripts`, a process-wide `Arc` resource
+inserted into every world by the preset. This crate holds the types, the resolve step and the
+lookups; it never touches Lua.
+
+```rust
+#[derive(Resource, Clone, Default)]
+pub struct QuestScripts(Arc<HashMap<MainQuestId, ParentQuestScript>>);
+
+pub struct ParentQuestScript {
+    pub rewind: BTreeMap<QuestId, QuestScript>, // rewind_data
+    pub quest: BTreeMap<QuestId, QuestScript>,  // quest_data
+}
+
+pub struct QuestScript {
+    pub avatar: Option<AvatarScript>,
+    pub npcs: Vec<NpcScript>,
+    pub monsters: Vec<MonsterId>,
+    pub items: Vec<ItemId>,
+    pub gadgets: Vec<GadgetScript>,
+    pub quest_var: Vec<i32>,
+    pub transmit_points: Vec<TransmitPointScript>,
+}
+
+pub struct ScriptPoint { pub scene_id: SceneId, pub name: Arc<str>, pub placed: Option<Placement> }
+pub struct Placement { pub pos: Vec3, pub rot: Vec3 }
+pub struct AvatarScript { pub point: ScriptPoint, pub offline_dungeon_id: DungeonId }
+pub struct NpcScript { pub id: NpcId, pub room_id: u32, pub point: ScriptPoint }
+pub struct GadgetScript { pub id: GadgetId, pub chest_drop_id: u32 }
+pub struct TransmitPointScript { pub point_id: PointId, pub point: ScriptPoint }
+
+impl QuestScripts {
+    /// Official `rewriteQuestScript`: each point placed from its scene's dummy points.
+    pub fn resolve(parents, dummy_point: impl Fn(SceneId, &str) -> Option<Placement>) -> Self;
+    pub fn rewind_vars(&self, main, quest) -> &[i32];               // findQuestVar
+    pub fn rewind_avatar(&self, main, quest) -> Option<&AvatarScript>; // findAvatarConfig
+}
+```
+
+- Read as official: string quest keys that are not a number are skipped; `avatar` has
+  `scene_id` (default 3), `pos` and `offline_dungeon_id`; npcs `id`, `scene_id` (default 3),
+  `room_id` and `pos`; monsters and items `id`; gadgets `id` and `chest_drop_id`; `quest_var` an
+  int list; transmit points `point_id`, `scene_id` (default 3) and `pos`. Ids may be numbers or
+  numeric strings (official `getNumFromLuaStrOrNum`). Other keys (`alias`, `script`,
+  `data_index`, the client's) are not read.
+- Points resolve by name in the scene's dummy points; a placed name
+  (`[<scene>_<id>:x,y,z]` or with three more rot axes) takes its own coordinates, which official
+  only checks against the numbered point (`isNewDummyPointMatch`), as 060's talk exec does.
+- Deviation: official refuses to start on a broken file or an unresolved point. The pack's share
+  configs are 7.1-era fan data, so a broken file is skipped and an unresolved point stays
+  `placed: None` (one summary warning line each); a lookup treats it as absent. On the
+  `7.2.0-gacha-next` pack 2,856 of 2,882 files read; the 26 skipped are the random quest
+  templates (mains 30000 to 30033, `{QuestNpcID}` ids), which official reads apart
+  (`loadAllRandomQuestScript`) and `random.rs` would fill. 37 of 51,341 points stay unplaced;
+  all 48 rewind avatar points are placed.
+- Not read: `transmit_points_enter_dungeon` (official `getEnterPosFromQuestConfig`, no consumer
+  here yet), `finish_action`, `fail_action` and `cancel_action` (official runs them on a parent's
+  end; no consumer yet), and random parents' own script data (`random.rs` is not built).
+
+Consumers, each official 3.4:
+
+- Rollback vars, above.
+- Rollback move (`movePosAfterRollbackQuest`): the target's `rewind_data` avatar point, placed.
+  For a player scene (`SCENE_WORLD`, `SCENE_ROOM`) the destination is that scene; otherwise only
+  when `offline_dungeon_id` is set and the player stands in that dungeon (`WorldReads::cur_dungeon`)
+  is it the player's current scene, else nothing moves. `RewindMove::Instant`
+  requests `TransferPlayer { dest: Position, reason: Quest }` (world-scene `QUEST_ROLLBACK`);
+  `RewindMove::Deferred` keeps it as the `PendingRewindMove` component (runtime only, as official
+  `is_move_pos_on_login_`; an earlier pending move wins). `ROLLBACK_QUEST` is `Deferred` while the
+  current avatar is not alive (`WorldReads::cur_avatar_dead`), else `Instant`; the login rollback is
+  `Deferred`; the GM rollback (`api::rollback_parent`, no official caller) is `Instant`.
+- The seam takes the pending move in a `Login` hook after quest's (official `notifyPlayerData`
+  enters at it) and sets it as world-scene's return location, so the login entry resumes there.
+  Only a big-world point is taken: a room entered through the return location would keep
+  resuming at it. Not built: a room point at login, and official `findRebornPositionRotation`
+  (a revive in the move's scene revives at it).
+
+Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`,
+`an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`; `lifecycle.rs`
+`rollback_restores_the_rewind_vars_keeping_the_negative_ones`,
+`rollback_without_rewind_vars_moves_no_sequence`,
+`an_instant_rollback_moves_the_player_to_the_rewind_avatar_point`,
+`a_deferred_rollback_keeps_the_first_pending_move`,
+`a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon`,
+`a_rollback_to_an_unstarted_target_restores_nothing`; `exec/quest.rs`
+`rollback_quest_defers_the_move_while_the_avatar_is_dead`; game `quest_scripts.rs`
+`a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`
+(`OPEN_SHEN_TEST_PACK`); seam `a_login_resumes_at_a_pending_big_world_rewind_point`. In-game:
+QST-18.
 
 ### Login and daily refresh
 
@@ -991,7 +1087,7 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `QuestIndex`: 059 updates scan the live quests). Superseded as official 3.4: the `Login`
   refresh's rollback and `time_var.rs`'s `Login` hook (Progress 11-26).
 - [x] `handlers.rs`: tests, then registration.
-- [ ] `scripts.rs` data types; the game crate's startup reader (task for 032's owner).
+- [x] `scripts.rs` data types; the game crate's startup reader; rollback vars and move.
 - [x] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
 
 ## Open questions
@@ -1006,10 +1102,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   (`SceneEncounterRandQuest`), with run-time parent and quest ids and templates filtered by
   entrance filter objects; the roll-on-create design above contradicts it. Default until
   answered: `random.rs` is not built and `NoRandomEntrance` stays out of the gate.
-- Quest scripts. Who designs the `QuestScripts` types (the share configs' avatar points, NPCs,
-  monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
-  positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
-  and the game crate's startup reader are not built, and rollback keeps no rewind vars or position.
+- Answered (human answer 2026-11-26): quest scripts are designed and built now, this plan's
+  `scripts.rs` with the game crate's startup reader, point names resolved at load as official
+  `rewriteQuestScript` does (Design, "Quest scripts").
 - Answered (human, 11-22-2026): the 7.2 tribal chapter list's `NOT_OPEN` and `LOCK` rule and its
   `start_time` wait for server data (079#tribal-chapter-states). The cmd ids and the `UNLOCK`
   (begun) and `FINISH` (ended) rule are settled (Progress 11-21, 18:04:10); `tribal.rs` sends the
@@ -1584,3 +1679,20 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `SubQuest` carries `mp_block`, the row's `isMpBlock` copied at accept and at load (runtime
   only, not saved), so the game's co-op checks walk the book without a sub quest table lookup.
   Test `a_loaded_quest_carries_its_rows_mp_block_flag`, seen failing first.
+- [11-26-2026] (18:21:55) From 009 (`fix/proto-v72-recover-fields-b`): the 7.2 `QuestProgressUpdateNotify` has no
+  fail list. Its 6 and 10 carry the obfuscated names of `Quest`'s 10 (`lacked_npc_list`) and
+  11 (`finish_progress_list`), whose numbers are official 3.4's, so the finish mapping at 10
+  holds and `Quest.fail_progress_list` (12) is the only 7.2 carrier of fail counts. Open for
+  the human ("Quest fail counts on 7.2"): whether a fail change also sends the quest in
+  `QuestListUpdateNotify` on 7.2, which official 3.4 does not do. PRO-92 and QST-209 wait on it.
+- [11-26-2026] (19:17:59) Quest scripts on `feat/player-quest-share-config-scripts`, after the human
+  answer 2026-11-26 (QST-18), test-first, each official 3.4 unless the Design section says
+  otherwise: `scripts.rs` (`QuestScripts`, `resolve`, `rewind_vars`, `rewind_avatar`), the game's
+  startup reader `quest_scripts.rs` in `group_scripts`'s pass, `rewind.rs` (rollback vars and the
+  rewind move), `RewindMove` on `QuestOp::RollbackParent`, `WorldReads::cur_avatar_dead`, and the
+  seam's `Login` hook that sets a pending big-world move as the return location. The open
+  `TableReader::named` and `array` are now public. No server-only data: the share configs are
+  client Lua; mains after the 7.1-era set still lack theirs (client recovery, 11-19 entry).
+  Not built: a room rewind point at login, the revive at a pending move, enter-dungeon points,
+  the parent actions; the seam's quest entities and transmit points (QST-78 to QST-82) still read
+  the share configs through the world VM instead of `QuestScripts`.

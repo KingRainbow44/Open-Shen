@@ -7,13 +7,14 @@ use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::daily::{self, DailyEvent, PointSource};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
-use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
+use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, take_rewind_move, trigger};
 use open_shen_resources::{AvatarTables, SceneTables};
 use open_shen_types::{
-    ConfigId, DungeonId, EntityId, GadgetId, GroupId, MainQuestId, SceneId, SkillId, Uid, Vec3,
+    ConfigId, DungeonId, EntityId, GadgetId, GroupId, LifeState, MainQuestId, SceneId, SceneType,
+    SkillId, Uid, Vec3,
 };
 use open_shen_world_ability::AvatarSkillStarted;
-use open_shen_world_combat::SkillSucceeded;
+use open_shen_world_combat::{Life, SkillSucceeded};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, dungeon_of};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
@@ -33,7 +34,7 @@ use open_shen_world_group::region::RegionMembers;
 use open_shen_world_group::scripts::SceneScripts;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::SealBattleEnded;
-use open_shen_world_scene::enter::{ScenePresence, is_entering};
+use open_shen_world_scene::enter::{ScenePresence, is_entering, set_return_location};
 use open_shen_world_scene::events::{
     EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LevelTagChanged,
 };
@@ -45,13 +46,15 @@ use open_shen_world_scene::location::{
 use open_shen_world_scene::scene::{dummy_point, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::time::game_minutes;
-use open_shen_world_scene::world::owned_world;
+use open_shen_world_scene::world::{WorldState, owned_world};
+use tracing::debug;
 
 /// Official `getDefaultWorldMainSceneId`: pattern groups live only here.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(world_reads()));
+    r.on_player(PlayerPhase::Login, resume_at_rewind_move);
     r.on_event(entered_scene);
     r.on_event(left_quest_scene_range);
     r.on_event(gadget_state_changed);
@@ -99,6 +102,7 @@ fn world_reads() -> WorldReads {
         group_scene,
         group_pos,
         cur_avatar_on_scene: super::equip::cur_avatar_on_scene,
+        cur_avatar_dead,
         reaches_group: super::quest_exec::reaches_group,
         cur_dungeon,
         dummy_point: dummy_point_pos,
@@ -121,6 +125,32 @@ fn talk_gadget(world: &World, player: Entity, entity_id: EntityId) -> Option<(Gr
     Some(from.map_or((GroupId(0), ConfigId(0)), |from| {
         (from.group_id, from.config_id)
     }))
+}
+
+/// Official `ROLLBACK_QUEST` defers its move while the current avatar is not `LIFE_ALIVE`.
+fn cur_avatar_dead(world: &World, player: Entity) -> bool {
+    let life = current_avatar(world, player).and_then(|avatar| world.get::<Life>(avatar));
+    life.is_some_and(|life| life.state != LifeState::Alive)
+}
+
+/// Official `notifyPlayerData` logs in at a pending rollback move; only a big-world one here.
+fn resume_at_rewind_move(world: &mut World, player: Entity) {
+    let Some(rewind) = take_rewind_move(world, player) else {
+        return;
+    };
+    let owner = world.resource::<WorldState>().owner;
+    let own = world
+        .get::<PlayerUid>(player)
+        .is_some_and(|uid| uid.0 == owner);
+    let data = world.resource::<GameData>().0.clone();
+    let scene = data.scene().scenes.get(rewind.scene_id);
+    if !own || scene.is_none_or(|row| row.scene_type != SceneType::World) {
+        let scene_id = rewind.scene_id;
+        debug!("{player} logs in without the rewind move to scene {scene_id}: no own big world");
+        return;
+    }
+
+    set_return_location(world, player, rewind.scene_id, rewind.pos, rewind.rot);
 }
 
 fn cur_vehicle(world: &World, player: Entity) -> Option<GadgetId> {
@@ -572,6 +602,43 @@ mod tests {
             panic!("not an enter trigger");
         };
         kind
+    }
+
+    #[test]
+    fn a_login_resumes_at_a_pending_big_world_rewind_point() {
+        use open_shen_player_quest::PendingRewindMove;
+        use open_shen_world_scene::location::SavedPresence;
+
+        use crate::coop::testing::{self, HOST};
+
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let rewind = PendingRewindMove {
+            scene_id: SceneId(3),
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        world.entity_mut(host).insert(rewind);
+
+        resume_at_rewind_move(&mut world, host);
+
+        let saved = world.get::<SavedPresence>(host).copied().unwrap();
+        assert_eq!(saved.prev_scene, Some(SceneId(3)));
+        assert_eq!((saved.prev_pos, saved.prev_rot), (rewind.pos, rewind.rot));
+        assert!(saved.resume_at_prev);
+        assert!(world.get::<PendingRewindMove>(host).is_none());
+
+        let dungeon = PendingRewindMove {
+            scene_id: SceneId(1001),
+            ..rewind
+        };
+        world
+            .entity_mut(host)
+            .insert((dungeon, SavedPresence::default()));
+        resume_at_rewind_move(&mut world, host);
+        assert_eq!(world.get::<SavedPresence>(host).unwrap().prev_scene, None);
+        assert!(world.get::<PendingRewindMove>(host).is_none());
     }
 
     #[test]

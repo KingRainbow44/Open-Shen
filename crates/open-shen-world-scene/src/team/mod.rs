@@ -20,6 +20,7 @@ use crate::entity::{
 };
 use crate::events::{AvatarSwitched, SceneTeamChanged};
 use crate::ids::{EntityIdAlloc, InScene};
+use crate::info::{mark_resonances_shown, run_team_changed};
 use crate::team::notify::scene_team_update;
 use crate::world::{WorldMode, WorldState};
 
@@ -277,8 +278,7 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
         take_off_field(world, *avatar, presence.scene);
     }
 
-    let notify = scene_team_update(world);
-    send(world, Recipient::World { except: None }, notify);
+    send_team_change(world, None);
     emit(world, SceneTeamChanged { uid });
 
     let replace = VisionContext {
@@ -286,6 +286,14 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
         param: 0,
     };
     despawn_entities(world, &leaving, replace);
+}
+
+/// The hooks, then the update to the world bar `except`; its avatars' lists are marked shown.
+pub(crate) fn send_team_change(world: &mut World, except: Option<Uid>) {
+    run_team_changed(world);
+    let notify = scene_team_update(world);
+    mark_resonances_shown(world);
+    send(world, Recipient::World { except }, notify);
 }
 
 /// Official `PlayerAvatarComp::onWorldPlayerChangeEvent`: a field cut for co-op grows back.
@@ -328,8 +336,7 @@ pub fn grow_field(world: &mut World, player: Entity) {
         }
     }
 
-    let notify = scene_team_update(world);
-    send(world, Recipient::World { except: None }, notify);
+    send_team_change(world, None);
     emit(world, SceneTeamChanged { uid });
 }
 
@@ -463,7 +470,8 @@ fn switch_current(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneTeamUpdateNotify,
+        SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneTeamAvatar,
+        SceneTeamUpdateNotify, scene_entity_info,
     };
 
     use super::*;
@@ -1097,5 +1105,123 @@ mod tests {
             Some(&Visibility::Hidden)
         );
         assert_eq!(harness.events::<AvatarSwitched>().len(), 1);
+    }
+
+    const RESONANCE: u32 = 10301;
+
+    /// Stands in for the seam's rebuild: every field avatar holds `RESONANCE`.
+    fn resonate(world: &mut World) {
+        let mut field = world.query_filtered::<&mut AvatarSceneInfo, With<OnField>>();
+        for mut info in field.iter_mut(world) {
+            info.0.team_resonance_list = vec![RESONANCE];
+        }
+    }
+
+    fn hook_resonance(harness: &mut testing::Harness) {
+        let mut hooks = harness.world.resource_mut::<crate::info::InfoHooks>();
+        hooks.team_changed.push(resonate);
+    }
+
+    /// Per update sent: its recipient and each listed avatar's resonance ids.
+    fn resonance_lists(harness: &mut testing::Harness) -> Vec<(Recipient, Vec<Vec<u32>>)> {
+        let listed = |entry: &SceneTeamAvatar| {
+            let entity = entry.scene_entity_info.clone().and_then(|info| info.entity);
+            let Some(scene_entity_info::Entity::Avatar(avatar)) = entity else {
+                panic!("no avatar member");
+            };
+            avatar.team_resonance_list
+        };
+
+        harness
+            .sent::<SceneTeamUpdateNotify>()
+            .into_iter()
+            .map(|(to, update)| {
+                (
+                    to,
+                    update.scene_team_avatar_list.iter().map(listed).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_member_change_sends_one_update_carrying_the_rebuilt_resonances() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let first = on_field(&harness.world, owner)[0];
+        let third = harness.team_avatar(harness.owner, 3);
+        hook_resonance(&mut harness);
+        harness.clear_sent();
+
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: vec![third, first],
+            current: first,
+        });
+        harness.settle();
+
+        let everyone = Recipient::World { except: None };
+        let expected = vec![(everyone, vec![vec![RESONANCE]; 2])];
+        assert_eq!(resonance_lists(&mut harness), expected);
+    }
+
+    #[test]
+    fn a_direct_team_sync_sends_its_one_update_in_place_with_the_resonances() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let first = on_field(&harness.world, owner)[0];
+        let third = harness.team_avatar(harness.owner, 3);
+        hook_resonance(&mut harness);
+        harness.clear_sent();
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: vec![first, third],
+            current: third,
+        });
+
+        sync_player_team(&mut harness.world, owner);
+        let everyone = Recipient::World { except: None };
+        let expected = vec![(everyone, vec![vec![RESONANCE]; 2])];
+        assert_eq!(resonance_lists(&mut harness), expected);
+
+        harness.settle();
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_guest_joining_sends_one_update_carrying_the_rebuilt_resonances() {
+        let mut harness = testing::harness();
+        four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        harness.add_player(Uid(20));
+        hook_resonance(&mut harness);
+        harness.clear_sent();
+
+        harness.arrive_until_init(Uid(20));
+
+        let everyone = Recipient::World { except: None };
+        let expected = vec![(everyone, vec![vec![RESONANCE]; 4])];
+        assert_eq!(resonance_lists(&mut harness), expected);
+    }
+
+    #[test]
+    fn a_guest_leaving_sends_the_rest_one_update_carrying_the_rebuilt_resonances() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        hook_resonance(&mut harness);
+        harness.clear_sent();
+
+        crate::enter::leave_world(&mut harness.world, guest);
+        harness.world.despawn(guest);
+        harness.settle();
+
+        assert_eq!(on_field(&harness.world, owner), [team[2], team[0]]);
+        let others = Recipient::World {
+            except: Some(Uid(20)),
+        };
+        let expected = vec![(others, vec![vec![RESONANCE]; 2])];
+        assert_eq!(resonance_lists(&mut harness), expected);
     }
 }

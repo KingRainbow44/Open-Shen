@@ -33,6 +33,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   list once; the ice hilichurl's config repeats four sleep and sit abilities, so its id 20 is
   `Monster_Hili_Ice_EliteSet` where ours was the second `Hili_None_TurnToSit`. Monster embryos now
   skip repeats too. Tests: CMB-89.
+- [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
+  `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
+  opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.
+- [ ] **CAT-4** (fixed for rerun) lead17's domain match run never sent
+  `PlayerGeneralMatchConfirmNotify` (26973). Official 3.4 sends it only in a general match's
+  team confirm, never in a domain match, so the check no longer expects it; a general or card
+  game refusal now sends its confirm notify with `is_agree` false before the dismiss, which reads
+  `PLAYER_CANCEL`. Tests: PRO-261, FEA-212.
 - [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
   `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
   spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and
@@ -62,6 +70,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   summon ("No space to summon"). The meet appear and the kept boat are official 3.4; the appear
   now carries the born pos and open AI, and a full logout saves the owner's boats (WLD-399). Rerun
   facing the water, the summon spot clear. Tests: WLD-291, WLD-399.
+- [ ] **L18-6** Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) never completes: the 7.2 client
+  reports `SKIFF_DASH` only in the boat's own `ENTITY_MOVE`, while the watcher reads the rider
+  avatar's motion state. Tests: QST-171.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
@@ -80,8 +91,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   still off stage and dropped their start trigger, the cast became a normal attack that moved the
   avatar off the fishing spot, and the client exited. The swap now sends the team update first,
   as official 3.4 `playerEnterFishing`, then the groups attach and every field avatar, the
-  traveler included, gets `AbilityChangeNotify`. A resonance resend still follows the team update
-  in the same pass. Tests: FEA-178. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
+  traveler included, gets `AbilityChangeNotify`. The team update now carries the resonance list
+  and the traveler's resonance embryos itself, with no resend after it (041, 11-26 entry).
+  Tests: FEA-178, WLD-37. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
@@ -176,6 +188,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
+- [ ] **L18-5** The L15-4 rerun: `dungeon 4012` now sends `DungeonDataNotify {1: 480000}` then `{}`;
+  the 7.2 client builds its countdown widget but draws nothing, and the label reads 7999:53 without
+  counting down. Tests: DUN-89.
 - [ ] **L15-4** (fixed for rerun) The L13-2 rerun still showed no countdown in dungeon 4012, with
   `{1: 480}`, the way points and an empty data notify before `EnterSceneDoneRsp`. A client probe
   showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the
@@ -230,7 +245,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   before its new resonance embryos were granted, so its client never added the ability to its own
   avatars; the grant now runs first. The server notifying no ATK percent is official 3.4 (no
   ability-layer prop is notified), so whether the page can show the bonus is unconfirmed; the new
-  packet check settles the server side (044, 11-26 entry). Tests: CMB-152.
+  packet check settles the server side (044, 11-26 entry). The guest's one scene team update on
+  joining now carries the list and its avatars' resonance embryos, with no resend (041, 11-26
+  entry). Tests: CMB-152, WLD-37.
 - [ ] **L16-7** (fixed for rerun, check reworded) A team entity modifier `REMOVED` was refused in
   a co-op fight: its add rode in the host's init for the guest's Mavuika battle weapon, which
   official 3.4 drops whole and then fails the `REMOVED` the same way. The gadget target not in
@@ -261,9 +278,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146, QST-234, QST-237
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8, FEA-13
+- [ ] **FEA 10.17** Matching and drafts (M6, M7, M8): FEA-215
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
-- [ ] **GCG 12.13** Card behaviour (authored scripts) (M8): GCG-80
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-286, PLT-287, PLT-180, PLT-309
 
@@ -272,6 +289,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-88, QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
+- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (M7): DUN-65
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
@@ -284,7 +302,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (38 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, DUN-110, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (25 tests): WLD-357, WLD-53, WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, PRO-162, PRO-305, WLD-351, QST-272
 - [ ] **Batch 4** Needs time shift / reset (40 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (33 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (34 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185
 - [ ] **Batch 6** Serenitea Pot (own realm) (69 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
@@ -296,9 +314,9 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 14** Shop, gacha, battle pass (10 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (18 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188
 - [ ] **Batch 16** Other (29 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140, ACC-290
-- [ ] **Batch 17** Card game duels (170 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292, GCG-97, GCG-100, GCG-101
-- [ ] **Batch 18** Server config and restarts (68 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275
-- [ ] **Batch 19** Packet checks (read the gate trace) (115 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-47, PRO-48, PRO-202, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238, FEA-25, GCG-44, HOM-77
+- [ ] **Batch 17** Card game duels (176 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292, GCG-97, GCG-100, GCG-101
+- [ ] **Batch 18** Server config and restarts (69 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152
+- [ ] **Batch 19** Packet checks (read the gate trace) (122 tests): ACC-263, ACC-199, WLD-50, WLD-393, DUN-89, DUN-90, QST-81, QST-147, FEA-91, FEA-94, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-32, PRO-33, PRO-35, PRO-37, PRO-40, PRO-193, PRO-194, PRO-195, PRO-196, PRO-42, PRO-43, PRO-198, PRO-199, PRO-200, PRO-47, PRO-48, PRO-202, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-71, PRO-227, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-102, PRO-190, PRO-207, PRO-239, PRO-243, PRO-244, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-256, PRO-257, PRO-259, PRO-260, PRO-116, PRO-117, PRO-118, PRO-263, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-280, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, PRO-170, WLD-65, PRO-163, QST-233, PRO-166
 - [ ] **ACC 1.1** Logging in and the login burst (10 tests): ACC-7, ACC-248, ACC-8, ACC-9, ACC-12, ACC-13, ACC-18, ACC-19
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-33, ACC-37, ACC-39, ACC-40
@@ -325,7 +343,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (3 tests): ACC-187, ACC-188
-- [ ] **ACC 1.34** Elemental resonance and team counters (1 test): ACC-190
+- [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-202, ACC-203, ACC-205, ACC-207
@@ -338,7 +356,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.1** Scene entry and login placement (7 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
-- [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
+- [ ] **WLD 2.4** Scene team and field avatars (4 tests): WLD-32, WLD-33, WLD-37
 - [ ] **WLD 2.5** Entity ids and the scene entity (1 test): WLD-39
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
@@ -388,7 +406,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.8** Elemental energy and special gauges (1 test): CMB-51
 - [ ] **CMB 7.9** Stamina (4 tests): CMB-57, CMB-59, CMB-60, CMB-61
 - [ ] **CMB 7.10** Server buffs and satiation (2 tests): CMB-141, CMB-142
-- [ ] **CMB 7.11** HP debts (Bond of Life) (4 tests): CMB-67, CMB-68, CMB-69, CMB-72
+- [ ] **CMB 7.11** HP debts (Bond of Life) (5 tests): CMB-67, CMB-68, CMB-69, CMB-70, CMB-72
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
 - [ ] **CMB 7.13** Combat notify forwarding and co-op sync (1 test): CMB-163
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
@@ -413,7 +431,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (16 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-17
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (18 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-17, QST-18
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
@@ -463,7 +481,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **MP 13.5** Co-op world chat (1 test): MP-36
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-37, MP-41
 - [ ] **MP 13.7** Region services in multi (16 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-54, MP-55, MP-57, MP-68, MP-69
-- [ ] **PLT 14.1** The client patch (11 tests): PLT-1, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
+- [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
 - [ ] **PLT 14.3** Accounts and the account login (13 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-29, PLT-30, PLT-31, PLT-34, PLT-38
 - [ ] **PLT 14.4** SDK web endpoints (11 tests): PLT-40, PLT-41, PLT-247, PLT-248, PLT-249, PLT-43, PLT-45, PLT-46, PLT-47
@@ -473,6 +491,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.8** Gate login, routing and kicks (9 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
+- [ ] **PLT 14.11** Storage backends and the save blob (3 tests): PLT-125
 - [ ] **PLT 14.12** The broker: in-process, hub and NATS (1 test): PLT-131
 - [ ] **PLT 14.13** The gate to game tunnel (1 test): PLT-143
 - [ ] **PLT 14.14** Game engine core: ECS, signals, timers and persistence (2 tests): PLT-151, PLT-263
@@ -482,7 +501,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
 - [ ] **PLT 14.19** Operator tools: admin API and CLI (30 tests): PLT-201, PLT-204, PLT-205, PLT-289, PLT-290, PLT-291, PLT-293, PLT-295, PLT-297, PLT-206, PLT-207, PLT-298, PLT-299, PLT-300, PLT-208, PLT-209, PLT-210, PLT-211, PLT-301, PLT-302, PLT-303, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
-- [ ] **PLT 14.21** The all-in-one binary and the plugin facade (1 tests): PLT-226, PLT-227
+- [ ] **PLT 14.21** The all-in-one binary and the plugin facade (5 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (2 tests): PRO-18, PRO-19
@@ -490,7 +509,9 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
+- [ ] **PRO 15.8** Items, weapons, artifacts and resin (1 test): PRO-66
 - [ ] **PRO 15.12** Quests, talks, watchers and the codex (1 test): PRO-87
+- [ ] **PRO 15.13** Map, exploration, reputation and commissions (1 test): PRO-168
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (1 test): PRO-152
 - [ ] **PRO 15.15** Dungeons, tower and matching (5 tests): PRO-113
 - [ ] **PRO 15.16** Crafting and fishing (1 test): PRO-118
@@ -502,6 +523,7 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
+- [ ] client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, the `Discover` detail's refresh fields, when the client sends op 3, the 7.2 fields of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
 - [ ] client recovery (060 open question 3: what the "Use Long-Term Encounter Points" button sends): QST-125
@@ -511,10 +533,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields): ACC-129
 - [ ] client recovery (7.2 `AvatarChangeElementTypeRsp`): ACC-149
 - [ ] client recovery (7.2 `AvatarExpeditionStartRsp` field 12): ACC-168
-- [ ] client recovery (7.2 `CheckAddItemExceedLimitNotify` item lists): ACC-96
-- [ ] client recovery (7.2 `CombatEndType` values and a combat end list): DUN-65
-- [ ] client recovery (7.2 `PROP_MAX_TPS_STAMINA` number): FEA-143
-- [ ] client recovery (7.2 `PlayerLoginReq`, `PlayerLoginRsp` and `GetPlayerTokenRsp` fields): PLT-92
+- [ ] client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player` and the `GetPlayerTokenRsp` white list flags): PLT-92
 - [ ] client recovery (7.2 `ReliquaryDecomposeReq`): ACC-264
 - [ ] client recovery (7.2 `SetIsAutoUnlockSpecificEquipReq`): ACC-262
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
@@ -532,64 +551,44 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught rules and messages): FUT-12
 - [ ] client recovery (`AbilityInvocationFixedNotify` invoke fields): PRO-50
-- [ ] client recovery (`AbilityMixinGlobalShield.max_shield`): DUN-79
 - [ ] client recovery (`ActivityBannerClearReq` and `ActivityPlayOpenAnimNotify` have no 7.2 type): FEA-235
 - [ ] client recovery (`ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` cmd ids): PRO-131
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`): PRO-60
 - [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
-- [ ] client recovery (the loop dungeon condition and reward requests have no 7.2 type): FEA-248
+- [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`): PRO-164
-- [ ] client recovery (`CharAmusementInfo` `preview_stage_index`, `total_cost_time`): PRO-185
-- [ ] client recovery (`CharAmusementInfo` `total_cost_time` and `preview_stage_index`): WLD-384
-- [ ] client recovery (`CheckAddItemExceedLimitNotify` item lists): PRO-66
 - [ ] client recovery (`CityReputationInfo` parent quest lists): PRO-167
-- [ ] client recovery (`CoinCollectChooseSkillReq` 7.2 command id): WLD-381
-- [ ] client recovery (`CoinCollectChooseSkillReq` cmd id): PRO-180
-- [ ] client recovery (`CrystalLinkEnterDungeonReq` has no 7.2 command id): FEA-255
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` 7.2 command id): WLD-389
-- [ ] client recovery (`EntityFightPropChangeReasonNotify.change_hp_debts`): PRO-51
-- [ ] client recovery (`EntityMoveRoomNotify` 7.2 command id): WLD-65
-- [ ] client recovery (`EntityMoveRoomNotify` cmd id): PRO-163
-- [ ] client recovery (`ExpeditionChallengeEnterRegionNotify` cmd id, `cur_challenge_id`): PRO-182
-- [ ] client recovery (`FungusCultivateReq` and `FungusRenameReq` have no 7.2 type): FEA-267
-- [ ] client recovery (`FungusCultivateReq` has no 7.2 type): FEA-347
+- [ ] client recovery (`EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` cmd ids): PRO-178
+- [ ] client recovery (`ExpeditionActivityDetailInfo.cur_challenge_id`): PRO-182
+- [ ] client recovery (`FleurFairMusicGameStartReq` cmd id): PRO-179
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
 - [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
 - [ ] client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`): GCG-102
+- [ ] client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers): GCG-102
+- [ ] client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id): GCG-102
 - [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
 - [ ] client recovery (`GCGTCTavernInfoNotify` fields 3 and 10, the invited character's 7.2 point): GCG-41
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
-- [ ] client recovery (`GalleryFlowerCatchNotify` 7.2 command id): WLD-337
-- [ ] client recovery (`GalleryStopNotify` `reason` field): WLD-379
+
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags): PRO-97
-- [ ] client recovery (`HomeLimitedShopGoods` goods id, disable type and buy limit): PRO-170
 - [ ] client recovery (`HomePlantInfoReq` command id): HOM-51
-- [ ] client recovery (`InBattleMechanicusBuildingPointsNotify` 7.2 command id): WLD-348
-- [ ] client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
-- [ ] client recovery (`LanternRiteDoFireworksReformReq` cmd id): PRO-177
+- [ ] client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields): DUN-77, DUN-78
-- [ ] client recovery (`MistTrialFloorLevelNotify`, `DigActivityMarkPointChangeNotify` cmd ids): PRO-183
 - [ ] client recovery (`PlayerEyePointStateNotify` region ids): PRO-34
 - [ ] client recovery (`PlayerEyePointStateNotify` region ids): WLD-360
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
-- [ ] client recovery (`PlayerLoginReq.client_token`, the four `PlayerLoginRsp` fields): PRO-17
-- [ ] client recovery (`QuestProgressUpdateNotify.fail_progress_list`): PRO-92
-- [ ] client recovery (`QuestUpdateQuestTimeVarNotify` cmd id): PRO-165
-- [ ] client recovery (`QuickUseWidgetReq.is_force_ignore_cd`): PRO-105
-- [ ] client recovery (`RedeemLegendaryKeyReq` cmd id): PRO-166
-- [ ] client recovery (`RedeemLegendaryKeyReq` command id): QST-233
+- [ ] client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`): PRO-17
 - [ ] client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate): PRO-89
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
+- [ ] client recovery (`SeaLampTakePhaseRewardReq` cmd id): PRO-174
+- [ ] client recovery (`StartArenaChallengeLevelReq` cmd id): PRO-159
 - [ ] client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id): DUN-8
-- [ ] client recovery (`StartEffigyChallengeReq` has no 7.2 command id; only the console enters): FEA-245
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (`WinterCampEditSnowmanCombinationReq` and the winter camp gift, wish, reward and triathlon restart requests have no 7.2 command): FEA-343
-- [ ] client recovery (`WorldRoutineTypeInfo` progress fields): PRO-168
-- [ ] client recovery (`fail_progress_list` field of the 7.2 `QuestProgressUpdateNotify`): QST-209
-- [ ] client recovery (`maxHpDebtRatio` and `hpDebtTags`, hidden in 7.2; 018 names): CMB-70
 - [ ] client recovery (a 7.2 screen listing finished quests): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
@@ -611,41 +610,25 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 pose notify): ACC-158
 - [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump): HOM-56
 - [ ] client recovery (the 7.2 widget type registry): FEA-182
-- [ ] client recovery (the Bartender request cmd ids): PRO-173
-- [ ] client recovery (the Channeller Slab loop dungeon cmd ids): PRO-161
-- [ ] client recovery (the Effigy Challenge cmd ids): PRO-160
-- [ ] client recovery (the Fleur Fair cmd ids): PRO-179
-- [ ] client recovery (the Fungus cmd ids): PRO-176
 - [ ] client recovery (the Lua key that fills `pos_follow_config_id_map`; it is not in the 3.4 sources): HOM-100
-- [ ] client recovery (the Sea Lamp cmd ids): PRO-174
-- [ ] client recovery (the V2 enter request has no 7.2 command id; only the console enters): FEA-246
-- [ ] client recovery (the activity dungeon entry cmd ids): PRO-159
-- [ ] client recovery (the anchor point cooldown fields): PRO-104
+
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
-- [ ] client recovery (the balloon notifies' 7.2 command ids): WLD-335
 - [ ] client recovery (the client ack has no 7.2 command): FEA-151
-- [ ] client recovery (the fall notifies' 7.2 command ids): WLD-336
-- [ ] client recovery (the gallery score notify cmd ids): PRO-184
-- [ ] client recovery (the hit and fall notifies' 7.2 command ids): WLD-338
 - [ ] client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client): FEA-330
 - [ ] client recovery (the listed activity request cmd ids): PRO-181
 - [ ] client recovery (the listed card game message fields): PRO-143
-- [ ] client recovery (the loop dungeon requests have no 7.2 command id): FEA-247
-- [ ] client recovery (the mp play requests have no 7.2 command id): FEA-215
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
-- [ ] client recovery (the rogue diary start requests' 7.2 command ids): FEA-283
-- [ ] client recovery (the roguelike and rogue diary cmd ids): PRO-178
 - [ ] client recovery (the row reader's byte for the flag): DUN-15
 - [ ] client recovery (the rule row's timer and draw fields): GCG-54
 - [ ] client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `PlayerApplyCreateBlueprintNotify` command id): HOM-77
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
 - [ ] client recovery (the trigger collection order): GCG-58
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
-- [ ] client recovery (their 7.2 command ids, 051 task): WLD-344
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
 - [ ] client recovery (their command ids): HOM-57
 - [ ] client recovery (v72 field for `murderer_entity_id`): DUN-38
 - [ ] client recovery (v72 numbers of `invoke1st` to `invoke6th`): CMB-92
+- [ ] client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel): GCG-103
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
@@ -662,12 +645,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (009 q5): PRO-81
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
-- [ ] human decision (014 open question 2: keep refusing a standalone MongoDB server): PLT-125
+
 - [ ] human decision (016 open question: reword 001's data principle to name the zip form): PLT-166
 - [ ] human decision (018 open questions): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 - [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
-- [ ] human decision (022 open question: wait 60 s for the `World` stage's ping or 5 s for every stage): PLT-225
+
 - [ ] human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance): PLT-35
 - [ ] human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable): PLT-244
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
@@ -684,30 +667,28 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (031 open question 2): ACC-253
 - [ ] human decision (031 open question 3): ACC-252
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
-- [ ] human decision (037 open question 2: what discover refresh and change-character-index do): GCG-30
+
 - [ ] human decision (040 open question 1): WLD-63
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
 - [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
 - [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
-- [ ] human decision (058 open question "Quest scripts"): QST-18
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
+- [ ] human decision (058 progress 11-26-2026, "Quest fail counts on 7.2"): PRO-92, QST-209
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
 - [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195
-- [ ] human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design): GCG-102, GCG-103, GCG-104
-- [ ] human decision (076 open question 2: what Iansan's Caloric Balancing Plan counts, prepared skills or Plunging Attacks, and whose Nightsoul points it reads): GCG-80
-- [ ] human decision (076 open question 4: which Normal Attack Mika's Soulwind makes cheaper, and when his talent's +2 lands, since a Normal Attack ends the turn): GCG-80
-- [ ] human decision (077 open question: whether native Windows splits `Astrolabe.dll.orig.<name>` at the last dot and finds the original in `Plugins/` as Wine does): PLT-238
+
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
 - [ ] human decision (080 open question on the `source` of rows that replace derived ones: `Curated` or a new source value): QST-96
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
+- [ ] prerequisite (CMB-32's server-side shield absorb): DUN-79
 - [ ] prerequisite (CMB-98): CMB-97 (test)
 - [ ] prerequisite (FEA-285: the arena challenge activity): QST-237
 - [ ] prerequisite (QST-16): QST-216 (test), QST-222 (test)
@@ -718,14 +699,17 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does): WLD-221 (test)
 - [ ] prerequisite (a 7.2 group script turning interact on for gadget 70510009; none does): QST-236 (test)
 - [ ] prerequisite (a 7.2 group that sets `is_trigger_reload_group`; none does): WLD-113 (test)
+- [ ] prerequisite (a 7.2 general match activity that opens; none does): PRO-261 (test)
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 monster config that lists `entityTags.initTags`; none does): WLD-305 (test)
 - [ ] prerequisite (a 7.2 monster drop holding an `autoEnterBag` material; none does): WLD-254 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] prerequisite (a 7.2 row using `HOME_DO_PLANT`; none does): HOM-108 (test)
 - [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
+- [ ] prerequisite (a 7.2 row using `START_AVATAR_EXPEDITION`; none does): QST-253 (test)
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body): CMB-54
+- [ ] prerequisite (a 7.2 spincrystal that drops 141094 to 141098; none located yet): WLD-222 (test)
 - [ ] prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar): CMB-132 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
@@ -749,11 +733,26 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (drowning that kills the whole team): CMB-134 (test)
 - [ ] prerequisite (region 14 of activity 5011 reachable while a battle pass season on schedule 1200 runs): QST-271 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
-- [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq`): FEA-248, PRO-161
+- [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248, PRO-161
+- [ ] prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`): WLD-381, PRO-180
+- [ ] prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`): FEA-255
+- [ ] prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`): PRO-183
+- [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58, FEA-358
+- [ ] prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`): GCG-104
+- [ ] prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`): PRO-177
+- [ ] prerequisite (the 7.2 client lacks `QuestUpdateQuestTimeVarNotify`): PRO-165
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263
+- [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
+- [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
+- [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
+- [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267, FEA-347, PRO-176
 - [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175, FEA-341
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259, PRO-182
+- [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338, WLD-344, PRO-184
+- [ ] prerequisite (the 7.2 client lacks the rogue diary start and shikigami requests): FEA-283, PRO-178
+- [ ] prerequisite (the 7.2 client lacks two Fleur Fair requests): PRO-179
+- [ ] prerequisite (the 7.2 client lacks two Sea Lamp requests): PRO-174
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
@@ -794,6 +793,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG AI trees and timing"): GCG-67
 - [ ] server data (079 "GCG card preview flags"): GCG-68
 - [ ] server data (079 "GCG match punish times"): GCG-46
+- [ ] server data (079 "GCG PvE intentions"): GCG-68
 - [ ] server data (079 "GCG skill configs"): GCG-81
 - [ ] server data (079 "GCG tavern character quests"): GCG-41
 - [ ] server data (079 "GCG tavern refresh interval"): GCG-38

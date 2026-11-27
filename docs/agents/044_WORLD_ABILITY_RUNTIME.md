@@ -1882,3 +1882,33 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   their ids. Tests `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client` and, against
   the pack, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`; the CMB-89
   hilichurl check reruns in-game.
+- [11-26-2026] (17:36:24) On `fix/world-scene-single-team-update-with-resonance` (041, 11-26
+  entry): `sync_uninitialised_grants(world, avatars)` runs the grant sync now for the listed
+  avatars whose client init has not finished, without sending; the game seam calls it from
+  world-scene's `team_changed` hook, so the one scene team update carries a joiner's resonance
+  embryos. An initialised avatar is left to `sync_granted_abilities`, which sends its one
+  `AbilityChangeNotify` as before. Test
+  `a_team_change_carries_a_joiners_new_embryos_and_tells_the_initialised_avatar_once`, seen
+  failing first.
+- [11-26-2026] (18:18:39) Review fixes (041, the second 11-26 entry on the branch):
+  `sync_uninitialised_grants` is now `sync_field_grants`, official `RefreshAbilityGuard` of a
+  team change: every listed avatar's embryos and talent effects, and `AbilityChangeNotify` at once
+  for a client-initialised one in the scene. `sync_granted_abilities` and it send only when the
+  embryo list or the talent effects (`TalentParams`, a server override) actually changed, so a
+  grant change the hook or a group refresh already told sends nothing again; a talent change on
+  its own still notifies, as official `BaseTalent::enable` asks its guard to. Test
+  `a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo`, seen
+  failing first.
+- [11-26-2026] (18:42:06) On `fix/proto-v72-recover-fields-b` (q162, "Verify from client."): the
+  7.2 key `Summon` reads as `aliveByOwner` is not verified, and the data says it is the wrong key.
+  What holds: the 7.2 client's metadata has one action config class whose fields are exactly the
+  keys of the pack's 272 `Summon` rows, and the alias key is a plain `bool` on it. What breaks it:
+  23 `Summon` rows of the official 3.4 data pair one to one with 7.2 rows of the same ability file
+  (same branch, monster, slot, attach point and predicate). The alias key is true on all 23,
+  including the 4 whose 3.4 row sets `aliveByOwner: false` (the Fatuus cryo mage's fail branch,
+  the grass slime's no-lifetime branch); all 23 set `hasDrop: false`. Another bool of the same
+  class (set on 222 of the 272 rows, and in the module's second test fixture) follows
+  `aliveByOwner` on all 23: true on the 19 that set it, absent on the 4 that clear it. So the
+  alias key behaves like a no-drop or no-experience flag, and the other key is the alive-by-owner
+  flag. The client's owner death path that reads it cannot be seen without the binary. Code
+  unchanged, as asked; the current alias marks those 4 summons alive-by-owner.

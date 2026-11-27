@@ -3097,25 +3097,27 @@ async fn a_mongodb_url_without_a_database_is_refused() {
 }
 
 #[cfg(feature = "mongodb")]
-#[tokio::test]
-async fn a_standalone_mongodb_server_is_refused() {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_standalone_mongodb_server_appends_trims_and_purges_without_transactions() {
     use std::io::Write as _;
 
     let Ok(base) = std::env::var(MONGODB_STANDALONE_URL_VAR) else {
         let _ = writeln!(
             std::io::stderr(),
-            "skipped, not run: a_standalone_mongodb_server_is_refused ({} is not set)",
+            "skipped, not run: \
+             a_standalone_mongodb_server_appends_trims_and_purges_without_transactions \
+             ({} is not set)",
             MONGODB_STANDALONE_URL_VAR
         );
         return;
     };
-    let url = mongodb_url(&base, "open_shen_test_standalone");
-    let refused = Store::connect(&config(&url)).await;
-    assert!(
-        matches!(refused, Err(DataError::MongoStandalone)),
-        "{:?}",
-        refused.err()
-    );
+    let db = TestDb {
+        url: mongodb_url(&base, &test_database_name()),
+        backend: Backend::MongoDb,
+        cleanup: Cleanup::MongoDb,
+    };
+    purging_a_player_raises_its_trim_mark_past_every_op(&db).await;
+    db.cleanup().await;
 }
 
 /// The longest name MySQL allows; its migration lock name must still fit in 64 characters.

@@ -936,6 +936,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   official 3.4 rows wait on a cond (code 86) with no known 7.2.0 name. Recoverable from one
   account that reaches mains 70666 to 70669: the `QuestListUpdateNotify` (down, 24303) that first
   carries each step, and the conds that changed just before it.
+- [11-26-2026] plan 080, human answer 2026-11-26: official 3.4's rows win over the seed in the
+  2,084 mains whose 7.2 sub quest ids equal official's; 13 personal line first steps whose
+  `Inferred` row already was official's row are now `Official`. Nothing new is missing.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -3370,3 +3373,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-26-2026]` plan 068, `feat/feature-craft-unlocks-and-env-animal-codex`.
 - `[11-26-2026]` Seeded from official 3.4 (resource pack branch
   `feat/feature-craft-formula-unlock-method`); 068 `feat/feature-craft-formula-unlock-method`.
+
+### GCG PvE intentions
+
+- **Plans:** `076_GCG_ENGINE.md` ("PvE intentions"), `037_MULTI_MATCH_MP.md` (`gcg/create.rs`),
+  `017_RESOURCES_TABLES.md` (`Server/Gcg/PveIntention.json`, `GcgTables::pve_intentions`).
+- **Missing:** which skills each monster of a PvE game (`gameType` `PVE`) intends to use in each
+  round. Official generates them from the deck's adventure rule and the adventure rule table
+  (`PVEIntentionMgr`); without rows the server sends no intention and the 7.2 client shows none.
+- **Why server-side:** the adventure rule id and table are server config; the 7.2 client only
+  draws what `GCGMsgPVEIntentionInfo` gives it.
+- **Packets:**
+  - `GCGGameBriefDataNotify` (down, 8691) and `GCGAskDuelRsp` (down, 27205) at the duel start:
+    `game_id`, and `GCGDuel.field_list` (the monster side's character zone, guids in slot order)
+    with `card_list` (guid to card id).
+  - `GCGMessagePackNotify` (down, 24089) through the whole duel: `GCGMsgDuelDataChange` (round),
+    `GCGMsgPVEIntentionInfo` (`pve_intention_info`, GCGMessage case 1667: card guid to skill ids)
+    and `GCGMsgPVEIntentionChange` (case 1569, `RM`), recorded for any PvE activity level.
+- **Derivation:** for each `GCGMsgPVEIntentionInfo`, the round is the last `DuelDataChange`
+  round; each entry's guid maps to its slot in the monster side's character zone (`characterIndex`)
+  and becomes the row `{gameId, round, characterIndex, skillIds}`. The first info of a round wins;
+  a later one in the same round adds only slots the first lacked. Intentions depend on the
+  monster's dice, so one recording per game gives one plausible run; several fill rounds a short
+  duel never reached.
+- **Recoverable:** partial (one observed run per game, not the generator).
+- **Recorded:** `[11-26-2026]` plans 076 and 037, `feat/feature-gcg-arena-pve-pick-design`.

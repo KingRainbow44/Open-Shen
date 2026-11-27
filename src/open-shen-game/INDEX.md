@@ -117,11 +117,15 @@ The game server: world tasks, login and save, offline operations.
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`
-  (the startup `Vm` with the group and gadget constant tables, and scene 3's monster pools).
+  (the startup `Vm` with the group and gadget constant tables, scene 3's monster pools and the
+  quest share configs).
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
 - `src/quest_report.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
   subcommand: loads only the quest area, reports the gate against the stock plugins, or one main
   quest's reasons, as text or JSON; fails on bad arguments, an unknown main or a pack load error.
+- `src/quest_scripts.rs`: The startup read of every `Quest/Share/Q<main>ShareConfig.lua` into
+  player-quest's `QuestScripts`, points resolved against the scenes' dummy points; a broken file
+  is skipped, unplaced points counted in one warning.
 - `src/runtime/`: World tasks, session routing, dispatch and flush, indexed in
   `src/runtime/INDEX.md`.
 - `src/save/`: Leaving, saving, the saver, the save-wait cache, the envelope and offline ops,

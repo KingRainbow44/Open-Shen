@@ -21,6 +21,13 @@ message SeatSetupBin {
   repeated uint32 hp_override = 6;
   // A table deck: the deck limits are not checked.
   bool fixed_deck = 7;
+  repeated PlannedIntentionBin intentions = 8;
+}
+
+message PlannedIntentionBin {
+  uint32 round = 1;
+  uint32 slot = 2;
+  repeated uint32 skills = 3;
 }
 
 message PhaseTimersBin {

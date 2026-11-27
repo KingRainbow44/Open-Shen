@@ -14,7 +14,7 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_player_core::team::TeamLimits;
-use open_shen_player_quest::QuestExecFailures;
+use open_shen_player_quest::{QuestExecFailures, QuestScripts};
 use open_shen_resources::{Area, GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
@@ -42,6 +42,7 @@ use crate::config::{
 use crate::coop::CoopTimes;
 use crate::login::born::{AUTO_BORN_AVATAR, AutoBorn};
 use crate::login::ping::PingChecks;
+use crate::quest_scripts::load_quest_scripts;
 use crate::seam::audit::AuditCallout;
 
 /// `Default` is what the plugins' own `init_world` would fill in; tests build worlds with it.
@@ -104,6 +105,7 @@ pub struct GroupScripts {
     pub patterns: PatternScripts,
     pub dummy_points: SceneDummyPoints,
     pub born_points: SceneBornPoints,
+    pub quest_scripts: QuestScripts,
     /// 049's `WorldSpawns` groups, built only with `[game.world] world_spawns` on.
     pub overlays: Option<OverlayGroups>,
 }
@@ -277,6 +279,7 @@ impl WorldPreset {
             world.insert_resource(scripts.patterns.clone());
             world.insert_resource(scripts.dummy_points.clone());
             world.insert_resource(scripts.born_points.clone());
+            world.insert_resource(scripts.quest_scripts.clone());
             if let Some(overlays) = &scripts.overlays {
                 world.insert_resource(overlays.clone());
             }
@@ -417,6 +420,8 @@ pub fn group_scripts(
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
     let dummy_points = dummy_points(&mut vm, scenes)?;
+    let quest_scripts =
+        load_quest_scripts(&mut vm, paths.iter().map(String::as_str), &dummy_points);
     let born_points = born_points(&mut vm, scenes);
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
     let pools = load_monster_pools(&mut vm);
@@ -428,6 +433,7 @@ pub fn group_scripts(
         patterns,
         dummy_points,
         born_points,
+        quest_scripts,
         overlays: None,
     })
 }
@@ -720,6 +726,7 @@ mod tests {
             patterns: PatternScripts::default(),
             dummy_points: SceneDummyPoints::default(),
             born_points: SceneBornPoints::default(),
+            quest_scripts: QuestScripts::default(),
             overlays: None,
         }
     }
