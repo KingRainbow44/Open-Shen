@@ -170,9 +170,9 @@ Rules (from `PlayerQuestComp`, `Quest`, `ParentQuest`):
 
 - A sub quest exists in `quests` from accept until its parent ends. When the parent finishes,
   fails or is canceled, each child's last state moves into `ParentQuest::children` and the child
-  leaves `quests` (official `recordChildQuestState` then `internalRemoveQuest`; agent, verify the
-  exact point against `internalFinishParentQuest`). `state(quest)` reads `quests` first, then
-  the parent's `children`, else `None`.
+  leaves `quests` (official `recordChildQuestState` then `internalRemoveQuest`; a finish removes
+  every config child, live or not, see parent finish below). `state(quest)` reads `quests` first,
+  then the parent's `children`, else `None`.
 - A finished parent stays in `parents` for ever with its finish counts. A repeatable main quest
   (`MainQuestRow.repeatable`) may accept steps again, but official 3.4 never reopens a finished
   parent on accept: a rerun cancels (daily task refresh, reputation, activities) or resets
@@ -287,8 +287,10 @@ unless exec `UPDATE_PARENT_QUEST_REWARD_INDEX` moved it; agent, verify
 locked it (057 `team::unlock(TeamLockBy::Quest(main))`); recheck `CondKind::MainQuestFinished`
 through 054's `open_state::recheck`, which also reruns 054's level walk with no gain (official
 `tryLevelUp` after the limits change), so adventure exp stored at a quest-locked cap levels the
-player up as soon as the ascension quest's parent finishes. The children then leave `quests` as
-silent remove ops (official `removeQuest(child, .., is_notify = false)`). Parent fail and
+player up as soon as the ascension quest's parent finishes. Every config child (the main's sub
+quests, or a random parent's rolled steps) then leaves `quests` as a silent remove op (official
+`removeQuest(child, .., is_notify = false)` over `child_quest_list`), so a step a post-quest
+accept queued behind the finish is removed too. Parent fail and
 cancel (`internalFailParentQuest`, `internalCancelParentQuest`) record no child states: they set
 the state, notify `FinishedParentQuestUpdateNotify`, emit, grant nothing, remove every child with
 `QuestDelNotify`, then drop the parent record (`removeParentQuest`), so the main can be accepted
@@ -1803,5 +1805,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   its child states, and a rerun cancels or resets the parent first. With the commission entrance
   rows, a Fontaine commission's step waiting on its finish step (2401507, 2402107) had restarted
   mains 24015, 24016, 24017, 24020 and 24021 (QST-205; test
-  `a_step_waiting_on_the_finish_step_does_not_reopen_its_finished_repeatable_parent`, seen
+  `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`, seen
   failing first). Its in-game check is not run.
+- [11-27-2026] (04:47:22) Parent finish removes every config child (the main's sub quests, or a
+  random parent's rolled steps), not only the steps live at finish time, as official
+  `internalFinishParentQuest` over `child_quest_list`: the step a post-quest accept queued behind
+  the finish op had stayed live under the finished parent (QST-205; test seen failing first).
