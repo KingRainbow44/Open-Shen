@@ -4528,7 +4528,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
     `Summon` sets `sightGroupWithOwner`, then the host lures it toward the guest; its summons
     appear on the guest's screen together with their summoner, not before.
-  - [ ] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
+  - [x] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
     current avatar.
   - [x] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
     world; the guest sees the field, and the log has no "ability FieldEntityCountChangeMixin not
@@ -4826,8 +4826,8 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `a_monster_that_is_not_an_env_animal_refuses_with_fail`,
     `an_env_animal_without_a_monster_gather_row_refuses_with_fail`,
     `an_env_animal_beyond_the_reject_distance_answers_distance_long`
-  - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
-  - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
+  - [x] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
+  - [x] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
   - [x] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
@@ -6209,7 +6209,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina wheel is about a third full, not empty.
 - [x] **CMB-136** Each avatar the entry revive touched has its HP and life state told to the owner after the login burst; the current avatar's HP also goes to the other players viewing it, after the owner's (official `notifyProp`).
   - unit-tested: world-combat `an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst`, `a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched`, `an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst`, `the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp`
-  - [ ] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
+  - [x] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.
@@ -6514,7 +6514,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
     the guest; the guest sees the meteor fall and the Jade Shield shell on its own avatar. 7.2
     draws no shield segment on an avatar's HP bar, the caster's own included.
-  - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
+  - [x] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
     still sees the skill's lightning arc on the host's Beidou.
   - [x] **In-game:** in co-op, the host eats a team buff dish (ACC-111), then the guest joins; the
     host's buff still shows on the host's avatar, ends on time, and neither client logs a missing
@@ -11990,7 +11990,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 - [x] **MP-72** Every world player hears each world player's ping every second (`WorldPlayerRTTNotify`, official `notifyAllPlayerRttInfo` from both world kinds' timer), alone included; the ping is the gate's KCP round trip from the last `PingReq` or `SceneInitFinishReq`, and a player the gate never stamped reports official's -1 (4294967295).
   - unit-tested: world-scene `rtt_goes_out_every_second_to_the_world_even_alone`, `rtt_lists_every_peer_and_an_unstamped_one_as_official_minus_one`
   - see also: WLD-24
-  - [ ] **In-game:** in co-op, open the co-op player list; each player's entry shows a ping, and it changes over a few seconds as the connection varies.
+  - [x] **In-game:** in co-op, open the co-op player list; each player's entry shows a ping, and it changes over a few seconds as the connection varies.
 
 ### 13.4 Leaving, kicking and the dissolve
 Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031. Milestone: M6.
@@ -12493,7 +12493,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `oversized_message_is_dropped_and_the_session_stays`, `an_outbound_message_over_the_kcp_ceiling_closes_the_session_with_server_kick`, `a_full_session_inbox_closes_that_session_only`, `the_message_ceiling_is_computed_from_the_kcp_window_and_mtu`
 - [x] **PLT-81** Many sessions on one gate run as one task each, in order, with ids from 1 skipping live ids; each sees the others' movement.
   - unit-tested: gate `messages_of_one_session_reach_the_session_task_in_order`, `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`, `a_lease_dropped_by_a_panic_removes_its_session`, `the_load_watch_follows_inserts_and_lease_drops`
-  - [ ] **In-game:** with two clients logged in on the same gate, walk both at once for a minute; each sees the other move and neither disconnects.
+  - [x] **In-game:** with two clients logged in on the same gate, walk both at once for a minute; each sees the other move and neither disconnects.
 - [x] **PLT-82** Gate config is checked at load (official KCP defaults, unknown keys, port 0 refused for the advertised `kcp` endpoint, a wildcard advertise host refused, missing keys directory).
   - unit-tested: gate `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`, `kcp_defaults_are_the_official_values`, `kcp_section_maps_every_key_onto_kcp_config`, `advertise_port_zero_is_refused_at_load`, `kcp_endpoint_follows_the_bound_port_unless_advertised`, `a_wildcard_advertise_host_or_bad_domain_is_refused`, `a_missing_key_directory_fails_at_load`
   - blocked: human decision (026 open question 1: an unset `advertise_host` defaults to `127.0.0.1` or follows the bound address)
