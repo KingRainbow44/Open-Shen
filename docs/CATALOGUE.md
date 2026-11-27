@@ -305,7 +305,7 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
   - [x] **In-game:** start the client fresh and log in with a fresh account; the name card page marks the default name card as current and lists it as unlocked.
 - [x] **ACC-56** A name card item is used on gain: it unlocks the card with `UnlockNameCardNotify` and never stays in the bag.
   - unit-tested: player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`
-  - [ ] **In-game:** Name card item: grant a name card item (210002) through a command; the unlock popup shows and the profile page lists the card as unlocked, also after a relog.
+  - [ ] **In-game:** send the server contact `mail Card Test 210004:1` and claim the mail in the mailbox; the claim lists the Klee name card, and the profile's name card page lists it as unlocked, also after a relog. No first-get popup: 297 of the 298 7.2 name card rows set `noFirstGetHint`, as 3.4 does.
 - [x] **ACC-57** Profile pictures unlock by the 7.2 unlock type (default, owned avatars, owned costumes, picture items) and are repaired at each login; the born traveler's picture is unlocked and worn.
   - unit-tested: player-core `obtaining_an_avatar_unlocks_its_picture`, `login_backfills_the_default_pictures_and_each_owned_avatars`, `login_backfills_an_owned_costume_s_picture`, `born_unlocks_and_wears_the_starting_avatars_picture`
   - [x] **In-game:** finish the born screen with a fresh account; the profile page and the paimon menu show the chosen traveler as the head image.
@@ -318,9 +318,9 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
   - unit-tested: player-core `the_picture_data_lists_only_the_unlocked_special_pictures`
   - [x] **In-game:** grant the profile picture item 320002 through a command, then open the profile
     picture page; picture 200010 is listed and can be worn.
-- [x] **ACC-59** A head image follows its avatar's outfit: changing the avatar's costume changes the head image, and leaves another avatar's alone.
-  - unit-tested: player-core `wearing_a_costume_shows_in_the_info_the_scene_and_the_head_image`, `a_costume_change_leaves_another_avatar_s_head_image_alone`
-  - [ ] **In-game:** wear Barbara's picture as the head image, then change her outfit; the profile page's head image shows the new outfit.
+- [x] **ACC-59** A head image's costume follows its avatar's outfit, and leaves another avatar's alone; the worn picture stays, since 7.2 draws the head image by `picture_id` and picks a costume's picture separately.
+  - unit-tested: player-core `wearing_a_costume_shows_in_the_info_the_scene_and_the_head_image`, `a_costume_change_leaves_another_avatar_s_head_image_alone`, `a_costume_change_leaves_the_worn_picture_alone`
+  - [ ] **In-game:** wear Barbara's picture (400), grant item 340000 by command and change her outfit to Summertime Sparkle (costume 201401); the profile page still shows picture 400. Then open the profile picture page; Barbara: Summertime Sparkle (401) is listed, can be worn, and shows on the profile page, also after a relog.
 
 ### 1.7 Nickname and signature audit
 Crates: player-core (`basic/audit.rs`), game (seam `audit.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
