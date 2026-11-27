@@ -1144,7 +1144,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
 - [x] **ACC-224** `killall [group|all] [force]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group id that group's), sparing partners and other scenes; a monster in limbo stops at its floor unless `force` is given.
   - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`
-  - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
+  - [x] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
   - [x] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises the seal's count, it reaches 10 of 10 and the seal opens.
   - [x] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `killed 0 monsters`. Then type `killall force @<uid>`; the reply says `killed 1 monsters` and the boss dies.
 - [x] **ACC-225** `energy` fills every field avatar's burst, special gauges included.
@@ -12680,24 +12680,24 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - blocked: human decision (035 open question: keep the grant guard on `create_account`)
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
-  - [ ] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
+  - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
   - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000` prints "queued for next login"; after logging in, Mora is 1000 higher.
   - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 104003 5`; the CLI says queued; log in; five Hero's Wit are in the bag.
 - [x] **PLT-205** `player tp <uid> <x> <y> <z> [--scene <id>]` moves an online player (scene 0 is the current one), printing the console's line.
   - unit-tested: cli `tp_takes_negative_coordinates`; admin `every_run_op_variant_converts_to_the_internal_op`
   - see also: ACC 1.39 to 1.44
-  - [ ] **In-game:** `open-shen-cli player tp <uid> 2252 216 -888 --scene 3` with the player in the world; the avatar moves to that spot and the CLI prints the console's line.
+  - [x] **In-game:** `open-shen-cli player tp <uid> 2252 216 -888 --scene 3` with the player in the world; the avatar moves to that spot and the CLI prints the console's line.
 - [x] **PLT-289** `player spawn <uid> monster|gadget <id> [count] [--level]` spawns beside an online player.
-  - [ ] **In-game:** `open-shen-cli player spawn <uid> monster 21010101 1`; a hilichurl spawns beside the avatar.
+  - [x] **In-game:** `open-shen-cli player spawn <uid> monster 21010101 1`; a hilichurl spawns beside the avatar.
 - [x] **PLT-290** `player setprop <uid> <prop> <value>` sets a player prop (a currency by granting or paying the difference, stamina on the current avatar).
-  - [ ] **In-game:** `open-shen-cli player setprop <uid> <prop> <value>` naming the Mora currency prop and a new amount; the bag shows exactly that amount of Mora.
+  - [x] **In-game:** `open-shen-cli player setprop <uid> <prop> <value>` naming the Mora currency prop and a new amount; the bag shows exactly that amount of Mora.
 - [x] **PLT-291** `player quest <uid> accept|finish <id> [--force]` accepts or finishes a quest as the console does; `--force` accepts past the startability gate and is refused on a finish.
   - unit-tested: cli `quest_parses_uid_action_id_and_force`
   - [ ] **In-game:** on an account at the end of main quest 353, `open-shen-cli player quest <uid> accept 35501`, then `player quest <uid> finish <its running step>`, then let a team member fall and run `player heal <uid>`; each prints the console's line (`accepted quest`, `finished quest`, `healed <n> avatars`) and the quest log and HP bars change as they do for the console's `quest` and `heal`.
 - [x] **PLT-292** `player heal <uid>` heals and revives the team (run by PLT-291's check).
   - unit-tested: cli `heal_parses_the_uid`
 - [x] **PLT-293** `player godmode <uid> on|off` keeps the team from taking damage.
-  - [ ] **In-game:** `open-shen-cli player godmode <uid> on`, then stand in a hilichurl camp; HP stays full under its hits. `off`; hits land again.
+  - [x] **In-game:** `open-shen-cli player godmode <uid> on`, then stand in a hilichurl camp; HP stays full under its hits. `off`; hits land again.
 - [x] **PLT-294** `player unlockmap <uid>` unlocks every waypoint and area for an online player.
   - unit-tested: transport `an_online_unlock_map_goes_to_the_game_holding_the_player`
   - [x] **In-game:** `open-shen-cli player unlockmap <uid>` on a fresh account in the world; the map shows every waypoint unlocked and every area open.
@@ -12710,11 +12710,13 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - unit-tested: cli `audit_result_parses_kind_content_and_verdict`
   - [ ] **In-game:** change the nickname in the client while `[game.audit] url` points at a stub service, then `open-shen-cli player audit-result <uid> nickname <name> pass`; the profile shows the new name (online at once, or after the next login when logged out).
 - [x] **PLT-297** `player charge-back <uid> <currency> <amount>` takes a currency back, into debt when too little is held.
-  - [ ] **In-game:** `open-shen-cli player charge-back <uid> 201 100` with the player online; Primogems drop by 100 (to 0 and into debt when fewer were held).
+  - [x] **In-game:** `open-shen-cli player charge-back <uid> 201 100` with the player online; Primogems drop by 100 (to 0 and into debt when fewer were held).
 - [x] **PLT-206** `run --uid <uid> -- <line>` runs any console command line on the game that registered it (preferring the one holding the target), with quoted words kept as one word.
   - unit-tested: cli `run_words_survive_the_games_line_grammar`, `run_takes_the_line_after_two_dashes`; transport `run_command_goes_to_the_lowest_game_that_registered_the_command`, `run_command_prefers_the_registered_game_holding_the_target`, `run_command_for_a_command_no_game_registered_is_unknown_command`
   - [ ] **In-game:** `open-shen-cli run --uid <uid> -- give 202 10` with the player online; the CLI prints the game's line and Mora rises by 10.
+    - FAIL 2026-11-27 L18-9: the CLI prints "error: unknown command give" (also `help`, `heal`); only custom commands like `weather` reach a game, since games report only custom specs to node.
   - [ ] **In-game:** `open-shen-cli run --uid <uid> -- give "Mystic Enhancement Ore" 10` with the player online; the quoted name reaches the game as one word and 10 ores arrive.
+    - FAIL 2026-11-27 L18-9: "error: unknown command give", same cause as the check above.
 - [x] **PLT-207** `player kick <uid>` goes through node with the server kick reason; an offline player answers player offline.
   - unit-tested: transport `kick_goes_through_node_with_the_server_kick_reason`, `kick_of_an_offline_player_is_player_offline`
   - see also: PLT-96
@@ -12730,11 +12732,12 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-208** `player mail` sends a mail with items to the uid's multi partition; `mail global send|revoke` sends a region-wide mail with a window that accounts created later never get.
   - unit-tested: transport `mail_goes_to_the_partition_owning_the_uid`, `mail_to_an_unknown_player_is_not_found`; cli `mail_items_parse_as_id_and_count`, `a_global_mail_needs_an_end`; admin `a_global_mail_carries_its_window_and_text_body`
   - see also: MP-45, MP-47
-  - [ ] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
+  - [x] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
   - [ ] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>` while a player is in the world; the mail shows in the mailbox; an account created after the send never gets it; `mail global revoke <id>` removes it from mailboxes that had not read it.
 - [x] **PLT-209** `player find` and `player status` look players up by nickname or account and report where each is (online, save-wait, offline).
   - unit-tested: transport `find_players_asks_the_named_regions_dbgate`, `player_status_returns_each_location`, `player_status_without_uids_is_a_bad_argument`; admin `presence_maps_each_state`, `find_players_keeps_its_key_and_limit`
   - [ ] **In-game:** with uid U online and V logged out, `open-shen-cli player find --nickname <U's name>` prints U's uid, and `player status U V` prints U online on its game and V offline.
+    - FAIL 2026-11-27 L18-10: `player find --nickname second2` (uid 100000012, name shown in the Paimon menu) prints nothing, `find --uid` shows an empty name column, and `player status 100000012 100000011` prints only the online uid, no offline line for 100000011.
 - [x] **PLT-210** `player export` writes a logged-out player's last save to a file and `player import --expected-version` replaces the stored player with it, including deleting blocks the export lacks.
   - unit-tested: admin `an_exported_player_round_trips_through_the_api_export`, `an_export_of_another_format_is_a_bad_argument`; cli `import_needs_the_expected_version`, `an_export_prints_without_its_blobs`
   - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
