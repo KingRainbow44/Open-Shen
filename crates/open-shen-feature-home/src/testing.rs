@@ -323,6 +323,7 @@ fn bgm(bgm_id: u32, is_default_unlock: bool) -> HomeBgmRow {
     HomeBgmRow {
         bgm_id,
         is_default_unlock,
+        ..HomeBgmRow::default()
     }
 }
 

@@ -129,10 +129,11 @@ and the save parts.
   `record_oneoff_death`, `group_cleared`; a gadget 017's `ViewpointOneoffs` lists counts as
   `isOneoff` (048's every-viewpoint-one-off deviation).
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
-  `update_regions` for current avatars and player-controlled entities, reload regions, region
-  vision type lists (re-granted to an avatar still inside after a same-scene goto, filtered by
-  the scene's mutex table), `dummy_region`, `hold_eye_point` and `EyeBigRegion` (the big region
-  copy the eye point check reads, so it outlives the group's unload).
+  `update_regions` for current avatars and player-controlled entities (a hidden one stands in
+  no region), `leave_on_disappear` (a hidden or departing avatar leaves at once), reload
+  regions, region vision type lists (filtered by the scene's mutex table), `dummy_region`,
+  `hold_eye_point` and `EyeBigRegion` (the big region copy the eye point check reads, so it
+  outlives the group's unload).
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
   `GroupLoadMesh` (the official static group load mesh, `normal_cell` for weather lookups, the
   scene's vision type mutex table, `death_zone_listeners`: the groups with an

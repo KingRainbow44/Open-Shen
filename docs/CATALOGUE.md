@@ -2887,17 +2887,33 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
 Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
 - [x] **WLD-136** Sphere, cubic, cylinder and polygon regions raise one `ENTER_REGION` and one
   `LEAVE_REGION` per crossing for the current avatar; switching avatars or a team change inside
-  moves membership without an event.
+  moves membership without an event. Hiding the avatar (a same-scene goto) leaves its regions at
+  once and showing it enters those it stands in, so the region's vision types come back; leaving
+  the scene leaves them too. A region loaded around the avatar enters it once the avatar shows.
   - unit-tested: world-group `sphere_cubic_cylinder_and_polygon_contain_their_points`,
     `entering_and_leaving_a_region_raise_one_event_each`,
     `switching_avatars_inside_a_region_moves_membership_without_an_event`,
     `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
-    `an_empty_region_source_matches_only_avatars`
+    `an_empty_region_source_matches_only_avatars`,
+    `a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again`,
+    `a_hide_and_show_within_one_region_pass_leaves_and_enters_again`,
+    `hiding_the_avatar_leaves_its_regions_before_the_next_pass`,
+    `leaving_the_scene_inside_a_region_raises_leave_region`,
+    `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`,
+    `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
+  - [ ] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
+    to another spot inside it in the same scene; once the loading screen clears, the server log
+    shows one LEAVE, then one ENTER.
+  - [ ] **In-game:** stand in a region with a `vision_type_list` whose objects show only inside it
+    and teleport to another spot inside it in the same scene; after the loading screen clears,
+    those objects show again.
+  - [ ] **In-game:** stand in a region whose group logs its LEAVE trigger, then teleport to another
+    scene; the server log shows one LEAVE for that region. Log out inside it; the same.
 - [x] **WLD-137** A region's trigger source picks which entities count (avatars by default, any with
   0, one entity type by number); a monster entering an avatar-only region raises nothing.
   - unit-tested: world-group `a_zero_region_source_matches_any_entity_type`,
@@ -3334,7 +3350,19 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `a_perform_operation_needs_the_effect_type_and_full_vectors`,
     `a_uid_op_notify_goes_to_each_target_in_the_scene_and_needs_all_five_keys`
   - [ ] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster has
-    died; when the group loads, the heavy rain effect shows around x -3698, z -1756.
+    died; when the group loads, the heavy rain effect shows around x -3698, z -1756. Needs the
+    spot in rain weather area 3017 (quest 72132 accepted, 7213204 not finished yet) and weather
+    area 3151 closed: the server should send `SceneAreaWeatherNotify` 3017 there, not 3151.
+    - FAIL 2026-11-27 MAIN71: the host got the three `LuaEnvironmentEffectNotify` as official
+      sends them, but no rain showed. The host stood in weather area 3151 (cloudy, priority 5000),
+      which the hide and seek gallery groups open at their load and close only when the hunter or
+      the hiders win, so the console-ended plays of 11-27 left it open; the cleanup group
+      133212610's one enter fire was spent at 11-26 18:01:32 and its interval refresh (24 h) was
+      not due. Both match official 3.4. Fixed for rerun: the rain path itself needs no change; a
+      separate fix found on the way makes a same-scene goto inside a region leave it and enter it
+      again, as official, so the region triggers fire on a goto rerun. Rerun once 3151 is
+      closed (133212610 loaded more than 24 h after that fire closes it, or no gallery ended
+      early since) with 3017 as above.
   - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
     region 22012); the heavy rain effect changes as its leave region trigger resets it.
   - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the player
@@ -4125,7 +4153,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.
-  - [ ] **In-game:** defeat the Electro Hypostasis and leave its chest for ten minutes; the chest
+  - [x] **In-game:** defeat the Electro Hypostasis and leave its chest for ten minutes; the chest
     fades unclaimed.
   - [x] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
@@ -6489,9 +6517,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [ ] **In-game:** with `open_shen_world_ability=trace`, log in and enter the big world; the log shows "scene ability invoke ... dispatched" and no "unknown entity 0x98100001" or "unknown entity 2551185409" line.
   - [x] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the server log has no `AbilityInvocationFailNotify`.
   - [x] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's effects (a shield, a summon) appear on the host's avatar.
-- [ ] **CMB-92** `AbilityInvocationFixedNotify` is read on 7.2 (handled in field order, but none of its six invoke fields has a 7.2 number).
+- [x] **CMB-92** `AbilityInvocationFixedNotify` is read on 7.2, its six invoke fields handled in field order.
   - unit-tested: world-ability `the_fixed_notify_is_handled_in_field_order`
-  - blocked: client recovery (v72 numbers of `invoke1st` to `invoke6th`)
+  - see also: PRO-50
 - [x] **CMB-93** The modifier change meta row: properties, thresholds and `duration` evaluated on the parent instance (a named config when there is no instance), a removal by local id, and an unknown local id failing. Element reactions are CMB-73 and special energy deltas CMB-51.
   - unit-tested: world-ability `modifier_change_added_applies_the_modifier`, `a_threshold_modifier_change_evaluates_on_the_parent_instance`, `modifier_change_evaluates_its_config_properties_on_the_parent_instance`, `modifier_change_removed_removes_the_modifier`, `modifier_change_without_an_instance_falls_back_to_the_named_config`, `modifier_change_with_an_unknown_local_id_fails`
 - [x] **CMB-147** Override param meta rows: a special float argument, an override param set or cleared, and a reinit that replaces the whole map.
@@ -6729,12 +6757,10 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - blocked: server data (079 "Challenge settle and counting")
 - [ ] **DUN-77** The reaction count types (`ELEMENT_REACTION_COUNT`, `CRYSTAL_ELEMENT_REACTION_COUNT`, `SWIRL_ELEMENT_REACTION_COUNT`) count the team's reactions near the group.
   - partial: refused at begin today (DUN-73)
-  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
-  - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
+  - unblocked: the reaction meta's trigger (6), reaction (11), source (15) and reactor (13) recovered; world-combat raises `ElementReactionTriggered` from 7.2 reports, the count not built
 - [ ] **DUN-78** `FREEZE_ENEMY_IN_TIME` counts monsters frozen inside its time.
   - partial: refused at begin today (DUN-73)
-  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
-  - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
+  - unblocked: the reaction meta's trigger (6), reaction (11), source (15) and reactor (13) recovered; world-combat raises `ElementReactionTriggered` from 7.2 reports, the count not built
 - [ ] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` counts the damage a shield absorbs.
   - partial: refused at begin today (DUN-73) / needs CMB-32's server-side shield absorb
   - unblocked: `AbilityMixinGlobalShield.max_shield` recovered (8), the count not built
@@ -6919,8 +6945,8 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
 - [x] **DUN-37** Way points and slip revive points activate by client request or the script's `ActivateDungeonCheckPoint` (a repeat made newest); a new way point is announced to the instance, and each arrival gets the whole list.
   - unit-tested: world-dungeon `an_arrival_gets_the_whole_way_point_list`, `a_new_way_point_is_announced_to_the_instance`, `a_point_of_another_kind_is_refused`, `a_script_activation_announces_a_new_way_point_once`, `a_script_activation_of_a_known_point_makes_it_the_newest`, `a_script_activation_takes_a_slip_point_and_refuses_any_other_point`, `a_script_way_point_after_a_reset_waits_for_an_arrival`, `a_client_way_point_after_a_reset_waits_for_an_arrival`, `a_script_activation_off_an_instance_is_not_in_a_dungeon`, `a_slip_revive_point_is_kept_apart`; script-world-dungeon `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`, `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`
   - [ ] **In-game:** at AR 35 enter dungeon 103 from scene 3 point 218 (`tp -904 250 255 3`); once the first phase ends and group 220034001 moves the party down to the lower arena, it activates way point 3. Let the whole party fall and choose revive; the party stands on the lower arena (around `-0.1 -56.3 18.2`), not at the dungeon start.
-- [ ] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2.
-  - blocked: client recovery (v72 field for `murderer_entity_id`)
+- [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
+  - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
   - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit.
 
 ### 8.10 Settle and the result screen
@@ -7309,9 +7335,15 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
   - [x] **In-game:** on an account that never ran world quest 71098, `tp 936 213 334 3` and take a step inside region 830010 of group 133104830 (30 m around x 936, z 334); `QuestListUpdateNotify` accepts 7109801 at once and Garcia gets a blue "!" (7109801 and 7109802 are `QUEST_HIDDEN`, so the log lists "Garcia's Paean" only from 7109803, after talking to him).
 - [x] **QST-38** The 3.4 element conds `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL` and `AVATAR_ELEMENT_NOT_EQUAL`, as official 3.4 and the 7.2 client's talk cond evaluator read them; an element change re-runs the two element ones' accept checks, and a current avatar change (official `changeCurAvatar`: a switch or a scene team change, not a death swap or a scene entry) all three. No 7.2 accept row uses the three (only 13 talk begin conds do, which the 7.2 client evaluates), so no in-game check reaches them.
   - unit-tested: player-quest `the_element_conds_read_the_current_depot_s_energy_skill`, `can_change_element_asks_whether_the_current_avatar_has_candidate_depots`, `an_element_change_accepts_quests_waiting_on_the_new_element`, `a_current_avatar_change_accepts_quests_waiting_on_the_new_avatar_s_element`; player-core `the_first_team_raises_no_current_avatar_change`, `a_switch_raises_current_avatar_changed_and_a_death_swap_does_not`, `a_scene_team_raises_current_avatar_changed_and_a_scene_entry_does_not`
-- [ ] **QST-39** The post-3.4 conds the 7.2 data uses (97 types, only `PRESENT_AT_SPECIFIC_SCENE` recovered): `QUEST_GLOBAL_VAR_NOT_EQUAL`, `IN_VEHICLE_BY_FEATURETAG`, `QUEST_STATE_NOT_EQUAL`, `STATE_INTERVAL`, `PACK_HAVE_ANY_ITEM`, `PLAYER_CURRENT_AVATAR`, `GROUP_GADGET_STATE_EQUALS` and the rest; each blocks its main quests until recovered.
-  - blocked: client recovery (each cond's meaning, by the recovery rule of 059)
+- [ ] **QST-39** The post-3.4 conds the 7.2 data uses (54 types in the 7.2.0 pack, all in talk begin conds the 7.2 client checks; no accept row names one, so none blocks a main today). Recovered from the 7.2 client's talk cond evaluator and built as accept conds: `QUEST_STATE_NOT_EQUAL`, `QUEST_GLOBAL_VAR_NOT_EQUAL`, `STATE_INTERVAL`, `ITEM_NUM_GREATER`, `ITEM_NUM_LESS`, `ITEM_NUM_EQUAL`, `QUEST_VAR_NOT_EQUAL` and `PRESENT_AT_SPECIFIC_SCENE` (negated by a second param of 1); a global var write, an item count change and a state change of the first named quest re-run their accept checks. `IN_VEHICLE_BY_FEATURETAG`, `PACK_HAVE_ANY_ITEM`, the `PLAYER_*_AVATAR` kinds, `GROUP_GADGET_STATE_EQUALS` and the rest have no handler.
+  - partial: 8 recovered and built / the avatar kinds (a feature tag per avatar config), `PACK_HAVE_ANY_ITEM`, `PACK_HAVE_ITEM_WITH_ID`, `WORLD_LEVEL_REACH` (no world level limit change event) and the vehicle, gadget, story and activity kinds
+  - unit-tested: player-quest `state_interval_holds_from_the_first_quest_s_start_until_the_second_ends`, `quest_var_conds_read_the_parent_of_the_accepting_quest`, `global_var_conds_compare_signed_against_the_row_default`, `item_num_conds_compare_the_held_count_strictly`, `present_at_specific_scene_with_a_second_param_of_one_holds_outside_its_scene`, `an_item_count_change_either_way_accepts_quests_waiting_on_that_count`, `a_global_var_write_accepts_quests_waiting_on_it_leaving_a_value`, `starting_a_quest_accepts_quests_waiting_on_its_state_interval`, `every_recovered_entry_is_marked_recovered`, `the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_client_would` (real pack); resources `post_quest_index_and_entrances_read_the_post_3_4_state_conds`
+  - blocked: client recovery (the avatar config table behind the `PLAYER_*_AVATAR` feature tags)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** on a pack whose accept row gives a step `QUEST_STATE_NOT_EQUAL` [q, 0], accept quest q (a talk or `quest accept`); the step shows in `QuestListUpdateNotify` right after q, with no relog.
+    - blocked: prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does)
+  - [ ] **In-game:** on a pack whose accept row gives a step `QUEST_GLOBAL_VAR_NOT_EQUAL` [k, the key's default], finish the step whose exec sets global var k; the waiting step is accepted in the same `QuestListUpdateNotify` burst.
+    - blocked: prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does)
 - [ ] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742): the 3.4 data names it, but the 3.4 server has no handler for it, so it is unbuilt and blocks 20742.
   - blocked: client recovery (which game hours count as daytime, by the recovery rule of 059)
 - [ ] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb (the 7.2 data has no `finishCondComb` or `failCondComb` for 103 finish and 17 fail lists, read as AND).
@@ -7535,8 +7567,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
   - see also: CMB-80, PRO-203
   - [ ] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
-- [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (`SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest of the 66; only `BATCH_SET_QUEST_VAR` is recovered); each blocks its main quests until recovered.
-  - blocked: client recovery (each exec's meaning, by the recovery rule of 059)
+- [ ] **QST-77** The other post-3.4 execs the 7.2 data uses (50 types over 2,513 rows of the 7.2.0 pack: `UNLOCK_MIRROR_AVATAR_TEAM`, `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`, `UNLOCK_AVATAR_TEAM_V2`, the `ABYSS_WAR_*` and vehicle kinds, `UNLOCK_EVENTS_ITEM`, the `DEFERRED_DUNGEON_*` execs and the rest; only `BATCH_SET_QUEST_VAR` is recovered); each blocks its main quests until recovered. The 7.2 client runs no quest exec, so it cannot settle what one does; the top kinds each keep two readings (059 progress 11-27-2026).
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 
 ### 9.6 Quest entities, quest teleports and world routes
@@ -8917,6 +8948,11 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     in the request list (read from the friend list's `ask_friend_list`), accepts, and both lists
     show each other online.
   - [ ] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
+- [x] **FEA-361** The request tab's ask list (`GetPlayerAskFriendListReq`, 7.2 21795) is answered with `GetPlayerAskFriendListRsp` (6971): the cached askers' briefs through multi, multi's retcode forwarded, `SVR_ERROR` until the cache is filled.
+  - unit-tested: feature-social `the_ask_list_holds_the_cached_askers_briefs_without_one_dealt_meanwhile`, `an_empty_ask_list_answers_without_calling_multi`, `the_ask_list_forwards_multis_retcode`, `the_ask_list_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`
+  - see also: FEA-80, PRO-72
+  - [ ] **In-game:** with two accounts on one server, B asks A, then A opens the friend page; the
+    server log shows A's 21795 answered by 6971 carrying B's uid, and B shows on A's request tab.
 - [x] **FEA-81** Friends' online state: the friend list request carries each friend's state, with days since logout counted in local midnights of the region's time zone (up to 31); an open 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and the reply carries each uid's online state, the contact always online; the 7.2 list redraws a row from it only when the list is rebuilt. Official 3.4 pushes nothing on a logout.
   - unit-tested: feature-social `days_offline_count_local_midnights_up_to_31`, `days_offline_turn_at_the_region_midnight_not_utc_midnight`, `only_an_offline_friend_brief_carries_its_days_offline`, `only_an_offline_players_detail_carries_its_days_offline`, `online_states_keep_the_request_order_with_the_contact_online_and_unknown_uids_out`, `a_beyond_info_poll_asks_multi_and_answers_the_states_with_the_reason`, `a_beyond_info_poll_without_multi_answers_the_contact_alone`
   - see also: PRO-72
@@ -10902,15 +10938,14 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
 - [x] **HOM-33** The weekend djinn spots stay on the server: a weekday arrangement carries no `weekend_djinn_info_list` and only one Tubby stands.
   - unit-tested: world-home `weekend_djinn_spots_never_cross_the_wire`, `applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots`
   - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot; `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
-- [x] **HOM-34** Changing the realm music (`HomeChangeBgmReq`): the owner, outside edit mode, sets the music of the scene they stand in when it holds a music box piece (`ChangeBgmFurniture`) and the tune is default or unlocked; the scene keeps it and its players get `HomeChangeBgmNotify`. A saved arrangement's tune passes the same check, and the music menu's `HomeAllUnlockedBgmIdListNotify` lists every default tune with the unlocked ones.
-  - partial: the handler, its checks, the stored music and the notify / official's refusal of a tune not usable in the room or the exterior (9795)
-  - blocked: client recovery (the 7.2 `HomeWorldBgmExcelConfigData` room and exterior usable keys)
-  - unit-tested: world-home `no_music_is_always_usable_even_without_a_music_box`, `a_scene_without_a_music_box_is_refused_any_music`, `music_missing_from_the_table_is_refused`, `locked_music_needs_its_unlock_and_default_music_is_open_to_all`, `the_owner_sets_the_music_of_their_scene_and_its_players_are_told`, `a_visitor_and_an_owner_in_edit_mode_are_refused`, `a_request_outside_a_home_is_refused_as_not_in_a_home_world`, `a_saved_tune_in_a_scene_without_a_music_furnishing_is_refused`, `a_saved_tune_must_be_unlocked_and_passes_once_it_is`, `a_locked_suite_is_refused_before_a_saved_tune`; feature-home `the_all_unlocked_bgm_list_adds_every_default_row_and_drops_unknown_ids`; game `the_layout_facts_carry_the_owners_item_unlocked_bgms`; resources `a_bgm_row_reads_its_id_and_a_missing_default_unlock_as_locked`
+- [x] **HOM-34** Changing the realm music (`HomeChangeBgmReq`): the owner, outside edit mode, sets the music of the scene they stand in when it holds a music box piece (`ChangeBgmFurniture`), the tune is default or unlocked, and the tune's row allows that scene (the exterior or the room, 9795 otherwise); the scene keeps it and its players get `HomeChangeBgmNotify`. A saved arrangement's tune passes the same check, and the music menu's `HomeAllUnlockedBgmIdListNotify` lists every default tune with the unlocked ones.
+  - unit-tested: world-home `no_music_is_always_usable_even_without_a_music_box`, `a_scene_without_a_music_box_is_refused_any_music`, `music_missing_from_the_table_is_refused`, `locked_music_needs_its_unlock_and_default_music_is_open_to_all`, `the_exterior_takes_only_music_its_row_allows_outside`, `the_room_takes_only_music_its_row_allows_indoors`, `a_locked_tune_is_refused_as_locked_before_the_scene_is_checked`, `the_owner_sets_the_music_of_their_scene_and_its_players_are_told`, `a_visitor_and_an_owner_in_edit_mode_are_refused`, `a_request_outside_a_home_is_refused_as_not_in_a_home_world`, `a_saved_tune_in_a_scene_without_a_music_furnishing_is_refused`, `a_saved_tune_must_be_unlocked_and_passes_once_it_is`, `a_saved_exterior_tune_its_row_keeps_indoors_is_refused`, `a_locked_suite_is_refused_before_a_saved_tune`; feature-home `the_all_unlocked_bgm_list_adds_every_default_row_and_drops_unknown_ids`; game `the_layout_facts_carry_the_owners_item_unlocked_bgms`; resources `a_bgm_row_reads_its_id_and_a_missing_default_unlock_as_locked`, `a_bgm_row_reads_its_room_and_exterior_usable_flags_from_their_7_2_keys`
   - see also: PRO-157
-  - [x] **In-game:** in your realm's exterior with a music furnishing (362217 or 373336, special type `ChangeBgmFurniture`) placed, pick another unlocked tune in the realm's music menu; it plays at once, `HomeChangeBgmRsp` carries retcode 0, and the tune is still playing after leaving the realm and coming back.
+  - [ ] **In-game:** in your realm's exterior with a music furnishing (362217 or 373336, special type `ChangeBgmFurniture`) placed, pick another unlocked tune in the realm's music menu; it plays at once, `HomeChangeBgmRsp` carries retcode 0, and the tune is still playing after leaving the realm and coming back.
+  - [ ] **In-game:** inside your realm's main house with a music furnishing (362217 or 373336) placed in the room, pick another unlocked tune in the music menu; it plays at once and `HomeChangeBgmRsp` carries retcode 0 (every 7.2 tune is usable indoors and outside).
   - [ ] **In-game:** with a friend visiting and both standing in the owner's exterior, the owner picks another tune; the friend hears it at once (`HomeChangeBgmNotify` reaches the friend).
   - [ ] **In-game:** on an account that unlocked no tune by item, open the realm's music menu; the six default tunes (105, 110, 121, 201, 202, 225) show as unlocked and selectable, and the login's `HomeAllUnlockedBgmIdListNotify` lists them.
-  - [x] **In-game:** with a tune picked in the exterior (music furnishing placed), enter edit mode, move another furnishing and save; the save is accepted (no 9792 to 9794) and the tune keeps playing after leaving edit mode.
+  - [ ] **In-game:** with a tune picked in the exterior (music furnishing placed), enter edit mode, move another furnishing and save; the save is accepted (no 9792 to 9795) and the tune keeps playing after leaving edit mode.
 
 ### 11.5 Trust rank, realm currency and companionship exp
 Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapshot.rs`), game seam `home.rs`. Plans: 052, 075. Milestone: M8.
@@ -11052,7 +11087,7 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, put owned fish in the scene's own fishpond; they swim in it, stay listed after a relog, and a visiting friend sees them too.
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, fill the scene's own fishpond with fish held in a pond as well, more than owned in total; the request is refused and the scene pond keeps its earlier fish.
 - [ ] **HOM-56** Fish tanks (373602, 373604) with their own capacities.
-  - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump)
+  - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read)
 - [ ] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
   - blocked: prerequisite (the 7.2 client handles no `HomeGetFishFarmingInfoRsp`: 9614 is in none of its dispatchers, so `HomeGetFishFarmingInfoReq` has no use)
   - blocked: client recovery (`HomeUpdateFishFarmingInfoRsp`: of the home module's unmapped retcode-only replies, 314 and 23189 raise events 1778 and 1777, which the page hosting the 5161 sender listens for, so they are not fish farming; 28284 raises 1779 with a success flag whose listener is not found, and the fish page listens for none of the three, 009 11-27)
@@ -11159,10 +11194,11 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - unit-tested: feature-home `a_delete_reply_clears_the_slot`, `a_preview_of_a_deleted_code_answers_not_exist`; multi `only_the_owner_deletes_a_code`
   - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
-  - blocked: client recovery (which slot the 7.2 client saves a searched blueprint into, and what a full set answers)
+  - blocked: human decision (075 open question 1: which empty slot a save takes, and whether a saved slot holds the searched code or a new publish of its layout; the 7.2 client takes any empty listed slot the reply names and answers a full set with 9816)
+  - blocked: client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
-  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `PlayerApplyCreateBlueprintNotify` command id)
+  - blocked: server data (079 "Home blueprint cooldown slots"), client recovery (`PlayerApplyCreateBlueprintNotify` command id)
   - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`
   - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
   - [ ] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
@@ -11205,7 +11241,7 @@ Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-
   - blocked: server data (079 "Home furniture group configs")
   - [ ] **In-game:** run a home racing track gallery; the timer runs, and the best time shows on the track record afterwards.
 - [ ] **HOM-100** Home racing and seek groups' following members take official `pos_follow_config_id_map`.
-  - blocked: client recovery (the Lua key that fills `pos_follow_config_id_map`; it is not in the 3.4 sources)
+  - blocked: server data (079 "Home group follow members")
 
 ### 11.16 Home achievements and handbook targets
 Crates: feature-home (`watchers.rs`), game seam `home_world.rs`, player-watcher. Plans: 075, 061, 067. Milestone: M8.
@@ -13454,9 +13490,8 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [ ] **In-game:** in co-op, the host fires a charged shot at a monster and uses a dash skill; the gate trace shows `EvtBulletHitNotify` with `single_bullet_id` at 15 and the monster at 1, `EvtRushMoveNotify` with `rush_to_pos` at 15, and `EvtAnimatorStateChangedNotify` with `to_state_hash` at 5 and `layer` at 9, and the guest sees the hit and the dash.
   - [x] **In-game:** in co-op, the host aims a bow; the gate trace shows `EvtAvatarEnterFocusNotify` with its set flags among 2, 4, 5, 7, 11, 12 and 13, `unknown_01` at 1 (-1 so far) and nothing unknown, the guest's copy carries the same `unknown_01`, and the guest sees the host aim.
   - [ ] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
-- [ ] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields.
-  - partial: the cmd id is mapped / none of the six invoke fields, so fixed invocations decode empty
-  - blocked: client recovery (`AbilityInvocationFixedNotify` invoke fields)
+- [x] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields (`invoke1st` to `invoke6th` at 13, 11, 15, 12, 7 and 10).
+  - unit-tested: proto-v72 `v72_ability_invocation_fixed_notify_carries_its_six_invokes`
   - [ ] **In-game:** fight a group of monsters with skills and bursts for a minute; every `AbilityInvocationFixedNotify` on 6391 in the gate trace decodes with its invoke entries, none empty.
 - [x] **PRO-51** `EntityFightPropChangeReasonNotify` (2257) carries `change_hp_debts`.
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
@@ -13480,6 +13515,10 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [x] **In-game:** climb a cliff until stamina runs low, then eat two healing dishes in a row; the gate trace shows `SceneAvatarStaminaStepReq` (24614) answered on 23102 and `AvatarSatiationDataNotify` (9478), none undecodable, and the full-belly icon shows.
 - [x] **PRO-206** Ability sync decodes on their 7.2 ids: `AbilityChangeNotify` (3232), `AbilityInvocationFailNotify` (8013), `ClientAbilitiesInitFinishCombineNotify` (27048), `ClientAbilityChangeNotify` (29899), `ClientAbilityInitFinishNotify` (20121), `ServerGlobalValueChangeNotify` (21972), `ServerUpdateGlobalValueNotify` (26688), `AvatarEquipAffixStartNotify` (27131), `EntityTagChangeNotify` (23837), `CanUseSkillNotify` (3222). Behaviour: WLD-331, CMB-97, PLT-171, CMB-87, WLD-34, CMB-95.
   - [x] **In-game:** log in and use each avatar's skill once; the gate trace shows `ClientAbilityInitFinishNotify` (20121), `ClientAbilityChangeNotify` (29899), `AbilityChangeNotify` (3232) and `ServerGlobalValueChangeNotify` (21972), none undecodable.
+- [x] **PRO-307** `AbilityMetaTriggerElementReaction` carries its reaction (11), source (15) and reactor (13) element types beside the trigger entity (6).
+  - unit-tested: proto-v72 `v72_trigger_element_reaction_reads_its_reaction_source_and_reactor_types`
+  - see also: CMB-73, DUN-77
+  - [ ] **In-game:** apply Hydro to a hilichurl, then hit it with Pyro until a reaction shows; the gate trace decodes each `AbilityMetaTriggerElementReaction` with a nonzero `element_reaction_type` and no unknown field, and the one for the Pyro hit with `element_source_type` 1 (Fire) and `element_reactor_type` 2 (Water).
 
 ### 15.7 Party and avatars
 Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057. Milestones: M1, M4.
@@ -13894,7 +13933,7 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - [ ] **In-game:** finish an open-world timed challenge, then again faster; the second finish shows a new record, and the gate trace shows `ChallengeRecordNotify` on 28097 with `challenge_record_type` at 7 and `best_value` at 12.
 - [x] **PRO-109** The co-op candidate team decodes: `DungeonCandidateTeamInviteReq` (28226, uids packed 15), `DungeonCandidateTeamReplyInviteReq` (8475, `is_accept` 6), `DungeonCandidateTeamSetChangingAvatarReq` (1274, flag 15), `DungeonCandidateTeamChangeAvatarReq` (5316, guids packed 2), `DungeonCandidateTeamKickReq` (6833, uid 5) and the empty `DungeonCandidateTeamLeaveReq` (3442).
   - unit-tested: proto-v72 `v72_dungeon_candidate_team_invite_req_takes_28226_with_the_uids_packed_at_15`, `v72_dungeon_candidate_team_reply_invite_req_takes_8475_with_the_answer_at_6`, `v72_dungeon_candidate_team_set_changing_avatar_req_takes_1274_with_the_flag_at_15`, `v72_dungeon_candidate_team_change_avatar_req_takes_5316_with_the_guids_packed_at_2`, `v72_dungeon_candidate_team_kick_req_takes_6833_with_the_uid_at_5`, `v72_dungeon_candidate_team_leave_req_is_the_empty_class_at_3442`
-  - partial: `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` and `DungeonPlayerDieNotify.murderer_entity_id` are unmapped: no invite expiry, no killer entity
+  - partial: `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` is unmapped: no invite expiry
   - [x] **In-game:** A (100000005) hosts B in co-op, both at level 30 (`prop player_level 30 @<uid>`); `tp 1710 258 -663 3 @100000005`, A presses F at Valley of Remembrance, picks difficulty I and invites B; the gate trace shows `DungeonCandidateTeamInviteReq` on 28226 with B's uid packed at 15, then B accepts and it shows `DungeonCandidateTeamReplyInviteReq` on 8475 with `is_accept` at 6.
   - [x] **In-game:** in the Valley of Remembrance co-op candidate team A formed with B, B opens the character picker and swaps a member; the gate trace shows `DungeonCandidateTeamSetChangingAvatarReq` on 1274 with the flag at 15, then `DungeonCandidateTeamChangeAvatarReq` on 5316 with the picked guids packed at 2.
   - [x] **In-game:** in the Valley of Remembrance co-op candidate team A formed with B, A kicks B; the gate trace shows `DungeonCandidateTeamKickReq` on 6833 with B's uid at 5. Invite B again and have B leave the team; it shows the empty `DungeonCandidateTeamLeaveReq` on 3442.

@@ -19,8 +19,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
 - `src/bgm.rs`: The realm music: `check_bgm` (official `checkHomeBgmUsable`: a music box piece in
-  the scene, the bgm row, default or unlocked) and `change_bgm` (`HomeChangeBgmReq`, the owner's
-  scene keeps the bgm, `HomeChangeBgmNotify` to that scene's players).
+  the scene, the bgm row, default or unlocked, usable in the exterior or the room) and
+  `change_bgm` (`HomeChangeBgmReq`, the owner's scene keeps the bgm, `HomeChangeBgmNotify` to that
+  scene's players).
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
 - `src/crops.rs`: `HomeCrops`, `SubKey`, `refresh_crops` (`All` from `spawn::respawn`, `Changed`

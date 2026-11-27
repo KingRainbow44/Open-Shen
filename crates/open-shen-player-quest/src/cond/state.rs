@@ -5,6 +5,7 @@ use open_shen_types::QuestId;
 
 use crate::api::state;
 use crate::cond::CondCx;
+use crate::state::QuestState;
 
 /// Official `getQuestState`: a quest never accepted, or with no row, reads as `None` (0).
 fn named_state(cx: &CondCx, cond: &QuestCond) -> Option<(i64, i64)> {
@@ -24,13 +25,28 @@ pub(super) fn state_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     named_state(cx, cond).is_some_and(|(have, want)| have != want)
 }
 
+/// 7.2 client's check: `params[0]` started or finished, `params[1]` not ended; missing is quest 0.
+pub(super) fn state_interval(cx: &CondCx, cond: &QuestCond) -> bool {
+    let state_of = |index: usize| {
+        let quest = cond.params.get(index).copied().unwrap_or(0);
+        u32::try_from(quest).map_or(QuestState::None, |quest| {
+            state(cx.world, cx.player, QuestId(quest))
+        })
+    };
+
+    let started = matches!(state_of(0), QuestState::Unfinished | QuestState::Finished);
+    let ended = matches!(state_of(1), QuestState::Finished | QuestState::Failed);
+
+    started && !ended
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{QuestCondType, TypeName};
 
     use super::*;
-    use crate::state::QuestState;
-    use crate::testing::{Harness, MAIN, QUEST};
+    use crate::state::{QuestBook, SubQuest};
+    use crate::testing::{Harness, MAIN, NEXT, QUEST};
 
     fn on(quest: u32, state: QuestState) -> QuestCond {
         QuestCond {
@@ -38,6 +54,17 @@ mod tests {
             params: vec![i64::from(quest), i64::from(state.code())],
             ..QuestCond::default()
         }
+    }
+
+    fn set_state(harness: &mut Harness, quest: QuestId, state: QuestState) {
+        let live = SubQuest {
+            id: quest,
+            main: MAIN,
+            state,
+            ..SubQuest::default()
+        };
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        book.quests.insert(quest, live);
     }
 
     fn cx(harness: &Harness) -> CondCx<'_> {
@@ -63,6 +90,44 @@ mod tests {
         };
         assert!(!state_equal(&cx, &short));
         assert!(!state_not_equal(&cx, &short));
+    }
+
+    #[test]
+    fn state_interval_holds_from_the_first_quest_s_start_until_the_second_ends() {
+        let mut harness = Harness::new();
+        let interval = QuestCond {
+            kind: TypeName::Known(QuestCondType::StateInterval),
+            params: vec![i64::from(QUEST.0), i64::from(NEXT.0)],
+            ..QuestCond::default()
+        };
+        let holds = |harness: &Harness| state_interval(&cx(harness), &interval);
+        assert!(!holds(&harness));
+
+        set_state(&mut harness, QUEST, QuestState::Unfinished);
+        assert!(holds(&harness));
+        set_state(&mut harness, QUEST, QuestState::Finished);
+        assert!(holds(&harness));
+        set_state(&mut harness, NEXT, QuestState::Unfinished);
+        assert!(holds(&harness));
+        set_state(&mut harness, NEXT, QuestState::Finished);
+        assert!(!holds(&harness));
+        set_state(&mut harness, NEXT, QuestState::Failed);
+        assert!(!holds(&harness));
+        set_state(&mut harness, QUEST, QuestState::Failed);
+        set_state(&mut harness, NEXT, QuestState::Unstarted);
+        assert!(!holds(&harness));
+
+        let short = QuestCond {
+            params: vec![i64::from(QUEST.0)],
+            ..interval.clone()
+        };
+        let empty = QuestCond {
+            params: vec![],
+            ..interval.clone()
+        };
+        set_state(&mut harness, QUEST, QuestState::Unfinished);
+        assert!(state_interval(&cx(&harness), &short));
+        assert!(!state_interval(&cx(&harness), &empty));
     }
 
     #[test]

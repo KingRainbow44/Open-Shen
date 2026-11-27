@@ -387,7 +387,7 @@ message GcgBackToDuelRsp { int32 retcode = 1; }
 message GcgGiveUpReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
 message GcgGiveUpRsp { int32 retcode = 1; }
 
-// The 7.2 client has no command id for GCGOperationRsp, so it rides beside the packets.
+// The operator's answer; the game replies with it as GCGOperationRsp after the packets.
 message GcgOperationAnswer { uint32 op_seq = 1; int32 retcode = 2; }
 // Multi to the seat's game; the answer, when set, follows every packet.
 message GcgPushNotify {

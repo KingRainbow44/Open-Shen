@@ -8,10 +8,11 @@ use open_shen_proto::game::{
     AskAddFriendRsp, BeyondPlayerInfo, DealAddFriendReq, DealAddFriendResultType, DealAddFriendRsp,
     DeleteFriendNotify, DeleteFriendReq, DeleteFriendRsp, FriendBrief, FriendOnlineState,
     GetBeyondPlayerInfoReq, GetBeyondPlayerInfoRsp, GetBeyondPlayerSocialInfoReq,
-    GetBeyondPlayerSocialInfoRsp, GetPlayerBlacklistReq, GetPlayerBlacklistRsp,
-    GetPlayerFriendListReq, GetPlayerFriendListRsp, GetRecentMpPlayerListReq,
-    GetRecentMpPlayerListRsp, PlayerReportReq, PlayerReportRsp, ProfilePicture, RemoveBlacklistReq,
-    RemoveBlacklistRsp, SetFriendRemarkNameReq, SetFriendRemarkNameRsp,
+    GetBeyondPlayerSocialInfoRsp, GetPlayerAskFriendListReq, GetPlayerAskFriendListRsp,
+    GetPlayerBlacklistReq, GetPlayerBlacklistRsp, GetPlayerFriendListReq, GetPlayerFriendListRsp,
+    GetRecentMpPlayerListReq, GetRecentMpPlayerListRsp, PlayerReportReq, PlayerReportRsp,
+    ProfilePicture, RemoveBlacklistReq, RemoveBlacklistRsp, SetFriendRemarkNameReq,
+    SetFriendRemarkNameRsp,
 };
 use open_shen_types::{Retcode, Uid};
 use tracing::{debug, info};
@@ -111,6 +112,64 @@ fn respond_friend_list(world: &mut World, ctx: &HandlerCtx, entries: Vec<BriefEn
     }
 
     world.resource_mut::<Outbox>().respond(ctx, rsp);
+}
+
+/// The cached askers' briefs, as official 3.4; `SVR_ERROR` until the cache is `Ready`.
+pub(crate) fn on_get_ask_friend_list(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GetPlayerAskFriendListReq,
+) {
+    let Some(ready) = cache::ready(world, ctx.player) else {
+        cache::retry(world, ctx.player);
+        return on_ask_briefs(world, ctx.player, Some(*ctx), Err(Retcode::SVR_ERROR));
+    };
+    let uids: Vec<Uid> = ready.asks.iter().copied().collect();
+    if uids.is_empty() {
+        return on_ask_briefs(world, ctx.player, Some(*ctx), Ok(Vec::new()));
+    }
+
+    let request = SocialRequest::Briefs {
+        uids,
+        purpose: BriefPurpose::AskList,
+    };
+    call::call(world, ctx, request);
+}
+
+/// Multi's retcode is forwarded, as official `onServerGetAskFriendBrief` does.
+pub(crate) fn on_ask_briefs(
+    world: &mut World,
+    player: Entity,
+    ctx: Option<HandlerCtx>,
+    entries: Result<Vec<BriefEntry>, Retcode>,
+) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    let rsp = match entries {
+        Ok(entries) => GetPlayerAskFriendListRsp {
+            ask_friend_list: ask_briefs(world, player, &entries),
+            ..GetPlayerAskFriendListRsp::default()
+        },
+        Err(retcode) => GetPlayerAskFriendListRsp {
+            retcode: retcode.0,
+            ..GetPlayerAskFriendListRsp::default()
+        },
+    };
+    world.resource_mut::<Outbox>().respond(&ctx, rsp);
+}
+
+/// An ask dealt with while the briefs were in flight is left out.
+fn ask_briefs(world: &World, player: Entity, entries: &[BriefEntry]) -> Vec<FriendBrief> {
+    let Some(cache) = world.get::<cache::SocialCache>(player) else {
+        return Vec::new();
+    };
+    let asking = |entry: &&BriefEntry| cache.asks.contains(&Uid(entry.brief.uid));
+    entries
+        .iter()
+        .filter(asking)
+        .map(|entry| friend_brief(world, &entry.brief, entry.online, &entry.remark))
+        .collect()
 }
 
 pub(crate) fn on_ask_add_friend(world: &mut World, ctx: &HandlerCtx, req: AskAddFriendReq) {
@@ -1043,6 +1102,97 @@ mod tests {
 
         let Packet::GetPlayerBlacklistRsp(rsp) = only(&mut world) else {
             panic!("a blacklist response expected");
+        };
+        assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
+        let [call] = calls(&mut world).try_into().unwrap();
+        assert_eq!(call.request, SocialRequest::FetchRecord { generation: 0 });
+        assert!(call.ctx.is_none());
+    }
+
+    #[test]
+    fn the_ask_list_holds_the_cached_askers_briefs_without_one_dealt_meanwhile() {
+        let (mut world, player) = world_with_player();
+        let other = Uid(100_000_004);
+        ready(&mut world, player, &[FRIEND.0], &[ASKER.0, other.0]);
+
+        let req = GetPlayerAskFriendListReq::default();
+        on_get_ask_friend_list(&mut world, &ctx(player), req);
+        cache::edit(&mut world, player).asks.remove(&other);
+        let briefs = vec![
+            entry(ASKER.0, "Paimon", false),
+            entry(other.0, "Dainsleif", false),
+        ];
+        let asked = answer(&mut world, player, Ok(SocialReply::Briefs(briefs)));
+
+        let expected = SocialRequest::Briefs {
+            uids: vec![ASKER, other],
+            purpose: BriefPurpose::AskList,
+        };
+        assert_eq!(asked, expected);
+        let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
+            panic!("an ask list expected");
+        };
+        assert_eq!(rsp.retcode, 0);
+        let askers: Vec<&str> = rsp
+            .ask_friend_list
+            .iter()
+            .map(|brief| brief.nickname.as_str())
+            .collect();
+        assert_eq!(askers, ["Paimon"]);
+        assert_eq!(rsp.ask_friend_list[0].uid, ASKER.0);
+    }
+
+    #[test]
+    fn an_empty_ask_list_answers_without_calling_multi() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+
+        on_get_ask_friend_list(
+            &mut world,
+            &ctx(player),
+            GetPlayerAskFriendListReq::default(),
+        );
+
+        assert!(calls(&mut world).is_empty());
+        let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
+            panic!("an ask list expected");
+        };
+        assert_eq!((rsp.retcode, rsp.ask_friend_list.len()), (0, 0));
+    }
+
+    #[test]
+    fn the_ask_list_forwards_multis_retcode() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[], &[ASKER.0]);
+
+        on_get_ask_friend_list(
+            &mut world,
+            &ctx(player),
+            GetPlayerAskFriendListReq::default(),
+        );
+        answer(&mut world, player, Err(Retcode::SVR_ERROR));
+
+        let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
+            panic!("an ask list expected");
+        };
+        assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
+        assert!(rsp.ask_friend_list.is_empty());
+    }
+
+    #[test]
+    fn the_ask_list_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again() {
+        let (mut world, player) = world_with_player();
+        cache::on_spawned(&mut world, player);
+        answer(&mut world, player, Err(Retcode::SVR_ERROR));
+
+        on_get_ask_friend_list(
+            &mut world,
+            &ctx(player),
+            GetPlayerAskFriendListReq::default(),
+        );
+
+        let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
+            panic!("an ask list expected");
         };
         assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
         let [call] = calls(&mut world).try_into().unwrap();

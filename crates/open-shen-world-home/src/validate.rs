@@ -53,7 +53,7 @@ pub fn validate(
     check_counts(tables, module, proposed, facts)?;
     check_npcs(tables, module, proposed, facts)?;
     check_suites_unlocked(proposed, facts)?;
-    check_bgm_usable(tables, proposed, facts)
+    check_bgm_usable(tables, module, proposed, facts)
 }
 
 /// Official `checkFurnitureItemCount` input: pieces of `proposed` and the other live scene.
@@ -486,10 +486,12 @@ fn check_suites_unlocked(
 /// Official `checkHomeBgmUsable` on the saved `bgm_id`, last in `checkArrangementData`.
 fn check_bgm_usable(
     tables: &HomeTables,
+    module: &ModuleState,
     proposed: &SceneArrangement,
     facts: &ArrangementFacts,
 ) -> Result<(), ArrangementError> {
-    let usable = check_bgm(tables, &facts.unlocked_bgms, proposed, proposed.bgm_id);
+    let (unlocked, bgm_id) = (&facts.unlocked_bgms, proposed.bgm_id);
+    let usable = check_bgm(tables, unlocked, module, proposed, bgm_id);
     usable.map_err(ArrangementError::scene)
 }
 
@@ -613,8 +615,8 @@ mod tests {
     use crate::testing::{
         CAT, CHAIR, COMPANION, COMPANION_FURNITURE, CUSTOM_NODE, DEFAULT_BGM, DOOR, EXTERIOR,
         FIELD, FISH, FLOOR, GROUP_HEIGHT, GROUP_PIECE, GROUP_RADIUS, LOCKED_BGM, MAIN_HOUSE,
-        MUSIC_BOX, OTHER_HOUSE, OTHER_ROOM, ROOM, SECOND_COMPANION, STAIR, TABLE, UNIT, WALL,
-        every_block, piece, scene_tables, tables,
+        MUSIC_BOX, OTHER_HOUSE, OTHER_ROOM, ROOM, ROOM_ONLY_BGM, SECOND_COMPANION, STAIR, TABLE,
+        UNIT, WALL, every_block, piece, scene_tables, tables,
     };
 
     struct Case {
@@ -1390,6 +1392,20 @@ mod tests {
 
         assert_eq!(locked, Retcode::HOME_BGM_NOT_UNLOCKED);
         assert_eq!(unlocked, Ok(()));
+    }
+
+    #[test]
+    fn a_saved_exterior_tune_its_row_keeps_indoors_is_refused() {
+        let mut case = Case::new();
+        case.facts.owned_furniture.insert(MUSIC_BOX, 1);
+        let mut proposed = case.scene(EXTERIOR);
+        deploy_beside_the_house(&mut proposed, vec![piece(MUSIC_BOX, 50)]);
+        proposed.bgm_id = ROOM_ONLY_BGM;
+
+        assert_eq!(
+            case.code(&proposed),
+            Retcode::HOME_BGM_NOT_SUPPORT_BY_CUR_SCENE
+        );
     }
 
     #[test]

@@ -529,9 +529,9 @@ ability component handles it, the trigger is looked up in the monster's scene by
 mist trial stats, not built) and the monster's group challenge (`ChallengeComp::
 onTriggerElementReaction`). Here it emits `ElementReactionTriggered` for those consumers, with
 `source_uid` from `original_player`. A target that is not a monster, a trigger the scene does not
-hold and a reaction code of 0 emit nothing. The last is an agent pick: no client version names
-`element_reaction_type` (7.2 maps only `hit_index`, 6.5 to 7.0 add `trigger_entity_id`), so every
-reaction arrives as 0 until 007 recovers it, and a 0 would only tell consumers nothing happened.
+hold and a reaction code of 0 emit nothing. The last is an agent pick: only 7.2 maps
+`element_reaction_type` (at 11, 009), so the older clients' reactions arrive as 0, and a 0 would
+only tell consumers nothing happened.
 Meta row 20 in 044's `meta.rs` calls it with the invoke's entity as the target.
 
 ### Server-side reactions (`reaction.rs`)

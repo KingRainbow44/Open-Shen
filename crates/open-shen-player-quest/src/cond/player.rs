@@ -136,12 +136,14 @@ pub(super) fn player_enter_region(cx: &CondCx, cond: &QuestCond) -> bool {
     in_region(cx.world, cx.player, GroupId(group), ConfigId(region))
 }
 
-/// Recovered from content `PRESENT_AT_SPECIFIC_SCENE`: the player's scene is `params[0]`.
+/// The 7.2 client's check: the player's scene is `params[0]`, or is not when `params[1]` is 1.
 pub(super) fn present_at_specific_scene(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some((scene_id, _)) = (WorldReads::of(cx.world).location)(cx.world, cx.player) else {
         return false;
     };
-    cond.params.first() == Some(&i64::from(scene_id.0))
+    let there = cond.params.first() == Some(&i64::from(scene_id.0));
+    let negated = cond.params.get(1) == Some(&1);
+    there != negated
 }
 
 #[cfg(test)]
@@ -341,6 +343,32 @@ mod tests {
 
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(3), Vec3::default())),
+            ..WorldReads::default()
+        });
+        assert!(!holds(&harness));
+    }
+
+    #[test]
+    fn present_at_specific_scene_with_a_second_param_of_one_holds_outside_its_scene() {
+        let mut harness = Harness::new();
+        let absent = cond(QuestCondType::PresentAtSpecificScene, &[20299, 1]);
+        let holds = |harness: &Harness| {
+            let cx = CondCx {
+                world: &harness.world,
+                player: harness.player,
+                quest: QUEST,
+                main: MAIN,
+            };
+            present_at_specific_scene(&cx, &absent)
+        };
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), Vec3::default())),
+            ..WorldReads::default()
+        });
+        assert!(holds(&harness));
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
             ..WorldReads::default()
         });
         assert!(!holds(&harness));

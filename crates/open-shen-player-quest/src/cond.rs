@@ -173,6 +173,16 @@ pub(crate) static CONDS: &[CondHandler] = &[
         exploration::aranara_collection_state_eq,
     ),
     gcg(QuestCondType::GcgExpOverflow, gcg::gcg_exp_overflow),
+    recovered(QuestCondType::StateInterval, state::state_interval),
+    recovered(QuestCondType::ItemNumEqual, items::item_num_equal),
+    recovered(QuestCondType::ItemNumGreater, items::item_num_greater),
+    recovered(QuestCondType::ItemNumLess, items::item_num_less),
+    recovered(QuestCondType::QuestVarNotEqual, vars::quest_var_not_equal),
+    recovered(
+        QuestCondType::QuestGlobalVarNotEqual,
+        vars::global_var_not_equal,
+    ),
+    recovered(QuestCondType::QuestStateNotEqual, state::state_not_equal),
     recovered(
         QuestCondType::PresentAtSpecificScene,
         player::present_at_specific_scene,
@@ -322,7 +332,17 @@ mod tests {
         QuestContentType::PresentAtSpecificScene,
     ];
 
-    const RECOVERED_CONDS: [QuestCondType; 1] = [QuestCondType::PresentAtSpecificScene];
+    /// Post-3.4 rows recovered from the 7.2 client's talk cond evaluator.
+    const RECOVERED_CONDS: [QuestCondType; 8] = [
+        QuestCondType::StateInterval,
+        QuestCondType::ItemNumEqual,
+        QuestCondType::ItemNumGreater,
+        QuestCondType::ItemNumLess,
+        QuestCondType::QuestVarNotEqual,
+        QuestCondType::QuestGlobalVarNotEqual,
+        QuestCondType::QuestStateNotEqual,
+        QuestCondType::PresentAtSpecificScene,
+    ];
 
     /// Plan 059's M8+ rows over feature-exploration's records.
     const EXPLORATION_CONDS: [QuestCondType; 3] = [

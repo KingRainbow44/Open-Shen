@@ -1143,9 +1143,10 @@ types, mutex)`, and the leave, the region's despawn or the player's scene change
 `del_region_group_vision_types` (official `Region::addRegionGroupVisionType` and
 `PlayerViewMgr::addRegionGroupVisionTypeSet`). `mutex` is the scene's vision type mutex table,
 which `SceneGroups.vision_mutex` holds from 019's `load_vision_type_mutex` (a broken file is
-logged and read as none). A same-scene goto clears the player's region sets while its hidden
-avatar stays a region member, where official's avatar leaves and re-enters the scene; so every
-`update_regions` re-grants a vision region's types to an avatar member whose player lacks them. An avatar entering a region whose script sets
+logged and read as none). A same-scene goto hides the avatar, which leaves its regions at once
+(official `entityDisappear`'s `checkRegion` LEAVE) before the view reset clears the player's
+region sets; it enters them again when it shows at `EnterSceneDone`, and that entry grants the
+types back. An avatar entering a region whose script sets
 `is_trigger_reload_group` sets its scene's `GroupReload` `requested` flag (`load.rs`).
 
 053's eye point bindings set the point through `hold_eye_point(world, player, spec, big)`: the
@@ -2630,3 +2631,39 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   example config sets it. Tests `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`
   and `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off` replace the
   off-by-default pair, seen failing first.
+- [11-27-2026] (13:00:07) On `fix/world-group-region-enter-on-load`, designed: a hidden entity
+  stands in no region (official `Entity::isOnScene`). Official 3.4's same-scene goto runs
+  `Player::disappearInCurScene`, so the avatar leaves with `VISION_MISS` (`checkRegion` LEAVE,
+  `LEAVE_REGION` raised, as only `VISION_REPLACE` stays silent) and enters again when it appears
+  at `EnterSceneDone` (`CHECK_REGION_BORN`, `ENTER_REGION` raised, trigger counts permitting).
+  Ours kept the hidden avatar a member through the goto, so a goto inside a region raised
+  neither. `update_regions` now also tests an entity whose `Visibility` changed; a `Hidden` one
+  is inside nothing, so a member that hides leaves with `LEAVE_REGION` and one that shows enters
+  every region it stands in. This replaces the Regions section's re-grant of vision types after
+  a goto: the re-entry grants them, and `regrant_vision_types` goes. A region loaded around a
+  hidden avatar (the scene entry before `EnterSceneDone`) waits for it to show, as official
+  `Region::onAfterEnterScene` skips an avatar not on the scene; one loaded around a shown avatar
+  still enters it on the next pass. Unchanged and matching official: a region raises its ENTER
+  for avatars already inside when it spawns, a trigger's count is saved with the group and
+  cleared only by `cleanBin` (a refresh, a suite change). Group 133212610's
+  `ENTER_REGION_610002` (no `trigger_count`, so 1; block entry `refresh_id` 1, a 86400 s
+  interval) fired for uid 100000012 at 11-26 18:01:32 and so stays spent until a load past
+  11-27 18:01:32, which is why the 11-27 loads raised nothing. Left as built and reported: an
+  avatar leaving the scene still leaves its regions silently, where official raises
+  `LEAVE_REGION`. Tests (region.rs): `a_same_scene_goto_inside_a_region_leaves_it_and_enters_it_again`,
+  `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`, and the pin
+  `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`; the two avatar switch
+  tests now show the new current avatar, as `switch_current` does. In-game: WLD-173's rerun note.
+- [11-27-2026] (13:35:14) Review fixes on `fix/world-group-region-enter-on-load`: a hide at
+  `EnterSceneReady` and the show at `EnterSceneDone` could fall between two region passes, so the
+  pass saw no change and the region vision types the view reset cleared never came back. The
+  avatar now leaves its regions the moment it disappears, as official `entityDisappear` runs
+  `checkRegion` LEAVE: `region::leave_on_disappear` on 040's `InfoHooks::avatar_hidden` (a hide
+  that keeps it in the scene) and `InfoHooks::avatar_left` (a cross-scene goto or a logout,
+  before it loses `InScene`), so leaving the scene now raises `LEAVE_REGION` too and the earlier
+  entry's left-as-built gap is closed. An avatar switch drops `CurrentAvatar` before the hide,
+  so the hook skips the old avatar and `VISION_REPLACE` still moves membership silently. Tests
+  (region.rs): `a_hide_and_show_within_one_region_pass_leaves_and_enters_again`,
+  `hiding_the_avatar_leaves_its_regions_before_the_next_pass`,
+  `leaving_the_scene_inside_a_region_raises_leave_region`, and the goto test now checks the
+  vision types and `PlayerEnteredRegion`; seen failing first. In-game: WLD-136.
