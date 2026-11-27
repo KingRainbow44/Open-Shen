@@ -7,10 +7,11 @@ use open_shen_proto::game::{
     HomeChangeEditModeRsp, HomeClearGroupRecordReq, HomeClearGroupRecordRsp,
     HomeEnterEditModeFinishReq, HomeEnterEditModeFinishRsp, HomeGetArrangementInfoReq,
     HomeGetArrangementInfoRsp, HomeGetBasicInfoReq, HomeGetGroupRecordReq, HomeGetGroupRecordRsp,
-    HomeKickPlayerReq, HomeKickPlayerRsp, HomePictureFrameInfoNotify, HomePlantFieldNotify,
-    HomePlantInfoNotify, HomePlantWeedReq, HomePlantWeedRsp, HomeSaveArrangementNoChangeReq,
-    HomeSaveArrangementNoChangeRsp, HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq,
-    HomeTransferRsp, HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
+    HomeGetOnlineStatusReq, HomeGetOnlineStatusRsp, HomeKickPlayerReq, HomeKickPlayerRsp,
+    HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify, HomePlantWeedReq,
+    HomePlantWeedRsp, HomeSaveArrangementNoChangeReq, HomeSaveArrangementNoChangeRsp,
+    HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq, HomeTransferRsp,
+    HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
 use open_shen_types::{AvatarId, GroupId, Retcode, SceneId, Uid};
 
@@ -124,6 +125,31 @@ pub(crate) fn on_transfer(
     HomeTransferRsp {
         retcode: retcode(result),
         ..HomeTransferRsp::default()
+    }
+}
+
+/// Official `onServerHomeGetOnlineStatusReq` on the asker's home; the map's guest list reads it.
+pub(crate) fn on_get_online_status(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: HomeGetOnlineStatusReq,
+) -> HomeGetOnlineStatusRsp {
+    // Official asks the asker's own home wherever they stand; this world answers its owner only.
+    let own_home = home_root(world).is_some() && role(world, ctx.uid) == HomeRole::Owner;
+    let player_info_list = if own_home {
+        visitors(world)
+            .into_iter()
+            .filter_map(|uid| world.resource::<PlayerIndex>().get(uid))
+            .filter_map(|player| world.get::<PlayerCard>(player))
+            .map(|card| card.0.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    HomeGetOnlineStatusRsp {
+        player_info_list,
+        ..HomeGetOnlineStatusRsp::default()
     }
 }
 
@@ -303,7 +329,7 @@ fn retcode<T>(result: Result<T, Retcode>) -> i32 {
 mod tests {
     use open_shen_proto::game::{
         HomeBasicInfoNotify, HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify,
-        HomeMarkPointNotify, HomeScenePointFishFarmingInfoNotify,
+        HomeMarkPointNotify, HomeScenePointFishFarmingInfoNotify, OnlinePlayerInfo,
     };
 
     use super::*;
@@ -425,6 +451,55 @@ mod tests {
         let refused = Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD.0;
         assert_eq!((guest.retcode, guest.group_id), (refused, 7));
         assert_eq!((owner.retcode, owner.group_id), (Retcode::SUCC.0, 7));
+    }
+
+    fn carded(world: &mut World, uid: Uid, nickname: &str) {
+        let player = world
+            .resource::<PlayerIndex>()
+            .get(uid)
+            .unwrap_or_else(|| spawn_player(world, uid).unwrap());
+        let card = OnlinePlayerInfo {
+            uid: uid.0,
+            nickname: nickname.to_owned(),
+            ..OnlinePlayerInfo::default()
+        };
+        world.entity_mut(player).insert(PlayerCard(card));
+    }
+
+    #[test]
+    fn the_owners_online_status_lists_each_visitor_but_not_the_owner() {
+        let mut world = crate::testing::world();
+        carded(&mut world, OWNER, "owner");
+        carded(&mut world, GUEST, "guest");
+        let ctx = ctx(&world, OWNER);
+
+        let rsp = on_get_online_status(&mut world, &ctx, HomeGetOnlineStatusReq::default());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let listed: Vec<_> = rsp
+            .player_info_list
+            .iter()
+            .map(|info| (info.uid, info.nickname.as_str()))
+            .collect();
+        assert_eq!(listed, [(GUEST.0, "guest")]);
+    }
+
+    #[test]
+    fn online_status_outside_the_askers_own_home_lists_nobody() {
+        let mut home = crate::testing::world();
+        carded(&mut home, OWNER, "owner");
+        carded(&mut home, GUEST, "guest");
+        let mut big = big_world();
+        carded(&mut big, GUEST, "guest");
+        let (visitor, owner) = (ctx(&home, GUEST), ctx(&big, OWNER));
+
+        let in_home = on_get_online_status(&mut home, &visitor, HomeGetOnlineStatusReq::default());
+        let in_big = on_get_online_status(&mut big, &owner, HomeGetOnlineStatusReq::default());
+
+        for rsp in [in_home, in_big] {
+            assert_eq!(rsp.retcode, Retcode::SUCC.0);
+            assert!(rsp.player_info_list.is_empty());
+        }
     }
 
     #[test]

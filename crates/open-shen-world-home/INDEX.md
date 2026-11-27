@@ -67,7 +67,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
   transfer, kick, weed, picture frame and companion summon requests, the group record get and clear (no record kept yet; the get
   answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
-  outside a home),
+  outside a home), the online status (the map's guest list: the visitors' cards to the owner, empty
+  to anyone else),
   `notify_after_init` (running summon events, plant, pond fish, scene point fish, mark point, custom furniture, then
   picture frame notify) and
   `notify_field`.

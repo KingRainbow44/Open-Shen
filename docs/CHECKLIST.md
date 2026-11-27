@@ -213,13 +213,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official 3.4 drops whole and then fails the `REMOVED` the same way. The gadget target not in
   the scene was Amber's bunny dying 6 ms before, the same race as the monsters (044, 11-26
   entry). Tests: CMB-160.
-- [ ] **L18-3** The L17-1 rerun: the realm owner now gets
-  `WorldPlayerInfoNotify` [owner, visitor] when a friend visits, but the owner's map still says
-  "No guests currently". Every realm entry sent `WorldDataNotify` with the multiplayer flag 0 and
-  the world level; official 3.4 `HomeWorld::isInMpMode` is always true and its
-  `notifyAllWorldPropData` sends the flag 1 alone, which the burst now does in a home world (041,
-  11-26 entry). Rerun L19-6 on the fix: the map still says "No guests currently" while the owner's
-  Co-Op Mode page lists the visitor with its kick (HOM-67 passed from there). Tests: HOM-70.
+- [ ] **L19-6** (fixed for rerun) The L18-3 rerun: with prop 2 = 1 the realm owner's
+  map still said "No guests currently" with a visitor inside. The 7.2 client fills that list only
+  from `HomeGetOnlineStatusRsp`, which its map asks for (`HomeGetOnlineStatusReq`) when it opens
+  in a home; that request's 7.2 cmd id, 3385, read from the client, was missing from the 7.2
+  codec, so it never reached the server. It is mapped now (009) and the home world answers it as
+  official `onServerHomeGetOnlineStatusReq` (052, 11-27 entry). Tests: HOM-70 (HOM-67 passed from the Co-Op Mode page).
 - [ ] **L18-6** (fixed for rerun) Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) stayed at 0
   after four 23 s Waverider dashes. The 7.2 client sends `SKIFF_DASH` only on the boat's own
   `ENTITY_MOVE`, while the watcher read the rider avatar's motion (official 3.4's route). A

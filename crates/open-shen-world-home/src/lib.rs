@@ -62,6 +62,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_enter_edit_mode_finish);
     r.on_request(handlers::on_get_arrangement);
     r.on_request(handlers::on_get_group_record);
+    r.on_request(handlers::on_get_online_status);
     r.on_request(handlers::on_kick);
     r.on_request(handlers::on_plant_weed);
     r.on_request(handlers::on_save_no_change);
