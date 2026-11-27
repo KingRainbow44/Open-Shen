@@ -74,7 +74,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   same-scene case. MAIN62's home entry still showed empty weapon blocks and `is_inited` unset;
   both are official 3.4 (`toClient` lists a weapon's abilities only with an override, and the
   client inits the new avatars and weapons after `EnterSceneDoneReq`), so PRO-27's check now
-  expects them. Tests: PRO-27, WLD-268, WLD-5, WLD-395, WLD-396.
+  expects them. Tests: WLD-5, WLD-395, WLD-396.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
   client sends no quit for console-entered char master 10001 (client side; the server follows
   official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
@@ -140,7 +140,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (126 tests): QST-274, ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-85, FEA-88, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-109, PRO-111, PRO-258, PRO-262, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-38, DUN-111, CMB-136, MP-72, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16
+- [ ] **Batch 1** Co-op / second client (125 tests): QST-274, ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-85, FEA-88, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-109, PRO-111, PRO-258, PRO-262, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-38, DUN-111, CMB-136, MP-72, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16
 - [ ] **Batch 2** Fresh account (38 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, DUN-110, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (23 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-237
 - [ ] **Batch 4** Needs time shift / reset (39 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
@@ -227,7 +227,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (10 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-268, WLD-270, WLD-371, WLD-371
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (9 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-270, WLD-371, WLD-371
 - [ ] **WLD 4.7** Platforms, routes and seelies (8 tests): WLD-271, WLD-272, WLD-277, WLD-278
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
@@ -343,7 +343,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (2 tests): PRO-18, PRO-19
-- [ ] **PRO 15.3** Scene entry and transfer (2 tests): PRO-27, PRO-32
+- [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-32
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
