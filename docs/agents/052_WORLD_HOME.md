@@ -538,7 +538,9 @@ pub fn reload(world: &mut World, scene_id: SceneId);
   official `overrideGroupParam` applied: a listed member takes its pose, and with a nonzero
   centre every other monster, NPC, gadget and region moves by `center - entry.pos`, keeping its
   rotation. Official `pos_follow_config_id_map` (a member following another's pose) is not
-  built: the Lua key that fills it is not in the 3.4 sources (`follow_entity` is the likely one).
+  built: the Lua key that fills it is not in the 3.4 sources (`follow_entity` is the likely one)
+  and the 7.2 client carries no follow field, so it is server data
+  ([079 "Home group follow members"](079_SERVER_DATA.md#home-group-follow-members)).
 - `HomeGetGroupRecordRsp.record_type` is the `groupRecordType` of the furniture whose config
   names the group in any scene (official `getRecordTypeByGroupId`), 0 for none.
 
@@ -551,10 +553,11 @@ time its scene loads. Nothing goes into the owner's block blobs either.
 Official 3.4 `PlayerHomeHandler::onHomeChangeBgmReq` and `checkHomeBgmUsable`.
 
 ```rust
-/// Official `checkHomeBgmUsable` without its room and exterior flags, unnamed in 7.2.
+/// Official `checkHomeBgmUsable`; `module` says whether `scene` is the exterior or the room.
 pub fn check_bgm(
     tables: &HomeTables,
     unlocked: &BTreeSet<u32>,
+    module: &ModuleState,
     scene: &SceneArrangement,
     bgm_id: u32,
 ) -> Result<(), Retcode>;
@@ -573,11 +576,16 @@ pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcod
   type `ChangeBgmFurniture` (official `has_change_bgm_furniture`,
   `HOME_BGM_FURNITURE_NOT_FOUND`), the bgm must have a `HomeWorldBgmExcelConfigData` row
   (`HOME_BGM_ID_NOT_FOUND`) and be `isDefaultUnlock` or in `HomeUnlocks::bgms`
-  (`HOME_BGM_NOT_UNLOCKED`, official `isHomeBgmUnlocked`).
-- Not built: official's `HOME_BGM_NOT_SUPPORT_BY_CUR_SCENE` (9795) from the row's
-  `is_world_scene_usable` and `is_room_scene_usable`. Client recovery: the 7.2 table names
-  neither; two obfuscated keys (`HLMIJBGKOCO`, `NKMBDGCHEMA`) are true on all 232 rows and
-  cannot be told apart, so with 7.2 data official would refuse nothing here.
+  (`HOME_BGM_NOT_UNLOCKED`, official `isHomeBgmUnlocked`); last, a scene that is the module's
+  exterior needs the row's `is_world_scene_usable` and the module's room its
+  `is_room_scene_usable` (`HOME_BGM_NOT_SUPPORT_BY_CUR_SCENE`, 9795).
+- The two flags (client recovery, 7.2 static): 017 reads `HLMIJBGKOCO` as `is_room_scene_usable`
+  and `NKMBDGCHEMA` as `is_world_scene_usable`. The 7.2 home module's music list builder
+  (0x151B8F230) keeps a row by its byte at +0x49 (`HLMIJBGKOCO` in the row class's field list)
+  when the module's room check (0x151B8AB00) holds, else by its byte at +0x39 (`NKMBDGCHEMA`);
+  that check is the current level's `SceneScriptData.stageType` (+0x70) equal to 4,
+  `HomeworldInternal` (3 is `HomeworldExternal`). Both are true on all 232 7.2 rows, as both
+  columns are on every 3.4 row, so the check refuses nothing with today's pack.
 - The same check runs on a saved arrangement's `bgm_id` (validation step 10), with the owner's
   item unlocks in `ArrangementFacts::unlocked_bgms` from the seam.
 - `HomeBasicInfo` has no music field in 3.4 or 7.2; the music on entry is the arrangement's.
@@ -768,7 +776,10 @@ pub(crate) fn on_arranged(world: &mut World);
   2.11 (`maxFishCount` 5 for 373601 and 373603). The 7.2 dump decodes `Fishtank.json` with
   another class's layout, so tanks 373602 and 373604 have no capacity and every update of one
   answers `FAIL`, as official without the config, until a runtime read of the client's tank
-  config recovers it.
+  config recovers it. Official's tank config is `ConfigHomeFishtank` (`maxFishCount`,
+  `fishMinHeightLimit`, `fishScale`, `fishBornPosMap`); the misread 7.2 file still shows a list
+  of three poses, but no capacity can be read back from a misdecode and no raw copy of the file
+  is at hand, so only a runtime read settles it.
 - Not built: `HomeGetFishFarmingInfoReq` (no command id in base or 7.2) and the fish tanks'
   monsters (official `fillHomeFishtankMonsterInfo` reads `Fishtank.json`, unreadable above). The 7.2 protocol has no
   `HomeUpdateFishFarmingInfoRsp` command id, so the reply is dropped until a capture maps it; the
@@ -1388,7 +1399,7 @@ kept), `HomePlantInfoNotify`,
 | `CusmtomGadgetConfigIdExcelConfigData` (sic) | a part's gadget and item | present (299) |
 | `BinOutput/Gadget` `misc.customGadgetNode.slotMap` | a custom gadget's slots | present (39 configs) |
 | `ConstValueExcelConfigData` `CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM` | nodes per tree | present (20) |
-| `HomeWorldBgmExcelConfigData` `bgmID`, `isDefaultUnlock` | the realm music check (`bgm.rs`) | present (232, 6 default); the room and exterior usable flags obfuscated, unread |
+| `HomeWorldBgmExcelConfigData` `bgmID`, `isDefaultUnlock` | the realm music check (`bgm.rs`) | present (232, 6 default); the room and exterior usable flags as `HLMIJBGKOCO` and `NKMBDGCHEMA` (client recovery above) |
 | `HomeWorldExtraFurnitureExcelConfigData` `ICAAMNNDCNM` | a teleport point's offset and yaw | present (one teleport row, 373501: `0, 0, 2, 45`) |
 | home scene Lua (`scene2001` ...) | home groups | 7.1-era set; check coverage in 018 |
 
@@ -1692,7 +1703,8 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
 - [x] `groups.rs`: the configs load (017's `furniture_groups`); world-group loads a home scene's
   groups from the home group set with official's `overrideGroupParam` poses; tests first.
 - [ ] Official `pos_follow_config_id_map` for home groups (racing and seek groups' following
-  members): the Lua key that fills it is not in the 3.4 sources.
+  members): the Lua key that fills it is not in the 3.4 sources; server data (079 "Home group
+  follow members").
 - [x] Validation step 6's group checks against `HomeGroupConfig`.
 - [x] Integration Q review fixes: a group root index out of range refused before any config
   lookup, and step 5's pose check on every placed piece; tests first.
@@ -2356,3 +2368,14 @@ None.
   `HomeUpdateFishFarmingInfoRsp` is still unmapped. Of its three candidates, 314 and 23189 raise
   events another home page listens for, so only 28284 is left, by elimination; its listener was
   not found. HOM-57 stays blocked.
+- [11-27-2026] (13:25:42) Home client recovery on `feat/world-home-client-recovery`, from static
+  reading of the 7.2 client (addresses at image base 0x140000000):
+  - HOM-34: the music check's room and exterior flags are recovered and built (design in
+    "Music"): `HLMIJBGKOCO` is `is_room_scene_usable`, `NKMBDGCHEMA` is
+    `is_world_scene_usable`, `check_bgm` takes the module and answers 9795 last. Tests seen
+    failing first. In-game: the two ticked HOM-34 checks are unticked (the check behind them
+    changed) and one for a room is added; none run.
+  - HOM-56: no raw copy of the 7.2 `Fishtank.json` is at hand, and a misdecode cannot be read
+    back, so the tank capacities still need a runtime read.
+  - HOM-100: the 7.2 client's `HomeworldGroup_*` binout carries no follow field and the map is
+    read from group Lua, so it is server data (079 "Home group follow members").

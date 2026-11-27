@@ -10899,15 +10899,14 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
 - [x] **HOM-33** The weekend djinn spots stay on the server: a weekday arrangement carries no `weekend_djinn_info_list` and only one Tubby stands.
   - unit-tested: world-home `weekend_djinn_spots_never_cross_the_wire`, `applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots`
   - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot; `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
-- [x] **HOM-34** Changing the realm music (`HomeChangeBgmReq`): the owner, outside edit mode, sets the music of the scene they stand in when it holds a music box piece (`ChangeBgmFurniture`) and the tune is default or unlocked; the scene keeps it and its players get `HomeChangeBgmNotify`. A saved arrangement's tune passes the same check, and the music menu's `HomeAllUnlockedBgmIdListNotify` lists every default tune with the unlocked ones.
-  - partial: the handler, its checks, the stored music and the notify / official's refusal of a tune not usable in the room or the exterior (9795)
-  - blocked: client recovery (the 7.2 `HomeWorldBgmExcelConfigData` room and exterior usable keys)
-  - unit-tested: world-home `no_music_is_always_usable_even_without_a_music_box`, `a_scene_without_a_music_box_is_refused_any_music`, `music_missing_from_the_table_is_refused`, `locked_music_needs_its_unlock_and_default_music_is_open_to_all`, `the_owner_sets_the_music_of_their_scene_and_its_players_are_told`, `a_visitor_and_an_owner_in_edit_mode_are_refused`, `a_request_outside_a_home_is_refused_as_not_in_a_home_world`, `a_saved_tune_in_a_scene_without_a_music_furnishing_is_refused`, `a_saved_tune_must_be_unlocked_and_passes_once_it_is`, `a_locked_suite_is_refused_before_a_saved_tune`; feature-home `the_all_unlocked_bgm_list_adds_every_default_row_and_drops_unknown_ids`; game `the_layout_facts_carry_the_owners_item_unlocked_bgms`; resources `a_bgm_row_reads_its_id_and_a_missing_default_unlock_as_locked`
+- [x] **HOM-34** Changing the realm music (`HomeChangeBgmReq`): the owner, outside edit mode, sets the music of the scene they stand in when it holds a music box piece (`ChangeBgmFurniture`), the tune is default or unlocked, and the tune's row allows that scene (the exterior or the room, 9795 otherwise); the scene keeps it and its players get `HomeChangeBgmNotify`. A saved arrangement's tune passes the same check, and the music menu's `HomeAllUnlockedBgmIdListNotify` lists every default tune with the unlocked ones.
+  - unit-tested: world-home `no_music_is_always_usable_even_without_a_music_box`, `a_scene_without_a_music_box_is_refused_any_music`, `music_missing_from_the_table_is_refused`, `locked_music_needs_its_unlock_and_default_music_is_open_to_all`, `the_exterior_takes_only_music_its_row_allows_outside`, `the_room_takes_only_music_its_row_allows_indoors`, `a_locked_tune_is_refused_as_locked_before_the_scene_is_checked`, `the_owner_sets_the_music_of_their_scene_and_its_players_are_told`, `a_visitor_and_an_owner_in_edit_mode_are_refused`, `a_request_outside_a_home_is_refused_as_not_in_a_home_world`, `a_saved_tune_in_a_scene_without_a_music_furnishing_is_refused`, `a_saved_tune_must_be_unlocked_and_passes_once_it_is`, `a_saved_exterior_tune_its_row_keeps_indoors_is_refused`, `a_locked_suite_is_refused_before_a_saved_tune`; feature-home `the_all_unlocked_bgm_list_adds_every_default_row_and_drops_unknown_ids`; game `the_layout_facts_carry_the_owners_item_unlocked_bgms`; resources `a_bgm_row_reads_its_id_and_a_missing_default_unlock_as_locked`, `a_bgm_row_reads_its_room_and_exterior_usable_flags_from_their_7_2_keys`
   - see also: PRO-157
-  - [x] **In-game:** in your realm's exterior with a music furnishing (362217 or 373336, special type `ChangeBgmFurniture`) placed, pick another unlocked tune in the realm's music menu; it plays at once, `HomeChangeBgmRsp` carries retcode 0, and the tune is still playing after leaving the realm and coming back.
+  - [ ] **In-game:** in your realm's exterior with a music furnishing (362217 or 373336, special type `ChangeBgmFurniture`) placed, pick another unlocked tune in the realm's music menu; it plays at once, `HomeChangeBgmRsp` carries retcode 0, and the tune is still playing after leaving the realm and coming back.
+  - [ ] **In-game:** inside your realm's main house with a music furnishing (362217 or 373336) placed in the room, pick another unlocked tune in the music menu; it plays at once and `HomeChangeBgmRsp` carries retcode 0 (every 7.2 tune is usable indoors and outside).
   - [ ] **In-game:** with a friend visiting and both standing in the owner's exterior, the owner picks another tune; the friend hears it at once (`HomeChangeBgmNotify` reaches the friend).
   - [ ] **In-game:** on an account that unlocked no tune by item, open the realm's music menu; the six default tunes (105, 110, 121, 201, 202, 225) show as unlocked and selectable, and the login's `HomeAllUnlockedBgmIdListNotify` lists them.
-  - [x] **In-game:** with a tune picked in the exterior (music furnishing placed), enter edit mode, move another furnishing and save; the save is accepted (no 9792 to 9794) and the tune keeps playing after leaving edit mode.
+  - [ ] **In-game:** with a tune picked in the exterior (music furnishing placed), enter edit mode, move another furnishing and save; the save is accepted (no 9792 to 9795) and the tune keeps playing after leaving edit mode.
 
 ### 11.5 Trust rank, realm currency and companionship exp
 Crates: world-home (`root.rs`), feature-home (`trust.rs`, `resource.rs`, `snapshot.rs`), game seam `home.rs`. Plans: 052, 075. Milestone: M8.
@@ -11049,7 +11048,7 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, put owned fish in the scene's own fishpond; they swim in it, stay listed after a relog, and a visiting friend sees them too.
   - [ ] **In-game:** in a realm whose exterior is scene 2005 or 2006, fill the scene's own fishpond with fish held in a pond as well, more than owned in total; the request is refused and the scene pond keeps its earlier fish.
 - [ ] **HOM-56** Fish tanks (373602, 373604) with their own capacities.
-  - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump)
+  - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read)
 - [ ] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
   - blocked: prerequisite (the 7.2 client handles no `HomeGetFishFarmingInfoRsp`: 9614 is in none of its dispatchers, so `HomeGetFishFarmingInfoReq` has no use)
   - blocked: client recovery (`HomeUpdateFishFarmingInfoRsp`: of the home module's unmapped retcode-only replies, 314 and 23189 raise events 1778 and 1777, which the page hosting the 5161 sender listens for, so they are not fish farming; 28284 raises 1779 with a success flag whose listener is not found, and the fish page listens for none of the three, 009 11-27)
@@ -11156,10 +11155,11 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - unit-tested: feature-home `a_delete_reply_clears_the_slot`, `a_preview_of_a_deleted_code_answers_not_exist`; multi `only_the_owner_deletes_a_code`
   - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
-  - blocked: client recovery (which slot the 7.2 client saves a searched blueprint into, and what a full set answers)
+  - blocked: human decision (075 open question 1: which empty slot a save takes, and whether a saved slot holds the searched code or a new publish of its layout; the 7.2 client takes any empty listed slot the reply names and answers a full set with 9816)
+  - blocked: client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
-  - blocked: client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `PlayerApplyCreateBlueprintNotify` command id)
+  - blocked: server data (079 "Home blueprint cooldown slots"), client recovery (`PlayerApplyCreateBlueprintNotify` command id)
   - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`
   - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
   - [ ] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
@@ -11202,7 +11202,7 @@ Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-
   - blocked: server data (079 "Home furniture group configs")
   - [ ] **In-game:** run a home racing track gallery; the timer runs, and the best time shows on the track record afterwards.
 - [ ] **HOM-100** Home racing and seek groups' following members take official `pos_follow_config_id_map`.
-  - blocked: client recovery (the Lua key that fills `pos_follow_config_id_map`; it is not in the 3.4 sources)
+  - blocked: server data (079 "Home group follow members")
 
 ### 11.16 Home achievements and handbook targets
 Crates: feature-home (`watchers.rs`), game seam `home_world.rs`, player-watcher. Plans: 075, 061, 067. Milestone: M8.
