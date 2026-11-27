@@ -1943,3 +1943,14 @@ None.
   ready flags, the avatar pick and the ready flow (the last ready cuts the stage to 5 s). The skill
   pick and the skills' ability groups stay unbuilt (a human decision, and 079). Tests seen failing
   on `todo!()` stubs, then passing. In-game checks under WLD-347, not run.
+- [11-26-2026] (20:58:07) H26 follow-ups on `feat/world-play-hide-and-seek-skill-pick`, as designed
+  under "Hide and seek skill pick, end team and client info": the skill pick on the 7.2 v4 table
+  (q207) held in the play and answered (2876), requests routed through the world owner's
+  activity as official (`play_of` removed), the co-op team an avatar pick replaced given back at
+  the end, and the 3.4 info for a session named another version than 7.2 (q208). Departures from
+  the brief, as official 3.4 has neither: no pick-stage check on the skill pick, and the guests'
+  activities are not marked in play (official routes their requests through the owner's
+  instead). The end transfer itself waits on 079's positions. Tests seen failing on `todo!()`
+  stubs, then passing, but for `the_v4_skill_rows_read_their_7_2_shapes` (its enum aliases came
+  with it) and the renamed entry test (the per-player send came first). In-game checks under
+  WLD-347, not run.
