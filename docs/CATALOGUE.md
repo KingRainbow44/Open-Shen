@@ -2041,19 +2041,19 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     carries peer 1, and the hilichurl stays on the guest's peer.
 - [x] **WLD-404** When the holder leaves an entity's view, the remaining viewer with the lowest
   ping takes it (one never measured last, ties in peer order), or the closest one when the config
-  sets `isRefreshAuthWhenAuthOutSight`. A disconnected viewer is skipped, and one whose last ping
-  is over 7 s old ranks after every other (the 7.2 client pings about every 5 s). In co-op, a
-  once-a-second check also re-picks everything a player holds once its last ping is over 7 s old,
+  sets `isRefreshAuthWhenAuthOutSight`. A disconnected viewer is skipped, and one whose last client
+  packet is over 2 s old ranks after every other. In co-op, a once-a-second check also re-picks
+  everything a player holds once its last client packet is over 2 s old,
   at most every 3 s per player, a sight group (a summoner and its summons) to one holder.
   - crates: world-scene (`authority.rs`), world-gadget, resources, ecs (`seam.rs`), game
   - unit-tested: world-scene
     `a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged`,
     `a_viewer_with_no_rtt_yet_ranks_after_a_measured_one_and_ties_keep_peer_order`,
     `a_re_pick_skips_a_disconnected_viewer_however_close_or_quick`,
-    `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_seven_seconds_old_last`,
+    `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last`,
     `a_holder_whose_ping_goes_stale_hands_its_entities_on_within_a_second`,
     `a_stale_holder_is_re_picked_only_in_co_op_and_at_most_every_three_seconds`,
-    `a_holder_pinging_every_five_seconds_keeps_its_entities_until_it_falls_silent`,
+    `a_holder_moving_every_100_ms_keeps_its_entities_until_silent_for_three_seconds`,
     `a_stale_holders_sight_group_moves_whole_to_the_lowest_rtt_viewer`,
     `leaving_a_scene_drops_the_players_re_pick_stamp_there`,
     `the_stale_timer_leaves_a_locked_entity_with_its_holder`,
@@ -2062,7 +2062,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_followers_change_reaches_its_leaders_viewers_not_its_own`
   - [ ] **In-game:** in co-op with the gate trace on, the host walks up to a hilichurl camp first
     and the guest follows, so the host holds the camp; stop the host's client process for 15 s
-    (`kill -STOP`, then `kill -CONT`). About 8 to 9 s after the stop the trace shows an
+    (`kill -STOP`, then `kill -CONT`). About 2 to 4 s after the stop the trace shows an
     `EntityAuthorityChangeNotify` giving the camp's monsters to the guest's peer, the guest's
     screen shows them still fighting, and they stay on the guest after the host resumes.
   - [ ] **In-game:** in co-op with the gate trace on, both players stand idle for a minute with a
