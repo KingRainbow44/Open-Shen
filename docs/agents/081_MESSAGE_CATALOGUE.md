@@ -625,7 +625,7 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
-| `ActivityBannerClearReq` | C->S | none | activity_id*, schedule_id* | missing | no 7.2 type paired with this name; its Rsp is mapped (28239) | `src/handlers.rs` `on_banner_clear` |
+| `ActivityBannerClearReq` | C->S | 26842 | activity_id, schedule_id | mapped | id: cmd id getter, sender match (the banner page's close, 009 11-27); fields: dump name | `src/handlers.rs` `on_banner_clear` |
 | `ActivityBannerClearRsp` | S->C | 28239 | activity_id, schedule_id, retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_banner_clear` |
 | `ActivityCondStateChangeNotify` | S->C | 26073 | activity_id, schedule_id, meet_cond_list, expire_cond_list | mapped | id and fields: dump name (activity_id, schedule_id); writer tags, sender match against an older client (meet_cond_list, expire_cond_list: the 6.7 handler passes them to the same cond setter) | `src/cond.rs` `update_record_conds` (from `update_conds`, `src/lifecycle.rs`, `src/vintage.rs`, `src/luminance.rs`, `src/find_hilichurl.rs`); also `src/watcher.rs` `on_progressed`, `take_watcher_reward` and `src/score.rs` `add_score`, `take_score_reward` through `update_conds` |
 | `ActivityInfoNotify` | S->C | 3191 | activity_info (ActivityInfo: meet_cond_list, expire_cond_list, is_play_open_anim*, is_starting*; ExpeditionActivityDetailInfo: cur_challenge_id*) | partial | id and fields: dump name; writer tags (ActivityInfo meet_cond_list, expire_cond_list: the activity apply passes them to the cond setter); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/info.rs` `send_info` (kinds: `src/channeller_slab.rs`, `src/char_amusement.rs`, `src/find_hilichurl.rs`, `src/lantern_rite.rs`, `src/luminance.rs`, `src/vintage.rs`, `src/vintage_camp.rs`), `src/handlers.rs` `notify_schedule`, `src/lifecycle.rs` `send_changes`, `src/push_tips.rs`, `src/expedition.rs`, `src/fungus_fighter.rs` |
@@ -1926,7 +1926,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Activities
 
-21. `ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` (feature-activity): no 7.2 type: the banner and opening animation state never update.
+21. `ActivityPlayOpenAnimNotify` (feature-activity): no 7.2 type: the opening animation state never updates. `ActivityBannerClearReq` is 26842 since 009's 11-27 pass.
 22. `ActivityInfoNotify`, `GetActivityInfoRsp` (feature-activity, script-feature-activity): `ActivityInfo` has no `is_play_open_anim` or `is_starting` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped (079 "Activity schedules and conditions"). The cond lists of `ActivityInfo` (3, 12) and `ActivityCondStateChangeNotify` (11, 6) were recovered in the seventh client batch.
 23. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
 24. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
