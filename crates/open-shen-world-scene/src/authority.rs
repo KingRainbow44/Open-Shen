@@ -43,8 +43,8 @@ pub struct AuthorityPrefs {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AuthorityLocked;
 
-/// Official: 2 s since any packet. Ours reads only pings, which the 7.2 client sends every 5 s.
-const VALID_PING_SECS: u64 = 7;
+/// Official `Scene::onTimer`: 2 whole seconds since the player's last client packet.
+const VALID_PING_SECS: u64 = 2;
 
 /// Official `Scene::onTimer`: `playerEnter` starts the scene's `UnixTimer` at 1 s.
 pub(crate) const STALE_CHECK_PERIOD: Duration = Duration::from_secs(1);
@@ -597,7 +597,7 @@ fn connected(world: &World, viewers: &[Uid]) -> (Vec<Uid>, Vec<Uid>) {
     (fresh, stale)
 }
 
-/// Official `getIsValidForAuthority`: a ping within 7 whole seconds; one never pinged counts.
+/// Official `getIsValidForAuthority`: a client packet within 2 whole seconds; none yet counts.
 fn pinged_lately(world: &World, player: Entity) -> bool {
     let Some(LastPing(at)) = world.get::<LastPing>(player).copied() else {
         return true;
@@ -1068,7 +1068,7 @@ mod tests {
     }
 
     #[test]
-    fn a_re_pick_ranks_a_viewer_whose_last_ping_is_over_seven_seconds_old_last() {
+    fn a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last() {
         let pinged = |owner_ago_ms: u64, third_ago_ms: u64, owner_rtt: u32, third_rtt: u32| {
             let (mut harness, guest, plain, closest) = three_viewers();
             let now = harness.world.resource::<WallClock>().now().0;
@@ -1078,16 +1078,16 @@ mod tests {
             ] {
                 set_rtt(&mut harness, uid, rtt_ms);
                 let player = harness.player(uid);
-                // On a second boundary, so 7 000 ms ago is exactly 7 whole seconds ago.
+                // On a second boundary, so 2 000 ms ago is exactly 2 whole seconds ago.
                 let last = LastPing(UnixMillis(now - now % 1_000 - ago_ms));
                 harness.world.entity_mut(player).insert(last);
             }
             re_pick(harness, guest, [plain, closest])
         };
 
-        assert_eq!(pinged(8_000, 0, 50, 120), [3, 3]);
-        assert_eq!(pinged(0, 8_000, 120, 50), [1, 1]);
-        assert_eq!(pinged(0, 7_000, 120, 50), [3, 3]);
+        assert_eq!(pinged(3_000, 0, 50, 120), [3, 3]);
+        assert_eq!(pinged(0, 3_000, 120, 50), [1, 1]);
+        assert_eq!(pinged(0, 2_000, 120, 50), [3, 3]);
     }
 
     fn advance(world: &mut World, ms: u64) {
@@ -1106,7 +1106,7 @@ mod tests {
         harness.world.entity_mut(player).insert(last);
     }
 
-    /// `three_viewers` in co-op, guest 20 silent for 8 s, the others measured and pinged just now.
+    /// `three_viewers` in co-op, guest 20 silent for 3 s, the others measured and pinged just now.
     fn stale_guest(owner_rtt: u32, third_rtt: u32) -> (testing::Harness, [Entity; 2]) {
         let (mut harness, guest, plain, closest) = three_viewers();
         set_mode(&mut harness.world, WorldMode::Multi);
@@ -1115,33 +1115,32 @@ mod tests {
             let player = harness.player(uid);
             ping(&mut harness, player, 0);
         }
-        ping(&mut harness, guest, 8_000);
+        ping(&mut harness, guest, 3_000);
         harness.sent::<EntityAuthorityChangeNotify>();
 
         (harness, [plain, closest])
     }
 
     #[test]
-    fn a_holder_pinging_every_five_seconds_keeps_its_entities_until_it_falls_silent() {
+    fn a_holder_moving_every_100_ms_keeps_its_entities_until_silent_for_three_seconds() {
         let (mut harness, guest, plain, closest) = three_viewers();
         set_mode(&mut harness.world, WorldMode::Multi);
         let monsters = [plain, closest];
         harness.sent::<EntityAuthorityChangeNotify>();
 
-        // The 7.2 client's ping gaps, as logged in co-op.
-        for gap_secs in [5, 5, 6, 5] {
+        // Movement every 100 ms: the game stamps `LastPing` on any client packet.
+        for _ in 0..50 {
+            advance(&mut harness.world, 100);
             ping(&mut harness, guest, 0);
-            for _ in 0..gap_secs {
-                advance(&mut harness.world, 1_000);
-            }
-            assert_eq!(holders(&harness, monsters), [2, 2]);
         }
+        assert_eq!(holders(&harness, monsters), [2, 2]);
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
 
-        ping(&mut harness, guest, 0);
-        for _ in 0..9 {
-            advance(&mut harness.world, 1_000);
-        }
+        advance(&mut harness.world, 1_000);
+        advance(&mut harness.world, 1_000);
+        assert_eq!(holders(&harness, monsters), [2, 2]);
+
+        advance(&mut harness.world, 1_000);
         assert_eq!(holders(&harness, monsters), [1, 3]);
     }
 
@@ -1165,22 +1164,31 @@ mod tests {
     fn a_stale_holder_is_re_picked_only_in_co_op_and_at_most_every_three_seconds() {
         let (mut harness, monsters) = stale_guest(50, 120);
         set_mode(&mut harness.world, WorldMode::Single);
-        advance(&mut harness.world, 1_000);
+        advance_others_talking(&mut harness);
         assert_eq!(holders(&harness, monsters), [2, 2]);
 
         set_mode(&mut harness.world, WorldMode::Multi);
-        advance(&mut harness.world, 1_000);
+        advance_others_talking(&mut harness);
         assert_eq!(holders(&harness, monsters), [1, 3]);
 
         for monster in monsters {
             assert!(force_authority(&mut harness.world, monster, PeerId(2)));
         }
         for _ in 0..3 {
-            advance(&mut harness.world, 1_000);
+            advance_others_talking(&mut harness);
             assert_eq!(holders(&harness, monsters), [2, 2]);
         }
-        advance(&mut harness.world, 1_000);
+        advance_others_talking(&mut harness);
         assert_eq!(holders(&harness, monsters), [1, 3]);
+    }
+
+    /// One second on, the owner and player 30 still talking, so only guest 20 goes stale.
+    fn advance_others_talking(harness: &mut testing::Harness) {
+        for uid in [harness.owner, Uid(30)] {
+            let player = harness.player(uid);
+            ping(harness, player, 0);
+        }
+        advance(&mut harness.world, 1_000);
     }
 
     /// A `Viewer` monster at the origin in `owner`'s sight group.
@@ -1259,7 +1267,7 @@ mod tests {
         let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
         assert_eq!(viewers_of(&harness.world, monster), [Uid(20)]);
         set_mode(&mut harness.world, WorldMode::Multi);
-        ping(&mut harness, guest, 8_000);
+        ping(&mut harness, guest, 3_000);
         harness.sent::<EntityAuthorityChangeNotify>();
 
         advance(&mut harness.world, 1_000);

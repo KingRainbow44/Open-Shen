@@ -603,16 +603,14 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   remaining viewers by the lowest `PlayerRtt` (none measured counts as official's `-1`, last;
   ties keep peer order), or by distance when the config sets `isRefreshAuthWhenAuthOutSight`
   (`AuthorityPrefs::closest`). Before either, disconnected viewers (the seam's `Disconnected`,
-  official `isConnected`) are skipped, and a viewer whose `LastPing` is more than 7 whole seconds
+  official `isConnected`) are skipped, and a viewer whose `LastPing` is more than 2 whole seconds
   old ranks after every fresh one (official `getIsValidForAuthority`, which `Scene::onTimer`
   sets); one that never pinged counts as fresh. The game crate writes both seam components.
-  Official allows 2 s since `last_recv_ping_time_`, which `PingReq`, login and every reliable
-  client packet refresh; `LastPing` is stamped only on `PingReq`, which the 7.2 client sends about
-  every 5 s, so 7 s keeps a client that is still talking fresh (agent: the 7.2 ping interval plus
-  official's 2 s).
+  `LastPing` is official `last_recv_ping_time_`: the game's dispatch stamps it on every client
+  packet in a world (030), so a client that is still talking stays fresh between its pings.
 - In co-op (`WorldMode::Multi`, official `Scene::isInMpMode`), a 1 s wall timer (official
   `Scene::onTimer`, the scene's 1 s `UnixTimer`) finds each player in a scene whose `LastPing` is
-  over 7 whole seconds old and re-picks every unlocked `Viewer` entity it holds there, followers
+  over 2 whole seconds old and re-picks every unlocked `Viewer` entity it holds there, followers
   along, with the ranking above (official `refreshAuthorityByPeerId`). An entity in a sight group
   (`Visibility::WithOwner`, official `EntitySightGroup`) is re-picked with its whole group: the
   root and every unlocked `Viewer` member take one holder, the lowest RTT among the root's
@@ -2686,3 +2684,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   failing first for the threshold, the sight group and the stamp; the lock, sole viewer, follower
   and follower routing tests were added over the existing code. WLD-404's timer check reworded
   for the new delay, with an idle co-op check and a sight group check added; all unticked, not run.
+- [11-27-2026] (13:31:33) `fix/game-ping-stamp-on-every-packet`: the game's dispatch now stamps
+  `LastPing` on every client packet in a world, as official `defaultProcessPacketFunc` refreshes
+  `last_recv_ping_time_` (030 and 031 entries of this date), so the allowed `LastPing` age is back
+  to official's 2 whole seconds and the 7 s deviation is gone. The steady-client test now models
+  movement every 100 ms and goes stale after 3 s of silence. WLD-404's stale-host check reworded
+  for the new delay; unticked, not run.

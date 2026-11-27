@@ -1,4 +1,4 @@
-//! `PingReq`: the answer, the last ping time the ping timeout reads, the ping checks.
+//! `PingReq`: the answer, the ping timeout check, the ping checks.
 
 use std::sync::atomic::AtomicU32;
 use std::time::Duration;
@@ -42,7 +42,6 @@ pub struct PingClock {
 
 pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> PingRsp {
     let now = world.resource::<WallClock>().now();
-    world.entity_mut(ctx.player).insert(LastPing(now));
     let checks = world
         .get_resource::<PingChecks>()
         .copied()
@@ -227,10 +226,6 @@ mod tests {
         assert_eq!(
             (rsp.retcode, rsp.seq, rsp.client_time),
             (Retcode::SUCC.0, 4, 77)
-        );
-        assert_eq!(
-            world.get::<LastPing>(player),
-            Some(&LastPing(UnixMillis(5_000)))
         );
     }
 
