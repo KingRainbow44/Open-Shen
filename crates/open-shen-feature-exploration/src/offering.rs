@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::{prop, set_prop};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_player_core::scene_progress::{ChainNotify, set_chain_level, unlock_point};
@@ -23,6 +25,7 @@ use open_shen_resources::{
 use open_shen_types::{GroupId, ItemCount, ItemId, PointId, Retcode, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::city::STAMINA_SCALE;
 use crate::events::{NotifyOfferingGroup, OfferingLevelChanged};
 use crate::groups::GroupRequest;
 use crate::{open_state as names, reward, routine, send_to};
@@ -360,6 +363,9 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
             OfferingActionType::GrantUniqueItem => {
                 grant_unique_item(world, player, row.offering_id, &action.param);
             }
+            OfferingActionType::ImproveTpsStamina => {
+                improve_tps_stamina(world, player, row.offering_id, &action.param);
+            }
             kind => debug!("offering {} action {kind:?} is not built", row.offering_id),
         }
     }
@@ -404,6 +410,23 @@ fn grant_unique_item(world: &mut World, player: Entity, offering_id: u32, param:
     };
     let reason = ActionReason::new(ActionReasonType::OFFERING_LEVEL);
     item::grant_with_stack_limit(world, player, &[line], reason);
+}
+
+/// `"<points>"` onto the TPS stamina limit, current kept as official `addPersistStaminaLimit`.
+fn improve_tps_stamina(world: &mut World, player: Entity, offering_id: u32, param: &str) {
+    let Ok(points) = param.trim().parse::<u32>() else {
+        warn!("offering {offering_id}: bad tps stamina {param:?}");
+        return;
+    };
+
+    let add = i64::from(points.saturating_mul(STAMINA_SCALE));
+    let limit = prop(world, player, PlayerProp::MaxTpsStamina);
+    set_prop(
+        world,
+        player,
+        PlayerProp::MaxTpsStamina,
+        limit.saturating_add(add),
+    );
 }
 
 /// An offering's open state opening runs its row's `actionVec`, as official `onOpenStateChange`.
@@ -882,6 +905,29 @@ mod tests {
 
         assert_eq!(record(&harness, OFFERING_SHRINE).level, 2);
         assert_eq!((first, harness.count(WIDGET)), (1, 1));
+    }
+
+    #[test]
+    fn a_level_up_raises_the_tps_stamina_limit_and_leaves_the_current() {
+        let mut harness = Harness::new();
+        harness.set_open_state(SHRINE_OPEN_STATE, 1);
+        harness.give(FRUIT, 1);
+        let tps = |harness: &Harness| {
+            let max = prop(&harness.world, harness.player, PlayerProp::MaxTpsStamina);
+            let current = prop(
+                &harness.world,
+                harness.player,
+                PlayerProp::CurPersistTpsStamina,
+            );
+            (max, current)
+        };
+        let before = tps(&harness);
+
+        harness.offer(OFFERING_SHRINE);
+
+        assert_eq!(record(&harness, OFFERING_SHRINE).level, 1);
+        assert_eq!(before, (20_000, 20_000));
+        assert_eq!(tps(&harness), (24_000, 20_000));
     }
 
     #[test]
