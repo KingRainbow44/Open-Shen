@@ -2462,15 +2462,18 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     case 1's); 132 `PRESENT_AT_SPECIFIC_SCENE` compares the scene with param 0, negated when
     param 1 is 1.
   - Design, each `Recovered`, `Needs::Core`: `QUEST_STATE_NOT_EQUAL` reuses
-    `state::state_not_equal`; `state::state_interval` (two params, either missing fails);
-    `vars::quest_var_not_equal` (the accepting quest's parent, as its sibling; every 7.2 use
-    names its own main as param 2) and `vars::global_var_not_equal`; `items::item_num_equal`,
+    `state::state_not_equal`; `state::state_interval` (a missing param reads as quest 0, as the
+    client's: a missing first fails, a missing second holds); `vars::quest_var_not_equal` (the
+    main param 2 names, else the accepting quest's parent; talk 7518501 names 75178, not its own
+    main; the 3.4 siblings ignore param 2, which accept row 200918 fills with a sub quest id) and
+    `vars::global_var_not_equal`; `items::item_num_equal`,
     `item_num_greater`, `item_num_less`; `present_at_specific_scene` gains the param 1 negation.
   - Accept checks (agent picks, no 3.4 source): the global var write runs
     `QUEST_GLOBAL_VAR_NOT_EQUAL` beside its siblings; every item obtain or loss runs the three
     `ITEM_NUM_*` conds of that item, as their contents move on every count change;
-    `QUEST_VAR_NOT_EQUAL` rides the parent's quest var change like its siblings; resources'
-    post quest index and entrance rule read `QUEST_STATE_NOT_EQUAL` and `STATE_INTERVAL` (its
+    `QUEST_VAR_NOT_EQUAL` rides the quest var change of the parent it names (resources'
+    `quest_var_readers` add the steps of other mains); resources' post quest index and entrance
+    rule read `QUEST_STATE_NOT_EQUAL` and `STATE_INTERVAL` (its
     param 0) as they read `STATE_EQUAL`, so a state change of param 0 accepts the step.
   - Not recovered, conds: `PLAYER_CURRENT_AVATAR`, `_NOT_AVATAR`, `PLAYER_TEAM_CONTAINS_AVATAR`,
     `_NOT_CONTAINS_AVATAR` and `PLAYER_HAVE_AVATAR` (param 1, as 1011 or 2201, is a feature tag
@@ -2496,3 +2499,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   every new test was seen failing on a `todo!()` stub first (the real-pack one on the
   `STATE_INTERVAL` stub), then passing. The harness pack gains mains 971 to 973, one per new
   accept path. No exec changed. Nothing here is server-side only, so 079 gains nothing.
+- [11-27-2026] (13:32:34) Review fixes on `feat/player-quest-post-34-conds-execs`, the design
+  bullets above reworded to match: `STATE_INTERVAL` holds with no second param, as the 7.2
+  client's quest 0 reads; `QUEST_VAR_NOT_EQUAL` reads the main its param 2 names, and a quest var
+  change re-checks the steps of other mains naming it (harness main 974). `QUEST_VAR_EQUAL`,
+  `_GREATER` and `_LESS` keep ignoring param 2, as official 3.4 does. The real-pack tests pin the
+  global var expectation to the pack's 0 defaults and run talk 60114's `STATE_INTERVAL` (60101,
+  60115) through a start, a second start and a finish. The new unit tests were seen failing first.
