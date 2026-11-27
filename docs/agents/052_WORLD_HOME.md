@@ -1327,9 +1327,8 @@ is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
 register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered
 from the 7.2 client (009); `handlers.rs` answers both with no record until `galleries.rs`. `HomeGetOnlineStatusReq` is not in the
-7.2 version dump either; its 7.2 cmd id, 3385, was recovered from the 7.2 client (below, 11-27
-entry) and still has to be mapped in the 7.2 codec (009) before the client's request reaches
-`handlers.rs`. Handled by 032 with this crate:
+7.2 version dump either; its 7.2 cmd id, 3385, was recovered from the 7.2 client (009, and below,
+11-27 entry). Handled by 032 with this crate:
 the four transactions above and `HomeSceneInitFinishReq` (the seam handler below).
 `TryEnterHomeReq` is 075's (it pushes `EnterHome`, executed by 033);
 `PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify` is sent by 033's login when a
@@ -2319,18 +2318,17 @@ None.
   HOM-60 rerun and its new relog check, not run.
 - [11-27-2026] (00:18:01) On `fix/world-home-realm-guest-list`: L19-6. With prop 2 = 1 the
   owner's map guest list still stayed empty with a visitor inside. Client recovery: the 7.2 map
-  guest dialog's controller lists the home module's visitor uid list, which only
+  guest dialog's controller lists the mp module's visitor uid list, which only
   `HomeGetOnlineStatusRsp` fills (it clears the list and the info cache, adds each
   `player_info_list` entry's uid and info, then refreshes the open page); the map page sends
   `HomeGetOnlineStatusReq` from its home-map branch when it opens. Read statically from the 7.1
   client with names and carried to 7.2 by byte pattern: the 7.2 sender's request class has the
   cmd id getter `mov ax,0D39h`, so 3385; the same class in 7.1 returns 6555, the 7.1 id AstaPS
   gives `HomeGetOnlineStatusReq`, and the 7.1 response getter returns 23294, AstaPS's 7.1
-  `HomeGetOnlineStatusRsp`. Neither 7.2 cmd id table in the repository holds 3385, so the request
-  was dropped as unknown. Official 3.4 `onHomeGetOnlineStatusReq` asks the asker's own home, whose
-  `onServerHomeGetOnlineStatusReq` answers every player in it but the owner
+  `HomeGetOnlineStatusRsp`. The 7.2 codec lacked 3385, so the request was dropped as unknown; it
+  maps it now (009, same day). Official 3.4 `onHomeGetOnlineStatusReq` asks the asker's own home,
+  whose `onServerHomeGetOnlineStatusReq` answers every player in it but the owner
   (`fillOnlinePlayerInfo`); `handlers::on_get_online_status` does that for the owner standing in
-  the realm. The 7.2 codec entry (009, cmd id 3385) is outside this change, so the in-game
-  rerun waits on it. Tests `the_owners_online_status_lists_each_visitor_but_not_the_owner` and
+  the realm. Tests `the_owners_online_status_lists_each_visitor_but_not_the_owner` and
   `online_status_outside_the_askers_own_home_lists_nobody`, seen failing first. In-game: HOM-70's
   guest list check and HOM-67's kick check, not run.

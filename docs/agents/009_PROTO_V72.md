@@ -3173,3 +3173,16 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     (9706 or 20949, two adjacent settings toggles with telemetry types 3 and 5);
     `HomeUpdateFishFarmingInfoRsp` (314, 23189 or 28284 in the home dispatcher);
     `FurnitureMakeHelpReq` (5161 or 7994, unchanged).
+- [11-27-2026] (00:29:35) `fix/world-home-realm-guest-list` (L19-6, 052), from static analysis of
+  the 7.2 client checked against the 7.1 client:
+  - Mapped, golden test seen failing first: `HomeGetOnlineStatusReq` 3385 (empty). The map page's
+    home branch calls the mp module's empty request sender; that class's cmd id getter returns
+    3385. The same path in 7.1 returns 6555, the 7.1 id AstaPS gives the request, and the module's
+    handler for the 7.1 reply (23294, AstaPS's `HomeGetOnlineStatusRsp`) fills the map's guest
+    list. 3385 is also in the undecodable sweep above (50 hits), one per map opened in a realm.
+    `HomeGetOnlineStatusRsp` (28241, `player_info_list` 2) is now pinned too.
+  - This rules 3385 out for `PlayerGetForceQuitBanInfoReq` (candidates 375, 3385 and 26756 in the
+    11-26 recovery pass, 3385 and 7857 in the 11-22 entry); the other candidates stay open.
+  - The realm co-op page's other empty request (7.1 27872, AstaPS's 7.1 `GetOnlinePlayerListReq`)
+    is the 7.2 class whose getter returns 3966, already mapped as `GetWorldMpInfoReq`; its sender
+    zeroes the field the reply fills, as noted above, so AstaPS's 7.1 label is wrong there too.

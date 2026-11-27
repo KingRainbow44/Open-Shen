@@ -241,13 +241,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the kick-from-list check could not run. Official 3.4 `HomeWorld::playerEnter` sends it to
   everyone in the home; a home world enter now does too (052, 11-26 entry). Tests: HOM-70,
   HOM-67.
-- [ ] **L19-6** (blocked on the 7.2 cmd id) The L18-3 rerun: with prop 2 = 1 the realm owner's
+- [ ] **L19-6** (fixed for rerun) The L18-3 rerun: with prop 2 = 1 the realm owner's
   map still said "No guests currently" with a visitor inside. The 7.2 client fills that list only
   from `HomeGetOnlineStatusRsp`, which its map asks for (`HomeGetOnlineStatusReq`) when it opens
-  in a home; that request's 7.2 cmd id, 3385, read from the client, is missing from the 7.2
-  codec, so it never reached the server. The home world now answers it as official
-  `onServerHomeGetOnlineStatusReq` (052, 11-27 entry); rerun once 3385 is mapped. Tests: HOM-70,
-  HOM-67.
+  in a home; that request's 7.2 cmd id, 3385, read from the client, was missing from the 7.2
+  codec, so it never reached the server. It is mapped now (009) and the home world answers it as
+  official `onServerHomeGetOnlineStatusReq` (052, 11-27 entry). Tests: HOM-70, HOM-67.
 - [ ] **L18-6** (fixed for rerun) Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) stayed at 0
   after four 23 s Waverider dashes. The 7.2 client sends `SKIFF_DASH` only on the boat's own
   `ENTITY_MOVE`, while the watcher read the rider avatar's motion (official 3.4's route). A
