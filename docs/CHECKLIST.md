@@ -58,15 +58,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the boat's `HealHP` to the server, as official 3.4 runs it there, and the server read the
   obfuscated 7.2 copy of the ability, where the heal is an unknown type. A name in both 7.2
   ability dumps now keeps the plain copy. Tests: FEA-187.
-- [ ] **L18-9** (fixed for rerun) `open-shen-cli run --uid <uid> -- give 202 10` answered
-  `unknown command give`, as did every stock command: games reported only their custom commands
-  to node, which routes `run` lines by that table. Every game now reports its stock commands too,
-  flagged so node routes lines to them but keeps them out of the custom table. Tests: PLT-206.
-- [ ] **L18-10** (fixed for rerun) `player find --nickname` found nothing (every player row was
-  saved with an empty nickname and level 0), `player status` left out a stored logged-out uid,
-  and `player find --limit 5` alone panicked. Saves now write both columns, a stored uid node
-  lacks shows offline, and `--limit` left the key group. Log U in and out once before the rerun.
-  Tests: PLT-209.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
