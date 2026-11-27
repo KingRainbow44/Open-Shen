@@ -429,7 +429,7 @@ async fn a_banned_uid_is_answered_black_uid() {
         .unwrap();
     let until = UnixMillis(NOW.0 + 1);
     let reason = "spam".to_owned();
-    assert_eq!(outcome, UidOutcome::Banned { until, reason });
+    assert_eq!(outcome, UidOutcome::Banned { uid, until, reason });
     assert_eq!(outcome.retcode(), Retcode::BLACK_UID);
     ops::unban(&store, uid).await.unwrap();
     let lifted = ops::player_uid(&store, AccountId(1), FIRST, NOW)

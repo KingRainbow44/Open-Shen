@@ -1409,3 +1409,28 @@ In-game checks, recorded in the crate's `INDEX.md`:
   The `ADD` notify without `is_modifier_added` is official: `Buff::toClient` sends whether the
   client has reported the modifier, false until it does. Tests seen failing first; the FEA-187
   in-game check is unticked for a rerun, not run.
+- [11-26-2026] (22:10:00) L18-13 on `fix/feature-widget-client-only-quick-use-check`, client
+  recovery (static, the 7.2 client; nothing for 079), docs only. The Windsong Lyre's quick use sent
+  no `QuickUseWidgetReq`. The 7.2 quick-use button (0x150EDEED0) asks the slotted widget's virtual
+  `LOHDPAINKBB` for a result `{ ok, param, local, report }` and sends the request (0x150EDB460, then
+  the 9655 sender 0x14CCB1A20) only when `ok` is set and `local` is not; the base widget answers
+  nothing.
+  - Open page (0x14FD34650): any config of the one-string `pageName` class or the field-less class
+    that extends it opens the page and answers `local`, so `BPNGHEGFPJL` (the lyres, 220025 and
+    the others) and `PMAMJFPOLLE` (220033, 220056, 220109, 220110) never reach the server. Which
+    of the two is official's `ToyInstrument` stays open; the client treats them the same.
+  - Take photo (0x1513D6980, the widget reading the three camera effect strings and
+    `hasCameraEffect`): opens the photo mode and answers `local`; `MIHPFGFBMEC` sends nothing.
+  - The attach ability trigger family (0x1473A7930 and its four overrides, the crystal's
+    0x14ED07660 among them; one checks a condition first) answers `ok` with no param and not
+    `local`, so the crystal (`FBLCMELPKCG`, 220049) and the quick hit tree (`GJKILFFOEKN`, 220059,
+    whose config extends the trigger config and is read by no widget code of its own) send a bare
+    quick use. The hit tree's
+    ability also sends `WidgetQuickHitTreeReq`, which nothing here answers yet.
+  - FEA-322 is narrowed to the crystal and quick hit tree kinds and its check reworded to 220059
+    (group 30, 5 s); the lyre check keeps its FAIL line. Watcher type 24 is already
+    `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE` in the 7.2 client codes and credited by 061's
+    `on_event_type_notify` (official `onWatcherEventTypeNotify`), so the server needs nothing more
+    for the lyre. The 7.2 `QuickUseWidgetReq` also carries a uint32 (instance offset 0x28) that
+    the ability-driven quick use (0x14A5EA640) fills with the material; v72 does not map it.
+    In-game check under FEA-322, not run.

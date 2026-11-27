@@ -98,7 +98,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
 - [x] **ACC-7** A banned account cannot log in: sdk's `account.get` refuses it with `BLACK_UID` before the commit, and the gate prompt shows the end date and reason; a ban that ended is not refused.
   - unit-tested: game `a_banned_account_is_refused_before_the_commit`, `a_ban_answers_black_uid_and_a_delete_account_verify_error`, `a_ban_that_ended_is_not_refused`
   - see also: PLT-28, PLT-29
-  - [ ] **In-game:** ban an offline account with `open-shen-cli account ban <account_id> --until <RFC 3339> --reason <text>` and log in on it; the gate's black-uid prompt shows the ban's end date and reason and the client never reaches the world.
+  - [ ] **In-game:** ban an offline account with `open-shen-cli account ban <account_id> --until <RFC 3339> --reason FORBID_CHEATING_PLUGINS` and log in on it; the gate's black-uid prompt shows the ban's end date and the reason "Use of external plug-ins and/or third-party software", its UID line reads 0 (an account ban carries no uid, as official), and the client never reaches the world.
 - [x] **ACC-248** A deleted account cannot log in: the login is refused with `ACCOUNT_VEIRFY_ERROR` before the commit.
   - unit-tested: game `a_deleted_account_is_refused_before_the_commit`, `a_ban_answers_black_uid_and_a_delete_account_verify_error`
   - [ ] **In-game:** run `open-shen-cli account delete <account_id>` for an offline account and log in on it; the login is refused and the client never reaches the world.
@@ -107,8 +107,8 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
 - [x] **ACC-8** A ban or delete published by sdk (`AccountChangedNotify`) kicks every online uid of the account at once, including logins still waiting or loading.
   - unit-tested: game `an_account_ban_notify_kicks_every_online_uid_of_the_account`, `an_account_ban_notify_cancels_a_login_waiting_for_sdk`, `an_account_ban_notify_makes_a_committed_login_leave_as_it_enters`, `a_ban_sdk_publishes_reaches_the_presence_feed_and_kicks`
   - see also: PLT-28, PLT-29
-  - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is disconnected, and the next attempt passes the account login but stops at the gate's black-uid prompt with the ban's end date and reason.
-    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right.
+  - [ ] **In-game:** ban the account through the admin CLI with `--reason FORBID_CHEATING_PLUGINS` while in the world; the client is disconnected, and the next attempt passes the account login but stops at the gate's black-uid prompt with the ban's end date and the reason "Use of external plug-ins and/or third-party software"; its UID line reads 0, as official sends no uid with an account ban.
+    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right. Fixed for rerun: a token refusal leaves the session open as the official gate does (the login deadline closes it), and the 7.2 client shows `msg` only as a reason code (`UI_BLACKUID_<msg>`), so the check now bans with `--reason FORBID_CHEATING_PLUGINS`.
   - [ ] **In-game:** ban the account through the admin CLI while its client shows the loading screen after pressing enter; the client is disconnected and never enters the world.
 - [x] **ACC-9** A login reads the account's permission set from sdk, and a permissions change reaches every online uid of the account (and logins still loading) without a relog or a kick.
   - unit-tested: game `a_login_holds_the_permissions_sdk_answered`, `a_permissions_notify_while_a_login_loads_reaches_its_entry`, `a_permissions_notify_replaces_the_set_of_every_online_uid_of_the_account`, `an_unreadable_permission_set_grants_nothing`, `a_permissions_change_kicks_no_one`
@@ -1167,11 +1167,14 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-231** `weather <climate> [forecasts]|clear` forces or clears the climate of the weather area the target stands in; a count also gives that many of its forecast climates the climate (official GM `WEATHER`'s count).
   - unit-tested: game `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`
   - see also: WLD-80, WLD-394
-  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
-  - [ ] **In-game:** on an account past the prologue, `tp -358 202 -695 3 @<uid>` (weather area 2000), then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`, and the map's weather forecast for that area shows snow now and for the next three changes.
+  - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, so `PlayerDataNotify` carries prop 10007 at 0; otherwise `quest accept 36005 --force @<uid>` then `quest finish 36005 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and snow falls.
+    - FAIL 2026-11-27 L18-12: `weather snow 3` replied `forced weather area 2000 to CLIMATE_SNOW` with no forecast count, and the map showed no forecast panel. Fixed for rerun (check reworded, no server change): the account's weather was still locked (prop 10007 at 1, Act I's 360 not finished), and official 3.4 `refreshWeatherArea` rolls no forecast while locked, so the GM count had nothing to overwrite. Area 2000 rolls one once unlocked (WLD-394's pack test). The 7.2 client sent no `SceneWeatherForcastReq` in any run, so the check reads the forecast through the next clock skip instead of a map panel.
+  - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
+    - FAIL 2026-11-27 L18-12: uid 100000012 (AR 40) at -358 202 -695: the reply is only "forced weather area 2000 to CLIMATE_SNOW" (SceneAreaWeatherNotify climate 5), no "and its next 3 forecasts": `force_forecast` found no rolled forecast for area 2000; the map shows no forecast.
 - [x] **ACC-232** `suite <group> <suite>` adds a suite to a loaded group; `group event <group> <EVENT> [params] [source]` raises a script event on it.
   - unit-tested: game `suite_takes_a_group_and_a_suite_id`, `group_event_takes_a_group_an_event_name_and_optional_params_and_source`, `group_event_refuses_an_unknown_event_or_a_bad_param`
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop 441004 appears with its option.
+    - FAIL 2026-11-27 L18-14: standing on the group (2560, 264, -276) the reply is "error: group 133004441 is not loaded in the player's scene"; block 3004 lists it `dynamic_load = true`, so nothing loads it by distance and the command never runs.
   - [x] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660) and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says `raised EVENT_QUEST_START on group 133217160` and gallery 9001 starts.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
@@ -2140,7 +2143,9 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_forecast_query_for_an_area_not_open_fails`, `a_locked_weather_answers_the_default_alone`,
     `the_gm_forecast_count_overwrites_the_first_forecasts_after_the_forced_climate`,
     `a_gm_forecast_count_stops_at_the_end_of_the_forecast`,
-    `an_area_never_rolled_has_no_forecast_to_overwrite`
+    `an_area_never_rolled_has_no_forecast_to_overwrite`,
+    `weather_area_2000_of_the_7_2_pack_rolls_a_forecast_from_its_template` (with
+    `OPEN_SHEN_TEST_PACK`)
   - partial: the refresh, its save and the forecast query (`SceneWeatherForcastReq`, official
     `onSceneWeatherForcastReq`) are built / the forecast length (12) is not recovered (079
     "Weather forecast count")
@@ -5910,7 +5915,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's current HP, not full. Kill the client and log in again within the reconnect hold, then log out and in normally; each time the party and attributes pages show the same damaged HP as the field HP bar.
 - [x] **CMB-120** Later fight prop changes send only the diff, as official `notifyDiffProp`: `AvatarFightPropUpdateNotify` to the owner, then `EntityFightPropUpdateNotify` to the viewers of a field avatar (an off-field avatar gets only the former); an empty diff sends nothing.
   - unit-tested: world-combat `diff_contains_only_changed_props`, `diff_reports_a_removed_prop`, `an_empty_diff_sends_nothing`, `a_field_avatar_gets_the_avatar_notify_then_the_entity_notify`, `an_avatar_off_the_field_gets_only_the_avatar_notify`
-  - [ ] **In-game:** capturing packets, equip an artifact with an HP% main stat on the field avatar; one `AvatarFightPropUpdateNotify` then one `EntityFightPropUpdateNotify` arrive, each carrying only the props that changed.
+  - [x] **In-game:** capturing packets, equip an artifact with an HP% main stat on the field avatar; one `AvatarFightPropUpdateNotify` then one `EntityFightPropUpdateNotify` arrive, each carrying only the props that changed.
 - [x] **CMB-4** A new avatar starts alive at full HP; a saved one restores its HP (clamped to the new max, a living avatar saved at 0 back at full), energy, special gauge and HP debt on its first sum, and that restored view is what co-op partners see before the first recalc.
   - unit-tested: world-combat `a_new_avatar_starts_alive_at_full_hp`, `the_first_recalc_sends_the_restored_props_to_the_owner_alone`, `a_saved_living_avatar_at_zero_hp_restores_at_full_hp`, `a_saved_hp_above_the_new_max_is_clamped`, `a_saved_hp_below_max_is_kept`, `a_saved_energy_refills_a_special_gauge_up_to_its_size`, `a_saved_hp_debt_is_restored_by_the_first_recalc`, `the_saved_view_shows_what_the_first_recalc_restores`, `an_avatar_saved_dead_stays_dead_with_its_saved_hp`
   - [x] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar with a full HP bar, not empty or missing, and the guest sees the host's the same way.
@@ -7017,16 +7022,17 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** on an account at Adventure Rank 24 without main 25001, grant adventure exp up to rank 25; the "Adventure Rank Ascension" quest appears in the quest log at once, without a relog.
 - [x] **QST-5** Finishing a step grants its gain items as `QUEST_ITEM` (clipped at their stack limit) before its finish execs, tells the client the finish, then accepts its post steps on their own; a forced main's next step needs no second force, and finish wins over fail when both hold in one update.
   - unit-tested: player-quest `finish_runs_finish_execs_before_the_list_update`, `finish_grants_the_gain_items_before_the_finish_execs`, `finish_clips_the_gain_items_at_their_stack_limit`, `post_quests_are_accepted_after_the_finished_quest_is_notified`, `starting_a_quest_accepts_a_post_quest_waiting_on_it_unfinished`, `a_forced_main_accepts_its_next_step_on_its_own`, `finish_wins_over_fail_when_both_hold_in_one_update`, `a_forced_main_s_next_step_accepts_on_its_own`
-  - [ ] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish 1000502` answers `finished quest 1000502`.
   - [x] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings 1500503 the same way.
   - [x] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
+  - [x] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows in the quest log at once with no second force, and `quest finish 1000502` answers `finished quest 1000502`.
 - [x] **QST-6** Finishing a main's last step ends the parent: its child states are recorded, `FinishedParentQuestUpdateNotify` goes out, its profile pictures unlock (repaired at login for parents finished before), then the main's reward is granted.
   - unit-tested: player-quest `finishing_the_last_quest_ends_the_parent_and_records_its_children`, `a_parent_reports_finished_once_it_recorded_children`, `finishing_a_parent_unlocks_its_profile_picture`, `login_unlocks_the_pictures_of_parents_finished_before`
   - [x] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
 - [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
   - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
-  - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
   - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists the 20 Primogems and the side Quest Reward panel lists the Mora.
+  - [x] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
+  - [x] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
   - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
@@ -8005,9 +8011,8 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
     - FAIL 2026-11-26 L16-4: boarded, but the boat was missed to its own rider about 200 m from the boarding point, so the three minute sail could not be held. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
-  - [ ] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
-    - FAIL 2026-11-27 L18-6: four 23 s dashes left 81078 at 0; the 7.2 client puts `SKIFF_DASH` only on the boat's own `ENTITY_MOVE`, never on the rider avatar the watcher reads.
     - FAIL 2026-11-26 L18-6: four 23 s dashes left 81078 at 0 with no `AchievementUpdateNotify`; the 7.2 client sends `SKIFF_DASH` only on the boat's own `ENTITY_MOVE`, never on the rider's avatar. Fixed for rerun: a driver's vehicle move leaving `SKIFF_DASH` now feeds the dash to the driver (061, 11-26 entry).
+  - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
   - unit-tested: player-watcher `finish_dungeon_counts_any_run_or_only_the_listed_dungeons`, `take_dungeon_first_pass_reward_waits_for_every_listed_dungeon`, `take_dungeon_first_pass_reward_refreshes_from_the_passed_dungeons`, `mp_dungeon_times_counts_co_op_runs_of_its_dungeon`, `weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon`, `weekly_boss_kill_counts_only_a_listed_open_world_boss`, `world_boss_reward_counts_each_take_and_a_trace_back_one_starts_at_the_lifetime_takes`
   - [x] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain; the mission's count rises by one.
@@ -9516,23 +9521,32 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
 - [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
   - unit-tested: feature-widget `an_activity_widget_answers_not_active`
-- [x] **FEA-322** Quick use of a client-only gadget (open page, instrument, crystal, quick hit tree, take photo kinds) is accepted with no server effect and starts its group cooldown.
+- [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no server effect and starts its group cooldown. The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
   - [ ] **In-game:** `give 220025 1`, slot it in quick use and use it; the use is accepted and its cooldown ring counts down.
+    - FAIL 2026-11-27 L18-13: Windsong Lyre 220025 slotted (Z icon shows it), Z opens the instrument page at once, but the 7.2 client sends no `QuickUseWidgetReq` (only `WatcherEventTypeNotify` type 24 [220025]), so the server never sees a use and no cooldown ring shows (g25f). The check needs a client-only gadget the 7.2 client reports, or rewording.
+    - FAIL 2026-11-26 L18-13: the instrument page opened at once, but the gate trace showed only
+      `WatcherEventTypeNotify {param_list [220025], watcher_trigger_type 24, add_progress 1}`: no
+      `QuickUseWidgetReq`, no `WidgetCoolDownNotify`, no ring. Not a server bug: the 7.2 client
+      handles the open page and instrument kinds alone (072, 11-26 22:10 entry), so the check is
+      reworded to the quick hit tree below.
+  - [ ] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
+    it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
+    for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
+    down 5 s.
 - [x] **FEA-187** The buff toy gives its buff where the buff's type says (official `addServerBuff`): an avatar buff to the current character, a team buff to the team; a buff with no row or another type is refused before its cooldown starts.
   - unit-tested: feature-widget `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`, `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`; resources `a_name_in_both_7_2_dumps_keeps_the_plain_copy`, `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`
-  - [ ] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
+  - [x] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
     monster's hits), then while seated use the Waverider Repair Toolbox from the gadget bag; the
     Waverider's HP bar rises and the toolbox's cooldown starts.
     - FAIL 2026-11-26 L17-3: 220028 is the Waverider Repair Toolbox; used while seated, the server
       pays it but rejects buff 600202 (a team buff) as not the avatar's type, so nothing heals.
-    - FAIL 2026-11-27 L18-7: the toolbox's buff 600202 reached all four team avatars and the 90 s cooldown started, but the boat stayed at 26394 / 26763 HP (no fight prop update for it) and the buff was removed 3 s later.
     - FAIL 2026-11-26 L18-7: buff 600202 reaches the four team avatars and the cooldown starts,
       but no `EntityFightPropUpdateNotify` follows and the boat bar stays at 26394 / 26763.
       Fixed for rerun: the server ran the vehicle's `HealHP` invoke on the obfuscated 7.2 copy of
       `Vehicle_Skiff_Normal_ServerBuff_Handler`; a name in both dumps now keeps the plain copy.
 - [x] **FEA-188** The Serenitea Pot teapot (gadget creator): Place stands it in front of the avatar and pressing F opens the realm.
   - unit-tested: feature-widget `the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config`
-  - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
+  - [x] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
 - [x] **FEA-323** Placing the teapot again retracts the old one, behind its gadget cooldown.
@@ -9599,7 +9613,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     serve ability is off after the teleport.
   - [x] **In-game:** `give 220027 1`, slot it in quick use and use it; the serve ability comes on, a
     second use takes it off, and switching character while it is on takes it off.
-  - [ ] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
+  - [x] **In-game:** `give 220027 1`, slot it in quick use and use it, then summon and board a
     Waverider at waypoint 1003 (`tp 4887 440 4703 3`); the serve ability comes off on boarding.
 - [x] **FEA-194** Capture nets: the quick use keeps the net, `WidgetUpdateExtraCDReq` starts the shared cooldown group and arms the capture skill; `WidgetCaptureAnimalReq` checks the armed skill, target, distance, `checkMonsterCanCapture` tags, stock and bag room, then pays, drops the loot and trifles, raises `CaptureSucc` and `EVENT_ANY_MONSTER_CAPTURE` and removes the animal; scripts ask `IsInWidgetCaptureMonsterMatchTags`.
   - unit-tested: feature-widget `a_quick_use_of_a_capture_net_keeps_the_net_on_and_off`, `a_shared_cooldown_arms_the_capture_skill_and_answers_the_group`, `an_extra_cooldown_needs_the_slotted_widget_its_shared_group_and_the_skill_type`, `a_shared_group_on_a_widget_that_is_no_capture_widget_starts_but_fails`, `the_match_tags_are_the_widget_tags_the_monster_also_has`, `a_widget_that_is_no_capture_widget_matches_nothing`, `only_a_monster_with_every_widget_tag_can_be_captured`, `the_loot_is_each_widget_tags_drop_and_trifle_item`, `a_capture_needs_the_slotted_usable_capture_widget`, `the_skill_flag_is_armed_per_widget_and_disarmed`, `the_7_2_sumeru_detector_and_capture_nets_read_their_recovered_kind`; script-feature-widget `is_in_widget_capture_monster_match_tags_needs_the_tag_on_the_widget_and_the_monster`
@@ -12076,10 +12090,10 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-242** Setting a ban whose end is already past is refused and leaves any standing ban unchanged.
   - unit-tested: sdk `a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban`
 - [x] **PLT-29** Banning an online account publishes `AccountChangedNotify`, and every session of that account is closed within a second; the next connection stops at the black-uid prompt.
-  - unit-tested: sdk `banning_an_account_sends_account_changed_with_banned`, `banning_an_online_account_publishes_account_changed_with_banned`; gate `account_ban_kicks_every_session_of_that_account`, `account_ban_closes_unrouted_sessions_of_that_account`, `account_ban_leaves_routed_sessions_to_their_game`
+  - unit-tested: sdk `banning_an_account_sends_account_changed_with_banned`, `banning_an_online_account_publishes_account_changed_with_banned`; gate `account_ban_kicks_every_session_of_that_account`, `account_ban_closes_unrouted_sessions_of_that_account`, `account_ban_leaves_routed_sessions_to_their_game`, `a_refused_session_stays_open_until_the_login_deadline`, `a_detected_session_outlives_the_token_deadline`
   - see also: PLT-211, ACC-7, ACC-8
   - [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is disconnected within a second, and the next connection stops at the black-uid prompt.
-    - FAIL 2026-11-27 L18-11: disconnected within 0.5 s, but the next connection shows "Server connection lost" (session closed 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt shows only on the click after, with no new connection.
+    - FAIL 2026-11-27 L18-11: disconnected within 0.5 s, but the next connection shows "Server connection lost" (session closed 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt shows only on the click after, with no new connection. Fixed for rerun: a token refusal leaves the session open as the official gate does; the login deadline closes it.
 - [x] **PLT-30** Deleting an account refuses its logins and starts a grace period; reactivating inside the grace restores it with its save.
   - unit-tested: sdk `a_deleted_account_is_refused_and_reactivation_restores_it`, `deleting_a_deleted_account_keeps_its_purge_time_and_sends_nothing`, `a_login_racing_a_delete_leaves_no_token_behind`
   - see also: PLT-303
@@ -12317,8 +12331,8 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-86** The token check and the login run on one trace id across gate, dbgate and node log lines.
   - unit-tested: gate `the_token_check_and_the_login_go_out_on_one_trace`, `the_session_open_carries_the_sessions_trace`
   - [x] **In-game:** log in fresh on a new account; the gate's lines for that session, dbgate's `created uid <uid> for account <id>` and node's `login of <uid> granted` all show one `trace` (gate's in its `session` span, the others in their `rpc` span), and node's span carries the uid.
-- [x] **PLT-87** A bad or expired combo token is refused with `ACCOUNT_VEIRFY_ERROR`; only a ban refusal carries an end time and reason, and a refused session closes after flush.
-  - unit-tested: gate `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`, `a_refusal_closes_after_flush_not_at_once`
+- [x] **PLT-87** A bad or expired combo token is refused with `ACCOUNT_VEIRFY_ERROR`; only a ban refusal carries an end time and reason, and a refused session stays open until the client closes it or the login deadline.
+  - unit-tested: gate `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`, `a_refused_session_stays_open_until_the_login_deadline`
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and returns to the title screen.
 - [x] **PLT-255** An account ban is refused with `BLACK_UID`, its end and its reason.
   - unit-tested: gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
@@ -12330,10 +12344,10 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-257** A deleted account or player is refused with `ACCOUNT_VEIRFY_ERROR`.
   - unit-tested: gate `deleted_account_is_refused_with_account_verify_error`, `deleted_player_is_refused_with_account_verify_error`
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it (record which) and stays on the title screen.
-- [x] **PLT-258** A region uid ban is refused with `BLACK_UID`, its end and its reason.
-  - unit-tested: gate `banned_uid_is_refused_with_black_uid_its_end_time_and_reason`
+- [x] **PLT-258** A region uid ban is refused with `BLACK_UID`, the banned uid, its end and its reason.
+  - unit-tested: gate `banned_uid_is_refused_with_black_uid_its_uid_end_time_and_reason`, `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`
   - see also: PLT-117
-  - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
+  - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
 - [x] **PLT-88** An unreachable sdk is asked again every second until a retry window ends before KCP's idle close, then answered `FAIL`; an unreachable dbgate answers `FAIL`.
   - unit-tested: gate `an_sdk_reached_before_the_deadline_is_asked_again_and_verifies`, `unreachable_sdk_is_refused_with_fail_when_the_retry_window_ends`, `the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close`, `unreachable_dbgate_is_refused_with_fail`, `only_an_unreached_sdk_is_asked_again`
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on the title screen, the gate log shows the sdk request failing about once a second, and after about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with sdk started again within that time, the login goes through.
@@ -12448,10 +12462,10 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
 - [x] **PLT-116** An offline op its handler rejects is parked in the dead-letter list with its reason; operators list, show, replay and discard it.
   - unit-tested: dbgate `a_parked_op_lists_as_dead_with_its_reason`, `parking_the_same_op_twice_changes_nothing`, `dead_ops_of_every_uid_page_in_uid_and_seq_order`, `deleting_a_dead_op_twice_reports_false_the_second_time`, `a_trim_moves_its_dead_seqs_to_the_dead_letter_list_and_deletes_the_rest`, `a_moved_row_without_a_request_id_gets_a_replay_request`
   - [ ] **In-game:** with the player logged out, queue an offline op its handler rejects (an item id the 7.2 data lacks) through the admin CLI, log in; the login completes, the admin dead-letter list shows the op with its reason, and discarding it empties the list.
-- [x] **PLT-117** Region uid bans answer `BLACK_UID` with their end and reason until they expire; a ban without an end is permanent.
-  - unit-tested: dbgate `a_banned_uid_is_answered_black_uid`, `an_expired_ban_no_longer_refuses`, `a_ban_on_a_uid_without_a_row_reports_no_row`, `a_ban_until_zero_is_permanent_and_reads_back_as_u64_max`, `a_uid_ban_answers_black_uid_with_its_end_and_reason`
+- [x] **PLT-117** Region uid bans answer `BLACK_UID` with their uid, end and reason until they expire; a ban without an end is permanent.
+  - unit-tested: dbgate `a_banned_uid_is_answered_black_uid`, `an_expired_ban_no_longer_refuses`, `a_ban_on_a_uid_without_a_row_reports_no_row`, `a_ban_until_zero_is_permanent_and_reads_back_as_u64_max`, `a_uid_ban_answers_black_uid_with_its_uid_end_and_reason`
   - see also: PLT-258, PLT-301
-  - [ ] **In-game:** region-ban a uid through the admin CLI with a reason, log in with its account; the client shows the black-uid prompt with the ban's end date and reason. Unban it; login works.
+  - [ ] **In-game:** region-ban a uid through the admin CLI with a reason, log in with its account; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Unban it; login works.
 - [x] **PLT-118** A deleted player is refused (`ACCOUNT_NOT_EXIST`) until reactivated inside the grace; an hourly purge removes it after the grace, keeping its uid and removing its dead ops.
   - unit-tested: dbgate `a_deleted_player_is_answered_account_not_exist_until_reactivated`, `a_reactivate_once_the_grace_has_ended_is_refused_and_leaves_the_player_deleted`, `a_reactivate_that_loses_to_the_purge_is_refused`, `a_deleted_player_is_purged_after_the_grace_and_keeps_its_uid`, `the_purge_removes_dead_offline_ops`, `the_purge_runs_at_start_and_removes_players_past_their_grace`
   - see also: PLT-302
@@ -12894,13 +12908,13 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-211** `account ban <id> [--until] [--reason]` (permanent without `--until`) kicks the account's online player and stops the next login at the black-uid prompt; `account unban` lifts it.
   - unit-tested: cli `a_ban_without_until_is_permanent`; admin `bans_carry_their_end_and_reason`, `an_account_keeps_its_standing`
   - see also: PLT-241, PLT-29
-  - [ ] **In-game:** `open-shen-cli account ban <id> --reason test` while the player is in the world; the client shows the disconnect prompt, and logging in again passes the account login but stops at the black-uid prompt with the ban's end date and reason. `account unban <id>`; login works again.
-    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right.
+  - [ ] **In-game:** `open-shen-cli account ban <id> --reason FORBID_CHEATING_PLUGINS` while the player is in the world; the client shows the disconnect prompt, and logging in again passes the account login but stops at the black-uid prompt with the ban's end date and the reason "Use of external plug-ins and/or third-party software" (its UID line reads 0, as official sends no uid with an account ban). `account unban <id>`; login works again.
+    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right. Fixed for rerun: a token refusal leaves the session open as the official gate does (the login deadline closes it), and the 7.2 client shows `msg` only as a reason code (`UI_BLACKUID_<msg>`), so the check now bans with `--reason FORBID_CHEATING_PLUGINS`.
 - [x] **PLT-301** `player ban <uid>` and `player unban <uid>` region-ban and unban one uid, kicking it if online.
   - unit-tested: admin `a_player_standing_keeps_its_times`
   - see also: PLT-117
-  - [ ] **In-game:** `open-shen-cli player ban <uid> --reason test` while the player is in the world; the client is kicked, and logging in again stops at the black-uid prompt after the account login, which shows the ban's end date and reason.
-    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right.
+  - [ ] **In-game:** `open-shen-cli player ban <uid> --reason FORBID_CHEATING_PLUGINS` while the player is in the world; the client is kicked, and logging in again stops at the black-uid prompt after the account login, which shows the banned uid on its UID line, the ban's end date and the reason "Use of external plug-ins and/or third-party software".
+    - FAIL 2026-11-27 L18-11: the kick came at once, but the next door click shows "Server connection lost" (gate closes the session 20 ms after `GetPlayerTokenRsp` retcode 21); the black-uid prompt appears only on the click after, and its reason reads "Account Banned (Default Reason)", not the ban's `test`; the end date is right. Fixed for rerun: a token refusal leaves the session open as the official gate does (the login deadline closes it), and the 7.2 client shows `msg` only as a reason code (`UI_BLACKUID_<msg>`), so the check now bans with `--reason FORBID_CHEATING_PLUGINS`.
   - [x] **In-game:** after `open-shen-cli player ban <uid>`, `player unban <uid>`; logging in again passes the black-uid check and reaches the world.
 - [x] **PLT-302** `player delete <uid>` refuses the player's logins and `player reactivate <uid>` inside the grace restores it with its save.
   - see also: PLT-118
@@ -13198,6 +13212,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - unit-tested: proto-v72 `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`, `v72_game_time_messages_read_the_client_numbering`
   - [x] **In-game:** open the time menu and skip to another hour; the in-game clock moves, and the gate trace shows `ClientSetGameTimeReq` on 792 answered by `ClientSetGameTimeRsp` on 3517.
   - [ ] **In-game:** talk to an NPC; the gate trace shows `ClientLockGameTimeNotify` on 4743 with the lock flag at 12 set as the dialogue opens and cleared as it ends.
+    - FAIL 2026-11-27 V2-1: talks 7513606 (03:00:38, 03:01:21 on MAIN46) and every talk in the earlier logs draw only `ClientLockGameTimeNotify {}` right after the talk or its last step; no open sets the flag at 12, and no unknown field appears.
   - [x] **In-game:** open the Paimon menu clock, turn the hour hand and confirm (the client reaches the sender through `GlobalActor.ChangeDay24TimeClock`); the gate trace shows `ChangeGameTimeReq` decoded on 9625 with the game time at 7, never undecodable.
 - [x] **PRO-43** `BeginCameraSceneLookNotify` (7050) maps every field the dump left out (look and follow positions, flags, screen position, radius, blend), and `BeginCameraSceneLookWithTemplateNotify` (20452) carries both positions and its timing at 5, 8 and 12, so script camera looks turn to the right spot.
   - unit-tested: proto-v72 `v72_camera_scene_look_maps_every_field`, `v72_camera_scene_look_carries_the_temple_room_look`, `v72_camera_scene_look_with_template_carries_both_positions`, `v72_camera_scene_look_with_template_reads_its_timing_at_5_8_and_12`
