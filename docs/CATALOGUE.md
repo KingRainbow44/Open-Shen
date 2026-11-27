@@ -523,6 +523,8 @@ Crates: player-core (`item/notify.rs`, `item/pay.rs`). Plans: 055. Milestones: M
 - [x] **ACC-103** In-session bag changes: one `StoreItemChangeNotify` per react pass with every changed item, `StoreItemDelNotify` for emptied stacks, currency props before the change, then one `ItemAddHintNotify` per grant (overflow transforms hinted apart, auto recover grants unhinted).
   - unit-tested: player-core `one_settle_round_sends_one_store_change_with_every_item`, `currency_props_precede_the_store_change_and_the_hint`, `each_grant_sends_its_own_hint`, `an_overflow_transform_is_hinted_apart_and_merged_into_the_item_list`, `auto_recover_grants_send_no_hint`, `paying_a_material_sends_its_count_then_deletes_an_emptied_stack`
   - [ ] **In-game:** grant 3 different materials with one command; one pickup popup lists all three and each material tab entry shows its new count without a relog.
+  - [ ] **In-game:** give costume item 340000 and book 100178; the client shows no add hint for either (official sends none for a used-on-gain item), yet the costume unlocks and the book's codex entry opens.
+  - [ ] **In-game:** give a name card, such as 210001; the add hint shows it (its row sets `isForceGetHint`) and the name card unlocks.
 - [x] **ACC-104** An item pickup's popup list (`GadgetAutoPickDropInfoNotify`) names equipment and stacks by guid and sums the rest per id.
   - unit-tested: player-core `an_auto_pick_list_carries_equipment_and_stacks_by_guid_and_sums_the_rest_per_id`
   - [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears, and the pickup popup lists both in that order.

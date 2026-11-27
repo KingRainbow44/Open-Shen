@@ -16,6 +16,8 @@ pub struct MaterialRow {
     /// 0 on the few 7.2 rows that omit it.
     pub stack_limit: u32,
     pub use_on_gain: bool,
+    /// Hints a used-on-gain item anyway; off when absent.
+    pub is_force_get_hint: bool,
     /// The drop's model; 0 means the default material gadget.
     pub gadget_id: GadgetId,
     pub is_split_drop: bool,
@@ -1082,6 +1084,18 @@ mod tests {
         .unwrap();
         let read: Vec<_> = rows.iter().map(|row| row.auto_enter_bag).collect();
         assert_eq!(read, [Some(true), Some(false)]);
+    }
+
+    #[test]
+    fn a_material_row_reads_is_force_get_hint_and_defaults_it_off() {
+        let rows: Vec<MaterialRow> =
+            serde_json::from_str(r#"[{"id": 210001, "isForceGetHint": true}, {"id": 340000}]"#)
+                .unwrap();
+
+        assert_eq!(
+            (rows[0].is_force_get_hint, rows[1].is_force_get_hint),
+            (true, false)
+        );
     }
 
     #[test]
