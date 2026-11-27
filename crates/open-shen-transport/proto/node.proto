@@ -43,6 +43,7 @@ message CommandInfo {
   string usage = 3;
   string node = 4; // permission node
   CommandTargetRule target = 5;
+  bool stock = 6; // routes `run` lines only: never listed, never a Custom route
 }
 
 message RegisterServerRsp {

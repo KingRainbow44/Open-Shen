@@ -169,6 +169,7 @@ message CommandInfo
   field 3 usage string implicit
   field 4 node string implicit
   field 5 target CommandTargetRule implicit
+  field 6 stock bool implicit
 message CommandServersReq
   field 1 name string implicit
   field 2 names_only bool implicit

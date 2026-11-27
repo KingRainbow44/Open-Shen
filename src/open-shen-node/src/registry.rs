@@ -30,7 +30,7 @@ pub enum HeartbeatOutcome {
     Superseded,
 }
 
-/// A `Custom` route matches names only: a game runs a received custom command by name alone.
+/// A `Custom` route matches custom names only: a game runs a received one by name alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandMatch {
     NameOrAlias,
@@ -230,7 +230,7 @@ impl NodeStore {
         let mut by_name: HashMap<&str, usize> = HashMap::new();
         for game in self.servers.sorted_games() {
             let id = game.identity.id;
-            for info in &game.commands {
+            for info in game.commands.iter().filter(|info| !info.stock) {
                 let Some(&index) = by_name.get(info.name.as_str()) else {
                     by_name.insert(&info.name, rows.len());
                     rows.push(RegisteredCommand {
@@ -253,11 +253,14 @@ impl NodeStore {
         rows
     }
 
-    /// Live game servers that registered `name`, lowest id first.
+    /// Live game servers that registered `name`, lowest id first; a stock row skips `NameOnly`.
     pub fn command_servers(&self, name: &str, matching: CommandMatch) -> Vec<ServerId> {
         let registered = |info: &CommandInfo| {
             let alias = || info.aliases.iter().any(|alias| alias == name);
-            info.name == name || (matching == CommandMatch::NameOrAlias && alias())
+            match matching {
+                CommandMatch::NameOrAlias => info.name == name || alias(),
+                CommandMatch::NameOnly => !info.stock && info.name == name,
+            }
         };
         self.servers
             .sorted_games()
@@ -703,6 +706,27 @@ mod tests {
         assert_eq!(
             store.command_servers("give", CommandMatch::NameOnly),
             [sid(1)]
+        );
+    }
+
+    #[test]
+    fn a_stock_command_routes_a_run_line_but_is_never_listed_or_a_custom_route() {
+        let mut store = serving(Instant::now());
+        let stock = CommandInfo {
+            stock: true,
+            ..command("give", &["g"], "give <item>")
+        };
+        game_with(&mut store, 2, vec![stock.clone()]);
+        game_with(&mut store, 1, vec![stock, command("rain", &[], "rain")]);
+
+        assert_eq!(
+            store.command_servers("g", CommandMatch::NameOrAlias),
+            [sid(1), sid(2)]
+        );
+        assert_eq!(store.command_servers("give", CommandMatch::NameOnly), []);
+        assert_eq!(
+            table(&store),
+            [("rain".into(), "rain".into(), vec![sid(1)])]
         );
     }
 
