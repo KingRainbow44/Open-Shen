@@ -1236,6 +1236,91 @@ mod tests {
     }
 
     #[test]
+    fn the_stale_timer_leaves_a_locked_entity_with_its_holder() {
+        let (mut harness, [locked, closest]) = stale_guest(50, 120);
+        harness.world.entity_mut(locked).insert(AuthorityLocked);
+
+        advance(&mut harness.world, 1_000);
+
+        assert_eq!(holders(&harness, [locked, closest]), [2, 3]);
+    }
+
+    #[test]
+    fn a_stale_sole_viewer_keeps_its_entity_and_nobody_hears_of_it() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(500.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        assert_eq!(viewers_of(&harness.world, monster), [Uid(20)]);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        ping(&mut harness, guest, 8_000);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        advance(&mut harness.world, 1_000);
+
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(2)))
+        );
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn the_stale_timer_moves_a_follower_with_its_leader() {
+        let (mut harness, [monster, _]) = stale_guest(50, 120);
+        let scene = harness.world.get::<InScene>(monster).unwrap().scene;
+        let weapon = spawn_follower(&mut harness, scene, monster);
+
+        advance(&mut harness.world, 1_000);
+
+        assert_eq!(holders(&harness, [monster, weapon]), [1, 1]);
+    }
+
+    #[test]
+    fn a_followers_change_reaches_its_leaders_viewers_not_its_own() {
+        let (mut harness, guest, monster, _) = three_viewers();
+        let scene = harness.world.get::<InScene>(monster).unwrap().scene;
+        harness.add_player(Uid(40));
+        harness.field_avatar(Uid(40), scene, Vec3::new(1_000.0, 0.0, 0.0));
+        let far_off = SpawnSpec {
+            scene,
+            category: EntityCategory::Weapon,
+            transform: Transform {
+                pos: Vec3::new(1_000.0, 0.0, 0.0),
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Range(VisionLevel::Normal),
+            authority: AuthorityRule::Follow(monster),
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: open_shen_proto::game::VisionType::MEET,
+            param: 0,
+        };
+        let weapon = spawn_entities(&mut harness.world, vec![(None, far_off)], meet).unwrap()[0];
+        assert_eq!(viewers_of(&harness.world, weapon), [Uid(40)]);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+
+        let weapon_id = harness.world.get::<InScene>(weapon).unwrap().id.raw();
+        let told: Vec<(Recipient, bool)> = harness
+            .sent::<EntityAuthorityChangeNotify>()
+            .into_iter()
+            .map(|(to, notify)| {
+                let changes = changed_peers(&notify);
+                (to, changes.contains(&(weapon_id, 1)))
+            })
+            .collect();
+        let each = |uid| (Recipient::Player(uid), true);
+        assert_eq!(told, [each(harness.owner), each(Uid(30))]);
+    }
+
+    #[test]
     fn an_authority_change_reaches_only_the_entitys_viewers() {
         let (mut harness, guest, monster, _) = three_viewers();
         let scene = harness.world.get::<InScene>(monster).unwrap().scene;
