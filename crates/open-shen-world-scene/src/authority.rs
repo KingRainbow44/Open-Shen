@@ -41,6 +41,9 @@ pub struct AuthorityPrefs {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AuthorityLocked;
 
+/// Official `Scene::onTimer` keeps a player valid for authority up to this ping age.
+const VALID_PING_SECS: u64 = 2;
+
 /// A script-forced `Viewer` holder, kept while in the scene until it first sees the entity.
 #[derive(Component, Clone, Copy, Debug)]
 struct ForcedAuthority;
@@ -369,13 +372,47 @@ fn holder_sees(world: &World, players: &Players, entity: Entity, held: Option<Pe
         .is_some_and(|holder| players.viewers_of(world, entity).contains(&holder))
 }
 
-/// Official `refreshAuthority`: the lowest RTT, unmeasured last, ties in peer order; or closest.
+/// Official `refreshAuthority`: connected viewers only, a stale ping ranked last, then `best`.
 fn successor(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
+    let index = world.resource::<PlayerIndex>();
+    let mut fresh = Vec::new();
+    let mut stale = Vec::new();
+    for uid in viewers {
+        let Some(player) = index.get(*uid) else {
+            continue;
+        };
+        if world.get::<Disconnected>(player).is_some() {
+            continue;
+        }
+        if pinged_lately(world, player) {
+            fresh.push(*uid);
+        } else {
+            stale.push(*uid);
+        }
+    }
+
+    best(world, entity, &fresh)
+        .or_else(|| best(world, entity, &stale))
+        .and_then(|uid| peer_of(world, uid))
+        .or_else(|| host_in_scene(world, players, entity))
+}
+
+/// Official `getIsValidForAuthority`: a ping within 2 whole seconds; one never pinged counts.
+fn pinged_lately(world: &World, player: Entity) -> bool {
+    let Some(LastPing(at)) = world.get::<LastPing>(player).copied() else {
+        return true;
+    };
+    let now = world.resource::<WallClock>().now();
+    now.as_secs().saturating_sub(at.as_secs()) <= VALID_PING_SECS
+}
+
+/// The lowest RTT, unmeasured last and ties in peer order; the closest for a flagged entity.
+fn best(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
     let closest = world
         .get::<AuthorityPrefs>(entity)
         .is_some_and(|prefs| prefs.closest);
     if closest {
-        return nearest_viewer(world, players, entity, viewers);
+        return nearest(world, entity, viewers);
     }
 
     let index = world.resource::<PlayerIndex>();
@@ -385,11 +422,7 @@ fn successor(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) 
             .and_then(|player| world.get::<PlayerRtt>(player))
             .map_or(u32::MAX, |rtt| rtt.0)
     };
-    viewers
-        .iter()
-        .min_by_key(|uid| rtt_ms(**uid))
-        .and_then(|uid| peer_of(world, *uid))
-        .or_else(|| host_in_scene(world, players, entity))
+    viewers.iter().copied().min_by_key(|uid| rtt_ms(*uid))
 }
 
 /// The scene owner among the viewers for a force-to-host entity, else the nearest viewer.
@@ -399,34 +432,23 @@ fn claimant(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -
         return peer_of(world, owner);
     }
 
-    nearest_viewer(world, players, entity, viewers)
+    nearest(world, entity, viewers)
+        .and_then(|uid| peer_of(world, uid))
+        .or_else(|| host_in_scene(world, players, entity))
 }
 
-/// The peer of the viewer standing closest, else the host's while the host is in its scene.
-fn nearest_viewer(
-    world: &World,
-    players: &Players,
-    entity: Entity,
-    viewers: &[Uid],
-) -> Option<PeerId> {
-    let Some(at) = world
-        .get::<Transform>(entity)
-        .map(|transform| transform.pos)
-    else {
-        return host_in_scene(world, players, entity);
-    };
+/// The viewer standing closest; none when the entity has no position.
+fn nearest(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
+    let at = world.get::<Transform>(entity)?.pos;
     let index = world.resource::<PlayerIndex>();
-    let nearest = viewers
+    viewers
         .iter()
         .filter_map(|uid| {
             let location = world.get::<PlayerLocation>(index.get(*uid)?)?;
             Some((location.pos.distance_squared(at), *uid))
         })
         .min_by(|(left, _), (right, _)| left.total_cmp(right))
-        .map(|(_, uid)| uid);
-    nearest
-        .and_then(|uid| peer_of(world, uid))
-        .or_else(|| host_in_scene(world, players, entity))
+        .map(|(_, uid)| uid)
 }
 
 fn host_in_scene(world: &World, players: &Players, entity: Entity) -> Option<PeerId> {
@@ -442,7 +464,7 @@ mod tests {
         EntityAuthorityChangeNotify, SceneEntityAppearNotify, SceneEntityInfo, SceneMonsterInfo,
         scene_entity_info,
     };
-    use open_shen_types::{EntityCategory, Vec3};
+    use open_shen_types::{EntityCategory, UnixMillis, Vec3};
 
     use super::*;
     use crate::aoi::{Visibility, VisionLevel, viewers_of};
@@ -805,6 +827,49 @@ mod tests {
 
         assert_eq!(successor(None), Some(Authority(PeerId(1))));
         assert_eq!(successor(Some(120)), Some(Authority(PeerId(3))));
+    }
+
+    /// Guest 20 leaves `three_viewers`; the plain and the closest monster's new holders.
+    fn re_pick(mut harness: testing::Harness, guest: Entity, monsters: [Entity; 2]) -> [u32; 2] {
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+        monsters.map(|monster| harness.world.get::<Authority>(monster).unwrap().0.0)
+    }
+
+    #[test]
+    fn a_re_pick_skips_a_disconnected_viewer_however_close_or_quick() {
+        let (mut harness, guest, plain, closest) = three_viewers();
+        let owner = harness.owner;
+        set_rtt(&mut harness, owner, 120);
+        set_rtt(&mut harness, Uid(30), 50);
+        let third = harness.player(Uid(30));
+        harness.world.entity_mut(third).insert(Disconnected);
+
+        assert_eq!(re_pick(harness, guest, [plain, closest]), [1, 1]);
+    }
+
+    #[test]
+    fn a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last() {
+        let pinged = |owner_ago_ms: u64, third_ago_ms: u64, owner_rtt: u32, third_rtt: u32| {
+            let (mut harness, guest, plain, closest) = three_viewers();
+            let now = harness.world.resource::<WallClock>().now().0;
+            for (uid, ago_ms, rtt_ms) in [
+                (harness.owner, owner_ago_ms, owner_rtt),
+                (Uid(30), third_ago_ms, third_rtt),
+            ] {
+                set_rtt(&mut harness, uid, rtt_ms);
+                let player = harness.player(uid);
+                // On a second boundary, so 2 000 ms ago is exactly 2 whole seconds ago.
+                let last = LastPing(UnixMillis(now - now % 1_000 - ago_ms));
+                harness.world.entity_mut(player).insert(last);
+            }
+            re_pick(harness, guest, [plain, closest])
+        };
+
+        assert_eq!(pinged(3_000, 0, 50, 120), [3, 3]);
+        assert_eq!(pinged(0, 3_000, 120, 50), [1, 1]);
+        assert_eq!(pinged(0, 2_000, 120, 50), [3, 3]);
     }
 
     #[test]
