@@ -724,6 +724,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] prerequisite (a 7.2 row using `HOME_DO_PLANT`; none does): HOM-108 (test)
 - [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
+- [ ] prerequisite (a 7.2 row using `START_AVATAR_EXPEDITION`; none does): QST-253 (test)
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body): CMB-54
 - [ ] prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar): CMB-132 (test)
