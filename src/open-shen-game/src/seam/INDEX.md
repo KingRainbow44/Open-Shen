@@ -35,6 +35,10 @@ and info hooks, and the moderation callout.
   then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`.
+- `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
+  `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget)
+  and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
+  centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group).
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`

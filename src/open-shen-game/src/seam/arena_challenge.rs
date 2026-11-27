@@ -1,0 +1,210 @@
+//! With world-play and feature-activity, the 7.2 arena level check and enter requests.
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::ActivityScheduleId;
+use open_shen_feature_activity::arena_challenge::{ArenaLevel, level_gallery, opening_arena};
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{
+    CheckArenaChallengeLevelReq, CheckArenaChallengeLevelRsp, EnterArenaChallengeLevelReq,
+    EnterArenaChallengeLevelRsp,
+};
+use open_shen_types::{ConfigId, EntityId, Retcode, Vec3};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::group::{FromGroup, MemberKind};
+use open_shen_world_play::gallery::{raise_on_control_group, start_for};
+use open_shen_world_play::{Gallery, GalleryId};
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::{players_in_scene, scene_entity};
+use open_shen_world_scene::world::{WorldMode, WorldState};
+use tracing::debug;
+
+/// The 7.2 preview centres sit up to a tenth of a metre off their selector gadget.
+const PREVIEW_CENTER_RADIUS_M: f32 = 1.0;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_request(check_arena_challenge_level);
+    r.on_request(enter_arena_challenge_level);
+}
+
+/// Official `current_gallery_wtr_`: the arena gallery the player last started.
+#[derive(Component, Clone, Copy, Debug)]
+struct ArenaGallery(Entity);
+
+/// What every check before the gadget found: the owner's main world scene and the level's gallery.
+#[derive(Clone, Copy, Debug)]
+struct ArenaStart {
+    schedule: ActivityScheduleId,
+    scene: Entity,
+    gallery_id: GalleryId,
+}
+
+/// Stands in for the entity 3.4's request carried, which neither 7.2 request has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ArenaGadget {
+    id: EntityId,
+    config: ConfigId,
+}
+
+/// The readiness check the 7.2 arena page sends before its loading screen.
+fn check_arena_challenge_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: CheckArenaChallengeLevelReq,
+) -> CheckArenaChallengeLevelRsp {
+    let level = ArenaLevel {
+        arena_challenge_id: req.arena_challenge_id,
+        arena_challenge_level: req.arena_challenge_level,
+    };
+    let checked = check_start(world, ctx, level).map(|_| ());
+
+    CheckArenaChallengeLevelRsp {
+        retcode: retcode_of(ctx, checked),
+        arena_challenge_id: req.arena_challenge_id,
+        arena_challenge_level: req.arena_challenge_level,
+        ..CheckArenaChallengeLevelRsp::default()
+    }
+}
+
+/// Official `onStartArenaChallengeLevelReq`, sent once the readiness check passed.
+fn enter_arena_challenge_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: EnterArenaChallengeLevelReq,
+) -> EnterArenaChallengeLevelRsp {
+    let level = ArenaLevel {
+        arena_challenge_id: req.arena_challenge_id,
+        arena_challenge_level: req.arena_challenge_level,
+    };
+    let entered = check_start(world, ctx, level).and_then(|start| enter(world, ctx, level, start));
+
+    EnterArenaChallengeLevelRsp {
+        retcode: retcode_of(ctx, entered),
+        arena_challenge_id: req.arena_challenge_id,
+        arena_challenge_level: req.arena_challenge_level,
+        ..EnterArenaChallengeLevelRsp::default()
+    }
+}
+
+fn retcode_of(ctx: &HandlerCtx, result: Result<(), Retcode>) -> i32 {
+    match result {
+        Ok(()) => Retcode::SUCC.0,
+        Err(retcode) => {
+            debug!("{} cannot start the arena level: {retcode:?}", ctx.uid);
+            retcode.0
+        }
+    }
+}
+
+/// Official `startArenaChallengeLevel`'s checks before the gadget, in its order.
+fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<ArenaStart, Retcode> {
+    let opening = opening_arena(world, ctx.player)?;
+    let (_, schedule) = opening;
+    let state = world.resource::<WorldState>();
+    if state.owner != ctx.uid {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    if state.mode == WorldMode::Multi {
+        return Err(Retcode::MP_IN_MP_MODE);
+    }
+
+    let gallery_id = GalleryId(level_gallery(world, ctx.player, opening, level)?);
+    let scene = state.main_scene.and_then(|id| scene_entity(world, id));
+    let scene = scene.ok_or(Retcode::FAIL)?;
+    let held = world.get::<ArenaGallery>(ctx.player);
+    if held.is_some_and(|held| world.get::<Gallery>(held.0).is_some()) {
+        return Err(Retcode::ARENA_ACTIVITY_ALREADY_STARTED);
+    }
+
+    Ok(ArenaStart {
+        schedule,
+        scene,
+        gallery_id,
+    })
+}
+
+/// The rest of official `startArenaChallengeLevel`: the gadget, the gallery, then the event.
+fn enter(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    level: ArenaLevel,
+    start: ArenaStart,
+) -> Result<(), Retcode> {
+    let gadget = arena_gadget(world, start.scene, start.schedule);
+    let gadget = gadget.ok_or(Retcode::ENTITY_NOT_EXIST)?;
+
+    let players = players_in_scene(world, start.scene);
+    let gallery = start_for(world, start.scene, start.gallery_id, players).map_err(|error| {
+        debug!("arena gallery {:?} not started: {error}", start.gallery_id);
+        Retcode::FAIL
+    })?;
+    world.entity_mut(ctx.player).insert(ArenaGallery(gallery));
+
+    let evt = ScriptEvent {
+        source_eid: Some(gadget.id),
+        param1: gadget.config.0.into(),
+        param2: level.arena_challenge_level.into(),
+        param3: level.arena_challenge_id.into(),
+        uid: Some(ctx.uid),
+        ..ScriptEvent::default()
+    };
+    raise_on_control_group(world, gallery, EventType::SelectDifficulty, evt);
+
+    Ok(())
+}
+
+/// The group gadget at the schedule's preview centre, the 3.4 client's arena selector.
+fn arena_gadget(
+    world: &mut World,
+    scene: Entity,
+    schedule: ActivityScheduleId,
+) -> Option<ArenaGadget> {
+    let data = world.resource::<GameData>().0.clone();
+    let preview = data.activity().arena_challenge_previews.get(schedule.0);
+    let center = preview.and_then(|preview| preview.center())?;
+
+    let mut gadgets = world.query::<(&InScene, &FromGroup, &Transform)>();
+    let candidates = gadgets
+        .iter(world)
+        .filter(|(in_scene, from, _)| in_scene.scene == scene && from.kind == MemberKind::Gadget)
+        .map(|(in_scene, from, transform)| {
+            let gadget = ArenaGadget {
+                id: in_scene.id,
+                config: from.config_id,
+            };
+            (transform.pos, gadget)
+        });
+
+    nearest_within(center, candidates)
+}
+
+/// The candidate closest to `center`, when one stands within `PREVIEW_CENTER_RADIUS_M` of it.
+fn nearest_within<T>(center: Vec3, candidates: impl IntoIterator<Item = (Vec3, T)>) -> Option<T> {
+    let mut best: Option<(f32, T)> = None;
+    for (pos, candidate) in candidates {
+        let distance = pos.distance(center);
+        let closer = best.as_ref().is_none_or(|(closest, _)| distance < *closest);
+        if distance <= PREVIEW_CENTER_RADIUS_M && closer {
+            best = Some((distance, candidate));
+        }
+    }
+
+    best.map(|(_, candidate)| candidate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_arena_gadget_is_the_closest_one_within_a_metre_of_the_preview_center() {
+        let center = Vec3::new(-2188.0, 200.4, -3479.0);
+        let selector = Vec3::new(-2187.972, 200.425, -3479.096);
+        let near = Vec3::new(-2187.5, 200.4, -3479.0);
+        let far = Vec3::new(-2184.93, 198.658, -3493.47);
+
+        let picked = nearest_within(center, [(far, 14040), (near, 1), (selector, 29001)]);
+        assert_eq!(picked, Some(29001));
+        assert_eq!(nearest_within(center, [(far, 14040)]), None);
+    }
+}

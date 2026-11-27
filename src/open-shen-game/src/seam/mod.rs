@@ -6,6 +6,8 @@ mod achievement;
 mod activity;
 #[cfg(feature = "feature-activity")]
 mod activity_dungeon;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod arena_challenge;
 pub mod audit;
 mod avatar;
 #[cfg(feature = "world-play")]
@@ -173,6 +175,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
+        arena_challenge::register(r);
         char_amusement::register_activity(r);
         effigy_v2::register(r);
         fungus_fighter::register(r);
