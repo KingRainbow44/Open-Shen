@@ -195,7 +195,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks; a talk the main owns counts its finish execs. The gate holds
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
-  own accept conds, as official `canAcceptQuest`.
+  own accept conds, as official `canAcceptQuest`. `Startabilities` keeps each main's answer for
+  one pack, plugin list and handler table, shared by every world; the world paths read it.
 - `giving.rs`: Quest and gadget givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `activate_gadget` (official `activeGadgetItemGiving`: the record keeps its group and config id,
   clears its materials and the notify carries them; untaken materials refuse a restart; no quest

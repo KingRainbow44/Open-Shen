@@ -7,12 +7,11 @@ use tracing::warn;
 
 use crate::error::QuestError;
 use crate::exec::run_execs;
-use crate::gate::{Gate, Startability, startability_with};
-use crate::handler::Handlers;
+use crate::gate::{Gate, Startabilities, Startability};
 use crate::lifecycle::{accept_by_cond, check_accept, children_of};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
-use crate::{notify, plugins, tables};
+use crate::{notify, tables};
 
 /// Checks now, then queues the accept, which checks again when it runs.
 pub fn accept(
@@ -43,12 +42,7 @@ pub fn force_accept(
 ) -> Result<(), QuestError> {
     if gate == Gate::Skip
         && let Some(row) = tables(world).quest().subs.get(quest)
-        && let Startability::Blocked(reasons) = startability_with(
-            tables(world).quest(),
-            row.main,
-            &plugins(world),
-            &Handlers::of(world),
-        )
+        && let Startability::Blocked(reasons) = Startabilities::of(world).get(row.main)
     {
         warn!("quest {quest} accepted past its gate: {reasons:?}");
     }
@@ -219,6 +213,7 @@ mod tests {
     use open_shen_player_core::basic::props::{PlayerProp, prop};
 
     use super::*;
+    use crate::handler::Handlers;
     use crate::testing::{GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, Harness};
 
     #[test]

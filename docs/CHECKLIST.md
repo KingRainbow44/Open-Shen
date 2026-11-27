@@ -245,10 +245,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the new avatar's ATK rises: the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio
   0, the new avatar's 0.25. The stayers' `AbilityChangeNotify` now goes out before the
   `SceneTeamUpdateNotify` holding the new resonance list. Tests: ACC-190.
-- [ ] **L19-2** Three co-op guest leave/rejoin cycles still make slow inputs: the host world's
-  `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
-  leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
-  warning". Tests: ACC-42.
+- [ ] **L19-2** (fixed for rerun) A guest leaving and rejoining three times added 9 slow inputs to
+  the host world and one 491 ms call to its own. The join's settle rechecked the activity conds for
+  every `QuestStateChanged` and the quest login redid each main's startability per accept; both now
+  run once. The check reads the `world stats` counter, as the throttled warning cannot show it
+  (030, 11-27 entry). Tests: ACC-42.
 - [ ] **L19-4** Hide and seek's `UpdatePlayerGalleryScore` calls (hunter win, caught hider) are
   refused with "bad argument gallery_id" while gallery 7055 runs, and its
   `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing

@@ -8,13 +8,13 @@ use open_shen_resources::{AcceptData, QuestCondType, TypeName};
 use open_shen_types::QuestId;
 
 use crate::cond::CondCx;
-use crate::gate::{Startability, startability_with};
+use crate::gate::Startabilities;
 use crate::handler::Handlers;
 use crate::lifecycle::{finished_once, parent_live};
 use crate::notify::{audience, uid};
 use crate::ops::{QuestOp, is_queued, push};
 use crate::state::QuestBook;
-use crate::{plugins, tables};
+use crate::tables;
 
 /// Runtime, as official: rebuilt at login before the burst.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -124,10 +124,7 @@ fn offered(world: &World, player: Entity, quest: QuestId) -> bool {
     if book.quest(quest).is_some() || !main.repeatable && finished_once(book, row.main) {
         return false;
     }
-    if !parent_live(book, row.main)
-        && startability_with(quests, row.main, &plugins(world), &Handlers::of(world))
-            != Startability::Startable
-    {
+    if !parent_live(book, row.main) && !Startabilities::of(world).is_startable(row.main) {
         return false;
     }
 

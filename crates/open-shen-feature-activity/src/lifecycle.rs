@@ -1,5 +1,6 @@
 //! Official `refreshActivity`, `createActivity` and `settle`: records follow the calendar.
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::mirror;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -457,8 +458,30 @@ pub fn on_general_reward_taken(
     recheck(world, uid);
 }
 
+/// Marks the player; a login's rollback round raises hundreds, and every recheck reads the same.
 pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
-    recheck(world, event.uid);
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        world.entity_mut(player).insert(QuestRecheck);
+    }
+}
+
+/// A quest moved since the last react pass; runtime only.
+#[derive(Component)]
+pub(crate) struct QuestRecheck;
+
+/// One recheck per marked player once the round's signals are delivered.
+pub(crate) fn recheck_after_quests(
+    world: &mut World,
+    marked: &mut QueryState<(Entity, &PlayerUid), With<QuestRecheck>>,
+) {
+    let players: Vec<(Entity, Uid)> = marked
+        .iter(world)
+        .map(|(player, uid)| (player, uid.0))
+        .collect();
+    for (player, uid) in players {
+        world.entity_mut(player).remove::<QuestRecheck>();
+        recheck(world, uid);
+    }
 }
 
 /// Official `onQuestGlobalVarUpdateEvent`: `QUEST_GLOBAL_VAR_EQUAL` conds read the var.
@@ -520,12 +543,12 @@ mod tests {
     use open_shen_player_core::avatar::mirror::{MirrorAvatar, SnapshotKind};
     use open_shen_player_core::basic::guid::next_guid;
     use open_shen_player_core::event::emit_player;
-    use open_shen_player_quest::state::QuestBook;
+    use open_shen_player_quest::state::{QuestBook, QuestState};
     use open_shen_player_quest::vars::set_global_var;
     use open_shen_player_watcher::progress;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::NewActivityType;
-    use open_shen_types::{Guid, UnixMillis};
+    use open_shen_types::{Guid, QuestId, UnixMillis};
 
     use super::*;
     use crate::calendar::apply_calendar;
@@ -941,6 +964,58 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[derive(Resource, Default)]
+    struct Rechecks(u32);
+
+    fn count_recheck(world: &mut World, _: Entity, _: ActivityId) {
+        world.resource_mut::<Rechecks>().0 += 1;
+    }
+
+    fn quest_changed(quest: u32, state: QuestState) -> QuestStateChanged {
+        QuestStateChanged {
+            uid: UID,
+            quest_id: QuestId(quest),
+            state,
+        }
+    }
+
+    #[test]
+    fn a_burst_of_quest_changes_in_one_settle_rechecks_the_conds_once() {
+        let mut harness = Harness::open(OTHER);
+        let counting = ActivityKind {
+            on_conds_rechecked: count_recheck,
+            ..ActivityKind::base(NewActivityType::Dig)
+        };
+        harness
+            .world
+            .insert_resource(ActivityKinds::new(vec![counting]).unwrap());
+        harness.world.init_resource::<Rechecks>();
+
+        emit(&mut harness.world, quest_changed(1, QuestState::Unfinished));
+        emit(&mut harness.world, quest_changed(1, QuestState::Finished));
+        emit(&mut harness.world, quest_changed(2, QuestState::Unfinished));
+        harness.settle();
+
+        assert_eq!(harness.world.resource::<Rechecks>().0, 1);
+    }
+
+    #[test]
+    fn a_quest_change_still_meets_the_cond_its_settle_made_true() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(QuestBook::default());
+        set_global_var(&mut harness.world, player, VAR_KEY, 2);
+        harness.world.resource_mut::<SignalQueue>().clear();
+
+        emit(&mut harness.world, quest_changed(1, QuestState::Finished));
+        harness.settle();
+
+        assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
     }
 
     fn lend_a_mirror(harness: &mut Harness) {
