@@ -150,7 +150,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `ToTheMoonEnterSceneRsp` | S->C | 6179 | retcode | mapped | id and fields: dump name | src/seam/pathfinding.rs `to_the_moon_enter_scene` |
 | `ToTheMoonQueryPathReq` | C->S | 6111 | query_id, query_type, source_pos, destination_pos, destination_pos_list | mapped | id: cmd id getter, dump name, AstaPS; fields: dump name (query_id, query_type, source_pos); field shape (destination_pos); writer tags, field shape (destination_pos_list) | src/seam/pathfinding.rs `to_the_moon_query_path`, `straight_to_the_moon_query_path` |
 | `ToTheMoonQueryPathRsp` | S->C | 6156 | query_id, corners, query_status, retcode | mapped | id and fields: dump name | src/seam/pathfinding.rs `straight_to_the_moon_query_path` |
-| `AvatarDieAnimationEndReq` | C->S | 28357 | die_guid, skill_id | mapped | id and fields: dump name | src/seam/revive.rs `avatar_die_animation_end` |
+| `AvatarDieAnimationEndReq` | C->S | 28357 | die_guid, skill_id | mapped | id and fields: dump name; the 7.2 client sends the dead avatar's entity id in `die_guid`, echoed as official | src/seam/revive.rs `avatar_die_animation_end` |
 | `AvatarDieAnimationEndRsp` | S->C | 29820 | die_guid, skill_id, retcode | mapped | id and fields: dump name | src/seam/revive.rs `avatar_die_animation_end` |
 | `WorldPlayerDieNotify` | S->C | 4889 | die_type, monster_id, gadget_id | mapped | id and fields: dump name | src/seam/revive.rs `all_dead` |
 | `DungeonPlayerDieNotify` | S->C | 23481 | revive_count, wait_time, dungeon_id, die_type, murderer_entity_id* | partial | id: dump name; fields: dump name (revive_count, dungeon_id, die_type); AstaPS (wait_time); not mapped: murderer_entity_id | src/seam/revive.rs `dungeon_all_dead` via world-dungeon `on_all_dead` |
@@ -1288,9 +1288,9 @@ Folder `crates/open-shen-world-combat`. Combat invocations, fight props, life st
 | `EvtAnimatorStateChangedNotify` | both | 3267 | forward_type, evt_animator_state_changed_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
 | `EvtAvatarEnterFocusNotify` | both | 24033 | forward_type, entity_id, focus_forward | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
 | `EvtAvatarExitFocusNotify` | both | 9718 | forward_type, entity_id, finish_forward | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
-| `EvtAvatarLockChairReq` | C->S | 5375 | chair_id, position | mapped | id and fields: dump name | `src/chair.rs` `on_lock_chair` |
+| `EvtAvatarLockChairReq` | C->S | 5375 | chair_id, position | mapped | id and fields: dump name; unread `direction` (11): obfuscated dump name, AstaPS name | `src/chair.rs` `on_lock_chair` |
 | `EvtAvatarLockChairRsp` | S->C | 29981 | position, chair_id, retcode, entity_id | mapped | id and fields: dump name | `src/chair.rs` `on_lock_chair` |
-| `EvtAvatarSitDownNotify` | both | 9888 | chair_id, position | mapped | id and fields: dump name | `src/chair.rs` `on_sit_down` |
+| `EvtAvatarSitDownNotify` | both | 9888 | chair_id, position | mapped | id and fields: dump name; forwarded `direction` (7): obfuscated dump name, AstaPS name | `src/chair.rs` `on_sit_down` |
 | `EvtAvatarStandUpNotify` | both | 23346 | none | mapped | id: dump name | `src/chair.rs` `on_stand_up` |
 | `EvtAvatarUpdateFocusNotify` | both | 25472 | forward_type, entity_id, focus_forward | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
 | `EvtBeingHitNotify` | both | 28582 | being_hit_info, forward_type | mapped | id and fields: dump name | `src/evt.rs` `on_being_hit` |
