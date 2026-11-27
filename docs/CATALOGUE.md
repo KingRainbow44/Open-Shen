@@ -2092,7 +2092,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [x] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
     sails it past the host and away; the host sees the boat move smoothly with the guest seated,
     and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
-  - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
+  - [x] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
     `EntityAuthorityChangeNotify` moves the boat to peer 1 and goes to the host alone, and the
     host can board it.
