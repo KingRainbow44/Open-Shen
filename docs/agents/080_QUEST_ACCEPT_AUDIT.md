@@ -620,3 +620,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   run read too, and 11 `Official` cycle rows sit in mains that do not match (3029, 3031, 73264,
   73294, 73305, 73307); both are left as built. The accept rows' conds did not change, so the
   shape and cycle counts of 11-26 (07:11:06) stand.
+- [11-27-2026] (01:44:06) B1 closed on `feat/player-quest-item-less-than-bargain`: main 1013 is
+  the only main in the 7.2.0 pack using `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN` (fail conds of its
+  bargain steps 101303, 101307 and 101311), and 060 built that content as official 3.4 does
+  (QST-259, 11-26), so the gate admits 1013 and 101301 accepts on 101407's finish. No code
+  change; the real pack tests `the_bargain_main_is_startable` and
+  `finishing_main_1014_s_last_step_accepts_the_bargain_main_s_entrance` pin it. QST-88 is built,
+  with a new unticked in-game check that plays 101301 to its finish (talk 101301), not run.
