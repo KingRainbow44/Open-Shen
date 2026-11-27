@@ -507,8 +507,10 @@ fn accept_random_parent(
     Ok(())
 }
 
-/// Official `internalFinishParentQuest`: child states recorded, the children leave silently.
+/// Official `internalFinishParentQuest`: child states recorded, all config children removed.
 fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), QuestError> {
+    let config_children = random::steps_of(world, player, main)
+        .unwrap_or_else(|| tables(world).quest().subs_of(main).to_vec());
     let now = now_secs(world);
     let mut book = world
         .get_mut::<QuestBook>(player)
@@ -533,7 +535,7 @@ fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     unlock_picture(world, player, main);
     emit_parent_state(world, player, main, ParentQuestState::Finished);
     open_state::recheck(world, player, CondKind::MainQuestFinished);
-    let removes = children.into_iter().map(|(quest, _)| QuestOp::Remove {
+    let removes = config_children.into_iter().map(|quest| QuestOp::Remove {
         quest,
         tell: Tell::Nobody,
         kind: RemoveKind::ParentEnded,
@@ -1370,7 +1372,7 @@ mod tests {
     }
 
     #[test]
-    fn a_step_waiting_on_the_finish_step_does_not_reopen_its_finished_repeatable_parent() {
+    fn a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent() {
         let mut harness = Harness::new();
         harness.push(accept_op(COMMISSION_END, AcceptSource::Cond));
 
@@ -1379,8 +1381,7 @@ mod tests {
         });
 
         let book = harness.book();
-        let sibling = book.quest(COMMISSION_SIBLING).map(|quest| quest.state);
-        assert_eq!(sibling, Some(QuestState::Unfinished));
+        assert!(book.quest(COMMISSION_SIBLING).is_none());
         let parent = book.parent(COMMISSION_MAIN).unwrap();
         assert_eq!(parent.state, ParentQuestState::Finished);
         assert_eq!(parent.total_finish_count, 1);
