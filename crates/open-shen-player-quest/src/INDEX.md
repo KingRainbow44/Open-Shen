@@ -50,8 +50,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `has_passed` (blank or unparsable has passed).
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
   official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
-  guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check)
-  and `refresh_quest` (official `refreshProgress`, on start and at login).
+  guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check;
+  a quest state or quest var event tries only the steps `content_kinds` can move, as official
+  `event_quest_map_`) and `refresh_quest` (official `refreshProgress`, on start and at login).
 - `content/activity.rs`: Through `WorldReads`, each needing feature-activity:
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
   it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built) and

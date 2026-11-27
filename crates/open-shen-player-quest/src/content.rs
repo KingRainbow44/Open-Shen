@@ -139,6 +139,26 @@ pub enum ContentEvent {
     },
 }
 
+impl ContentEvent {
+    /// Official `updateQuestContentProgress` names these kinds; `None` tries every content.
+    pub(crate) fn content_kinds(&self) -> Option<&'static [QuestContentType]> {
+        const STATE: &[QuestContentType] = &[
+            QuestContentType::QuestStateEqual,
+            QuestContentType::QuestStateNotEqual,
+        ];
+        const VAR: &[QuestContentType] = &[
+            QuestContentType::QuestVarEqual,
+            QuestContentType::QuestVarGreater,
+            QuestContentType::QuestVarLess,
+        ];
+        match self {
+            Self::QuestState { .. } => Some(STATE),
+            Self::QuestVar { .. } => Some(VAR),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemChange {
     Obtained(u32),
@@ -532,7 +552,10 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
     let facts = WorldFacts::of(world, player);
     let data = tables(world);
     let handlers = Handlers::of(world);
-    let live = unfinished(world, player);
+    let live = match readers(data.quest(), event) {
+        Some(readers) => unfinished_of(world, player, &readers),
+        None => unfinished(world, player),
+    };
     for (quest, main, start_game_minutes) in live {
         let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
             continue;
@@ -557,6 +580,25 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
         send_progress(world, player, quest);
         check_state(world, player, quest);
     }
+}
+
+/// The fixed steps whose contents can read `event`, by id; `None` when any step may.
+fn readers(quests: &QuestTables, event: &ContentEvent) -> Option<Vec<QuestId>> {
+    let mut readers = match *event {
+        ContentEvent::QuestState { quest, .. } => {
+            let kinds = event.content_kinds()?.iter();
+            let param = i64::from(quest.0);
+            let listed = kinds.flat_map(|&kind| quests.content_candidates(kind, param));
+            listed.copied().collect()
+        }
+        // Official `onQuestVarUpdate` moves only its own parent's contents.
+        ContentEvent::QuestVar { main } => quests.subs_of(main).to_vec(),
+        _ => return None,
+    };
+    readers.sort_unstable();
+    readers.dedup();
+
+    Some(readers)
 }
 
 /// Official `Quest::refreshProgress`; the progress notify goes out even when nothing moved.
@@ -585,6 +627,27 @@ pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
     write_progress(world, player, quest, (finish, fail));
     send_progress(world, player, quest);
     check_state(world, player, quest);
+}
+
+/// `unfinished` cut to `readers` and the rolled random steps, whose rows the tables lack.
+fn unfinished_of(
+    world: &World,
+    player: Entity,
+    readers: &[QuestId],
+) -> Vec<(QuestId, MainQuestId, u32)> {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return Vec::new();
+    };
+    let listed = readers.iter().filter_map(|&quest| book.quest(quest));
+    let rolled = book
+        .quests
+        .range(random::FIRST_RANDOM_QUEST..)
+        .map(|(_, quest)| quest);
+    listed
+        .chain(rolled)
+        .filter(|quest| quest.state == QuestState::Unfinished)
+        .map(|quest| (quest.id, quest.main, quest.start_game_minutes))
+        .collect()
 }
 
 /// Each `Unfinished` quest with its main and start minutes, which an update never changes.
@@ -723,6 +786,7 @@ fn send_progress(world: &mut World, player: Entity, quest: QuestId) {
 mod tests {
     use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_proto::MessageKind;
+    use open_shen_resources::TypeName;
 
     use super::*;
     use crate::api::state;
@@ -756,6 +820,93 @@ mod tests {
     #[test]
     fn the_content_table_is_sorted_by_kind_without_repeats() {
         assert!(is_sorted_without_repeats(CONTENTS, |handler| handler.kind));
+    }
+
+    #[test]
+    fn no_handler_outside_an_events_content_kinds_moves_on_it() {
+        let harness = Harness::with_live_quest();
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        };
+        let events = [
+            ContentEvent::QuestState {
+                quest: QUEST,
+                state: QuestState::Finished,
+            },
+            ContentEvent::QuestVar { main: MAIN },
+        ];
+        let params = [
+            vec![],
+            vec![0, 0],
+            vec![i64::from(QUEST.0), 2],
+            vec![1, 1, 1],
+        ];
+
+        for event in &events {
+            let kinds = event.content_kinds().unwrap();
+            let others = CONTENTS
+                .iter()
+                .filter(|handler| !kinds.contains(&handler.kind));
+            for handler in others {
+                for params in &params {
+                    let content = QuestContent {
+                        kind: TypeName::Known(handler.kind),
+                        params: params.clone(),
+                        ..QuestContent::default()
+                    };
+                    let step = (handler.update)(&cx, &content, event);
+                    assert_eq!(step, None, "{:?} on {event:?}", handler.kind);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_quest_state_reaches_the_steps_naming_it_and_a_quest_var_its_mains_steps() {
+        let step = |id: u32, order: u32, finish_cond: Vec<QuestContent>| SubQuestRow {
+            id: QuestId(id),
+            main: MainQuestId(id / 100),
+            order,
+            finish_cond,
+            ..SubQuestRow::default()
+        };
+        let named = |kind: QuestContentType| QuestContent {
+            kind: TypeName::Known(kind),
+            params: vec![i64::from(QUEST.0), 3],
+            ..QuestContent::default()
+        };
+        let subs = vec![
+            step(70001, 2, vec![named(QuestContentType::QuestStateNotEqual)]),
+            step(70002, 1, vec![named(QuestContentType::QuestStateEqual)]),
+            step(70101, 1, vec![named(QuestContentType::FinishPlot)]),
+        ];
+        let quests = QuestTables::new(
+            Default::default(),
+            open_shen_resources::Table::from_rows("subs", subs).unwrap(),
+            Default::default(),
+            Default::default(),
+        );
+        let finished = ContentEvent::QuestState {
+            quest: QUEST,
+            state: QuestState::Finished,
+        };
+        let var = ContentEvent::QuestVar {
+            main: MainQuestId(700),
+        };
+
+        assert_eq!(
+            readers(&quests, &finished),
+            Some(vec![QuestId(70001), QuestId(70002)])
+        );
+        assert_eq!(
+            readers(&quests, &var),
+            Some(vec![QuestId(70001), QuestId(70002)])
+        );
+        assert_eq!(readers(&quests, &ContentEvent::GlobalVar), None);
     }
 
     #[test]
