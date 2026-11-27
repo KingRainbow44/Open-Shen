@@ -34,7 +34,9 @@ packets to it, dispatch, settle and the flush back to the gates.
   input, mixed and per kind, and one authority refresh over the loaded entities. A second bench has
   the guest leave and rejoin three times and prints the longest wait of a call queued on the
   host's world for each; `OPEN_SHEN_TEST_HOST_SAVE` and `OPEN_SHEN_TEST_GUEST_SAVE`
-  (`<uid>:<path>` of a `player.blob`) load saved players instead of born ones.
+  (`<uid>:<path>` of a `player.blob`) load saved players instead of born ones. A third logs the
+  phase times of a saved player's own-world login (`OPEN_SHEN_TEST_GUEST_SAVE`), after a born
+  player has warmed the startability memo.
 - `laps.rs`: `Laps`, the phase lap times of one world call, for the `enter of` and `leave of`
   debug lines.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
