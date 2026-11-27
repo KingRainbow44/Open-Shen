@@ -29,6 +29,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B12-2** (fixed for rerun) `give 100031 1` on a full stack sent
   `CheckAddItemExceedLimitNotify` with only `reason` on the wire (2 bytes), so no bag-full notice
   showed. The tested build predates the v72 mapping of the item lists at 9 and 5. Tests: PRO-66.
+- [ ] **B12-3** (fixed for rerun) A login in main 375 with 37503 current re-accepted 37503 but
+  entered the saved Mondstadt spot in scene 3, not room 1005 at `PlayerPos`. The tested build
+  predates the rewind move; current main enters a room rewind point as the saved scene, as
+  official 3.4 does. Tests: QST-18.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
