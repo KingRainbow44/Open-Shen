@@ -2199,3 +2199,17 @@ None.
   settle, 3, after each player's `DungeonSettleNotify`). The list is runtime only, resent after
   every entry and cleared by the client's removal notify. Tests seen failing against `todo!()`
   stubs first; in-game checks under DUN-65, not run.
+- [11-26-2026] (23:30:00) L18-5 (DUN-89) on `fix/world-dungeon-countdown-and-suite-dynamic`: 4012
+  sent `{1: 480000}` and the 7.2 label read 7999:53, frozen and undrawn. Client recovery (static,
+  7.2), replacing the 14:00 conclusion:
+  - In level-time mode the widget's clock is the level clock in ms divided by 1000, and the label
+    shows the deadline minus that in minutes and seconds, so key 1 is the level second the run
+    ends, as official 3.4. `end_time` sends the scene second plus the limit again; the relax
+    resend follows. Tests back on seconds, seen failing on the ms build first.
+  - The hiding is the main page's frame tick: unless a second countdown source (a module that
+    can also drive the widget's deadline) is active, or a custom countdown (page event 454) runs,
+    it resets the dungeon countdown on its first frame (deadline 0, widget hidden, label left at
+    its first text). L15-4's reset 66 ms after `set_deadline` returns into that call, and L18-5's
+    frozen label is the same reset, so no key 1 value draws on its own.
+  - What activates that source in a 7.2 timed dungeon is open client recovery; both 4012 checks
+    are blocked on it. The empty second notify stays: official sends it and the handler keeps key 1.
