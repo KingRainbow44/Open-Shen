@@ -264,6 +264,7 @@ pub enum CommandError {
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `randtask` | | `randtask <rand_task_id>` | `command.randtask` | Online | custom | 060, 032 |
+| `dailytask` | | `dailytask set <daily_task_id...>` | `command.dailytask` | Online | custom | 060 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -423,6 +424,19 @@ with a row and a pattern script, the player in a big world scene inside a random
 possible point; the scene's tasks are cleared, then the task spawns at the point nearest the
 avatar (the seam's `create_rand_task_by_gm`, QST-128). It answers `spawned rand task <id>`, or
 the refusal. Official `RANDTASK CLEAR` and `REFRESH` are not built.
+
+`dailytask set <daily_task_id...>` is official GM `DAILYTASK` (`PlayerDailyTaskComp`'s GM
+calls): `CLEAR`, then `ADD` of each id, through 060's `daily::set_by_gm`. The held commissions
+go as a refresh clears them (quest tasks' parents cancelled, scene groups unregistered, vars
+kept), then the given ids are held with their level's reward and started as a refresh starts
+them, so a quest task's step is accepted through `DAILY_TASK_START`, and the list is broadcast.
+Official `CLEAR` zeroes the last refresh time, so the next login would draw a new day over the
+added tasks; `set` stamps the refresh as now instead (agent), and a relog the same day keeps
+them. The refresh count and the pools are left alone. An id with no row is refused (`no daily
+task <id>`) before anything changes, as is a target in another player's world. It answers `set
+the daily tasks of <uid> to <ids>`. Named `set` as requested, since official has no one-step
+form; official `CLEAR`, `REFRESH`, `ADD`, `FINISH`, `ADDSURE`, `ADDPOSSIBLE`, `SETVAR`,
+`RESETVAR`, `SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
 
 `dungeon <dungeon_id>` is official GM `DUNGEON <id>` (`procDungeon`'s last branch):
 `PlayerDungeonComp::enterDungeon` with point 0 and no level config, so the seam's

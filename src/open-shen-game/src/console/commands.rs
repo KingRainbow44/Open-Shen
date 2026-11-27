@@ -7,6 +7,7 @@ use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obta
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::scene_progress::relock_points;
+use open_shen_player_quest::daily::set_by_gm;
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 use open_shen_resources::{Lang, NameKind};
@@ -278,6 +279,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(scene::rand_task),
         },
         CommandSpec {
+            name: "dailytask",
+            aliases: &[],
+            usage: DAILYTASK_USAGE,
+            summary: "replace the player's commissions with these daily task ids",
+            node: Some("command.dailytask"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(daily_task),
+        },
+        CommandSpec {
             name: "permission",
             aliases: &["perm"],
             usage: "permission set <account_id> <P,...> | permission replace <FROM> <TO>",
@@ -455,6 +465,35 @@ fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
         ClientReconnectNotify::default(),
     );
     Ok(vec![format!("sent {uid} back to log in")])
+}
+
+const DAILYTASK_USAGE: &str = "dailytask set <daily_task_id...>";
+
+/// Official GM `DAILYTASK CLEAR` then `ADD`, kept as today's refresh so a relog holds them.
+fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let ids = daily_task_arg(args)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
+
+    let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+    Ok(vec![format!(
+        "set the daily tasks of {uid} to {}",
+        ids.join(", ")
+    )])
+}
+
+fn daily_task_arg(args: &[String]) -> Result<Vec<u32>, String> {
+    let usage = || format!("usage: {DAILYTASK_USAGE}");
+    let Some((action, ids)) = args.split_first().filter(|(_, ids)| !ids.is_empty()) else {
+        return Err(usage());
+    };
+    if !action.eq_ignore_ascii_case("set") {
+        return Err(usage());
+    }
+
+    ids.iter()
+        .map(|id| id.parse().map_err(|_| usage()))
+        .collect()
 }
 
 /// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
@@ -2077,6 +2116,18 @@ mod tests {
         assert_eq!(parse("CLEARCD"), Ok(()));
         let usage = Err(format!("usage: {WIDGET_USAGE}"));
         for refused in ["", "clear", "clearcd 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn dailytask_takes_set_and_one_or_more_task_ids() {
+        let parse = |line: &str| daily_task_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("set 43211"), Ok(vec![43211]));
+        assert_eq!(parse("SET 43211 43060"), Ok(vec![43211, 43060]));
+        let usage = Err(format!("usage: {DAILYTASK_USAGE}"));
+        for refused in ["", "set", "add 43211", "set x", "set 43211 -1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

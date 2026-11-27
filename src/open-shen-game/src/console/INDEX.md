@@ -23,13 +23,15 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   team full, special energy gauges included).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
-  `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`, `permission`,
+  `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`,
+  `dailytask`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `gcg`,
   `home`, `actdungeon`, `fungus`, `hideandseek`, `irodori`, `gacha`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
-  `openstate` runs as a
+  `dailytask set <daily_task_id...>` is custom, official GM `DAILYTASK CLEAR` then `ADD` through
+  player-quest's `daily::set_by_gm`, stamped as today's refresh; `openstate` runs as a
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`

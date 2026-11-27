@@ -7741,6 +7741,11 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [x] **In-game:** with `Server/DailyTaskFinishExec.json` in the pack, finish a commission whose row adds a task to the sure or possible pool, then log in after the next daily reset; that task is among the new commissions.
 - [x] **QST-230** A quest task that reached its row's `cycleCount` is not drawn again; a pool left with no candidate takes its backup list and resets its counts.
   - unit-tested: player-quest `a_finished_quest_task_counts_toward_its_cycle`, `a_quest_task_is_spent_once_its_count_reaches_the_cycle_count`, `a_spent_quest_task_is_no_candidate_and_its_empty_pool_resets`
+- [x] **QST-275** The console's `dailytask set <daily_task_id...>` (official GM `DAILYTASK CLEAR`, then `ADD` of each id) replaces the player's commissions the way a refresh does: the held quest tasks' parents cancelled and scene groups unregistered, then the given tasks held and started (quest steps through `DAILY_TASK_START`), stamped as today's refresh so a relog the same day keeps them; an id with no row, or a player in another's world, is refused.
+  - unit-tested: player-quest `gm_tasks_hold_each_known_id_once_with_its_level_reward`, `gm_tasks_refuse_the_first_id_with_no_row`, `a_gm_set_cancels_the_old_tasks_and_starts_the_new_ones`, `a_gm_set_quest_task_accepts_its_step_and_holds_past_a_same_day_login`, `a_gm_set_is_refused_for_an_unknown_id_or_a_guest_and_keeps_the_tasks`; game `dailytask_takes_set_and_one_or_more_task_ids`
+  - plan: 060, 034
+  - crates: player-quest (`daily.rs`), game (console `commands.rs`)
+  - [ ] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
 
 ### 9.14 Encounter points
 Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
