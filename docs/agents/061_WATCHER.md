@@ -657,7 +657,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `PublishCustomDungeonEvent` | 1 | `PUBLISH_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
 | `RoutineFinishEvent` | 1 | `FINISH_ROUTINE` 1 | 069 `report` | M8+ |
 | `UnlockCodexEvent` | 1 | `UNLOCK_SPECIFIC_ANIMAL_CODEX` 1 | 067 `report` | M8+ |
-| `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 042 `AvatarMotionChanged` leaving a skiff dash, 048 `rider_vehicle_type` (route); built | M8+ |
+| `VehicleDashEvent` | 1 | `VEHICLE_DASH` 1 | 042 `AvatarMotionChanged` leaving a skiff dash, 048 `rider_vehicle_type`, and 048 `VehicleDashEnded` from the vehicle's own move (route); built | M8+ |
 | `VehicleFriendsEvent` | 1 | `VEHICLE_FRIENDS` 1 | 048 `VehicleEntered` of a swap (route); built | M8+ |
 | `VehicleKilledEvent` | 1 | `VEHICLE_KILLED_BY_MONSTER` 1 | 051 vehicle (route; assumed) | M8+ |
 | `FishingEmptyPoolEvent` | 0 | `EMPTY_FISH_POOL` 0 | 069 `report` | M8+ |
@@ -2451,3 +2451,17 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   and refreshes once at its end, instead of once per combat row it enables or disables. Tests
   `a_held_refresh_grants_the_group_once_the_hold_ends`,
   `a_hold_without_a_combat_change_leaves_the_avatars_untouched`, seen failing first.
+- [11-26-2026] (19:24:51) on `fix/player-watcher-skiff-dash-from-vehicle-move` (QST-171, L18-6):
+  the 7.2 client sends `SKIFF_DASH` only on the skiff's own `ENTITY_MOVE`, never on the rider's
+  avatar, so official 3.4's `Avatar::setMotionState` route never fed `VEHICLE_DASH`. Design: 048's
+  `Vehicle` keeps official `Entity::last_motion_state_change_time_ms_` beside its kept motion;
+  `Vehicle::dash_ended(state, scene_time_ms)` (plain, unit-tested) names the driver seat's rider
+  and the whole seconds when a kept change leaves `SKIFF_DASH` with the clock not run back, as
+  official credits the dash to its rider and reads the type from the rider's vehicle;
+  `on_vehicle_move` raises `VehicleDashEnded { uid, vehicle_type, dash_s }` from it, and the seam
+  feeds it to the rider as `WatcherEvent::VehicleDashed`. The avatar route stays, so a client
+  sending both counts a dash twice (only 81078, progress 1, reads the kind). Official
+  `AccelerateEvent` (also on entering `SKIFF_DASH`) has no consumer on main. Tests
+  `a_kept_move_off_a_skiff_dash_credits_its_driver_with_its_whole_seconds` and
+  `a_driver_s_move_off_a_dash_raises_the_dash_for_the_driver` in world-gadget, seen failing first;
+  in-game check under QST-171, not run.
