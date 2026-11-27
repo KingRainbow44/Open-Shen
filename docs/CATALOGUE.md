@@ -2467,9 +2467,8 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
     `the_route_starts_at_the_avatar_and_follows_the_listed_points`
   - blocked: server data (079 "Scene point arrays")
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray` on a route that
-    turns (a leg towards negative x included); the avatar walks each leg facing along it, upright,
-    without snapping round at the points. Official sends the same rotations, so a failure here is
-    the 7.2 client's reading of them to recover, not the formula to change.
+    turns (a leg towards negative x included); the avatar keeps about its facing along the route,
+    with no visible turn per leg, the same as the official server.
 
 ### 2.15 Pathfinding
 Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.

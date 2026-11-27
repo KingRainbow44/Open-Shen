@@ -1132,9 +1132,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 - ~~Official `internalMoveAvatarByPointArray` turns each lead point and array point to face the
   step through `directionToRotation(dir, false)`; is its decompiled body a register misread?~~
-  Closed (11-27-2026): no. Every load in the decompiled `directionToRotation` sits behind its own
-  address check, and no look rotation has an `asin` of a product, so the body is read as written
-  and `avatar_route.rs` copies it (step 3 of "Point-array moves"). Official's
+  Closed (11-27-2026): no. The dataflow of the decompiled `directionToRotation` reads reliably,
+  the calling convention fixes its argument order, and its only caller (`script_lib.cpp:24049`)
+  passes the value raw to `ArrayRoutePoint::toClient`, so the body is read as written and
+  `avatar_route.rs` copies it (step 3 of "Point-array moves"). Those radians land in
+  `RoutePoint.rotation`, a field the server otherwise fills with degrees from data. Official's
   `rotationToDirection` does not invert it, so the facing does not round-trip; the in-game check
   on `avatar_route.rs` (WLD-103) shows what the 7.2 client makes of it.
 
