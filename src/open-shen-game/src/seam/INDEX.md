@@ -419,7 +419,9 @@ and info hooks, and the moderation callout.
   zone's task as a pattern group at its point), `AddRandTaskInfoNotify` and
   `RemoveRandTaskInfoNotify`, the `RandTaskHooks` finish behind `FinishRandTask` (player-quest's
   `reward` under the cap), `create_by_gm` (official GM `RANDTASK TRYCREATE`) and
-  `last_zone_level`.
+  `last_zone_level`; the random quest half, official `SceneEncounterRandQuest`: `RandQuestRules`,
+  the owner meeting one random parent per slot (player-quest `random`, a template held back while
+  a pattern it spawns has no script), its reward and removal, and the clear when a guest joins.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
