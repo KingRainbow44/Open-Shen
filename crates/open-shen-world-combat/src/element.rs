@@ -98,7 +98,7 @@ impl Event for ElementReactionTriggered {}
 
 /// Official `metaHandleUpdateElementReaction` past its decode: a monster's reaction only.
 pub fn record_reaction(world: &mut World, report: ReactionReport) {
-    // No client version names `element_reaction_type`, so an unmapped one arrives as 0.
+    // Only 7.2 maps `element_reaction_type`; the older clients' reactions arrive as 0.
     if report.reaction.0 == 0 {
         return;
     }
