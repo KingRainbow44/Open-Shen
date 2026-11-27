@@ -71,6 +71,7 @@ fn init(world: &mut World, _: &WorldInit) {
     register_gallery_kind(world, gallery::fall::DEF);
     register_gallery_kind(world, gallery::flower::DEF);
     register_gallery_kind(world, gallery::handball::DEF);
+    register_gallery_kind(world, gallery::hide_and_seek::DEF);
     register_gallery_kind(world, gallery::luminance::DEF);
 
     let mut hooks = world.resource_mut::<InfoHooks>();
