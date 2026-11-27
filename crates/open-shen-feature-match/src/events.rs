@@ -269,34 +269,36 @@ fn relay_agrees(
     mut confirming: Confirming,
     agreed: &[Uid],
 ) {
-    let match_id = confirming.target.match_id();
-    let general = matches!(confirming.target, MatchTarget::General { .. });
     for &member in agreed {
-        if !confirming.agreed.insert(member) {
-            continue;
-        }
-        if general {
-            let notify = PlayerGeneralMatchConfirmNotify {
-                is_agree: true,
-                uid: member.0,
-                match_id,
-                ..PlayerGeneralMatchConfirmNotify::default()
-            };
-            send(world, Recipient::Player(uid), notify);
-        } else {
-            let notify = PlayerGCGMatchConfirmNotify {
-                is_agree: true,
-                uid: member.0,
-                match_id,
-                ..PlayerGCGMatchConfirmNotify::default()
-            };
-            send(world, Recipient::Player(uid), notify);
+        if confirming.agreed.insert(member) {
+            send_confirm(world, uid, confirming.target, member, true);
         }
     }
-
     world
         .entity_mut(player)
         .insert(MatchState::Confirming(confirming));
+}
+
+/// Official `confirmGuestUnit`: every member hears each answer, a refusal too.
+fn send_confirm(world: &mut World, uid: Uid, target: MatchTarget, member: Uid, is_agree: bool) {
+    let match_id = target.match_id();
+    if let MatchTarget::General { .. } = target {
+        let notify = PlayerGeneralMatchConfirmNotify {
+            is_agree,
+            uid: member.0,
+            match_id,
+            ..PlayerGeneralMatchConfirmNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    } else {
+        let notify = PlayerGCGMatchConfirmNotify {
+            is_agree,
+            uid: member.0,
+            match_id,
+            ..PlayerGCGMatchConfirmNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
 }
 
 /// Official `onTeamDismiss`.
