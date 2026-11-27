@@ -130,8 +130,9 @@ on the upsert means the stored version is newer (stale); uid allocation uses the
 retry. The offline op append runs in a transaction that writes the uid's trim mark document
 first, so a racing append or trim gets a write conflict and retries. `account_name` becomes a
 unique multikey index on a `names` array in the account document. MongoDB has multi-document
-transactions only on a replica set or sharded cluster, so the backend refuses a standalone server
-(agent, open question 2) and every MongoDB purge and append runs in a transaction.
+transactions only on a replica set or sharded cluster. There every MongoDB purge and append runs
+in a transaction; a standalone server is accepted and runs both without one, accepting their races
+(human answer 2026-11-26, was refused).
 
 ### MySQL and MongoDB backends (agent)
 
@@ -177,7 +178,11 @@ nor `ON CONFLICT`.
 
 MongoDB (`src/mongo.rs`, `MongoStore`, the `mongodb` crate 3.10 with `bson-3`, `rustls-tls` and
 `dns-resolver`): the URL must name its database (`mongodb://host/region-dev`); `connect` refuses a
-URL without one and a server whose `hello` shows neither a replica set nor `mongos`.
+URL without one. `Topology::from_hello` reads the server's `hello`: `setName` is a replica set,
+`msg: "isdbgrid"` is `mongos`, anything else is standalone. A standalone server is accepted (human
+answer 2026-11-26) with one `warn!` at connect naming the races it leaves: racing appends for one
+uid can pass the queue limit or reissue a trimmed seq, and a purge racing a reactivate still
+deletes the player.
 
 - One collection per table, as the mapping above. A single-key table keeps its key in `_id`; a
   composite key (`block`, `multi_blob`, `offline_op`, `offline_op_dead`,
@@ -201,9 +206,13 @@ URL without one and a server whose `hello` shows neither a replica set nor `mong
 - The offline op append runs in a transaction that first increments an `appends` field on the
   uid's trim mark document (upserting it), then reads the mark, the live top seq and the count,
   then inserts. Two appends, or an append and a trim's mark step, for one uid write that document,
-  so the later one gets a write conflict and retries from a fresh snapshot.
-- The player purge runs each uid in one transaction, as on SQL. Every other operation is a single
-  document write, or reads followed by writes that stay safe to rerun, as rule 1 asks.
+  so the later one gets a write conflict and retries from a fresh snapshot. On a standalone server
+  the same steps run without the transaction; only two appends taking the same seq still collide,
+  on the unique `(uid, seq)` index, and retry.
+- The player purge runs each uid in one transaction, as on SQL, and on a standalone server the
+  same steps without one, so a missed `purge_after` clear keeps its deletes (rule 1). Every
+  other operation is a single document write, or reads followed by writes that stay safe to
+  rerun, as rule 1 asks.
 - The trim's last issued seq is two reads, live top seq first, then the mark: a trim raises the
   mark before it deletes, so a racing trim cannot hide a seq between them.
 - Settings are listed by reading every key in order and keeping those that start with the prefix;
@@ -807,8 +816,6 @@ pub enum DataError {
     Mongo(#[from] mongodb::error::Error),       // feature "mongodb", as the two below
     #[error("the mongodb url names no database")]
     MongoNoDatabase,
-    #[error("mongodb is a standalone server; the store needs a replica set or mongos")]
-    MongoStandalone,
     #[error("the mongodb database is at schema {stored}, newer than this binary's {known}")]
     MongoSchemaTooNew { stored: i64, known: i64 },
     #[error("a {size} byte blob is over the {limit} bytes a mongodb document leaves it")]
@@ -958,7 +965,11 @@ after it picks its seq.
 - `a_second_connect_keeps_the_stored_rows`
 - `a_zero_limit_returns_no_rows` (MongoDB reads a zero limit as none)
 - `a_mongodb_url_without_a_database_is_refused`
-- `a_standalone_mongodb_server_is_refused` (when `OPEN_SHEN_TEST_MONGODB_STANDALONE_URL` is set)
+- `a_standalone_mongodb_server_appends_trims_and_purges_without_transactions` (when
+  `OPEN_SHEN_TEST_MONGODB_STANDALONE_URL` is set; it runs
+  `purging_a_player_raises_its_trim_mark_past_every_op` there)
+- `a_hello_naming_a_replica_set_is_a_replica_set`, `a_hello_from_mongos_is_sharded`,
+  `a_hello_with_neither_is_a_standalone_server` (unit tests in `src/mongo.rs`)
 - `a_mysql_database_with_a_64_character_name_migrates` (the migration lock name stays at 64)
 - `a_blob_over_the_mongodb_document_limit_is_refused_by_name` (a player and a multi blob of
   16 MiB are `MongoBlobTooLarge`; a blob of exactly the limit saves)
@@ -975,6 +986,8 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 - [ ] **In-game:** repeat the check above with dbgate on Postgres; same result.
 - [ ] **In-game:** repeat the first check with dbgate on MySQL; same result.
 - [ ] **In-game:** repeat the first check with dbgate on a MongoDB replica set; same result.
+- [ ] **In-game:** repeat the first check with dbgate on a standalone MongoDB server; dbgate logs
+  the standalone race warning once at connect, and the result is the same.
 - [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in
   on account B, then on A again; A shows its original uid and B a different one.
 
@@ -1047,6 +1060,11 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
    server with those races (or with a per-uid seq counter that drops the exact 1000 limit)?
    Recommended: keep the refusal; a one-member replica set is a single `mongod` flag and one
    command. Built: the refusal.
+   the race before a uid's first trim? Recommended: keep the upsert. Built: the upsert, and the
+   MySQL append takes the same row lock.
+2. Answered (human answer 2026-11-26): accept a standalone MongoDB server. Offline op appends
+   (and the player purge, which has no transaction there either) run without a transaction and
+   accept the races; `connect` logs one `warn!` naming them. Was: the refusal at connect.
 
 ## Progress
 
@@ -1162,3 +1180,10 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   (an `IN` list in SQL, `$in` in MongoDB; none lists nothing), for 063's Character Event Wish
   tab. No migration: `gacha_record_at` still serves the query. Written without a compile; the
   gate has not run.
+- [11-26-2026] (18:52:25) Human answer 2026-11-26 to open question 2 applied: a standalone
+  MongoDB server is accepted. `Topology::from_hello` reads `hello`; on a standalone server the offline op append
+  and the player purge run their steps without a transaction, and `connect` logs one `warn!`
+  naming the races. `DataError::MongoStandalone` is gone. The three topology tests were seen
+  failing on a `todo!()` first; the standalone test (append, trim, purge, append) passed against
+  a standalone MongoDB 8.0, and the MongoDB suite against a one-member 8.0 replica set. One new
+  in-game check, unticked.

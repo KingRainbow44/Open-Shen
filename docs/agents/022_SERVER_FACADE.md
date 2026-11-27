@@ -947,10 +947,17 @@ Behaviour (agent where not named by the human):
 3. `[server] region` is required. Every server uses `[server] id`; ids are unique per kind, so
    one process can give every kind id 1.
 4. Each server gets `Broker::in_process(&bus, identity, &broker_config)` and runs inside its span.
-5. Stages start in ascending order. Before the next stage starts, each server of the current one
-   must answer its own `server.ping` (in process, else exit 1) within 5 s, or 60 s in the game's
-   `World` stage, whose ping waits on the pack load (assumed). A server that ends while its stage
-   starts stops the start at once with its own error, not the ping timeout. The probe's requests
+5. Stages start in ascending order. Before the next stage starts, the start waits 5 s for each
+   server of the current one to answer its own `server.ping` (in process), `World` included (human
+   answer 2026-11-26, was 60 s for `World`). A server of any other stage still silent then stops
+   the start, exit 1. The game answers only once its pack is loaded, so a silent game does not
+   (`on_silence`, human answer 2026-11-26: block connections until it loads, the process itself
+   continues): the next stage starts with a `warn!` and the process runs while the game loads.
+   Until then logins are refused: the game announces its presence to node only after the load,
+   so node answers the login grant `NO_GAME_SERVER` and gate answers `PlayerLoginReq` with
+   `FAIL` (-1), as official 3.4 gate does when it finds no game server. Dispatch keeps handing
+   out the gate, since official dispatch knows no game servers either. A server that ends while
+   its stage starts stops the start at once with its own error, not the ping timeout. The probe's requests
    run under a no-op metrics recorder, so the unanswered pings of a starting server never reach
    `/metrics`. A signal during the start starts no further stage.
 6. The game's stdin console (`034_GAME_COMMANDS`) is attached to the process's stdin.
@@ -1126,7 +1133,8 @@ Unit tests in `open-shen` (`stages.rs` on paused time):
 - Start order on paused time with fake servers on one `InProcessBus`:
   `stages_start_in_order_each_once_the_last_answers_its_ping`,
   `a_server_silent_past_the_deadline_stops_the_start`,
-  `the_world_stage_waits_a_minute_for_the_games_ping`, `a_game_silent_for_a_minute_stops_the_start`,
+  `a_game_still_loading_past_the_wait_lets_the_edge_stage_start`,
+  `only_the_world_stage_keeps_starting_past_a_silent_ping`,
   `a_server_that_ends_while_its_stage_starts_stops_the_start_at_once`,
   `a_shutdown_during_the_start_starts_no_later_stage`,
   `a_global_server_counts_as_ready_without_a_ping`, `unanswered_start_pings_record_no_metrics`
@@ -1164,6 +1172,10 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [ ] **In-game:** with no Docker, run `cargo run -p open-shen --bin open-shen -- --config
   resources/open-shen.example.toml`, point the patched 7.2 client at `http://127.0.0.1:8080` and
   log in on a new account; the avatar spawns and can walk.
+- [ ] **In-game:** start the all-in-one from a cold cache (a debug build, so the pack load passes
+  5 s) and log in before the game logs `game serving tunnels at`; the startup log shows the
+  game's ping warning, the login is refused with an error, and a login after that line spawns
+  the avatar.
 - [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
   stopping from `Edge` to `Registry` with none aborted for overrunning `shutdown_timeout_ms`, the
   process exits 0, and after a restart the avatar spawns where it stood.
@@ -1234,9 +1246,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   90 s stage limit. Written into 038, whose open question 1 asked whether step 7's per-stage limit
   becomes one total budget, since an overrunning `Edge` leaves `World` about 10 s. Answered
   (human): one total budget, with `World`'s save drain kept out of the stages above it (step 7).
-- Should the all-in-one wait 60 s for the `World` stage's ping, as built (assumed), or keep one
-  5 s wait for every stage? The game answers only once its pack is loaded, which a slow disk or a
-  larger pack can push past 5 s. Recommended: 60 s for `World`, 5 s elsewhere.
+- Answered (human answer 2026-11-26): one 5 s ping wait for every stage, `World` included, and
+  "Block connections until loads, but server process itself can continue." A game silent past
+  the wait lets the next stage start, and logins are refused until it has loaded (rule 5).
 
 ## Progress
 
@@ -1482,3 +1494,10 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   ticked; the full gate was not run for this sync. Docs only.
 - [11-26-2026] (04:19:31) `init_logging` returns a `LogGuard` and writes through a lossy
   non-blocking writer (030's Progress, ACC-42); the Logging section and step 4 above say so.
+- [11-26-2026] (19:01:22) Human answer 2026-11-26 to the `World` ping question applied: every stage waits 5 s
+  for its pings, and a game still silent then lets the next stage start with a `warn!`
+  (`on_silence`, rule 5) instead of stopping the start. Logins stay refused until the game has
+  loaded through the existing path: the game announces to node only after its pack, node answers
+  `NO_GAME_SERVER`, gate answers `FAIL`, as official 3.4 gate does with no game server.
+  `WORLD_READY_TIMEOUT` and its two tests are gone; both new tests were seen failing on a
+  `todo!()` first. One new in-game check, unticked.

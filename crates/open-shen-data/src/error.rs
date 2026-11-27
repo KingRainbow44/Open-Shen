@@ -24,9 +24,6 @@ pub enum DataError {
     #[error("the mongodb url names no database")]
     MongoNoDatabase,
     #[cfg(feature = "mongodb")]
-    #[error("mongodb is a standalone server; the store needs a replica set or mongos")]
-    MongoStandalone,
-    #[cfg(feature = "mongodb")]
     #[error("the mongodb database is at schema {stored}, newer than this binary's {known}")]
     MongoSchemaTooNew { stored: i64, known: i64 },
     #[cfg(feature = "mongodb")]

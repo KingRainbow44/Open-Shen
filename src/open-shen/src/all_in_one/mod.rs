@@ -36,10 +36,8 @@ pub use stages::{BoxError, RunOutcome, ShutdownBudget, Stage, StageRunner};
 
 const USAGE: &str = "usage: open-shen [--config <path>] [--help] [--version]";
 const PROCESS: &str = "all-in-one";
-/// Every stage but `World` must answer its pings within this before the next one starts.
+/// Every stage gets this for its pings before the next one starts, `World` included.
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
-/// The game answers its ping only once its pack is loaded.
-const WORLD_READY_TIMEOUT: Duration = Duration::from_secs(60);
 const PING_RETRY: Duration = Duration::from_millis(100);
 /// Room in `World` for the game's world stops before its save drain and `presence.stop` after.
 const WORLD_STOP_MARGIN: Duration = Duration::from_secs(10);
@@ -97,6 +95,14 @@ struct LoadedServer {
     stage: Stage,
     identity: Identity,
     config: ServerConfig,
+}
+
+/// What a server silent past `READY_TIMEOUT` does to the start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Silence {
+    StopStart,
+    /// The game answers once its pack is loaded; until it announces, node grants no login.
+    KeepStarting,
 }
 
 /// Why the stages stopped starting; the server's own failure was logged as it ended.
@@ -503,21 +509,28 @@ async fn start_stages(
             info!("{} {id} starting", kind.label());
             runner.spawn(stage, kind, server.run);
         }
-        let timeout = ready_timeout(stage);
         for identity in identities {
             let answered = tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
                 (kind, error) = runner.first_failure() => {
                     return Err(StartError::Ended { kind, error });
                 }
-                answered = answers_ping(bus, broker, &identity, timeout) => answered,
+                answered = answers_ping(bus, broker, &identity, READY_TIMEOUT) => answered,
             };
-            if !answered {
-                error!(
-                    "{} did not answer its ping within {timeout:?}",
-                    identity.kind.label()
-                );
-                return Err(StartError::Silent(identity.kind));
+            if answered {
+                continue;
+            }
+
+            let label = identity.kind.label();
+            match on_silence(stage) {
+                Silence::KeepStarting => warn!(
+                    "{label} did not answer its ping within {READY_TIMEOUT:?}, starting the next \
+                     stage; logins are refused until it has loaded"
+                ),
+                Silence::StopStart => {
+                    error!("{label} did not answer its ping within {READY_TIMEOUT:?}");
+                    return Err(StartError::Silent(identity.kind));
+                }
             }
         }
     }
@@ -586,10 +599,10 @@ async fn run(
     Ok(())
 }
 
-fn ready_timeout(stage: Stage) -> Duration {
+fn on_silence(stage: Stage) -> Silence {
     match stage {
-        Stage::World => WORLD_READY_TIMEOUT,
-        _ => READY_TIMEOUT,
+        Stage::World => Silence::KeepStarting,
+        Stage::Registry | Stage::Storage | Stage::Services | Stage::Edge => Silence::StopStart,
     }
 }
 
@@ -863,8 +876,22 @@ mod tests {
         stop(runner).await;
     }
 
+    #[test]
+    fn only_the_world_stage_keeps_starting_past_a_silent_ping() {
+        let stages = [
+            (Stage::Registry, Silence::StopStart),
+            (Stage::Storage, Silence::StopStart),
+            (Stage::Services, Silence::StopStart),
+            (Stage::World, Silence::KeepStarting),
+            (Stage::Edge, Silence::StopStart),
+        ];
+        for (stage, silence) in stages {
+            assert_eq!(on_silence(stage), silence, "{stage:?}");
+        }
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn the_world_stage_waits_a_minute_for_the_games_ping() {
+    async fn a_game_still_loading_past_the_wait_lets_the_edge_stage_start() {
         let (bus, started) = (InProcessBus::new(), Started::default());
         let servers = vec![
             fake(
@@ -896,33 +923,8 @@ mod tests {
         assert_eq!(ready, Ok(()));
         let starts = starts(&started, from);
         assert_eq!(starts[1].0, ServiceKind::Gate);
-        assert!(starts[1].1 >= Duration::from_secs(30), "{starts:?}");
-        stop(runner).await;
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_game_silent_for_a_minute_stops_the_start() {
-        let (bus, started) = (InProcessBus::new(), Started::default());
-        let servers = vec![fake(
-            &bus,
-            &started,
-            Stage::World,
-            ServiceKind::Game,
-            Fake::Silent,
-        )];
-        let (mut runner, from) = (StageRunner::new(), Instant::now());
-
-        let ready = start_stages(
-            &mut runner,
-            &bus,
-            &in_process(),
-            servers,
-            &CancellationToken::new(),
-        )
-        .await;
-
-        assert_eq!(ready, Err(StartError::Silent(ServiceKind::Game)));
-        assert!(from.elapsed() >= WORLD_READY_TIMEOUT);
+        assert!(starts[1].1 >= READY_TIMEOUT, "{starts:?}");
+        assert!(starts[1].1 < Duration::from_secs(6), "{starts:?}");
         stop(runner).await;
     }
 

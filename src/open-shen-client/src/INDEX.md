@@ -19,7 +19,7 @@ for Windows.
 - `pattern.rs`: `Pattern`, hex byte signatures with `?` wildcards, `find_all`.
 - `pe.rs`: `PeHeaders` and `SectionHeader`, the AMD64 PE section table.
 - `proxy.rs`: `ASTROLABE_EXPORTS`, the 7.2 `Astrolabe.dll` export names, and `export_arg`, which
-  `build.rs` uses to forward each one to `Astrolabe.dll.orig`.
+  `build.rs` uses to forward each one to `AstrolabeOrig`, the original moved beside the executable.
 - `redirect.rs`: `rewrite_url`, `host_is_redirected`, `is_blocked_dispatch_host`, `secure_flag`.
 - `scan.rs`: `resolve`, `ScanReport`; a signature resolves only when it matches exactly once.
 - `sites.rs`: `Site`, `Signature` and the `SIGNATURES` table, in resolve order.

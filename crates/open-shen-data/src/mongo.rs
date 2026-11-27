@@ -53,6 +53,27 @@ type Steps<T> = mongodb::error::Result<Result<T, DataError>>;
 pub struct MongoStore {
     client: Client,
     db: Database,
+    topology: Topology,
+}
+
+/// What the server's `hello` says it is; only a standalone server has no transactions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Topology {
+    ReplicaSet,
+    Sharded,
+    Standalone,
+}
+
+impl Topology {
+    fn from_hello(hello: &Document) -> Self {
+        if hello.contains_key("setName") {
+            return Self::ReplicaSet;
+        }
+        match hello.get_str("msg") {
+            Ok("isdbgrid") => Self::Sharded,
+            _ => Self::Standalone,
+        }
+    }
 }
 
 impl MongoStore {
@@ -68,12 +89,20 @@ impl MongoStore {
         let db = client.database(&name);
 
         let hello = db.run_command(doc! { "hello": 1 }).await?;
-        let sharded = hello.get_str("msg").is_ok_and(|msg| msg == "isdbgrid");
-        if !hello.contains_key("setName") && !sharded {
-            return Err(DataError::MongoStandalone);
+        let topology = Topology::from_hello(&hello);
+        if topology == Topology::Standalone {
+            warn!(
+                "mongodb is a standalone server, so offline op appends and player purges run \
+                 without a transaction: racing appends for one uid can pass the queue limit or \
+                 reissue a trimmed seq, and a purge racing a reactivate still deletes the player"
+            );
         }
 
-        let store = Self { client, db };
+        let store = Self {
+            client,
+            db,
+            topology,
+        };
         store.claim_schema().await?;
         for (table, index) in indexes() {
             store.table(table).create_index(index).await?;
@@ -663,6 +692,10 @@ impl MongoStore {
     async fn purge_player(&self, uid: i64, now: UnixMillis) -> Result<bool, DataError> {
         let mut session = self.client.start_session().await?;
         let now = stored_millis(now);
+        if self.topology == Topology::Standalone {
+            return self.purge_steps(&mut session, uid, now).await?;
+        }
+
         session
             .start_transaction()
             .and_run((self, uid, now), |session, (store, uid, now)| {
@@ -671,7 +704,8 @@ impl MongoStore {
             .await?
     }
 
-    /// A reactivate or another instance's purge that got there first rolls every delete back.
+    /// A reactivate or another instance's purge that got there first rolls every delete back,
+    /// except on a standalone server.
     async fn purge_steps(&self, session: &mut ClientSession, uid: i64, now: i64) -> Steps<bool> {
         let top = self
             .table(OFFLINE_OP)
@@ -682,7 +716,7 @@ impl MongoStore {
         if let Some(top) = top {
             let top = match Fields::new(&top, OFFLINE_OP, uid).int("seq") {
                 Ok(top) => top,
-                Err(error) => return roll_back(session, Err(error)).await,
+                Err(error) => return self.roll_back(session, Err(error)).await,
             };
             self.table(OFFLINE_OP_TRIMMED)
                 .update_one(doc! { "_id": uid }, doc! { "$max": { "seq": top } })
@@ -699,7 +733,7 @@ impl MongoStore {
         if let Some(mark) = mark {
             let mark = match Fields::new(&mark, OFFLINE_OP_TRIMMED, uid).int("seq") {
                 Ok(mark) => mark,
-                Err(error) => return roll_back(session, Err(error)).await,
+                Err(error) => return self.roll_back(session, Err(error)).await,
             };
             let live = doc! { "uid": uid, "seq": { "$lte": mark } };
             self.table(OFFLINE_OP)
@@ -733,9 +767,21 @@ impl MongoStore {
             .session(&mut *session)
             .await?;
         if finished.matched_count == 0 {
-            return roll_back(session, Ok(false)).await;
+            return self.roll_back(session, Ok(false)).await;
         }
         Ok(Ok(true))
+    }
+
+    /// `and_run` skips the commit of a transaction its steps aborted; a standalone server has none.
+    async fn roll_back<T>(
+        &self,
+        session: &mut ClientSession,
+        outcome: Result<T, DataError>,
+    ) -> Steps<T> {
+        if self.topology != Topology::Standalone {
+            session.abort_transaction().await?;
+        }
+        Ok(outcome)
     }
 
     pub async fn load_player(&self, uid: Uid) -> Result<Option<PlayerRecord>, DataError> {
@@ -1025,15 +1071,23 @@ impl MongoStore {
             }
 
             let mut session = self.client.start_session().await?;
-            let appended = session
-                .start_transaction()
-                .and_run(
-                    (self, uid, request_bits, &op),
-                    |session, (store, uid, request_bits, op)| {
-                        Box::pin(store.append_steps(session, *uid, *request_bits, op))
-                    },
-                )
-                .await;
+            let appended = match self.topology {
+                Topology::Standalone => {
+                    self.append_steps(&mut session, uid, request_bits, &op)
+                        .await
+                }
+                Topology::ReplicaSet | Topology::Sharded => {
+                    session
+                        .start_transaction()
+                        .and_run(
+                            (self, uid, request_bits, &op),
+                            |session, (store, uid, request_bits, op)| {
+                                Box::pin(store.append_steps(session, *uid, *request_bits, op))
+                            },
+                        )
+                        .await
+                }
+            };
             match appended {
                 Ok(Ok(Some(seq))) => {
                     return Ok((OfflineOpSeq(read_u64(OFFLINE_OP, uid, "seq", seq)?), true));
@@ -1048,7 +1102,8 @@ impl MongoStore {
         Err(lost.expect("the loop ran at least once").into())
     }
 
-    /// Writes the trim mark document first, so a racing append or trim mark makes one retry.
+    /// Writes the trim mark document first, so a racing append or trim mark makes one retry
+    /// inside a transaction; a standalone server only retries a duplicate seq.
     async fn append_steps(
         &self,
         session: &mut ClientSession,
@@ -1083,10 +1138,10 @@ impl MongoStore {
 
         let issued = match issued_seq(uid, mark.as_ref(), top.as_ref()) {
             Ok(issued) => issued,
-            Err(error) => return roll_back(session, Err(error)).await,
+            Err(error) => return self.roll_back(session, Err(error)).await,
         };
         if pending >= MAX_PENDING_OFFLINE_OPS as u64 {
-            return roll_back(session, Ok(None)).await;
+            return self.roll_back(session, Ok(None)).await;
         }
 
         let mut op = op.clone();
@@ -1566,12 +1621,6 @@ async fn insert_once(table: &Collection<Document>, row: Document) -> Result<bool
     }
 }
 
-/// `and_run` skips the commit of a transaction its steps aborted.
-async fn roll_back<T>(session: &mut ClientSession, outcome: Result<T, DataError>) -> Steps<T> {
-    session.abort_transaction().await?;
-    Ok(outcome)
-}
-
 fn is_duplicate(error: &MongoError) -> bool {
     match error.kind.as_ref() {
         ErrorKind::Write(WriteFailure::WriteError(write)) => write.code == DUPLICATE_KEY,
@@ -1724,5 +1773,28 @@ fn dead_op(uid: Uid, op: &OfflineOpRow, reason: &str, replay: i64, now: UnixMill
         "replay_request": replay,
         "created_at": stored_millis(op.created_at),
         "parked_at": stored_millis(now),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hello_naming_a_replica_set_is_a_replica_set() {
+        let hello = doc! { "isWritablePrimary": true, "setName": "rs0" };
+        assert_eq!(Topology::from_hello(&hello), Topology::ReplicaSet);
+    }
+
+    #[test]
+    fn a_hello_from_mongos_is_sharded() {
+        let hello = doc! { "isWritablePrimary": true, "msg": "isdbgrid" };
+        assert_eq!(Topology::from_hello(&hello), Topology::Sharded);
+    }
+
+    #[test]
+    fn a_hello_with_neither_is_a_standalone_server() {
+        let hello = doc! { "isWritablePrimary": true, "msg": "something else" };
+        assert_eq!(Topology::from_hello(&hello), Topology::Standalone);
     }
 }
