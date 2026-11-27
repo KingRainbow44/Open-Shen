@@ -748,6 +748,7 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_op: ItemUseOp::GainNameCard,
                 use_param: Vec::new(),
             }],
+            is_force_get_hint: true,
             ..material(NAME_CARD_ITEM, 1000, true)
         },
         MaterialRow {
