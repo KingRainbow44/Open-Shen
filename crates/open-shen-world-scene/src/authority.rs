@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AuthorityChange, EntityAuthorityChangeNotify};
 use open_shen_types::{EntityId, PeerId, Uid, UnixMillis};
 
-use crate::aoi::{PlayerView, ViewState};
+use crate::aoi::{PlayerView, ViewState, Visibility};
 use crate::enter::ScenePresence;
 use crate::entity::Transform;
 use crate::ids::InScene;
@@ -267,32 +267,102 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
         return;
     };
 
-    let mut ruled = world
-        .query_filtered::<(Entity, &AuthorityRule, &Authority, &InScene), Without<AuthorityLocked>>(
-        );
-    let held: Vec<(Entity, EntityId)> = ruled
-        .iter(world)
-        .filter(|(_, rule, held, in_scene)| {
-            **rule == AuthorityRule::Viewer && held.0 == peer && in_scene.scene == scene
-        })
-        .map(|(entity, _, _, in_scene)| (entity, in_scene.id))
-        .collect();
-
+    let held = held_in(world, scene, peer);
+    let root_of = sight_group_roots(world, scene);
     let players = Players::read(world);
+    let mut groups = BTreeSet::new();
     let mut changed = Vec::new();
     for (entity, id) in held {
+        if let Some(root) = root_of.get(&entity) {
+            groups.insert(*root);
+            continue;
+        }
         let viewers = players.viewers_of(world, entity);
         // None only with no viewer and no host here: official's peer 0 would be claimed back.
         let Some(next) = successor(world, &players, entity, &viewers) else {
             continue;
         };
         if next != peer {
-            world.entity_mut(entity).remove::<ForcedAuthority>();
-            hand_over(world, entity, id, next, &mut changed);
+            re_hold(world, entity, id, next, &mut changed);
         }
+    }
+    for root in groups {
+        refresh_sight_group(world, &players, &root_of, root, &mut changed);
     }
 
     announce(world, &players, changed);
+}
+
+fn held_in(world: &mut World, scene: Entity, peer: PeerId) -> Vec<(Entity, EntityId)> {
+    let mut ruled = world
+        .query_filtered::<(Entity, &AuthorityRule, &Authority, &InScene), Without<AuthorityLocked>>(
+        );
+    ruled
+        .iter(world)
+        .filter(|(_, rule, held, in_scene)| {
+            **rule == AuthorityRule::Viewer && held.0 == peer && in_scene.scene == scene
+        })
+        .map(|(entity, _, _, in_scene)| (entity, in_scene.id))
+        .collect()
+}
+
+/// Official `EntitySightGroup`: each `WithOwner` member and its root to the root.
+fn sight_group_roots(world: &mut World, scene: Entity) -> BTreeMap<Entity, Entity> {
+    let mut placed = world.query::<(Entity, &Visibility, &InScene)>();
+    let mut root_of = BTreeMap::new();
+    for (entity, visibility, in_scene) in placed.iter(world) {
+        let Visibility::WithOwner(root) = *visibility else {
+            continue;
+        };
+        if in_scene.scene == scene {
+            root_of.insert(entity, root);
+            root_of.insert(root, root);
+        }
+    }
+
+    root_of
+}
+
+/// Official `EntitySightGroup::refreshAuthority`: one holder for the root and every member.
+fn refresh_sight_group(
+    world: &mut World,
+    players: &Players,
+    root_of: &BTreeMap<Entity, Entity>,
+    root: Entity,
+    changed: &mut Vec<(EntityId, Entity, PeerId)>,
+) {
+    let viewers = players.viewers_of(world, root);
+    let Some(next) = group_successor(world, players, root, &viewers) else {
+        return;
+    };
+
+    let members: Vec<Entity> = root_of
+        .iter()
+        .filter(|(_, of)| **of == root)
+        .map(|(member, _)| *member)
+        .collect();
+    for member in members {
+        let viewer_ruled = world.get::<AuthorityRule>(member) == Some(&AuthorityRule::Viewer);
+        let movable = viewer_ruled && world.get::<AuthorityLocked>(member).is_none();
+        let Some(in_scene) = world.get::<InScene>(member).copied() else {
+            continue;
+        };
+        if movable && world.get::<Authority>(member) != Some(&Authority(next)) {
+            re_hold(world, member, in_scene.id, next, changed);
+        }
+    }
+}
+
+/// A re-pick's move, which drops any forced hold.
+fn re_hold(
+    world: &mut World,
+    entity: Entity,
+    id: EntityId,
+    peer: PeerId,
+    changed: &mut Vec<(EntityId, Entity, PeerId)>,
+) {
+    world.entity_mut(entity).remove::<ForcedAuthority>();
+    hand_over(world, entity, id, peer, changed);
 }
 
 /// Every player in peer order, read once: a query per ruled entity outweighed the whole tick.
@@ -475,6 +545,31 @@ fn holder_sees(world: &World, players: &Players, entity: Entity, held: Option<Pe
 
 /// Official `refreshAuthority`: connected viewers only, a stale ping ranked last, then `best`.
 fn successor(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
+    let (fresh, stale) = connected(world, viewers);
+
+    best(world, entity, &fresh)
+        .or_else(|| best(world, entity, &stale))
+        .and_then(|uid| peer_of(world, uid))
+        .or_else(|| host_in_scene(world, players, entity))
+}
+
+/// As `successor`, by RTT alone: official's sight group ignores its members' config.
+fn group_successor(
+    world: &World,
+    players: &Players,
+    root: Entity,
+    viewers: &[Uid],
+) -> Option<PeerId> {
+    let (fresh, stale) = connected(world, viewers);
+
+    fastest(world, &fresh)
+        .or_else(|| fastest(world, &stale))
+        .and_then(|uid| peer_of(world, uid))
+        .or_else(|| host_in_scene(world, players, root))
+}
+
+/// The connected viewers, split into those with a fresh ping and those without.
+fn connected(world: &World, viewers: &[Uid]) -> (Vec<Uid>, Vec<Uid>) {
     let index = world.resource::<PlayerIndex>();
     let mut fresh = Vec::new();
     let mut stale = Vec::new();
@@ -492,10 +587,7 @@ fn successor(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) 
         }
     }
 
-    best(world, entity, &fresh)
-        .or_else(|| best(world, entity, &stale))
-        .and_then(|uid| peer_of(world, uid))
-        .or_else(|| host_in_scene(world, players, entity))
+    (fresh, stale)
 }
 
 /// Official `getIsValidForAuthority`: a ping within 7 whole seconds; one never pinged counts.
@@ -516,6 +608,10 @@ fn best(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
         return nearest(world, entity, viewers);
     }
 
+    fastest(world, viewers)
+}
+
+fn fastest(world: &World, viewers: &[Uid]) -> Option<Uid> {
     let index = world.resource::<PlayerIndex>();
     let rtt_ms = |uid: Uid| {
         index
@@ -1078,6 +1174,37 @@ mod tests {
         }
         advance(&mut harness.world, 1_000);
         assert_eq!(holders(&harness, monsters), [1, 3]);
+    }
+
+    /// A `Viewer` monster at the origin in `owner`'s sight group.
+    fn spawn_member(harness: &mut testing::Harness, owner: Entity, prefs: AuthorityPrefs) -> Entity {
+        let scene = harness.world.get::<InScene>(owner).unwrap().scene;
+        let entity = harness.world.spawn(prefs).id();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Monster,
+            transform: Transform::default(),
+            visibility: Visibility::WithOwner(owner),
+            authority: AuthorityRule::Viewer,
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: open_shen_proto::game::VisionType::MEET,
+            param: 0,
+        };
+
+        spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
+    }
+
+    #[test]
+    fn a_stale_holders_sight_group_moves_whole_to_the_lowest_rtt_viewer() {
+        let (mut harness, [summoner, _]) = stale_guest(50, 120);
+        let summon = spawn_member(&mut harness, summoner, CLOSEST);
+        assert_eq!(holders(&harness, [summoner, summon]), [2, 2]);
+
+        advance(&mut harness.world, 1_000);
+
+        assert_eq!(holders(&harness, [summoner, summon]), [1, 1]);
     }
 
     #[test]
