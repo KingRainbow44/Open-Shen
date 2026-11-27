@@ -1121,3 +1121,6 @@ In-game checks (need 037, 033 and 050):
   and its notifies are built against the invite it will open. `MpPlayInviteResultNotify.all_agree`
   is mapped at 2 (009) and `isMatchNecessary` read from `NOEINEGEMMC`. Tests seen failing on
   `todo!()` first. In-game checks recorded, not run: they wait on a 7.2 mp play that opens.
+- [11-27-2026] (00:00:22) In-game fail L19-7 (MP-37): the second host for one domain was multi's
+  official world level rule, not the game's start or sync (037, 11-27 entry); the game sends each
+  player's own world level, as official.
