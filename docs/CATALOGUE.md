@@ -111,7 +111,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** ban the account through the admin CLI while its client shows the loading screen after pressing enter; the client is disconnected and never enters the world.
 - [x] **ACC-9** A login reads the account's permission set from sdk, and a permissions change reaches every online uid of the account (and logins still loading) without a relog or a kick.
   - unit-tested: game `a_login_holds_the_permissions_sdk_answered`, `a_permissions_notify_while_a_login_loads_reaches_its_entry`, `a_permissions_notify_replaces_the_set_of_every_online_uid_of_the_account`, `an_unreadable_permission_set_grants_nothing`, `a_permissions_change_kicks_no_one`
-  - [ ] **In-game:** grant an account `command.give` with `open-shen-cli account permissions <account_id> command.give`, log in on it and send the server contact `give 202 1`; Mora rises by one.
+  - [x] **In-game:** grant an account `command.give` with `open-shen-cli account permissions <account_id> command.give`, log in on it and send the server contact `give 202 1`; Mora rises by one.
 - [x] **ACC-10** The login reply carries the client version and resource fields of the session's `[[dispatch.hotfix]]` entry, chosen by the ticket's client version, on a successful login only.
   - unit-tested: game `a_hotfix_entry_fills_every_version_field_of_a_successful_login`, `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`, `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`, `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`, `the_game_refuses_an_empty_or_duplicate_hotfix_version`
   - [x] **In-game:** with a `[[dispatch.hotfix]]` entry for the 7.2 client's version (its `client_data_version` and `res_version_config` taken from what dispatch serves) and debug logging, log in; the gate logs `version V72 detected by Ticket`, the game logs the client version with `has a hotfix entry: true`, and the login enters the world and the avatar spawns.
@@ -511,7 +511,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [ ] **In-game:** top Enhancement Ore up to its 9999 stack with `give 104011 <9999 minus held>`, then open a common Mondstadt chest whose drop includes Enhancement Ore; the Mora arrives and the ore count stays 9999.
 - [x] **ACC-100** The Legendary Key count is capped by the bag checks at `[game.player.bag] legendary_key_limit` (default 3): a checked grant past it is refused with `LEGENDARY_KEY_EXCEED_LIMIT`, a plain grant still adds.
   - unit-tested: player-core `check_grant_refuses_legendary_keys_past_the_configured_limit`, `grant_adds_legendary_keys_past_the_limit`; game `a_preset_world_carries_the_region_id_and_the_legendary_key_limit`
-  - [ ] **In-game:** holding no Legendary Key, send the server contact `give 107 3`, then `give 107 1`; the second reply refuses with `LEGENDARY_KEY_EXCEED_LIMIT` and the count stays 3.
+  - [x] **In-game:** holding no Legendary Key, send the server contact `give 107 3`, then `give 107 1`; the second reply refuses with `LEGENDARY_KEY_EXCEED_LIMIT` and the count stays 3.
 - [ ] **ACC-101** Daily and total item output caps (`ItemLimit`) reduce what chests, gathering, monsters and activities hand out.
   - blocked: server data (079 "Item output limits")
 
