@@ -7372,7 +7372,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
 - [ ] **QST-87** Every main quest has accept data (the overlay reader is PLT-174), so its entrance starts on its own: 4,395 of 4,507 mains are `NoAcceptData` today and need a GM `--force`.
-  - partial: 28,288 seeded rows plus `Inferred` and `Curated` rows / 5,961 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none
+  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows / 5,961 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none
   - blocked: server data (079 "Quest accept data")
 - [ ] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407.
   - plan: 080 (task B1)

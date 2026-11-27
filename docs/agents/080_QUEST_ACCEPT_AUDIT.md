@@ -157,10 +157,10 @@ principles: official behaviour first, never a guess past the evidence):
 1. **Captured**: a recording of the official server (below). Settles anything, combs and entrance
    conds included.
 2. **Official 3.4**: official 3.4's accept row for a step (conds and comb), taken for every step
-   whose seed row differs, but only in mains whose 7.2 step set (`subId`s) equals official
-   3.4's; a main 7.2 reworked or added keeps the seed and falls to the classes below. Settles the
-   step as `Official`; no rule runs over it (decided 11-26 under the standing rule "official 3.4
-   wins, 7.2 where they disagree").
+   whose seed row differs or is missing, but only in mains official 3.4 matches: the main's 7.2
+   sub quest ids, as a set (order not compared), equal official 3.4's for that main. A main 7.2
+   reworked or added keeps the seed and falls to the classes below. Settles the step as
+   `Official`; no rule runs over it (human answer 2026-11-26).
 3. **Repaired**: a non-chain `FanSeed` row (three-param state conds, AstaPS-Resource's repairs
    from older binouts). Kept as is; a finding on one goes to capture.
 4. **Derived**: a mechanical rule from client data official reads (D1 to D5, rules R1 to R4
@@ -493,10 +493,9 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - Per-row provenance: a row field (`curatedFrom`, accepted and ignored by the server like
   `seededFrom`, behind a pack format bump) or the README sentence per batch (default until
   answered).
-- `TalkGate` (D2) fires on 1014, 1015 and 2009, whose rows official holds as they are: keep it
-  `Derived`, demote it to `Hint`, or narrow it to talks whose gating step does not finish on
-  its own plot. Default until answered: `Derived`, as designed. Official 3.4 clears 259 of the
-  271 it holds rows for, but co-accepts as R2 says in only 101 of 239 (Offline rules, table).
+- Answered (human answer 2026-11-26): `TalkGate` (D2) stays `Derived`, as designed, though it
+  fires on 1014, 1015 and 2009, whose rows official holds as they are; in the mains official 3.4
+  matches its rows win over the seed, so no rule runs there (Evidence, class 2).
 
 ## Progress
 
@@ -607,3 +606,17 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   4008917); the hand row swap moves no count. The settle cap is 4096 now (020), so the 7 real
   pack tests that tripped at 800 pass at the default; all 24 pass on the pack with every row. The
   wiki page is regenerated from that pack.
+- [11-26-2026] (18:59:27) Official 3.4 over the seed confirmed (human answer 2026-11-26) on the
+  resource pack branch `feat/resources-apply-human-answers-20261126`; "match" is the class 2 rule
+  above (equal `subId` sets), which the rows already followed. Rechecked against official 3.4's
+  rows and the 7.2.0 quest binouts: 2,125 mains in both, 2,084 match; in those, 6,187 seed rows are
+  replaced by `Official` rows, 2,382 steps the seed lacks carry an `Official` row, and 7,254 seed
+  rows are kept because official's conds and comb equal them (21,885 seed rows kept in all). No
+  step of a matching main differs from official 3.4 but 7066604, 7066704, 7066801 and 7066901
+  (cond 86, no row). The 13 personal line first steps whose `Inferred` row already was official's
+  whole row are now `Official` (3 of them in official's cond order), so no `Inferred` row is left
+  in a matching main. Ten mains official 3.4 lacks (19157, 19159, 19160, 19170, 19171, 73253,
+  73266, 73285, 73320 and 79042) carry 47 `Official` rows from the later official rows the 11-26
+  run read too, and 11 `Official` cycle rows sit in mains that do not match (3029, 3031, 73264,
+  73294, 73305, 73307); both are left as built. The accept rows' conds did not change, so the
+  shape and cycle counts of 11-26 (07:11:06) stand.
