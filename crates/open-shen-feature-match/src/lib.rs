@@ -6,6 +6,7 @@ pub mod facts;
 pub mod invite;
 pub mod join;
 pub mod match_state;
+pub mod mp_play;
 mod persist;
 pub mod play;
 pub mod proto;
@@ -40,6 +41,9 @@ fn build(r: &mut Registrar) {
     r.on_request(draft::on_owner_start);
     r.on_request(draft::on_guest_reply_invite);
     r.on_request(draft::on_guest_reply_twice_confirm);
+    r.on_request(mp_play::on_owner_check);
+    r.on_request(mp_play::on_owner_start_invite);
+    r.on_request(mp_play::on_guest_reply);
     r.login_notify(RANK_SCENE_PLAY, play::notify_scene_plays);
 }
 

@@ -57,7 +57,9 @@ and info hooks, and the moderation callout.
   player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order). A
   finished quest or parent quest rechecks player-core's friendship entries naming it
-  (`refresh_related`, official `onFinishQuestEvent`).
+  (`refresh_related`, official `onFinishQuestEvent`). `AvatarChangeElementTypeReq`: player-core's
+  `check_change_element`, then world-combat's `zero_energy` and `change_element`; no reply, a
+  refusal is logged.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -182,7 +184,7 @@ and info hooks, and the moderation callout.
   changed. World-scene's `team_changed` hook (`rebuild_resonances`, official `onSceneTeamChange`):
   `FieldAvatars`, player-core's resonance `rebuild`, then world-ability's `sync_field_grants`
   over the field, before every team change's scene team update is built (step 4, `grow_field`,
-  `leave_world`, the init burst).
+  `leave_world`, the init burst); the loaded avatars hear their `AbilityChangeNotify` after it.
 - `fishing.rs`: With feature-exploration and world-gadget, the fishing requests (official
   `FishingHandler`) over world-gadget's fish pool, each step in official order:
   `EnterFishingReq` (the traveler swapped in to lead, official `changeDefaultAvatar`, the old team
@@ -198,6 +200,9 @@ and info hooks, and the moderation callout.
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
   `FungusFighterCaptureGallery::updatePlayerScore`).
+- `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
+  `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
+  player-core's `ClientTimeLockChanged` to `set_client_lock`.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the
@@ -429,7 +434,9 @@ and info hooks, and the moderation callout.
   zone's task as a pattern group at its point), `AddRandTaskInfoNotify` and
   `RemoveRandTaskInfoNotify`, the `RandTaskHooks` finish behind `FinishRandTask` (player-quest's
   `reward` under the cap), `create_by_gm` (official GM `RANDTASK TRYCREATE`) and
-  `last_zone_level`.
+  `last_zone_level`; the random quest half, official `SceneEncounterRandQuest`: `RandQuestRules`,
+  the owner meeting one random parent per slot (player-quest `random`, a template held back while
+  a pattern it spawns has no script), its reward and removal, and the clear when a guest joins.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
@@ -494,7 +501,8 @@ and info hooks, and the moderation callout.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
-  included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
+  included). `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
+  `SceneInitFinished` and `SceneTeamChanged` run player-core's `notify_counters` for that player.
 - `tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level
@@ -517,7 +525,8 @@ and info hooks, and the moderation callout.
   tree type in a big world scene, player-core's `scene_progress::hit` with the hit tree consts,
   then the type's `TreeDropExcelConfigData` drop rolled once by `monster_drop.rs` at `drop_pos`
   under `HIT_TREE_DROP`; landed items add the type to `ObtainedWoodTypes` and, with
-  feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count.
+  feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count; `mark_obtained`
+  and `wood_count` serve `widget/hit_tree.rs` too.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
@@ -578,9 +587,11 @@ and info hooks, and the moderation callout.
   `EnvAnimalCaught`. Player-quest's `MainCoopSaved` feeds `MAIN_COOP_SAVE_POINT_AND` (each
   save point marked) and `MAIN_COOP_SAVE_POINT_OR`, and `MainCoopVarSet` feeds
   `MAIN_COOP_VAR_EQUAL`.
+- `weather_lock.rs`: The world owner's `IS_WEATHER_LOCKED` prop mirrored onto world-scene's
+  `lock_weather` on each `PropChanged` and on the owner's spawn; a guest's prop is ignored.
 - `widget.rs`: With feature-widget and world-gadget, `QuickUseWidgetReq`, `WidgetDoBagReq`,
   `UseWidgetCreateGadgetReq` (a bag create; official 3.4 has no handler), `AnchorPointOpReq` and
-  `WidgetCaptureAnimalReq` (`widget/capture.rs`):
+  `WidgetCaptureAnimalReq` (`widget/capture.rs`), `WidgetQuickHitTreeReq` (`widget/hit_tree.rs`):
   a non-finite location or creator location `FLOAT_ERROR`, feature-widget's player-side checks,
   the world checks (a creator: dungeon, the `gadgetConfigMap` row, player cap, avatar,
   `distanceDestroyDistance`, combat nearby, its last four restarting the group as `Fail`; a
@@ -617,6 +628,12 @@ and info hooks, and the moderation callout.
   trifles at the monster, quest's `CaptureSucc`, the Archive entry with feature-achievement when
   the widget's `enters_codex` is set, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
+- `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's
+  `check_armed`, a big world scene, the tree limit and an avatar (each `FAIL`), `disarm`,
+  `pick_trees` (none `QUICK_HIT_TREE_EMPTY_TREES`), then per tree type player-core's
+  `quick_hit` on a copy of `HitTrees`, the drop's reachable items bag checked
+  (`ITEM_EXCEED_LIMIT` keeps that type's trees), the drop rolled once per owed drop straight to
+  the bag under `HIT_TREE_DROP`, `ObtainedWoodTypes` and the obtain wood watcher.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
   main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any

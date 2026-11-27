@@ -18,8 +18,8 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
 - `src/gallery.rs`: `StartGallery`, `SetPlayerStartGallery` (a uid set of at most four),
   `StopGallery` (`is_fail` the interrupt flag),
   `StopGalleryByReason`, `IsGalleryStart`, the progress inits, add, set and get,
-  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers, every number as a float
-  and booleans by key, the frame's uid and source entity),
+  `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore` (whole numbers, every number as a float,
+  booleans, strings and whole-number lists by key, the frame's uid and source entity),
   `GetGalleryUidList` and `GetGalleryTransaction`, each finding its gallery in the frame's scene.
 - `src/hide_and_seek.rs`: `GetHideAndSeekHunter`, `GetHideAndSeekMap`,
   `GetHideAndSeekPlayGalleryId` and `GetHideAndSeekPreyUidList` on the frame group's hide and

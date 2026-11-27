@@ -91,7 +91,7 @@ and the save parts.
   A pattern group loads from `PatternScripts` with no save, stores none and stays out of the
   unload pass. A group a `SceneNpcBorn` entry of its scene names counts as an NPC group for the
   suite and unload notifies even when its Lua has no NPCs (`has_npcs`). With `[game.groups]
-  unlisted_npc_born` on (off by default), the scene enter notify also names, at suite 1, every
+  unlisted_npc_born` on (the default), the scene enter notify also names, at suite 1, every
   `SceneNpcBorn` group of the scene that no block lists and whose born entries list suite 1.
   `OverlayGroups` (049's `WorldSpawns` groups, present only with its switch on) add their own
   load mesh to the reload and load as `GroupOrigin::Overlay` from their built script, never the

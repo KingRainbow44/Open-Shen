@@ -41,6 +41,10 @@ pub(crate) const GENERAL: u32 = 7;
 pub(crate) const ACTIVITY_MATCH: u32 = 8;
 /// Two to four players, as every 7.2 `MpPlayMatchExcelConfigData` row.
 pub(crate) const MP_PLAY: u32 = 3;
+/// Its row must be matched into, as the 7.2 row 1.
+pub(crate) const NECESSARY_MP_PLAY: u32 = 1;
+/// No row in the pack.
+pub(crate) const UNKNOWN_MP_PLAY: u32 = 99;
 pub(crate) const GALLERY_DRAFT: u32 = 1001;
 pub(crate) const THREE_PLAYER_DRAFT: u32 = 1002;
 pub(crate) const ACTIVITY_DRAFT: u32 = 2001;
@@ -165,11 +169,17 @@ fn dungeon_tables() -> DungeonTables {
         id: MP_PLAY,
         min_players: 2,
         max_players: 4,
+        is_match_necessary: false,
+    };
+    let necessary_mp_play = MpPlayMatchRow {
+        id: NECESSARY_MP_PLAY,
+        is_match_necessary: true,
+        ..mp_play
     };
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
         matches: Table::from_rows("matches", vec![general, activity]).unwrap(),
-        mp_play_matches: Table::from_rows("mp plays", vec![mp_play]).unwrap(),
+        mp_play_matches: Table::from_rows("mp plays", vec![necessary_mp_play, mp_play]).unwrap(),
         match_punishes: Table::from_rows("punishes", punishes.into()).unwrap(),
         drafts: Table::from_rows("drafts", drafts).unwrap(),
         ..DungeonTables::default()

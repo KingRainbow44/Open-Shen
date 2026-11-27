@@ -25,7 +25,7 @@ use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
-use crate::{bargain, coop, giving, rename, talk, time_var};
+use crate::{bargain, coop, giving, random, rename, talk, time_var};
 
 /// What a content's update and refresh read besides the world: the quest it belongs to.
 pub struct ContentCx<'w> {
@@ -532,19 +532,16 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
     let handlers = Handlers::of(world);
     let live = unfinished(world, player);
     for quest in live {
-        let Some(row) = data.quest().subs.get(quest) else {
+        let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
             continue;
         };
-        let single = data
-            .quest()
-            .mains
-            .get(row.main)
+        let single = random::main_row(world, player, data.quest(), row.main)
             .is_some_and(|main| main.active_mode == PlayMode::Single);
         if facts.in_mp() && (single || !facts.in_own_world) {
             continue;
         }
 
-        let Some(progress) = stepped(world, player, &handlers, row, event) else {
+        let Some(progress) = stepped(world, player, &handlers, &row, event) else {
             continue;
         };
         write_progress(world, player, quest, progress);
@@ -557,7 +554,7 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
 pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let handlers = Handlers::of(world);
-    let Some(row) = data.quest().subs.get(quest) else {
+    let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
         return;
     };
     let Some(cx) = content_cx(world, player, quest) else {
@@ -601,14 +598,17 @@ fn stepped(
     event: &ContentEvent,
 ) -> Option<(Vec<u32>, Vec<u32>)> {
     let cx = content_cx(world, player, row.id)?;
+    let finish_steps = matched(&cx, handlers, &row.finish_cond, event);
+    let fail_steps = matched(&cx, handlers, &row.fail_cond, event);
+    if finish_steps.is_empty() && fail_steps.is_empty() {
+        return None;
+    }
+
     let live = world.get::<QuestBook>(player)?.quest(row.id)?;
-    let mut finish = live.finish_progress.clone();
-    let mut fail = live.fail_progress.clone();
+    let finish = stepped_progress(&live.finish_progress, row.finish_cond.len(), finish_steps);
+    let fail = stepped_progress(&live.fail_progress, row.fail_cond.len(), fail_steps);
 
-    let finish_moved = step_all(&cx, handlers, &row.finish_cond, &mut finish, event);
-    let fail_moved = step_all(&cx, handlers, &row.fail_cond, &mut fail, event);
-
-    (finish_moved || fail_moved).then_some((finish, fail))
+    Some((finish, fail))
 }
 
 fn content_cx(world: &World, player: Entity, quest: QuestId) -> Option<ContentCx<'_>> {
@@ -623,26 +623,34 @@ fn content_cx(world: &World, player: Entity, quest: QuestId) -> Option<ContentCx
 }
 
 /// A matched content counts as moved even when its counter keeps its value, as official.
-fn step_all(
+fn matched(
     cx: &ContentCx,
     handlers: &Handlers,
     contents: &[QuestContent],
-    progress: &mut Vec<u32>,
     event: &ContentEvent,
-) -> bool {
-    progress.resize(contents.len(), 0);
-    let mut moved = false;
-    for (content, counter) in contents.iter().zip(progress.iter_mut()) {
+) -> Vec<(usize, Step)> {
+    let mut steps = Vec::new();
+    for (index, content) in contents.iter().enumerate() {
         let Some(handler) = content.kind.known().and_then(|kind| handlers.content(kind)) else {
             continue;
         };
         if let Some(step) = (handler.update)(cx, content, event) {
-            *counter = step.apply(*counter);
-            moved = true;
+            steps.push((index, step));
         }
     }
 
-    moved
+    steps
+}
+
+/// One counter per content, missing ones at 0, each matched step applied.
+fn stepped_progress(progress: &[u32], contents: usize, steps: Vec<(usize, Step)>) -> Vec<u32> {
+    let mut progress = progress.to_vec();
+    progress.resize(contents, 0);
+    for (index, step) in steps {
+        progress[index] = step.apply(progress[index]);
+    }
+
+    progress
 }
 
 fn refresh_all(
@@ -822,6 +830,28 @@ mod tests {
             state(&harness.world, harness.player, QUEST),
             QuestState::Finished
         );
+    }
+
+    #[test]
+    fn a_host_left_alone_in_co_op_mode_still_holds_back_single_mode_quests() {
+        let mut harness = Harness::with_live_quest();
+        accept_by_gm(&mut harness, SINGLE_QUEST);
+        let alone_in_co_op = WorldFacts {
+            scene_id: SceneId(3),
+            players: 1,
+            in_own_world: true,
+            is_host: true,
+            in_dungeon: false,
+            world_mp: true,
+        };
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(alone_in_co_op);
+
+        harness.push(plot_of(SINGLE_QUEST, 1));
+
+        assert_eq!(progress(&harness, SINGLE_QUEST).0, [0]);
     }
 
     #[test]

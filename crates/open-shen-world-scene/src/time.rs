@@ -120,16 +120,49 @@ fn move_game_time(world: &mut World, minutes: u64) {
     emit(world, GameTimeChanged { owner, minutes });
 }
 
-/// Quest exec `LockGameTime`; does nothing while the owner is out of this world.
+/// The owner's `IS_GAME_TIME_LOCKED` mirror; unchanged or with the owner away it does nothing.
 pub fn lock_game_time(world: &mut World, lock: TimeLock) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("game time lock {lock:?} with the owner away, ignored");
         return;
     };
+    if owned.game_lock == lock {
+        return;
+    }
     owned.game_lock = lock;
     sync_clocks(world);
     notify_game_time(world);
     notify_scene_time(world);
+}
+
+/// Runtime only: official `is_game_time_locked_by_client_`, held while a locking talk is open.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct ClientTimeLocked;
+
+/// Official `setIsGameTimeLockedByClient`: the owner's stops the game clock in every mode.
+pub fn set_client_lock(world: &mut World, player: Entity, lock: TimeLock) {
+    let Ok(mut entity) = world.get_entity_mut(player) else {
+        return;
+    };
+    match lock {
+        TimeLock::Locked => {
+            entity.insert(ClientTimeLocked);
+        }
+        TimeLock::Running => {
+            entity.remove::<ClientTimeLocked>();
+        }
+    }
+
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
+        return;
+    }
+
+    let before = game_clock(world).state();
+    sync_clocks(world);
+    if before == ClockState::Paused && game_clock(world).state() == ClockState::Running {
+        notify_game_time(world);
+    }
 }
 
 /// Only the owner's counts; kept in multi mode and applied back in single (official `isPaused`).
@@ -151,7 +184,7 @@ pub(crate) fn sync_clocks(world: &mut World) {
     let state = world.resource::<WorldState>();
     let paused = state.owner_pause == ClockState::Paused && state.mode == WorldMode::Single;
     let root = state.root;
-    let game_runs = !paused && game_lock(world) == TimeLock::Running;
+    let game_runs = !paused && game_lock(world) == TimeLock::Running && !owner_client_locked(world);
     let mut clocks = world.query_filtered::<&mut PausableClock, With<SceneRoot>>();
     for mut clock in clocks.iter_mut(world) {
         set_running(&mut clock, !paused, now);
@@ -374,6 +407,12 @@ fn game_lock(world: &World) -> TimeLock {
     owned_world(world).map_or(TimeLock::Running, |owned| owned.game_lock)
 }
 
+fn owner_client_locked(world: &World) -> bool {
+    let owner = world.resource::<WorldState>().owner;
+    let player = world.resource::<PlayerIndex>().get(owner);
+    player.is_some_and(|player| world.get::<ClientTimeLocked>(player).is_some())
+}
+
 /// Carries the world owner's uid for every receiver, as official `notifyGameTime`.
 pub(crate) fn game_time_notify(world: &World) -> PlayerGameTimeNotify {
     PlayerGameTimeNotify {
@@ -461,6 +500,45 @@ mod tests {
         lock_game_time(&mut harness.world, TimeLock::Running);
         advance(&mut harness.world, 60_000);
         assert_eq!(game_minutes(&harness.world), 600 + 60);
+    }
+
+    #[test]
+    fn the_owners_client_lock_stops_the_game_clock_until_released() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let start = game_minutes(&harness.world);
+        set_client_lock(&mut harness.world, owner, TimeLock::Locked);
+        advance(&mut harness.world, 60_000);
+        assert_eq!(game_minutes(&harness.world), start);
+        harness.sent::<PlayerGameTimeNotify>();
+
+        set_client_lock(&mut harness.world, owner, TimeLock::Running);
+        assert_eq!(harness.sent::<PlayerGameTimeNotify>().len(), 1);
+        advance(&mut harness.world, 60_000);
+        assert_eq!(game_minutes(&harness.world), start + 60);
+    }
+
+    #[test]
+    fn a_client_lock_refuses_no_time_change() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        set_client_lock(&mut harness.world, owner, TimeLock::Locked);
+        set_game_time(&mut harness.world, 600, 0);
+        assert_eq!(
+            game_minutes(&harness.world) % u64::from(MINUTES_PER_DAY),
+            600
+        );
+    }
+
+    #[test]
+    fn a_guests_client_lock_leaves_the_world_clock_running() {
+        let mut harness = testing::harness();
+        let guest = harness.add_player(Uid(20));
+        let start = game_minutes(&harness.world);
+        set_client_lock(&mut harness.world, guest, TimeLock::Locked);
+        advance(&mut harness.world, 60_000);
+        assert_eq!(game_minutes(&harness.world), start + 60);
     }
 
     #[test]

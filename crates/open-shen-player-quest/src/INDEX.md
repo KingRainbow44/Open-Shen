@@ -154,7 +154,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and
-  `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
+  `SET_IS_GAME_TIME_LOCKED` (player-core's `set_game_time_locked` and the world lock intent),
   `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`),
   `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots; that depot's
   element goes the `CHANGE_AVATAR_ELEMET` way), `LOCK_FORCE` and `UNLOCK_FORCE` (player-core's
@@ -195,7 +195,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks; a talk the main owns counts its finish execs. The gate holds
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
-  own accept conds, as official `canAcceptQuest`.
+  own accept conds, as official `canAcceptQuest`. `Startabilities` keeps each main's answer for
+  one pack, plugin list and handler table, shared by every world; the world paths read it.
 - `giving.rs`: Quest and gadget givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `activate_gadget` (official `activeGadgetItemGiving`: the record keeps its group and config id,
   clears its materials and the notify carries them; untaken materials refuse a restart; no quest
@@ -273,6 +274,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary), `reward` (the drop and the count under a cap,
   `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
+- `random.rs`: Random parent quests after official `ParentQuestRandomInfo`: `roll` (weighted
+  entrance and samples, the entrance filters, run-time ids, placeholder-filled rows), `accept`,
+  `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, and the `sub_row` and
+  `main_row` lookups the lifecycle and contents read a random step through.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   group position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,

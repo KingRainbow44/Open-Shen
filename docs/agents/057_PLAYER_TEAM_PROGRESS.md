@@ -281,7 +281,8 @@ pub fn notify_counters(world: &mut World, player: Entity);
 `notify_counters` sends `TeamMoonPhaseChangeNotify { moon_phase_type, moon_phase_level }`, then
 `TeamHexenzirkelChangeNotify` with the hexenzirkel level, for the player's active team. It runs
 from 032's route of 041's `SceneInitFinished` (so both arrive after burst row 14, as 041 orders
-them) and on every `ActiveTeamChanged`. `moon_phase_type` is
+them) and on every scene team change (041's `SceneTeamChanged`). The Hexenzirkel notify is not
+sent until its 7.2 shape is recovered (009's 11-26 22:55 entry). `moon_phase_type` is
 `MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (10000, AstaPS). The ability global values these
 levels drive are world-ability's, not set here.
 
@@ -826,7 +827,7 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   `choose_team`.
 - [x] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
 - [x] `team/lock.rs`, `team/counters.rs`: tests, then code.
-- [ ] Insert `TeamCounterAvatars::from_tables` in `init_world`.
+- [x] Insert `TeamCounterAvatars::from_tables` in `init_world`.
 - [x] `scene_progress/`: tests, then marks and `MarkMapReq`, `open_all`, forces and the world
   scene lock.
 - [x] `scene_progress/`: `AllMarkPointNotify` on every scene entry, login and same-scene
@@ -1403,3 +1404,15 @@ None.
   `team_changed` hook, after refreshing `FieldAvatars`, so a team change's one
   `SceneTeamUpdateNotify` carries the new `team_resonance_list` (official `onSceneTeamChange`).
   The react system still covers depot and promote changes.
+- [11-26-2026] (22:55:00) From 009 (`fix/proto-v72-ida-queue-blocked-commands`):
+  `TeamMoonPhaseChangeNotify` is in base and mapped on 7.2 (29960: type 7, level 5, the free moon
+  phase flag 6), so `notify_counters` can send it. The Hexenzirkel notify stays unmapped: the 7.2
+  candidate (25838) carries two counts the client adds against a config threshold, not one level.
+- [11-26-2026] (23:58:00) ACC-191 on `feat/player-core-avatar-element-change`: `counters::insert_lists`
+  (an `init_world` hook) builds `TeamCounterAvatars::from_tables` from the pack, skipped when the
+  ability area is absent (player-core's test packs; resources gains `try_ability`), and
+  `notify_counters` sends `TeamMoonPhaseChangeNotify` with type 10000 and the active team's moon
+  phase count. The game seam's `team.rs` runs it on 041's `SceneInitFinished` and
+  `SceneTeamChanged`, as AstaPS sends it at scene init and on every team update. The Hexenzirkel
+  notify stays unsent. Tests seen failing on `todo!()` stubs first; in-game check under ACC-191,
+  not run.

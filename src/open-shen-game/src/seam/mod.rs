@@ -28,6 +28,7 @@ mod fishing;
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 mod gacha;
+mod game_time_lock;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) mod hide_and_seek;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
@@ -69,6 +70,7 @@ mod tree;
 )]
 mod txn;
 mod watcher;
+mod weather_lock;
 #[cfg(feature = "feature-widget")]
 mod widget;
 
@@ -93,6 +95,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     facts::register(r);
     routes::register(r);
+    game_time_lock::register(r);
     intents::register(r);
     crate::multi::mail::register(r);
     avatar::register(r);
@@ -102,6 +105,7 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    weather_lock::register(r);
     if r.has(open_shen_world_combat::PLUGIN.name) {
         climate::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {

@@ -43,6 +43,8 @@ pub struct WidgetState {
     pub attached_groups: BTreeSet<ItemId>,
     /// Capture widgets a shared cooldown armed, official `skill_flag_`.
     pub capture_skill: BTreeSet<ItemId>,
+    /// Official `last_use_toy_hit_tree_flag_`: a quick use allows one tree request; unsaved.
+    pub hit_tree_armed: bool,
 }
 
 impl WidgetState {

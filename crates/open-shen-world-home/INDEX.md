@@ -67,7 +67,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
   transfer, kick, weed, picture frame and companion summon requests, the group record get and clear (no record kept yet; the get
   answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
-  outside a home),
+  outside a home), the online status (the map's guest list: the visitors' cards to the owner, empty
+  to anyone else),
   `notify_after_init` (running summon events, plant, pond fish, scene point fish, mark point, custom furniture, then
   picture frame notify) and
   `notify_field`.
@@ -108,7 +109,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `roll_outside_spot` among the realm's unlocked blocks and handed back as `OwnerSpotRoll`); both
   rolls seeded by `spot_seed` (owner, realm, week), so they agree.
 - `src/spawn.rs`: `HomeSpawned`, `respawn` (the scene's home groups, companions, animals, pond
-  and scene point fish, teapot spirit, merchant, then the scene's crops).
+  and scene point fish, teapot spirit, then the scene's crops; no merchant, the client builds it).
 - `src/summon.rs`: `HomeSummons`, `SummonEvent`, `summon_row` (official `isEventCanSummon`),
   `summon` and `finish` (`HomeAvatarSummonEventReq`, `HomeAvatarSummonFinishReq`, the running
   list to everyone in the home), `clear_all` (after a save or realm change), `notify_after_init`.

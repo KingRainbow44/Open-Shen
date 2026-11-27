@@ -5,9 +5,9 @@ use open_shen_proto::game as wire;
 use open_shen_resources::QuestTables;
 use open_shen_types::{MainQuestId, QuestId, Uid};
 
-use crate::inference;
 use crate::state::{ParentQuest, ParentQuestState, QuestBook, SubQuest};
 use crate::tables;
+use crate::{inference, random};
 
 /// Official `Quest::toClient`; `quest_config_id` is the quest's own id outside random quests.
 pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
@@ -66,6 +66,39 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
     }
 }
 
+/// `quest_proto` with a random step's template row id.
+fn quest_wire(world: &World, player: Entity, quest: &SubQuest) -> wire::Quest {
+    let mut wire = quest_proto(quest);
+    wire.quest_config_id = random::config_id(world, player, quest.id).0;
+    wire
+}
+
+/// `parent_proto` with a random parent's info and its children's template row ids.
+fn parent_wire(
+    world: &World,
+    player: Entity,
+    parent: &ParentQuest,
+    quest: &QuestTables,
+) -> wire::ParentQuest {
+    let mut wire = parent_proto(parent, quest);
+    let Some(info) = random::info_of(world, player, parent.id) else {
+        return wire;
+    };
+
+    for child in &mut wire.child_quest_list {
+        child.quest_config_id = random::config_id(world, player, QuestId(child.quest_id)).0;
+    }
+    wire.is_random = true;
+    wire.random_info = Some(wire::ParentQuestRandomInfo {
+        entrance_id: info.entrance_id,
+        template_id: info.template_id.0,
+        factor_list: info.factors.clone(),
+        ..Default::default()
+    });
+
+    wire
+}
+
 /// Set while the `Login` refresh runs, official `refreshQuestComp(is_notify = false)`.
 #[derive(Component, Debug)]
 pub(crate) struct Refreshing;
@@ -90,7 +123,7 @@ pub(crate) fn send_list_update(world: &mut World, player: Entity, quest: QuestId
         return;
     };
     let notify = wire::QuestListUpdateNotify {
-        quest_list: vec![quest_proto(quest)],
+        quest_list: vec![quest_wire(world, player, quest)],
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
@@ -116,7 +149,7 @@ pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQu
     };
     let data = tables(world);
     let notify = wire::FinishedParentQuestUpdateNotify {
-        parent_quest_list: vec![parent_proto(parent, data.quest())],
+        parent_quest_list: vec![parent_wire(world, player, parent, data.quest())],
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
@@ -148,12 +181,15 @@ pub fn notify_all(world: &mut World, player: Entity) {
     let parents = wire::FinishedParentQuestNotify {
         parent_quest_list: book
             .parents()
-            .map(|parent| parent_proto(parent, quest))
+            .map(|parent| parent_wire(world, player, parent, quest))
             .collect(),
         ..Default::default()
     };
     let quests = wire::QuestListNotify {
-        quest_list: book.quests().map(quest_proto).collect(),
+        quest_list: book
+            .quests()
+            .map(|quest| quest_wire(world, player, quest))
+            .collect(),
         ..Default::default()
     };
 

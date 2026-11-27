@@ -24,7 +24,7 @@ mod weather_area;
 pub use area::{
     AchievementTables, Area, AvatarTables, CraftTables, DropTables, DungeonTables,
     ExplorationTables, GachaTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
-    SceneTables, TowerTables, WatcherTables, WeaponTables, WorldSpawnTables,
+    SceneTables, TowerTables, VISION_OVERLAY, WatcherTables, WeaponTables, WorldSpawnTables,
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
@@ -253,7 +253,10 @@ pub use excel::quest::{
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskLevelRow, RandTaskRewardRow, RandTaskRow, RandTaskTables};
-pub use excel::random_quest::{RandomEntranceRow, RandomQuestFilter, RandomQuestFilterType};
+pub use excel::random_quest::{
+    QuestElemSample, RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent,
+    RandomQuestElem, RandomQuestFilter, RandomQuestFilterType, RandomQuestRow, RandomTemplateRow,
+};
 pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;

@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::MonsterScript;
-use open_shen_lua::mlua::{self, Lua, Table, Value};
+use open_shen_lua::mlua::{self, Lua, MultiValue, Table, Value};
 use open_shen_proto::game::MonsterBornType;
 use open_shen_resources::ZONE_AMBUSH_MONSTER;
-use open_shen_script::{ScriptCx, ScriptError, bind};
+use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
@@ -104,7 +104,8 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         resume_auto_pool_monster_tide,
     )?;
     bind(lua, lib, "EndPoolMonsterTide", end_pool_monster_tide)?;
-    bind(lua, lib, "ClearPoolMonsterTide", clear_pool_monster_tide)
+    bind(lua, lib, "ClearPoolMonsterTide", clear_pool_monster_tide)?;
+    bind(lua, lib, "GetMonsterID", get_monster_id)
 }
 
 /// Official `GroupEntityParam` for a monster: what a script may change about its entry.
@@ -431,6 +432,11 @@ fn get_monster_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64,
     Ok(monster
         .and_then(|monster| cx.world.get::<Monster>(monster))
         .map_or(0, |state| state.monster_id.0.into()))
+}
+
+/// Official 3.4 binds no `GetMonsterID`; Grasscutter and AstaPS answer 0 for any id.
+fn get_monster_id(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
+    Ok(OrZero(0))
 }
 
 /// `(config_id, group_id)`; group id 0 finds nothing, as official `Scene::findGroup`.
@@ -1443,5 +1449,15 @@ mod tests {
                 &hili, "0", "10", "0", &hili, "9009", "1", "0", "0", "-1", "-1"
             ]
         );
+    }
+
+    #[test]
+    fn get_monster_id_is_bound_and_answers_zero_even_for_a_live_monster() {
+        let (mut harness, own, _) = harness(
+            "local eid = ScriptLib.GetEntityIdByConfigId(context, 10)\n\
+             Record(context, ScriptLib.GetMonsterID(context, eid))",
+        );
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0"]);
     }
 }

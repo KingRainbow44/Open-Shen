@@ -38,7 +38,7 @@ pub fn spawn_live(world: &mut World) -> Result<(), SceneError> {
     };
     world.entity_mut(root).remove::<LiveScenes>();
 
-    // Official `start` checks the merchant first; without live scenes it respawns nothing.
+    // Official `HomeLimitedShopComp::start`: the refresh and the merchant spot.
     let now = world.resource::<WallClock>().now();
     crate::shop::check_refresh(world, now);
 

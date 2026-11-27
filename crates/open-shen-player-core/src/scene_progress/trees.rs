@@ -60,6 +60,32 @@ impl HitTreeRules {
     }
 }
 
+/// `CONST_VALUE_HIT_TREE_DROP_PARAM` slots 0 and 2, what official's quick hit tree reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QuickHitLimits {
+    pub capacity: usize,
+    /// Drops a tree gives before it is spent.
+    pub drops_per_tree: u32,
+}
+
+impl QuickHitLimits {
+    /// `None` without the row or with either slot 0, as official answers `FAIL`.
+    pub fn of(world: &World) -> Option<Self> {
+        let data = world.resource::<GameData>().0.clone();
+        let consts = &data.item().const_values;
+        let capacity = consts.u32_at(DROP_PARAM, 0)?;
+        let drops_per_tree = consts.u32_at(DROP_PARAM, 2)?;
+        if capacity == 0 || drops_per_tree == 0 {
+            return None;
+        }
+
+        Some(Self {
+            capacity: capacity as usize,
+            drops_per_tree,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HitOutcome {
     /// Inside the cooldown since the last drop, or a known spot hit as another tree type.
@@ -81,7 +107,7 @@ pub fn hit(
     if now < trees.last_drop || now.0 - trees.last_drop.0 < cooldown_ms {
         return HitOutcome::Ignored;
     }
-    let Some(index) = slot(trees, rules, tree_type, pos) else {
+    let Some(index) = slot(trees, rules.capacity, tree_type, pos) else {
         return HitOutcome::Ignored;
     };
 
@@ -98,8 +124,30 @@ pub fn hit(
     HitOutcome::Dropped
 }
 
+/// Official `getWidgetQuickHitTreeOutput` for one tree type: the drops its unspent trees owe.
+pub fn quick_hit(
+    trees: &mut HitTrees,
+    limits: &QuickHitLimits,
+    tree_type: u32,
+    spots: &[Vec3],
+    now: UnixMillis,
+) -> u32 {
+    let mut owed: u32 = 0;
+    for &pos in spots {
+        let Some(index) = slot(trees, limits.capacity, tree_type, pos) else {
+            continue;
+        };
+        let tree = &mut trees.trees[index];
+        tree.last_hit = now;
+        owed = owed.saturating_add(limits.drops_per_tree.saturating_sub(tree.drops));
+        tree.drops = tree.drops.max(limits.drops_per_tree);
+    }
+
+    owed
+}
+
 /// The remembered tree at `pos`, else a new one, else the least recently hit one reset.
-fn slot(trees: &mut HitTrees, rules: &HitTreeRules, tree_type: u32, pos: Vec3) -> Option<usize> {
+fn slot(trees: &mut HitTrees, capacity: usize, tree_type: u32, pos: Vec3) -> Option<usize> {
     if let Some(index) = trees.trees.iter().position(|tree| same_spot(tree.pos, pos)) {
         return (trees.trees[index].tree_type == tree_type).then_some(index);
     }
@@ -110,7 +158,7 @@ fn slot(trees: &mut HitTrees, rules: &HitTreeRules, tree_type: u32, pos: Vec3) -
         last_hit: UnixMillis(0),
         drops: 0,
     };
-    if trees.trees.len() < rules.capacity {
+    if trees.trees.len() < capacity {
         trees.trees.push(fresh);
         return Some(trees.trees.len() - 1);
     }
@@ -228,6 +276,80 @@ mod tests {
             .map(|tree| (tree.pos.x, tree.tree_type, tree.drops))
             .collect();
         assert_eq!(spots, [(1.0, BIRCH, 2), (3.0, MAPLE, 1)]);
+    }
+
+    const QUICK: QuickHitLimits = QuickHitLimits {
+        capacity: 2,
+        drops_per_tree: 3,
+    };
+
+    #[test]
+    fn a_quick_hit_owes_each_new_tree_its_full_drops_past_the_cooldown() {
+        let mut trees = HitTrees::default();
+        hit(&mut trees, &rules(), MAPLE, at(9.0), NOW, 1);
+
+        let owed = quick_hit(&mut trees, &QUICK, BIRCH, &[at(1.0)], later(1));
+
+        assert_eq!(owed, 3);
+        let tree = HitTree {
+            pos: at(1.0),
+            tree_type: BIRCH,
+            last_hit: later(1),
+            drops: 3,
+        };
+        assert_eq!(trees.trees[1], tree);
+        assert_eq!(trees.last_drop, NOW);
+    }
+
+    #[test]
+    fn a_quick_hit_owes_a_tree_only_the_drops_plain_hits_left() {
+        let mut trees = HitTrees::default();
+        hit(&mut trees, &rules(), BIRCH, at(1.0), NOW, 100);
+
+        let owed = quick_hit(&mut trees, &QUICK, BIRCH, &[at(1.0)], later(1));
+
+        assert_eq!(owed, 2);
+        assert_eq!(trees.trees[0].drops, 3);
+    }
+
+    #[test]
+    fn a_spent_tree_owes_nothing_but_counts_as_hit() {
+        let mut trees = HitTrees::default();
+        quick_hit(&mut trees, &QUICK, BIRCH, &[at(1.0)], NOW);
+
+        let owed = quick_hit(&mut trees, &QUICK, BIRCH, &[at(1.0)], later(5));
+
+        assert_eq!(owed, 0);
+        assert_eq!(trees.trees[0].last_hit, later(5));
+    }
+
+    #[test]
+    fn a_quick_hit_skips_a_known_spot_of_another_type() {
+        let mut trees = HitTrees::default();
+        quick_hit(&mut trees, &QUICK, BIRCH, &[at(1.0)], NOW);
+        let before = trees.clone();
+
+        let owed = quick_hit(&mut trees, &QUICK, MAPLE, &[at(1.0)], later(5));
+
+        assert_eq!(owed, 0);
+        assert_eq!(trees, before);
+    }
+
+    #[test]
+    fn a_full_memory_forgets_the_least_recently_hit_tree_for_a_quick_hit() {
+        let mut trees = HitTrees::default();
+        quick_hit(&mut trees, &QUICK, BIRCH, &[at(1.0)], NOW);
+        quick_hit(&mut trees, &QUICK, BIRCH, &[at(2.0)], later(1));
+
+        let owed = quick_hit(&mut trees, &QUICK, MAPLE, &[at(3.0), at(4.0)], later(2));
+
+        assert_eq!(owed, 6);
+        let spots: Vec<(f32, u32)> = trees
+            .trees
+            .iter()
+            .map(|tree| (tree.pos.x, tree.tree_type))
+            .collect();
+        assert_eq!(spots, [(3.0, MAPLE), (4.0, MAPLE)]);
     }
 
     #[test]

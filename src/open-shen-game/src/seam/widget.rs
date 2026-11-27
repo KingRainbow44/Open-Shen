@@ -2,6 +2,7 @@
 
 mod capture;
 mod detect;
+mod hit_tree;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -55,6 +56,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_create_gadget);
     r.on_request(on_anchor_point_op);
     r.on_request(capture::on_capture_animal);
+    r.on_request(hit_tree::on_quick_hit_tree);
     r.on_intent(apply_widget_effect);
     r.on_event(left_scene);
     r.on_event(detect::gathered);

@@ -8,6 +8,7 @@ pub mod counts;
 pub mod fall;
 pub mod flower;
 pub mod handball;
+pub mod hide_and_seek;
 pub mod kinds;
 pub mod luminance;
 pub(crate) mod param;

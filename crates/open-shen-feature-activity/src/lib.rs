@@ -113,6 +113,9 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
+    r.react(|schedule| {
+        schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
+    });
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
     r.on_event(delivery::on_progressed);

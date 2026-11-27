@@ -8,6 +8,7 @@ pub mod cooldown;
 pub mod detect;
 pub mod fireworks;
 pub mod handlers;
+pub mod hit_tree;
 pub mod kind;
 mod persist;
 pub mod proto;

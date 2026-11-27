@@ -224,7 +224,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.world.interact_log]` | `interval_ms = 60000`, `limit = 1`, `min_count = 1` (048's `InteractLogLimit`, no official values in 3.4) | 048 |
 | `[game.combat]` | `check_hit_sender = false`, `max_hit_damage` unset, `recompute_damage = false`, `abyss_kill_limbo_monster = true` | 043, 042 |
 | `[game.ability]` | `max_instanced_modifier_id = 2000` (official `modifier_id_error_num`, on by default; `4294967295` lifts it), `use_server_override_map = false` | 044, 045 |
-| `[game.groups]` | 046's `GroupLoadConfig`: `unload_delay_ms = 10000`, `max_unloads_per_pass = 50`, `pass_every_ms = 1000`, `half_remote_level = "VISION_LEVEL_NORMAL"` (stands in for `VISION_LEVEL_HALF_REMOTE`, read by 040's `VisionLevel::from_name` names), `unlisted_npc_born = false` (unlisted `SceneNpcBorn` groups at a guessed suite 1); 019's idle script eviction `script_idle_ms = 300000` (official `lua_script_cache_map_clear_time`) and `script_evict_every_ms = 120000` (official `lua_gc_interval`, 0 refused); 049's `SpawnTableMode` once defined | 046, 019, 049 |
+| `[game.groups]` | 046's `GroupLoadConfig`: `unload_delay_ms = 10000`, `max_unloads_per_pass = 50`, `pass_every_ms = 1000`, `half_remote_level = "VISION_LEVEL_NORMAL"` (stands in for `VISION_LEVEL_HALF_REMOTE`, read by 040's `VisionLevel::from_name` names), `unlisted_npc_born = true` (unlisted `SceneNpcBorn` groups at a guessed suite 1; on by default, human answer 2026-11-26); 019's idle script eviction `script_idle_ms = 300000` (official `lua_script_cache_map_clear_time`) and `script_evict_every_ms = 120000` (official `lua_gc_interval`, 0 refused); 049's `SpawnTableMode` once defined | 046, 019, 049 |
 | `[game.audit]` | `url` unset (audit off), `timeout_ms = 5000`, `language = ""`, `nickname_monthly_limit = 5`, `signature_monthly_limit = 5`, `auto_pass_hours = 72` | 054, 032 |
 | `[game.daily]` | `timezone = "UTC"` | 054 |
 | `[game.player.bag]` | `weapons`, `relics`, `material_kinds`, `furniture_kinds`, each `{ soft, hard }`; unset takes the pack's 7.2 constants; `legendary_key_limit = 3` (`LegendaryKeyLimit`) | 055 |
@@ -1313,3 +1313,31 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `a_hold_without_a_combat_change_leaves_the_avatars_untouched` (061),
   `a_loaded_quest_carries_its_rows_mp_block_flag` (058), seen failing first; the game's
   availability tests cover the accept path. In-game check under ACC-42, not run.
+- [11-26-2026] (19:16:55) `[game.groups] unlisted_npc_born` defaults to true (046, human answer
+  2026-11-26); test `unlisted_npc_born_groups_stay_on_unless_switched_off`, seen failing first,
+  and the preset's group section test now maps an explicit `false`.
+- [11-27-2026] (05:30:21) on `fix/game-coop-join-leave-world-stalls` (ACC-42, L19-2): a guest
+  leaving and rejoining three times still made slow inputs in the host world and a 491 ms call in
+  its own. The ignored bench `a_guest_leaving_and_rejoining_three_times_stalls_neither_world`
+  (`input_cost.rs`) replays the cycles on the real pack, optionally on saved players
+  (`OPEN_SHEN_TEST_HOST_SAVE` and `OPEN_SHEN_TEST_GUEST_SAVE`, `<uid>:<path>` of a `player.blob`;
+  a blob only loads under its own uid), and prints the longest wait of a call queued on the host
+  world every 2 ms. Per-hook and per-signal timings on it gave three causes, all on the world task:
+  the join's settle delivered about 150 `QuestStateChanged` from the quest login round and 062's
+  activity plugin rechecked every open record's conds for each one; 058's login round asked for
+  a main's startability about 6500 times, each a walk of its rows; and each content event cloned
+  both progress lists of every running quest. Design: 058's `Startabilities` keeps each main's
+  answer for one pack, plugin list and handler table (a process-wide memo keyed by a `Weak` to
+  the pack, so a new pack never reuses a dropped one's address) and every world path reads it;
+  062 marks the player with `QuestRecheck` and one react system in `Phase::Feature` rechecks once
+  the round's signals are delivered (the recheck reads only current state, never the event); the
+  content step collects the matched steps and copies the progress only when one matched. Tests
+  `a_world_reads_what_the_gate_works_out_on_every_read`,
+  `other_handlers_or_another_pack_get_their_own_startability` (058),
+  `a_burst_of_quest_changes_in_one_settle_rechecks_the_conds_once` (062), seen failing first, and
+  `a_quest_change_still_meets_the_cond_its_settle_made_true` (062), which guards the coalescing.
+  Still on the join path and left as they are: feature-achievement's `Spawned` hook adds one
+  watcher per unfinished achievement (about 1800, the largest restore step), the save's decode and
+  extract, and the owner's own login round, whose rollback re-runs each content event over every
+  running quest. ACC-42's check now reads the host world's `slow_inputs` in the `world stats` line,
+  since the slow-input warning is throttled to powers of two. In-game check under ACC-42, not run.

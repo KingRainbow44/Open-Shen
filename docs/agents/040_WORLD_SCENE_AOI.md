@@ -143,13 +143,13 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 390's light seals; 079 vision entry); the official value is unrecovered.
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
-A pack without `Server/VisionLevel.json`, with an empty one (`[]`), or with bad rows (an
-unknown level name, a missing level, a zero width), starts with the seed values above compiled
-into the game, whole, and a seed `warn!` naming why (a missing file also gets the pack's
-optional-table warning) (human). A malformed file (bad JSON, a duplicate level, an unknown field)
-fails the pack load in `open-shen-resources`, so the game does not start (human answer
-040#vision-malformed: only a missing file falls back to the seed; open question 1 asks about the
-empty file and the bad rows above). A world
+A pack without `Server/VisionLevel.json` starts with the seed values above compiled into the
+game, whole, and a seed `warn!` (the pack's optional-table warning comes first) (human). A present
+file that is empty (`[]`) or whose rows are bad (an unknown level name, a missing level, a zero
+width) refuses the start with `GameError::Vision` (human answer 2026-11-26). A malformed file (bad
+JSON, a duplicate level, an unknown field) fails the pack load in `open-shen-resources`, so the
+game does not start either (human answer 040#vision-malformed: only a missing file falls back to
+the seed). A world
 without a table (tests only) logs a warning at creation and never shows a ranged entity, while
 `Always` entities still work.
 
@@ -769,12 +769,9 @@ spawn command to have entities to see):
 
 ## Open questions
 
-1. Human answer 040#vision-malformed says only a missing file falls back to the seed, while the
-   earlier answer built in `preset::vision_table` also starts on the seed for a present but empty
-   file (`[]` parses to empty `VisionRows`, read like a missing one) and for rows that parse but
-   are bad (an unknown level name, a missing level, a zero width). Should those fail the start
-   too? Recommended: yes, refuse them as `GameError::Vision` did, so the seed covers only a
-   missing file. Alternative: keep the seed fallback for them, as built.
+1. Answered (human answer 2026-11-26): refuse. A present but empty vision file and rows that
+   parse but are bad (an unknown level name, a missing level, a zero width) fail the start with
+   `GameError::Vision`, so the seed covers only a missing file; see Progress.
 
 ## Progress
 
@@ -965,3 +962,11 @@ spawn command to have entities to see):
 - [11-26-2026] (15:20:03) on `fix/game-coop-worker-load` (ACC-42, 030's progress): `entity_diff`
   deduplicated its list through `Vec::contains` on both sides, quadratic in a group load's or a
   tick's relocated entities; it keeps a seen set now, same order and output.
+- [11-26-2026] (19:25:03) On `feat/world-apply-human-answers-20261126` (Open questions 1, human
+  answer 2026-11-26: refuse): `preset::vision_table` takes the overlay only when
+  `Server/VisionLevel.json` exists (`open-shen-resources` exports `VISION_OVERLAY` for the
+  check) and answers the seed for a missing file alone; an empty file or bad rows return
+  `VisionError`, which `load_pack` turns into `GameError::Vision`. Tests
+  `a_pack_without_a_vision_overlay_starts_with_the_seed_table`,
+  `an_empty_vision_overlay_refuses_the_start`, `a_bad_vision_overlay_refuses_the_start`, seen
+  failing on `todo!()` first.

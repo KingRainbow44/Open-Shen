@@ -8,14 +8,13 @@ use open_shen_proto::game::{
     HomeLimitedShopGoods, HomeLimitedShopInfo, HomeLimitedShopInfoChangeNotify, ItemParam, Vector,
 };
 use open_shen_resources::{HomeLeastShopRow, HomeLimitShopRow, HomeTables};
-use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec3};
+use open_shen_types::{ItemId, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec3};
 use tracing::warn;
 
-use crate::arrangement::{Pose, SceneArrangement};
+use crate::arrangement::Pose;
 use crate::events::HomeShopRefreshed;
 use crate::module::{HomeModules, ModuleState, current_module};
 use crate::root::{HomeLevel, home_root};
-use crate::scenes::respawn_live;
 use crate::visitors::{HomeRole, role};
 
 const WEEKEND_DJINN_PARAM: &str = "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM";
@@ -36,7 +35,7 @@ pub struct HomeLimitedShop {
     pub djinn: BTreeMap<u32, DjinnSpot>,
 }
 
-/// A `weekend_djinn` entry of an arrangement: scene, block and index in its list.
+/// A spot of a scene's default save: scene, block and index in its `weekendDjinnInfoList`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DjinnSpot {
     pub scene_id: SceneId,
@@ -222,7 +221,7 @@ pub(crate) fn roll_outside_spot(
     week: UnixMillis,
 ) -> Option<DjinnSpot> {
     let module = ModuleState::new(tables, module_id, home_level).ok()?;
-    check_spot(&module, None, owner, week)
+    check_spot(tables, &module, None, owner, week)
 }
 
 /// Official `randomModuleIndex`'s seed, so the home and the menu outside it pick the same spot.
@@ -405,7 +404,7 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
     let owner = world.resource::<WorldOwner>().uid;
     for module in modules.modules.values() {
         let spot = shop.djinn.get(&module.module_id).copied();
-        match check_spot(module, spot, owner, period) {
+        match check_spot(data.home(), module, spot, owner, period) {
             Some(spot) => shop.djinn.insert(module.module_id, spot),
             None => shop.djinn.remove(&module.module_id),
         };
@@ -423,17 +422,11 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
             .map(|(module, spot)| (*module, *spot))
             .collect(),
     };
-    let spot_moved = modules
-        .current
-        .is_some_and(|module| shop.djinn.get(&module) != before.djinn.get(&module));
     world.entity_mut(root).insert(shop);
     emit(world, event);
-    if spot_moved {
-        respawn_live(world);
-    }
 }
 
-/// A wall timer at the next open or close: the merchant comes or goes and the goods may roll.
+/// A wall timer at the next open or close, where the goods may roll.
 pub(crate) fn start_timer(world: &mut World) {
     let Some(root) = home_root(world) else {
         return;
@@ -463,7 +456,6 @@ pub(crate) fn start_timer(world: &mut World) {
 fn on_timer(world: &mut World, _: Fired) {
     let now = world.resource::<WallClock>().now();
     check_refresh(world, now);
-    respawn_live(world);
     start_timer(world);
 }
 
@@ -517,21 +509,25 @@ pub(crate) fn roll(
     goods
 }
 
-/// Official `checkDjinnInfo`: a spot that no longer exists, or none yet, is rolled again.
+/// Official `checkDjinnInfo` and `randomDjinnPos`: the scene config's spots, not the save's.
 pub(crate) fn check_spot(
+    tables: &HomeTables,
     module: &ModuleState,
     spot: Option<DjinnSpot>,
     owner: Uid,
     week: UnixMillis,
 ) -> Option<DjinnSpot> {
     let spots: Vec<DjinnSpot> = module
-        .live_scenes()
-        .iter()
-        .filter_map(|scene| module.scenes.get(scene))
-        .flat_map(|scene| {
-            let unlocked = scene.blocks.values().filter(|block| block.unlocked);
+        .scenes
+        .values()
+        .filter_map(|scene| Some((scene, tables.default_saves.get(&scene.scene_id)?)))
+        .flat_map(|(scene, save)| {
+            let unlocked = save.block_arrangement_info_list.iter().filter(|block| {
+                let stored = scene.blocks.get(&block.block_id);
+                stored.is_some_and(|stored| stored.unlocked)
+            });
             unlocked.flat_map(move |block| {
-                (0..block.weekend_djinn.len()).map(move |index| DjinnSpot {
+                (0..block.weekend_djinn_info_list.len()).map(move |index| DjinnSpot {
                     scene_id: scene.scene_id,
                     block: block.block_id,
                     index: index as u32,
@@ -549,28 +545,9 @@ pub(crate) fn check_spot(
     Some(spots[rng.below(spots.len() as u32) as usize])
 }
 
-/// Where the merchant stands in `arrangement` while the shop is open, if its spot is there.
-pub(crate) fn merchant_pose(world: &World, arrangement: &SceneArrangement) -> Option<Pose> {
-    let owner = world.resource::<WorldOwner>().uid;
-    let now = world.resource::<WallClock>().now();
-    check_open(world, owner, now).ok()?;
-    let modules = world.get::<HomeModules>(home_root(world)?)?;
-    let spot = shop(world)?.djinn.get(&modules.current?)?;
-    if spot.scene_id != arrangement.scene_id {
-        return None;
-    }
-    let block = arrangement.blocks.get(&spot.block)?;
-    block.weekend_djinn.get(spot.index as usize).copied()
-}
-
 /// A newer period opened; a `last` in a later period (a rewound clock) holds through it.
 fn refresh_due(last: UnixMillis, period: UnixMillis) -> bool {
     period > last
-}
-
-/// `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM[0]`.
-pub(crate) fn merchant_gadget(world: &World) -> GadgetId {
-    GadgetId(params(world).first().copied().unwrap_or_default())
 }
 
 fn params(world: &World) -> Vec<u32> {
@@ -1040,19 +1017,20 @@ mod tests {
         world
             .resource_mut::<WallClock>()
             .set(at(5 * DAY_MS + 5 * HOUR_MS));
-        let merchant = |world: &World, scene: SceneId| {
-            let arrangement = &current_module(world).unwrap().scenes[&scene];
-            merchant_pose(world, arrangement)
+        let merchant = |world: &World, module: u32| {
+            let spot = shop(world).and_then(|shop| shop.djinn.get(&module).copied());
+            let pose = shop_info(world).djinn_pos;
+            spot.zip(pose).map(|(spot, _)| spot.scene_id)
         };
 
         choose_first_module(&mut world, 1).unwrap();
-        assert!(merchant(&world, EXTERIOR).is_some());
+        assert_eq!(merchant(&world, 1), Some(EXTERIOR));
 
         let root = home_root(&world).unwrap();
         let mut unlocks = world.get_mut::<HomeUnlocks>(root).unwrap();
         unlocks.modules.insert(2);
         change_module(&mut world, OWNER, 2).unwrap();
-        assert!(merchant(&world, SECOND_EXTERIOR).is_some());
+        assert_eq!(merchant(&world, 2), Some(SECOND_EXTERIOR));
     }
 
     #[test]
@@ -1145,12 +1123,45 @@ mod tests {
             index: 0,
         };
 
-        let spot = check_spot(&module, Some(gone), OWNER, MONDAY).unwrap();
+        let past_the_config = DjinnSpot { index: 1, ..gone };
+
+        let spot = check_spot(&tables, &module, Some(gone), OWNER, MONDAY).unwrap();
         assert_eq!((spot.scene_id, spot.block, spot.index), (EXTERIOR, 1, 0));
-        assert_eq!(check_spot(&module, Some(spot), OWNER, MONDAY), Some(spot));
+        assert_eq!(
+            check_spot(&tables, &module, Some(past_the_config), OWNER, MONDAY),
+            Some(spot)
+        );
+        assert_eq!(
+            check_spot(&tables, &module, Some(spot), OWNER, MONDAY),
+            Some(spot)
+        );
 
         let exterior = module.scenes.get_mut(&EXTERIOR).unwrap();
-        exterior.blocks.get_mut(&1).unwrap().weekend_djinn.clear();
-        assert_eq!(check_spot(&module, Some(spot), OWNER, MONDAY), None);
+        exterior.blocks.get_mut(&1).unwrap().unlocked = false;
+        assert_eq!(
+            check_spot(&tables, &module, Some(spot), OWNER, MONDAY),
+            None
+        );
+    }
+
+    #[test]
+    fn a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot() {
+        let mut world = shop_world();
+        let thursday = at(3 * DAY_MS);
+        world.resource_mut::<WallClock>().set(thursday);
+        let root = home_root(&world).unwrap();
+        world.entity_mut(root).remove::<HomeLimitedShop>();
+        let mut modules = world.get_mut::<HomeModules>(root).unwrap();
+        let module = modules.modules.get_mut(&1).unwrap();
+        let blocks = module
+            .scenes
+            .values_mut()
+            .flat_map(|scene| scene.blocks.values_mut());
+        blocks.for_each(|block| block.weekend_djinn.clear());
+
+        check_refresh(&mut world, thursday);
+
+        assert_eq!(shop(&world).unwrap().djinn.get(&1), Some(&spot(1)));
+        assert_eq!(shop_info(&world).djinn_pos.map(|pos| pos.x), Some(1.0));
     }
 }

@@ -50,6 +50,9 @@ pub(crate) const FEATHER_GROUP: u32 = 26;
 pub(crate) const TRIGGER: ItemId = ItemId(220061);
 pub(crate) const TRIGGER_ABILITY: &str = "Trigger_Test";
 pub(crate) const TRIGGER_GROUP: u32 = 27;
+pub(crate) const HIT_TREE: ItemId = ItemId(220059);
+pub(crate) const HIT_TREE_ABILITY: &str = "HitTree_Test";
+pub(crate) const HIT_TREE_GROUP: u32 = 30;
 /// Capture tags 1001 and 1002.
 pub(crate) const CRAB: MonsterId = MonsterId(28030301);
 pub(crate) const FINCH: MonsterId = MonsterId(28020101);
@@ -211,6 +214,18 @@ fn widget_tables() -> WidgetTables {
             &[ActionPanel],
         )
     };
+    let hit_tree = WidgetRow {
+        ability_group_name: HIT_TREE_ABILITY.to_owned(),
+        hit_radius: 8.0,
+        hit_radius_tolerance: 0.5,
+        hit_num_limit: 20,
+        ..row(
+            HIT_TREE,
+            "ConfigWidgetToyHitTree",
+            HIT_TREE_GROUP,
+            &[ActionPanel],
+        )
+    };
     let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
     let scan_camera = row(SCAN_CAMERA, "ConfigWidgetScanCamera", 6, &[ActionPanel]);
     let unresolved = WidgetRow {
@@ -292,6 +307,7 @@ fn widget_tables() -> WidgetTables {
         bomb,
         feather,
         trigger,
+        hit_tree,
     ];
     let mut tables: WidgetTables = rows.into_iter().collect();
     let group = |success_s, fail_s| CdGroupRow {
@@ -327,6 +343,7 @@ fn widget_tables() -> WidgetTables {
         (TOGGLE_SHARED_GROUP, group(3.0, 0.0)),
         (FEATHER_GROUP, group(2.0, 0.0)),
         (TRIGGER_GROUP, group(2.0, 0.0)),
+        (HIT_TREE_GROUP, group(5.0, 0.0)),
     ]);
     tables.fireworks.insert(FIREWORKS, fireworks_row());
     tables.fireworks_launch = fireworks_launch_rows();

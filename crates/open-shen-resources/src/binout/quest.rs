@@ -15,7 +15,7 @@ pub(crate) struct QuestFile {
 }
 
 /// One step of a main quest; `accept` is the `Server/QuestAccept.json` row, which 7.2 lacks.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SubQuestRow {
     #[serde(rename = "subId")]

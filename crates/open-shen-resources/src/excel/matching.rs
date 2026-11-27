@@ -26,6 +26,9 @@ pub struct MpPlayMatchRow {
     pub id: u32,
     pub min_players: u32,
     pub max_players: u32,
+    /// Scrambled in 7.2; `NOEINEGEMMC` is set on row 1 alone, as 3.4's flag (unconfirmed).
+    #[serde(alias = "NOEINEGEMMC")]
+    pub is_match_necessary: bool,
 }
 
 /// `MatchPunishExcelConfigData`: the ban for a player's `times`-th force quit of a match play.
@@ -170,6 +173,18 @@ mod tests {
         let row: MpPlayMatchRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.min_players, row.max_players), (1, 2, 4));
+    }
+
+    #[test]
+    fn an_mp_play_match_row_reads_its_scrambled_match_necessary_flag() {
+        let necessary = r#"{"LFECPMGMAPB": true, "MPLIFGMLEPE": true, "NOEINEGEMMC": true}"#;
+        let optional = r#"{"FEKCEAFLNLG": true, "LFECPMGMAPB": true, "MPLIFGMLEPE": true}"#;
+
+        let necessary: MpPlayMatchRow = serde_json::from_str(necessary).unwrap();
+        let optional: MpPlayMatchRow = serde_json::from_str(optional).unwrap();
+
+        assert!(necessary.is_match_necessary);
+        assert!(!optional.is_match_necessary);
     }
 
     #[test]

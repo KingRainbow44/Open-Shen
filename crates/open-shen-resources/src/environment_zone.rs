@@ -44,6 +44,8 @@ pub struct EnvironmentZone {
     pub task_ids: Vec<u32>,
     pub choose_possible_point: bool,
     pub possible_points: Vec<Vec3>,
+    /// Official `random_quest_entrance_id_list`; empty takes the random quest const's entrance.
+    pub random_quest_entrance_ids: Vec<u32>,
 }
 
 impl EnvironmentZones {
@@ -103,6 +105,7 @@ struct ZoneEntry {
     task_id_list: Vec<u32>,
     choose_possible_point: bool,
     possible_point_vec: Vec<Vec3>,
+    random_quest_entrance_id_list: Vec<u32>,
 }
 
 /// A map point; its `y` is the world's z.
@@ -144,6 +147,7 @@ impl From<Vec<ZoneEntry>> for EnvironmentZones {
                 task_ids: entry.task_id_list,
                 choose_possible_point: entry.choose_possible_point,
                 possible_points: entry.possible_point_vec,
+                random_quest_entrance_ids: entry.random_quest_entrance_id_list,
             })
             .collect();
         Self { zones }
@@ -174,7 +178,8 @@ mod tests {
             {"x": 0, "y": 10}], "bottom": 5.0, "top": 20.0, "isUseHeightRange": true,
             "eventTypeList": ["ZONE_RAND_TASK", "ZONE_AMBUSH_MONSTER"], "level": 13,
             "taskType": "RAND_TASK_CONTENT_CLEANUP", "taskIdList": [4, 5],
-            "choosePossiblePoint": true, "possiblePointVec": [{"x": 1.5, "y": 2.0, "z": 3.0}]},
+            "choosePossiblePoint": true, "possiblePointVec": [{"x": 1.5, "y": 2.0, "z": 3.0}],
+            "randomQuestEntranceIdList": [101, 102]},
         {"areaId": 3, "pointVec": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}],
             "eventTypeList": ["ZONE_AMBUSH_MONSTER", "ZONE_SOMETHING_NEW"]}
     ]"#;
@@ -211,6 +216,14 @@ mod tests {
         assert!(zone.choose_possible_point);
         assert_eq!(zone.possible_points, [Vec3::new(1.5, 2.0, 3.0)]);
         assert!(zones.zones[0].possible_points.is_empty());
+    }
+
+    #[test]
+    fn a_zone_reads_its_random_quest_entrances() {
+        let zones = zones();
+
+        assert_eq!(zones.zones[1].random_quest_entrance_ids, [101, 102]);
+        assert!(zones.zones[0].random_quest_entrance_ids.is_empty());
     }
 
     #[test]

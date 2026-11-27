@@ -31,7 +31,10 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `input_cost.rs`: Test-only, ignored unless run by name with `OPEN_SHEN_TEST_PACK`: two players
   born on the real pack, joined in the host's world at a hilichurl camp, fed a co-op input mix
   (moves, animator changes, ability invokes, AI sync, path queries, pings); prints the cost per
-  input, mixed and per kind, and one authority refresh over the loaded entities.
+  input, mixed and per kind, and one authority refresh over the loaded entities. A second bench has
+  the guest leave and rejoin three times and prints the longest wait of a call queued on the
+  host's world for each; `OPEN_SHEN_TEST_HOST_SAVE` and `OPEN_SHEN_TEST_GUEST_SAVE`
+  (`<uid>:<path>` of a `player.blob`) load saved players instead of born ones.
 - `laps.rs`: `Laps`, the phase lap times of one world call, for the `enter of` and `leave of`
   debug lines.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,

@@ -207,6 +207,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-craft-unlocks-and-env-animal-codex`).
 - [11-26-2026] (10:00:15) A dated line under the random tasks and encounter quests entry: the
   pattern id is the task id, and random quests share the pattern scripts and the reward cap (060).
+- [11-26-2026] (23:26:46) The mp play and scene play invite countdown entry (071,
+  `feat/feature-match-mp-play-owner-invite`).
+- [11-26-2026] (23:45:55) A dated line under the exhibition keys, series and displays entry:
+  series 10102 and the hide and seek V3 keys (062, 051,
+  `fix/world-play-hide-and-seek-banner-and-gallery-score`).
 
 ## Entries
 
@@ -264,6 +269,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GroupSuiteNotify` (down, 22857) recorded near each such group's NPCs settles its suite.
 - [11-22-2026] The guess above runs only with `[game.groups] unlisted_npc_born = true` (046 Open
   questions 3).
+- [11-26-2026] `[game.groups] unlisted_npc_born` is on by default (human answer 2026-11-26, 046
+  Open questions 3), so the guess runs unless an operator switches it off.
 - [11-23-2026] 071: a draft's `transferConfig` names group `points` (official `findDraftPos`); a
   group script without the point moves no one. `PlayerEnterSceneNotify` (down, 27748) with
   `enter_reason` 63 (draft transfer), after a lone owner's `DraftOwnerStartInviteRsp` or a
@@ -994,7 +1001,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`open-shen-player-quest` `random.rs`, `SpawnRandTask`).
 - **Missing:** the map from a random task id to the groups it spawns, the random quest and
   pattern group Lua official loads for scene encounters (`SceneEncounterRandQuest`), and the rand
-  task reward cap row. `random.rs` is not built and `SpawnRandTask` is blocked.
+  task reward cap row. Random quests are built (QST-16); the 12 templates whose steps spawn a
+  pattern group are held back until its script exists.
 - **Why server-side:** official reads them from its random quest and pattern group script
   folders; the client gets only the result.
 - **Packets:** `AddRandTaskInfoNotify` (down, 6579) with `rand_task_id` and `pos`, and
@@ -1028,6 +1036,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   suites as any group. Random tasks (QST-128) and the pattern execs spawn wherever such a file
   exists; the rand task reward cap now reads `CONST_VALUE_RAND_TASK_REFRESH_PARAM` (060 open
   question 4), so the cap needs no recording unless that slot pick proves wrong.
+- `[11-26-2026]` (`feat/player-quest-random-parent-quests`) What random quests still miss: the
+  pattern scripts of patterns 1, 19, 23, 29 and 30, named by the `{PatternID}` samples of
+  templates 30000 to 30007 and 30029, 30030, 30032 and 30033; without one, the encounter does not
+  create that template. Packets for each: `QuestListUpdateNotify` (down, 24303) with a quest id
+  above 10000000 and its `quest_config_id` names the step; `FinishedParentQuestUpdateNotify`
+  carries `random_info` (template, entrance and the rolled sample rows, so the `{PatternID}` and
+  `{QuestRescuePos}` the step used); the `SceneEntityAppearNotify` (down, 4469) and
+  `GroupSuiteNotify` (down, 22857) right after the step starts, at that dummy point, give the
+  pattern group's members and offsets, as for a random task. `QuestProgressUpdateNotify` on the
+  step shows when its monsters count as cleared. Recoverable: partial, as the task scripts.
 
 ### Daily commission pools
 
@@ -1932,6 +1950,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (key pairs and series kinds from recordings; writer groups only by
   their absence; display formulas guess only).
 - **Recorded:** `[11-21-2026]` plans 053 and 062, `feat/script-exhibition-bindings`.
+- [11-26-2026] Series 10102 (hide and seek V3, activity 5111) and the 17 keys
+  `V3_3/HideAndSeek_Gallery_V3` writes are seeded from the official 3.4 rows (062 "Exhibitions",
+  051 L19); a hide and seek round's settle cards are the recording that confirms them.
 
 ### Instable spray buff gacha
 
@@ -3420,3 +3441,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   per activity (5023, 5111), not per map.
 - **Recoverable:** full with a four-player round per activity; partial (a prefix) with fewer.
 - **Recorded:** `[11-26-2026]` plan 051, `feat/world-play-hide-and-seek-skill-pick`.
+
+### Mp play and scene play invite countdown
+
+- **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `mp_play.rs`; the scene play
+  invite, not built, reads the same value).
+- **Missing:** official `ConstValueExcelConfigMgr::getInviteValidTimeSec`, the seconds an owner's
+  mp play or scene play invite stays open (`startInviteFlow` keeps the invite until
+  `now + cd + 5` s and sends `cd` in the invite notify). Today an mp play start with guests in the
+  world answers `FAIL` and sends no invite.
+- **Why server-side:** no generic invite row in the 7.2 client's `ConstValueExcelConfigData`
+  (only the dungeon candidate, dungeon restart and card game ones); hk4e-sources shows only the
+  getter, and its `checkConfig` names the backing row in a string the decompile leaves out.
+- **Packets:**
+  - `MpPlayOwnerInviteNotify` (down, 29602), `cd` at 4: sent to every player of the world when
+    the host starts an open mp play with guests in the world (`MpPlayOwnerStartInviteReq`, 8549,
+    `is_skip_match` false).
+  - `ScenePlayOwnerInviteNotify` (down, 9925), `invite_cd` at 11: the same for a scene play's
+    start with guests (`ScenePlayOwnerStartInviteReq`, 22320).
+- **Derivation:** `cd` is the const in seconds, the same in both notifies; one recording settles
+  it. A guest's `MpPlayGuestReplyInviteRsp` answering `FAIL` just past `cd + 5` s confirms the
+  grace.
+- **Recoverable:** full, from one recorded invite; no 7.2 mp play is current and scene plays open
+  only inside activities, so the recording waits on one that runs.
+- **Recorded:** `[11-26-2026]` plan 071, `feat/feature-match-mp-play-owner-invite`.

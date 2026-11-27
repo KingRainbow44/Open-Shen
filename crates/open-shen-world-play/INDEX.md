@@ -50,12 +50,15 @@ mechanicus kinds.
   `flower_info`.
 - `src/gallery/handball.rs`: Official `HandballGallery`: `HandballBall` and `BallPlace`,
   `set_ball` on a running handball gallery, its `handball_info` once a ball is set.
+- `src/gallery/hide_and_seek.rs`: Official `HideAndSeekGallery`: `HideAndSeekRound` (visible,
+  caught and ghost uids, the result), the group's four `update_type` updates (the result ends the
+  gallery's play's stage), `hide_and_seek_info`.
 - `src/gallery/kinds.rs`: `GalleryKind` (every 7.2 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial, fungus
   capture and effigy V2 kinds),
-  `ScoreUpdate` (whole numbers, every number as a float, booleans, the caller's uid and source
-  entity); a type with no
+  `ScoreUpdate` (whole numbers, every number as a float, booleans, strings, whole-number lists,
+  the caller's uid and source entity); a type with no
   module runs on the base and warns once.
 - `src/gallery/luminance.rs`: Official `LuminanceStoneChallengeGallery`: `LuminanceStone` from the
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
@@ -97,7 +100,7 @@ mechanicus kinds.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage), `prey_uids`, `camp`,
-  `find`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
+  `find`, `of_gallery`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
   the info per client (`InfoShape`: the 7.2 `hide_and_seek_v4_info` under play type 16 with v4
   stage types 36 to 39, or the 3.4 `hide_and_seek_info` for another named version) with official

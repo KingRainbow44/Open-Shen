@@ -1563,7 +1563,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 
 ## Open questions
 
-None.
+- Should a challengeless timed dungeon (7.2's test dungeons 1005, 3001 and 4012) start a
+  server-made challenge so the 7.2 client draws its countdown? Official 3.4 sends only
+  `DungeonDataNotify` key 1, which the 7.2 client no longer draws, and which challenge id (its
+  type, time param and banner text) would stand in for it is not recovered (11-26 23:58 entry).
 
 ## Progress
 
@@ -2199,3 +2202,44 @@ None.
   settle, 3, after each player's `DungeonSettleNotify`). The list is runtime only, resent after
   every entry and cleared by the client's removal notify. Tests seen failing against `todo!()`
   stubs first; in-game checks under DUN-65, not run.
+- [11-26-2026] (23:30:00) L18-5 (DUN-89) on `fix/world-dungeon-countdown-and-suite-dynamic`: 4012
+  sent `{1: 480000}` and the 7.2 label read 7999:53, frozen and undrawn. Client recovery (static,
+  7.2), replacing the 14:00 conclusion:
+  - In level-time mode the widget's clock is the level clock in ms divided by 1000, and the label
+    shows the deadline minus that in minutes and seconds, so key 1 is the level second the run
+    ends, as official 3.4. `end_time` sends the scene second plus the limit again; the relax
+    resend follows. Tests back on seconds, seen failing on the ms build first.
+  - The hiding is the main page's frame tick: unless a second countdown source (a module that
+    can also drive the widget's deadline) is active, or a custom countdown (page event 454) runs,
+    it resets the dungeon countdown on its first frame (deadline 0, widget hidden, label left at
+    its first text). L15-4's reset 66 ms after `set_deadline` returns into that call, and L18-5's
+    frozen label is the same reset, so no key 1 value draws on its own.
+  - What activates that source in a 7.2 timed dungeon is open client recovery; both 4012 checks
+    are blocked on it. The empty second notify stays: official sends it and the handler keeps key 1.
+- [11-26-2026] (23:05:39) Client recovery (`fix/proto-v72-ida-queue-blocked-commands`), L18-5: the
+  7.2 dungeon page draws its countdown only from the client's challenge module, never from
+  `DungeonDataNotify`. Each frame it resets the widget unless the module holds a running
+  challenge's time, so key 1's deadline is undone on the next tick, as the probe saw.
+  - `DungeonChallengeBeginNotify` (5314: `challenge_index` 3, `father_index` 14, `challenge_id`
+    12, `param_list` 15) makes the challenge current and stamps its begin time. A root
+    (`father_index` 0 or its own index) first clears the module's countdown.
+  - `ChallengeDataNotify` (3386: `challenge_index` 5, `param_index` 7, `value` 10) whose
+    `param_index` is the challenge type's time param arms it, and `value` becomes the deadline.
+    Time params by type: 2, 4, 5, 9 and 11 use param 2; 3, 7, 8 and 22 use param 1; 13 uses 3;
+    6, 10 and 12 have none. The client counts `value` down against its server clock in seconds.
+    A challenge whose config hides the time arms the module but draws nothing.
+  - The countdown therefore shows once the domain's group starts its challenge (official
+    `ActiveChallenge`, sent by world-group's `challenge` module), not when the scene loads.
+    Both notifies were already mapped; 3386 is now pinned by a golden test. The rerun has to start
+    the domain's challenge and read the gate trace for 5314 then 3386 (DUN-89).
+- [11-26-2026] (23:58:00) DUN-89 on `feat/player-core-avatar-element-change`, after the 23:05
+  recovery: no server change. Official 3.4 starts no challenge for dungeon 4012's
+  `DUNGEON_COND_IN_TIME`: `DungeonCondInTime` only keeps its start second, sends the end time in
+  `notifyDungeonData` and settles at the deadline, and neither 4012 group (240013001, 240013002)
+  calls `ActiveChallenge`. In the 7.2 pack only test dungeons carry the pass condition (1005, 3001
+  and 4012, all `DUNGEON_STATE_TEST`), and no group of theirs starts a challenge; 7.2's own
+  domains time their runs with group challenges, which world-group already sends as
+  `DungeonChallengeBeginNotify` then `ChallengeDataNotify` on the time param. So the 7.2 client
+  draws no countdown for these three however key 1 is sent, and the 4012 and 3001 checks now read
+  the gate trace instead of a drawn countdown; L15-4 and L18-5 are closed. Whether to stand a
+  server-made challenge in for it is under Open questions.

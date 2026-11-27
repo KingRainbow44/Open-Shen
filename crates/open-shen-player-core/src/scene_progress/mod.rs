@@ -27,7 +27,9 @@ pub use chains::{
 };
 pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
-pub use trees::{HitOutcome, HitTree, HitTreeRules, HitTrees, ObtainedWoodTypes, hit};
+pub use trees::{
+    HitOutcome, HitTree, HitTreeRules, HitTrees, ObtainedWoodTypes, QuickHitLimits, hit, quick_hit,
+};
 
 /// Official `TxtConfigMgr::getDefaultWorldMainSceneId`: Teyvat, which no quest may lock.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
@@ -766,7 +768,7 @@ pub(crate) mod tests {
         SceneRow, SceneTables, SubQuestRow, TeamResonanceCond, TeamResonanceRow, TypeName,
         WorldAreaRow, WorldLevelRow,
     };
-    use open_shen_types::{AvatarId, DungeonId, GadgetId, QuestId, Vec3};
+    use open_shen_types::{AvatarId, DungeonId, ElementType, GadgetId, QuestId, Vec3};
 
     use super::*;
     use crate::basic::testing::{Harness, UID};
@@ -857,9 +859,14 @@ pub(crate) mod tests {
             area_type,
             area_id1,
             area_id2,
+            ..Default::default()
+        };
+        let statue_area = WorldAreaRow {
+            element_type: ElementType::Wind,
+            ..area(1, WorldAreaType::Level1, 1, 0)
         };
         let areas = vec![
-            area(1, WorldAreaType::Level1, 1, 0),
+            statue_area,
             area(101, WorldAreaType::Level2, 1, 1),
             area(102, WorldAreaType::Level2, 1, 2),
         ];

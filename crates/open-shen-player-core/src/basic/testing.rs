@@ -51,6 +51,8 @@ pub(crate) const AETHER_WIND_ABILITIES: [&str; 2] =
 pub(crate) const OTHER_AVATAR: AvatarId = AvatarId(10_000_901);
 /// Made up, with an `initialWeapon` no weapon row has.
 pub(crate) const UNARMED_AVATAR: AvatarId = AvatarId(10_000_902);
+/// A normal avatar with the traveler's candidate depots, as 7.2's 10000117.
+pub(crate) const CAND_DEPOT_AVATAR: AvatarId = AvatarId(10_000_903);
 /// The 7.2 traveler's `hpBase`, which every test avatar shares.
 pub(crate) const TRAVELER_HP: f32 = 911.791;
 /// The 7.2 Dull Blade, every test avatar's `initialWeapon`.
@@ -1069,7 +1071,12 @@ fn avatar_rows() -> Vec<AvatarRow> {
         avatar_promote_reward_id_list: vec![PROMOTE_REWARD],
         ..avatar(OTHER_AVATAR, 9003)
     };
-    vec![aether, avatar(LUMINE, 9002), other, unarmed]
+    let cand_depots = AvatarRow {
+        avatar_identity_type: AvatarIdentityType::Normal,
+        cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
+        ..avatar(CAND_DEPOT_AVATAR, 9001)
+    };
+    vec![aether, avatar(LUMINE, 9002), other, unarmed, cand_depots]
 }
 
 /// Travelers' depots are shaped like 7.2's 501; Lumine's names a group the pack lacks, as 702.

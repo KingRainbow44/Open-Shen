@@ -20,7 +20,7 @@ use crate::entity::{
 };
 use crate::events::{AvatarSwitched, SceneTeamChanged};
 use crate::ids::{EntityIdAlloc, InScene};
-use crate::info::{mark_resonances_shown, run_team_changed};
+use crate::info::{mark_resonances_shown, run_team_changed, run_team_updated};
 use crate::team::notify::scene_team_update;
 use crate::world::{WorldMode, WorldState};
 
@@ -294,6 +294,7 @@ pub(crate) fn send_team_change(world: &mut World, except: Option<Uid>) {
     let notify = scene_team_update(world);
     mark_resonances_shown(world);
     send(world, Recipient::World { except }, notify);
+    run_team_updated(world);
 }
 
 /// Official `PlayerAvatarComp::onWorldPlayerChangeEvent`: a field cut for co-op grows back.

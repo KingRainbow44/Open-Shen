@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::by_guid_with_trials;
+use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
     TeamId, add_backup, change_avatar, choose_team, del_backup, lock, rename, set_mp_team,
@@ -16,6 +17,7 @@ use open_shen_proto::game::{
 use open_shen_types::{Guid, LifeState, SceneId};
 use open_shen_world_combat::{Life, saved_view};
 use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
+use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::team::{
     Host, OnField, allowed_avatars_now, current_avatar, field_players_counting,
@@ -36,6 +38,20 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(del_backup_avatar_team);
     r.on_request(change_team_name);
     r.on_request(change_mp_team_avatar);
+    r.on_event(counters_after_scene_init);
+    r.on_event(counters_after_team_change);
+}
+
+fn counters_after_scene_init(world: &mut World, event: &SceneInitFinished) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        notify_counters(world, player);
+    }
+}
+
+fn counters_after_team_change(world: &mut World, event: &SceneTeamChanged) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        notify_counters(world, player);
+    }
 }
 
 fn set_up_avatar_team(

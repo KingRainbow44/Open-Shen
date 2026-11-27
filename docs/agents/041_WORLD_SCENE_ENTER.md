@@ -1434,3 +1434,23 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo`
   (world-ability), seen failing first. ACC-190's and CMB-152's ticked checks are unticked, their
   delivery changed.
+- [11-26-2026] (22:57:15) On `fix/game-team-resonance-swap-order`: in-game L19-1. A second Pyro
+  swapped in showed the resonance, but the three stayers' client added `TeamResonance_Fire_Lv2`
+  with `AttackRatio` 0 (only the new avatar's carried 0.25): their `AbilityChangeNotify` went out
+  before the `SceneTeamUpdateNotify` holding [10101], so the 7.2 client added the ability before
+  it knew the avatar's resonance. Official 3.4 `onSceneTeamChange` sends
+  `TeamResonanceChangeNotify` (each avatar's added and removed ids) from `refreshTeamResonances`
+  before its `RefreshAbilityGuard` ends, then the caller's `notifySceneTeamUpdate`; 7.2 trims that
+  notify's lists, so the update is where the client reads the resonance and now goes first, as
+  R01-6's fishing swap. 044's `sync_field_grants` still rebuilds every field avatar's grants
+  before the update (so it carries every new embryo) but only marks the changed ones; world-scene's
+  new `InfoHooks::team_updated`, run right after `send_team_change`'s update and after the init
+  burst, has world-ability send each marked, loaded avatar its `AbilityChangeNotify`. The server
+  map was already right (each stayer's `TeamResonance_Fire_Lv2_AttackRatio` 0.25). Tests
+  `a_second_pyro_swapped_in_updates_first_then_tells_each_stayer_its_quarter_attack` (game, new),
+  `a_team_change_updates_first_carrying_every_new_embryo_then_tells_the_loaded_avatar`
+  (world-ability),
+  `a_swap_that_changes_the_resonance_updates_once_then_tells_the_stayers_then_attaches` and
+  `a_guests_join_update_carries_the_hosts_new_resonance_embryos` (game), reordered and seen
+  failing first. ACC-190's check gets a FAIL line; CMB-152's two ticked co-op checks are unticked,
+  the host's delivery changed.

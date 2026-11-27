@@ -5,6 +5,7 @@ use open_shen_player_core::avatar;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::basic::time::{GameTimeLock, set_game_time_locked};
 use open_shen_player_core::scene_progress::{self, ForceState, PointVisibility};
 use open_shen_resources::QuestExec;
 use open_shen_types::{ElementType, PointId, Retcode, SceneId};
@@ -189,11 +190,23 @@ pub(super) fn set_is_weather_locked(cx: &mut ExecCx, exec: &QuestExec) -> Result
     Ok(())
 }
 
-/// Official `setGameTimeRunnable`: the prop and the world clock lock together.
+/// Official `setIsGameTimeLocked`: the prop, combined with the client's lock, and the world clock.
 pub(super) fn set_is_game_time_locked(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let lock = lock_of(set_flag(cx, exec, PlayerProp::IsGameTimeLocked)?);
+    let locked = ExecParams::of(exec).flag(0)?;
+    let prop_lock = if locked {
+        GameTimeLock::Locked
+    } else {
+        GameTimeLock::Free
+    };
 
-    request(cx.world, LockGameTime { uid: cx.uid, lock });
+    set_game_time_locked(cx.world, cx.player, prop_lock);
+    request(
+        cx.world,
+        LockGameTime {
+            uid: cx.uid,
+            lock: lock_of(locked),
+        },
+    );
     Ok(())
 }
 

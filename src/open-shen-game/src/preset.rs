@@ -546,14 +546,14 @@ fn daily_rules(section: DailySection) -> DailyRules {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum VisionError {
+pub enum VisionError {
     #[error("vision overlay row names unknown level {0:?}")]
     UnknownLevel(String),
     #[error("vision overlay: {0}")]
     Table(#[from] AoiError),
 }
 
-/// 040's seed rows, fan-made; used whole when the pack's overlay is missing or bad.
+/// 040's seed rows, fan-made; used whole when the pack has no overlay.
 const SEED_VISION: [(VisionLevel, VisionSpec); 6] = [
     (VisionLevel::Normal, vision_spec(20, 80)),
     (VisionLevel::LittleRemote, vision_spec(40, 160)),
@@ -570,17 +570,13 @@ const fn vision_spec(grid_width_m: u32, range_m: u32) -> VisionSpec {
     }
 }
 
-/// The pack's overlay, or the seed with a `warn!` when it is missing or bad.
-pub fn vision_table(rows: &VisionRows) -> VisionTable {
-    if rows.is_empty() {
-        warn!("Server/VisionLevel.json is missing or empty; starting with the seed vision table");
-    } else {
-        match overlay_table(rows) {
-            Ok(table) => return table,
-            Err(error) => warn!("{error}; starting with the seed vision table"),
-        }
+/// The pack's overlay, or the seed when the pack has none; an empty or bad one refuses the start.
+pub fn vision_table(overlay: Option<&VisionRows>) -> Result<VisionTable, VisionError> {
+    if let Some(rows) = overlay {
+        return overlay_table(rows);
     }
-    VisionTable::from_rows(&SEED_VISION).expect("the seed has every level, none with width 0")
+    warn!("Server/VisionLevel.json is missing; starting with the seed vision table");
+    Ok(VisionTable::from_rows(&SEED_VISION).expect("the seed has every level, none with width 0"))
 }
 
 /// Every overlay row by its level name; a misspelt name is refused, not left to go missing.
@@ -672,6 +668,7 @@ mod tests {
     use open_shen_types::{GadgetId, GroupId, MonsterId, Vec2, Vec3};
 
     use super::*;
+    use crate::GameError;
 
     const SCENE_3: &str = "scene_config = {\n\
         begin_pos = { x = -8704.0, z = -6656.0 },\n\
@@ -799,7 +796,7 @@ mod tests {
     fn a_preset_world_carries_the_group_gather_drop_and_interact_log_sections() {
         let game = sections(
             "[groups]\nunload_delay_ms = 5000\nhalf_remote_level = \"VISION_LEVEL_LITTLE_REMOTE\"\n\
-             unlisted_npc_born = true\n\
+             unlisted_npc_born = false\n\
              [world.gather]\nrespawn_after_ms = 1000\n\
              [world.drop]\nmax_split_count = 4\n\
              [world.interact_log]\ninterval_ms = 2000\nlimit = 3\n",
@@ -809,7 +806,7 @@ mod tests {
         assert_eq!(groups.unload_delay, Duration::from_secs(5));
         assert_eq!(groups.max_unloads_per_pass, 50);
         assert_eq!(groups.half_remote_level, VisionLevel::LittleRemote);
-        assert!(groups.unlisted_npc_born);
+        assert!(!groups.unlisted_npc_born);
         let gather = resource::<GatherConfig>(&preset);
         assert_eq!(gather.respawn_after, Duration::from_secs(1));
         assert_eq!(gather.check_every, Duration::from_secs(60));
@@ -1195,27 +1192,46 @@ mod tests {
 
     #[test]
     fn a_pack_without_a_vision_overlay_starts_with_the_seed_table() {
-        assert_eq!(vision_table(&VisionRows::default()), seed_table());
+        assert_eq!(vision_table(None).unwrap(), seed_table());
     }
 
     #[test]
-    fn a_bad_vision_overlay_starts_with_the_seed_table() {
+    fn an_empty_vision_overlay_refuses_the_start() {
+        let error = vision_table(Some(&VisionRows::default())).unwrap_err();
+
+        assert!(matches!(
+            error,
+            VisionError::Table(AoiError::MissingVision(VisionLevel::Normal))
+        ));
+        assert!(matches!(GameError::from(error), GameError::Vision(_)));
+    }
+
+    #[test]
+    fn a_bad_vision_overlay_refuses_the_start() {
         let mut misspelt = seed_rows();
         misspelt[0].level = "VISION_LEVEL_NORMALL".to_owned();
         let mut zero_width = seed_rows();
         zero_width[2].grid_width_m = 0;
         let mut short = seed_rows();
         short.pop();
-        for rows in [misspelt, zero_width, short] {
-            assert_eq!(vision_table(&overlay(rows)), seed_table());
-        }
+
+        let refuse = |rows| vision_table(Some(&overlay(rows))).unwrap_err();
+        assert!(matches!(refuse(misspelt), VisionError::UnknownLevel(_)));
+        assert!(matches!(
+            refuse(zero_width),
+            VisionError::Table(AoiError::ZeroWidth(VisionLevel::Remote))
+        ));
+        assert!(matches!(
+            refuse(short),
+            VisionError::Table(AoiError::MissingVision(_))
+        ));
     }
 
     #[test]
     fn a_good_vision_overlay_is_taken_over_the_seed() {
         let mut rows = seed_rows();
         rows[0].range_m = 120;
-        let table = vision_table(&overlay(rows));
+        let table = vision_table(Some(&overlay(rows))).unwrap();
         assert_eq!(table.get(VisionLevel::Normal).range_m, 120);
     }
 

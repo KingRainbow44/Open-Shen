@@ -7,12 +7,11 @@ use tracing::warn;
 
 use crate::error::QuestError;
 use crate::exec::run_execs;
-use crate::gate::{Gate, Startability, startability_with};
-use crate::handler::Handlers;
+use crate::gate::{Gate, Startabilities, Startability};
 use crate::lifecycle::{accept_by_cond, check_accept, children_of};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
-use crate::{notify, plugins, tables};
+use crate::{notify, tables};
 
 /// Checks now, then queues the accept, which checks again when it runs.
 pub fn accept(
@@ -43,12 +42,7 @@ pub fn force_accept(
 ) -> Result<(), QuestError> {
     if gate == Gate::Skip
         && let Some(row) = tables(world).quest().subs.get(quest)
-        && let Startability::Blocked(reasons) = startability_with(
-            tables(world).quest(),
-            row.main,
-            &plugins(world),
-            &Handlers::of(world),
-        )
+        && let Startability::Blocked(reasons) = Startabilities::of(world).get(row.main)
     {
         warn!("quest {quest} accepted past its gate: {reasons:?}");
     }
@@ -175,12 +169,14 @@ pub fn rollback_parent(
 
 /// `None` for a quest with no row as for one never accepted.
 pub fn state(world: &World, player: Entity, quest: QuestId) -> QuestState {
-    let Some(row) = tables(world).quest().subs.get(quest).map(|row| row.main) else {
+    let data = tables(world);
+    let Some(main) = crate::random::sub_row(world, player, data.quest(), quest).map(|row| row.main)
+    else {
         return QuestState::None;
     };
     world
         .get::<QuestBook>(player)
-        .map_or(QuestState::None, |book| book.state(quest, row))
+        .map_or(QuestState::None, |book| book.state(quest, main))
 }
 
 pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool {
@@ -217,6 +213,7 @@ mod tests {
     use open_shen_player_core::basic::props::{PlayerProp, prop};
 
     use super::*;
+    use crate::handler::Handlers;
     use crate::testing::{GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, Harness};
 
     #[test]

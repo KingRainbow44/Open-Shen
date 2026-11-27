@@ -153,6 +153,7 @@ pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount
 }
 
 /// Official `calcWorldLevelLimit`: the level's band, one row higher at its cap once that row holds.
+/// A next row with the band's own cap (7.2's world level 9) holds below the cap too (human).
 pub fn level_limits(
     locks: &Table<LevelLockRow>,
     level: u32,
@@ -173,7 +174,9 @@ pub fn level_limits(
     let mut world_level_limit = band.world_level;
     let at_cap = level == band.player_level_upper_limit;
     let next = locks.get(band.world_level + 1);
-    if at_cap && next.is_some_and(|row| unlocked(row, level, finished)) {
+    let same_cap =
+        next.is_some_and(|row| row.player_level_upper_limit == band.player_level_upper_limit);
+    if (at_cap || same_cap) && next.is_some_and(|row| unlocked(row, level, finished)) {
         world_level_limit += 1;
     }
     LevelLimits {
@@ -703,14 +706,16 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap() {
+    fn the_7_2_world_level_nine_row_opens_at_rank_fifty_eight() {
         let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let locks = &data.avatar().level_locks;
         let finished = |quest: MainQuestId| quest == MainQuestId(25015);
-        assert_eq!(level_limits(locks, 58, &finished), limits(60, 8));
-        assert_eq!(level_limits(locks, 59, &finished), limits(60, 8));
+        let none = |_: MainQuestId| false;
+        assert_eq!(level_limits(locks, 57, &finished), limits(60, 8));
+        assert_eq!(level_limits(locks, 58, &finished), limits(60, 9));
         assert_eq!(level_limits(locks, 60, &finished), limits(60, 9));
+        assert_eq!(level_limits(locks, 58, &none), limits(60, 8));
     }
 
     #[test]

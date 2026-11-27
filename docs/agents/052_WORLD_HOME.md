@@ -311,7 +311,9 @@ custom suites' piece indexes; a piece's own `parent` is kept as sent, as officia
 `weekend_djinn` never crosses the wire: official 3.4 never fills `weekend_djinn_info_list` (the
 merchant's one spot reaches the client only as `HomeLimitedShopInfo.djinn_pos`), and the 7.2
 client spawns a Tubby on every spot it is sent. `from_client` ignores the list and `apply` keeps
-the stored block's spots, so the limited shop still rolls among them.
+the stored block's spots. The limited shop does not read them: it rolls among the scene default
+saves' spots, as official `randomDjinnPos` reads the scene config, so a save stored without them
+still has a merchant (L18-4).
 
 ### Validation (`validate.rs`)
 
@@ -491,9 +493,8 @@ For a live scene, from its arrangement:
   row as a non-hostile monster (049).
 - The teapot spirit: gadget `djinnGadgetId` of the owner's home level row at `djinn_pos`.
 - Server gadgets: rows of `HomeWorldServerGadgetExcelConfigData` whose furniture is deployed.
-- The limited shop merchant (gadget `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM[0]`, 77015005) at the
-  module's `DjinnSpot` (a `weekend_djinn` position of the arrangement) while the shop is open
-  (`shop.rs`).
+- No limited shop merchant: official 3.4 spawns no entity for it, and the 7.2 client builds the
+  merchant itself from `HomeLimitedShopInfo`'s pose and times (`shop.rs`, L18-4).
 
 Spawned entities carry `HomeSpawned { scene_id, source: SpawnSource }`; a respawn despawns every
 `HomeSpawned` of the scene first, then spawns again (agent: arrangements change rarely and
@@ -943,9 +944,16 @@ pub fn kick(world: &mut World, target: Uid) -> Result<(), HomeError>;
 - `on_world_enter`, a `joined` hook (041) of a home world: a player's `SceneInitFinishReq` that
   enters the world (a login or an arrival, not a move between the exterior and a room) sends
   `WorldPlayerInfoNotify` to every player in it, owner included, as official
-  `HomeWorld::playerEnter`'s `notifyAllPlayerInfo`; the owner's map guest list reads it. A leave
-  sends it to those who stay (041's `leave_world`, as official `HomeWorld::playerLeave`). Unit
-  test; the guest list is an in-game check (HOM-70).
+  `HomeWorld::playerEnter`'s `notifyAllPlayerInfo`. A leave sends it to those who stay (041's
+  `leave_world`, as official `HomeWorld::playerLeave`). Unit test.
+- `HomeGetOnlineStatusReq` (`handlers.rs`, official `onServerHomeGetOnlineStatusReq`): the 7.2
+  client's map guest list ("Guest of the Realm", the kick list) is filled only from
+  `HomeGetOnlineStatusRsp`'s `player_info_list`, which the map asks for when it opens in a home.
+  The answer lists each player in the home but the owner, by `PlayerCard`. Official looks up the
+  asker's own home wherever they stand (`-1` when it is not loaded); here the world answers its
+  owner only, and anyone else (a visitor, the owner in another world) gets an empty list, which
+  misses visitors left in a realm whose owner is away (HOM-68). Unit tests; the list is an
+  in-game check (HOM-70).
 
 ### Limited shop (`shop.rs`)
 
@@ -964,10 +972,8 @@ pub struct HomeLimitedShop {
 pub struct DjinnSpot { pub scene_id: SceneId, pub block: u32, pub index: u32 }
 
 /// Official checkRefreshTime; run on the home's timer and before every shop request.
-/// Respawns the live scenes when the current module's merchant spot changed.
 pub fn check_refresh(world: &mut World, now: UnixMillis);
-/// A wall timer at the next open or close, which runs `check_refresh`, respawns the live
-/// scenes (the merchant comes or goes) and schedules the next one.
+/// A wall timer at the next open or close, which runs `check_refresh` and schedules the next one.
 pub(crate) fn start_timer(world: &mut World);
 
 /// 030's preset copies `[game.daily] timezone` here; 054's `DailyRules` is player-side.
@@ -1031,9 +1037,12 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan);
   `HomeWorldLeastShopExcelConfigData`) into every home world. The in-game check below compares
   the goods count with the client's shop.
 - Merchant spot (official `getWeekendDjinnInfo`, `checkDjinnInfo`,
-  `HomeLimitedShopCommon::randomDjinnPos`): per module, one of the `weekend_djinn` positions of
-  the module's unlocked blocks, rolled when the module has none or its stored spot no longer
-  exists in the arrangement. A new week's refresh drops every stored spot (`refreshShop`). The
+  `HomeLimitedShopCommon::randomDjinnPos`): per module, one of the `weekendDjinnInfoList` spots of
+  the scene default saves (`findSceneHomeConfig`), over the blocks unlocked in any scene of the
+  module (`getUnlockBlockID`), scenes by id and blocks in the save's order; rolled when the module
+  has none or its stored spot is no longer such a spot (`findWeekendDjinnPosConfig` fails, or its
+  block is locked). The arrangement's own `weekend_djinn` is never read, so a save without it
+  still rolls (L18-4). A new week's refresh drops every stored spot (`refreshShop`). The
   pick is seeded as official `randomModuleIndex` seeds it: owner uid plus module id plus the
   week start in seconds (of the current window's open), wrapping in `u32`, so the same owner,
   realm and week always pick the same spot inside the home and outside it.
@@ -1078,8 +1087,8 @@ pub fn owner_shop_info(world: &mut World, uid: Uid, copy: OwnerShopCopy)
 /// The realm's spots at `home_level`, one picked; `None` with no realm row or no spot.
 pub(crate) fn roll_outside_spot(tables: &HomeTables, module_id: u32, home_level: u32,
                                 owner: Uid, week: UnixMillis) -> Option<DjinnSpot>;   // pure
-pub(crate) fn check_spot(module: &ModuleState, spot: Option<DjinnSpot>, owner: Uid,
-                         week: UnixMillis) -> Option<DjinnSpot>;   // pure
+pub(crate) fn check_spot(tables: &HomeTables, module: &ModuleState, spot: Option<DjinnSpot>,
+                         owner: Uid, week: UnixMillis) -> Option<DjinnSpot>;   // pure
 ```
 
 - Tests (`shop.rs`): a missing spot rolls and is handed back with the copy's refresh; a stale
@@ -1317,7 +1326,9 @@ nothing outside one), `HomeAvatarSummonEventReq` (7.2 25293, recovered from the 
 is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
 register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered
-from the 7.2 client (009); `handlers.rs` answers both with no record until `galleries.rs`. Handled by 032 with this crate:
+from the 7.2 client (009); `handlers.rs` answers both with no record until `galleries.rs`. `HomeGetOnlineStatusReq` is not in the
+7.2 version dump either; its 7.2 cmd id, 3385, was recovered from the 7.2 client (009, and below,
+11-27 entry). Handled by 032 with this crate:
 the four transactions above and `HomeSceneInitFinishReq` (the seam handler below).
 `TryEnterHomeReq` is 075's (it pushes `EnterHome`, executed by 033);
 `PlayerApplyEnterHomeResultReq` is 033's; `JoinHomeWorldFailNotify` is sent by 033's login when a
@@ -1363,7 +1374,7 @@ kept), `HomePlantInfoNotify`,
 | `HomeworldLevelExcelConfigData` `MOJLHFEFMBB` | `deployNpcCount`, companions per module (validation step 9) | present, obfuscated; named through 018's map |
 | `HomeWorldLimitShopExcelConfigData` | limited shop goods (`poolID`, `weight`, `buyLimit`, `cond`, `costItems`) | present (65) |
 | `HomeWorldLeastShopExcelConfigData` | goods count per pool and home level | absent; recovered from the 7.2 client into the pack, else the `HomeShopPools` resource from `game.home.limited_shop_pools` |
-| `ConstValueExcelConfigData` `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM` | merchant gadget, shop window | present |
+| `ConstValueExcelConfigData` `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM` | shop window | present |
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_CD_LIMIT` | edit cooldowns | present (10, 10) |
 | `ConfigHomeBlock` | persistent check (step 3) | present: the blocks of `BinOutput/HomeworldDefaultSave`, the client's copy of official `scene<N>_home_config.json` |
 | `BinOutput/HomeFurniture/Fishpond/Fishpond.json` `maxFishCount`, `fishBornPosList` | pond capacity, fish born points | present from pack format 2.11 (2 ponds, the position named `eulerAngles`); `Fishtank.json` unreadable in the 7.2 dump |
@@ -1492,7 +1503,8 @@ Unit tests:
   `a_fresh_copy_spot_is_kept_without_a_roll`, `a_copy_without_a_realm_rolls_nothing`,
   `the_outside_roll_stays_among_the_unlocked_blocks_spots`,
   `a_spot_pose_is_read_from_the_scenes_default_save`,
-  `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`.
+  `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`,
+  `a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot`.
 - `edit.rs`: `edit_mode_is_refused_with_visitors`, `an_update_outside_edit_mode_is_refused`,
   `a_second_update_inside_the_cooldown_is_refused`, `cooldowns_come_from_the_home_cd_constant`.
 - `persist.rs`: `every_home_tag_round_trips` (the fish tag too),
@@ -2290,3 +2302,33 @@ None.
   `a_spot_pose_is_read_from_the_scenes_default_save` and
   `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`, seen failing first.
   In-game: HOM-60 rerun, not run.
+- [11-26-2026] (18:37:10) On `fix/world-home-merchant-spot-from-scene-config`: L18-4, the L17-6
+  rerun. `check_spot` rolled among the saved layout's `weekend_djinn` spots, and a save stored
+  without them (uid 100000012's) had no spot, so no pose and no merchant. Official 3.4
+  `randomDjinnPos` lists the spots of the scene config (`findSceneHomeConfig`) over the blocks
+  `getUnlockBlockID` returns for every scene of the module, and `checkDjinnInfo` rerolls a spot
+  `findWeekendDjinnPosConfig` no longer finds; `check_spot` now does both. A relog inside the
+  realm sent no `HomeBasicInfoNotify`: official `notifyAllData` ends with
+  `Home::notifyAllDataToPlayer` whenever the player's current world is a home, so the login burst
+  there now sends that home's basic and comfort info (075, login burst). The server-side merchant
+  gadget (77015005) and its respawns at the open and close are removed: official spawns no
+  merchant, the client builds it from the pose. Tests
+  `a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot` and the game's
+  `a_relog_inside_a_home_sends_that_homes_basic_and_comfort_info`, seen failing first. In-game:
+  HOM-60 rerun and its new relog check, not run.
+- [11-27-2026] (00:18:01) On `fix/world-home-realm-guest-list`: L19-6. With prop 2 = 1 the
+  owner's map guest list still stayed empty with a visitor inside. Client recovery: the 7.2 map
+  guest dialog's controller lists the mp module's visitor uid list, which only
+  `HomeGetOnlineStatusRsp` fills (it clears the list and the info cache, adds each
+  `player_info_list` entry's uid and info, then refreshes the open page); the map page sends
+  `HomeGetOnlineStatusReq` from its home-map branch when it opens. Read statically from the 7.1
+  client with names and carried to 7.2 by byte pattern: the 7.2 sender's request class has the
+  cmd id getter `mov ax,0D39h`, so 3385; the same class in 7.1 returns 6555, the 7.1 id AstaPS
+  gives `HomeGetOnlineStatusReq`, and the 7.1 response getter returns 23294, AstaPS's 7.1
+  `HomeGetOnlineStatusRsp`. The 7.2 codec lacked 3385, so the request was dropped as unknown; it
+  maps it now (009, same day). Official 3.4 `onHomeGetOnlineStatusReq` asks the asker's own home,
+  whose `onServerHomeGetOnlineStatusReq` answers every player in it but the owner
+  (`fillOnlinePlayerInfo`); `handlers::on_get_online_status` does that for the owner standing in
+  the realm. Tests `the_owners_online_status_lists_each_visitor_but_not_the_owner` and
+  `online_status_outside_the_askers_own_home_lists_nobody`, seen failing first. In-game: HOM-70's
+  guest list check and HOM-67's kick check, not run.

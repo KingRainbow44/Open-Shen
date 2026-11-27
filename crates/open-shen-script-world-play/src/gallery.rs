@@ -185,7 +185,7 @@ fn update_player_score(
     Ok(0)
 }
 
-/// Only string keys with number or boolean values reach the kind; it reads those it knows.
+/// Only string keys reach the kind, with number, boolean, string or number list values.
 fn read_score_table(update: &mut ScoreUpdate, params: &Table) {
     for pair in params.pairs::<Value, Value>() {
         let Ok((Value::String(key), value)) = pair else {
@@ -206,9 +206,32 @@ fn read_score_table(update: &mut ScoreUpdate, params: &Table) {
             Value::Boolean(flag) => {
                 update.flags.insert(key, flag);
             }
+            Value::String(text) => {
+                update.texts.insert(key, text.to_string_lossy());
+            }
+            Value::Table(list) => {
+                if let Some(list) = whole_numbers(&list) {
+                    update.lists.insert(key, list);
+                }
+            }
             _ => {}
         }
     }
+}
+
+/// Official `getTableValue<std::vector<uint32_t>>`: `None` once an entry is not a whole number.
+fn whole_numbers(list: &Table) -> Option<Vec<i64>> {
+    let mut numbers = Vec::new();
+    for value in list.sequence_values::<Value>() {
+        let number = match value.ok()? {
+            Value::Integer(number) => number,
+            Value::Number(number) if number.fract() == 0.0 => number as i64,
+            _ => return None,
+        };
+        numbers.push(number);
+    }
+
+    Some(numbers)
 }
 
 fn get_uid_list(cx: &mut ScriptCx, gallery_id: u32) -> Result<Vec<u32>, ScriptError> {
@@ -480,5 +503,22 @@ mod tests {
         assert_eq!(update.numbers, numbers.into());
         assert_eq!(update.floats, floats.into());
         assert_eq!(update.flags, [("done".to_owned(), true)].into());
+    }
+
+    #[test]
+    fn a_score_table_keeps_strings_and_whole_number_lists() {
+        let lua = open_shen_lua::mlua::Lua::new();
+        let params: open_shen_lua::mlua::Table = lua
+            .load("{ update_type = 'updateVisibleUidList', uid_list = { 2, 4 / 2, 1 }, none = {}, mixed = { 1, 'x' }, half = { 1.5 } }")
+            .eval()
+            .unwrap();
+        let mut update = open_shen_world_play::ScoreUpdate::default();
+
+        super::read_score_table(&mut update, &params);
+
+        assert_eq!(update.text("update_type"), Some("updateVisibleUidList"));
+        let lists = [("none", vec![]), ("uid_list", vec![2, 2, 1])];
+        let lists = lists.map(|(key, list)| (key.to_owned(), list));
+        assert_eq!(update.lists, lists.into());
     }
 }

@@ -209,7 +209,7 @@ pub(crate) fn host_entering(world: &World) -> Option<TransferReason> {
     host_entry(world).map(|entering| entering.reason)
 }
 
-fn host_entry(world: &World) -> Option<&Entering> {
+pub(crate) fn host_entry(world: &World) -> Option<&Entering> {
     let host = world.resource::<WorldState>().owner;
     let player = world.resource::<PlayerIndex>().get(host)?;
     world.get::<Entering>(player)
@@ -529,7 +529,7 @@ impl Coop {
     }
 
     /// What reaches `session` up to its `PlayerLoginRsp` and its `PlayerEnterSceneNotify`.
-    async fn logged_in(&mut self, session: u32) -> Vec<Packet> {
+    pub(crate) async fn logged_in(&mut self, session: u32) -> Vec<Packet> {
         let last = MessageKind::PlayerLoginRsp;
         let mut packets = self.gate(session).packets_until(session, last).await;
         if !packets

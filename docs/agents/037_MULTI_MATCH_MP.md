@@ -1405,3 +1405,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   and character order (7.2)". Still open: the refresh button's condition, the `Discover` detail's
   five extra fields, what grants a refresh count and which phases allow op 3, so both operations
   stay refused.
+- [11-27-2026] (00:00:22) In-game fail L19-7 on `fix/multi-match-join-waiting-host` (MP-37): a
+  world level 5 player matching a domain after a world level 8 host opened its own unit, and
+  joined the reverse way. That is official 3.4: `selectSuitableMatchTeam` drops a team whose host
+  world level is above the newcomer's, a single that fits no host creates its own team, and a
+  hosting unit is never offered to another. No behaviour change; the test
+  `a_lower_world_level_single_hosts_apart_but_a_higher_one_joins_the_waiting_host` pins both
+  orders (seen failing with the world level check removed).

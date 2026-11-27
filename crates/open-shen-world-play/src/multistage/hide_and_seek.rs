@@ -321,6 +321,16 @@ pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Op
         .filter(|play| world.get::<HideAndSeekPlay>(*play).is_some())
 }
 
+/// The scene's play running `gallery_id`, official's gallery-held group and play index lookup.
+pub(crate) fn of_gallery(world: &World, scene: Entity, gallery_id: GalleryId) -> Option<Entity> {
+    let plays = world.get::<SceneMultistagePlays>(scene)?;
+    plays.0.values().copied().find(|play| {
+        world
+            .get::<HideAndSeekPlay>(*play)
+            .is_some_and(|held| held.gallery_id == gallery_id)
+    })
+}
+
 /// Official `onSelectHideAndSeekAvatar`'s check: an avatar is picked only in the pick stage.
 pub fn picking(world: &World, play: Entity) -> bool {
     world

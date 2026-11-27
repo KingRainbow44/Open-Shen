@@ -20,7 +20,6 @@ pub enum SpawnSource {
     Animal,
     Fish,
     Djinn,
-    WeekendDjinn,
 }
 
 /// Every entity `respawn` made, so the next respawn of the scene despawns them first.
@@ -47,17 +46,6 @@ pub fn respawn(world: &mut World, scene_id: SceneId) {
     spawn_animals(world, scene, &arrangement);
     crate::fish::spawn_scene_fish(world, scene, scene_id);
     spawn_djinn(world, scene, &arrangement);
-    if let Some(spot) = crate::shop::merchant_pose(world, &arrangement) {
-        let gadget = crate::shop::merchant_gadget(world);
-        spawn_one_gadget(
-            world,
-            scene,
-            scene_id,
-            gadget,
-            spot,
-            SpawnSource::WeekendDjinn,
-        );
-    }
     crate::crops::refresh_crops(world, scene_id, crate::crops::Refresh::All);
     crate::crops::reschedule(world);
 }

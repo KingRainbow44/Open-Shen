@@ -1018,9 +1018,10 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `reset_hour` in its `timezone`, as RFC 3339), log out for 30 s and log in; the weekly boss
   reward count is full again. Then `time reset`; the reply warns that running worlds keep the
   later time, and after another 30 s logout the clock reads real time again.
-- [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type
-  `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop
-  441004 appears with its option.
+- [ ] **In-game:** `tp -4489 369 -4250 3 @<uid>` (group 133222301, distance-loaded, its first
+  load leaves the empty suite 4), then type `suite 133222301 1 @<uid>`; the reply says `added
+  suite 1 to group 133222301` and the challenge pedestal 301002 appears with worktop 301003 on it,
+  offering its start option.
 - [ ] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and
   `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660)
   and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says
@@ -1555,3 +1556,9 @@ None.
   reaches a game. Node keeps stock rows out of `commands.list`, so `RemoteCommands` is unchanged.
   Test: `every_spec_is_reported_and_only_a_custom_one_is_not_stock`. In-game reruns under PLT-206,
   not run.
+- [11-26-2026] (23:30:00) L18-14 on `fix/world-dungeon-countdown-and-suite-dynamic` (ACC-232): no
+  server change. `suite 133004441 1` answered `group 133004441 is not loaded` because block 3004
+  marks the group `dynamic_load`. Official 3.4 `procGroupSuite` answers `findGroup failed.` for an
+  unloaded group too and leaves dynamic groups to its separate `DYNAMICGROUP` command, which is not
+  built here. The check moves to distance-loaded group 133222301 (init suite 4 empty, suite 1 the
+  pedestal and worktop 301003 with option 177). In-game rerun under ACC-232, not run.

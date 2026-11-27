@@ -3137,3 +3137,59 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     the game clock and sends `IS_GAME_TIME_LOCKED` (10008) when the combined lock changes
     (039 lists it as not built).
 
+- [11-26-2026] (22:37:39) On `feat/feature-widget-quick-hit-tree`, from the 7.2 version dump and
+  the 7.2 client by static analysis (072's quick hit tree). `QuickUseWidgetReq.material_id`, a
+  base field at 5000 named in `names.toml`, maps at 1591: the dump numbers the class's uint32 at
+  instance offset 0x28 1591, and the 9655 sender (0x14CCB1A20) writes its material argument there
+  only beside a client or new detector param; the quick-use helper (0x150EDB460) passes the
+  widget's material for the ability-driven use (0x14A5EA640) and 0 for the button. The generator
+  pairs it through `names.toml`, so no override was needed; the line is copied from a regenerated
+  tree into `v72/proto`. `WidgetQuickHitTreeReq` (7605, trees 12), `HitTreeInfo` (place 4, type
+  14) and `WidgetQuickHitTreeRsp` (24606, retcode 3) were already complete; golden tests now pin
+  them (PRO-306). The material test was seen failing first.
+- [11-26-2026] (22:55:00) Client recovery pass on `fix/proto-v72-ida-queue-blocked-commands`, from
+  the 7.2 client by static analysis. Every command id the single-file export holds has a cmd id
+  getter in the client (`mov ax, imm16; ret`), and 999 of the 1049 mapped replies and notifies
+  are compared in some dispatcher, so a reply no dispatcher compares is one the client ignores.
+  - Mapped, golden tests seen failing first: `ReliquaryDecomposeReq` 24368 (`guid_list` 2,
+    `config_id` 14, `target_count` 11; the writer emits tags 88 and 112 from the item module
+    sender's two uint32s); `GetAllMailReq` 3607 (`is_collected` 6), sent from beside the
+    `GetAllMailNotify` sender but with no caller, so the 7.2 client never sends it;
+    `TeamMoonPhaseChangeNotify` 29960, a base addition (command 1861): `moon_phase_type` 7 (AstaPS),
+    `moon_phase_level` 5 (the handler raises its level change events with the old and new value),
+    `is_activate_damselette_free_moon_phase` 6. Its uint32 at 11, which the handler keeps apart and
+    tests against the bool for a tip, stays out.
+  - Replies the 7.2 client handles nowhere: `HomePlantInfoRsp` 26057, `HomeLimitedShopInfoRsp`
+    22429 and `HomeGetFishFarmingInfoRsp` 9614. Their requests have no use on 7.2 (052 HOM-51,
+    HOM-57, HOM-60); the plant data arrives in `HomePlantInfoNotify` alone.
+  - `AvatarChangeElementTypeRsp` (ACC-149): not told apart. The statue code sends 9279 and does
+    not wait; the scene module's unmapped retcode-only replies are 7958, 24165 and 34656, which
+    only toast a non-zero retcode, and 21521, which also sets a flag on another module on success.
+    The request's handler needs no reply to work, so 056's handler is buildable now.
+  - Undecided, left as they were: the Hexenzirkel notify (25838, the team counter module's other
+    notify: one message of two uint32s at 1 and 4, added and compared with a config row's value,
+    which 057's single level does not fit); `StartArenaChallengeLevelReq` (1151 or 21238, replies
+    8517 and 28646 each raise only a client event, finish notify 22916); `SetIsAutoUnlockSpecificEquipReq`
+    (9706 or 20949, two adjacent settings toggles with telemetry types 3 and 5);
+    `HomeUpdateFishFarmingInfoRsp` (314, 23189 or 28284 in the home dispatcher);
+    `FurnitureMakeHelpReq` (5161 or 7994, unchanged).
+
+- [11-26-2026] (23:34:33) On `feat/feature-match-mp-play-owner-invite` (071's FEA-215), from the
+  7.2 version dump: `MpPlayInviteResultNotify.all_agree` is the dump's `all_argee` at 2 (official
+  3.4's own spelling, so the generator never paired it); an override and the line in `v72/proto`,
+  with a golden test seen failing first. `MpPlayGuestReplyInviteReq` (21206, `is_agree` 11,
+  `mp_play_id` 12) and every other mp play invite message were complete; a golden test now pins
+  the request.
+- [11-27-2026] (00:29:35) `fix/world-home-realm-guest-list` (L19-6, 052), from static analysis of
+  the 7.2 client checked against the 7.1 client:
+  - Mapped, golden test seen failing first: `HomeGetOnlineStatusReq` 3385 (empty). The map page's
+    home branch calls the mp module's empty request sender; that class's cmd id getter returns
+    3385. The same path in 7.1 returns 6555, the 7.1 id AstaPS gives the request, and the module's
+    handler for the 7.1 reply (23294, AstaPS's `HomeGetOnlineStatusRsp`) fills the map's guest
+    list. 3385 is also in the undecodable sweep above (50 hits), one per map opened in a realm.
+    `HomeGetOnlineStatusRsp` (28241, `player_info_list` 2) is now pinned too.
+  - This rules 3385 out for `PlayerGetForceQuitBanInfoReq` (candidates 375, 3385 and 26756 in the
+    11-26 recovery pass, 3385 and 7857 in the 11-22 entry); the other candidates stay open.
+  - The realm co-op page's other empty request (7.1 27872, AstaPS's 7.1 `GetOnlinePlayerListReq`)
+    is the 7.2 class whose getter returns 3966, already mapped as `GetWorldMpInfoReq`; its sender
+    zeroes the field the reply fills, as noted above, so AstaPS's 7.1 label is wrong there too.

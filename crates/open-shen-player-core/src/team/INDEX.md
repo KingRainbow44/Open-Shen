@@ -25,7 +25,9 @@ The `player-core/teams` part: team presets and the active team written into the 
   (official `syncCurAvatarTeamToSceneTeam`: in co-op the selected team and its trials replace
   `MpTeam`), the `Spawned` cleanup of preset guids and the official team fallbacks.
 - `counters.rs`: `TeamCounterAvatars` (the moon phase avatars by feature tag 2001, the
-  Hexenzirkel avatars by topic) and `counter_levels`; the counter notifies have no 7.2 id.
+  Hexenzirkel avatars by topic, inserted by `insert_lists` when the pack has the ability area),
+  `counter_levels` and `notify_counters` (`TeamMoonPhaseChangeNotify`; the Hexenzirkel notify has
+  no 7.2 id).
 - `facts.rs`: `WorldFacts` (written per player by the seam, read here) and `FieldAvatars`.
 - `lock.rs`: `QuestTeamLock` (unsaved, as official), `lock_avatar_ids` (official
   `lockTeamAvatarByQuest`: formal or stronger trial avatar per id, else the born avatar), its own

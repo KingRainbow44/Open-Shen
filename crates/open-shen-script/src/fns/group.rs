@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::mlua::{self, Lua, Table, Value};
+use open_shen_lua::mlua::{self, Lua, MultiValue, Table, Value};
 use open_shen_types::{ConfigId, GroupId};
 use open_shen_world_group::consts::FlowSuitePolicy;
 use open_shen_world_group::group::MemberKind;
@@ -97,7 +97,15 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGroupTempValue", get_temp)?;
     bind(lua, lib, "ChangeGroupTempValue", change_temp)?;
     bind(lua, lib, "CreateGroupVariable", create_group_variable)?;
-    bind(lua, lib, "CreateGroupTrigger", create_group_trigger)
+    bind(lua, lib, "CreateGroupTrigger", create_group_trigger)?;
+    bind(lua, lib, "CreateVariable", reference_only)?;
+    bind(lua, lib, "GetVariableValue", reference_only)?;
+    bind(lua, lib, "SetVariableValue", reference_only)
+}
+
+/// Official 3.4 binds none of these; Grasscutter and AstaPS answer 0 and do nothing.
+fn reference_only(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
+    Ok(OrZero(0))
 }
 
 fn get_context_group_id(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
@@ -1011,5 +1019,49 @@ function action_extra(context, evt) Record(context, 'extra') end
         harness.notify(group);
         harness.raise(group, EventType::TimerEvent, Default::default());
         assert_eq!(harness.log(), ["7 0", "7 -1", "7 -1", "7 extra"]);
+    }
+
+    fn call_reference_only(call: &str) -> (Vec<String>, Option<i64>) {
+        let (harness, log) = run(&[("x", 6)], call, "");
+        let seven = harness.group(7);
+        (log, variable(&harness.world, seven, "x"))
+    }
+
+    /// A stub answers 0 too, so only the core's own table tells a binding apart.
+    fn bound(name: &str) -> bool {
+        let vm = crate::testing::bare_vm();
+        let lib = crate::script_lib(vm.lua()).unwrap();
+        lib.raw_get::<open_shen_lua::mlua::Value>(name)
+            .unwrap()
+            .is_function()
+    }
+
+    #[test]
+    fn create_variable_is_bound_and_answers_zero_without_creating_anything() {
+        let (log, x) = call_reference_only(
+            "Record(context, ScriptLib.CreateVariable(context, 'int', 5))\n\
+             Record(context, ScriptLib.GetGroupVariableValue(context, 'int'))",
+        );
+        assert!(bound("CreateVariable"));
+        assert_eq!(log, ["7 0", "7 0"]);
+        assert_eq!(x, Some(6));
+    }
+
+    #[test]
+    fn get_variable_value_is_bound_and_answers_zero() {
+        let (log, x) =
+            call_reference_only("Record(context, ScriptLib.GetVariableValue(context, 1))");
+        assert!(bound("GetVariableValue"));
+        assert_eq!(log, ["7 0"]);
+        assert_eq!(x, Some(6));
+    }
+
+    #[test]
+    fn set_variable_value_is_bound_and_answers_zero_without_writing_anything() {
+        let (log, x) =
+            call_reference_only("Record(context, ScriptLib.SetVariableValue(context, 1))");
+        assert!(bound("SetVariableValue"));
+        assert_eq!(log, ["7 0"]);
+        assert_eq!(x, Some(6));
     }
 }
