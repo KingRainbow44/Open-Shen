@@ -312,8 +312,11 @@ Built as follows (agent picks unless quoted):
   `resources.path` again, loads the gacha area off the async threads, stores it in the game's
   `GachaReload` (on `RuntimeEnv`), then runs `reload_banners` in every world this game lists,
   sleeping ones included. A world started later swaps the stored tables in at `init_world`
-  through the game seam. A load error answers it and changes nothing. The answer is `reloaded <n>
-  gacha banner rows into <m> worlds`.
+  through the game seam. A load error, an empty banner schedule (a missing file loads empty) or
+  any banner row failing the load check against the running pack (`check_reload`) refuses the
+  whole reload, naming each failing row, and changes nothing. One lock, held across the load, the
+  store and the world loop, runs reloads one at a time. The answer is `reloaded <n> gacha banner
+  rows into <m> worlds`, `<n>` the checked rows.
 - A wish already running finishes on the old rows: each world runs one call at a time.
 - Per game server: the command reaches the game that reads the line, so with several game
   servers it runs once on each (admin's `run` on each server). Multi's banner id list and sdk's
@@ -899,7 +902,10 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_reload_closes_an_entry_whose_row_the_new_tables_drop`,
   `a_reload_opens_an_entry_the_old_rows_refused`,
   `a_reload_of_the_tables_already_held_changes_nothing`,
-  `a_world_without_gacha_ignores_a_reload`.
+  `a_world_without_gacha_ignores_a_reload`,
+  `a_reload_check_counts_the_rows_of_tables_that_all_pass`,
+  `a_reload_check_refuses_naming_each_failing_row`,
+  `a_reload_check_refuses_an_empty_banner_schedule`.
 - `handlers.rs`: `gacha_info_lists_the_open_banner_with_its_urls_filled_in`,
   `each_gacha_info_moves_the_random_on`, `gacha_info_is_unavailable_without_an_open_entry`,
   `permanent_banners_are_listed_with_an_empty_calendar`,
@@ -914,7 +920,8 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `the_simple_info_is_not_new_without_a_path`,
   `no_simple_info_is_sent_with_no_schedule_open`, `a_chronicled_banner_is_listed_under_type_500`,
   `a_reload_resends_the_simple_info_to_every_player_here`; the game's console `frontend.rs`:
-  `gacha_reload_runs_here_and_refuses_any_other_action`.
+  `gacha_reload_runs_here_and_refuses_any_other_action`; the game's `seam/gacha.rs`:
+  `a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing`.
 - `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`,
   `the_chronicled_wish_code_is_the_7_2_client_s`; resources
   `excel/gacha.rs`: `a_banner_row_reads_the_schedule_config_shape`,
