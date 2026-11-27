@@ -4596,7 +4596,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_created_equip_weapon_starts_on_the_monsters_holder_and_outlives_its_leaving`,
     `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
-  - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
+  - [x] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
     and walk up at once; the guest sees the Mitachurl without its shield until the Mitachurl grows
     a new one (its own skill, `TriggerCreateGadgetToEquipPartNotify` with gadget 50004012), which
     both players then see.
@@ -4648,7 +4648,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `forcing_a_leader_takes_its_followers_along`; world-gadget
     `a_spawned_monster_weapon_follows_its_monster_to_another_holder`,
     `a_dropped_weapon_stops_following_its_monster`
-  - [ ] **In-game:** in co-op, let the guest pull a mitachurl away from the host; the mitachurl's
+  - [x] **In-game:** in co-op, let the guest pull a mitachurl away from the host; the mitachurl's
     club swings in step with its arm on both screens.
 
 ### 4.7 Platforms, routes and seelies
