@@ -935,7 +935,7 @@ pub struct ClimateType(pub u32);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WeatherLock { #[default] Free, Locked }
 
-/// Quest exec `LockWeather`: the owner's lock, which official reads only in the forecast refresh.
+/// The owner's `IS_WEATHER_LOCKED` mirror, which official reads only in the forecast refresh.
 pub fn lock_weather(world: &mut World, lock: WeatherLock);
 pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherNotify;
 ```
@@ -1066,7 +1066,9 @@ pub(crate) fn refresh_weather_on_time(world: &mut World);
   so 480. A zero or missing interval refreshes nothing (official logs `interval_seconds is 0`).
 - A refresh skips a row with `isUseDefault` (its climate is always `defaultClimate`), and does
   nothing with the owner away or the owner's weather lock on (official `getOwnPlayer` and
-  `getIsWeatherLocked`).
+  `getIsWeatherLocked`). The lock is the owner's prop 10007: 032's seam mirrors it into
+  `OwnedWorld.weather_lock` on every change and on the owner's spawn, as this crate cannot read
+  054's props.
 - `roll`: the next change is the first interval boundary after the game time. Past
   `next_climate_time`, forecast entries are popped into the climate, each adding one interval,
   while the time stays before the next change; if it still does, the climate is the default
@@ -1493,7 +1495,8 @@ Functions executed for intents owned elsewhere (mechanism 2, executors in 032): 
 world or room scene only, official `getPersonalScene`), `LockWeather` to `lock_weather`,
 `SetClimateArea` to `modify_climate_area` (above), `LockGameTime` to `lock_game_time`, and
 `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` to the quest range functions. Consumed
-through a 032 route: 054's `PauseChanged` to `set_paused`. Cached fact (mechanism 6):
+through a 032 route: 054's `PauseChanged` to `set_paused`, and 054's `PropChanged` on
+`IS_WEATHER_LOCKED` (and the owner's spawn) to `lock_weather`. Cached fact (mechanism 6):
 `SceneUnlockFacts`. Shared components read (mechanism 3): `WorldLevel`, `PlayerCard`, `Avatar`,
 `AvatarSceneInfo`.
 
@@ -2523,3 +2526,17 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   pack (passed on first run, as no code changed). No 7.2 client run has sent
   `SceneWeatherForcastReq`, so ACC-231's check now unlocks the weather first and reads the
   forecast through a clock skip; unticked, not run.
+- [11-26-2026] (22:15:17) `fix/world-scene-weather-lock-from-prop` (WLD-394, ACC-231): the weather
+  lock lived twice, as the owner's prop 10007 and as `OwnedWorld.weather_lock`, and
+  `prop IS_WEATHER_LOCKED 0` changed only the prop, so the forecast refresh stayed held. Official
+  3.4 reads only the prop (`refreshWeatherArea`'s `getIsWeatherLocked`; GM `PLAYER WEATHERLOCK` and
+  the quest exec both go through `setIsWeatherLocked`). This crate cannot read 054's props, so
+  the world flag is now strictly derived: the seam's `weather_lock.rs` runs `lock_weather` from
+  the owner's prop on every `PropChanged` of it and on the owner's spawn (a save from before this
+  fix can hold a lock its prop dropped); a guest's prop is ignored. The quest exec's `LockWeather`
+  intent still sets the same value and is now redundant. Tests
+  `writing_the_lock_prop_locks_and_unlocks_the_world_weather_at_once` and
+  `the_owners_spawn_drops_a_saved_world_lock_its_prop_no_longer_holds`, seen failing on
+  `todo!()` stubs first. WLD-394's checks now name the exact unlock (step 36005, or the prop) and
+  check the lock itself instead of a map forecast panel, as no 7.2 run has sent
+  `SceneWeatherForcastReq`; ACC-231's unlock is the prop. Unticked, not run.

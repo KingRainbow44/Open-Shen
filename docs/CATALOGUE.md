@@ -1168,7 +1168,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`
   - see also: WLD-80, WLD-394
   - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
-  - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, so `PlayerDataNotify` carries prop 10007 at 0; otherwise `quest accept 36005 --force @<uid>` then `quest finish 36005 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and snow falls.
+  - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, or quest 35722 finished for the clock and `prop IS_WEATHER_LOCKED 0 @<uid>` first), `tp -358 202 -695 3 @<uid>` from outside weather area 2000, then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`. Then `weather clear @<uid>` and move the in-game clock ahead by 8 to 24 hours; a `SceneAreaWeatherNotify` for area 2000 with climate 5 follows and snow falls.
     - FAIL 2026-11-27 L18-12: `weather snow 3` replied `forced weather area 2000 to CLIMATE_SNOW` with no forecast count, and the map showed no forecast panel. Fixed for rerun (check reworded, no server change): the account's weather was still locked (prop 10007 at 1, Act I's 360 not finished), and official 3.4 `refreshWeatherArea` rolls no forecast while locked, so the GM count had nothing to overwrite. Area 2000 rolls one once unlocked (WLD-394's pack test). The 7.2 client sent no `SceneWeatherForcastReq` in any run, so the check reads the forecast through the next clock skip instead of a map panel.
 - [x] **ACC-232** `suite <group> <suite>` adds a suite to a loaded group; `group event <group> <EVENT> [params] [source]` raises a script event on it.
   - unit-tested: game `suite_takes_a_group_and_a_suite_id`, `group_event_takes_a_group_an_event_name_and_optional_params_and_source`, `group_event_refuses_an_unknown_event_or_a_bad_param`
@@ -2088,7 +2088,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     airflow appears on both clients at once (`SceneForceUnlockNotify` to the scene).
 
 ### 2.11 Weather and climate
-Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam (`climate.rs`). Plans: 039, 053. Milestones: M1, M2, M5, M8.
+Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam (`climate.rs`, `weather_lock.rs`). Plans: 039, 053. Milestones: M1, M2, M5, M8.
 - [x] **WLD-79** Weather areas open and close per scene (init once at spawn, none in a room), and
   the player's weather follows its position on entry, leave, each open or close and a 1 s check; the
   area by priority wins, ties to the higher id.
@@ -2123,8 +2123,9 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     avatar, and walking out of that weather area and back keeps the forced rain until cleared.
 - [x] **WLD-394** A weather area without `isUseDefault` rolls its climate from its weather template
   every `CONST_VALUE_WEATHER_INTERVAL` game hours (official `refreshWeatherArea`): on scene init, an
-  open, an entry and the game hour, held while the owner's weather is locked, saved with the
-  scene; an hour change notifies who stands in the area.
+  open, an entry and the game hour, held while the owner's `IS_WEATHER_LOCKED` prop is 1 (any
+  write of it, quest exec or `prop`, applies at once), saved with the scene; an hour change
+  notifies who stands in the area.
   - unit-tested: world-scene `the_first_refresh_takes_the_default_and_forecasts_from_the_template`,
     `each_interval_passed_takes_the_next_forecast_climate`,
     `a_forecast_run_dry_rolls_the_change_from_the_default`,
@@ -2143,21 +2144,26 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_gm_forecast_count_stops_at_the_end_of_the_forecast`,
     `an_area_never_rolled_has_no_forecast_to_overwrite`,
     `weather_area_2000_of_the_7_2_pack_rolls_a_forecast_from_its_template` (with
-    `OPEN_SHEN_TEST_PACK`)
+    `OPEN_SHEN_TEST_PACK`); game
+    `writing_the_lock_prop_locks_and_unlocks_the_world_weather_at_once`,
+    `the_owners_spawn_drops_a_saved_world_lock_its_prop_no_longer_holds`
   - partial: the refresh, its save and the forecast query (`SceneWeatherForcastReq`, official
     `onSceneWeatherForcastReq`) are built / the forecast length (12) is not recovered (079
     "Weather forecast count")
   - see also: ACC-231
   - plan: 039
-  - [ ] **In-game:** on an account past the prologue (weather unlocked), `tp -358 202 -695 3 @<uid>`
-    (weather area 2000, `Weather_Standard`) and use the in-game clock to skip ahead 8 hours, five
-    times; at one skip or more the sky turns (cloud, rain or storm, or back to sun) with a
-    `SceneAreaWeatherNotify` for area 2000 in the gate trace, and no reload. Relog in place; the
-    sky keeps the climate it had.
-  - [ ] **In-game:** on an account past the prologue, `tp -358 202 -695 3 @<uid>` (weather area
-    2000) and open the map's weather forecast for that area; it lists the climate now and the
-    rolled climates after it (a `SceneWeatherForcastReq` answered on 2833 with a retcode of 0 in
-    the gate trace), and after skipping 8 hours on the in-game clock the list has moved up by one.
+  - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, or
+    quest 35722 finished for the clock and `prop IS_WEATHER_LOCKED 0 @<uid>` first),
+    `tp -358 202 -695 3 @<uid>` (weather area 2000, `Weather_Standard`) and use the in-game clock to
+    skip ahead 8 hours, five times; at one skip or more the sky turns (cloud, rain or storm, or back
+    to sun) with a `SceneAreaWeatherNotify` for area 2000 in the gate trace, and no reload. Relog in
+    place; the sky keeps the climate it had.
+  - [ ] **In-game:** on an account whose clock runs (quest 35722 finished),
+    `prop IS_WEATHER_LOCKED 1 @<uid>`, `tp -358 202 -695 3 @<uid>` (weather area 2000),
+    `weather clear @<uid>`, then skip ahead 8 hours five times; the sky keeps the climate it had,
+    with no `SceneAreaWeatherNotify` for area 2000. `prop IS_WEATHER_LOCKED 0 @<uid>` with no relog,
+    then skip 8 hours five times again; at one skip or more the sky turns, with a
+    `SceneAreaWeatherNotify` for area 2000.
 - [x] **WLD-81** An ability's weather change (`ChangeEnviroWeather`) wins over the forced and
   default climate in an open area, keeping its transition time.
   - unit-tested: world-scene `an_ability_climate_wins_over_the_default_and_keeps_its_transition`,
