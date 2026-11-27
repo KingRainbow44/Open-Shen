@@ -13518,7 +13518,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
 - [x] **PRO-223** Private chat decodes on their 7.2 ids: `PrivateChatReq` (2018), `PrivateChatRsp` (24603), `PrivateChatNotify` (28274), `PullPrivateChatReq` (9281), `PullRecentChatReq` (1556), `ReadPrivateChatReq` (22944), `ReadPrivateChatRsp` (23267). Behaviour: FEA-93, FEA-94.
   - [x] **In-game:** send the server contact a line and read its answer; the gate trace shows `PrivateChatReq` (2018) answered on 24603, `PrivateChatNotify` (28274) and `ReadPrivateChatReq` (22944), none undecodable.
 - [x] **PRO-224** Co-op world chat decodes on their 7.2 ids: `PlayerChatReq` (8841), `PlayerChatRsp` (996), `PlayerChatNotify` (21635), `PlayerChatCDNotify` (21023). Behaviour: MP-34, MP-36.
-  - [ ] **In-game:** in co-op, send a line in the team chat; the gate trace shows `PlayerChatReq` (8841) answered on 996 and `PlayerChatNotify` (21635) to both players, none undecodable.
+  - [x] **In-game:** in co-op, send a line in the team chat; the gate trace shows `PlayerChatReq` (8841) answered on 996 and `PlayerChatNotify` (21635) to both players, none undecodable.
 
 ### 15.11 Co-op
 Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milestone: M6.
