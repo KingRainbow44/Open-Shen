@@ -48,7 +48,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host, or following another
   entity's holder, as monster weapons do), `refresh_authority` with one
   `EntityAuthorityChangeNotify` per viewer of the changed entities (followers settled after their
-  leaders), the 1 s co-op timer `refresh_stale_holders` (a stale-ping holder's entities re-picked),
+  leaders), the 1 s co-op timer `refresh_stale_holders` (a stale-ping holder's entities re-picked,
+  a sight group together),
   `force_authority` (a `Viewer` entity and its followers to a given peer, for script calls, kept
   while that player is in the scene until it first sees it or, in co-op, goes stale),
   `claim_authority` (official `beforeEnterPlayerView`: an unheld entity's holder, set before its

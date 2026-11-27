@@ -603,19 +603,29 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   remaining viewers by the lowest `PlayerRtt` (none measured counts as official's `-1`, last;
   ties keep peer order), or by distance when the config sets `isRefreshAuthWhenAuthOutSight`
   (`AuthorityPrefs::closest`). Before either, disconnected viewers (the seam's `Disconnected`,
-  official `isConnected`) are skipped, and a viewer whose `LastPing` is more than 2 whole seconds
+  official `isConnected`) are skipped, and a viewer whose `LastPing` is more than 7 whole seconds
   old ranks after every fresh one (official `getIsValidForAuthority`, which `Scene::onTimer`
   sets); one that never pinged counts as fresh. The game crate writes both seam components.
+  Official allows 2 s since `last_recv_ping_time_`, which `PingReq`, login and every reliable
+  client packet refresh; `LastPing` is stamped only on `PingReq`, which the 7.2 client sends about
+  every 5 s, so 7 s keeps a client that is still talking fresh (agent: the 7.2 ping interval plus
+  official's 2 s).
 - In co-op (`WorldMode::Multi`, official `Scene::isInMpMode`), a 1 s wall timer (official
   `Scene::onTimer`, the scene's 1 s `UnixTimer`) finds each player in a scene whose `LastPing` is
-  over 2 whole seconds old and re-picks every unlocked `Viewer` entity it holds there, followers
-  along, with the ranking above (official `refreshAuthorityByPeerId`). Each player is re-picked
+  over 7 whole seconds old and re-picks every unlocked `Viewer` entity it holds there, followers
+  along, with the ranking above (official `refreshAuthorityByPeerId`). An entity in a sight group
+  (`Visibility::WithOwner`, official `EntitySightGroup`) is re-picked with its whole group: the
+  root and every unlocked `Viewer` member take one holder, the lowest RTT among the root's
+  viewers with the same connected and fresh-ping filters, ignoring each member's
+  `AuthorityPrefs` (official `EntitySightGroup::refreshAuthority`). Each player is re-picked
   at most once per scene in any 3 s (more than 3000 ms since its last, official
   `last_force_refresh_authority_time_map_`, kept as `ForcedRefreshes` on the scene; a stamp left
   ahead by a wall clock rewind counts as due, as official's unsigned subtraction). A move drops
   any forced hold. An entity with no connected viewer and no host in its scene stays with the
   stale holder (agent: official sets peer 0, which this crate's tick would claim straight back).
   Official also skips a player under the GM force authority switch; Open Shen has no such switch.
+  A player's stamp is dropped when it leaves the scene (agent: official keeps it for the scene's
+  life).
 - A config setting `isForceRefreshAuthotiryToHost` (`AuthorityPrefs::to_scene_owner`, official
   `beforeEnterPlayerView`): when the scene owner comes into view of such an entity held by another
   peer, the owner takes it; one the owner sees at spawn starts on the owner. The change goes only
@@ -1671,10 +1681,17 @@ Unit tests:
   `a_locked_entity_keeps_its_holder_against_every_move_until_unlocked`,
   `unlocking_drops_a_forced_holder_that_no_longer_sees_the_entity`,
   `a_re_pick_skips_a_disconnected_viewer_however_close_or_quick`,
-  `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last`,
+  `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_seven_seconds_old_last`,
   `a_holder_whose_ping_goes_stale_hands_its_entities_on_within_a_second`,
   `a_stale_holder_is_re_picked_only_in_co_op_and_at_most_every_three_seconds`,
-  `an_authority_change_reaches_only_the_entitys_viewers`.
+  `an_authority_change_reaches_only_the_entitys_viewers`,
+  `a_holder_pinging_every_five_seconds_keeps_its_entities_until_it_falls_silent`,
+  `a_stale_holders_sight_group_moves_whole_to_the_lowest_rtt_viewer`,
+  `leaving_a_scene_drops_the_players_re_pick_stamp_there`,
+  `the_stale_timer_leaves_a_locked_entity_with_its_holder`,
+  `a_stale_sole_viewer_keeps_its_entity_and_nobody_hears_of_it`,
+  `the_stale_timer_moves_a_follower_with_its_leader`,
+  `a_followers_change_reaches_its_leaders_viewers_not_its_own`.
 - `invoke.rs`: `plan_forwards_excludes_the_sender_for_all_except_cur`,
   `plan_forwards_groups_receivers_with_identical_entries`,
   `local_and_only_server_entries_reach_nobody`, `to_host_and_to_all_guest_entries_reach_nobody`,
@@ -2654,3 +2671,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   WLD-404 gained a check for the timer; WLD-69's check and WLD-405's second check are unticked,
   since who hears the change moved. All unticked, not run. `RefreshEntityAuthNotify` stays
   unbuilt: its 7.2 command id has no evidence in the inputs 009 allows (009's entry of this date).
+- [11-27-2026] (13:12:15) `feat/world-scene-authority-timer-and-viewers`, review fixes. The
+  co-op server log showed the 7.2 client sending `PingReq` only about every 5 s (gaps of 5 and
+  6 s), so with official's 2 s nearly every co-op player read as stale and the timer moved their
+  entities every 3 s. Official's `last_recv_ping_time_` is refreshed by `PingReq`, login and every
+  reliable client packet (`defaultProcessPacketFunc`); its own ping timeout is 120 s, and the
+  server holds no client ping interval. Deviation: the allowed `LastPing` age is 7 whole seconds
+  (the 7.2 ping interval plus official's 2 s), since `LastPing` counts pings only. A stale
+  holder's sight group now moves together (official `EntitySightGroup::refreshAuthority`), a
+  player's re-pick stamp is dropped on leaving the scene, and the stale comments on
+  `AuthorityRule::Viewer`, `ForcedAuthority` and the no-candidate case are reworded. Tests seen
+  failing first for the threshold, the sight group and the stamp; the lock, sole viewer, follower
+  and follower routing tests were added over the existing code. WLD-404's timer check reworded
+  for the new delay, with an idle co-op check and a sight group check added; all unticked, not run.
