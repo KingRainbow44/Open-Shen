@@ -35,11 +35,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
   first; ours sent the disappear alone. Every crop clear now does the same, so the sprout swap and
   weeding checks are unticked for a rerun too. Tests: HOM-48, HOM-47, HOM-50.
-- [ ] **L17-4** (fixed for rerun) Gathering the point a detector hint marks sent an empty
-  `OneoffGatherPointDetectorDataNotify` and the map and minimap kept the circle. Official 3.4
-  sends the cleared detector back with `is_hint_valid` false; the notify now does too (072,
-  11-26 entry). The three `GadgetInteractRsp` (ok, 504, 504) answer three Reqs the client sent
-  together, as official. Tests: FEA-196.
 - [ ] **L17-3** (fixed for rerun) A buff toy whose buff is a team buff (220028, buff 600202) is paid
   but adds nothing: the widget effect only adds avatar buffs. The buff's type now picks the avatar
   or the team. Tests: FEA-187.
@@ -80,10 +75,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   change; the check is reworded to what 7.2 draws (051, 11-26 16:33 entry). Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
-- [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle
-  shows. The 7.2 client files the hint's map mark under the detector data's `scene_id` (4), which
-  went out as 0; the hint now keeps the scene it was found in and sends it. A hint saved before
-  the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **L15-5** World quest 21023's reward at rank 60 shows only the Primogems, no Mora
