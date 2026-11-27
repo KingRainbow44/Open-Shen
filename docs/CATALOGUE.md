@@ -1341,7 +1341,7 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
   - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify` lists
     force 1 with `is_add` unset, and the wind current that level unlocks is still up.
-  - [ ] **In-game:** teleport to another waypoint in the same scene, then use each field avatar's
+  - [x] **In-game:** teleport to another waypoint in the same scene, then use each field avatar's
     skill; the gate trace shows no `PlayerEnterSceneInfoNotify` between that `SceneInitFinishReq`
     and its reply, and every skill plays.
 - [x] **WLD-6** The player's weather goes out at entry done, empty when no weather area holds the
@@ -2039,7 +2039,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     each adds 3 energy, and the burst becomes usable.
 - [x] **WLD-73** A 7.2 hit's unknown fields echo byte for byte to the other clients.
   - unit-tested: world-scene `a_hit_with_unknown_fields_echoes_byte_identical_through_the_tunnel`
-  - [ ] **In-game:** in co-op, the guest hits a hilichurl with a charged attack; the host sees the
+  - [x] **In-game:** in co-op, the guest hits a hilichurl with a charged attack; the host sees the
     same hit effect and damage number at the same moment.
 
 ### 2.10 Areas, scene unlocks and forces
@@ -10949,9 +10949,9 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
   - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`, `a_spot_pose_is_read_from_the_scenes_default_save`, `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`, `a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot`; game `a_relog_inside_a_home_sends_that_homes_basic_and_comfort_info`
   - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeLimitedShopInfoRsp` (22429 is in none of its dispatchers; its shop module handles the goods list, buy and change replies only)
-  - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
   - [ ] **In-game:** enter the realm before the shop's Saturday 04:00 guest opening and stay, as the owner; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at Saturday 04:00 (`next_guest_open_time`, not the owner's Friday open) exactly one merchant appears there without leaving the realm, and is gone after the Monday 04:00 close.
   - [ ] **In-game:** after the Saturday 04:00 guest open, relog inside the realm and open the realm map; the merchant's icon shows at its pose (the 7.2 map builds it only on entering, never at the open itself).
+  - [x] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
   - [x] **In-game:** enter the realm before the shop's Friday 04:00 opening, then relog inside it; the login burst carries a `HomeBasicInfoNotify` with `djinn_pos` and `djinn_rot`, the client finishes entering the realm (`PostEnterSceneReq`), and at the Saturday 04:00 guest open exactly one merchant stands at that pose.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
   - unit-tested: world-home `a_roll_picks_the_pool_count_without_repeating_recorded_goods`
@@ -10959,7 +10959,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
 - [x] **HOM-99** The merchant's buy limits are shared by every buyer and each buy is told to the other players in the home; a goods quest cond not finished refuses the buy.
   - unit-tested: world-home `buying_past_the_buy_limit_across_buyers_is_refused`, `a_buy_notifies_the_other_players_of_the_goods`, `a_goods_quest_cond_not_finished_refuses_the_buy`
   - partial: buy and the shared limit work / `HomeLimitedShopGoods.goods_id` and `buy_limit` are not on the 7.2 wire
-  - [ ] **In-game:** visit a friend's home on a Saturday and buy from the merchant; the goods arrive and the count drops for the owner too.
+  - [x] **In-game:** visit a friend's home on a Saturday and buy from the merchant; the goods arrive and the count drops for the owner too.
 - [x] **HOM-61** The merchant's spot is rolled on official's owner, realm and week seed, so the Serenitea Pot menu outside the home shows the same spot the merchant stands at inside.
   - unit-tested: world-home `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot`, `a_missing_copy_spot_rolls_one_and_hands_it_back`, `a_stale_copy_spot_rerolls_with_the_new_weeks_refresh`, `a_copy_refreshed_in_a_later_week_keeps_its_spot_until_that_week_has_passed`; feature-home `a_spot_rolled_in_a_newer_week_replaces_every_realms_spot`
   - [ ] **In-game:** on an account that chose a realm but has not entered it since the last Friday 04:00, log in outside the home between Friday 04:00 and Monday 04:00; the Serenitea Pot menu shows the merchant's spot before visiting the home, and the same spot after a relog.
@@ -11936,7 +11936,7 @@ Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/match
   - see also: FEA-210
   - [ ] **In-game:** Clients A, B, C each start co-op matching for the same domain; one becomes the host and the other two get the confirm prompt; after they accept, they load into the host's world, the host opens the domain team at the entrance, and all three enter together.
   - [ ] **In-game:** In the same setup, C declines; C's matching stops and the host keeps matching.
-  - [ ] **In-game:** with two 7.2 clients of world levels 8 and 5 at Valley of Remembrance
+  - [x] **In-game:** with two 7.2 clients of world levels 8 and 5 at Valley of Remembrance
     (`tp 1710 258 -663 3`), the world level 8 player starts matching Domain 5008 first and the
     world level 5 one second; each shows its own host banner and neither gets the confirm prompt,
     as official 3.4 keeps a host above the newcomer's world level. Both cancel, the world level 5
@@ -13176,7 +13176,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - blocked: human decision (009 q1)
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
-  - [ ] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
+  - [x] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
   - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
   - [x] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
