@@ -361,11 +361,14 @@ and answer at once.
   the cached friends and askers; without multi at all (a cache never filled, or a failed briefs
   call) the answer is `SUCC` with the contact alone, so the console keeps working where no multi
   runs (agent).
-- `GetPlayerAskFriendListReq`: not handled, since it has no 7.2 command id. Official 3.4 fills
-  only `add_friend_list` in `onGetPlayerFriendList` and sends the askers in
-  `GetPlayerAskFriendListRsp` (`onServerGetAskFriendBrief`); putting them in the friend list's
-  `ask_friend_list` is an agent pick for 7.2 until the ask list's command id is recovered, and
-  whether the 7.2 client reads that field is an in-game check.
+- `GetPlayerAskFriendListReq` (7.2 21795): the `Ready` cache's askers go to `Briefs`
+  (`BriefPurpose::AskList`), and `GetPlayerAskFriendListRsp` (7.2 6971) lists those still asking
+  when the reply lands, or carries multi's retcode, as official `clientRequestAskFriendList` and
+  `onServerGetAskFriendBrief` do; no askers answers empty without multi. A cache not `Ready` is
+  `SVR_ERROR` with a refetch, as `GetPlayerBlacklistReq` (agent). Official 3.4 fills only
+  `add_friend_list` in `onGetPlayerFriendList`; the friend list still carries the askers in
+  `ask_friend_list` as well (agent pick from before 21795 was mapped), and whether the 7.2 client
+  reads that field is an in-game check.
 - `AskAddFriendReq { target_uid }`: local: not self (`CANNOT_ADD_SELF_FRIEND`), not the contact
   (`CANNOT_ADD_TARGET_FRIEND`), not already a friend (`PLAYER_ALREADY_IS_FRIEND`), not in own
   blacklist (`BLACKLIST_PLAYER_CANNOT_ADD_FRIEND`); then `Ask`. `AskAddFriendRsp { retcode,
@@ -543,10 +546,10 @@ Handled: `GetPlayerFriendListReq`, `AskAddFriendReq`, `DealAddFriendReq`, `Delet
 `AddBlacklistReq`, `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `SetFriendRemarkNameReq`,
 `GetPlayerSocialDetailReq`, `UpdatePlayerShowAvatarListReq`, `UpdatePlayerShowNameCardListReq`,
 `PrivateChatReq`, `PullPrivateChatReq`, `PullRecentChatReq`, `ReadPrivateChatReq`,
-`GetFriendShowAvatarInfoReq` (the own uid at once, another through multi), and the five
-answered empty.
+`GetFriendShowAvatarInfoReq` (the own uid at once, another through multi),
+`GetPlayerAskFriendListReq`, and the five answered empty.
 The profile requests (signature, name card, birthday, unlocked name cards) are 054's. Not
-handled: `GetPlayerAskFriendListReq` and `GetFriendShowNameCardInfoReq` (above). The 7.2 protocol maps no command id for
+handled: `GetFriendShowNameCardInfoReq` (above). The 7.2 protocol maps no command id for
 `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
 `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`, `GetChatEmojiCollectionReq`,
 `GetRecentMpPlayerListReq` and `PlayerReportReq`, so a 7.2 client reaches their handlers only
@@ -611,6 +614,9 @@ Unit tests:
   `a_failed_refetch_over_a_ready_cache_still_lists_the_cached_friends`,
   `a_record_fetched_before_a_block_is_fetched_again`,
   `the_blacklist_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`,
+  `the_ask_list_holds_the_cached_askers_briefs_without_one_dealt_meanwhile`,
+  `an_empty_ask_list_answers_without_calling_multi`, `the_ask_list_forwards_multis_retcode`,
+  `the_ask_list_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`,
   `a_block_reply_removes_the_friend_from_the_cache`,
   `pushes_keep_the_cache_current_and_reach_the_client`.
 - `chat.rs`: `a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call`,
@@ -976,3 +982,10 @@ None.
   manager's presence is on (0x14CC10140), otherwise the friend list's own brief state; which one a
   running client uses was not read. FEA-81's check now expects the row to change after a tab
   switch, which rebuilds the list; L18-1 folded into L19-12 (agent).
+- [11-27-2026] (13:26:29) `GetPlayerAskFriendListReq` (21795) is answered: the 7.2 friend page
+  and both red point holders sent it and never heard back. `BriefPurpose::AskList` lists the
+  cached askers through multi's briefs, an ask dealt with in flight left out, multi's retcode
+  forwarded (official `onServerGetAskFriendBrief`); a cache not `Ready` is `SVR_ERROR` (agent, as
+  the blacklist). The friend list's `ask_friend_list` stays filled (agent pick; official leaves
+  it empty). Not built: official's 142 for a closed feature switch, which Open Shen lacks. New
+  tests were seen failing on `todo!()` first; FEA-361's in-game check is unticked.

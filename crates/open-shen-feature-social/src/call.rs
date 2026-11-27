@@ -77,6 +77,7 @@ pub enum Deal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BriefPurpose {
     FriendList,
+    AskList,
     Blacklist,
     Detail,
     Blocked,
@@ -204,6 +205,7 @@ fn on_briefs(
 ) {
     match purpose {
         BriefPurpose::FriendList => friends::on_friend_briefs(world, player, ctx, entries),
+        BriefPurpose::AskList => friends::on_ask_briefs(world, player, ctx, entries),
         BriefPurpose::Blacklist => friends::on_blacklist_briefs(world, ctx, entries),
         BriefPurpose::Detail => profile::on_detail_brief(world, ctx, entries),
         BriefPurpose::Blocked => friends::on_blocked_brief(world, ctx, uids, entries),
