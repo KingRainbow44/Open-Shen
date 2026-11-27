@@ -774,7 +774,7 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
 
 - [x] **ACC-148** A quest that changes the traveler's element moves the current avatar to the depot whose energy skill costs that element, opens its state, rebuilds its stats and abilities, tells the scene (`AvatarSkillDepotChangeNotify`) and the watchers; every depot used stays listed with its levels. As official `changeSkillDepotId`'s `clearSkill`, every skill cooldown and spent charge is dropped, and `AvatarSkillInfoNotify` goes to the owner when the new depot lists a skill (official `notifySkillInfo`).
   - unit-tested: player-core `the_wind_depot_is_the_candidate_whose_energy_skill_costs_wind`, `changing_to_wind_moves_the_current_avatar_and_tells_the_client`, `changing_element_tells_the_watchers_the_old_and_new_element`, `the_unlocked_depot_list_names_every_depot_the_avatar_has_used`, `a_depot_change_swaps_the_skill_depot_source`, `a_round_trip_keeps_every_depot_of_a_traveler`, `a_depot_change_clears_every_skill_cooldown_and_sends_no_empty_skill_info`, `a_depot_change_resends_the_skill_info_of_the_new_depot`
-  - [ ] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
+  - [x] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
 - [x] **ACC-149** Resonating with another element at a Statue of The Seven (`AvatarChangeElementTypeReq`, official `onAvatarChangeElementTypeReq`): in the world scene the player stands in, an area the world owner unlocked (`AREA_LOCKED` otherwise) whose level 1 row names an element, for the traveler only; the energy is zeroed and the depot changes as ACC-148.
   - crates: player-core (`avatar/depot.rs`), resources (`excel/scene.rs`), game seam `avatar.rs`
   - unit-tested: player-core `a_statue_area_moves_the_traveler_to_its_element`, `the_area_must_be_an_unlocked_level_one_area_of_the_world_scene_the_player_is_in`, `a_guest_resonates_with_the_areas_the_world_owner_unlocked`, `only_the_traveler_resonates_at_a_statue`; resources `a_level_one_area_reads_its_statue_element`
@@ -1026,7 +1026,7 @@ Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (
 - [x] **ACC-198** Map areas (`GetMapAreaReq`): the world owner's states, `MistOpen` rows open from the start, a changed area kept over its row and saved (`MapAreaChangeNotify`); `open_all` opens every row with one notify.
   - unit-tested: player-core `only_mist_open_map_areas_start_open`, `a_changed_map_area_keeps_its_state_over_its_row_and_tells_the_world`, `open_all_opens_every_row_with_one_notify`, `changed_map_areas_round_trip`
   - see also: WLD-22
-  - [ ] **In-game:** open the map on a fresh account; only the `MistOpen` map areas are uncovered.
+  - [x] **In-game:** open the map on a fresh account; only the `MistOpen` map areas are uncovered.
 
 ### 1.37 Gadget chain levels and wood
 Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), game (seam `tree.rs`). Plans: 057, 053, 032. Milestone: M8.
@@ -1520,7 +1520,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   the player's map marks (`AllMarkPointNotify`).
   - unit-tested: game `a_same_scene_entry_sends_every_map_pin`
   - see also: ACC-193, ACC-197, ACC-198, MP-25
-  - [ ] **In-game:** open the map on a fresh account; it opens without hanging and the map areas the
+  - [x] **In-game:** open the map on a fresh account; it opens without hanging and the map areas the
     data marks `MistOpen` show uncovered.
 
 ### 2.3 World and scene membership
