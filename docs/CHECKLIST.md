@@ -268,6 +268,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
   block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
   command that loads it. Tests: ACC-232.
+- [ ] **L19-1** Swapping a second Pyro avatar into a team shows Fervent Flames at once, but only
+  the new avatar's ATK rises: the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio
+  0, the new avatar's 0.25. The stayers' `AbilityChangeNotify` now goes out before the
+  `SceneTeamUpdateNotify` holding the new resonance list. Tests: ACC-190.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -353,7 +357,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.1** Scene entry and login placement (7 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
-- [ ] **WLD 2.4** Scene team and field avatars (4 tests): WLD-32, WLD-33, WLD-37
+- [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
 - [ ] **WLD 2.5** Entity ids and the scene entity (1 test): WLD-39
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59

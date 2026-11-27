@@ -972,6 +972,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - unit-tested: player-core `two_pyro_avatars_activate_the_fire_resonance`, `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`, `one_resonance_per_group_is_active`, `a_trial_avatar_is_neither_counted_nor_granted_a_resonance`, `changing_a_field_avatars_depot_moves_the_resonance`
   - see also: WLD-37, CMB-152
   - [ ] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
+    - FAIL 2026-11-27 L19-1: Bennett swapped in beside Amber: Fervent Flames shows and goes at once, but only the new avatar's ATK rises (Bennett 57 +14); the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio 0 (Amber Details 278 +33, her ascension alone).
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
 - [ ] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`
@@ -1669,7 +1670,7 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
     `a_guests_join_update_carries_the_hosts_new_resonance_embryos`,
     `a_swap_that_changes_the_resonance_tells_the_stayers_then_updates_once_then_attaches`
   - see also: ACC-190, CMB-152, FEA-178
-  - [ ] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
+  - [x] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
     the Pyro resonance shows at once and goes at once, and the packet log shows one
     `SceneTeamUpdateNotify` per swap, its `team_resonance_list` already [10101] on the way in and
     empty on the way out.
