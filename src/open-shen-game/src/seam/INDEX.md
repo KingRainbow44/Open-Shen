@@ -433,7 +433,9 @@ and info hooks, and the moderation callout.
   as the 7.2 co-op down screen has no revive button; in a dungeon,
   world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
   death and the murderer's entity id), the
-  `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
+  `WorldPlayerReviveReq` handler (official `rebornTeam`: a held quest `PendingRewindMove`, taken
+  first, revives at its pose when it names the current scene (official
+  `findRebornPositionRotation`), else world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through
   `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
