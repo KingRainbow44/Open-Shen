@@ -2328,7 +2328,8 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     `the_owners_spawn_restores_the_saved_game_clock_and_lock`, `a_locked_game_time_does_not_advance`
   - see also: ACC-84
   - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky shows
-    morning and the clock menu reads about 07:18; it stays there until Act I's 357.
+    morning and the gate trace's `PlayerGameTimeNotify` reads `game_time` about 438 (07:18), repeated
+    unchanged by the 10 s syncs (the fresh Paimon menu has no clock yet).
 - [x] **WLD-91** The clock menu sets the time (`ChangeGameTimeReq`): only the scene owner, at most
   two extra days ahead, never backwards; a locked clock answers success without change unless the
   request is forced (`is_force_set`).
@@ -13547,7 +13548,7 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
 - [x] **PRO-217** Player props, pause and language decode on their 7.2 ids: `PlayerPropNotify` (22660), `PlayerPropChangeReasonNotify` (27727), `SetPlayerPropReq` (8505), `SetPlayerPropRsp` (8100), `OpenStateChangeNotify` (22263), `PlayerSetPauseReq` (28734), `PlayerSetPauseRsp` (24681), `PlayerSetLanguageReq` (9823), `PlayerSetLanguageRsp` (5892), `PlayerLevelRewardUpdateNotify` (26146), `TakePlayerLevelRewardRsp` (24429). Behaviour: ACC-65, WLD-363, ACC-67, ACC-68, ACC-85, WLD-93.
   - [x] **In-game:** open the Paimon menu (the game pauses), change the game language in Settings and gain Adventure EXP; the gate trace shows `PlayerSetPauseReq` (28734), `PlayerSetLanguageReq` (9823) and `PlayerPropNotify` (22660), each answered where it has a reply, none undecodable.
 - [x] **PRO-218** Naming and the opening decode on their 7.2 ids: `SetPlayerNameReq` (9429), `SetPlayerNameRsp` (21931), `PlayerNicknameNotify` (20881), `PlayerNicknameAuditDataNotify` (7718), `SetPlayerBornDataReq` (8541), `SetPlayerBornDataRsp` (414), `DoSetPlayerBornDataNotify` (5008). Behaviour: ACC-53, ACC-22.
-  - [ ] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) and `SetPlayerNameReq` (9429), each answered, none undecodable, and the name shows on the profile.
+  - [ ] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) carrying the name, answered by `SetPlayerBornDataRsp` (414), none undecodable, and the name shows on the profile (the 7.2 opening sends no `SetPlayerNameReq`).
 - [x] **PRO-219** Namecards, signature and birthday decode on their 7.2 ids: `SetNameCardReq` (3230), `SetNameCardRsp` (5735), `UnlockNameCardNotify` (23430), `SetPlayerSignatureReq` (4867), `SetPlayerSignatureRsp` (1869), `PlayerSignatureNotify` (344), `PlayerSignatureAuditDataNotify` (24086), `SetPlayerBirthdayReq` (26764), `SetPlayerBirthdayRsp` (459), `UpdatePlayerShowNameCardListReq` (28628), `UpdatePlayerShowNameCardListRsp` (21097). Behaviour: ACC-55, ACC-56, ACC-54, ACC-256, FEA-90.
   - [x] **In-game:** on the profile, pick another namecard, change the signature and set a birthday; the gate trace shows `SetNameCardReq` (3230), `SetPlayerSignatureReq` (4867) and `SetPlayerBirthdayReq` (26764), each answered, none undecodable, and the profile shows them after a relog.
 
