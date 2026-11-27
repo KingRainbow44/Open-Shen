@@ -10,6 +10,7 @@ use open_shen_proto::game::{
     CheckArenaChallengeLevelReq, CheckArenaChallengeLevelRsp, EnterArenaChallengeLevelReq,
     EnterArenaChallengeLevelRsp,
 };
+use open_shen_resources::ResourcePack;
 use open_shen_types::{ConfigId, EntityId, Retcode, Uid, Vec3};
 use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::consts::EventType;
@@ -40,7 +41,7 @@ struct ArenaGallery(Entity);
 /// What every check before the gadget found: the owner's main world scene and the level's gallery.
 #[derive(Clone, Copy, Debug)]
 struct ArenaStart {
-    schedule: ActivityScheduleId,
+    center: Vec3,
     scene: Entity,
     gallery_id: GalleryId,
 }
@@ -102,7 +103,7 @@ fn retcode_of(ctx: &HandlerCtx, result: Result<(), Retcode>) -> i32 {
     }
 }
 
-/// Official `startArenaChallengeLevel`'s checks before the gadget, in its order.
+/// Official `startArenaChallengeLevel`'s checks before the gadget, in its order, then the centre.
 fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<ArenaStart, Retcode> {
     let opening = opening_arena(world, ctx.player)?;
     let (_, schedule) = opening;
@@ -116,12 +117,21 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
     if held.is_some_and(|held| world.get::<Gallery>(held.0).is_some()) {
         return Err(Retcode::ARENA_ACTIVITY_ALREADY_STARTED);
     }
+    let center = preview_center(&world.resource::<GameData>().0, schedule)?;
 
     Ok(ArenaStart {
-        schedule,
+        center,
         scene,
         gallery_id,
     })
+}
+
+/// The selector's spot; without one the check refuses as `enter`'s gadget lookup would.
+fn preview_center(data: &ResourcePack, schedule: ActivityScheduleId) -> Result<Vec3, Retcode> {
+    let preview = data.activity().arena_challenge_previews.get(schedule.0);
+    preview
+        .and_then(|preview| preview.center())
+        .ok_or(Retcode::ENTITY_NOT_EXIST)
 }
 
 /// Official `isInMyPlayerWorld`, false in a home world, then `isInMpMode`.
@@ -143,7 +153,7 @@ fn enter(
     level: ArenaLevel,
     start: ArenaStart,
 ) -> Result<(), Retcode> {
-    let gadget = arena_gadget(world, start.scene, start.schedule);
+    let gadget = arena_gadget(world, start.scene, start.center);
     let gadget = gadget.ok_or(Retcode::ENTITY_NOT_EXIST)?;
 
     let players = players_in_scene(world, start.scene);
@@ -208,15 +218,7 @@ fn drop_arena_gallery(world: &mut World, player: Entity) {
 }
 
 /// The group gadget at the schedule's preview centre, the 3.4 client's arena selector.
-fn arena_gadget(
-    world: &mut World,
-    scene: Entity,
-    schedule: ActivityScheduleId,
-) -> Option<ArenaGadget> {
-    let data = world.resource::<GameData>().0.clone();
-    let preview = data.activity().arena_challenge_previews.get(schedule.0);
-    let center = preview.and_then(|preview| preview.center())?;
-
+fn arena_gadget(world: &mut World, scene: Entity, center: Vec3) -> Option<ArenaGadget> {
     let mut gadgets = world.query::<(&InScene, &FromGroup, &Transform)>();
     let candidates = gadgets
         .iter(world)
@@ -248,6 +250,8 @@ fn nearest_within<T>(center: Vec3, candidates: impl IntoIterator<Item = (Vec3, T
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{ActivityTables, ArenaChallengePreviewRow, Table};
+
     use super::*;
 
     #[test]
@@ -264,6 +268,28 @@ mod tests {
         assert_eq!(start(owner(2, WorldKind::Big), WorldMode::Single), not_own);
         let co_op = start(owner(1, WorldKind::Big), WorldMode::Multi);
         assert_eq!(co_op, Err(Retcode::MP_IN_MP_MODE));
+    }
+
+    #[test]
+    fn a_schedule_without_a_preview_center_refuses_as_a_missing_gadget() {
+        let preview = |schedule_id, center_pos_list| ArenaChallengePreviewRow {
+            schedule_id,
+            center_pos_list,
+        };
+        let previews = vec![
+            preview(1, vec![-2188.0, 200.4, -3479.0]),
+            preview(2, Vec::new()),
+        ];
+        let mut data = ResourcePack::for_tests("7.2.0");
+        data.set_activity(ActivityTables {
+            arena_challenge_previews: Table::from_rows("previews", previews).unwrap(),
+            ..ActivityTables::default()
+        });
+        let center_of = |schedule| preview_center(&data, ActivityScheduleId(schedule));
+
+        assert_eq!(center_of(1), Ok(Vec3::new(-2188.0, 200.4, -3479.0)));
+        assert_eq!(center_of(2), Err(Retcode::ENTITY_NOT_EXIST));
+        assert_eq!(center_of(3), Err(Retcode::ENTITY_NOT_EXIST));
     }
 
     #[test]
