@@ -1931,14 +1931,11 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
     `a_spawn_room_outside_a_room_scene_changes_nothing`
   - [x] **In-game:** enter a room scene (a house interior reached through its door); everything in
     the room is present at once, and leaving restores the outside world.
-- [ ] **WLD-65** Room moves the client reports (`EntityMoveRoomNotify`) move the entity between
-  rooms.
-  - partial: handler built (room 0 and uncontrolled senders ignored) / no 7.2 command id, so 7.2
-    room moves never arrive
+- [x] **WLD-65** Room moves the client reports (`EntityMoveRoomNotify`, 7.2 8527) move the entity
+  between rooms; room 0 and uncontrolled senders are ignored.
   - unit-tested: world-scene `a_room_move_from_a_player_without_control_is_ignored`,
     `a_gadget_moved_into_room_one_stays_in_sight_of_a_player_never_moved`,
     `a_room_move_to_room_zero_is_ignored`
-  - blocked: client recovery (`EntityMoveRoomNotify` 7.2 command id)
   - see also: PRO-163
   - [ ] **In-game:** in scene 1004, walk from the lobby into room 100401; the gate decodes the
     client's room move and the room's NPCs appear.
@@ -5462,7 +5459,7 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `a_shot_tells_the_shooter_and_every_player_the_scores`,
     `a_shot_by_a_stranger_or_at_an_unknown_balloon_is_refused`,
     `the_settle_scores_every_player_for_the_owner`
-  - blocked: client recovery (the balloon notifies' 7.2 command ids)
+  - blocked: prerequisite (the 7.2 client lacks the balloon notifies)
   - blocked: server data (079 "Common Lua module bodies")
   - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body, activity-loaded
     dynamic groups and the notifies' 7.2 command ids: with balloon gallery 1001 of group 133003788
@@ -5476,7 +5473,7 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `a_catch_after_landing_and_a_landing_outside_the_run_are_refused`,
     `catches_reach_the_catcher_and_scores_every_player`,
     `the_gallery_stops_once_every_player_in_its_scene_has_landed`
-  - blocked: client recovery (the fall notifies' 7.2 command ids)
+  - blocked: prerequisite (the 7.2 client lacks the fall notifies)
   - [ ] **In-game:** waits on the `FleurFair_Parachute` common module body, activity-loaded dynamic
     groups and the notifies' 7.2 command ids: with fall gallery 2001 of group 133001591 running
     (scene 3, `tp 1813 200 -1549 3`), glide through the balls and land; each ball raises the score
@@ -5489,7 +5486,7 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `the_target_scales_with_the_scene_player_count_and_rides_the_start_notify`,
     `a_catch_scores_for_everyone_and_floors_at_zero`,
     `reaching_the_target_stops_the_gallery_with_the_interrupt_flag`
-  - blocked: client recovery (`GalleryFlowerCatchNotify` 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `GalleryFlowerCatchNotify`)
   - [ ] **In-game:** waits on the `WindFlora` common module body: alone in catch flower gallery 6002
     of the Fleur Fair dungeon (scene 35800), the start shows a target of 200, catches raise the
     counter, and reaching 200 ends the minigame.
@@ -5497,7 +5494,7 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
   (the client's per-hit display: WLD-344).
   - unit-tested: world-play `a_bullet_hit_adds_to_the_players_count_and_tells_only_that_player`,
     `a_broken_floor_fall_counts_per_player_in_the_info`, `a_count_without_its_key_is_refused`
-  - blocked: client recovery (the hit and fall notifies' 7.2 command ids)
+  - blocked: prerequisite (the 7.2 client lacks the hit and fall notifies)
   - [ ] **In-game:** waits on the `BulletGame` and `WindFlora_RecordFloorBreakable` common module
     bodies and the notifies' 7.2 command ids: in the Fleur Fair dungeon (scene 35800), each hit in
     bullet gallery 6005 raises the hit counter, and each fall in broken floor gallery 6003 raises
@@ -5513,9 +5510,9 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
   - [ ] **In-game:** with the coin collect activity open, start level 1 (gallery 33001, group
     133004067) and pick coins; the HUD's coin count rises toward 40 with each pick.
 - [ ] **WLD-381** Coin collect skill choices and the kind's abilities.
-  - partial: the skill info reader built / choices stay empty while `CoinCollectChooseSkillReq` has
-    no 7.2 command id; the kind's abilities are unbuilt
-  - blocked: client recovery (`CoinCollectChooseSkillReq` 7.2 command id)
+  - partial: the skill info reader built / choices stay empty, since the 7.2 client has no
+    `CoinCollectChooseSkillReq`; the kind's abilities are unbuilt
+  - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
@@ -5561,7 +5558,7 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
   - blocked: server data (079 "Instable spray buff gacha")
 - [ ] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor) reach the
   7.2 client.
-  - blocked: client recovery (their 7.2 command ids, 051 task)
+  - blocked: prerequisite (the 7.2 client lacks all seven score notifies)
 
 ### 6.3 Multistage plays
 Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_and_seek.rs`, `tower_defense.rs`). Plans: 051, 053, 062. Milestones: M8.
@@ -5638,6 +5635,12 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   (`GetHideAndSeekMap`, `GetHideAndSeekHunter`, `GetHideAndSeekPreyUidList`,
   `GetHideAndSeekPlayGalleryId`).
   - plan: 062
+  - partial: the pick page's 7.2 commands are mapped (`HideAndSeekSelectAvatarReq` 29019,
+    `HideAndSeekSelectSkillReq` 20612 and its reply 2876, `HideAndSeekSetReadyReq` 9876,
+    `HideAndSeekPlayerSetAvatarNotify` 8658, `HideAndSeekPlayerReadyNotify` 27576) / no handler
+    serves them, and the 7.2 page reads only `hide_and_seek_v4_info` (field 1726, play type 16)
+  - blocked: client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2
+    command ids; the v4 stage types beyond 36 to 39)
   - unit-tested: world-play `start_refuses_an_unknown_map_too_few_players_or_a_hunter_outside_them`,
     `a_start_takes_born_order_and_opens_the_prepare_stage_moving_each_player_in_the_world`,
     `the_info_carries_each_players_battle_info_and_an_empty_one_off_the_scene`,
@@ -5708,7 +5711,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   dungeon's end (`AddMechanicusBuildingPoints`, `GetMechanicusBuildingPoints`,
   `SetMechanicusMonsterPoolVec`, `GetMechanicusMonsterPoolVec`); their build, kill and card stages
   are refused.
-  - blocked: client recovery (`InBattleMechanicusBuildingPointsNotify` 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`)
   - unit-tested: world-play `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
     `building_points_add_and_subtract_with_officials_refusals`,
     `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
@@ -7683,11 +7686,9 @@ Crates: player-quest (`personal_line.rs`). Plans: 060. Milestone: M5.
   - [x] **In-game:** open the story quest page with a story key; locked stories show their level or quest, and unlocking one spends the key and accepts its first quest. Needs the resource pack's `PERSONAL_LINE_UNLOCK` accept row for the line's `startQuestId` (Albedo's 1104001 for line 9, which also waits on global var 10002, set by 38406's finish): without one the main is blocked `NoAcceptData` and the key is spent for nothing.
 - [x] **QST-138** Rewarded commissions count toward a story key (prop 10041) while lines are open.
   - unit-tested: player-quest `rewarded_commissions_count_up_to_one_key_and_redeem_it`, `a_commission_counts_nothing_while_the_lines_are_closed`
-- [ ] **QST-233** Eight counted commissions redeem one story key (`RedeemLegendaryKeyReq`), up to the key cap.
-  - partial: the redeem is built / `RedeemLegendaryKeyReq` has no 7.2 command id, so the client cannot redeem
-  - blocked: client recovery (`RedeemLegendaryKeyReq` command id)
+- [x] **QST-233** Eight counted commissions redeem one story key (`RedeemLegendaryKeyReq`, 7.2 21489), up to the key cap.
   - see also: PRO-166
-  - [ ] **In-game:** blocked until the 7.2 client maps `RedeemLegendaryKeyReq`; then eight rewarded commissions redeem a story key.
+  - [ ] **In-game:** with eight rewarded commissions counted, redeem a story key on a story quest page; the gate trace shows `RedeemLegendaryKeyReq` (21489) answered on 25939, and the story key count rises by one.
 
 ### 9.18 The watcher engine
 Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.rs`, `client.rs`, `report.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M8.
@@ -9657,7 +9658,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - unit-tested: feature-match `a_lone_mp_play_host_waits_for_its_minimum_players`, `an_mp_play_host_with_company_starts_the_play`, `a_guest_joining_a_hosted_mp_play_starts_it_with_them`, `a_friend_joining_a_hosted_mp_play_without_a_match_starts_no_play`, `a_guest_joining_a_hosted_dungeon_starts_no_play`
   - partial: the start intent is raised / no crate executes `StartMatchedPlay` yet
 - [ ] **FEA-215** Mp play owner checks, invites and guest replies.
-  - blocked: client recovery (the mp play requests have no 7.2 command id)
+  - unblocked: command ids recovered (`MpPlayOwnerCheckReq` 29037, `MpPlayOwnerStartInviteReq` 8549; `MpPlayGuestReplyInviteReq` is 21206), handlers not built
 - [ ] **FEA-330** Scene play owner checks, invites and guest replies (`ScenePlayOwnerCheckReq` 21411, `ScenePlayOwnerStartInviteReq` 22320, both mapped).
   - plan: 071 (task "Register the draft guest replies, and build the mp play and scene play owner check, invite and guest reply handlers"; needs official `checkMatchAvailability`, `checkSkipMatchAvailability` and 051's scene play battles)
   - blocked: client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client)
@@ -9903,7 +9904,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 
 - [x] **FEA-245** Effigy challenge (`StartEffigyChallengeReq`, the console's `actdungeon effigy`): a challenge its day has reached with its conditions and difficulty enters its dungeon; the reads (`GetEffigyChallengeLimitTime`, `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`) and `CreateEffigyChallengeMonster` (a pool monster on a free point of its tag with its affixes) drive the fight.
   - unit-tested: feature-activity `opening_of_type_finds_the_opening_record_of_a_type`, `start_effigy_takes_a_challenge_its_day_has_reached_with_its_conditions_and_difficulty`, `start_effigy_refuses_a_closed_activity_an_unknown_challenge_or_a_bad_pick`, `limit_time_is_the_first_time_condition_0_without_one_and_minus_one_for_an_unknown_id`, `effigy_affixes_map_each_monster_condition_onto_its_pools`; script-feature-activity `pool_monsters_take_free_points_of_their_tag_once`, `effigy_reads_are_minus_one_outside_a_dungeon_and_read_the_context_inside`, `is_effigy_condition_selected_is_true_in_a_dungeon_without_a_context`, `create_effigy_challenge_monster_spawns_one_pool_monster_per_pool_on_a_point_of_its_tag`, `create_effigy_challenge_monster_is_minus_one_for_a_bad_pool_list_or_no_activity`
-  - blocked: client recovery (`StartEffigyChallengeReq` has no 7.2 command id; only the console enters)
+  - blocked: prerequisite (the 7.2 client lacks `StartEffigyChallengeReq`; only the console enters)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`; dungeon
@@ -9913,9 +9914,9 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     66).
 - [x] **FEA-246** Effigy challenge V2 (Hypostatic Symphony: Dissonant Verse): `EffigyChallengeV2EnterDungeonReq` (or `actdungeon effigy2`) enters the normal or challenge dungeon by difficulty; the gallery applies the difficulty's T uses and the room skill's team ability group while the host is in, and a won room moves its `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers up to its difficulty; the detail lists every level open from its day.
   - unit-tested: feature-activity `start_effigy_v2_enters_the_normal_or_the_challenge_dungeon_by_difficulty`, `effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest`, `a_finished_room_moves_its_watchers_up_to_its_difficulty`, `a_room_off_a_v2_level_dungeon_moves_nothing`, `the_detail_lists_every_level_open_from_its_day`; script-feature-activity `effigy_v2_difficulty_reads_the_challenge_dungeon_context_only`
-  - partial: the room's 7.2 gallery info is unmapped; `EffigyChallengeV2ChooseSkillReq` has no 7.2 type; room skill team ability groups apply only where the pack defines them (most `ActivityAbility_EffigyChallenge_V5_*` groups are undefined and skipped)
+  - partial: the room's 7.2 gallery info is unmapped; the 7.2 client lacks `EffigyChallengeV2ChooseSkillReq`; room skill team ability groups apply only where the pack defines them (most `ActivityAbility_EffigyChallenge_V5_*` groups are undefined and skipped)
   - blocked: server data (079 "Gallery and activity ability groups")
-  - blocked: client recovery (the V2 enter request has no 7.2 command id; only the console enters)
+  - blocked: prerequisite (the 7.2 client lacks `EffigyChallengeV2EnterDungeonReq`; only the console enters)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`; challenge
@@ -9942,7 +9943,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     ability, and the skill's effect no longer triggers.
 - [x] **FEA-247** Channeller slab loop dungeons (`ChannellerSlabEnterLoopDungeonReq` from a `DungeonEntry` point listing the dungeon, or `actdungeon slab`): the stage and difficulty map to the dungeon, the time limit and condition branches drive the tides.
   - unit-tested: feature-activity `start_slab_loop_maps_the_stage_and_difficulty_to_its_dungeon`; script-feature-activity `slab_loop_reads_need_the_context_and_no_activity`
-  - blocked: client recovery (the loop dungeon requests have no 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabEnterLoopDungeonReq`; only the console enters)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`; loop
@@ -9950,8 +9951,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     challenge timer starts at 10:00 (condition 201) and condition 315's branch raises the first tide
     to 4, so 7 monsters spawn (6 without it).
 - [ ] **FEA-248** Slab buffs, tokens, the assist and the loop dungeons' condition picks and first pass rewards.
-  - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq`)
-  - blocked: client recovery (the loop dungeon condition and reward requests have no 7.2 type)
+  - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon condition and first pass reward requests)
 - [x] **FEA-249** Char amusement (activity 5099): the dungeon on its first level's gallery scene (`actdungeon amusement`); each level fields its trial avatars alone (lent as reason 13), switching at each level and recalled on leaving; a won stage open from its day keeps its best finish time and moves `CHAR_AMUSEMENT_FINISH_STAGE_ID`.
   - unit-tested: feature-activity `start_char_amusement_enters_the_dungeon_on_its_first_level_gallery_scene`, `start_char_amusement_needs_the_opening_activity_and_its_overall_row`, `a_won_stage_keeps_its_best_time_through_a_relog`, `the_detail_lists_every_stage_open_from_its_day_with_its_record`, `a_stage_not_yet_open_or_a_closed_activity_records_nothing`, `a_won_stage_moves_its_finish_stage_watcher`
   - blocked: server data (079 "Char amusement overall server fields")
@@ -9982,7 +9982,6 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     copy are gone from the character list.
 - [x] **FEA-251** The mist trial run: the gallery's start sets the level's `serverGlobalValueKey` on the team entity, the floor level rises through `SetMistTrialServerGlobalValue`, and a fallen party gets `MistTrialDunegonFailNotify` (`FailMistTrialDungeonChallenge`).
   - unit-tested: script-feature-activity `fail_mist_trial_dungeon_challenge_tells_the_players_with_an_opening_mist_trial`, `fail_mist_trial_dungeon_challenge_is_minus_one_off_a_dungeon`, `set_mist_trial_server_global_value_writes_the_rows_key_on_the_owners_team`, `set_mist_trial_server_global_value_is_minus_one_without_the_activity_or_the_row`
-  - partial: `MistTrialFloorLevelNotify` has no 7.2 type, so the floor level never shows
   - see also: CMB-90
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5114001 5114
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then enter mist trial dungeon 8301 (scene 47201);
@@ -9993,7 +9992,8 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     when group 247201001 raises the floor level, the gate trace shows a
     `ServerGlobalValueChangeNotify` for `SGV_ABILITY_Mist_Level` on the team entity, and when the
     whole party falls the client gets `MistTrialDunegonFailNotify` for 8301, with no "is not bound"
-    line for either call. `MistTrialFloorLevelNotify` has no 7.2 mapping, so the gate drops it.
+    line for either call; each floor rise also sends `MistTrialFloorLevelNotify` (29696) with the
+    new floor.
 - [x] **FEA-252** The mist trial settle: a won gallery records the first pass, the fastest clear and its team, the strongest blow and its avatar (`MistTrialSettleNotify`); each settled run of an open level counts a try; the stats move `DUNGEON_MIST_TRIAL_STAT` and `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`.
   - unit-tested: feature-activity `a_won_gallery_records_the_first_pass_and_the_fastest_team`, `a_lost_gallery_records_nothing_but_still_notifies`, `a_win_keeps_the_strongest_blow_and_the_avatar_that_dealt_it`, `every_settled_run_of_an_open_level_counts_a_try`, `the_stat_watcher_adds_its_dungeon_and_stats_delta`, `the_finish_watcher_compares_the_stat_by_its_ordering`, `each_ordering_compares_as_official`
   - [ ] **In-game:** clear level 14's challenge; the result screen shows the clear time and team,
@@ -10024,7 +10024,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     none.
 - [ ] **FEA-255** The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context; `CrystalLinkDungeonTeamSetUp` answers -1 until then.
   - unit-tested: script-feature-activity `team_set_up_answers_the_no_context_failure`
-  - blocked: client recovery (`CrystalLinkEnterDungeonReq` has no 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`)
 
 ### 10.22 Open-world activities
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
@@ -10063,7 +10063,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     relog, the next `ActivityInfoNotify` for 2004 shows that stage open.
 - [x] **FEA-258** Expedition (5017) daily challenges: every challenge row listed, each reset day's challenge group registered and kept until the content closes after the 7.2 const's seven days (or settle, or a new schedule); `ExpeditionChallengeEnterRegion` and `FinishExpeditionChallenge` pay the reward once on its own reset day.
   - unit-tested: feature-activity `opening_an_expedition_lists_every_challenge_and_loads_the_first_days_group`, `no_expedition_opens_without_its_schedule`, `each_reset_day_loads_its_own_challenge_and_keeps_the_past_groups`, `the_content_closes_on_the_reset_after_its_last_day`, `a_new_schedule_unloads_the_replaced_records_groups`, `login_registers_every_loaded_group_again`, `settling_unloads_every_loaded_group_now`, `entering_a_challenge_region_notifies_until_it_is_finished`, `finishing_a_challenge_pays_its_reward_once`, `finishing_past_the_open_day_pays_nothing_but_finishes`, `a_refused_grant_still_finishes_the_challenge`, `an_unknown_reward_refuses_the_grant_but_finishes`, `the_detail_survives_a_relog`; script-feature-activity `enter_region_is_0_and_notifies_the_owner_while_the_expedition_opens`, `enter_region_and_finish_are_minus_one_without_an_opening_expedition`, `finish_expedition_challenge_is_0_once_and_minus_one_after`, `enter_region_stays_0_once_the_challenge_is_finished`
-  - partial: `ExpeditionChallengeEnterRegionNotify` has no 7.2 type, so the region cue never shows
+  - partial: the 7.2 client has no `ExpeditionChallengeEnterRegionNotify`, so the region cue never shows
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
     with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later (both
     like `2026-11-22T05:00:00Z`), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
@@ -10200,7 +10200,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     starts. Startle fungus 512001 until its catch progress fills; the server log has no
     `UpdatePlayerGalleryScore` failure, and after a relog the fungus no longer spawns there.
 - [ ] **FEA-267** Fungus fighter cultivation by request, renaming, the training runtime, round settle and snapshots.
-  - blocked: client recovery (`FungusCultivateReq` and `FungusRenameReq` have no 7.2 type)
+  - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq` and `FungusRenameReq`)
 - [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` answers -1.
   - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`; script-feature-activity `unlock_float_signal_answers_minus_one`
   - partial: signals and stages are not built; races are FEA-342
@@ -10376,7 +10376,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-283** The roguelike dungeon and rogue diary kinds; their eleven script calls answer official's no-runtime values meanwhile.
   - unit-tested: script-feature-activity `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`, `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`, `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`, `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`, `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`, `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`, `the_rogue_diary_calls_answer_the_not_running_values`
   - blocked: server data (079 "Roguelike dungeon weights")
-  - blocked: client recovery (the rogue diary start requests' 7.2 command ids)
+  - blocked: prerequisite (the 7.2 client lacks `StartRogueDiaryPlayReq`)
   - [ ] **In-game:** test dungeon 2110 (scene 50055) has no 7.2 entry point: run `open-shen-cli
     activity calendar set activity 2008001 2008 <begin> <end>`, with `<begin>` before now and
     `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in, enter dungeon 2110 with
@@ -10398,7 +10398,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: client recovery (`GachaActivityCreateRobotReq` has no 7.2 message)
 - [ ] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
   - plan: 062 (task "The runtime cultivation's cultivate row `taskId`", needs a runtime value)
-  - blocked: client recovery (`FungusCultivateReq` has no 7.2 type)
+  - blocked: prerequisite (the 7.2 client lacks `FungusCultivateReq`)
 - [x] **FEA-357** Irodori (2012) flower themes: the GM `irodori flowerfinish <theme_id>` (official `IRODORI FLOWER_FINISH`) satisfies a theme with a row once, publishing the theme's quest event and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watcher, and the detail lists the satisfied themes.
   - unit-tested: feature-activity `a_finished_theme_is_published_and_recorded_once`, `an_unknown_theme_or_a_closed_activity_changes_nothing`, `the_detail_lists_the_satisfied_themes_and_nothing_else`, `a_newly_satisfied_theme_moves_its_flower_theme_watcher_once`; resources `an_irodori_flower_theme_is_keyed_by_its_theme_id`; game `irodori_parses_flowerfinish_and_refuses_a_bad_line`
   - see also: QST-58
@@ -11068,6 +11068,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
 - [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
 - [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
+  - partial: the schedule, history and honor commands have 7.2 ids (`GCGGetArenaScheduleInfoReq` 26854 / `Rsp` 27786, `GCGArenaScheduleBriefInfoNotify` 545, `GCGGetArenaHistoryInfoReq` 25428 / `Rsp` 26385, `GCGGetArenaHistoryDeckDetailInfoReq` 7104 / `Rsp` 25844, `GCGGetArenaHonorCharacterInfoReq` 20245 / `Rsp` 422, `GCGDeckHonorCharacterInfoNotify` 4172) / five `GCGArenaScheduleDetailInfo` counts stay unmapped
   - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
   - blocked: client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`)
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the arena result.
@@ -11077,7 +11078,8 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
   - blocked: human decision (074: official 3.4 has no card game arena, PvE activity or pick duel; each needs a design)
-  - blocked: client recovery (`JourneyStartPickGameReq`, `JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id)
+  - blocked: prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`)
+  - blocked: client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
   - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
     `startLevel`'s default does / not built
@@ -13025,8 +13027,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
 - [x] **PRO-305** The client's drag-back request `ForceDragBackTransferNotify` decodes on 29057. Behaviour: WLD-357.
   - unit-tested: proto-v72 `v72_force_drag_back_transfer_notify_is_29057`
   - [ ] **In-game:** run WLD-53's strict-row walk; about 10 s after the avatar is more than 20 m from where it started, the gate trace shows `ForceDragBackTransferNotify` decoded on 29057, never an undecodable command.
-- [ ] **PRO-163** `EntityMoveRoomNotify` has a 7.2 command, so house room moves are decoded. Behaviour: WLD-65.
-  - blocked: client recovery (`EntityMoveRoomNotify` cmd id)
+- [x] **PRO-163** `EntityMoveRoomNotify` has a 7.2 command (8527: `entity_id` 3, `dest_room_id` 5), so house room moves are decoded. Behaviour: WLD-65.
   - [ ] **In-game:** in a Floating Abode realm, walk into the mansion and from room to room; the gate trace shows each `EntityMoveRoomNotify` decoded, never an undecodable command.
 - [x] **PRO-188** Scene entry replies and the scene and world state notifies decode on their 7.2 ids: `EnterSceneReadyRsp` (9948), `SceneInitFinishRsp` (21392), `EnterSceneDoneRsp` (298), `PostEnterSceneRsp` (26760), `EnterScenePeerNotify` (28392), `GuestPostEnterSceneNotify` (3660), `SceneDataNotify` (3377), `ScenePlayerInfoNotify` (29039), `SceneTimeNotify` (2094), `LevelTagDataNotify` (25174), `ScenePlayerBackgroundAvatarRefreshNotify` (9170), `SyncScenePlayTeamEntityNotify` (25445), `WorldDataNotify` (7828), `WorldPlayerInfoNotify` (20401), `PlayerWorldSceneInfoListNotify` (29592), `HostPlayerNotify` (3672), `SyncTeamEntityNotify` (28486), `DelTeamEntityNotify` (22143). Behaviour: DUN-89, WLD-23, WLD-27, WLD-96, WLD-24, WLD-89.
   - [x] **In-game:** log in and teleport to another scene; the gate trace shows the four enter-scene replies, `SceneDataNotify`, `ScenePlayerInfoNotify`, `SceneTimeNotify`, `WorldDataNotify`, `WorldPlayerInfoNotify`, `HostPlayerNotify` and `SyncTeamEntityNotify` on their ids, none undecodable, and the world loads.
@@ -13322,7 +13323,8 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - unit-tested: proto-v72 `v72_scene_play_owner_check_and_start_invite_carry_the_play_and_skip_match`
   - [ ] **In-game:** as the world owner, start a scene play from its gadget; the gate trace shows `ScenePlayOwnerCheckReq` on 21411 and, after a successful 1868, `ScenePlayOwnerStartInviteReq` on 22320, both with the play id.
 - [ ] **PRO-81** The co-op requests no handler takes yet have 7.2 commands: `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`.
-  - partial: the replies `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp` are mapped / none of the four requests is
+  - partial: the replies `MpPlayOwnerCheckRsp` and `MpPlayOwnerStartInviteRsp`, `MpPlayOwnerCheckReq` (29037: `mp_play_id` 14, `is_skip_match` 5) and `MpPlayOwnerStartInviteReq` (8549: `mp_play_id` 7, `is_skip_match` 10) are mapped / `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` are not
+  - [ ] **In-game:** in co-op, the host starts an mp play from its entry; the gate trace shows `MpPlayOwnerCheckReq` (29037) decoded, then `MpPlayOwnerStartInviteReq` (8549), never undecodable.
   - blocked: human decision (009 q5)
 - [x] **PRO-225** The co-op screen replies and online info decode on their 7.2 ids: `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184), `GetOnlinePlayerInfoReq` (22360), `GetOnlinePlayerInfoRsp` (8094), `GetPlayerMpModeAvailabilityRsp` (21234), `ScenePlayInfoListNotify` (27732). Behaviour: MP-3, MP-4, FEA-217.
   - [ ] **In-game:** open the co-op screen and look up a player by uid; the gate trace shows `GetWorldMpInfoRsp` (5681), `GetOnlinePlayerListRsp` (24184) and `GetOnlinePlayerInfoReq` (22360) answered on 8094, none undecodable, and the player's card shows.
@@ -13389,12 +13391,10 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - blocked: client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`)
   - [ ] **In-game:** open a story chapter whose Adventure Rank requirement is not met; the quest page shows the rank it needs.
 - [ ] **PRO-165** `QuestUpdateQuestTimeVarNotify` has a 7.2 command, so a quest time var change reaches the client without a quest update.
-  - partial: time vars reach the client only in `ParentQuest.time_var_map` / the notify has no 7.2 type
-  - blocked: client recovery (`QuestUpdateQuestTimeVarNotify` cmd id)
+  - partial: time vars reach the client only in `ParentQuest.time_var_map` / the 7.2 client has no such notify
+  - blocked: prerequisite (the 7.2 client lacks `QuestUpdateQuestTimeVarNotify`)
   - [ ] **In-game:** run a quest whose step waits on a game-time var (a "come back tomorrow" step); the gate trace shows the time var change sent, and the step's countdown updates without a relog.
-- [ ] **PRO-166** `RedeemLegendaryKeyReq` has a 7.2 command, so a Story Key can be redeemed. Behaviour: QST-233.
-  - partial: `RedeemLegendaryKeyRsp` (25939) is mapped / the request has no 7.2 type
-  - blocked: client recovery (`RedeemLegendaryKeyReq` cmd id)
+- [x] **PRO-166** `RedeemLegendaryKeyReq` has a 7.2 command (21489, empty; its `Rsp` is 25939), so a Story Key can be redeemed. Behaviour: QST-233.
   - [ ] **In-game:** redeem a Story Key on a character's story quest page; the gate trace shows `RedeemLegendaryKeyReq` decoded, never undecodable, and the key count drops by one.
 - [x] **PRO-228** The quest list and quest vars decode on their 7.2 ids: `QuestListNotify` (7876), `QuestListUpdateNotify` (24303), `QuestDelNotify` (21564), `QuestUpdateQuestVarReq` (27263), `QuestUpdateQuestVarRsp` (25328), `QuestUpdateQuestVarNotify` (2181), `QuestGlobalVarNotify` (2810), `AddQuestContentProgressReq` (6284), `AddQuestContentProgressRsp` (816), `FinishedParentQuestNotify` (897), `FinishedParentQuestUpdateNotify` (26691), `CancelFinishParentQuestNotify` (5441), `ServerCondMeetQuestListUpdateNotify` (27761), `QuestRenameAvatarReq` (20095), `QuestRenameAvatarRsp` (24045). Behaviour: QST-19, QST-20, QST-22, QST-23, QST-29, QST-28.
   - [x] **In-game:** accept and finish a quest step; the gate trace shows `QuestListNotify` (7876) at login, `QuestListUpdateNotify` (24303), `FinishedParentQuestUpdateNotify` (26691) and `QuestUpdateQuestVarNotify` (2181), none undecodable, and the quest log follows.
@@ -13727,51 +13727,56 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: client recovery (`ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` cmd ids)
   - [ ] **In-game:** with a new activity scheduled, open the Events menu and dismiss the activity's banner; the gate trace shows `ActivityBannerClearReq` decoded, never undecodable, and the banner stays dismissed after a relog.
 - [ ] **PRO-159** Entering an activity dungeon has 7.2 commands: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `EnterTrialAvatarActivityDungeonReq` (its `Rsp` is 29493), `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartArenaChallengeLevelReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`.
-  - blocked: client recovery (the activity dungeon entry cmd ids)
-  - [ ] **In-game:** with an Effigy Challenge V2 or Channeller Slab event open, enter its dungeon from the event page; the gate trace shows the enter request decoded, never undecodable, and the dungeon loads.
+  - partial: `EnterTrialAvatarActivityDungeonReq` is 20741 (`trial_avatar_index_id` 3, `activity_id` 7, `enter_point_id` 10)
+  - blocked: prerequisite (the 7.2 client lacks `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`)
+  - blocked: client recovery (`StartArenaChallengeLevelReq` cmd id)
+  - [ ] **In-game:** with a character trial event scheduled, enter a trial from its page; the gate trace shows `EnterTrialAvatarActivityDungeonReq` (20741) decoded, never undecodable, and answered on 29493.
 - [ ] **PRO-160** The Effigy Challenge requests have 7.2 commands: `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`.
-  - blocked: client recovery (the Effigy Challenge cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks the three requests)
   - [ ] **In-game:** with an Effigy Challenge event scheduled, pick a challenge skill and a condition on its page; the gate trace shows `EffigyChallengeV2ChooseSkillReq` and `SelectEffigyChallengeConditionReq` decoded, never undecodable.
 - [ ] **PRO-161** The Channeller Slab loop dungeon requests have 7.2 commands: `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq` (and their `ChannelerSlab` spellings).
-  - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq`)
-  - blocked: client recovery (the Channeller Slab loop dungeon cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks the four requests)
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
 - [ ] **PRO-173** The Bartender requests have 7.2 commands: `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` (its `Rsp` is 22650) and `BartenderGetFormulaReq` (a 7.2 type with no cmd id; its `BartenderGetFormulaRsp` is 3364).
-  - blocked: client recovery (the Bartender request cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks the three requests)
   - [ ] **In-game:** with the Bartender event scheduled, complete an order at the bar; the gate trace shows `BartenderCompleteOrderReq` decoded, never undecodable.
 - [ ] **PRO-174** The Sea Lamp requests have 7.2 commands: `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` and `SeaLampTakePhaseRewardReq`.
-  - blocked: client recovery (the Sea Lamp cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq`)
+  - blocked: client recovery (`SeaLampTakePhaseRewardReq` cmd id)
   - [ ] **In-game:** with the Sea Lamp event scheduled, contribute an item on its page; the gate trace shows `SeaLampContributeItemReq` decoded, never undecodable.
 - [ ] **PRO-175** The Vintage Market requests have 7.2 commands: `VintageMarketDeliverItemReq`, `VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketStoreChooseStrategyReq`, `VintageMarketStoreUnlockSlotReq` and `VintageMarketStoreViewStrategyReq`.
   - blocked: prerequisite (the 7.2 client lacks the six Vintage Market requests)
   - [ ] **In-game:** with the Vintage Market event scheduled, start a store round and deliver an item; the gate trace shows `VintageMarketStartStorePlayReq` and `VintageMarketDeliverItemReq` decoded, never undecodable.
 - [ ] **PRO-176** The Fungus Fighters requests have 7.2 commands: `FungusCultivateReq` and `FungusRenameReq`.
-  - blocked: client recovery (the Fungus cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks both requests)
   - [ ] **In-game:** with the Fungus Fighters event scheduled, cultivate a fungus and rename it; the gate trace shows both requests decoded, never undecodable.
 - [ ] **PRO-177** The Lantern Rite fireworks reform has a 7.2 command: `LanternRiteDoFireworksReformReq`.
-  - blocked: client recovery (`LanternRiteDoFireworksReformReq` cmd id)
+  - blocked: prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`)
   - [ ] **In-game:** with the Lantern Rite fireworks event scheduled, reform a firework on its page; the gate trace shows `LanternRiteDoFireworksReformReq` decoded, never undecodable.
 - [ ] **PRO-178** The roguelike and rogue diary requests have 7.2 commands: `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq`, `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`.
-  - blocked: client recovery (the roguelike and rogue diary cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`)
+  - blocked: client recovery (`EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` cmd ids)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
 - [ ] **PRO-179** The Fleur Fair requests have 7.2 commands: `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`.
-  - blocked: client recovery (the Fleur Fair cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`)
+  - blocked: client recovery (`FleurFairMusicGameStartReq` cmd id)
   - [ ] **In-game:** with the Fleur Fair event scheduled, start and finish its music game; the gate trace shows `FleurFairMusicGameStartReq` and `FleurFairMusicGameSettleReq` decoded, never undecodable.
 - [ ] **PRO-180** The coin collect skill choice has a 7.2 command: `CoinCollectChooseSkillReq`.
-  - blocked: client recovery (`CoinCollectChooseSkillReq` cmd id)
+  - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
   - [ ] **In-game:** with the coin collect event scheduled, choose a skill before a round; the gate trace shows `CoinCollectChooseSkillReq` decoded, never undecodable.
 - [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq` (its `ReceivedTrialAvatarActivityRewardRsp` is 23468); `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped.
   - blocked: client recovery (the listed activity request cmd ids)
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
-  - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`)
-  - blocked: client recovery (`ExpeditionChallengeEnterRegionNotify` cmd id, `cur_challenge_id`)
+  - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
+  - blocked: client recovery (`cur_challenge_id`)
   - [ ] **In-game:** with the expedition challenge event scheduled, start a challenge and walk into its region; the gate trace shows `ExpeditionStartReq` decoded and the region entry notified, never undecodable.
 - [ ] **PRO-183** The mist trial floor and dig mark notifies have 7.2 commands: `MistTrialFloorLevelNotify` and `DigActivityMarkPointChangeNotify`.
-  - blocked: client recovery (`MistTrialFloorLevelNotify`, `DigActivityMarkPointChangeNotify` cmd ids)
+  - partial: `MistTrialFloorLevelNotify` is 29696 (`dungeon_scene_id` 2, `floor_level` 13)
+  - blocked: prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`)
   - [ ] **In-game:** with a mist trial activity open, clear a floor; the trial page shows the next floor unlocked without a relog, from `MistTrialFloorLevelNotify`.
 - [ ] **PRO-184** The seven gallery score notifies have 7.2 commands: `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify`.
-  - blocked: client recovery (the gallery score notify cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks all seven)
   - [ ] **In-game:** play a balloon shooting gallery; each hit adds its score on screen from `GalleryBalloonScoreNotify`.
 - [ ] **PRO-185** `CharAmusementInfo` carries `preview_stage_index` and `total_cost_time`.
   - blocked: client recovery (`CharAmusementInfo` `preview_stage_index`, `total_cost_time`)

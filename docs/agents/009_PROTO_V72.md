@@ -2949,3 +2949,88 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     journey pick and `GCGPickDetailReq` and `GCGPickGiveUpReq` requests, `GCGPVEStartGameRsp`
     (retcode only), the vintage camp notifies, `ExpeditionChallengeEnterRegionNotify` and the
     rest of the section 4 command id blockers, which this pass did not reach.
+- [11-26-2026] (17:46:49) `fix/proto-v72-recover-activity-cmds-2`, second pass over the section 4
+  command id blockers, same method. Each mapping is an `overrides.json` entry with a golden test
+  seen failing first.
+  - `EntityMoveRoomNotify` 8527 (`entity_id` 3, `dest_room_id` 5): its only sender runs when the
+    local avatar's position enters another room of the room list (each room's bounds tested),
+    with the avatar's entity id and the new room, and only when the room changed (WLD-65).
+  - `MistTrialFloorLevelNotify` 29696 (`dungeon_scene_id` 2, `floor_level` 13): the obfuscated
+    `dungeon_scene_id` occurs only here and in `MistTrialSettleNotify`; the client never sends it.
+  - `EnterTrialAvatarActivityDungeonReq` 20741 (`trial_avatar_index_id` 3, `activity_id` 7,
+    `enter_point_id` 10): the only class holding the three names together; its reply 29493 was
+    mapped already.
+  - `RedeemLegendaryKeyReq` 21489 (empty): its sender refuses while the counted commissions
+    (prop 10041) are below the cost or the held story keys (item 107) are at their limit, and
+    otherwise sends 21489 (QST-233).
+  - `MpPlayOwnerCheckReq` 29037 (`mp_play_id` 14, `is_skip_match` 5) and
+    `MpPlayOwnerStartInviteReq` 8549 (`mp_play_id` 7, `is_skip_match` 10), base commands 1848
+    and 1849: the two unmapped requests holding only those names, sent by one co-op controller.
+    The `MpPlayOwnerCheckRsp` handler sends 8549 on retcode 0 (after a confirmation when others
+    are in the world), and the 8549 sender clears the controller's reply table, as the
+    `ScenePlayOwnerStartInviteReq` sender does. 071 handles both, so open question 5's condition
+    holds for these two.
+  - Hide and seek pick page, base commands 1850 to 1855 (WLD-347):
+    `HideAndSeekSelectSkillReq` 20612 (`skill_list` 5) and its reply 2876 (`skill_list` 11,
+    `retcode` 8), the only commands holding the battle info's obfuscated `skill_list`;
+    `HideAndSeekSelectAvatarReq` 29019 (`avatar_id` 14) and `HideAndSeekSetReadyReq` 9876
+    (empty), both sent by the page that also sends 20612; `HideAndSeekPlayerSetAvatarNotify` 8658
+    (`avatar_id` 4, `uid` 13, `costume_id` 8), whose handler writes the avatar and costume into
+    the uid's battle info entry, and `HideAndSeekPlayerReadyNotify` 27576 (`uid_list` 13), whose
+    handler sets `is_ready` on the listed uids' entries. Every one of these handlers, and the page's
+    setup, acts only while the play info's oneof holds `hide_and_seek_v4_info` (field 1726, a
+    `battle_info_map`, `hider_uid_list`, `is_record_score`, `hunter_uid` and `map_id` without
+    `stage_type`) and the play type is 16; the 3.4 `hide_and_seek_info` (1117) this server sends
+    is read by no dispatched handler. The avatar and ready replies stay unmapped: four
+    `avatar_id` plus `retcode` and four `retcode`-only replies share the multistage dispatcher
+    with nothing telling them apart.
+  - Card game arena, base commands 1856 to 1860 (GCG-102, 074): the arena module's dispatcher
+    handles 27786, 27846, 22671, 25844, 26385, 422, 545 and 4172. 27786 holds the schedule
+    detail info the start and cancel replies carry, a two-uint32-and-bool message (the finish
+    info) and a `schedule_id`-and-uint32 message (the look back info), so it is
+    `GCGGetArenaScheduleInfoRsp`; its empty request 26854 is sent by the arena page's setup.
+    26385's handler opens the history page, whose deck request is 7104 (`schedule_id`, deck
+    index) answered on 25844; the empty 25428 sent from the arena page's history button is its
+    request. 20245 is the one `schedule_id`-only request sent from the arena module (honor
+    request, reply 422); 545 holds `cur_schedule_id`, `is_in_challenge` and the end schedule id;
+    4172 holds `character_card_list` alone. Nested names follow from shared obfuscated names: the
+    deck detail's and deck brief's one uint32 is the win count, so the finish info's other uint32
+    is the fail count, and the look back info's uint32 is the best win count.
+  - The 7.2 client lacks these, now prerequisites in the catalogue: every class holding their
+    obfuscated fields has no cmd id, or no 7.2 command holds them at all.
+    - Classes without a cmd id: `CoinCollectChooseSkillReq` and its reply,
+      `CrystalLinkEnterDungeonReq` and its reply, `StartEffigyChallengeReq` and its reply,
+      `SelectEffigyChallengeConditionReq` and its reply, `TakeEffigyFirstPassRewardReq` and its
+      reply, `EnterChessDungeonReq`, `LanternRiteDoFireworksReformReq` and its reply,
+      `BartenderCompleteOrderReq`, `BartenderCancelOrderReq` (and its reply),
+      `BartenderGetFormulaReq`, `FleurFairReplayMiniGameReq` and its reply,
+      `SelectAsterMidDifficultyReq`, the three Channeller Slab loop dungeon requests (enter,
+      condition, first pass reward), `JourneyStartPickGameReq`, and the balloon shoot notify's
+      shape.
+    - No 7.2 command holds their fields: the seven gallery score notifies (every command holding
+      `gallery_id` was checked), `DigActivityMarkPointChangeNotify` (only
+      `DigActivityDetailInfo` holds the mark list), `QuestUpdateQuestTimeVarNotify` (only
+      `ParentQuest` holds `time_var_map`), `ExpeditionChallengeEnterRegionNotify`,
+      `FungusCultivateReq`, `FungusRenameReq`, `EffigyChallengeV2EnterDungeonReq`,
+      `EffigyChallengeV2ChooseSkillReq`, `StartBuoyantCombatGalleryReq`,
+      `ElectroherculesBattleSelectDifficultyReq`, `StartRogueDiaryPlayReq` (and its reply),
+      `RogueSwitchAvatarReq`, `UpgradeRoguelikeShikigamiRsp`, `FleurFairMusicGameSettleRsp`,
+      `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq`.
+    - `InBattleMechanicusBuildingPointsNotify`: no Mechanicus command has a 7.2 type, and of the
+      three commands holding one uint32 map, 1757 is a client request, 7176 is handled by the
+      item module and 27165 by a dispatcher of 67 commands none of which maps to a 3.4 message.
+  - Undecided, left as they were: the empty requests (`FurnitureMakeHelpReq` and
+    `HomePlantInfoReq`, still 5161 and 7994 untold; `PlayerGetForceQuitBanInfoReq`, one of the
+    co-op controller's empty requests 375, 3385 and 26756;
+    `GetActivityScheduleReq`, `GetOpActivityInfoReq`, `GachaActivityCreateRobotReq`);
+    `ActivityTakeAllScoreRewardReq` (its reply is likely 5544, the one command holding
+    `activity_id`, `retcode` and one repeated uint32, unmapped until the request is found);
+    `BackRebornGalleryReq` (eight unmapped requests hold `gallery_id` alone);
+    `EnterIrodoriChessDungeonReq` (22129 and its reply 2275 share a level id and a bool, but that
+    bool's name is common to many activity enter infos); `StartArenaChallengeLevelReq`;
+    `VintageHuntingStartGalleryReq` and `VintageCampStageFinishNotify` (three commands hold
+    `stage_id` alone); `VintageCampGroupBundleRegisterNotify`; `TakeDeliveryDailyRewardReq`;
+    `SeaLampTakePhaseRewardReq` (34102 and its reply 37682 hold `activity_id` and one unnamed
+    uint32); `FleurFairMusicGameStartReq`; `EquipRoguelikeRuneReq` and
+    `TriggerRoguelikeRuneReq`; `JourneyInvitePickGameReq`, `GCGPickDetailReq`,
+    `GCGPickGiveUpReq` and `GCGPVEStartGameRsp`.
