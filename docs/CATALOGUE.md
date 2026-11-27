@@ -7591,6 +7591,56 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
   - [ ] **In-game:** start main 79060 (Towards the Lighthouse, or Far Away) at its first step (`quest accept 7906018 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
+- [ ] **QST-276** Quest accept audit B7: a step whose finish or fail talks branch, each beginning only on its own value of a quest var, a quest global var or the traveler's gender, takes `LOGIC_OR` (`Inferred` rows), so the one talk the dialog offers finishes or fails it; official 3.4 gives all 108 such lists it holds `LOGIC_OR`.
+  - plan: 080 (task B7)
+  - partial: 171 `Inferred` rows (162 finish, 9 fail) over 125 mains / 28 steps with no accept row wait on their accept data, and 38 lists that chain, only partly clash or hold a content that is not a talk go to capture (080 Progress lists them)
+  - unit-tested: player-quest `the_b7_branch_talk_lists_read_logic_or`, `talk_2402102_alone_finishes_a_forced_2402101` (real pack built with the B7 rows)
+  - [ ] **In-game:** main 601: `quest accept <step> --force @<uid>` for 60125 (talks 60115 and 60116, by its main's quest var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 4004: `quest accept <step> --force @<uid>` for 400428 (talks 400420 and 400413, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 5023: `quest accept <step> --force @<uid>` for 502310 (talks 502316 and 502358, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 5024: `quest accept <step> --force @<uid>` for 502405 (talks 502410 and 502407, by a quest global var) then 502414 (talks 502401 and 502432, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 6020: `quest accept <step> --force @<uid>` for 602012 (talks 602009 and 602023, by the traveler's gender), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 8018: `quest accept <step> --force @<uid>` for 801810 (talks 801819 and 801809, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 8021: `quest accept <step> --force @<uid>` for 802104 (talks 802104 and 802113, by the traveler's gender), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 13019: `quest accept <step> --force @<uid>` for 1301901 (talks 1301928 and 1301929, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 14007: `quest accept <step> --force @<uid>` for 1400702 (talks 1400701 and 1400719, by a quest global var) then 1400713 (talks 1400718 and 1400720, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 14009: `quest accept <step> --force @<uid>` for 1400904 (talks 1400908 and 1400909, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 14020: `quest accept <step> --force @<uid>` for 1402002 (talks 1402002 and 1402011, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 14038: `quest accept <step> --force @<uid>` for 1403805 (talks 1403812 and 1403813, by a quest global var) then 1403823 (talks 1403805 and 1403806, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15001: `quest accept <step> --force @<uid>` for 1500103 (talks 1500102 and 1500107, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15006: `quest accept <step> --force @<uid>` for 1500605 (talks 1500610 and 1500612, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15008: `quest accept <step> --force @<uid>` for 1500802 (talks 1500802 and 1500807, by its main's quest var) then 1500806 (talks 1500804 and 1500808, by its main's quest var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15009: `quest accept <step> --force @<uid>` for 1500907 (talks 1500902 and 1500911, by its main's quest var) then 1500908 (talks 1500905 and 1500908, by its main's quest var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15013: `quest accept <step> --force @<uid>` for 1501301 (talks 1501301 and 1501360, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15019: `quest accept <step> --force @<uid>` for 1501908 (talks 1501904 and 1501916, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15025: `quest accept <step> --force @<uid>` for 1502503 (talks 1502503 and 1502502, by its main's quest var) then 1502506 (talks 1502506 and 1502504, by its main's quest var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 15033: `quest accept <step> --force @<uid>` for 1503303 (talks 1503314 and 1503316, by a quest global var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 24021: `quest accept <step> --force @<uid>` for 2402101 (talks 2402102 and 2402103, by its main's quest var), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 40101: `quest accept <step> --force @<uid>` for 4010104 (talks 4010104 and 4010144, by the traveler's gender), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
+  - [ ] **In-game:** main 76052: `quest accept 7605202 --force @<uid>` and play on until 7605203 to 7605206 are live; finish one of the plot steps 7605204 to 7605206, then the answer talk the dialog offers (7605202, 7605204 or 7605205, by a quest global var); 7605203 finishes, and the plot steps left fail and leave the quest log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows)
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)
   - blocked: server data (079 "Quest accept data")

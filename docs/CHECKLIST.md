@@ -129,7 +129,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
-- [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
+- [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94, QST-276
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
 
@@ -546,6 +546,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows): QST-92 (test)
 - [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows): QST-93 (test)
 - [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows): QST-94 (test)
+- [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B7 rows): QST-276 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)
