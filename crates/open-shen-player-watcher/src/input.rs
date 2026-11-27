@@ -199,7 +199,7 @@ pub enum WatcherEvent {
     VehicleFriends {
         vehicle_type: u32,
     },
-    /// Official `VehicleDashEvent`: the rider's avatar left a skiff dash it held `dash_s`.
+    /// Official `VehicleDashEvent`: the rider's avatar or vehicle left a skiff dash held `dash_s`.
     VehicleDashed {
         vehicle_type: u32,
         dash_s: u32,

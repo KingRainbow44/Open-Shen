@@ -245,6 +245,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the world level; official 3.4 `HomeWorld::isInMpMode` is always true and its
   `notifyAllWorldPropData` sends the flag 1 alone, which the burst now does in a home world (041,
   11-26 entry). Tests: HOM-70, HOM-67.
+- [ ] **L18-6** (fixed for rerun) Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) stayed at 0
+  after four 23 s Waverider dashes. The 7.2 client sends `SKIFF_DASH` only on the boat's own
+  `ENTITY_MOVE`, while the watcher read the rider avatar's motion (official 3.4's route). A
+  driver's vehicle move leaving `SKIFF_DASH` now credits the driver with the dash's whole seconds
+  (061, 11-26 entry). Tests: QST-171.
 - [ ] **L17-2** (fixed for rerun) Columbina's burst field sent no `EntityTagChangeNotify` `is_add`
   false to either client when it ended. Not a server bug: official 3.4's `Creature::changeTag` is
   reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing
