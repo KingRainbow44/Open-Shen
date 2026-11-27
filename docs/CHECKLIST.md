@@ -69,8 +69,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   field is created alive; a client gadget now does too (048, 11-26 entry). The appear still lacks
   official's `ClientGadgetInfo` camp and peer fields, which the 7.2 create carries unmapped at 5,
   14 and 914; if the rerun still fails, map those next. Tests: WLD-261.
-- [ ] **R01-6** The 7.2 client leaves fishing on the first cast. Tests: FEA-178. Blocks FEA-177,
-  FEA-318 to FEA-320, WLD-290, QST-46.
 - [ ] **T2-1** The battle pass level page keeps offering "Unlock Gnostic Hymn" after the purchase,
   and the season intro replays on every open. Fixed for rerun: the notifies' own `is_viewed` is
   sent; the button staying is 7.2 client behaviour (checks reworded). Tests: FEA-49, FEA-55, FEA-56.
@@ -190,12 +188,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
-- [ ] **L16-5** (fixed for rerun) `dungeon 2110` dropped the party into the abyss of scene 50055
-  in a loop. Official 3.4 enters it at the same born pos; 2110 is a test-state row whose test level
-  the 7.2 client draws no floor for, so ACC-233 now uses daily domain 4200. The `Retcode(170)` 14 s
-  after a `tp` came before the client's `PostEnterSceneReq` (041's rule). Found on the way: a
-  dungeon now lands at its script's first born point, as official (DUN-112, 050 11-26 entry).
-  Tests: ACC-233, DUN-112.
 - [ ] **L16-6** (fixed for rerun) Co-op Pyro resonance (Amber host, Mavuika guest) reached both
   lists, but no attributes page showed the 25% bonus. The guest's scene team resend went out
   before its new resonance embryos were granted, so its client never added the ability to its own
