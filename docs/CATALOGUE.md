@@ -6314,7 +6314,7 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
   - see also: PRO-301
   - [ ] **In-game:** in co-op, let a monster the host controls chase the host through shallow water; the guest sees it move and swim in step with the host's screen, and the gate trace shows the host's 26877 inside `UnionCmdNotify` decoded and forwarded to the guest only.
 - [x] **CMB-145** Renderer changes (a stealth or dive skill hiding the model) reach the other players.
-  - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
+  - [x] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a stealth or dive skill); the guest sees the model hide and return with the host's.
 - [x] **CMB-146** A bullet hit meant for a peer goes to that peer alone.
   - unit-tested: world-combat `a_bullet_hit_for_a_peer_goes_to_that_peer_alone`
 - [x] **CMB-77** `EntityAiSyncNotify` hands its alert list to world-gadget and goes to the rest of the sender's scene.
