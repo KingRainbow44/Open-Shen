@@ -1516,3 +1516,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
     flattened group now. Test: `find_takes_exactly_one_key_and_a_limit_beside_it`.
   - `player find --nickname` found nothing because the game saved every player row with an empty
     nickname and level 0 (031's entry of the same time). In-game reruns under PLT-209, not run.
+- [11-26-2026] (21:58:30) The 7.2 client shows a ban's `msg` only as a reason code
+  (`UI_BLACKUID_<msg>`), so the `account ban` and `player ban` in-game checks above run with
+  `--reason FORBID_CHEATING_PLUGINS` in place of `--reason test`, and expect the reason "Use of
+  external plug-ins and/or third-party software". A `player ban` prompt shows the banned uid on its
+  UID line; an `account ban` prompt shows 0, as official (027's entry of the same time). The
+  catalogue's PLT-211 and PLT-301 hold the live checks.

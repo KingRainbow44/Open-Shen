@@ -1035,3 +1035,13 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   `a_refused_session_stays_open_until_the_login_deadline` and
   `a_token_request_after_a_refusal_is_dropped` replace the two close-after-flush tests; 026's
   token deadline tests now see the refusal leave the session open until the login deadline.
+- [11-26-2026] (21:58:30) On `fix/dbgate-black-uid-reply-uid`: token step 3's `BLACK_UID` also
+  copies dbgate's uid into `GetPlayerTokenRsp.uid` (`refuse::Refusal.uid`), as the official gate
+  forwards dbgate's refused reply whole, so the 7.2 prompt's UID line shows the banned uid. Step
+  2's account ban keeps uid 0: the official gate builds that reply from sdk's answer alone, before
+  any uid is known. The session's uid stays unset on a refusal. Tests
+  `banned_uid_is_refused_with_black_uid_its_uid_end_time_and_reason` (renamed from
+  `banned_uid_is_refused_with_black_uid_its_end_time_and_reason`),
+  `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does` failed on a `todo!()`
+  first; `banned_account_is_refused_with_black_uid_its_end_time_and_reason` now pins uid 0. In-game
+  under PLT-258, PLT-301, not run.
