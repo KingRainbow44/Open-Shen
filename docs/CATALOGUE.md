@@ -605,8 +605,8 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 26917 with retcode 0, the weapons show unlocked and the refinement goes ahead.
 - [x] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
   - unit-tested: player-core `the_auto_unlock_toggle_saves_the_flag_and_sends_it_even_unchanged`, `a_lock_state_two_weapon_obtained_after_the_toggle_arrives_unlocked`
-  - [ ] **In-game:** turn the equipment auto-lock toggle off in Settings, then send the server contact `give 11401 1`; the gate trace shows `PlayerPropNotify` with prop 10044 at 1 before `SetIsAutoUnlockSpecificEquipRsp` on 20116 with retcode 0, and the new Favonius Sword shows no lock icon in the bag.
-  - [ ] **In-game:** turn the toggle back on, send `give 11401 1`, then relog; the new Favonius Sword shows the lock icon, and after the relog Settings still shows the toggle on.
+  - [x] **In-game:** turn the equipment auto-lock toggle off in Settings, then send the server contact `give 11401 1`; the gate trace shows `PlayerPropNotify` with prop 10044 at 1 before `SetIsAutoUnlockSpecificEquipRsp` on 20116 with retcode 0, and the new Favonius Sword shows no lock icon in the bag.
+  - [x] **In-game:** turn the toggle back on, send `give 11401 1`, then relog; the new Favonius Sword shows the lock icon, and after the relog Settings still shows the toggle on.
   - [x] **In-game:** flip the equipment auto-lock toggle in Settings; the gate trace shows `SetIsAutoUnlockSpecificEquipReq` decoded on 9706, never undecodable, with `is_auto_unlock_specific_equip` false when the toggle is turned on and true when it is turned off.
 
 ### 1.18 Artifacts
