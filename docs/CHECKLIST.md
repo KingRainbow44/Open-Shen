@@ -687,7 +687,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (037 open question 2: what discover refresh and change-character-index do): GCG-30
 - [ ] human decision (039 open question 2, keep the pick until evidence shows a tag dropped): WLD-99
 - [ ] human decision (039 open question 3, a margin around the polygon): WLD-76
-- [ ] human decision (040 open question 1): WLD-63
 - [ ] human decision (044 open question: scene leave guards): CMB-121
 - [ ] human decision (045 open question: `AvatarSkillInfoNotify` on a full entry): CMB-154
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71

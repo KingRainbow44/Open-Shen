@@ -1911,8 +1911,8 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `view_hooks_see_the_entities_that_left_a_view`, `vision_replace_no_notify_sends_nothing`,
     `viewers_of_lists_active_viewers_in_peer_order`
 - [x] **WLD-62** The vision levels' grid widths and ranges come from the pack's
-  `Server/VisionLevel.json`; a missing, empty or bad-row file starts on the built-in seed table with
-  a warning, and bad JSON fails the pack load.
+  `Server/VisionLevel.json`; a missing file starts on the built-in seed table with a warning, an
+  empty or bad-row file fails the start (WLD-63), and bad JSON fails the pack load.
   - unit-tested: world-scene `a_vision_table_missing_a_level_is_refused`,
     `vision_level_names_parse_from_script_strings`,
     `without_a_vision_table_ranged_entities_are_never_candidates`
@@ -1920,9 +1920,11 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. Seed `LittleRemote` (range 160, width 40) is an agent pick, the official value unrecovered.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
-- [ ] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
-  level or give a zero width, fails the start (only a missing file falls back to the seed).
-  - blocked: human decision (040 open question 1)
+- [x] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
+  level or give a zero width, fails the start with `GameError::Vision` (only a missing file falls
+  back to the seed).
+  - unit-tested: game `a_pack_without_a_vision_overlay_starts_with_the_seed_table`,
+    `an_empty_vision_overlay_refuses_the_start`, `a_bad_vision_overlay_refuses_the_start`
 
 ### 2.8 Sight: rooms, eye points and group vision types
 Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans: 040, 046, 053. Milestones: M1, M2, M5.

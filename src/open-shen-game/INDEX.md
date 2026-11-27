@@ -115,7 +115,7 @@ The game server: world tasks, login and save, offline operations.
   `feature-exploration` the `DeathZoneConfigs` matched once from the polygons and the death field
   groups when the pack has no death zone overlay), `pack_areas` (`Area::ALL`, plus `Area::WorldSpawns` with `world_spawns` on),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
-  missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
+  missing; an empty or bad one refuses the start as `VisionError`), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`
   (the startup `Vm` with the group and gadget constant tables, and scene 3's monster pools).
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.

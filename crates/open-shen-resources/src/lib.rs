@@ -24,7 +24,7 @@ mod weather_area;
 pub use area::{
     AchievementTables, Area, AvatarTables, CraftTables, DropTables, DungeonTables,
     ExplorationTables, GachaTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
-    SceneTables, TowerTables, WatcherTables, WeaponTables, WorldSpawnTables,
+    SceneTables, TowerTables, VISION_OVERLAY, WatcherTables, WeaponTables, WorldSpawnTables,
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,

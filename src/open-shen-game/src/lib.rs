@@ -19,7 +19,9 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::Registry;
 use open_shen_lua::ScriptCache;
-use open_shen_resources::{LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
+use open_shen_resources::{
+    LoadError, PackDir, PackError, ResourcePack, ResourcesConfig, VISION_OVERLAY,
+};
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError, Delivery, follow_clock};
@@ -40,7 +42,7 @@ pub use config::{GameConfig, GameSections, load_config};
 use console::handle::Console;
 use console::{CommandRegistry, ConsoleHandle};
 use login::LoginService;
-use preset::{GroupScripts, NoMainSceneLayout, SceneScriptError, WorldPreset};
+use preset::{GroupScripts, NoMainSceneLayout, SceneScriptError, VisionError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::offline::OfflineOpTable;
 use save::queue::SaveQueue;
@@ -76,6 +78,8 @@ pub enum GameError {
     SceneScripts(#[from] SceneScriptError),
     #[error("resources: {0}")]
     EnvAnimal(#[from] NoEnvAnimalRefresh),
+    #[error("resources: {0}")]
+    Vision(#[from] VisionError),
 }
 
 impl GameServer {
@@ -325,7 +329,7 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
 
 type LoadedPack = (Arc<ResourcePack>, SceneLayouts, VisionTable, GroupScripts);
 
-/// A bad scene meta script or a missing env animal refresh row refuses the start, as official.
+/// A bad scene meta script, a missing env animal refresh row or a bad vision file refuses start.
 async fn load_pack(
     resources: ResourcesConfig,
     game: &GameSections,
@@ -338,7 +342,8 @@ async fn load_pack(
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &areas)?;
         EnvAnimalRules::from_const_values(&data.item().const_values)?;
-        let vision = preset::vision_table(&data.scene().vision);
+        let overlay = pack.exists(VISION_OVERLAY).then_some(&data.scene().vision);
+        let vision = preset::vision_table(overlay)?;
         let metas = pack.read_scene_meta_scripts()?;
         let scenes: Vec<SceneId> = metas.iter().map(|meta| meta.scene).collect();
         let layouts = preset::scene_layouts(metas, limits)?;
