@@ -777,8 +777,8 @@ pub struct SummonParams {
     pub summon_tag: u32,
     pub born_slot_index: u32,
     pub sight_group_with_owner: bool,
-    /// 7.2's key is set on the summons whose official 3.4 rows set `aliveByOwner`.
-    #[serde(alias = "ODMJLJOHHCN")]
+    /// 7.2's key follows 3.4's `aliveByOwner`; `ODMJLJOHHCN` is set even where that is false.
+    #[serde(alias = "PJEGBFJJDOB")]
     pub alive_by_owner: bool,
     pub has_drop: bool,
     pub is_elite: bool,
@@ -2016,19 +2016,26 @@ mod tests {
 
     #[test]
     fn a_7_2_summon_reads_its_alive_by_owner_key() {
-        let summon = ActionParams::parse(
-            ActionKind::Summon,
-            &object(
-                r#"{ "monsterID": 26060301, "summonTag": 26060301, "ODMJLJOHHCN": true,
-                     "PJEGBFJJDOB": true, "sightGroupWithOwner": true }"#,
-            ),
+        let parse = |json: &str| {
+            let summon = ActionParams::parse(ActionKind::Summon, &object(json));
+            let ActionParams::Summon(params) = summon else {
+                panic!("not a summon: {summon:?}");
+            };
+            params
+        };
+
+        let alive = parse(
+            r#"{ "monsterID": 26060301, "summonTag": 26060301, "ODMJLJOHHCN": true,
+                 "PJEGBFJJDOB": true, "sightGroupWithOwner": true }"#,
+        );
+        let fail_branch = parse(
+            r#"{ "monsterID": 26060301, "summonTag": 26060301, "ODMJLJOHHCN": true,
+                 "sightGroupWithOwner": true }"#,
         );
 
-        let ActionParams::Summon(params) = summon else {
-            panic!("not a summon: {summon:?}");
-        };
-        assert!(params.alive_by_owner);
-        assert!(!params.has_drop);
+        assert!(alive.alive_by_owner);
+        assert!(!fail_branch.alive_by_owner);
+        assert!(!alive.has_drop);
     }
 
     #[test]
@@ -2094,6 +2101,7 @@ mod tests {
             summon_tag: 24811102,
             born_slot_index: 2,
             sight_group_with_owner: true,
+            alive_by_owner: true,
             ..SummonParams::default()
         };
         assert_eq!(summon, ActionParams::Summon(Box::new(expected)));

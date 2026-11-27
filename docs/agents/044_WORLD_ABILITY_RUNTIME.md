@@ -1884,3 +1884,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   their ids. Tests `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client` and, against
   the pack, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`; the CMB-89
   hilichurl check reruns in-game.
+- [11-26-2026] (19:29:43) On `feat/world-apply-human-answers-20261126` (human answer 2026-11-26,
+  adopt the summon alias): 045's `Summon` reads 7.2's `PJEGBFJJDOB` as `aliveByOwner`, following the
+  client check of the 23 `Summon` rows paired with official 3.4 (that bool matches `aliveByOwner` on
+  all 23; `ODMJLJOHHCN` is true even on the 4 that clear it).

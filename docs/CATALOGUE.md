@@ -5103,7 +5103,8 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
     `a_silent_removal_takes_the_weapons_and_raises_no_die`,
     `a_summon_alive_by_its_summoner_leaves_the_scene_with_it`; resources
-    `a_7_2_summon_reads_its_alive_by_owner_key`
+    `a_7_2_summon_reads_its_alive_by_owner_key`,
+    `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then walk out of sight of the camp
     until it unloads; the cicins leave with the mage.
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
@@ -5236,7 +5237,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
 - [x] **WLD-317** Summons alive by their owner die with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
     `a_summon_alive_by_its_summoner_dies_with_it`; resources
-    `a_7_2_summon_reads_its_alive_by_owner_key`
+    `a_7_2_summon_reads_its_alive_by_owner_key`,
+    `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
     her.
 - [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
