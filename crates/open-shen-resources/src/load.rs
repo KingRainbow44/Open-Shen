@@ -433,6 +433,11 @@ impl ResourcePack {
             .expect("ability tables requested at startup")
     }
 
+    /// `None` only in a test pack built without them; startup always requests them.
+    pub fn try_ability(&self) -> Option<&AbilityTables> {
+        self.ability.as_ref()
+    }
+
     /// Not `drop`: through an `Arc` that name resolves to `Drop::drop`.
     pub fn drops(&self) -> &DropTables {
         self.drop
