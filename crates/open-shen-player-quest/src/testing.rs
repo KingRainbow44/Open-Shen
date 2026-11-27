@@ -253,6 +253,10 @@ pub(crate) const HELD_REFRESH_QUEST: QuestId = QuestId(96101);
 const HELD_REFRESH_MAIN: MainQuestId = MainQuestId(961);
 pub(crate) const FREE_REFRESH_QUEST: QuestId = QuestId(96201);
 const FREE_REFRESH_MAIN: MainQuestId = MainQuestId(962);
+/// Repeatable like a commission: `COMMISSION_END` finishes it, `COMMISSION_SIBLING` waits on that.
+pub(crate) const COMMISSION_MAIN: MainQuestId = MainQuestId(963);
+pub(crate) const COMMISSION_END: QuestId = QuestId(96301);
+pub(crate) const COMMISSION_SIBLING: QuestId = QuestId(96302);
 /// A global var no login accept writes, unlike 9001.
 pub(crate) const REFRESH_VAR: u32 = 9005;
 
@@ -646,9 +650,16 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(glider_subs(&state));
     subs.extend(cricket_subs(&state));
     subs.extend(refresh_subs(&state));
+    let mut commission_end = sub(COMMISSION_END, COMMISSION_MAIN, 1, level());
+    commission_end.finish_parent = true;
+    let after_end = state(COMMISSION_END, QuestState::Finished);
+    let commission_sibling = sub(COMMISSION_SIBLING, COMMISSION_MAIN, 2, after_end);
+    subs.extend([commission_end, commission_sibling]);
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
+    let mut commission = main_row(COMMISSION_MAIN, PlayMode::All);
+    commission.repeatable = true;
     let mains = vec![
         MainQuestRow {
             video_key: VIDEO_KEY,
@@ -705,6 +716,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(CRICKET_OR_MAIN, PlayMode::Single),
         main_row(HELD_REFRESH_MAIN, PlayMode::Single),
         main_row(FREE_REFRESH_MAIN, PlayMode::Single),
+        commission,
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)

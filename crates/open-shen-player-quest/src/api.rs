@@ -64,7 +64,7 @@ pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result
     live(world, player, quest)?;
     push(world, player, QuestOp::Finish { quest });
 
-    // A live step's parent is open, so a finished one now was ended by this finish.
+    // Repeatable parents aside, a live step's parent is open, so a finished one was ended here.
     if let Some(row) = tables(world).quest().subs.get(quest)
         && parent_state(world, player, row.main) == Some(ParentQuestState::Finished)
     {
