@@ -839,11 +839,20 @@ fn each_b3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
         return;
     };
 
-    let mut open = Vec::new();
     let mains = B3_MAINS.map(MainQuestId).into_iter();
     let played = mains.filter(|&main| main != ROLLBACK_LOOP_MAIN);
 
-    for main in played {
+    let open = left_open_after_forced_play(&data, played);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Mains whose parent never finishes when each live step is forced through in data order.
+fn left_open_after_forced_play(
+    data: &Arc<ResourcePack>,
+    mains: impl Iterator<Item = MainQuestId>,
+) -> Vec<MainQuestId> {
+    let mut open = Vec::new();
+    for main in mains {
         let steps = data.quest().subs_of(main).to_vec();
         let rowless: Vec<QuestId> = steps
             .iter()
@@ -882,7 +891,7 @@ fn each_b3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
         }
     }
 
-    assert!(open.is_empty(), "mains left open: {open:?}");
+    open
 }
 
 fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState> {
