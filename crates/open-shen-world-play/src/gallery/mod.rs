@@ -801,7 +801,7 @@ fn schedule_timer(
 }
 
 /// Official `notifyGroupEvent`: the row's control group only, when it is loaded.
-pub(crate) fn raise_on_control_group(
+pub fn raise_on_control_group(
     world: &mut World,
     gallery: Entity,
     kind: EventType,
