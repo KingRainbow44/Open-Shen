@@ -1905,7 +1905,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `a_sight_group_member_is_seen_exactly_with_its_owner`,
     `a_despawned_owner_takes_its_sight_group_out_of_view`,
     `sight_group_members_follow_their_owner_into_the_candidates`
-  - [ ] **In-game:** in co-op, the guest walks far from the host and back; the host's weapon appears
+  - [x] **In-game:** in co-op, the guest walks far from the host and back; the host's weapon appears
     in the host's hand each time the host comes into view, never floating alone.
 - [x] **WLD-61** A view reset misses the whole view in one disappear and runs the exit hooks;
   inactive views receive nothing.
