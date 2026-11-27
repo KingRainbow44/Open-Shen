@@ -249,6 +249,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L19-9** Entering Stormterror's domain (2004) from its point 67 leaves 35721
   (`QUEST_CONTENT_ENTER_DUNGEON` 2004, 67) running, so 35722 never starts and the won fight ends hanging in
   the sky. Tests: QST-82.
+- [ ] **L19-10** Dungeon 4012 with the end time back in seconds (`{1: 480}`) still draws no
+  countdown, as before the millisecond change; the millisecond form (L18-5) drew a frozen 7999:53.
+  The base the 7.2 widget subtracts from key 1 is still unknown. Tests: DUN-89.
 - [ ] **L19-8** `QUEST_CONTENT_OBTAIN_ITEM` never advances live: quest 380's chest puts Dvalin's tear
   (100158) in the bag and quest 355's picked tear (100135) too, but 38003 and 35504 finish only at the next
   login. Tests: QST-79.
