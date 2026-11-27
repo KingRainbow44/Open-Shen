@@ -475,7 +475,7 @@ impl AbilityConfigs {
         self.by_name.is_empty()
     }
 
-    /// Every `BinOutput/Ability/**` file in path order; none at all loads empty.
+    /// Every `BinOutput/Ability/**` file in path order, plain copies first; none loads empty.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         if !pack.exists(ABILITY_DIR) {
             debug!("{ABILITY_DIR}: not in the pack, no ability configs");
@@ -498,8 +498,21 @@ impl AbilityConfigs {
         if !errors.is_empty() {
             return Err(errors);
         }
-        Self::from_configs(ABILITY_DIR, configs).map_err(|error| vec![error])
+        Self::from_configs(ABILITY_DIR, plain_first(configs)).map_err(|error| vec![error])
     }
+}
+
+/// 7.2 repeats some configs in a `Typed` dump: a root `$type`, obfuscated types, shifted keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Dump {
+    Plain,
+    Typed,
+}
+
+/// Path order within each dump, so a name in both keeps its plain copy.
+fn plain_first(mut configs: Vec<(Dump, ConfigAbility)>) -> impl Iterator<Item = ConfigAbility> {
+    configs.sort_by_key(|(dump, _)| *dump);
+    configs.into_iter().map(|(_, config)| config)
 }
 
 const DEFAULT_OVERRIDE: &str = "Default";
@@ -543,11 +556,16 @@ struct RawModifier {
 
 const HP_THRESHOLD_RATIO: &str = "Actor_HpThresholdRatio";
 
-fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
+fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<(Dump, ConfigAbility)> {
     let mut configs = Vec::with_capacity(file.len());
     for mut entry in file {
         let Some(raw) = entry.remove(DEFAULT_OVERRIDE) else {
             continue;
+        };
+        let dump = if raw.lists.contains_key("$type") {
+            Dump::Typed
+        } else {
+            Dump::Plain
         };
         let sites = number_sites(
             &raw.lists,
@@ -578,14 +596,15 @@ fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
                     }),
             })
             .collect();
-        configs.push(ConfigAbility {
+        let config = ConfigAbility {
             hash: AbilityHash::of(&raw.ability_name),
             name: raw.ability_name,
             is_dynamic: raw.is_dynamic_ability,
             modifiers,
             specials,
             sites,
-        });
+        };
+        configs.push((dump, config));
     }
     configs
 }
@@ -593,6 +612,8 @@ fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::binout::ability::action::ActionKind;
+    use crate::binout::ability::site::Site;
 
     fn config(name: &str) -> ConfigAbility {
         ConfigAbility {
@@ -606,10 +627,11 @@ mod tests {
     }
 
     fn parse(json: &str) -> Vec<ConfigAbility> {
-        configs_of(
+        let configs = configs_of(
             serde_json::from_str(json).unwrap(),
             &mut TypeNames::default(),
-        )
+        );
+        configs.into_iter().map(|(_, config)| config).collect()
     }
 
     #[test]
@@ -767,6 +789,33 @@ mod tests {
         assert_eq!(configs.len(), 1);
         assert!(configs.get("A").unwrap().is_dynamic);
         assert!(configs.by_hash(AbilityHash::of("A")).unwrap().is_dynamic);
+    }
+
+    #[test]
+    fn a_name_in_both_7_2_dumps_keeps_the_plain_copy() {
+        let mut names = TypeNames::default();
+        let mut dumps = |json: &str| configs_of(serde_json::from_str(json).unwrap(), &mut names);
+        let typed = dumps(
+            r#"[{ "Default": { "$type": "ECIJFKLDIPB", "abilityName": "Heal",
+                "modifiers": { "M": { "onAdded": [{ "$type": "BHKHMEDGJGH" }] } } } }]"#,
+        );
+        let plain = dumps(
+            r#"[{ "Default": { "abilityName": "Heal",
+                "modifiers": { "M": { "onAdded": [{ "$type": "HealHP" }] } } } }]"#,
+        );
+
+        let in_path_order = typed.into_iter().chain(plain).collect();
+        let configs = AbilityConfigs::from_configs("x", plain_first(in_path_order)).unwrap();
+        let heal = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        let site = configs.get("Heal").unwrap().sites.get(heal.encode());
+        assert!(
+            matches!(site, Some(Site::Action(action)) if action.kind == ActionKind::HealHp),
+            "{site:?}"
+        );
     }
 
     #[test]
