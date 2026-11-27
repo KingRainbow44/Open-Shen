@@ -54,7 +54,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   while that player is in the scene until it first sees it or, in co-op, goes stale),
   `claim_authority` (official `beforeEnterPlayerView`: an unheld entity's holder, set before its
   first appear so the appear carries it), `AuthorityPrefs`, `AuthorityLocked` and
-  `unlock_authority` (which also drops a forced hold).
+  `unlock_authority` (which also drops a forced hold), the `RefreshEntityAuthNotify` handler
+  (official `onRefreshEntityAuthNotify`: up to 20 closest-preferring entities re-picked in order).
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
   `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
   each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus

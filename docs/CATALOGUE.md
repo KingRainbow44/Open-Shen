@@ -2095,6 +2095,27 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
     `EntityAuthorityChangeNotify` moves the boat to peer 1 and goes to the host alone, and the
     host can board it.
+- [x] **WLD-406** A client's authority refresh (`RefreshEntityAuthNotify`, 7.2 21859, official
+  `onRefreshEntityAuthNotify`) re-picks each listed entity whose config sets
+  `isRefreshAuthWhenAuthOutSight`, in order: the closest connected viewer takes it, fresh pings
+  first. A list of over 20 ids is dropped whole, the first unknown or unflagged id ends the list,
+  and a locked or sight-grouped entity is skipped while the list goes on. An entity no connected
+  viewer sees keeps its holder, unannounced.
+  - unit-tested: world-scene
+    `a_client_refresh_hands_a_closest_flagged_entity_to_the_nearest_viewer`,
+    `a_client_refresh_ends_at_the_first_unknown_or_unflagged_id`,
+    `a_client_refresh_of_over_twenty_ids_is_dropped_whole`,
+    `a_client_refresh_skips_a_locked_or_sight_grouped_entity_and_goes_on`,
+    `a_client_refresh_moves_followers_with_their_leader`,
+    `a_client_refresh_keeps_a_forced_hold_on_the_same_holder_and_drops_it_on_a_move`,
+    `a_client_refresh_prefers_a_fresh_ping_to_a_nearer_stale_one`,
+    `a_client_refresh_of_an_entity_nobody_sees_keeps_its_holder_unannounced`,
+    `a_client_refresh_from_a_player_outside_a_scene_is_ignored`
+  - [ ] **In-game:** in co-op with the gate trace on, fight monsters with both players until the
+    trace shows `RefreshEntityAuthNotify` on 21859, decoded with its `entity_id_list`, not
+    undecodable; for each listed entity whose config sets `isRefreshAuthWhenAuthOutSight` and
+    whose holder is not the closest viewer, an `EntityAuthorityChangeNotify` follows naming the
+    closest viewer's peer.
 - [x] **WLD-72** Combat invocations (`CombatInvocationsNotify`) are forwarded per official's forward
   table: only from the entity's authority unless the entry is a hit, the sender left out except for
   `cur`, local and server-only entries reaching nobody.
@@ -7979,8 +8000,9 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - partial: the point finish by `endQuestList` is built / the 7.2 data carries none of the three columns, so no point but the start one finishes
   - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`
   - blocked: server data (079 "Coop point ends and quest coop points")
-- [ ] **QST-135** Hangout dialogue saves (`SaveCoopDialogReq`).
-  - partial: the 7.2 commands exist (PRO-89: 9800, answered on 25449) / no handler answers the request
+- [x] **QST-135** Hangout dialogue saves (`SaveCoopDialogReq`) are answered with both ids and retcode 0 and store nothing, as official 3.4; the 7.2 client adds the dialog to its own saved list on success.
+  - unit-tested: player-quest `a_dialog_save_echoes_both_ids_with_success_and_stores_nothing`
+  - [ ] **In-game:** in a started hangout, pick a dialogue option; the gate trace shows `SaveCoopDialogRsp` on 25449 with the request's main coop and dialog ids and retcode 0, and picking that option again later sends no second `SaveCoopDialogReq` for it.
   - see also: PRO-89
 
 ### 9.17 Story quests and story keys

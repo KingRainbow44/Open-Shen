@@ -671,7 +671,7 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 
 1. Settled from the 7.2 client (009's 11-27-2026 progress entry): `SaveCoopDialogReq` is base
    command 1866, 7.2 9800, answered by `SaveCoopDialogRsp` (1867, 7.2 25449). The handler is
-   still to build (QST-135).
+   built (QST-135, 11-27-2026 progress entry).
 2. Encounter points: what do `DailyAttendanceDataNotify` fields 1 and 13 and
    `DailyAttendanceTakeRewardRsp` field 9 carry, and does the score request's bool mean "claim
    the open stages too"?
@@ -1463,3 +1463,9 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   7.2 client, base commands 1866 and 1867; open question 1 is settled and QST-135 is unblocked but
   not built. The 7.2 client keeps a saved dialog list per key and sends nothing for a dialog
   already in it.
+- [11-27-2026] (13:30:20) `feat/quest-coop-dialog-save-and-auth-refresh`, QST-135:
+  `coop::on_save_dialog` answers `SaveCoopDialogReq` with its `main_coop_id` and `dialog_id` and
+  retcode 0, storing nothing, as official 3.4 `onSaveCoopDialogReq` (its `saveCoopDialog` returns 0
+  and fills no `dialog_set`, so `CoopChapter.finish_dialog_list` stays empty). Test
+  `a_dialog_save_echoes_both_ids_with_success_and_stores_nothing`, seen failing on a `todo!()` stub
+  first. One in-game check added on QST-135, not run.

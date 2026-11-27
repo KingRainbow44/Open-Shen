@@ -1080,6 +1080,20 @@ pub(crate) fn on_set_viewed(
     }
 }
 
+/// Official `onSaveCoopDialogReq`: both ids echoed with 0; 3.4's `saveCoopDialog` stores nothing.
+pub(crate) fn on_save_dialog(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: wire::SaveCoopDialogReq,
+) -> wire::SaveCoopDialogRsp {
+    wire::SaveCoopDialogRsp {
+        main_coop_id: req.main_coop_id,
+        dialog_id: req.dialog_id,
+        retcode: Retcode::SUCC.0,
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::count;
@@ -1741,5 +1755,23 @@ mod tests {
         assert!(book.chapters.contains_key(&COOP_CHAPTER));
         let progress = harness.last_sent::<wire::CoopProgressUpdateNotify>();
         assert!(!progress.is_have_progress);
+    }
+
+    #[test]
+    fn a_dialog_save_echoes_both_ids_with_success_and_stores_nothing() {
+        let mut harness = started();
+        let before = coop_book(&harness).clone();
+        let ctx = harness.ctx();
+        let req = wire::SaveCoopDialogReq {
+            main_coop_id: COOP_CHAPTER,
+            dialog_id: 7,
+            ..Default::default()
+        };
+
+        let rsp = on_save_dialog(&mut harness.world, &ctx, req);
+
+        assert_eq!((rsp.main_coop_id, rsp.dialog_id), (COOP_CHAPTER, 7));
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(coop_book(&harness), &before);
     }
 }

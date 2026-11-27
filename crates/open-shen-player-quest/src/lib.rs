@@ -137,6 +137,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(coop::on_finish_main_coop);
     registrar.on_request(coop::on_cancel_task);
     registrar.on_request(coop::on_take_reward);
+    registrar.on_request(coop::on_save_dialog);
     registrar.on_request(coop::on_set_viewed);
 }
 
