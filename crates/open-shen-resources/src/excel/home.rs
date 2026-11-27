@@ -193,7 +193,7 @@ impl Row for HomeAnimalRow {
     }
 }
 
-/// `HomeWorldBgmExcelConfigData`; 7.2 obfuscates the room and exterior usable flags.
+/// `HomeWorldBgmExcelConfigData`; the usable flags keep their obfuscated 7.2 keys.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct HomeBgmRow {
@@ -201,6 +201,10 @@ pub struct HomeBgmRow {
     pub bgm_id: u32,
     #[serde(rename = "isDefaultUnlock")]
     pub is_default_unlock: bool,
+    #[serde(rename = "HLMIJBGKOCO")]
+    pub is_room_scene_usable: bool,
+    #[serde(rename = "NKMBDGCHEMA")]
+    pub is_world_scene_usable: bool,
 }
 
 impl Row for HomeBgmRow {
@@ -933,6 +937,21 @@ mod tests {
             .map(|row| (row.bgm_id, row.is_default_unlock))
             .collect();
         assert_eq!(read, [(101, false), (105, true)]);
+    }
+
+    #[test]
+    fn a_bgm_row_reads_its_room_and_exterior_usable_flags_from_their_7_2_keys() {
+        let rows: Vec<HomeBgmRow> = serde_json::from_str(
+            r#"[{"bgmID": 101, "HLMIJBGKOCO": true},
+                {"bgmID": 102, "NKMBDGCHEMA": true}]"#,
+        )
+        .unwrap();
+
+        let read: Vec<_> = rows
+            .iter()
+            .map(|row| (row.is_room_scene_usable, row.is_world_scene_usable))
+            .collect();
+        assert_eq!(read, [(true, false), (false, true)]);
     }
 
     #[test]

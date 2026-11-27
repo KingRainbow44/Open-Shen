@@ -92,6 +92,9 @@ pub(crate) const MUSIC_BOX: ItemId = ItemId(373336);
 /// Unlocked for everyone by its row.
 pub(crate) const DEFAULT_BGM: u32 = 105;
 pub(crate) const LOCKED_BGM: u32 = 101;
+/// Default unlocked, but its row allows it only in the exterior or only in a room.
+pub(crate) const EXTERIOR_ONLY_BGM: u32 = 201;
+pub(crate) const ROOM_ONLY_BGM: u32 = 202;
 pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
 /// `COMPANION`'s furniture, special type `NPC`, which nobody owns as an item.
 pub(crate) const COMPANION_FURNITURE: ItemId = ItemId(368101);
@@ -417,8 +420,7 @@ pub(crate) fn tables() -> HomeTables {
             (POND, capacity(POND_CAPACITY)),
             (LAVA_POND, capacity(POND_CAPACITY)),
         ]),
-        bgms: Table::from_rows("bgms", vec![bgm(DEFAULT_BGM, true), bgm(LOCKED_BGM, false)])
-            .unwrap(),
+        bgms: Table::from_rows("bgms", bgms()).unwrap(),
         events: Table::from_rows("events", events()).unwrap(),
         ..HomeTables::default()
     }
@@ -451,10 +453,30 @@ fn events() -> Vec<HomeEventRow> {
     ]
 }
 
+fn bgms() -> Vec<HomeBgmRow> {
+    let exterior_only = HomeBgmRow {
+        is_room_scene_usable: false,
+        ..bgm(EXTERIOR_ONLY_BGM, true)
+    };
+    let room_only = HomeBgmRow {
+        is_world_scene_usable: false,
+        ..bgm(ROOM_ONLY_BGM, true)
+    };
+
+    vec![
+        bgm(DEFAULT_BGM, true),
+        bgm(LOCKED_BGM, false),
+        exterior_only,
+        room_only,
+    ]
+}
+
 fn bgm(bgm_id: u32, is_default_unlock: bool) -> HomeBgmRow {
     HomeBgmRow {
         bgm_id,
         is_default_unlock,
+        is_room_scene_usable: true,
+        is_world_scene_usable: true,
     }
 }
 

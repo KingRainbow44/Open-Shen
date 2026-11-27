@@ -10,16 +10,17 @@ use open_shen_world_scene::enter::ScenePresence;
 
 use crate::arrangement::SceneArrangement;
 use crate::edit::{EditMode, EditState};
-use crate::module::{HomeModules, current_module};
+use crate::module::{HomeModules, ModuleState, current_module};
 use crate::root::{HomeUnlocks, home_root};
 use crate::visitors::{HomeAction, require};
 
 const CHANGE_BGM_FURNITURE: &str = "ChangeBgmFurniture";
 
-/// Official `checkHomeBgmUsable` without its room and exterior flags, unnamed in 7.2.
+/// Official `checkHomeBgmUsable`; `module` says whether `scene` is the exterior or the room.
 pub fn check_bgm(
     tables: &HomeTables,
     unlocked: &BTreeSet<u32>,
+    module: &ModuleState,
     scene: &SceneArrangement,
     bgm_id: u32,
 ) -> Result<(), Retcode> {
@@ -41,6 +42,12 @@ pub fn check_bgm(
         .ok_or(Retcode::HOME_BGM_ID_NOT_FOUND)?;
     if !row.is_default_unlock && !unlocked.contains(&bgm_id) {
         return Err(Retcode::HOME_BGM_NOT_UNLOCKED);
+    }
+
+    let exterior_refuses = scene.scene_id == module.exterior && !row.is_world_scene_usable;
+    let room_refuses = scene.scene_id == module.room_scene && !row.is_room_scene_usable;
+    if exterior_refuses || room_refuses {
+        return Err(Retcode::HOME_BGM_NOT_SUPPORT_BY_CUR_SCENE);
     }
 
     Ok(())
@@ -71,7 +78,7 @@ pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcod
         .map(|unlocks| &unlocks.bgms)
         .cloned()
         .unwrap_or_default();
-    check_bgm(data.home(), &unlocked, scene, bgm_id)?;
+    check_bgm(data.home(), &unlocked, module, scene, bgm_id)?;
 
     let mut modules = world
         .get_mut::<HomeModules>(root)
@@ -96,13 +103,15 @@ pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcod
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::Table;
     use open_shen_types::SceneId;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::module::choose_first_module;
     use crate::testing::{
-        DEFAULT_BGM, EXTERIOR, GUEST, LOCKED_BGM, MUSIC_BOX, OWNER, ROOM, piece, tables, world,
+        DEFAULT_BGM, EXTERIOR, EXTERIOR_ONLY_BGM, GUEST, LOCKED_BGM, MUSIC_BOX, OWNER, ROOM,
+        ROOM_ONLY_BGM, piece, tables, world,
     };
 
     fn with_music_box() -> SceneArrangement {
@@ -112,11 +121,15 @@ mod tests {
         scene
     }
 
+    fn module() -> ModuleState {
+        ModuleState::new(&tables(), 1, 1).unwrap()
+    }
+
     #[test]
     fn no_music_is_always_usable_even_without_a_music_box() {
         let scene = crate::testing::sample();
 
-        let result = check_bgm(&tables(), &BTreeSet::new(), &scene, 0);
+        let result = check_bgm(&tables(), &BTreeSet::new(), &module(), &scene, 0);
 
         assert_eq!(result, Ok(()));
     }
@@ -125,7 +138,7 @@ mod tests {
     fn a_scene_without_a_music_box_is_refused_any_music() {
         let scene = crate::testing::sample();
 
-        let result = check_bgm(&tables(), &BTreeSet::new(), &scene, DEFAULT_BGM);
+        let result = check_bgm(&tables(), &BTreeSet::new(), &module(), &scene, DEFAULT_BGM);
 
         assert_eq!(result, Err(Retcode::HOME_BGM_FURNITURE_NOT_FOUND));
     }
@@ -134,23 +147,70 @@ mod tests {
     fn music_missing_from_the_table_is_refused() {
         let unlocked = BTreeSet::from([999]);
 
-        let result = check_bgm(&tables(), &unlocked, &with_music_box(), 999);
+        let result = check_bgm(&tables(), &unlocked, &module(), &with_music_box(), 999);
 
         assert_eq!(result, Err(Retcode::HOME_BGM_ID_NOT_FOUND));
     }
 
     #[test]
     fn locked_music_needs_its_unlock_and_default_music_is_open_to_all() {
-        let (tables, scene) = (tables(), with_music_box());
+        let (tables, module, scene) = (tables(), module(), with_music_box());
         let none = BTreeSet::new();
         let unlocked = BTreeSet::from([LOCKED_BGM]);
 
-        let locked = check_bgm(&tables, &none, &scene, LOCKED_BGM);
-        let opened = check_bgm(&tables, &unlocked, &scene, LOCKED_BGM);
-        let default = check_bgm(&tables, &none, &scene, DEFAULT_BGM);
+        let locked = check_bgm(&tables, &none, &module, &scene, LOCKED_BGM);
+        let opened = check_bgm(&tables, &unlocked, &module, &scene, LOCKED_BGM);
+        let default = check_bgm(&tables, &none, &module, &scene, DEFAULT_BGM);
 
         assert_eq!(locked, Err(Retcode::HOME_BGM_NOT_UNLOCKED));
         assert_eq!((opened, default), (Ok(()), Ok(())));
+    }
+
+    #[test]
+    fn the_exterior_takes_only_music_its_row_allows_outside() {
+        let (tables, module, none) = (tables(), module(), BTreeSet::new());
+        let exterior = with_music_box();
+
+        let room_only = check_bgm(&tables, &none, &module, &exterior, ROOM_ONLY_BGM);
+        let exterior_only = check_bgm(&tables, &none, &module, &exterior, EXTERIOR_ONLY_BGM);
+
+        assert_eq!(exterior.scene_id, module.exterior);
+        assert_eq!(room_only, Err(Retcode::HOME_BGM_NOT_SUPPORT_BY_CUR_SCENE));
+        assert_eq!(exterior_only, Ok(()));
+    }
+
+    #[test]
+    fn the_room_takes_only_music_its_row_allows_indoors() {
+        let (tables, module, none) = (tables(), module(), BTreeSet::new());
+        let room = SceneArrangement {
+            scene_id: module.room_scene,
+            ..with_music_box()
+        };
+
+        let exterior_only = check_bgm(&tables, &none, &module, &room, EXTERIOR_ONLY_BGM);
+        let room_only = check_bgm(&tables, &none, &module, &room, ROOM_ONLY_BGM);
+
+        assert_eq!(
+            exterior_only,
+            Err(Retcode::HOME_BGM_NOT_SUPPORT_BY_CUR_SCENE)
+        );
+        assert_eq!(room_only, Ok(()));
+    }
+
+    #[test]
+    fn a_locked_tune_is_refused_as_locked_before_the_scene_is_checked() {
+        let (mut tables, module, none) = (tables(), module(), BTreeSet::new());
+        let mut locked = tables.bgms.get(EXTERIOR_ONLY_BGM).unwrap().clone();
+        locked.is_default_unlock = false;
+        tables.bgms = Table::from_rows("bgms", vec![locked]).unwrap();
+        let room = SceneArrangement {
+            scene_id: module.room_scene,
+            ..with_music_box()
+        };
+
+        let result = check_bgm(&tables, &none, &module, &room, EXTERIOR_ONLY_BGM);
+
+        assert_eq!(result, Err(Retcode::HOME_BGM_NOT_UNLOCKED));
     }
 
     /// A home with a music box in the exterior and `uid` standing in it.
