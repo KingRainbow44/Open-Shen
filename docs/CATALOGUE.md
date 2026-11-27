@@ -12791,8 +12791,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - see also: ACC-124
   - [ ] **In-game:** on a pack carrying the seeded `Server/MaterialDelete.json`, `give 101801 1 @100000005` (Asterism Shard, a `DateTime` row whose time has passed); it leaves the bag at once and the bag's expired items dialog lists it.
   - plan: 018, 055, 063
-- [ ] **PLT-309** The pack tool seeds `DungeonChallengeConfigData`'s `isSettleWhenAllRelatedPlayerExitSightAsChild` on every row from the official 3.4 values (`seeds/DungeonChallengeSettleOnExitSight.json`), pack format 2.14.
-  - partial: built on the resource pack repository's `feat/resources-named-key-readers` / not merged, and no released pack carries it
+- [x] **PLT-309** The pack tool seeds `DungeonChallengeConfigData`'s `isSettleWhenAllRelatedPlayerExitSightAsChild` on every row from the official 3.4 values (`seeds/DungeonChallengeSettleOnExitSight.json`), pack format 2.14.
   - plan: 018, 047
   - see also: DUN-111
 - [ ] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
