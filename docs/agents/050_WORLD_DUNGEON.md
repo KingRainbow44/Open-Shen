@@ -2177,3 +2177,8 @@ None.
     ours carries none, which the in-game checks do not cover.
   - Tests seen failing on `todo!()` stubs first (world-dungeon, player-core). In-game checks
     under DUN-110 unticked, not run. No server-only data, so no 079 entry.
+- [11-26-2026] (18:21:55) Client recovery (`fix/proto-v72-recover-fields-b`): the 7.2 client's `CombatEndType`
+  declares `COMBAT_END_TOWER_HALF_LEVEL_END` 1, `COMBAT_END_TOWER_LEVEL_END` 2 and
+  `COMBAT_END_DUNGEON_SETTLE` 3 (up to `COMBAT_END_LOLI_BATTLE_STAGE_END` 23);
+  `ServerCombatEndNotify`'s list is mapped at 9. The combat end list and `forceSetUpTowerTeam`'s
+  combat end are still not built (DUN-65).

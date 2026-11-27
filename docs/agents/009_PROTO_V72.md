@@ -2949,3 +2949,36 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     journey pick and `GCGPickDetailReq` and `GCGPickGiveUpReq` requests, `GCGPVEStartGameRsp`
     (retcode only), the vintage camp notifies, `ExpeditionChallengeEnterRegionNotify` and the
     rest of the section 4 command id blockers, which this pass did not reach.
+- [11-26-2026] (18:21:55) `fix/proto-v72-recover-fields-b`, field recovery from the version dump alone: a field
+  takes the name of a field already placed in another message when both carry the same obfuscated
+  name (one name per real field within 7.2), and a field numbered 15 or below in official 3.4 and
+  7.0 stays so in 7.2.
+  - `CheckAddItemExceedLimitNotify` item list 9 and item type list 5 (the names of
+    `GCGStartChallengeByCheckRewardRsp`'s 3 and 6); `HomeLimitedShopGoods` goods id 13, disable
+    type 3 and buy limit 8 (the names of `ShopGoods`' 1, 8 and 11).
+  - Login: `PlayerLoginReq` gm uid 1494, account type 12, reg platform 60, home owner 1657,
+    transfer 1640 and editor 14; `PlayerLoginRsp` home owner 646, transfer 389, data relogin 410
+    (shared with `DataResVersionNotify`'s 8, itself unmapped) and data version 7;
+    `GetPlayerTokenRsp` account type 2, gm uid 10, reg platform 1205 and proficient 1. Not told
+    apart: `client_token` (five large uint32s), `is_new_player` (the bools at 2 and 15) and the
+    white list flags (three large bools).
+  - `CharAmusementInfo` preview stage 1 (shared with `InBattleFleurFairInfo`'s 3) and cost time
+    2; `GalleryStopNotify.reason` 14 (the dump's `stop_reason`);
+    `QuickUseWidgetReq.is_force_ignore_cd` 758 (its only bool, as in 7.0).
+  - Base gains `anchor_point_material_next_usable_time_list` (a `Uint32Pair` list, the 7.0
+    name) on `AnchorPointDataNotify` (13) and `AllWidgetDataNotify` (696, AstaPS agrees); 7.2
+    has no single anchor cooldown time.
+  - `QuestProgressUpdateNotify`: its 6 carries the name of `Quest`'s 10 and its 10 that of
+    `Quest`'s 11, and `Quest` keeps official 3.4's numbers, so 6 is `lacked_npc_list`, 10 is
+    `finish_progress_list` and the notify has no fail list (AstaPS's swap is wrong; 058).
+  - Already mapped, so their catalogue lines were stale: `change_hp_debts` (11),
+    `AbilityMixinGlobalShield.max_shield` (8) and the `WorldRoutineInfo` progress fields,
+    which a new golden test pins.
+- [11-26-2026] (18:45:44) On `fix/proto-v72-recover-fields-b`, two more fields:
+  `AbilityMetaTriggerElementReaction.trigger_entity_id` at 6 (named like
+  `HomeBalloonGalleryScoreNotify`'s 8, the only field official 3.4 has in both) and
+  `GCGOperationReq.redirect_uid` at 2 (the request's only unnamed field beside `op` and
+  `op_seq`, as in official 3.4 and 7.0). The reaction meta's reaction, source and reactor fields
+  stay open (DUN-77, DUN-78). Golden tests
+  `v72_trigger_element_reaction_reads_the_trigger_entity_at_6` and
+  `v72_gcg_operation_req_carries_the_redirect_uid_at_2`.

@@ -494,9 +494,9 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [ ] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and weapon reach the bag.
   - [ ] **In-game:** once a world pickup calls `check_loose`, fill the weapon bag to its soft limit and open a chest that drops a weapon; the client shows its full bag notice and nothing from the chest is picked up.
     - blocked: prerequisite (a world pickup that calls `check_loose`)
-- [ ] **ACC-96** The bag-full notice names the items that did not fit.
-  - partial: `CheckAddItemExceedLimitNotify` is sent with the full stacks and stores / both item lists are unmapped in 7.2, so the notice names no items
-  - blocked: client recovery (7.2 `CheckAddItemExceedLimitNotify` item lists)
+- [x] **ACC-96** The bag-full notice names the items that did not fit.
+  - unblocked: both item lists recovered (`CheckAddItemExceedLimitNotify` 9 and 5), nothing left to build
+  - see also: PRO-66
 - [x] **ACC-97** A reward granted with mail as fallback (`grant_or_mail`) mails the whole reward when the bag refuses it (`SendOverflowMail`), and mails it once even if multi was down when it was granted.
   - unit-tested: player-core `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`, `check_grant_refuses_a_non_currency_sum_past_u32_so_grant_or_mail_mails_it`
   - [ ] **In-game:** fill the weapon bag to the soft limit, then claim a quest reward of only a weapon and Mora; nothing reaches the bag and the whole reward arrives by mail. With weapon room, the same reward reaches the bag.
@@ -5365,11 +5365,11 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     their own world; the owner then picks "Return to Single-Player"; after the client's reconnect
     the minigame UI does not come back and the quest step does not complete.
     - blocked: prerequisite (a reachable world gallery, 051's Stage A task)
-- [ ] **WLD-379** The stop notify tells the 7.2 client why a gallery stopped, so a time up does not
+- [x] **WLD-379** The stop notify tells the 7.2 client why a gallery stopped, so a time up does not
   read as an interrupt.
-  - partial: `GalleryStopNotify` sent / its `reason` is unmapped for 7.2, so a time up shows as an
-    interrupt
-  - blocked: client recovery (`GalleryStopNotify` `reason` field)
+  - unit-tested: proto-v72 `v72_gallery_stop_notify_carries_the_reason_at_14`
+  - unblocked: `GalleryStopNotify.reason` recovered (14, the version dump's `stop_reason`), nothing
+    left to build
 - [x] **WLD-327** The in-UI exit button interrupts a single-player gallery (`InterruptGalleryReq`),
   refused in co-op, when not running or when the row forbids it.
   - unit-tested: world-play `interrupt_stops_a_single_player_gallery_before_answering`,
@@ -5633,13 +5633,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - unit-tested: world-play `a_lost_play_reports_no_cost_time`
   - [x] **In-game:** after `actdungeon amusement 1` in dungeon 5311, fail the first minigame (let
     its time run out short of the target); the dungeon fails and settles.
-- [ ] **WLD-384** The char amusement end shows the summed cost time, and the wait screen its preview
+- [x] **WLD-384** The char amusement end shows the summed cost time, and the wait screen its preview
   stage.
-  - partial: each gallery stage's cost time summed and sent / `CharAmusementInfo.total_cost_time`
-    and `preview_stage_index` unmapped for 7.2
   - unit-tested: world-play `a_gallery_stage_counts_its_cost_time_and_resets_the_score`,
     `a_won_play_tells_each_scene_player_the_stage_and_its_summed_cost_time`
-  - blocked: client recovery (`CharAmusementInfo` `total_cost_time` and `preview_stage_index`)
+  - unblocked: `CharAmusementInfo.total_cost_time` (2) and `preview_stage_index` (1) recovered for
+    7.2, nothing left to build
+  - see also: PRO-185
 - [x] **WLD-347** Hide and seek (map 1001039): 2 to 4 players land on the born points, the stage
   chain runs prepare, pick, hide, seek and settle on the map's durations with the gallery from hide
   to the seek's end, and it ends when too few entered; scripts read the play
@@ -6178,8 +6178,8 @@ Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/m
 - [x] **CMB-69** `SwitchHealToHPDebtsMixin` turns a heal into debt (sparing heals its tag check lists, inert while its predicates hold a kind the server cannot read); `LimitHpDebtsByTagMixin` caps the debt while it lasts.
   - unit-tested: world-ability `switch_heal_to_hp_debts_turns_a_heal_into_debt`, `a_switch_spares_the_heal_its_tag_check_lists`, `a_switch_invoke_under_a_heal_tag_check_stays_inert`, `a_full_avatar_without_debt_skips_the_switch`, `every_held_switch_turns_the_heal_into_debt`, `a_switch_whose_predicates_fail_heals_normally`, `the_switch_payload_decodes_amount_and_tag`, `limit_hp_debts_by_tag_sets_and_clears_the_cap`, `an_unnamed_7_2_limit_sets_no_cap`; world-combat `a_tag_limit_caps_debt_below_the_default`, `clearing_the_limit_restores_the_default_cap`
   - [ ] **In-game:** on the 7.2 pack, heal Clorinde from another avatar while her skill is up; the heal becomes Bond of Life instead of HP, while her own skill's heal still lands as HP, and the bond is still there after a relog.
-- [ ] **CMB-70** `LimitHpDebtsByTagMixin` reads its 7.2 `maxHpDebtRatio` and `hpDebtTags`, so the cap holds in game.
-  - blocked: client recovery (`maxHpDebtRatio` and `hpDebtTags`, hidden in 7.2; 018 names)
+- [x] **CMB-70** `LimitHpDebtsByTagMixin` reads its 7.2 `maxHpDebtRatio` and `hpDebtTags`, so the cap holds in game.
+  - unblocked: both keys are named in the resource pack's `Ability` binout name map (018, `LEKFLPFPKLC` and `GLMIOJMEJMA`), nothing left to build; a pack built from that name map is needed
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the bond stops at the cap while the modifier lasts.
 - [ ] **CMB-71** Confirm `SwitchHealToHPDebtsMixin`'s 7.2 invoke layout and whether the client sends it on top of the server's `HealHP` conversion (built: a switch holding a heal tag check ignores its invoke).
   - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload)
@@ -6547,13 +6547,16 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - blocked: server data (079 "Challenge settle and counting")
 - [ ] **DUN-77** The reaction count types (`ELEMENT_REACTION_COUNT`, `CRYSTAL_ELEMENT_REACTION_COUNT`, `SWIRL_ELEMENT_REACTION_COUNT`) count the team's reactions near the group.
   - partial: refused at begin today (DUN-73)
+  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
   - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
 - [ ] **DUN-78** `FREEZE_ENEMY_IN_TIME` counts monsters frozen inside its time.
   - partial: refused at begin today (DUN-73)
+  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
   - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
 - [ ] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` counts the damage a shield absorbs.
   - partial: refused at begin today (DUN-73) / needs CMB-32's server-side shield absorb
-  - blocked: client recovery (`AbilityMixinGlobalShield.max_shield`)
+  - unblocked: `AbilityMixinGlobalShield.max_shield` recovered (8), the count not built
+  - blocked: prerequisite (CMB-32's server-side shield absorb)
 - [ ] **DUN-80** The `DownLess`, `BeatenLess` and `FlightGetBadge` conditions (roadmap M3 names the first two).
   - partial: not built / no 3.4 or 7.2 challenge type composes them, so no player reaches them
 
@@ -6893,7 +6896,7 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - [ ] **In-game:** on floor 9 or above, clear the first half of a chamber; the second team appears at the start with its skills greyed out until the second half begins, then usable.
   - [ ] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341, scene 33401); finish the first half's challenge. Group 233401003's `TowerMirrorTeamSetUp(2)` brings the half change: the second team stands at the chamber start and the first team is gone from the field.
 - [ ] **DUN-65** The half change ends combat (`COMBAT_END_TOWER_HALF_LEVEL_END`).
-  - blocked: client recovery (7.2 `CombatEndType` values and a combat end list)
+  - unblocked: the 7.2 `CombatEndType` values recovered (`COMBAT_END_TOWER_HALF_LEVEL_END` 1, `COMBAT_END_TOWER_LEVEL_END` 2, `COMBAT_END_DUNGEON_SETTLE` 3), the combat end list and its send not built
   - [ ] **In-game:** capturing packets, clear the first half of a floor 9 chamber; a combat end of type `COMBAT_END_TOWER_HALF_LEVEL_END` goes out before the second team appears.
 - [x] **DUN-66** Mirror avatars as state: entering keeps the overworld HP and energy and starts every team avatar at full (or the values carried from the previous chamber); leaving the Abyss, the player leaving and any arrival outside a tower level put the overworld values back.
   - unit-tested: feature-tower `reading_takes_hp_and_energy_as_fractions_of_their_max`, `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`, `an_avatar_keeps_its_first_overworld_values_until_taken`, `the_level_start_lists_every_team_avatar_full_unless_carried`, `a_pass_carries_the_team_values_into_the_next_level`, `a_retry_after_a_fail_starts_from_the_level_start_values`, `the_last_level_drops_the_carried_values`, `a_new_run_enters_with_every_team_avatar_full`
@@ -7030,7 +7033,8 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
 - [x] **QST-20** Live quest changes reach the client: `QuestListUpdateNotify`, `QuestDelNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify` and `QuestProgressUpdateNotify` (progress before the finish).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`, `a_matched_content_notifies_even_when_its_counter_keeps_its_value`
 - [ ] **QST-209** A step's fail counters show on the client (`QuestProgressUpdateNotify.fail_progress_list`).
-  - blocked: client recovery (`fail_progress_list` field of the 7.2 `QuestProgressUpdateNotify`)
+  - unblocked: recovered that the 7.2 `QuestProgressUpdateNotify` has no fail list (PRO-92); only `Quest.fail_progress_list` (12) carries fail counts
+  - blocked: human decision (058 progress 11-26-2026, "Quest fail counts on 7.2")
 - [x] **QST-21** Finished parent quests (with their child states) reach the client at login, for a completed-quests screen.
   - unit-tested: player-quest `a_parent_reports_finished_once_it_recorded_children`
   - [ ] **In-game:** `quest accept 1000501 --force`, `quest finish 1000501`, `quest finish 1000502`,
@@ -9043,7 +9047,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
 - [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
   - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`
   - partial: the level actions, the open state row actions and the open state ids are built / `IMPROVE_TPS_STAMINA` is not
-  - blocked: client recovery (7.2 `PROP_MAX_TPS_STAMINA` number)
+  - unblocked: `PROP_MAX_TPS_STAMINA` recovered (10080, `PROP_CUR_PERSIST_TPS_STAMINA` 10081), `IMPROVE_TPS_STAMINA` not built
   - [ ] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
     Nod-Krai shrine); cutscene 188 plays, the client gets `OpenStateChangeNotify` with 6013 at 1,
     and waypoint 1708 of scene 3 shows unlocked on the map.
@@ -12277,8 +12281,10 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-91** The client's transfer fields on a fresh login pass through unless `zero_fresh_transfer_fields` (off by default) zeroes them.
   - unit-tested: gate `fresh_login_keeps_the_clients_transfer_fields_by_default`, `the_switch_zeroes_a_fresh_logins_transfer_fields`, `zero_fresh_transfer_fields_is_off_by_default_and_loads`
 - [ ] **PLT-92** The 7.2 `PlayerLoginReq` and `GetPlayerTokenRsp` carry every official field (`client_token`, the reply's `is_new_player`, `gm_uid`, `account_type`, `reg_platform` and the white list flags).
-  - partial: the login works with the mapped fields / those fields have no 7.2 number, so a relogin cannot be told from a new client by its token
-  - blocked: client recovery (7.2 `PlayerLoginReq`, `PlayerLoginRsp` and `GetPlayerTokenRsp` fields)
+  - partial: the login works with the mapped fields / `client_token`, the reply's `is_new_player` and the white list flags have no 7.2 number, so a relogin cannot be told from a new client by its token
+  - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
+  - unblocked: `PlayerLoginReq`'s `gm_uid` (1494), `account_type` (12), `reg_platform` (60), `target_home_owner_uid` (1657), `is_transfer` (1640) and `is_editor` (14), and `GetPlayerTokenRsp`'s `gm_uid` (10), `account_type` (2), `reg_platform` (1205) and `is_proficient_player` (1) recovered, nothing left to build for them
+  - blocked: client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`, `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid`)
   - see also: PRO-17
 - [x] **PLT-93** Session transfer for co-op and homes: node's `login.begin` for the host or home owner is retried while the old game still holds the player, the session reopens on the target game with the cached login replayed (`is_transfer`, the target), the same tunnel is reused on the same game, and `TransferFailed` closes it at 30 s (co-op join: MP 13.2; home visits: HOM 11.2).
   - unit-tested: gate `transfer_reopens_on_the_target_game_with_the_cached_login`, `replayed_login_carries_is_transfer_and_the_target`, `a_home_transfer_replays_the_login_with_only_the_owner`, `transfer_to_the_same_game_reuses_its_tunnel`, `transfer_to_the_own_uid_is_sent_as_a_fresh_login`, `still_online_elsewhere_is_retried_until_granted`, `target_offline_closes_with_transfer_failed`, `transfer_deadline_closes_with_transfer_failed`, `client_packets_during_transfer_are_dropped`
@@ -12975,8 +12981,10 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
   - partial: `account_ext` and `psn_region` (strings 1 and 5, order unknown) are left out; `GetPlayerTokenRsp` has no 7.2 `gm_uid`, `account_type`, `reg_platform`, `is_proficient_player`, `is_login_white_list` or `is_watchdog_uid`, which the gate never sets
   - [x] **In-game:** log in with the 7.2 client and capture the first `GetPlayerTokenReq` the gate receives; field 965 holds the dispatch ticket string, 15 a plausible `account_type` and 793 the client language.
 - [ ] **PRO-17** `PlayerLoginReq` (23172) and `PlayerLoginRsp` (20835) carry every field the server reads or writes. Behaviour: ACC-4, PLT-92.
-  - partial: the request and reply decode and login works / `client_token` is unmapped, so a relogin reads 0 and cannot be told from a new client; the reply's `is_new_player`, `player_data_version`, `is_transfer` and `target_home_owner_uid` are not on the wire
-  - blocked: client recovery (`PlayerLoginReq.client_token`, the four `PlayerLoginRsp` fields)
+  - partial: the request and reply decode and login works / `client_token` is unmapped, so a relogin reads 0 and cannot be told from a new client; the reply's `is_new_player` is not on the wire
+  - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
+  - unblocked: `PlayerLoginRsp`'s `player_data_version` (7), `is_transfer` (389), `target_home_owner_uid` (646) and `is_data_need_relogin` (410) recovered, nothing left to build for them
+  - blocked: client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`)
   - [ ] **In-game:** log in, return to the login screen with Exit to Login Interface and log back in at once from the same client; the game log treats the second login as the same client coming back (a non-zero `client_token` in `PlayerLoginReq`), not as a new client.
 - [x] **PRO-18** `QueryCurrRegionHttpRsp` uses the 7.2 `RegionInfo` numbering.
   - unit-tested: proto `query_curr_region_http_rsp_encodes_in_every_enabled_version`; proto-v72 `v72_query_curr_region_http_rsp_uses_the_7_2_numbering`
@@ -13163,9 +13171,10 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - partial: the cmd id is mapped / none of the six invoke fields, so fixed invocations decode empty
   - blocked: client recovery (`AbilityInvocationFixedNotify` invoke fields)
   - [ ] **In-game:** fight a group of monsters with skills and bursts for a minute; every `AbilityInvocationFixedNotify` on 6391 in the gate trace decodes with its invoke entries, none empty.
-- [ ] **PRO-51** `EntityFightPropChangeReasonNotify` (2257) carries `change_hp_debts`.
-  - partial: every other used field is mapped / HP debt changes reach the client without their reason
-  - blocked: client recovery (`EntityFightPropChangeReasonNotify.change_hp_debts`)
+- [x] **PRO-51** `EntityFightPropChangeReasonNotify` (2257) carries `change_hp_debts`.
+  - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
+  - unblocked: `change_hp_debts` recovered (11, `paid_hp_debts` 14), nothing left to build
+  - see also: CMB-72
   - [ ] **In-game:** `avatar add 10000096 @<uid>` (Arlecchino), put her in the team and use her elemental skill so she gains a Bond of Life; the gate trace shows `EntityFightPropChangeReasonNotify` on 2257 with `change_hp_debts` set, and the Bond of Life bar matches the HP debt the same trace's fight prop update carries.
 - [x] **PRO-202** The forwarded combat events decode on their 7.2 ids: `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBulletDeactiveNotify` (2060), `EvtBeingHitsCombineNotify` (8440), `EvtAvatarExitFocusNotify` (9718), `EvtAvatarUpdateFocusNotify` (25472), `EvtAnimatorParameterNotify` (29059), `AnimatorForceSetAirMoveNotify` (21512), `EvtEntityRenderersChangedNotify` (25907), `EvtEntityStartDieEndNotify` (135), `EvtFaceToDirNotify` (20780), `EvtFaceToEntityNotify` (7118), `EvtSetAttackTargetNotify` (29999), `ServerBuffChangeNotify` (714). Behaviour: CMB-20, WLD-363.
   - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBeingHitsCombineNotify` (8440), `EvtFaceToDirNotify` (20780) and `ServerBuffChangeNotify` (714), none undecodable.
@@ -13260,9 +13269,9 @@ Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M
   - unit-tested: proto-v72 `v72_buy_resin_req_is_the_empty_class_at_20545`, `v72_buy_resin_rsp_takes_3194_with_retcode_at_6_and_the_resin_at_12`, `v72_resin_change_notify_takes_the_buy_count_at_9_and_the_deadline_at_12`
   - [x] **In-game:** with resin under 200 and at least 50 Primogems, open the map, click the resin counter and press Buy; the gate trace shows `BuyResinReq` on 20545 with an empty body, not undecodable, answered by `BuyResinRsp` on 3194 with retcode 0 at 6.
   - [x] **In-game:** spend some resin, buy resin once, then relog and open the map's resin panel; it shows the regen countdown to the next point and one purchase made today, which needs `ResinChangeNotify` (24057) read with the buy count at 9 and the deadline at 12.
-- [ ] **PRO-66** `CheckAddItemExceedLimitNotify` (23995) names the items that did not fit. Behaviour: ACC-95.
-  - partial: the notify is mapped / `exceeded_item_list` and `exceeded_item_type_list` are not, so the bag-full notice names no items
-  - blocked: client recovery (`CheckAddItemExceedLimitNotify` item lists)
+- [x] **PRO-66** `CheckAddItemExceedLimitNotify` (23995) names the items that did not fit. Behaviour: ACC-95.
+  - unit-tested: proto-v72 `v72_check_add_item_exceed_limit_notify_lists_the_items_at_9_and_their_types_at_5`
+  - unblocked: `exceeded_item_list` (9) and `exceeded_item_type_list` (5) recovered, nothing left to build
   - [ ] **In-game:** `give 100031 9999` (its stack limit), then `give 100031 1`; the bag-full notice names item 100031 as the material that did not fit.
 - [x] **PRO-214** Equipping and locking decode on their 7.2 ids: `WearEquipReq` (126), `WearEquipRsp` (2481), `TakeoffEquipReq` (28818), `TakeoffEquipRsp` (5674), `AvatarEquipChangeNotify` (5724), `SetEquipLockStateReq` (27421), `SetEquipLockStateRsp` (28792). Behaviour: ACC-139, ACC-140, ACC-120.
   - [x] **In-game:** equip a weapon and an artifact on an avatar, take the artifact off and lock the weapon; the gate trace shows `WearEquipReq` (126), `TakeoffEquipReq` (28818), `AvatarEquipChangeNotify` (5724) and `SetEquipLockStateReq` (27421), each answered, none undecodable.
@@ -13414,7 +13423,8 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** claim a tutorial tip's reward in the Archive; the gate trace shows `GetPushTipsRewardReq` on 24813, answered on 9626, and the reward reaches the bag.
 - [ ] **PRO-92** `QuestProgressUpdateNotify` carries `fail_progress_list`, so the quest failure counter shows.
   - partial: the notify and the rest of the quest set are mapped / no failure counter
-  - blocked: client recovery (`QuestProgressUpdateNotify.fail_progress_list`)
+  - unblocked: recovered that the 7.2 notify has no fail list: its 6 is `lacked_npc_list` and its 10 `finish_progress_list`, by the names they share with `Quest`'s 10 and 11; only `Quest.fail_progress_list` (12) carries fail counts
+  - blocked: human decision (058 progress 11-26-2026, "Quest fail counts on 7.2")
   - [ ] **In-game:** fail a timed quest step once (let a quest challenge's timer run out) and look at the quest tracker; it shows the failure count, from `QuestProgressUpdateNotify`'s fail list.
 - [ ] **PRO-164** `ChapterStateNotify` (21105) carries `need_player_level` and `need_begin_time`, so a locked chapter names its requirement.
   - blocked: client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`)
@@ -13479,8 +13489,9 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - partial: the reply decodes / both parent quest lists are unmapped
   - blocked: client recovery (`CityReputationInfo` parent quest lists)
   - [ ] **In-game:** finish a Mondstadt reputation request quest and claim its reward, then open Mondstadt's reputation page; the quest shows finished and its reward taken.
-- [ ] **PRO-168** `WorldAllRoutineTypeNotify` (8889) carries each `WorldRoutineTypeInfo`'s progress, finish progress and finished flag.
-  - blocked: client recovery (`WorldRoutineTypeInfo` progress fields)
+- [x] **PRO-168** `WorldAllRoutineTypeNotify` (8889) carries each `WorldRoutineTypeInfo`'s progress, finish progress and finished flag.
+  - unit-tested: proto-v72 `v72_world_all_routine_type_notify_carries_each_routine_progress_and_finish`
+  - unblocked: the version dump names `WorldRoutineInfo`'s `progress` (7), `finish_progress` (2) and `is_finished` (13), nothing left to build
   - [ ] **In-game:** with daily routines open, finish one routine step and open its page; the routine's progress bar shows the step counted.
 - [x] **PRO-98** Offerings and blossoms decode: `OfferingInteractReq` (8367, offering 2), `PlayerOfferingReq` (148, offering 3), `GetBlossomBriefInfoListReq` (27168, cities 9), `OpenBlossomCircleCampGuideNotify` (26611, camps 4, refresh 14) and `BlossomChestInfo` in the shared numbering (resin 1, uid lists 2 and 3).
   - unit-tested: proto-v72 `v72_gallery_blossom_and_offering_messages_take_their_7_2_cmd_ids`, `v72_blossom_chest_info_keeps_the_shared_numbering`
@@ -13548,16 +13559,16 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - [x] **In-game:** after putting two gadgets on the quick-use gadget wheel, relog and open the gadget wheel; the gate trace shows `GetWidgetQuickSlotListRsp` on 9610 with the list at 3, and the wheel shows both gadgets.
 - [x] **PRO-104** Portable waypoints decode: `AnchorPointDataNotify` (29928, anchors 2), `AnchorPointOpReq` (27029, op 2, id 15) and `AnchorPointOpRsp` (3964, op 12, id 9).
   - unit-tested: proto-v72 `v72_anchor_point_data_notify_lists_the_anchors_at_2`, `v72_anchor_point_op_req_takes_27029_with_the_id_at_15_and_the_op_at_2`, `v72_anchor_point_op_rsp_echoes_the_op_at_12_and_the_id_at_9`
-  - partial: `AnchorPointDataNotify.next_usable_time` and `AllWidgetDataNotify.next_anchor_point_usable_time` have no 7.2 field, so no portable waypoint cooldown reaches the client
-  - blocked: client recovery (the anchor point cooldown fields)
+  - unit-tested: proto-v72 `v72_anchor_point_cooldowns_ride_the_material_pair_lists_at_13_and_696`
+  - partial: the anchors and requests decode / 7.2 has no single cooldown time; it carries `anchor_point_material_next_usable_time_list`, a `Uint32Pair` list, instead, and the server does not fill it, so no portable waypoint cooldown reaches the client
+  - unblocked: the cooldown lists recovered (`AnchorPointDataNotify` 13, `AllWidgetDataNotify` 696), their fill not built
   - see also: FEA-191
   - [x] **In-game:** use a portable waypoint from the bag; the gate trace shows `AnchorPointDataNotify` on 29928 with the anchor at 2 (not empty), and the big map shows the portable waypoint icon where the character stood.
   - [x] **In-game:** place a portable waypoint, walk away and teleport to it from the map; the gate trace shows `AnchorPointOpReq` on 27029 with op 1 at 2 and the anchor id at 15, and the avatar lands at the waypoint.
   - [ ] **In-game:** place a portable waypoint, then remove it from the map; the gate trace shows `AnchorPointOpReq` with op 2, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, and the waypoint leaves the map.
-- [ ] **PRO-105** The widget requests carry every flag the server reads.
-  - partial: `QuickUseWidgetReq` (9655) and `WidgetReportReq` (5815) are mapped, with the report's `is_client_collect` at 2, `is_clear_sky_crystal_hint` at 8 and `is_clear_hint` at 11 / `is_force_ignore_cd` is not
-  - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`
-  - blocked: client recovery (`QuickUseWidgetReq.is_force_ignore_cd`)
+- [x] **PRO-105** The widget requests carry every flag the server reads.
+  - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
+  - unblocked: `QuickUseWidgetReq.is_force_ignore_cd` recovered (758), nothing left to build
   - [ ] **In-game:** place a Crystalfly Trap and let it collect a crystalfly; the gate trace shows `WidgetReportReq` on 5815 with `is_client_collect` set, and the trap's count rises.
 - [x] **PRO-152** The one-off gather point detector reaches the map: `OneoffGatherPointDetectorDataNotify` (3178, list at 7) and the detector list in `AllWidgetDataNotify` carry each `OneoffGatherPointDetectorData` with the scene at 4, the map layer at 7, the hint centre at 12 and radius at 11; the 7.2 client files the circle's map mark under the scene at 4. Behaviour: FEA-196.
   - unit-tested: proto-v72 `v72_gather_detector_data_reads_the_scene_at_4_and_the_map_layer_at_7`
@@ -13807,8 +13818,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-184** The seven gallery score notifies have 7.2 commands: `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify`.
   - blocked: client recovery (the gallery score notify cmd ids)
   - [ ] **In-game:** play a balloon shooting gallery; each hit adds its score on screen from `GalleryBalloonScoreNotify`.
-- [ ] **PRO-185** `CharAmusementInfo` carries `preview_stage_index` and `total_cost_time`.
-  - blocked: client recovery (`CharAmusementInfo` `preview_stage_index`, `total_cost_time`)
+- [x] **PRO-185** `CharAmusementInfo` carries `preview_stage_index` and `total_cost_time`.
+  - unit-tested: proto-v72 `v72_char_amusement_info_carries_the_preview_stage_at_1_and_the_cost_time_at_2`
+  - unblocked: `preview_stage_index` (1) and `total_cost_time` (2) recovered, nothing left to build
   - [ ] **In-game:** with the character amusement event scheduled, open its page after a run; the preview stage and the run's total time show.
 - [x] **PRO-186** The Irodori master gallery start decodes: `IrodoriMasterStartGalleryReq` (2142, level 14, difficulty 13); no handler answers it yet.
   - unit-tested: proto-v72 `v72_single_field_requests_read_their_recovered_numbers`
@@ -13889,9 +13901,8 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_home_group_record_requests_read_the_group_at_6`
   - [ ] **In-game:** in a home, open a balloon or racing gallery's record board, then clear it; the gate trace shows `HomeGetGroupRecordReq` on 26657 and `HomeClearGroupRecordReq` on 25578, each with the gallery's group id at 6.
 - [x] **PRO-170** The realm limited shop decodes: `HomeLimitedShopGoodsListReq` (8208, empty) answered on 2917.
-  - unit-tested: proto-v72 `v72_home_limited_shop_goods_list_req_is_the_empty_class_at_8208`
-  - partial: `HomeLimitedShopGoods` lacks `goods_id`, `disable_type` and `buy_limit`
-  - blocked: client recovery (`HomeLimitedShopGoods` goods id, disable type and buy limit)
+  - unit-tested: proto-v72 `v72_home_limited_shop_goods_list_req_is_the_empty_class_at_8208`, `v72_home_limited_shop_goods_carry_the_goods_id_at_13_disable_type_at_3_and_buy_limit_at_8`
+  - unblocked: `HomeLimitedShopGoods`' `goods_id` (13), `disable_type` (3) and `buy_limit` (8) recovered, nothing left to build
   - [ ] **In-game:** open the realm's limited shop (shop 1049); the gate trace shows `HomeLimitedShopGoodsListReq` on 8208, answered on 2917, and the goods list.
 - [x] **PRO-171** Realm blueprints decode: `HomeSearchBlueprintReq` (1311, code 15), `HomePreviewBlueprintReq` (21622, code 7, slot 15) and `HomeSaveBlueprintToSlotReq` (2900, code 1).
   - unit-tested: proto-v72 `v72_home_blueprint_requests_carry_the_share_code_at_7_15_and_1`
@@ -13976,8 +13987,8 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [x] **In-game:** challenge a world card game NPC; after `GCGAskDuelRsp` the gate trace shows `GCGDuelPrepareReq` on 21398, empty and decoded, answered once by `GCGDuelPrepareRsp` on 838 with the retcode at 13, then `GCGInitFinishReq` on 28305.
   - [x] **In-game:** challenge a world card game NPC; the VS screen shows your avatar and name against the stage's title and description, then leaves "Preparing..." for the table, from `GCGGameBriefDataNotify` on 8691 (brief at 15, players at 12) and `GCGAskDuelRsp` on 27205 (duel at 9, its fields at 9).
 - [x] **PRO-143** Playing a duel decodes: `GCGOperationReq` (21496, op seq 15) with `GCGOperationRsp` (27313), `GCGMessagePackNotify` (action trans id 10) with `GCGMsgPhaseChange` (new phase 8, old 11, allowed sides 9, discover detail 14), `GCGBackToDuelReq` (1562, `is_back` 10) with `Rsp` (25883, retcode 1), and `GCGSettleOptionReq` (27669, option 2) with `Rsp` (25780, option 9).
-  - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`
-  - partial: `GCGOperationReq.redirect_uid`, `GCGMsgPhaseChange.allow_controller_map`, `GCGMsgTokenChange` before, after and type, the `GCGMsgAddDice` maps, most of `GCGMsgSkillResult`, `GCGMsgSkillLimitsChange`, `GCGLimitsInfo`, the `GCGCostReviseInfo` lists and `Discover.is_can_refresh` are unmapped
+  - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`, `v72_gcg_operation_req_carries_the_redirect_uid_at_2`
+  - partial: `GCGOperationReq.redirect_uid` recovered (2), nothing reads it; `GCGMsgPhaseChange.allow_controller_map`, `GCGMsgTokenChange` before, after and type, the `GCGMsgAddDice` maps, most of `GCGMsgSkillResult`, `GCGMsgSkillLimitsChange`, `GCGLimitsInfo`, the `GCGCostReviseInfo` lists and `Discover.is_can_refresh` are unmapped
   - blocked: client recovery (the listed card game message fields)
   - see also: GCG-26
   - [ ] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
