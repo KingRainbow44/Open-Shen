@@ -40,6 +40,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
   move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
   WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
+- [ ] **L20-1** (fixed for rerun) Main 24021's first step 2402101 never finished: its finish talks
+  2402102 and 2402103 branch on quest var 0, and with no comb in any source the list read AND.
+  080's B7 rows give it, and 170 other branch talk lists, `LOGIC_OR`. Tests: QST-93, QST-276.
 - [ ] **L20-5** (fixed for rerun) A guest who joins while the host rides a Waverider loads into a
   broken scene: the team slots show "?" and the skill bar is the Waverider's, until a relog. The
   guest's team update named the seat on the host's off-field avatars too; as official 3.4, only an
