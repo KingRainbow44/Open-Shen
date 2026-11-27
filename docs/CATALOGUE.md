@@ -4478,8 +4478,11 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `created_gadgets_and_moving_platforms_take_their_owners_group_vision_type`
   - [x] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
-  - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it died,
-    for a co-op partner too.
+  - [ ] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` (affix 8005,
+    `MonsterInfusionAffix_Crucible_Ice_Small`, whose `ServerCreateGadgetOnKillMixin` names gadget
+    70330029) and kill the hilichurl; a Cryo element orb (gadget 70330029) appears where it died,
+    for both co-op players. No reachable open-world monster carries such an affix in the 7.2 pack,
+    and 44000606 (affix 5466) needs the activity's team value `GV_DeathExplodeActive`.
   - [ ] **In-game:** in co-op, the guest stands nearer a monster that casts a `byServer`
     `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
     guest's client. When the guest leaves, it keeps acting on the host's client.
@@ -6595,7 +6598,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `avatar_combat_flips_in_combat_and_its_recover_flag`, `removing_the_ability_drops_in_combat`, `owner_killed_runs_every_held_mixin_hook_in_foreach_order`
   - see also: HOM 11.12
   - [x] **In-game:** while fighting a hilichurl camp, ask to visit a friend's Serenitea Pot; the visit is refused as in combat (`HOME_IN_COMBAT`), and goes through once the fight is over.
-  - [ ] **In-game:** in co-op, kill a monster carrying an ability with `ServerCreateGadgetOnKill` (in the 7.2 pack only monster affix abilities hold it, such as `ConfigAbility_MonsterAffix_TPS`); the gadget it names appears for both players.
+  - [ ] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` and kill the hilichurl; affix 8005's ability `MonsterInfusionAffix_Crucible_Ice_Small` holds `ServerCreateGadgetOnKillMixin` at ability level, so the kill hook creates gadget 70330029 (a Cryo element orb) where it died, for both co-op players. One run covers WLD-264's on-kill check too.
 
 ### 7.19 Climate meters, weather and Snezhnaya frigid
 Crates: world-ability (`exec/actions/climate.rs`, `exec/mixins/climate.rs`), world-scene climate meter. Plans: 045 (S3), 039. Milestones: M8.
