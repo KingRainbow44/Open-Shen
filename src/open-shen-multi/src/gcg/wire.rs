@@ -11,20 +11,22 @@ use open_shen_gcg_engine::{
 use open_shen_proto::game::{
     Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
     GCGClientPerformType, GCGControllerShowInfo, GCGCostReviseInfo, GCGDamageDetail,
-    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType, GCGMessage,
-    GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin,
-    GCGMsgCardUpdate, GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise,
-    GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange, GCGMsgGameOver, GCGMsgModifyAdd,
-    GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer,
-    GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
-    GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange,
-    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPhase,
-    GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField,
-    GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
-    GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
-    GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewReactionInfo,
-    GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken,
-    GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
+    GCGDiceSideType, GCGDuel, GCGEndReason, GCGGameBriefData, GCGGameBusinessType,
+    GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify, GCGMsgAddCards,
+    GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgCharDie, GCGMsgClientPerform,
+    GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll, GCGMsgDiceRoll, GCGMsgDuelDataChange,
+    GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard,
+    GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention, GCGMsgPVEIntentionChange,
+    GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd,
+    GCGMsgRemoveCards, GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult,
+    GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer,
+    GCGOperation, GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
+    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
+    GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
+    GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
+    GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo,
+    GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair,
+    gcg_message, gcg_operation, gcg_phase_detail,
 };
 
 /// Who sits in a seat, as the brief and the duel's show info name them.
@@ -372,12 +374,60 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             win_controller_id: winner.map_or(0, Controller::wire),
             ..GCGMsgGameOver::default()
         }),
+        Msg::PveIntentionInfo { intentions } => Out::PveIntentionInfo(intention_info(intentions)),
+        Msg::PveIntentionChange { removed } => Out::PveIntentionChange(intention_change(removed)),
         Msg::CostRevise { controller, revise } => Out::CostRevise(GCGMsgCostRevise {
             cost_revise: revise.as_ref().map(cost_revise),
             controller_id: controller.wire(),
             ..GCGMsgCostRevise::default()
         }),
     }
+}
+
+/// Official `GCGMsgPVEIntentionInfo::toClient`: keyed by guid, each value naming it again.
+fn intention_info(intentions: &[(CardGuid, Vec<SkillId>)]) -> GCGMsgPVEIntentionInfo {
+    GCGMsgPVEIntentionInfo {
+        intention_map: intentions
+            .iter()
+            .map(|(card, skills)| (card.get(), msg_intention(*card, skills)))
+            .collect(),
+        ..GCGMsgPVEIntentionInfo::default()
+    }
+}
+
+fn intention_change(removed: &[(CardGuid, Vec<SkillId>)]) -> GCGMsgPVEIntentionChange {
+    GCGMsgPVEIntentionChange {
+        change_intention_list: removed
+            .iter()
+            .map(|(card, skills)| msg_intention(*card, skills))
+            .collect(),
+        change_type: GCGIntentionChangeType::RM,
+        ..GCGMsgPVEIntentionChange::default()
+    }
+}
+
+fn msg_intention(card: CardGuid, skills: &[SkillId]) -> GCGMsgPVEIntention {
+    GCGMsgPVEIntention {
+        card_guid: card.get(),
+        skill_id_list: skills.iter().map(|skill| skill.0).collect(),
+        ..GCGMsgPVEIntention::default()
+    }
+}
+
+/// Official `GCGMonsterController::toClient`: both sides' current intentions.
+fn intention_list(duel: &Duel) -> Vec<GCGPVEIntention> {
+    let mut list = Vec::new();
+    for controller in Controller::ALL {
+        for (card, skills) in &duel.field(controller).intentions {
+            list.push(GCGPVEIntention {
+                card_guid: card.get(),
+                skill_id_list: skills.iter().map(|skill| skill.0).collect(),
+                ..GCGPVEIntention::default()
+            });
+        }
+    }
+
+    list
 }
 
 /// 7.2 reads only the pair lists; official 3.4 filled only the maps, which 7.2 dropped.
@@ -667,6 +717,7 @@ pub(crate) fn duel_snapshot(
         controller_id: viewer.wire(),
         business_type: GCGGameBusinessType(enum_value(meta.business)),
         forbid_finish_challenge_list: meta.seats[viewer.index()].forbid_finish_challenges.clone(),
+        intention_list: intention_list(duel),
         ..GCGDuel::default()
     }
 }
@@ -967,7 +1018,8 @@ fn enum_value(wire: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::{
-        ActionKind, CardId, CostItem, DamageDetail, Element, Reason, TestCatalog, TokenKey,
+        ActionKind, CardId, CostItem, DamageDetail, DuelSetup, Element, FirstHand,
+        PlannedIntention, Reason, SeatKind, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationDiscover, GCGOperationDiscoverRefresh,
@@ -977,6 +1029,7 @@ mod tests {
     use open_shen_protobuf::Message;
 
     use super::*;
+    use crate::gcg::room::tests::seat_setup;
 
     fn test_catalog() -> CardCatalog {
         CardCatalog::for_tests().build()
@@ -1323,6 +1376,92 @@ mod tests {
         };
 
         assert_eq!((die.controller_id, die.card_guid), (2, 5));
+    }
+
+    #[test]
+    fn an_intention_info_keys_each_intention_by_its_card() {
+        let info = Msg::PveIntentionInfo {
+            intentions: vec![
+                (guid(4), vec![SkillId(33021)]),
+                (guid(6), vec![SkillId(33031), SkillId(33032)]),
+            ],
+        };
+
+        let gcg_message::Message::PveIntentionInfo(info) = message(&info, &test_catalog(), 0)
+        else {
+            panic!("an intention info");
+        };
+
+        let six = &info.intention_map[&6];
+        assert_eq!(
+            (six.card_guid, six.skill_id_list.clone()),
+            (6, vec![33031, 33032])
+        );
+        assert_eq!(info.intention_map[&4].skill_id_list, [33021]);
+        assert_eq!(info.intention_map.len(), 2);
+    }
+
+    #[test]
+    fn an_intention_change_removes_the_listed_skills() {
+        let change = Msg::PveIntentionChange {
+            removed: vec![(guid(4), vec![SkillId(33021)])],
+        };
+
+        let gcg_message::Message::PveIntentionChange(change) = message(&change, &test_catalog(), 0)
+        else {
+            panic!("an intention change");
+        };
+
+        assert_eq!(change.change_type, GCGIntentionChangeType::RM);
+        let [removed] = change.change_intention_list.as_slice() else {
+            panic!("{:?}", change.change_intention_list);
+        };
+        assert_eq!(
+            (removed.card_guid, removed.skill_id_list.clone()),
+            (4, vec![33021])
+        );
+    }
+
+    #[test]
+    fn the_snapshot_lists_the_current_intentions_of_a_pve_side() {
+        let catalog = test_catalog();
+        let mut opponent = seat_setup(SeatKind::Fixed);
+        opponent.intentions = vec![PlannedIntention {
+            round: 1,
+            slot: 1,
+            skills: vec![SkillId(12011)],
+        }];
+        let setup = DuelSetup {
+            rule: TestCatalog::RULE,
+            first: FirstHand::Fixed(Controller::A),
+            seats: [seat_setup(SeatKind::Built), opponent],
+            timers: None,
+        };
+        let mut duel = Duel::new(&catalog, setup, 1).unwrap();
+        duel.start(&catalog, DuelTime(0));
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            duel.apply(&catalog, controller, op, DuelTime(0)).unwrap();
+        }
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[0];
+            let op = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            duel.apply(&catalog, controller, op, DuelTime(0)).unwrap();
+        }
+
+        let list = intention_list(&duel);
+
+        let card = duel.field(Controller::B).characters[1];
+        let [intention] = list.as_slice() else {
+            panic!("{list:?}");
+        };
+        assert_eq!(
+            (intention.card_guid, intention.skill_id_list.clone()),
+            (card.get(), vec![12011])
+        );
     }
 
     #[test]

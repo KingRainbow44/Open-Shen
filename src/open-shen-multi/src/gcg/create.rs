@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardId, Controller, DeckId, DeckList, DuelSetup, FirstHand, PhaseTimers, RuleId,
-    SeatKind, SeatSetup, SetupError,
+    CardCatalog, CardId, Controller, DeckId, DeckList, DuelSetup, FirstHand, PhaseTimers,
+    PlannedIntention, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
 };
 use open_shen_resources::GcgTables;
 use open_shen_transport::ServerId;
@@ -73,7 +73,9 @@ pub(crate) fn plan(
             let Some(list) = data.catalog.deck(deck) else {
                 return Err(Retcode::GCG_GAME_ID_INVALID);
             };
-            let ai = (Seat::Ai { deck }, SeatShow::default(), fixed(list.clone()));
+            let mut setup = fixed(list.clone());
+            setup.intentions = planned_intentions(data.tables, game_id);
+            let ai = (Seat::Ai { deck }, SeatShow::default(), setup);
             [player_seat(one)?, ai]
         }
         [one, two] if one.uid != two.uid => [player_seat(one)?, player_seat(two)?],
@@ -171,6 +173,7 @@ fn player_setup(player: &GcgPlayerData) -> SeatSetup {
         card_back: player.card_back_id,
         field_show: player.field_id,
         hp_override: Vec::new(),
+        intentions: Vec::new(),
     }
 }
 
@@ -182,7 +185,22 @@ fn fixed(deck: DeckList) -> SeatSetup {
         card_back: 0,
         field_show: 0,
         hp_override: Vec::new(),
+        intentions: Vec::new(),
     }
+}
+
+/// The game's recorded PvE intentions, for its NPC side (076 "PvE intentions").
+fn planned_intentions(tables: &GcgTables, game_id: u32) -> Vec<PlannedIntention> {
+    tables
+        .pve_intentions
+        .iter()
+        .filter(|row| row.game_id == game_id)
+        .map(|row| PlannedIntention {
+            round: row.round,
+            slot: row.character_index as usize,
+            skills: row.skill_ids.iter().copied().map(SkillId).collect(),
+        })
+        .collect()
 }
 
 fn show(player: &GcgPlayerData) -> SeatShow {
@@ -198,7 +216,7 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
-    use open_shen_resources::{GcgDeckRow, GcgGameRow, Table};
+    use open_shen_resources::{GcgDeckRow, GcgGameRow, GcgPveIntentionRow, Table};
 
     use super::*;
     use crate::config::OperationTimers;
@@ -221,6 +239,18 @@ mod tests {
         let mut tables = CardCatalog::for_tests().tables();
         tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
         tables.games = Table::from_rows("games", vec![game(1101), game(10)]).unwrap();
+        let intention = |game_id, round, character_index, skill_ids| GcgPveIntentionRow {
+            game_id,
+            round,
+            character_index,
+            skill_ids,
+        };
+        let intentions = vec![
+            intention(1101, 1, 0, vec![11011]),
+            intention(1101, 2, 2, vec![13011, 13012]),
+            intention(10, 1, 0, vec![12011]),
+        ];
+        tables.pve_intentions = Table::from_rows("intentions", intentions).unwrap();
         tables
     }
 
@@ -290,6 +320,37 @@ mod tests {
             panic!("the first seat is the player's");
         };
         assert_eq!(game, ServerId::new(4).unwrap());
+    }
+
+    #[test]
+    fn the_ai_seat_carries_its_games_recorded_intentions_and_a_player_seat_none() {
+        let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
+
+        let expected = [
+            PlannedIntention {
+                round: 1,
+                slot: 0,
+                skills: vec![SkillId(11011)],
+            },
+            PlannedIntention {
+                round: 2,
+                slot: 2,
+                skills: vec![SkillId(13011), SkillId(13012)],
+            },
+        ];
+        assert_eq!(planned.setup.seats[1].intentions, expected);
+        assert!(planned.setup.seats[0].intentions.is_empty());
+    }
+
+    #[test]
+    fn a_duel_of_two_players_carries_no_intentions() {
+        let planned = planned(
+            &request(10, vec![player(1), player(2)]),
+            &GcgConfig::default(),
+        );
+
+        let setup = planned.unwrap().setup;
+        assert!(setup.seats.iter().all(|seat| seat.intentions.is_empty()));
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod dice;
 mod effect;
 mod error;
 mod ids;
+mod intention;
 mod modifier;
 mod ops;
 mod output;
@@ -53,7 +54,9 @@ pub use script::{
     Modifier, Parity, Place, Side, SkillScript, SwitchTo, Target, Trigger, TriggerPoint, Usage,
     Value, VarOp,
 };
-pub use setup::{DeckList, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+pub use setup::{
+    DeckList, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+};
 pub use state::{
     CardState, CharacterState, Duel, DuelStats, EndReason, Field, Life, Outcome, RoundVars, Zone,
 };

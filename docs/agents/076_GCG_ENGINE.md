@@ -2080,6 +2080,44 @@ parsers also read fields official 3.4 lacks (notify lists 1 and 11, a preview in
 lists of a reaction is the source and which of the two guids of a switch preview is the target is
 read from how the client draws them, not from a name; the hover check (GCG-68) confirms it.
 
+### PvE intentions (stage 5)
+
+Official 3.4's `GCGMonsterController` (`PVEIntentionMgr`) runs a PvE game's NPC side: in each
+round's `Dice` phase it generates one intention per living character (`genOperation(true)`), the
+skills that character will use, and sends `GCGMsgPVEIntentionInfo` (every current intention, card
+guid to skill list); in `Main` it gives a character that has none yet (revived, newly in play) its
+own and sends the whole map again. When the monster attacks it sends `GCGMsgPVEIntentionChange`
+`RM` with that character and the one skill used; a character that dies, or whose attack an
+attack-blocking modify stops, has its remaining skills removed the same way. A snapshot carries
+them in `GCGDuel.intention_list`. The 7.2 client draws them (`PveIntentionUpdate`,
+`RefreshDetailPVEIntention`). The generator itself reads the deck's adventure rule and the
+adventure rule table, neither of which the 7.2 client carries, so Open Shen replays recorded ones
+(human, 11-26-2026: build PvE intentions from server data and the 7.2 client).
+
+- Data: `Server/Gcg/PveIntention.json` (017, `GcgTables::pve_intentions`), one row per game,
+  round and character slot: `{"gameId": 60111, "round": 1, "characterIndex": 0, "skillIds":
+  [3302001]}`, keyed by all three. `characterIndex` is the slot in the side's character zone at
+  the start, so two copies of one monster stay apart. Server data: `079#gcg-pve-intentions`.
+- Setup: `SeatSetup.intentions: Vec<PlannedIntention { round, character, skills }>`, filled by
+  multi for the AI seat of a game with rows (037) and stored in `SeatSetupBin` field 8. A player
+  seat's list is always empty.
+- State: `Field.intentions: BTreeMap<CardGuid, Vec<SkillId>>`, set at the end of `enter_dice` from
+  the seat's rows for the new round (rows of a dead character skipped), replacing the last
+  round's. `Msg::PveIntentionInfo { intentions }` goes out with every current intention of that
+  side, after both rolls, only when the side has any.
+- Use: an `Attack` by a character whose intention list holds the skill removes its first copy and
+  emits `Msg::PveIntentionChange { removed: [(card, [skill])] }` (`RM`, the only 7.2 change type)
+  before the skill's `UseSkill` (an `Active` use; prepared skills and Techniques do not count). A `CharDie` removes the character's remaining skills with one such change.
+- Public to both sides; the view does not redact them. Multi's snapshot reads `Field::intentions`.
+- Not built (agent): the `Main` regeneration for a character that gains life mid-round (rows are
+  per round), clearing on an attack-blocking modify (the engine has no such modify flag), and
+  the AI following its intentions: the NPC still plays its tree, so an intention it does not use
+  stays shown until the round ends. Rows past the last recorded round give no intention.
+- Unit tests: a seat with rows for round 1 sends the info after both rolls with the guids of the
+  listed slots; a round with no rows sends nothing; using an intended skill emits the removal of
+  that skill before `UseSkill` and leaves the rest; a defeated character's remaining skills are
+  removed; the setup bin round-trips the plan. The client drawing them is an in-game check (GCG-68).
+
 ## Persistence
 
 No store of its own. Duels live in multi's memory, and 037 snapshots each running room as its
@@ -2373,6 +2411,11 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Full gate from `rust.md` after each stage.
 - [x] Stage 5: `preview.rs`, the skill and switch previews on a clone, tests first; multi sends
   them after `NotifyCost`.
+- [x] Stage 5: PvE intentions replayed from `Server/Gcg/PveIntention.json` (see "PvE
+  intentions"), tests first; multi fills the AI seat and maps the messages and the snapshot.
+- [ ] Stage 5: PvE intentions for a character that gains life mid-round, clearing on an
+  attack-blocking status, and the AI following its intentions, once the official generator's
+  inputs are recovered (`079#gcg-pve-intentions`).
 - [ ] Stage 5: hand card previews, once `is_need_preview` is recovered
   (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded.
 - [x] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
@@ -2954,3 +2997,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   the six characters' invitation games. Left: 280, 282 and 285 (Iansan, open question 2; Varesa
   and Gaming not built since every deck holding them holds Iansan), 288 (Mika, open question 4)
   and 297 (Varka). Agent picks as listed under the vocabulary.
+- [11-26-2026] (18:40:45) Stage 5 PvE intentions on `feat/feature-gcg-arena-pve-pick-design`
+  (GCG-68, human answer of 11-26-2026): `intention.rs`, `SeatSetup.intentions` (store field 8),
+  `Field::intentions`, `Msg::PveIntentionInfo` and `Msg::PveIntentionChange`; tests watched
+  failing against `todo!()` first. Agent picks: rows keyed by the starting character slot, not
+  the card id (two copies of a monster); a planned side sends an info every round, empty when the
+  round has no rows, as official sends one at every `Dice` phase; only an `Active` use removes an
+  intended skill. Not built: mid-round regeneration, attack-block clearing, the AI following them.

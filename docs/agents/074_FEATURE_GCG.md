@@ -1105,6 +1105,86 @@ fifth), as it does for `MatchNewRuleExcelConfigData` (037):
 | `JAIEDJNADAA` | `catSuiteIndex` | 1 or 2, the remaining number |
 | `ANAMDHGNCEJ`, `PHMANODCJEL` | `basicScenePointList`, `extraScenePointList` | the 3.4 declaration order (`basic_scene_point_list` second, `extra_scene_point_list` third); the first holds only main-floor sit points, the second the side rooms and stand points |
 
+### Activity duels from the 7.2 client (GCG-102 to GCG-104)
+
+Official 3.4 has no arena, PvE activity or pick duel (human, 11-26-2026: design and build them
+from the 7.2 client). Each is designed here from the 7.2 messages, the 7.2 tables of the pack and
+the client's behaviour; a step whose command id, field or rule is not recovered stays dark, and
+`docs/CHECKLIST.md` lists it as client recovery. Until a duel kind's entry request is built,
+`GCGStartChallengeReq` keeps answering `FEATURE_CLOSED` for its level type (GCG-23).
+
+**Arena (GCG-102, business type `ARENA`).** Data: `GCGArenaScheduleExcelConfigData` (106 rows,
+`scheduleId` with `startTime` and `endTime`; the last runs to 2027-10-16, so the 7.2 data keeps
+an arena open), `GCGArenaValueExcelConfigData` (one row: `matchId` 201 and five unnamed numbers,
+10, 9, 120, 3 and 5), `GCGArenaIconExcelConfigData` (rank icons). What the 7.2 client sends: the
+arena page's start step checks the chosen deck, sends `GCGSetArenaDeckReq` (7.2 22792:
+`deck_id`, `schedule_id`), then `GCGStartArenaChallengeReq` (29268: `schedule_id`); both replies
+carry the schedule's `GCGArenaScheduleDetailInfo`, and `GCGStartArenaChallengeRsp` (27846) sets
+the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
+`GCGCancelArenaChallengeReq` 24035) clears.
+- Save: `GcgArenaCompBin` (part tag `feature-gcg/arena`): the schedule id it belongs to, the
+  arena deck (a copy of the chosen deck's characters and cards with its name, so later deck edits
+  do not change it), `is_in_challenge`, the current win and fail counts, the best win count, and
+  one history entry per finished schedule (characters and win count per run, best win count).
+  A part whose schedule has ended is moved to history on login and on the next request.
+- `GCGSetArenaDeckReq`: the schedule must be the open one, the player not in a challenge, the
+  deck a saved deck that passes `deck.rs`'s rules; the copy is stored, `is_set` true.
+- `GCGStartArenaChallengeReq`: a set deck and no challenge running; sets `is_in_challenge` and
+  zeroes the run's counts. The duels of a run are random PvP matches with the arena deck through
+  071's GCG matching under `matchId` 201 (`check_can_match` reads the arena deck, not the current
+  one). `GCGCancelArenaChallengeReq` ends the run as it stands.
+- Settle (`ARENA`): a win or a loss counts on the run; the run ends at the fail or win limit,
+  which of `GCGArenaValue`'s unnamed numbers they are is not recovered (3 and 10 are the likely
+  pair), and the best win count updates. `GCGSettleNotify.arena_settle` waits on its 7.2 field.
+- Not designed further until recovered: the honour characters (`GCGDeckHonorCharacterInfoNotify`,
+  `GCGGetArenaHonorCharacterInfoReq`) and the rank icons' thresholds.
+- Dark until their 7.2 ids exist: `GCGGetArenaScheduleInfoReq`/`Rsp` (the page opens on it),
+  `GCGArenaScheduleBriefInfoNotify` (the login burst entry), `GCGGetArenaHistoryInfoReq`/`Rsp`,
+  `GCGGetArenaHistoryDeckDetailInfoReq`/`Rsp`; `GCGMatchExcelConfigData` has no row 201, so the
+  arena match pool's size and level band are unknown too. Built nothing yet: without the
+  schedule info reply the 7.2 page never reaches the set and start steps.
+
+**PvE activity (GCG-103, business type `PVE_ACTIVITY`).** Data: `ActivityGCGPVEExcelConfigData`
+(45 challenges: `scheduleId`, `levelList` of three levels, each a `GCGGameExcelConfigData` id
+with `gameType` `PVE`, its `baseScore` and `GCG_PVE_TYPE_SIMPLE`/`NORMAL`/`HARD`, and two affix id
+lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` with a skill id as
+`param`, `GCG_AFFIX_CHALLENGE` with a small number, each with a `score`),
+`ActivityGCGPVEGeneralExcelConfigData` (`beginDay` per schedule), `ActivityGCGPVEScoreConfigData`
+(medal thresholds), `ActivityGCGPVERewardConfigData` (watchers per challenge), and the
+`GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` kinds' level, score and reward tables. The client sends
+`GCGPVEStartGameReq` (7.2 330: `level_id`, `game_id`, `affix_list`) and reads the activity's
+`GCGPVEDetailInfo` (`level_data_list`: level, game, best score, affixes; `is_gcg_pve_mode_open`).
+- Start (feature-activity calls into this crate): the activity open, the level in an opened
+  challenge, the game id the level's, each affix in the challenge's lists; then a duel of the
+  game's enemy deck with business type `PVE_ACTIVITY` and the affixes in `GcgPlayerData`.
+- The enemy side is a PvE monster side: its intentions come from `Server/Gcg/PveIntention.json`
+  (076 "PvE intentions", built).
+- Settle: on a win the score is the level's `baseScore` plus the chosen affixes' scores;
+  `GCGSettleNotify.pve_activity_settle` (7.2 1481: `level_id`, `score_list`, `is_new_record`)
+  and the level's best score in the activity save.
+- Not built: `GCGPVEStartGameRsp` has no 7.2 id (being recovered), the affixes' engine effects
+  (what a `GCG_AFFIX_SKILL` skill does to which side, what a `GCG_AFFIX_CHALLENGE` number means)
+  are not recovered, and the activity's own info block belongs to 062's activity handlers.
+
+**Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
+`ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
+`GCGGameExcelConfigData` ids of `gameType` `AI` with `isIgnoreDicePhase`, the stage's NPC,
+`unlockCond`, `watcherList`, and four unnamed card id lists), `ActivityJourneyGCGPickAgent`
+(NPC to map mark), `GCGPickGroupExcelConfigData` (682 rows: a character card and the four action
+cards that come with it, a weight of 100), and `ActivityGCGFestivalPickExcelConfigData` (another
+activity's per-element character pools). The 7.2 client sends `GCGPickSelectReq` (23608:
+`pick_list`) and `GCGPickConfirmReq` (8159: `cur_pick_list`); the draft's notifies
+(`GCGPickDetailNotify`, `GCGPickRoundInfoUpdateNotify`, `GCGPickSelectNotify`,
+`GCGPickFinishNotify`), the replies, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the journey's
+`JourneyStartPickGameReq` and `JourneyInvitePickGameReq` have no 7.2 id yet.
+- Design: the journey start opens a draft room in multi beside the duel rooms: rounds of
+  candidates from `GCGPickGroup` rows, each side picking `cur_pick_num` per round within
+  `expire_time`, the NPC side picking by weight; the confirmed picks become a fixed deck (each
+  picked character with its group's cards) and the duel starts on the stage's level game.
+- Not built: every draft message but two lacks its 7.2 id, and the draft's round count, pick
+  numbers and candidate rule are in none of the 7.2 tables (unnamed lists aside); recover them
+  with the ids.
+
 ### Stages
 
 1. Deck system, cards from items, login burst, NPC duels for world, character and guide levels,
@@ -1455,15 +1535,22 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   tavern scene builder's NPCs reach a 7.2 client only through them. Static: the client's reader
   fills field 5 and field 9 with `GCGTavernNpcInfo` entries, and its handler places field 5's as
   tavern NPC kind 2 (`Week`) and field 9's as kind 3 (`Const`); mapped in the v72 overrides.
-- [ ] Recover from the 7.2 client the command ids and fields of the arena, PvE activity and
-  journey duel entries (GCG-102 to GCG-104): `GCGSetArenaDeckReq`, `GCGStartArenaChallengeReq`,
-  `GCGCancelArenaChallengeReq`, `GCGPVEStartGameReq`, `JourneyStartPickGameReq`,
-  `JourneyInvitePickGameReq` and the `GCGPick*` requests. Official 3.4 has none of these duels, so
-  each also needs its design before it is built.
+- [x] Design the arena, PvE activity and pick duels from the 7.2 client (see "Activity duels
+  from the 7.2 client"); the missing command ids are listed as client recovery in
+  `docs/CHECKLIST.md`.
+- [ ] Arena: `GcgArenaCompBin`, `GCGSetArenaDeckReq`, `GCGStartArenaChallengeReq`,
+  `GCGCancelArenaChallengeReq` and the arena settle, once `GCGGetArenaScheduleInfoReq`/`Rsp` have
+  7.2 ids; tests first.
+- [ ] PvE activity: the start from `GCGPVEStartGameReq` (330) and the PvE settle, once
+  `GCGPVEStartGameRsp` has a 7.2 id and the affix effects are recovered; tests first.
+- [ ] Pick duels: the draft room and the journey start, once the pick and journey messages have
+  7.2 ids and the draft rules are recovered.
 
 ## Open questions
 
-None.
+1. ~~Official 3.4 has no card game arena, PvE activity or pick duel; each needs a design.~~
+   Answered (human, 11-26-2026): "Design and build them from the 7.2 client now". Designed under
+   "Activity duels from the 7.2 client"; building waits on the client recovery listed there.
 
 ## Progress
 
@@ -2071,3 +2158,8 @@ None.
   `punish_end_time`). Correction: official sets the ban only through the `BanPlayerGCGPVPOp`
   offline op, not `inviteApply`; that op is not built, so no ban is ever held yet. Tests seen
   failing on `todo!()` first. In-game checks on GCG-44, not run.
+- [11-26-2026] (18:40:45) On `feat/feature-gcg-arena-pve-pick-design`: the arena, PvE activity
+  and pick duels designed from the 7.2 client (human answer of 11-26-2026, open question 1); none
+  built: the arena's schedule info, the PvE start reply and the draft messages lack 7.2 ids, and
+  the arena limits, the affix effects and the draft rules are not recovered. The PvE side's
+  intentions are built in 076 and 037.

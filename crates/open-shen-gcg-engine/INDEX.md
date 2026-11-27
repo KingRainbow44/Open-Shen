@@ -53,6 +53,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   in place, one `CardHenshin` each; a Nightsoul point change raises `NightsoulSpent` or
   `NightsoulGained`.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
+- `src/intention.rs`: PvE intentions from a seat's `PlannedIntention`s: each round's living
+  characters' skills after both rolls (`PveIntentionInfo`), and a used intended skill or a
+  defeated character's rest taken off (`PveIntentionChange`).
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.
@@ -70,7 +73,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   the next turn opens with a change from `Main` to `Main`, as official `toNextPhase`.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof, `SkillResult` with its
   `DamageDetail`s, `NoDamageSkillResult` for an attach that reacted, `CardHenshin` with the new
-  id's skills, `SelectOnStageByEffect` for an effect's switch, `CharDie` with its controller),
+  id's skills, `SelectOnStageByEffect` for an effect's switch, `CharDie` with its controller,
+  `PveIntentionInfo` and `PveIntentionChange`),
   `CostRevise`, `ActionKind`, `Reason`, `PerformKind`, `CardSnapshot`.
 - `src/pack_cards.rs`: Under `OPEN_SHEN_TEST_PACK`: one test per random-pool Event, Artifact,
   Weapon, Arcane Legend and Technique script, per talent and per guest character's skills, played
@@ -100,7 +104,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   it reads), `Duration`, `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `ReviseScope`,
   `HitScope`, `CostSlot`, `Condition`, `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
-  `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
+  `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
+  seat's recorded intentions).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
   the rule's hand limit and the rest leave play; only a phase draw or a redraw opens its own
