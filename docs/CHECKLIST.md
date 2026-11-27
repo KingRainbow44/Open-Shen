@@ -126,11 +126,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
-- [ ] **L16-8** (fixed for rerun) An open friend list never showed a kicked friend offline: the
-  7.2 client sends no `GetPlayerFriendListReq` while the list is open, and official 3.4 pushes
-  nothing on a logout. The 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and copies
-  each reply entry's online state onto its friend; the reply now carries each uid's state from
-  multi, the contact online (066, 11-26 entry). Tests: FEA-81.
+- [ ] **L19-12** With A's friend list open, a kicked friend B stays "Online": every 2 s
+  `GetBeyondPlayerInfoRsp` now lists B with `online_state` 0, but the row never changes. The field
+  or value the 7.2 handler reads is unknown. Tests: FEA-81.
 - [ ] **L18-1** The L16-8 rerun: the open friend list still never changes a friend's online
   state. The poll reply now carries it (offline 2 s after a kick, online after the relog), but
   the 7.2 row keeps what the list opened with; reopening shows the right state. What the poll
