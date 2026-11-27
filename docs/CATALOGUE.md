@@ -4913,14 +4913,10 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
       while the host rides loads into a broken scene (team slots "?", the Waverider skill bar).
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
-  - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
+  - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
     the water at waypoint 1003 (`tp 4887 440 4703 3`) and summon a Waverider, then do the same on
     an account at world level 8 (level 90) with no boat of its own on the summon spot; both boats
     are drawn on the water and offer the board prompt.
-    - FAIL 2026-11-26 L16-1: at world level 8 the boat appeared (`VISION_MEET`, level 90) and the 7.2 client built `Skiff_Normal_01` at the summon spot with its renderer on, but the camera faced away and no screenshot showed it; after a relog (a reconnect, so the same world) the boat was still there and every summon answered "No space to summon". Fixed for rerun: `VISION_MEET` and the boat staying are official 3.4 (`createPlayerVehicle` enters with the meet context, and the owner's vehicles live with the world and its save, WLD-399); the appear now carries the born pos and the open AI as official `Entity::toClient`. The check now faces the water and keeps the summon spot clear.
-    - FAIL 2026-11-26 L16-4: boarded and sailed, but about 200 m from the boarding point the
-      rider got `SceneEntityDisappearNotify` MISS for its own boat, and boat and avatar vanished.
-      Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
     the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the

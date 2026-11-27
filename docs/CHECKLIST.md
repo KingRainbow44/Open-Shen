@@ -35,11 +35,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
   client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
   (PRO-304) is not read on any appear, so its fill changes nothing here.
-- [ ] **L16-1** (fixed for rerun) L3-4's rerun at world level 8: the client built the boat at the
-  summon spot but the camera faced away, and after a reconnect the kept boat blocked every new
-  summon ("No space to summon"). The meet appear and the kept boat are official 3.4; the appear
-  now carries the born pos and open AI, and a full logout saves the owner's boats (WLD-399). Rerun
-  facing the water, the summon spot clear. Tests: WLD-291, WLD-399.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
