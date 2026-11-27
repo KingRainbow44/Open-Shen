@@ -15,7 +15,7 @@ use open_shen_world_combat::{
     AfterDie, KillHooks, LastDeath, Life, ReviveHooks, after_die_animation, start_die_invincible,
     take_all_died_entry, team_death,
 };
-use open_shen_world_dungeon::{DungeonDeath, on_all_dead, revive_by_slip};
+use open_shen_world_dungeon::{DungeonDeath, Killer, on_all_dead, revive_by_slip};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::monster::{Monster, MonsterKind};
 use open_shen_world_scene::enter::{
@@ -92,17 +92,13 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     }
 
     let last = world.get::<LastDeath>(player).copied().unwrap_or_default();
-    let entity = last.murderer.and_then(|murderer| {
-        if let Some(monster) = world.get::<Monster>(murderer) {
-            return Some(world_player_die_notify::Entity::MonsterId(
-                monster.monster_id.0,
-            ));
-        }
-        let gadget = world.get::<Gadget>(murderer)?;
-        Some(world_player_die_notify::Entity::GadgetId(
-            gadget.gadget_id.0,
-        ))
-    });
+    let entity = last
+        .murderer
+        .and_then(|murderer| killer(world, murderer))
+        .map(|killer| match killer {
+            Killer::Monster(id) => world_player_die_notify::Entity::MonsterId(id.0),
+            Killer::Gadget(id) => world_player_die_notify::Entity::GadgetId(id.0),
+        });
     let notify = WorldPlayerDieNotify {
         die_type: PlayerDieType(last.die_type.code() as i32),
         entity,
@@ -114,6 +110,16 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     }
 
     Retcode::SUCC
+}
+
+/// The murderer's config id, which both die prompts name; any other killer goes unnamed.
+fn killer(world: &World, murderer: Entity) -> Option<Killer> {
+    if let Some(monster) = world.get::<Monster>(murderer) {
+        return Some(Killer::Monster(monster.monster_id));
+    }
+
+    let gadget = world.get::<Gadget>(murderer)?;
+    Some(Killer::Gadget(gadget.gadget_id))
 }
 
 fn in_multiplayer(world: &World) -> bool {
@@ -188,6 +194,7 @@ fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     let death = DungeonDeath {
         die_type: last.die_type,
         murderer,
+        killer: last.murderer.and_then(|murderer| killer(world, murderer)),
     };
     on_all_dead(world, scene, uid, death);
     Retcode::SUCC
