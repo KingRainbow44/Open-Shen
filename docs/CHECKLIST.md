@@ -43,10 +43,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L20-1** (fixed for rerun) Main 24021's first step 2402101 never finished: its finish talks
   2402102 and 2402103 branch on quest var 0, and with no comb in any source the list read AND.
   080's B7 rows give it, and 170 other branch talk lists, `LOGIC_OR`. Tests: QST-93, QST-276.
-- [ ] **L20-5** (fixed for rerun) A guest who joins while the host rides a Waverider loads into a
-  broken scene: the team slots show "?" and the skill bar is the Waverider's, until a relog. The
-  guest's team update named the seat on the host's off-field avatars too; as official 3.4, only an
-  avatar on the scene now carries `cur_vehicle_info`. Tests: WLD-291.
+- [ ] **L20-5** (rerun failed, needs a client probe) A guest who joins while the host rides a
+  Waverider loads into a broken scene: the team slots show "?" and the skill bar is the
+  Waverider's, until the host gets off and the guest relogs. What the guest is sent matches
+  official 3.4 (048, 11-27 13:46); the probe has to show which avatar the guest client takes as
+  its own after the boat and the seated host appear, and what it does with a `cur_vehicle_info`
+  that carries only the entity id. Tests: WLD-291.
 - [ ] **H26-2 / L18-2** (fixed for rerun, partly blocked) Hide and seek players keep their own
   team and abilities, and neither client opens the skill pick page or draws its countdowns
   (reported by the human 2026-11-26; L18-2 from the in-game lead). Cause: the single avatar scene

@@ -4961,6 +4961,12 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
       Fixed for rerun: the guest's team update named the seat on the host's off-field avatars
       too; official 3.4 fills `cur_vehicle_info` only for an avatar on the scene, and ours now
       does. The boat's member list (avatar guid and seat, no uid) already matched official 3.4.
+    - FAIL 2026-11-27 L20-5 (rerun on main b1a4a558b): same broken guest, also on a guest relog
+      while the host rides (no host re-entry then); a relog after the host got off loads fine.
+      What the guest is sent now matches official 3.4 throughout: the host stays seated through
+      its single-to-co-op re-entry (`onDisappearInCurScene` keeps a rider the goto moves less
+      than the transfer distance), is off the team update while it re-enters, and names the seat
+      only on its on-scene avatar. Needs a client probe of the guest (see 048, 11-27 13:46).
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
