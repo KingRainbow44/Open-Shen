@@ -85,6 +85,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   field is created alive; a client gadget now does too (048, 11-26 entry). The appear still lacks
   official's `ClientGadgetInfo` camp and peer fields, which the 7.2 create carries unmapped at 5,
   14 and 914; if the rerun still fails, map those next. Tests: WLD-261.
+- [ ] **R01-6** (fixed for rerun) The 7.2 client leaves fishing on the first cast. On a swap to
   the traveler the server attached the fishing ability groups before the traveler was fielded, so
   they rode in its first `SceneTeamUpdateNotify`; the client added them while the traveler was
   still off stage and dropped their start trigger, the cast became a normal attack that moved the
@@ -207,11 +208,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 client sends no `GetPlayerFriendListReq` while the list is open, and official 3.4 pushes
   nothing on a logout. The 7.2 list polls `GetBeyondPlayerInfoReq` (reason 2) every 2 s and copies
   each reply entry's online state onto its friend; the reply now carries each uid's state from
+  multi, the contact online (066, 11-26 entry). Tests: FEA-81.
 - [ ] **L18-1** The L16-8 rerun: the open friend list still never changes a friend's online
   state. The poll reply now carries it (offline 2 s after a kick, online after the relog), but
   the 7.2 row keeps what the list opened with; reopening shows the right state. What the poll
   reply feeds is not recovered. Tests: FEA-81.
-  multi, the contact online (066, 11-26 entry). Tests: FEA-81.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
@@ -414,7 +415,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
 - [ ] **QST 9.5** Quest effects (execs) (23 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
-- [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-84
+- [ ] **QST 9.6** Quest entities, quest teleports and world routes (8 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (1 test): QST-85
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-227, QST-257
 - [ ] **QST 9.9** Bargains (5 tests): QST-103, QST-104, QST-105, QST-259
