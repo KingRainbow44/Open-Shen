@@ -1043,3 +1043,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     rows; feature-activity, one per check of `opening_arena` and `level_gallery`; the seam's
     `nearest_within` (the gadget pick); golden tests for the four messages. The seam's world
     checks, the gallery and the event are an in-game check (DUN-113).
+- [11-27-2026] (03:48:46) Built as designed on `feat/world-group-arena-two-step-start`: the
+  feature-activity, game seam and resources tests named in DUN-113, each seen failing first on
+  its `todo!()` stub (the rows' parse tests excepted), and feature-activity's stub coverage test
+  counts the two arena requests as the seam's. DUN-113's in-game check is recorded, not run.
