@@ -22,8 +22,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L19-13** The realm merchant now stands at its pose from the Saturday guest open to the
-  Monday close without leaving the realm, but the realm map never shows its icon. Tests: HOM-60.
+- [ ] **L19-13** (reworded for rerun) The 7.2 realm map builds the merchant icon only on entering
+  the realm, never at the open; the check now relogs inside the window. Tests: HOM-60.
 - [ ] **L15-3** (fixed for rerun) A card game skill that draws (Xilonen's Burst, High-Speed Leap)
   froze the 7.2 table at the state before the skill: its draws went out as their own `DRAW` packs
   carrying the skill's `use_skill_end`. Official 3.4 draws an effect's cards into the pack of the
