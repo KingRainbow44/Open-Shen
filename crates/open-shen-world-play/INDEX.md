@@ -72,7 +72,8 @@ mechanicus kinds.
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score` (`scoring_player` for the
   kinds), `StartDetail` in the start notify, `scene_info`, the coalesced
-  `SceneGalleryInfoNotify` (`mark_info` and `recipients` open to the game seam's kinds), the
+  `SceneGalleryInfoNotify` (`mark_info`, `recipients` and `raise_on_control_group` open to the
+  game seam), the
   leave-scene stop, `on_quit_mp_mode` (033's quit to single stops
   every gallery of the host's scene, interrupted, reason `None`), the kinds' avatar death and
   player enter calls and the despawning hook; the row's ability groups go on at the start,

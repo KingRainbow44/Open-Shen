@@ -104,12 +104,13 @@ pub use excel::achievement::{
 pub use excel::activity::{
     ActivityCondItem, ActivityCondRow, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
     ActivityMistTrialStatRow, ActivityPushTipsRow, ActivityTables, ActivityWatcherRow,
-    AsterMidDifficultyRow, CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionChallengeRow,
-    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow,
-    IrodoriFlowerThemeRow, LuminanceOverallRow, LuminanceStageRow, MistTrialStatType,
-    NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow, ScoreRewardRow,
-    SummerTimeFloatSignalRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow,
-    VintageDealRow, VintageDecoRow, VintagePresentRow, VintageTraderDemand,
+    ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow, CoinCollectLevelRow,
+    CoinCollectSkillRow, ExpeditionChallengeRow, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
+    FindHilichurlRow, InstableSprayBuffRow, IrodoriFlowerThemeRow, LuminanceOverallRow,
+    LuminanceStageRow, MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType,
+    OpActivityBonusRow, ScoreRewardRow, SummerTimeFloatSignalRow, TreasureSeelieRegionRow,
+    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
+    VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
