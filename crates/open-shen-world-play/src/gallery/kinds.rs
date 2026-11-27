@@ -338,7 +338,7 @@ pub(crate) fn def_or_warn(
     def
 }
 
-/// The Lua table of `UpdatePlayerGalleryScore`: its numbers and its booleans, by key.
+/// The Lua table of `UpdatePlayerGalleryScore`: its numbers, booleans, strings and lists, by key.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ScoreUpdate {
     /// The whole numbers.
@@ -346,6 +346,9 @@ pub struct ScoreUpdate {
     /// Every number, whole or not.
     pub floats: BTreeMap<String, f64>,
     pub flags: BTreeMap<String, bool>,
+    pub texts: BTreeMap<String, String>,
+    /// The tables whose every value is a whole number, in sequence order.
+    pub lists: BTreeMap<String, Vec<i64>>,
     /// The calling event's player, official `context.uid`.
     pub uid: Option<Uid>,
     /// The calling event's source, official `context.source_entity_id`.
@@ -359,6 +362,14 @@ impl ScoreUpdate {
 
     pub fn flag(&self, key: &str) -> Option<bool> {
         self.flags.get(key).copied()
+    }
+
+    pub fn text(&self, key: &str) -> Option<&str> {
+        self.texts.get(key).map(String::as_str)
+    }
+
+    pub fn list(&self, key: &str) -> Option<&[i64]> {
+        self.lists.get(key).map(Vec::as_slice)
     }
 }
 

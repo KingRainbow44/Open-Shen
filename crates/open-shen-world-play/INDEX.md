@@ -54,8 +54,8 @@ mechanicus kinds.
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial, fungus
   capture and effigy V2 kinds),
-  `ScoreUpdate` (whole numbers, every number as a float, booleans, the caller's uid and source
-  entity); a type with no
+  `ScoreUpdate` (whole numbers, every number as a float, booleans, strings, whole-number lists,
+  the caller's uid and source entity); a type with no
   module runs on the base and warns once.
 - `src/gallery/luminance.rs`: Official `LuminanceStoneChallengeGallery`: `LuminanceStone` from the
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
