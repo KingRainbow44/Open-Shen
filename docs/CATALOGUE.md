@@ -4785,7 +4785,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
-  - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
+  - [x] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
 - [x] **WLD-286** The scene env animal spawner places weighted animals (butterflies, crabs) 5 to 40
   m from avatar groups inside the zones of their level-1 area, by the owner's hour and climate, up
