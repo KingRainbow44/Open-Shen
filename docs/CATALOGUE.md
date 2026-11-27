@@ -6546,8 +6546,8 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
 - [ ] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` counts the damage a shield absorbs.
   - partial: refused at begin today (DUN-73) / needs CMB-32's server-side shield absorb
   - blocked: client recovery (`AbilityMixinGlobalShield.max_shield`)
-- [ ] **DUN-80** The `DownLess`, `BeatenLess` and `FlightGetBadge` conditions (roadmap M3 names the first two).
-  - partial: not built / no 3.4 or 7.2 challenge type composes them, so no player reaches them
+- [x] **DUN-80** The `DownLess`, `BeatenLess` and `FlightGetBadge` conditions (roadmap M3 names the first two), as official 3.4: `DownLess` counts each down and fails at its param; `BeatenLess` starts its count at its param with a limit of 0, so the first hit fails it; `FlightGetBadge` has no 3.4 class, so none is built. Nothing feeds the first two, as in official (no caller of `onAvatarDown`; `onAvatarBeaten` only for the hurt avatar's own group, which an avatar never has), and no 3.4 or 7.2 challenge type composes any of the three, so no player reaches them and there is no in-game check.
+  - unit-tested: world-group `down_less_breaks_at_its_limit`, `beaten_less_starts_at_its_param_and_breaks_on_the_first_hit`, `down_and_beaten_less_need_their_param`
 
 ### 8.3 Father and child challenges
 Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M2, M3.
