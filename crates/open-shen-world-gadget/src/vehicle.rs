@@ -839,6 +839,13 @@ pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut Scen
     let Some(scene_entity_info::Entity::Avatar(avatar)) = info.entity.as_mut() else {
         return;
     };
+    // Official `isOnScene`: off-field and mid-goto avatars name no vehicle.
+    let on_scene = world
+        .get::<Visibility>(entity)
+        .is_some_and(|visibility| *visibility != Visibility::Hidden);
+    if !on_scene {
+        return;
+    }
     let Some((_, uid)) = owner_of(world, entity) else {
         return;
     };
@@ -1057,6 +1064,29 @@ mod tests {
         assert_eq!(gadget.authority_peer_id, owner_peer.0);
         assert_eq!(gadget.born_type, GadgetBornType::NONE);
         assert_eq!(gadget.owner_entity_id, 0);
+    }
+
+    #[test]
+    fn an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+
+        let held = harness.world.get::<Vehicle>(skiff).unwrap();
+        let member = VehicleMember {
+            avatar_guid: guid(&harness, avatar),
+            pos: DRIVER_SEAT,
+            ..VehicleMember::default()
+        };
+        let expected = VehicleInfo {
+            member_list: vec![member],
+            owner_uid: OWNER.0,
+            cur_stamina: SKIFF_STAMINA,
+            ..VehicleInfo::default()
+        };
+        assert_eq!(info(&harness.world, held), expected);
     }
 
     #[test]
@@ -1401,6 +1431,25 @@ mod tests {
             ..CurVehicleInfo::default()
         };
         assert_eq!(avatar.cur_vehicle_info, Some(expected));
+    }
+
+    #[test]
+    fn a_riders_avatar_off_the_scene_names_no_vehicle() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        harness.world.entity_mut(avatar).insert(Visibility::Hidden);
+        let bare = SceneEntityInfo {
+            entity: Some(scene_entity_info::Entity::Avatar(SceneAvatarInfo::default())),
+            ..SceneEntityInfo::default()
+        };
+
+        let mut seated = bare.clone();
+        avatar_vehicle_info(&harness.world, avatar, &mut seated);
+
+        assert_eq!(seated, bare);
     }
 
     #[test]
