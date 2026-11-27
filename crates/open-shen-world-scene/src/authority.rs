@@ -23,7 +23,7 @@ pub struct Authority(pub PeerId);
 pub enum AuthorityRule {
     /// Never moves: avatars, team entities, client gadgets.
     Owner(Uid),
-    /// Viewer at spawn, re-picked only when the holder leaves or stops seeing it for another.
+    /// Viewer at spawn, re-picked when the holder leaves, stops seeing it or goes silent in co-op.
     Viewer,
     Host,
     /// Held wherever this entity is held: a monster's weapons, as official moves them with it.
@@ -52,7 +52,7 @@ pub(crate) const STALE_CHECK_PERIOD: Duration = Duration::from_secs(1);
 /// Official `last_force_refresh_authority_time_map_`: a stale player's re-pick waits over this.
 const FORCED_REFRESH_GAP_MS: u64 = 3_000;
 
-/// A script-forced `Viewer` holder, kept while in the scene until it first sees the entity.
+/// A script-forced `Viewer` holder, kept in the scene until it sees the entity or goes silent.
 #[derive(Component, Clone, Copy, Debug)]
 struct ForcedAuthority;
 
@@ -282,7 +282,7 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
     let mut changed = Vec::new();
     for (entity, id) in held {
         let viewers = players.viewers_of(world, entity);
-        // No candidate keeps it: official's peer 0 would be claimed straight back next tick.
+        // None only with no viewer and no host here: official's peer 0 would be claimed back.
         let Some(next) = successor(world, &players, entity, &viewers) else {
             continue;
         };

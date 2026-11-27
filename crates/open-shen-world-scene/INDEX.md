@@ -50,7 +50,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `EntityAuthorityChangeNotify` per viewer of the changed entities (followers settled after their
   leaders), the 1 s co-op timer `refresh_stale_holders` (a stale-ping holder's entities re-picked),
   `force_authority` (a `Viewer` entity and its followers to a given peer, for script calls, kept
-  while that player is in the scene until it first sees it),
+  while that player is in the scene until it first sees it or, in co-op, goes stale),
   `claim_authority` (official `beforeEnterPlayerView`: an unheld entity's holder, set before its
   first appear so the appear carries it), `AuthorityPrefs`, `AuthorityLocked` and
   `unlock_authority` (which also drops a forced hold).
