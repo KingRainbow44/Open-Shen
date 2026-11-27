@@ -22,6 +22,7 @@ use tracing::{debug, debug_span, error, field, info, warn};
 
 use super::guard::{PanicWindow, kicks_on_panic, panic_message};
 use super::input::{Deferred, WorldCall};
+use super::laps::{faults_since, major_faults};
 use super::stats::{self, throttle};
 use super::{
     InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldHandle, WorldInput, WorldKey, WorldStats,
@@ -258,6 +259,7 @@ impl WorldTask {
         let _span = debug_span!("input", uid = uid.0, kind = kind.name()).entered();
         self.begin_wake();
         self.stats.input();
+        let faults = major_faults();
         let panicked = self
             .guarded("packet", |task| task.dispatch(packet))
             .is_none();
@@ -271,8 +273,9 @@ impl WorldTask {
             self.stats.slow_input();
             if let Some(count) = throttle(&SLOW) {
                 warn!(
-                    "{} took {elapsed:?} to handle ({count} slow so far)",
-                    kind.name()
+                    "{} took {elapsed:?} to handle ({count} slow so far{})",
+                    kind.name(),
+                    faults_since(faults)
                 );
             }
         }
@@ -282,34 +285,34 @@ impl WorldTask {
     fn on_call(&mut self, call: WorldCall) {
         static SLOW: AtomicU32 = AtomicU32::new(0);
         let _span = debug_span!("call").entered();
-        let started = Instant::now();
+        let (started, faults) = (Instant::now(), major_faults());
         self.begin_wake();
         self.guarded("call", |task| {
             call(&mut task.cx());
             task.settle();
         });
         self.flush();
-        self.report_slow(&SLOW, "a world call", started.elapsed());
+        self.report_slow(&SLOW, "a world call", started.elapsed(), faults);
         self.drain_deferred();
     }
 
     fn on_timers(&mut self) {
         static SLOW: AtomicU32 = AtomicU32::new(0);
         let span = debug_span!("timers", count = field::Empty).entered();
-        let started = Instant::now();
+        let (started, faults) = (Instant::now(), major_faults());
         self.begin_wake();
         if let Some(fired) = self.guarded("timers", Self::fire_timers) {
             span.record("count", fired);
         }
         self.flush();
-        self.report_slow(&SLOW, "a timer wake", started.elapsed());
+        self.report_slow(&SLOW, "a timer wake", started.elapsed(), faults);
         self.drain_deferred();
     }
 
     fn on_tick(&mut self) {
         static SLOW: AtomicU32 = AtomicU32::new(0);
         let _span = debug_span!("tick").entered();
-        let started = Instant::now();
+        let (started, faults) = (Instant::now(), major_faults());
         self.begin_wake();
         self.stats.tick();
         self.guarded("tick", |task| {
@@ -318,7 +321,7 @@ impl WorldTask {
             task.settle();
         });
         self.flush();
-        self.report_slow(&SLOW, "a tick", started.elapsed());
+        self.report_slow(&SLOW, "a tick", started.elapsed(), faults);
         self.drain_deferred();
         if self.last_summary.elapsed() >= SUMMARY_EVERY {
             self.last_summary = Instant::now();
@@ -381,23 +384,24 @@ impl WorldTask {
         while self.state != TaskState::Stopping
             && let Some(call) = self.next_deferred()
         {
-            let started = Instant::now();
+            let (started, faults) = (Instant::now(), major_faults());
             self.guarded("deferred", |task| {
                 call(&mut task.cx());
                 task.settle();
             });
             self.flush();
-            self.report_slow(&SLOW, "a deferred call", started.elapsed());
+            self.report_slow(&SLOW, "a deferred call", started.elapsed(), faults);
         }
     }
 
     /// The input warning counts queueing too; this one is the wake's own time on the worker.
-    fn report_slow(&self, slow: &AtomicU32, wake: &str, elapsed: Duration) {
+    fn report_slow(&self, slow: &AtomicU32, wake: &str, elapsed: Duration, faults: Option<u64>) {
         if elapsed <= self.env.config.slow_input() {
             return;
         }
         if let Some(count) = throttle(slow) {
-            warn!("{wake} took {elapsed:?} ({count} slow so far)");
+            let faults = faults_since(faults);
+            warn!("{wake} took {elapsed:?} ({count} slow so far{faults})");
         }
     }
 

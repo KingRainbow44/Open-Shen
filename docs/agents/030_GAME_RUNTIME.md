@@ -1406,3 +1406,25 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   both sessions after its first minute, since its 140 s of silence trips the ping timeout once
   the join's packets stamp `LastPing`. No in-game check of its own: 039's WLD-404 stale-host
   check covers it.
+- [11-27-2026] (14:02:00) on `fix/game-coop-first-leave-extract` (ACC-42, L21-2 rerun on
+  MAIN72): the first guest leave took 106 ms in the host world (extract 95 ms, world-scene's
+  `Leaving` hook 41 ms), the next two about 10 ms. Nothing on the leave does work only the first
+  time: the extract and the `Leaving` hooks build no lazy table, memo or one-off scan, and every
+  phase of that leave was slower by about the same factor (flush, despawn, settle and saves too),
+  as was the guest world's first leave (117 ms against 17, 6 and 5). What differs is how long the
+  leaver had sat untouched: the slow leaves follow stays of minutes (3.5 min here, 8 min before a
+  91 ms fourth leave later in the same run, 12 min before two leaves over 100 ms on an earlier run
+  that day), the fast ones stays of about 15 s, and one 7.5 min stay on MAIN68 left in 12 ms.
+  During the run the server held about 220 MB resident and 1.9 GB in zram swap, with about 440 000
+  major page faults in its first 23 minutes and about 55 a second while idle, and idle worlds
+  logged 55 to 250 ms ticks, timer wakes and deferred calls with no input. A leave reads every
+  component of the leaver, which after minutes untouched sits in swap; a player restored seconds
+  earlier is still resident. The guest world's slow `GetInvestigationMonsterReq` after each
+  return and its 53 ms hand-off call fit the same. So there is nothing to warm at world start or
+  join: warmed data is swapped out again before the leave. To confirm it on the rerun, the
+  `leave of` and `enter of` lines and the slow input, call, tick, timer wake and deferred call
+  warnings now end with the world thread's major page faults over that stretch (`getrusage` with
+  `RUSAGE_THREAD`, Linux only, nothing printed elsewhere): thousands mean swap, a handful mean
+  the code. Not built, a host decision: keeping the server resident (`mlockall` needs a raised
+  memlock limit; a memory cgroup floor, or running the test server away from the build load).
+  No unit test, as the change is log output only. In-game check under ACC-42, not run.
