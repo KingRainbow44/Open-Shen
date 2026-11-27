@@ -444,6 +444,10 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         unsettled,
         host_button,
         trans_back,
+        row(17, "CHALLENGE_ELEMENT_REACTION_COUNT"),
+        row(18, "CHALLENGE_FREEZE_ENEMY_IN_TIME"),
+        row(19, "CHALLENGE_CRYSTAL_ELEMENT_REACTION_COUNT"),
+        row(20, "CHALLENGE_SWIRL_ELEMENT_REACTION_COUNT"),
     ]
 }
 

@@ -1,6 +1,27 @@
 //! One challenge condition per official `ChallengeCondition` class, as pure state.
 
+use open_shen_world_combat::ReactionType;
+
 use crate::challenge::kind::{CondKind, CondSpec};
+
+/// Official `CrystallizeFire` to `CrystallizeIce`, in the order of the include params.
+const CRYSTALLIZE: [ReactionType; 4] = [
+    ReactionType(27),
+    ReactionType(28),
+    ReactionType(29),
+    ReactionType(30),
+];
+
+/// Official `SwirlFire` to `SwirlIce`, in the order of the include params.
+const SWIRL: [ReactionType; 4] = [
+    ReactionType::SWIRL_FIRE,
+    ReactionType::SWIRL_WATER,
+    ReactionType::SWIRL_ELECTRIC,
+    ReactionType::SWIRL_ICE,
+];
+
+/// Official 3.4's last `ElementReactionType`; a reaction count past it fails init.
+const LAST_REACTION: ReactionType = ReactionType::OVERGROW_MUSHROOM_ELECTRIC;
 
 /// Official `CHALLENGE_COND_STATE_*`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +139,26 @@ enum Body {
         target: u32,
         damage: u32,
     },
+    ElementReactionCount {
+        reaction: ReactionType,
+        limit: u32,
+        count: u32,
+    },
+    FreezeEnemyInTime {
+        interval_ms: u64,
+        limit: u32,
+        freezes_ms: Vec<u64>,
+    },
+    CrystalReactionCount(Picked),
+    SwirlReactionCount(Picked),
+}
+
+/// A crystal or swirl count: which of fire, water, electric and ice it counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Picked {
+    included: [bool; 4],
+    limit: u32,
+    count: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -305,6 +346,34 @@ impl Cond {
                 };
                 (CondState::None, body)
             }
+            CondKind::ElementReactionCount => {
+                let (reaction, limit) = (ReactionType(at(0)?), at(1)?);
+                if reaction.0 > LAST_REACTION.0 {
+                    return None;
+                }
+                let body = Body::ElementReactionCount {
+                    reaction,
+                    limit,
+                    count: 0,
+                };
+                (CondState::None, body)
+            }
+            CondKind::FreezeEnemyInTime => {
+                let body = Body::FreezeEnemyInTime {
+                    interval_ms: 1000 * u64::from(at(0)?),
+                    limit: at(1)?,
+                    freezes_ms: Vec::new(),
+                };
+                (CondState::None, body)
+            }
+            CondKind::CrystalElementReactionCount => {
+                let picked = Picked::new(params)?;
+                (CondState::None, Body::CrystalReactionCount(picked))
+            }
+            CondKind::SwirlElementReactionCount => {
+                let picked = Picked::new(params)?;
+                (CondState::None, Body::SwirlReactionCount(picked))
+            }
         };
         Some(Self {
             kind: spec.kind,
@@ -364,7 +433,10 @@ impl Cond {
             Body::GuardHp { percent, .. } => hp_progress(*percent),
             Body::ChildSucc(points) | Body::ChildFail(points) => points.points,
             Body::MonsterDamageCount { damage, .. } => *damage,
-            Body::InheritedTime(_)
+            Body::ElementReactionCount { count, .. } => *count,
+            Body::CrystalReactionCount(picked) | Body::SwirlReactionCount(picked) => picked.count,
+            Body::FreezeEnemyInTime { .. }
+            | Body::InheritedTime(_)
             | Body::TimeDec { .. }
             | Body::KillMonster { .. }
             | Body::Survive { .. } => return None,
@@ -593,6 +665,51 @@ impl Cond {
         effects
     }
 
+    /// Official `onTriggerElementReaction`; `by_avatar`: the trigger's top owner is an avatar.
+    pub fn on_element_reaction(
+        &mut self,
+        reaction: ReactionType,
+        by_avatar: bool,
+        now_ms: u64,
+    ) -> Vec<Effect> {
+        match &mut self.body {
+            Body::ElementReactionCount {
+                reaction: target,
+                limit,
+                count,
+            } if by_avatar && reaction == *target => {
+                *count = count.saturating_add(1);
+                let notify = Effect::Notify(*count);
+                let verdict = (*count >= *limit).then_some(true);
+                self.count_verdict(notify, verdict)
+            }
+            Body::FreezeEnemyInTime {
+                interval_ms,
+                limit,
+                freezes_ms,
+            } if by_avatar && reaction == ReactionType::FREEZE => {
+                record_freeze(freezes_ms, *interval_ms, now_ms);
+                if freezes_ms.len() >= *limit as usize {
+                    return self.meet();
+                }
+                Vec::new()
+            }
+            Body::CrystalReactionCount(picked) if by_avatar => {
+                let Some(counted) = picked.on_reaction(&CRYSTALLIZE, reaction) else {
+                    return Vec::new();
+                };
+                self.picked_verdict(counted)
+            }
+            Body::SwirlReactionCount(picked) => {
+                let Some(counted) = picked.on_reaction(&SWIRL, reaction) else {
+                    return Vec::new();
+                };
+                self.picked_verdict(counted)
+            }
+            _ => Vec::new(),
+        }
+    }
+
     pub fn on_trigger(&mut self, events: &[u32], tag: &str) -> Vec<Effect> {
         let Body::Trigger(counter) = &mut self.body else {
             return Vec::new();
@@ -755,6 +872,23 @@ impl Cond {
         effects
     }
 
+    /// A crystal or swirl count: notify a counted reaction, then meet once at the limit.
+    fn picked_verdict(&mut self, counted: bool) -> Vec<Effect> {
+        let (Body::CrystalReactionCount(picked) | Body::SwirlReactionCount(picked)) = self.body
+        else {
+            return Vec::new();
+        };
+        let mut effects = Vec::new();
+        if counted {
+            effects.push(Effect::Notify(picked.count));
+        }
+        if picked.count >= picked.limit {
+            effects.extend(self.meet());
+        }
+
+        effects
+    }
+
     /// Notify the points, then meet (`ChildSucc`) or break (`ChildFail`) when `reached`.
     fn points_verdict(&mut self, reached: bool, succ: bool) -> Vec<Effect> {
         let points = match &self.body {
@@ -763,6 +897,34 @@ impl Cond {
         };
         let verdict = reached.then_some(succ);
         self.count_verdict(Effect::Notify(points), verdict)
+    }
+}
+
+/// Official `processFreezeReaction`: drops the freezes older than the window, then adds now.
+fn record_freeze(freezes_ms: &mut Vec<u64>, interval_ms: u64, now_ms: u64) {
+    let oldest_ms = now_ms.saturating_sub(interval_ms);
+    freezes_ms.retain(|at| *at >= oldest_ms);
+    freezes_ms.push(now_ms);
+}
+
+impl Picked {
+    /// Fire, water, electric and ice each counted when 1, then the limit.
+    fn new(params: &[u32]) -> Option<Self> {
+        let [fire, water, electric, ice, limit] = params.get(..5)?.try_into().ok()?;
+        Some(Self {
+            included: [fire, water, electric, ice].map(|value| value == 1),
+            limit,
+            count: 0,
+        })
+    }
+
+    /// `None` for a reaction outside `set`, else whether it counted.
+    fn on_reaction(&mut self, set: &[ReactionType; 4], reaction: ReactionType) -> Option<bool> {
+        let slot = set.iter().position(|kind| *kind == reaction)?;
+        if self.included[slot] {
+            self.count = self.count.saturating_add(1);
+        }
+        Some(self.included[slot])
     }
 }
 
@@ -1125,6 +1287,170 @@ mod tests {
             [Effect::Notify(100), Effect::Met]
         );
         assert_eq!(damage.progress(NOW), 100);
+    }
+
+    #[test]
+    fn element_reaction_count_counts_only_its_reaction_by_an_avatar() {
+        let mut count = cond(CondKind::ElementReactionCount, &[8, 2]);
+        assert_eq!(count.state, CondState::None);
+        assert_eq!(count.notify_value(), Some(0));
+
+        assert!(
+            count
+                .on_element_reaction(ReactionType::MELT, true, NOW)
+                .is_empty()
+        );
+        assert!(
+            count
+                .on_element_reaction(ReactionType::FREEZE, false, NOW)
+                .is_empty()
+        );
+        let first = count.on_element_reaction(ReactionType::FREEZE, true, NOW);
+        assert_eq!(first, [Effect::Notify(1)]);
+        let second = count.on_element_reaction(ReactionType::FREEZE, true, NOW);
+        assert_eq!(second, [Effect::Notify(2), Effect::Met]);
+        assert_eq!(count.progress(NOW), 2);
+    }
+
+    #[test]
+    fn element_reaction_count_refuses_a_reaction_3_4_cannot_name() {
+        let spec = |reaction| CondSpec {
+            kind: CondKind::ElementReactionCount,
+            param_index: 1,
+            params: vec![reaction, 5],
+        };
+        let cx = InitCx {
+            now_ms: NOW,
+            is_child: false,
+            guarded_hp: None,
+        };
+
+        assert!(Cond::new(&spec(37), cx).is_some());
+        assert!(Cond::new(&spec(38), cx).is_none());
+    }
+
+    #[test]
+    fn crystal_counts_its_included_crystallize_reactions_by_an_avatar_only() {
+        let mut crystal = cond(CondKind::CrystalElementReactionCount, &[1, 0, 0, 1, 2]);
+        assert_eq!(crystal.state, CondState::None);
+        assert_eq!(crystal.notify_value(), Some(0));
+        let (fire, water, ice) = (ReactionType(27), ReactionType(28), ReactionType(30));
+
+        assert!(crystal.on_element_reaction(water, true, NOW).is_empty());
+        assert!(crystal.on_element_reaction(fire, false, NOW).is_empty());
+        assert!(
+            crystal
+                .on_element_reaction(ReactionType::SWIRL_FIRE, true, NOW)
+                .is_empty()
+        );
+        assert_eq!(
+            crystal.on_element_reaction(fire, true, NOW),
+            [Effect::Notify(1)]
+        );
+        assert_eq!(
+            crystal.on_element_reaction(ice, true, NOW),
+            [Effect::Notify(2), Effect::Met]
+        );
+    }
+
+    #[test]
+    fn swirl_counts_its_included_swirls_from_any_trigger() {
+        let mut swirl = cond(CondKind::SwirlElementReactionCount, &[0, 1, 0, 0, 2]);
+        let water = ReactionType::SWIRL_WATER;
+
+        assert!(
+            swirl
+                .on_element_reaction(ReactionType::SWIRL_FIRE, true, NOW)
+                .is_empty()
+        );
+        assert!(
+            swirl
+                .on_element_reaction(ReactionType(28), true, NOW)
+                .is_empty()
+        );
+        assert_eq!(
+            swirl.on_element_reaction(water, false, NOW),
+            [Effect::Notify(1)]
+        );
+        assert_eq!(
+            swirl.on_element_reaction(water, true, NOW),
+            [Effect::Notify(2), Effect::Met]
+        );
+    }
+
+    #[test]
+    fn an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official() {
+        let mut crystal = cond(CondKind::CrystalElementReactionCount, &[0, 0, 0, 0, 0]);
+        let mut swirl = cond(CondKind::SwirlElementReactionCount, &[0, 0, 0, 0, 0]);
+
+        assert!(
+            crystal
+                .on_element_reaction(ReactionType::MELT, true, NOW)
+                .is_empty()
+        );
+        let met = crystal.on_element_reaction(ReactionType(29), true, NOW);
+        assert_eq!(met, [Effect::Met]);
+        let met = swirl.on_element_reaction(ReactionType::SWIRL_ICE, false, NOW);
+        assert_eq!(met, [Effect::Met]);
+    }
+
+    #[test]
+    fn the_freeze_window_keeps_only_freezes_inside_the_interval() {
+        let mut freezes = Vec::new();
+        record_freeze(&mut freezes, 2_000, 500);
+        assert_eq!(freezes, [500]);
+        record_freeze(&mut freezes, 2_000, 1_500);
+        assert_eq!(freezes, [500, 1_500]);
+        record_freeze(&mut freezes, 2_000, 2_500);
+        assert_eq!(freezes, [500, 1_500, 2_500]);
+        record_freeze(&mut freezes, 2_000, 3_500);
+        assert_eq!(freezes, [1_500, 2_500, 3_500]);
+        record_freeze(&mut freezes, 2_000, 9_000);
+        assert_eq!(freezes, [9_000]);
+    }
+
+    #[test]
+    fn freeze_enemy_in_time_meets_on_enough_avatar_freezes_inside_its_window() {
+        let mut freeze = cond(CondKind::FreezeEnemyInTime, &[2, 3]);
+        assert_eq!(freeze.state, CondState::None);
+        assert_eq!(freeze.notify_value(), None);
+
+        assert!(
+            freeze
+                .on_element_reaction(ReactionType::FREEZE, true, NOW)
+                .is_empty()
+        );
+        let later = NOW + 1_000;
+        assert!(
+            freeze
+                .on_element_reaction(ReactionType::MELT, true, later)
+                .is_empty()
+        );
+        assert!(
+            freeze
+                .on_element_reaction(ReactionType::FREEZE, false, later)
+                .is_empty()
+        );
+        assert!(
+            freeze
+                .on_element_reaction(ReactionType::FREEZE, true, later)
+                .is_empty()
+        );
+        let expired = NOW + 3_500;
+        assert!(
+            freeze
+                .on_element_reaction(ReactionType::FREEZE, true, expired)
+                .is_empty()
+        );
+        let next = expired + 500;
+        assert!(
+            freeze
+                .on_element_reaction(ReactionType::FREEZE, true, next)
+                .is_empty()
+        );
+        let met = freeze.on_element_reaction(ReactionType::FREEZE, true, next + 1_000);
+        assert_eq!(met, [Effect::Met]);
+        assert_eq!(freeze.progress(next), 0);
     }
 
     #[test]
