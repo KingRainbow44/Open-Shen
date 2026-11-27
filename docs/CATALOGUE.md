@@ -12952,7 +12952,7 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
   - [ ] **In-game:** start the patched client against the server; the client loads the region entry, shows the server's region and reaches the login button with no region or network error.
 - [x] **PRO-19** `PingReq` and `PingRsp` keep the session alive.
   - unit-tested: proto-v72 `v72_ping_req_decodes_hand_built_bytes`
-  - [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and `PingRsp`.
+  - [x] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and `PingRsp`.
   - [ ] **In-game:** stand idle for ten minutes with the game window focused and no console `relog`, kick or restart; the client's `LocalLog.log` shows no `EnetPingTimeout` (a window focus regain logs a delayed one, answered by its own `PingReq`, as 7.2 client behaviour).
 - [x] **PRO-20** The login burst decodes on 7.2: `PlayerDataNotify`, `OpenStateUpdateNotify`, `StoreWeightLimitNotify` (every count limit), `PlayerStoreNotify`, `AvatarDataNotify` and `PlayerEnterSceneNotify`.
   - unit-tested: proto-v72 `v72_store_weight_limit_notify_carries_every_count_limit`
@@ -13634,7 +13634,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
     - FAIL 2026-11-25 L12-1: the Mondstadt bench page lists its recipes but ignores tabs, close and Craft, its tab hints read "En", and only a relog leaves it; no `CombineReq` is sent
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
-  - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
+  - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.
   - [x] **In-game:** start processing at a cooking pot; the gate trace shows `PlayerCompoundMaterialReq` (22579) answered on 1895, `GetCompoundDataRsp` (23550) and `CompoundDataNotify` (23233), none undecodable.
 - [x] **PRO-267** The fishing records decode on their 7.2 ids: `PlayerFishingDataNotify` (4851). Behaviour: FEA-179.
