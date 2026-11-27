@@ -319,7 +319,6 @@ Setup batches first, then the rest by sub-area.
 - [ ] **MP 13.1** Co-op availability and the co-op screen (2 tests): MP-6
 - [ ] **MP 13.2** Applying, accepting and joining a world (4 tests): MP-14, MP-18, MP-59
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (2 tests): MP-32, MP-33
-- [ ] **MP 13.5** Co-op world chat (1 test): MP-36
 - [ ] **MP 13.6** Co-op matching (1 test): MP-41
 - [ ] **MP 13.7** Region services in multi (16 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-54, MP-55, MP-57, MP-68, MP-69
 - [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
