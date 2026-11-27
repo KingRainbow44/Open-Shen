@@ -1201,7 +1201,9 @@ pub fn climate_rates() -> ClimateRates;
   1. On an area change, or when the player moved past `next_check` (the weather's rule), the
      area and its type are looked up again; an area type change counts as a change, and so does
      an area id change.
-  2. On a tick, or when the area type changed, `update_by_area` runs with the ratio (0 on a
+  2. On a tick, or when the area type changed, unless the player's client lock is on (official
+     skips `updateClimateMeterByCurAreaClimate` under `is_game_time_locked_by_client_`, though
+     the area is still looked up), `update_by_area` runs with the ratio (0 on a
      tick, official `value_or(0)`). In an area of the meter's own type the meter rises by the
      type's speed up to `length` (official `total_ratio` is 1 with no resist mixin; a type
      without a speed holds). In an area of another type the meter is scaled by the ratio and
@@ -1228,8 +1230,7 @@ pub fn climate_rates() -> ClimateRates;
   `TSURUMI_MIST_CLIMATE` (75) or `TSURUMI_REGIONAL_MIST_CLIMATE` (76) by the area type.
 - Not built: the watcher's
   `triggerEnterClimateAreaEvent`, `ChangeClimateTypeEvent` and `ChangeClimateAreaEvent`
-  listeners, official's skip while the client locks game time (`ClientLockGameTimeNotify`,
-  unhandled), 045's `AddClimateMeter` and `ResetClimateMeter` (official `changeCurClimateMeter`,
+  listeners, 045's `AddClimateMeter` and `ResetClimateMeter` (official `changeCurClimateMeter`,
   `resetCurClimateMeter`) and the resist list (Tasks).
 
 Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
@@ -1261,8 +1262,9 @@ pub const MINUTES_PER_DAY: u32 = 1440;
 pub fn game_minutes(world: &World) -> u64;                       // total; % 1440 for the day
 pub fn set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32);   // no-op if locked
 pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32);
-pub fn lock_game_time(world: &mut World, lock: TimeLock);        // quest exec through 032
+pub fn lock_game_time(world: &mut World, lock: TimeLock);        // 054's prop mirrored by 032
 pub fn set_paused(world: &mut World, uid: Uid, state: ClockState);   // 054 PauseChanged via 032
+pub fn set_client_lock(world: &mut World, player: Entity, lock: TimeLock); // 054 via 032
 pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: ChangeGameTimeReq)
     -> ChangeGameTimeRsp;
 ```
@@ -1273,6 +1275,35 @@ pub(crate) fn on_change_game_time(world: &mut World, ctx: &HandlerCtx, req: Chan
 - The owner's pause intent is kept in every mode (`WorldState.owner_pause`) and applied only in
   single mode, so a pause or resume sent in multi mode counts once the world is single again
   (official `PlayerBasicComp::isPaused` masks the stored flag in multiplayer).
+- The client's lock (official `setIsGameTimeLockedByClient`): 054 takes `ClientLockGameTimeNotify`
+  (4743; the 7.2 client sends `is_lock` true only as a talk with `lockGameTime` opens, and an
+  empty notify at every talk end) and 032 routes its `ClientTimeLockChanged` to
+  `set_client_lock`. It is per player and runtime only (`ClientTimeLocked`), cleared at each
+  login (official `onLogin`). The owner's stops the game clock beside the quest lock, in every
+  mode (official `isGameTimeRunnable` has no co-op mask), and a resume it releases sends
+  `PlayerGameTimeNotify` (official `notifyGameTimeChange`); a guest's leaves the world clock
+  alone. It refuses no `set_game_time` (official `setGameTime` reads only the quest lock), and
+  each player's own lock holds its climate meter (Climate meter, step 2).
+- 054 keeps the combine for the prop: `IS_GAME_TIME_LOCKED` (10008) as the client sees it is the
+  quest lock or the client's (official `getIsGameTimeLocked`). `set_game_time_locked` (the quest
+  exec, official `setIsGameTimeLocked`) and the client notify each send it at once, only when
+  that combined value changes (official `setGameTimeRunnable`); the saved prop stays the quest
+  lock. The world's quest lock is a mirror of the owner's prop, as official reads only the prop:
+  032's seam (`game_time_lock.rs`) runs `lock_game_time` from it on every `PropChanged` and on the
+  owner's spawn (a save can hold a lock its prop dropped), so `prop IS_GAME_TIME_LOCKED 0` unlocks
+  the clock; a guest's prop is ignored, and `lock_game_time` does nothing when the lock is
+  unchanged (official acts only on a change), so the quest exec's `LockGameTime` intent, now
+  redundant, sends no second notify. Tests: world-scene
+  `the_owners_client_lock_stops_the_game_clock_until_released`,
+  `a_client_lock_refuses_no_time_change`,
+  `a_guests_client_lock_leaves_the_world_clock_running`,
+  `a_client_lock_holds_the_climate_meter_but_still_tracks_the_area`; player-core
+  `the_client_lock_sends_the_prop_only_when_the_combined_lock_changes`,
+  `the_quest_lock_under_a_client_lock_sends_nothing_and_keeps_the_saved_prop`,
+  `a_login_clears_the_client_lock_without_a_prop_notify`; game
+  `writing_the_lock_prop_locks_and_unlocks_the_world_clock_at_once`,
+  `the_owners_spawn_drops_a_saved_clock_lock_its_prop_no_longer_holds`,
+  `the_owners_client_lock_stops_the_world_clock`.
 - `force_set_game_time` follows official `forceSetGameTime`: a requested minute below the current
   total moves forward to that minute of day, one at or above it is taken as is, then `extra_days`
   days are added, saturating; the clock never moves back, not even inside the current minute. It
@@ -1493,7 +1524,9 @@ Functions executed for intents owned elsewhere (mechanism 2, executors in 032): 
 world or room scene only, official `getPersonalScene`), `LockWeather` to `lock_weather`,
 `SetClimateArea` to `modify_climate_area` (above), `LockGameTime` to `lock_game_time`, and
 `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` to the quest range functions. Consumed
-through a 032 route: 054's `PauseChanged` to `set_paused`. Cached fact (mechanism 6):
+through a 032 route: 054's `PauseChanged` to `set_paused`, its `ClientTimeLockChanged` to
+`set_client_lock`, and its `PropChanged` on `IS_GAME_TIME_LOCKED` (and the owner's spawn) to
+`lock_game_time`. Cached fact (mechanism 6):
 `SceneUnlockFacts`. Shared components read (mechanism 3): `WorldLevel`, `PlayerCard`, `Avatar`,
 `AvatarSceneInfo`.
 
@@ -2523,3 +2556,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   pack (passed on first run, as no code changed). No 7.2 client run has sent
   `SceneWeatherForcastReq`, so ACC-231's check now unlocks the weather first and reads the
   forecast through a clock skip; unticked, not run.
+- [11-26-2026] (22:40:56) `feat/world-scene-client-game-time-lock` (WLD-402, PRO-42): the client's
+  game time lock, as official 3.4 `onClientLockGameTimeNotify` and `setIsGameTimeLockedByClient`.
+  054 handles `ClientLockGameTimeNotify` (4743) into a runtime per-player lock, cleared at login,
+  and sends `IS_GAME_TIME_LOCKED` (10008) as quest lock or client lock, only when that combined
+  value changes; the quest exec goes through the same setter. Through 032 the owner's lock stops
+  the world game clock (resume sends `PlayerGameTimeNotify`), a guest's does not, and each
+  player's lock holds its climate meter (the skip listed as not built). On the coordinator's
+  request the world's quest lock now mirrors the owner's prop like the weather lock does
+  (`game_time_lock.rs`), so a prop write unlocks the clock. Tests seen failing on `todo!()` stubs
+  first. WLD-402's check is unticked, not run.
