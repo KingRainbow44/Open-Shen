@@ -13536,7 +13536,7 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
   - [x] **In-game:** open the profile's namecard picker; the gate trace shows `GetAllUnlockNameCardReq` on 812 answered by `GetAllUnlockNameCardRsp` on 3306, and the picker lists the unlocked namecards.
 - [x] **PRO-69** `SetOpenStateReq` (20353, key 11, value 14) and `Rsp` (23367) carry a dismissed tutorial popup.
   - unit-tested: proto-v72 `v72_set_open_state_req_reads_the_key_at_11_and_the_value_at_14`
-  - [ ] **In-game:** on a fresh account, let a tutorial popup such as the "Press C" one show and dismiss it; the gate trace shows `SetOpenStateReq` on 20353 with the open state at 11 and the value at 14, answered by `SetOpenStateRsp` on 23367, and the popup stays closed after a relog.
+  - [x] **In-game:** on a fresh account, let a tutorial popup such as the "Press C" one show and dismiss it; the gate trace shows `SetOpenStateReq` on 20353 with the open state at 11 and the value at 14, answered by `SetOpenStateRsp` on 23367, and the popup stays closed after a relog.
 - [x] **PRO-70** `TakePlayerLevelRewardReq` (8154) carries the Adventure Rank level at 9.
   - unit-tested: proto-v72 `v72_take_player_level_reward_req_reads_the_level_at_9`
   - [x] **In-game:** claim an Adventure Rank level reward; the gate trace shows `TakePlayerLevelRewardReq` on 8154 with the level at 9.
