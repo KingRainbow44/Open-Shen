@@ -7425,8 +7425,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's gadgets change to its suite 4.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's next stage plays.
-  - [ ] **In-game:** `quest clear 354`, play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
-  - [ ] **In-game:** `quest clear 360` far from Q360qq1, then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
+  - [x] **In-game:** `quest clear 354` (35401 waits on 35505 finished), play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
+  - [x] **In-game:** `quest clear 360` far from Q360qq1 (36001 waits on 35403 finished), then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
   - [x] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - [x] **QST-71** Dynamic group execs (loading is WLD-114, the revise level WLD-375): `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ending them; the group then refreshed to its init suite), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (now, or once out of range when `params[1]` is 1), each with the quest's revise level; the owner's login clears dynamic saves its rollbacks unregistered.
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
