@@ -1,28 +1,16 @@
 //! `QuestTransmitReq`: a quest's transmit point, after official 3.4 `onQuestTransmitReq`.
 
-use std::sync::Arc;
-
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{LuaError, TableReader, Vm};
-use open_shen_player_quest::parent_state;
+use open_shen_player_quest::scripts::TransmitPointScript;
 use open_shen_player_quest::state::ParentQuestState;
+use open_shen_player_quest::{QuestScripts, parent_state};
 use open_shen_proto::game::{QuestTransmitReq, QuestTransmitRsp, Retcode};
-use open_shen_types::{MainQuestId, QuestId, SceneId};
-use open_shen_world_group::vm::run_lua_call;
+use open_shen_types::{MainQuestId, PointId, QuestId, SceneId};
 use open_shen_world_scene::enter::{
     Destination, Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer, resolve,
 };
 use open_shen_world_scene::kind::SceneKind;
-use tracing::{debug, warn};
-
-use super::quest_entity::share_config;
-
-/// One `quest_data[quest].transmit_points` row; `pos` names a dummy point of `scene_id`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct TransmitPoint {
-    scene_id: SceneId,
-    pos: Arc<str>,
-}
+use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(quest_transmit);
@@ -66,22 +54,15 @@ fn transmit(
     let state = main.and_then(|main| parent_state(world, player, main));
     let main = running_parent(main, state).map_err(Refusal::Fail)?;
 
-    let read = run_lua_call(world, |vm, _| read_point(vm, main, quest, point_id));
-    let point = match read {
-        Ok(Ok(point)) => point.ok_or(Refusal::Fail("no such transmit point"))?,
-        Ok(Err(error)) => {
-            warn!("quest {quest}: share config of {main} unreadable: {error}");
-            return Err(Refusal::Fail("no share config"));
-        }
-        Err(error) => {
-            warn!("quest {quest}: no script VM: {error}");
-            return Err(Refusal::Fail("no script VM"));
-        }
-    };
+    let point = world
+        .get_resource::<QuestScripts>()
+        .and_then(|scripts| transmit_point(scripts, main, quest, PointId(point_id)))
+        .map(|transmit| transmit.point.clone())
+        .ok_or(Refusal::Fail("no such transmit point"))?;
 
     let dest = TransferDest::DummyPoint {
         scene_id: point.scene_id,
-        name: point.pos,
+        name: point.name,
     };
     let Resolved::Here(at) = resolve(world, player, &dest).map_err(Refusal::Transfer)? else {
         return Err(Refusal::Fail("the point is in another world"));
@@ -118,92 +99,78 @@ fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'s
 }
 
 /// Official `findTransmitPointConfig` looks in `quest_data` only, never in `rewind_data`.
-fn read_point(
-    vm: &mut Vm,
+fn transmit_point(
+    scripts: &QuestScripts,
     main: MainQuestId,
     quest: QuestId,
-    point_id: u32,
-) -> Result<Option<TransmitPoint>, LuaError> {
-    share_config(vm, main, |root| {
-        let Some(data) = root.child("quest_data")? else {
-            return Ok(None);
-        };
-        let Some(entry) = data.child(&quest.to_string())? else {
-            return Ok(None);
-        };
-        for row in entry.list("transmit_points")? {
-            if row.req::<u32>("point_id")? == point_id {
-                return transmit_point(&row).map(Some);
-            }
-        }
-        Ok(None)
-    })
-}
-
-fn transmit_point(row: &TableReader) -> Result<TransmitPoint, LuaError> {
-    Ok(TransmitPoint {
-        scene_id: SceneId(row.req("scene_id")?),
-        pos: row.req::<String>("pos")?.into(),
-    })
+    point_id: PointId,
+) -> Option<&TransmitPointScript> {
+    let script = scripts.parents().get(&main)?.quest.get(&quest)?;
+    script
+        .transmit_points
+        .iter()
+        .find(|point| point.point_id == point_id)
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_lua::{SandboxSpec, ScriptCache, VmLimits};
+    use std::collections::{BTreeMap, HashMap};
+
+    use open_shen_player_quest::scripts::{ParentQuestScript, QuestScript, ScriptPoint};
     use open_shen_types::Vec3;
 
     use super::*;
 
-    const SHARE: &str = r#"
-        main_id = 357
-        rewind_data = {}
-        rewind_data["35722"] = {
-            transmit_points = { { point_id = 2, scene_id = 3, pos = "Rewound" } },
-        }
-        quest_data = {}
-        quest_data["35722"] = {
-            transmit_points = {
-                { point_id = 1, scene_id = 3, pos = "Q35707Player" },
-                { point_id = 3, scene_id = 1001, pos = "RoomPoint" },
+    const MAIN: MainQuestId = MainQuestId(357);
+    const FIGHT: QuestId = QuestId(35722);
+
+    fn transmit(point_id: u32, scene_id: u32, name: &str) -> TransmitPointScript {
+        TransmitPointScript {
+            point_id: PointId(point_id),
+            point: ScriptPoint {
+                scene_id: SceneId(scene_id),
+                name: name.into(),
+                placed: None,
             },
         }
-        quest_data["35723"] = { npcs = {} }
-    "#;
+    }
 
-    fn vm() -> Vm {
-        let files = [(
-            "Quest/Share/Q357ShareConfig.lua".to_owned(),
-            SHARE.as_bytes().to_vec(),
-        )];
-        let cache = ScriptCache::preload(files);
-        let sandbox = SandboxSpec { constants: vec![] };
-        Vm::new(cache, &sandbox, VmLimits::default()).unwrap()
+    fn scripts() -> QuestScripts {
+        let rewound = QuestScript {
+            transmit_points: vec![transmit(2, 3, "Rewound")],
+            ..QuestScript::default()
+        };
+        let fight = QuestScript {
+            transmit_points: vec![
+                transmit(1, 3, "Q35707Player"),
+                transmit(3, 1001, "RoomPoint"),
+            ],
+            ..QuestScript::default()
+        };
+        let parent = ParentQuestScript {
+            rewind: BTreeMap::from([(FIGHT, rewound)]),
+            quest: BTreeMap::from([(FIGHT, fight), (QuestId(35723), QuestScript::default())]),
+        };
+        QuestScripts::resolve(HashMap::from([(MAIN, parent)]), |_, _| None).0
     }
 
     #[test]
     fn a_transmit_point_is_found_by_id_under_the_quests_quest_data_only() {
-        let mut vm = vm();
-        let main = MainQuestId(357);
-        let quest = QuestId(35722);
-
-        let first = read_point(&mut vm, main, quest, 1).unwrap();
-        let expected = TransmitPoint {
-            scene_id: SceneId(3),
-            pos: "Q35707Player".into(),
+        let scripts = scripts();
+        let found = |main, quest, point_id| {
+            transmit_point(&scripts, main, quest, PointId(point_id))
+                .map(|transmit| (transmit.point.scene_id, transmit.point.name.to_string()))
         };
-        assert_eq!(first, Some(expected));
-        let room = read_point(&mut vm, main, quest, 3).unwrap().unwrap();
-        assert_eq!((room.scene_id, &*room.pos), (SceneId(1001), "RoomPoint"));
 
-        assert_eq!(read_point(&mut vm, main, quest, 2).unwrap(), None);
-        assert_eq!(read_point(&mut vm, main, QuestId(35723), 1).unwrap(), None);
-        assert_eq!(read_point(&mut vm, main, QuestId(35724), 1).unwrap(), None);
-    }
+        let first = found(MAIN, FIGHT, 1);
+        assert_eq!(first, Some((SceneId(3), "Q35707Player".to_owned())));
+        let room = found(MAIN, FIGHT, 3);
+        assert_eq!(room, Some((SceneId(1001), "RoomPoint".to_owned())));
 
-    #[test]
-    fn a_main_without_a_share_config_is_an_error() {
-        let mut vm = vm();
-        assert!(read_point(&mut vm, MainQuestId(358), QuestId(35801), 1).is_err());
+        assert_eq!(found(MAIN, FIGHT, 2), None);
+        assert_eq!(found(MAIN, QuestId(35723), 1), None);
+        assert_eq!(found(MAIN, QuestId(35724), 1), None);
+        assert_eq!(found(MainQuestId(358), QuestId(35801), 1), None);
     }
 
     #[test]

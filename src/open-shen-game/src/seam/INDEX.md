@@ -359,8 +359,9 @@ and info hooks, and the moderation callout.
   answered, once official's type and destination checks pass, with a straight line from the
   source to the first destination (`079#scene-nav-data`); the 7.2 `ToTheMoonQueryPathReq`
   option `FIRST_CAN_GO` goes to the first of `destination_pos_list`.
-- `quest.rs`: Quest routes when player-quest is registered: the `Login` hook setting a pending
-  big-world rewind move as the return location, `WorldReads` (location, the owner's
+- `quest.rs`: Quest routes when player-quest is registered: the `Login` hook taking a pending
+  rewind move of the own world, a big-world one as the return location, a room one as the saved
+  scene at the point (`SavedPresence.cur_scene` and the room's owner location), `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the position its
   scene block lists for a group, the current avatar on scene, the current avatar dead, a group in reach, the current dungeon, a
@@ -386,7 +387,8 @@ and info hooks, and the moderation callout.
 - `quest_entity.rs`: The `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq`
   handlers, official `createEntityFromClient` and `destroyEntityFromClient`: an NPC becomes the
   player's quest NPC for its parent (`QuestNpc`); a monster, gadget or item must be listed under
-  the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, a chest gadget
+  the quest in the parent's share config (player-quest's startup-loaded `QuestScripts`) and the
+  parent running, a chest gadget
   opening into the request's `chest_drop_id`, an item landing as one owner-only `QUEST_ITEM`
   trifle that never expires; a room scene places the entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
@@ -415,7 +417,7 @@ and info hooks, and the moderation callout.
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
-  `Q<main>ShareConfig.lua` by `point_id`, and its `pos` dummy point of `scene_id` is the
+  share config in `QuestScripts` by `point_id`, and its dummy point of `scene_id` is the
   destination of a `ClientTransmit` transfer, out of a dungeon too; a point in the other world
   kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
@@ -434,7 +436,9 @@ and info hooks, and the moderation callout.
   as the 7.2 co-op down screen has no revive button; in a dungeon,
   world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
   death and the murderer's entity id), the
-  `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
+  `WorldPlayerReviveReq` handler (official `rebornTeam`: a held quest `PendingRewindMove`, taken
+  first, revives at its pose when it names the current scene (official
+  `findRebornPositionRotation`), else world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through
   `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
