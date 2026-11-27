@@ -2,10 +2,13 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::dungeon_player_die_notify::Entity as NotifyKiller;
 use open_shen_proto::game::{
     DungeonDieOptionReq, DungeonPlayerDieNotify, PlayerDieType as ProtoDieType,
 };
-use open_shen_types::{EntityId, LifeState, PlayerDieType, PointId, Retcode, Uid, UnixMillis};
+use open_shen_types::{
+    EntityId, GadgetId, LifeState, MonsterId, PlayerDieType, PointId, Retcode, Uid, UnixMillis,
+};
 use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -34,6 +37,23 @@ pub struct ReviveState {
 pub struct DungeonDeath {
     pub die_type: PlayerDieType,
     pub murderer: Option<EntityId>,
+    pub killer: Option<Killer>,
+}
+
+/// The murderer's config id, which the die prompt names (official `setMurdererEntityProtoInfo`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Killer {
+    Monster(MonsterId),
+    Gadget(GadgetId),
+}
+
+impl Killer {
+    const fn notify_entity(self) -> NotifyKiller {
+        match self {
+            Self::Monster(id) => NotifyKiller::MonsterId(id.0),
+            Self::Gadget(id) => NotifyKiller::GadgetId(id.0),
+        }
+    }
 }
 
 /// Base `PlayerDieOption`.
@@ -101,6 +121,7 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
         dungeon_id: instance.def.id.0,
         die_type: ProtoDieType(death.die_type.code() as i32),
         murderer_entity_id: death.murderer.map_or(0, EntityId::raw),
+        entity: death.killer.map(Killer::notify_entity),
         ..DungeonPlayerDieNotify::default()
     };
     let source_name = instance.def.id.0.to_string();
@@ -313,6 +334,7 @@ mod tests {
         let death = DungeonDeath {
             die_type: PlayerDieType::KillByMonster,
             murderer: None,
+            killer: None,
         };
         on_all_dead(&mut harness.world, scene, uid, death);
         harness.settle();
@@ -358,6 +380,26 @@ mod tests {
     }
 
     #[test]
+    fn the_die_notify_names_the_murderer_and_its_monster() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        harness.kill_team(OWNER);
+        let murderer = EntityId::from_raw(0x1000_0001);
+        let death = DungeonDeath {
+            die_type: PlayerDieType::KillByMonster,
+            murderer: Some(murderer),
+            killer: Some(Killer::Monster(MonsterId(21_010_101))),
+        };
+
+        on_all_dead(&mut harness.world, scene, OWNER, death);
+        harness.settle();
+
+        let sent = harness.sent::<DungeonPlayerDieNotify>();
+        assert_eq!(sent[0].1.murderer_entity_id, murderer.raw());
+        assert_eq!(sent[0].1.entity, Some(NotifyKiller::MonsterId(21_010_101)));
+    }
+
+    #[test]
     fn a_repeated_all_dead_report_is_ignored() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
@@ -369,6 +411,7 @@ mod tests {
         let death = DungeonDeath {
             die_type: PlayerDieType::KillByMonster,
             murderer: None,
+            killer: None,
         };
         on_all_dead(&mut harness.world, scene, OWNER, death);
         harness.settle();
