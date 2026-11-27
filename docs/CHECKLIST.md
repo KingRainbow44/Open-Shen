@@ -115,7 +115,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   waited behind an untimed wake: ticks and timer wakes now warn with their own time) and the
   guest's own world logged a 107 ms return login; its quest round now updates only the steps a
   quest state or quest var change can move (030, 11-27 entry). The slow warning is throttled to
-  powers of two, so the counter is the evidence. Tests: ACC-42.
+  powers of two, so the counter is the evidence. On MAIN72 the remaining stall (106 ms, the first
+  leave after a long stay) is the server's own memory coming back from swap on this host, not a
+  code path: every leave phase is slower by the same factor and the timing lines now log major
+  page faults (030, 11-27 entry). Waits on a human decision about keeping the test server out of
+  swap. Tests: ACC-42.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
