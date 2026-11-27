@@ -1182,7 +1182,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-291** `dynamicgroup reg <group>` registers a `dynamic_load` group of the target's scene (official GM `DYNAMICGROUP REG`), so it loads by distance and `suite` and `group event` reach it; any other group is refused.
   - unit-tested: game `dynamicgroup_takes_reg_and_a_group_id`
   - see also: ACC-232
-  - [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004), then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option.
+  - [x] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004), then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
