@@ -231,6 +231,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   clears tags at death, and the field's ability only adds its tag. Check reworded to official
   (045, 11-26 entry). Tests: CMB-110.
 
+- [ ] **L19-8** (fixed for rerun) Quest 380's chest put Dvalin's tear (100158) in the bag, but
+  38003 (`QUEST_CONTENT_OBTAIN_ITEM`) finished only at the next relog; L19's 35504 tear pickup did
+  the same. Not a quest bug: the host's world had stayed in co-op mode since a guest joined at
+  04:53, and official 3.4 moves no single-mode quest in co-op (the login refresh has no such gate).
+  Rerun in single-player mode (058, 11-27 entry). Tests: QST-79.
+- [ ] **L19-9** (fixed for rerun) Entering dungeon 2004 from point 67 never counted 35721's
+  `QUEST_CONTENT_ENTER_DUNGEON`, so 35722 never started and the Stormterror fight ended falling
+  through the sky. Same cause and rerun as L19-8. Tests: QST-82.
 - [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
   block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
   command that loads it. Tests: ACC-232.
