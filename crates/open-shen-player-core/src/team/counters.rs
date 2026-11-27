@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
 use open_shen_resources::{FeatureTagGroups, HexenzirkelTopicRow, Table};
 use open_shen_types::AvatarId;
 
@@ -54,11 +55,28 @@ pub fn counter_levels(lists: &TeamCounterAvatars, team: &[AvatarId]) -> CounterL
     }
 }
 
+/// The pack's lists; skipped for a test pack without the ability area.
+pub(super) fn insert_lists(world: &mut World, _: &WorldInit) {
+    let Some(data) = world.get_resource::<GameData>().map(|data| data.0.clone()) else {
+        return;
+    };
+    let Some(ability) = data.try_ability() else {
+        return;
+    };
+
+    let avatars = data.avatar().avatars.iter().map(|row| row.id);
+    let topics = &data.scene().hexenzirkel_topics;
+    let lists = TeamCounterAvatars::from_tables(avatars, &ability.feature_tags, topics);
+    world.insert_resource(lists);
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::FeatureTagGroupRow;
+    use open_shen_resources::{AbilityTables, FeatureTagGroupRow};
 
     use super::*;
+    use crate::basic::testing::{AETHER, Harness, NOW, test_pack};
+    use crate::scene_progress::tests::HEXENZIRKEL_AVATAR;
 
     const MOON: AvatarId = AvatarId(10000116);
     const WITCH: AvatarId = AvatarId(10000022);
@@ -69,6 +87,28 @@ mod tests {
             moon_phase: BTreeSet::from([MOON]),
             hexenzirkel: BTreeSet::from([WITCH]),
         }
+    }
+
+    #[test]
+    fn a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars() {
+        let mut pack = test_pack();
+        let row = FeatureTagGroupRow {
+            group_id: AETHER.0,
+            tag_ids: vec![MOON_PHASE_FEATURE_TAG],
+        };
+        let feature_tags = FeatureTagGroups::from_rows("groups", vec![row]).unwrap();
+        pack.set_ability(AbilityTables {
+            feature_tags,
+            ..AbilityTables::default()
+        });
+        let harness = Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true);
+        let without = Harness::spawned();
+
+        let lists = harness.world.resource::<TeamCounterAvatars>();
+
+        assert_eq!(lists.moon_phase, BTreeSet::from([AETHER]));
+        assert_eq!(lists.hexenzirkel, BTreeSet::from([HEXENZIRKEL_AVATAR]));
+        assert!(!without.world.contains_resource::<TeamCounterAvatars>());
     }
 
     #[test]
