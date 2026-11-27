@@ -527,8 +527,7 @@ pub(crate) fn on_refresh_entity_auth(
         return;
     }
 
-    let root_of = sight_group_roots(world, presence.scene);
-    let players = Players::read(world);
+    let mut read: Option<(BTreeMap<Entity, Entity>, Players)> = None;
     let mut changed = Vec::new();
     for raw in notify.entity_id_list {
         let id = EntityId::from_raw(raw);
@@ -543,13 +542,23 @@ pub(crate) fn on_refresh_entity_auth(
             debug!("{} may not refresh the authority of {entity}", ctx.uid);
             break;
         }
+        if !movable(world, entity) {
+            continue;
+        }
+
+        let (root_of, players) = read.get_or_insert_with(|| {
+            let root_of = sight_group_roots(world, presence.scene);
+            (root_of, Players::read(world))
+        });
         // Official `refreshAuthority` leaves a sight group member to its group.
-        if movable(world, entity) && !root_of.contains_key(&entity) {
-            re_pick(world, &players, entity, id, &mut changed);
+        if !root_of.contains_key(&entity) {
+            re_pick(world, players, entity, id, &mut changed);
         }
     }
 
-    announce(world, &players, changed);
+    if let Some((_, players)) = read {
+        announce(world, &players, changed);
+    }
 }
 
 /// Official `canChangeAuthority`: an unlocked `Viewer` entity.
