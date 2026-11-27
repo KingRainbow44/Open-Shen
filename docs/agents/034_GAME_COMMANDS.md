@@ -230,7 +230,7 @@ pub enum CommandError {
 | `target` | `t` | `target <uid> \| target off` | `None` | None | builtin | frontend |
 | `give` | `g` | `give <item_id> [count]` | `command.give` | Player | `GrantItems` | 055, or offline op |
 | `tp` | `teleport` | `tp <x> <y> <z> [scene_id]` | `command.tp` | Online | `Teleport` | 041 |
-| `spawn` | | `spawn monster <id> [count] [level] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
+| `spawn` | | `spawn monster <id> [count] [level] [affix_id...] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
 | `prop` | `setprop` | `prop <prop_name> <value>` | `command.setprop` | Online | `SetProp` | 054 |
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
@@ -785,7 +785,7 @@ changes nothing:
 |---|---|---|
 | `GrantItems` | `item::grant(.., ActionReason::Gm)` | `gave 1000 x 202 to 100000001` |
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
-| `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
+| `Spawn` | `spawn_monster` (its `affixes` joining the excel's, official GM `-X`) or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop`, a currency or debt prop, or a stamina prop (below) | `set PROP_PLAYER_LEVEL to 60`, the value read back |
 | `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` (every point but the doors a quest owns) for every scene of 017's scene table, summing the points and areas, each of its `Unlocked::events` emitted from its own `defer` call so the settle guard drops none, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
@@ -1600,3 +1600,15 @@ None.
   `dynamic_load`, so group 133004441 can be registered, then given its suite. Parser test
   `dynamicgroup_takes_reg_and_a_group_id` seen failing on a `todo!()` stub first. In-game check
   under ACC-291, not run.
+- [11-27-2026] (09:34:00) `spawn monster <id> [count] [level] [affix_id...]` on
+  `feat/game-spawn-monster-affix`: every word after the level is an affix id, official GM
+  `createMonster`'s `-X` list, carried in `SpawnOp.affixes` and handed to 049's
+  `MonsterSpawn.affixes`, which joins the script's in the monster's affix set, so the affix
+  abilities and `SceneMonsterInfo.affix_list` follow as for a group monster. An affix the pack lacks
+  is not refused, as official; the monster then spawns with no abilities and a warning. No
+  reachable open-world monster of the 7.2 pack carries an affix with `ServerCreateGadgetOnKillMixin`
+  (group 133003550's crucible affixes load only through its activity), so WLD-264's and CMB-113's
+  on-kill checks spawn a hilichurl with affix 8005. Tests
+  `spawn_monster_takes_every_word_after_the_level_as_an_affix` and
+  `a_spawned_monster_carries_the_ops_affixes_beside_its_excel_ones`, seen failing first. In-game
+  checks under WLD-264 and CMB-113, not run.

@@ -218,7 +218,7 @@ fn spawn_one(
                 level: op.level,
                 born: MonsterBornType::DEFAULT,
                 script: None,
-                affixes: &[],
+                affixes: &op.affixes,
             };
             spawn_monster(world, monster)
         }
@@ -509,9 +509,9 @@ mod tests {
     use open_shen_proto::Packet;
     use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
-        AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
-        QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
-        Table, TypeName, WeaponTables,
+        AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, MonsterRow, MonsterTables,
+        OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestTables,
+        ResourcePack, SubQuestRow, Table, TypeName, WeaponTables,
     };
     use open_shen_resources::{
         MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
@@ -530,6 +530,7 @@ mod tests {
     };
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
     use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
@@ -649,6 +650,47 @@ mod tests {
         for (spawn, error) in cases {
             assert_eq!(exec(&mut world, player, &spawn), Err(error));
         }
+    }
+
+    #[test]
+    fn a_spawned_monster_carries_the_ops_affixes_beside_its_excel_ones() {
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, Uid(100_000_001));
+        let unarmed = MonsterRow {
+            id: MonsterId(21010101),
+            affix: vec![9009],
+            ..MonsterRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_monster(MonsterTables {
+            monsters: Table::from_rows("monsters", vec![unarmed]).unwrap(),
+            ..MonsterTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = crate::coop::testing::player(
+            &mut world,
+            &registry,
+            Uid(100_000_001),
+            SceneKind::BigWorld,
+        );
+        let spawn = op(admin_op::Op::Spawn(SpawnOp {
+            kind: SpawnKind::MONSTER,
+            id: 21010101,
+            count: 1,
+            level: 1,
+            affixes: vec![8005, 1001],
+            ..SpawnOp::default()
+        }));
+
+        let ran = exec(&mut world, player, &spawn);
+
+        assert_eq!(ran, reply("spawned 1 x 21010101"));
+        let mut monsters = world.query::<&Monster>();
+        let affixes: Vec<_> = monsters
+            .iter(&world)
+            .map(|monster| &monster.affixes)
+            .collect();
+        assert_eq!(affixes, [&vec![1001, 8005, 9009]]);
     }
 
     fn bag_world() -> (World, Entity) {

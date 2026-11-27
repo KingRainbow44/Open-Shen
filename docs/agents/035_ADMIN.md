@@ -216,7 +216,10 @@ message GrantItemsOp { repeated open_shen.common.ItemCount items = 1; }
 // scene_id 0: the current scene
 message TeleportOp { uint32 scene_id = 1; float x = 2; float y = 3; float z = 4; }
 enum SpawnKind { SPAWN_KIND_NONE = 0; SPAWN_KIND_MONSTER = 1; SPAWN_KIND_GADGET = 2; }
-message SpawnOp { SpawnKind kind = 1; uint32 id = 2; uint32 count = 3; uint32 level = 4; }
+message SpawnOp {
+  SpawnKind kind = 1; uint32 id = 2; uint32 count = 3; uint32 level = 4;
+  repeated uint32 affixes = 5;   // monster only, official GM -X
+}
 message SetPropOp { string prop = 1; int64 value = 2; }
 enum QuestAction {
   QUEST_ACTION_NONE = 0; QUEST_ACTION_ACCEPT = 1; QUEST_ACTION_FINISH = 2; QUEST_ACTION_CLEAR = 3;

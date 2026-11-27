@@ -1086,6 +1086,7 @@ message SpawnOp
   field 2 id uint32 implicit
   field 3 count uint32 implicit
   field 4 level uint32 implicit
+  field 5 affixes uint32 repeated
 message SyncMatchUnitReq
   field 1 uid uint32 implicit
   field 2 players MatchPlayerInfo repeated
