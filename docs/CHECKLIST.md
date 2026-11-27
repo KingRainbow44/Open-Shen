@@ -118,6 +118,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   so no server change. Tests: WLD-347.
   - Next: a live probe at the hide on both clients: trace the handler and every Banner call, read
     the tips page, find the drawn line's owner (051, "Hide and seek gallery", "Next for L19-3").
+- [ ] **MAIN71** (fixed for rerun, needs setup) No heavy rain at group 133212022: the host stood
+  in weather area 3151 (cloudy), which hide and seek galleries open at their load and close only
+  on a hunter or hider win, so the console-ended plays left it open; cleanup group 133212610's
+  one enter fire was spent within its 24 h refresh. Both match official 3.4. A same-scene goto
+  now leaves and enters regions again, as official (046, 11-27 entry). Rerun with 3151 closed
+  and the spot in rain area 3017. Tests: WLD-173, WLD-136.
 
 ## 2. Unbuilt work
 
