@@ -1479,10 +1479,9 @@ scanning `ClientGadget`, not through a `CreatedGadgets` set on the player (agent
 after the player may be gone). `EvtDestroyServerGadgetNotify` (client asking to destroy a server
 gadget), official `onEvtDestroyServerGadgetNotify`: a gadget in the sender's scene whose config
 sets `canRemoveByClient` is killed with `CHANGE_HP_SUB_KILL_SERVER_GADGET` when alive, then leaves
-with `VISION_DIE`; else dropped with a log. Not built: no 7.2 command id is mapped for it (009).
-The 7.2 client sends 29377, one entity id at 9, for a server entity from a collider component that
-destroys a client entity locally instead, but `EntityAiKillSelfNotify`, the other one-entity-id
-notify, is unmapped too and nothing tells the two apart (client recovery). The 7.2 owner-left
+with `VISION_DIE`; else dropped with a log. Neither the creator nor the authority is checked, as
+official. The 7.2 client sends it on 29377, one entity id at 9, for a server entity from the
+collider component its gadget factory attaches (009). The 7.2 owner-left
 notify's `life_by_owners` only orders the client's handling (a `V3` entry queues it in another
 mode); the destroy itself takes every gadget filed under the owner, whatever its type. Official 3.4
 never fills the list, so it stays empty.
@@ -2208,6 +2207,10 @@ Unit tests:
   `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`. 039 adds
   `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar` and
   `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`.
+- `client.rs` server gadget destroy: `a_removable_gadget_the_client_destroys_dies_then_leaves`,
+  `a_removable_gadget_without_hp_leaves_with_die`,
+  `a_gadget_the_config_keeps_or_a_monster_is_not_destroyed_by_the_client`. 017 adds
+  `a_gadget_config_reads_can_remove_by_client`.
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`,
   `create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
   `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`.
@@ -2433,9 +2436,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   built with 049's `dungeon_revise_level` (WLD-302).
 - [x] `client.rs`: the 7.2 create's sight group and by-owner life flags (009 maps 8, 1817 and
   126; the bool carries 3.4's rule), and no hidden avatar found as an owner.
-- [ ] `client.rs` remainder, blocked on client recovery: `EvtDestroyServerGadgetNotify` (017 to
-  read `canRemoveByClient`; needs a 7.2 command id, 009: 29377 is a candidate not told apart from
-  `EntityAiKillSelfNotify`).
+- [x] `client.rs`: `EvtDestroyServerGadgetNotify` (017 reads `canRemoveByClient`; 009 maps
+  29377).
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -3853,3 +3855,25 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     always takes the sender.
   - Tests `a_client_gadgets_appear_echoes_the_creates_camp_and_targets` and 009's golden test,
     each seen failing first. In-game checks under WLD-261 and WLD-371, unticked, not run.
+- [11-26-2026] (20:00:04) Design for `EvtDestroyServerGadgetNotify` (WLD-263), official 3.4
+  `FightHandler::onEvtDestroyServerGadgetNotify`, now routable as 009 maps it to 29377:
+  - 017 (`binout/gadget.rs`): `GadgetConfigs::can_remove_by_client(json_name) -> bool`, the
+    config's top-level `canRemoveByClient` (129 7.2 configs set it, none to false), with
+    `with_removable_by_client` for packs built in code. Test
+    `a_gadget_config_reads_can_remove_by_client`.
+  - World-gadget (`client.rs`): `on_destroy_server(world, ctx, notify)`, no response and no
+    forward. In the sender's scene, an entity that is a `Gadget` whose row's config sets the flag
+    is killed through its HP with `HpReason::SubKillServerGadget` when alive and leaves with
+    `VISION_DIE` (`ability.rs`'s `kill_or_leave`, which official `killServerGadgetHandler`
+    shares); anything else is dropped with a `debug!`. Official checks neither the creator nor
+    the authority, so neither is checked here.
+  - Tests (harness, as the rest of `client.rs`):
+    `a_removable_gadget_the_client_destroys_dies_then_leaves`,
+    `a_removable_gadget_without_hp_leaves_with_die`,
+    `a_gadget_the_config_keeps_or_a_monster_is_not_destroyed_by_the_client`. In-game check under
+    WLD-263.
+- [11-26-2026] (20:45:00) Built the 20:00:04 design, with one change: a gadget the kill does not
+  take (no HP, or already dead) leaves through `kill_self.rs`'s `leave`, official
+  `leaveScene(VISION_DIE)`, rather than `kill_or_leave`'s bare despawn, so a group member leaves
+  its group as `Group::delEntity` does. Each new test was seen failing first on a `todo!()` stub.
+  WLD-263 is built; its new in-game check is unticked, not run.

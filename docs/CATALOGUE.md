@@ -4343,30 +4343,32 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_by_owner_gadget_with_a_missing_owner_notifies_owner_left_scene`
   - [x] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
     the world; the field vanishes on the host's screen.
-- [ ] **WLD-263** The rest of official client gadget handling: the 7.2 `sight_group_with_owner` and
-  `life_by_owner_type` rules, the dungeon revise level, the owner-left notify for a switched-out
-  avatar, `EvtDestroyServerGadgetNotify` and the destroy on a same-scene re-entry.
-  - partial: a `sight_group_with_owner` gadget joins its owner's sight group and a by-owner one
-    marks its owner (the 7.2 create carries both at 8 and 1817, the bool set for a `V2` or `V3`
-    `life_by_owner_type`, which official 3.4 does not read); the owner-left notify's
-    `life_by_owners` stays empty as official 3.4 sends it; the owner lookup finds no hidden avatar;
-    the dungeon revise level is WLD-302's; an avatar owner switched out, or hidden by a same-scene
-    re-entry, tells the scene each time and a hidden one leaving says nothing more; a same-scene
-    re-entry destroys no client gadget (official 3.4 destroys them only on a scene change); a
-    client gadget of a monster or gadget owner is held by the owner's holder unless the 7.2
-    create sets `is_peer_id_from_player` (914), which the appear echoes /
+- [x] **WLD-263** The rest of official client gadget handling: a `sight_group_with_owner` gadget
+  joins its owner's sight group and a by-owner one marks its owner (the 7.2 create carries both at
+  8 and 1817, the bool set for a `V2` or `V3` `life_by_owner_type`, which official 3.4 does not
+  read); the owner-left notify's `life_by_owners` stays empty as official 3.4 sends it; the owner
+  lookup finds no hidden avatar; the dungeon revise level is WLD-302's; an avatar owner switched
+  out, or hidden by a same-scene re-entry, tells the scene each time and a hidden one leaving says
+  nothing more; a same-scene re-entry destroys no client gadget (official 3.4 destroys them only
+  on a scene change); a client gadget of a monster or gadget owner is held by the owner's holder
+  unless the 7.2 create sets `is_peer_id_from_player` (914), which the appear echoes; an
+  `EvtDestroyServerGadgetNotify` (7.2 29377) kills a gadget whose config sets `canRemoveByClient`
+  with `CHANGE_HP_SUB_KILL_SERVER_GADGET` and takes it away with `VISION_DIE`.
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_owner_rules_at_8_1817_and_126`,
-    `v72_evt_create_gadget_notify_carries_the_peer_flag_at_914`; world-gadget
+    `v72_evt_create_gadget_notify_carries_the_peer_flag_at_914`,
+    `v72_evt_destroy_server_gadget_notify_is_29377_with_the_entity_at_9`; resources
+    `a_gadget_config_reads_can_remove_by_client`; world-gadget
     `a_client_gadget_is_held_by_its_monster_owners_holder_unless_the_sender_claims_it`,
     `a_client_gadget_appears_to_every_viewer_but_its_creator`,
     `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`,
-    `EvtDestroyServerGadgetNotify` is not built (7.2 29377, the entity id at 9)
-    `v72_evt_destroy_server_gadget_notify_is_29377_with_the_entity_at_9`;
     `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
     `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
     `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
     `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
-    `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`; world-scene
+    `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`,
+    `a_removable_gadget_the_client_destroys_dies_then_leaves`,
+    `a_removable_gadget_without_hp_leaves_with_die`,
+    `a_gadget_the_config_keeps_or_a_monster_is_not_destroyed_by_the_client`; world-scene
     `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar`,
     `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`,
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`
@@ -4385,6 +4387,10 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     holds (the gate trace's authority notify names the host's peer for it) and the archer fires at
     the guest; each arrow's `EvtCreateGadgetNotify` comes from the host, its appear on the guest
     carries the host's `authority_peer_id`, and the arrows hit the guest.
+  - [ ] **In-game:** in co-op, fight until the host's gate trace shows an
+    `EvtDestroyServerGadgetNotify` (29377) for a server gadget; both gate traces then show its
+    `SceneEntityDisappearNotify` with `VISION_DIE` (after a dead `LifeStateChangeNotify` when it
+    has HP), and it is gone from both screens.
 - [x] **WLD-264** Ability gadgets (`CreateGadget` by server, `CreateMovingPlatform`,
   `KillServerGadget`, on-kill gadgets) spawn at the payload's pose and room, held by the owner's
   authority, alive-by-owner ones die with it, `sightGroupWithOwner` ones join the owner's sight
