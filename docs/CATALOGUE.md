@@ -12876,7 +12876,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - unit-tested: transport `online_count_prints_the_total_then_each_game`, `list_servers_passes_the_kind`; admin `a_server_shows_its_kind_label_and_state`
   - [ ] **In-game:** with one client logged in, `open-shen-cli server count` prints 1 online for the game holding it, and `server list --kind game` lists that game as live.
 - [x] **PLT-300** `server quest-report [--json] [--main <id>]` prints the lowest live game's quest report.
-  - [ ] **In-game:** `open-shen-cli server quest-report` prints the live report of the lowest game, and `--json --main 353` prints only main quest 353 as JSON.
+  - [x] **In-game:** `open-shen-cli server quest-report` prints the live report of the lowest game, and `--json --main 353` prints only main quest 353 as JSON.
 - [x] **PLT-208** `player mail` sends a mail with items to the uid's multi partition; `mail global send|revoke` sends a region-wide mail with a window that accounts created later never get.
   - unit-tested: transport `mail_goes_to_the_partition_owning_the_uid`, `mail_to_an_unknown_player_is_not_found`; cli `mail_items_parse_as_id_and_count`, `a_global_mail_needs_an_end`; admin `a_global_mail_carries_its_window_and_text_body`
   - see also: MP-45, MP-47
@@ -12903,10 +12903,10 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** after `open-shen-cli player ban <uid>`, `player unban <uid>`; logging in again passes the black-uid check and reaches the world.
 - [x] **PLT-302** `player delete <uid>` refuses the player's logins and `player reactivate <uid>` inside the grace restores it with its save.
   - see also: PLT-118
-  - [ ] **In-game:** `open-shen-cli player delete <uid>`; after the account login, the login is refused as an unknown player; `player reactivate <uid>` inside the grace; the same login reaches the world with its save.
+  - [x] **In-game:** `open-shen-cli player delete <uid>`; after the account login, the login is refused as an unknown player; `player reactivate <uid>` inside the grace; the same login reaches the world with its save.
 - [x] **PLT-303** `account delete <id>` refuses the account's logins and `account reactivate <id>` inside the grace restores it with its save.
   - see also: PLT-30
-  - [ ] **In-game:** `open-shen-cli account delete <id>`; the login is refused as an unknown account; `account reactivate <id>` inside the grace; the same login reaches the world with its save.
+  - [x] **In-game:** `open-shen-cli account delete <id>`; the login is refused as an unknown account; `account reactivate <id>` inside the grace; the same login reaches the world with its save.
 - [x] **PLT-212** `maintenance set|clear <region>` writes or clears the region's runtime maintenance window.
   - unit-tested: cli `maintenance_times_parse_as_rfc3339`; admin `a_maintenance_window_parses_its_allowed_ips`
   - see also: PLT-250
