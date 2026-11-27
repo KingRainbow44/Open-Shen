@@ -4913,19 +4913,19 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     - FAIL 2026-11-27 L20-4 rerun: swimming in from 13 m (the 7.2 client offers the prompt only on
       entering the boat's 4 m field) still showed no prompt and sent no `VehicleInteractReq`; the
       appear matches one boarded after an earlier restart. A full summon spot is official (L16-1).
-      Open: needs a client probe of the board prompt's checks.
+      Resolved as procedure: no try came within 13 m; from `tp 4876 442 4686 3` swimming north the
+      prompt shows and the boat boards and sails.
     - FAIL 2026-11-27 L20-5: boarding works when swum in from outside 4 m, but a guest who joins
       while the host rides loads into a broken scene (team slots "?", the Waverider skill bar).
       Fixed for rerun: the guest's team update named the seat on the host's off-field avatars
       too; official 3.4 fills `cur_vehicle_info` only for an avatar on the scene, and ours now
       does. The boat's member list (avatar guid and seat, no uid) already matched official 3.4.
-  - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
+    the new one stays.
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
     the water at waypoint 1003 (`tp 4887 440 4703 3`) and summon a Waverider, then do the same on
     an account at world level 8 (level 90) with no boat of its own on the summon spot; both boats
     are drawn on the water and offer the board prompt.
-    the new one stays.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
     boat appears.
