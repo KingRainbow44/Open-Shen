@@ -483,7 +483,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
 - [ ] **PLT 14.19** Operator tools: admin API and CLI (30 tests): PLT-201, PLT-204, PLT-205, PLT-289, PLT-290, PLT-291, PLT-293, PLT-295, PLT-297, PLT-206, PLT-207, PLT-298, PLT-299, PLT-300, PLT-208, PLT-209, PLT-210, PLT-211, PLT-301, PLT-302, PLT-303, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
-- [ ] **PLT 14.21** The all-in-one binary and the plugin facade (1 tests): PLT-226, PLT-227
+- [ ] **PLT 14.21** The all-in-one binary and the plugin facade (5 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (3 tests): PRO-18, PRO-19
@@ -665,7 +665,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 - [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
 - [ ] human decision (021 open question: make clearing an unresolved slot expressible for a guest): PLT-153
-- [ ] human decision (022 open question: wait 60 s for the `World` stage's ping or 5 s for every stage): PLT-225
 - [ ] human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance): PLT-35
 - [ ] human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable): PLT-244
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
