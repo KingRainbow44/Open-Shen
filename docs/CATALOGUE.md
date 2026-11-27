@@ -2805,7 +2805,7 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
     the gate opens once and stepping on it again does nothing more.
 - [x] **WLD-131** A `forbid_guest` trigger ignores a co-op guest, and fires for the host.
   - unit-tested: world-group `a_forbid_guest_trigger_ignores_a_guest_uid`
-  - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
+  - [x] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
     fires. The host walking in fires it.
 - [x] **WLD-132** Default triggers join the table once, only from the script, and leave with the
   suite that lists them.
