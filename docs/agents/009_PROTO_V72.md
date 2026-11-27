@@ -3067,3 +3067,33 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     uint32); `FleurFairMusicGameStartReq`; `EquipRoguelikeRuneReq` and
     `TriggerRoguelikeRuneReq`; `JourneyInvitePickGameReq`, `GCGPickDetailReq`,
     `GCGPickGiveUpReq` and `GCGPVEStartGameRsp`.
+- [11-26-2026] (21:02:26) Client recovery pass on `fix/proto-v72-ida-queue-gcg-and-fields`, from the
+  7.2 client by static analysis. Most game notifies and replies reach their module through one
+  dispatcher (0x150809C20) that switches on the packet head's cmd id; the handler it calls is the
+  place to start for a field's reader.
+  - Mapped: `GCGTCTavernInfoNotify.is_owner_in_duel` 10 and `is_last_duel_win` 3 (074, GCG-41);
+    `AvatarExpeditionStartRsp.retcode_list` 12, a base rename of its `unknown_01` (056, ACC-168):
+    the reply's handler toasts the first retcode in the list that has a text. Golden tests were
+    seen failing first.
+  - Read but not decided: `AddNoGachaAvatarCardNotify` (ACC-129, PRO-60): the handler clones the
+    notify and the card popup reads only `item_id` 13, the transfer list, `is_transfer_to_item`
+    and `reason`, never 12 or 2, so only a capture of a live grant orders the two levels.
+    `ChapterStateNotify` (PRO-164): the handler reads only the two nested messages' bools (8's
+    as a flag for a log line, 11's to show a tip), not the level or the time.
+    `GetCityReputationMapInfoRsp` (PRO-97): the handler copies the bools 2, 10 and 3 into the map
+    model's three flags at 0x18, 0x19 and 0x1A; their readers are not located.
+    `DungeonPlayerDieNotify` and `WorldPlayerDieNotify` (DUN-38): both handlers only forward the
+    notify as client events 106 and 612; the listener is not located. `PlayerLoginRsp` (PLT-92):
+    the bool at 2 is copied into a global that a text parameter formatter tests, which does not
+    identify it.
+  - `PlayerLoginReq.client_token` (PRO-17, PLT-92), from today's server log of every 7.2
+    `PlayerLoginReq` (cold launches and an Exit to Login relog): each carries the same fields
+    beyond the mapped ones, 213, 624 and 944 (strings), 1295 (a message) and 1105 (bytes holding a
+    digit string that changes on every login and matches between two clients logging in in the
+    same second, so time-derived), with 12 always 1 (mapped as `account_type`). None of the five
+    uint32 candidates for the 3.4 `client_token` (1327, 751, 115, 978, 1090) is on the wire in any
+    of them, and no field marks the relog: the 7.2 client sends no non-zero client token, so a
+    relog cannot be told from a cold login by the request. The request's writer is not located
+    statically, so which candidate is the token stays open, now without a use.
+  - Card game discover refresh and character order (GCG-30): recorded in 037.
+

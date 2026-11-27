@@ -663,7 +663,7 @@ Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063.
   - [x] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna", `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her constellation item, appears in the bag and 6002 does not.
 - [ ] **ACC-129** The new character card shows the level and ascension the card grants.
   - partial: `AddNoGachaAvatarCardNotify` is sent / its `initial_level` and `initial_promote_level` are unmapped in 7.2
-  - blocked: client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields)
+  - blocked: client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart)
   - see also: PRO-60
 - [x] **ACC-130** The roster loads with its avatars, depots and items rebuilt; avatars the pack lacks are kept but hidden, a repeated avatar id keeps the lower guid, and a zero avatar or depot id refuses the load.
   - unit-tested: player-core `the_roster_round_trips_and_is_rebuilt_on_spawn`, `a_repeated_avatar_id_keeps_the_lower_guid`, `an_avatar_missing_from_the_pack_is_kept_and_hidden`, `an_avatar_or_depot_id_of_zero_refuses_the_load`, `avatar_comp_bin_encodes_to_the_golden_bytes`
@@ -864,8 +864,9 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - unit-tested: player-core `a_fallen_avatar_cannot_go_on_an_expedition_before_the_traveler_check`
   - [x] **In-game:** with `prop player_level 14` and expeditions open, let a party member fall (fall damage or a monster) and leave it dead, then open Expeditions at Katheryne and send that character; the dispatch is refused and the character stays free, and after a revive at a Statue of The Seven the same dispatch goes through.
 - [ ] **ACC-168** A refused entry of a 7.2 start request is reported to the client per entry.
-  - partial: refused entries are skipped and logged / the 7.2 `AvatarExpeditionStartRsp` field 12 is not recovered
-  - blocked: client recovery (7.2 `AvatarExpeditionStartRsp` field 12)
+  - partial: refused entries are skipped and logged / their retcodes are not put in the reply's `retcode_list`
+  - unblocked: `AvatarExpeditionStartRsp.retcode_list` recovered (7.2 field 12; the client toasts the first retcode in it that has a text, on success too), handler not built
+  - [ ] **In-game:** send two characters on expeditions in one start where one is refused (the second already busy, or past the slot limit); the other starts and the refusal's message shows as a toast.
 
 ### 1.29 Trial and mirror characters
 Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans: 056, 059, 062. Milestones: M5, M8.
@@ -11169,7 +11170,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** with Kazuha, use Chihayaburu; your next character switches in on the table at once and your turn goes on.
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
   - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
-  - blocked: client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, the `Discover` detail's refresh fields, when the client sends op 3, and the 7.2 fields of `GCGMessage` cases 248, 1137 and 1539)
+  - blocked: client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539)
   - unit-tested: multi `operations_map_onto_the_engines_and_a_technique_is_an_attack`; gcg-engine `a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play`, `a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card`
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
 
@@ -11234,12 +11235,14 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** invite a tavern character, then start its level from the invite; the card table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - [ ] **GCG-41** Tavern characters waiting on their pre-quest, busy during their cond quests, their sit points, `GCGTCTavernInfoNotify`, `character_npc` and the regulars' quest broadcast.
   - partial: every character without an unlock item joins at login and none is ever busy / the invited character's sit and stand points, `GCGTCTavernInfoNotify` (on tavern entry, sit, stand and dismissal) and `character_npc` are built; the notify's two duel flags and the owner leaving the tavern are not
-  - blocked: server data (079 "GCG tavern character quests"); client recovery (which of `GCGTCTavernInfoNotify` fields 3 and 10 is `is_owner_in_duel`; whether 7.2 seats the invited character on the seating's point 1 or 4 or on `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8)
+  - blocked: server data (079 "GCG tavern character quests"); client recovery (whether 7.2 seats the invited character on the seating's point 1 or 4 or on `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8)
+  - unblocked: `GCGTCTavernInfoNotify`'s duel flags recovered (`is_owner_in_duel` 10, `is_last_duel_win` 3), neither is set yet
   - unit-tested: feature-gcg `the_sit_point_is_the_current_seatings_invite_point`, `the_stand_point_is_paired_with_the_sit_point_in_the_first_value_only`, `an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern`, `a_tavern_settle_stands_the_invited_character_on_its_stand_point`, `entering_the_tavern_tells_the_player_where_the_owners_character_sits`, `the_notify_names_the_invited_character_its_level_and_point`
   - [x] **In-game:** in the Cat's Tail with step 7052605 never finished, type `quest accept 7052605 --force` then `quest finish 7052605`; the invitation board (group 201076001 config 1001, gadget 70350454) turns to `Default`, shows its F prompt, and F opens the character invitation page.
   - [x] **In-game:** with open states 3301 and 3309 open and no invite, enter the Cat's Tail; the client gets `GCGTCTavernInfoNotify` (7.2 25517) with the chosen avatar's id at 7 and element at 4 and no character, before `GCGTavernNpcInfoNotify`.
   - [x] **In-game:** invite a tavern character from the invitation board; the reply is SUCC, `GCGTCTavernInfoNotify` names the character, level and the seating's invite point at 13, `GCGTavernNpcInfoNotify` carries it as `character_npc` at 10, and the character shows seated in the tavern with a talk that starts its duel.
   - [x] **In-game:** after an invited character's duel settles, return to the Cat's Tail; `GCGTCTavernInfoNotify` still names the character with `point_id` the stand point (0 with 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID`, which pairs only point 8).
+  - [ ] **In-game:** in co-op in the Cat's Tail, the host starts a duel with the invited character; the guest sees the host's avatar seated at the duel table until the duel ends (`is_owner_in_duel`, 10), and after a host win and a host loss the invited character greets with a different talk (`is_last_duel_win`, 3).
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
   - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
@@ -12301,7 +12304,7 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - partial: the login works with the mapped fields / `client_token`, the reply's `is_new_player` and the white list flags have no 7.2 number, so a relogin cannot be told from a new client by its token
   - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
   - unblocked: `PlayerLoginReq`'s `gm_uid` (1494), `account_type` (12), `reg_platform` (60), `target_home_owner_uid` (1657), `is_transfer` (1640) and `is_editor` (14), and `GetPlayerTokenRsp`'s `gm_uid` (10), `account_type` (2), `reg_platform` (1205) and `is_proficient_player` (1) recovered, nothing left to build for them
-  - blocked: client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`, `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid`)
+  - blocked: client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`, `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid`; captured 7.2 logins, cold and relog, carry none of the five uint32 `client_token` candidates (009, 11-26-2026))
   - see also: PRO-17
 - [x] **PLT-93** Session transfer for co-op and homes: node's `login.begin` for the host or home owner is retried while the old game still holds the player, the session reopens on the target game with the cached login replayed (`is_transfer`, the target), the same tunnel is reused on the same game, and `TransferFailed` closes it at 30 s (co-op join: MP 13.2; home visits: HOM 11.2).
   - unit-tested: gate `transfer_reopens_on_the_target_game_with_the_cached_login`, `replayed_login_carries_is_transfer_and_the_target`, `a_home_transfer_replays_the_login_with_only_the_owner`, `transfer_to_the_same_game_reuses_its_tunnel`, `transfer_to_the_own_uid_is_sent_as_a_fresh_login`, `still_online_elsewhere_is_retried_until_granted`, `target_offline_closes_with_transfer_failed`, `transfer_deadline_closes_with_transfer_failed`, `client_packets_during_transfer_are_dropped`
@@ -13001,7 +13004,7 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
   - partial: the request and reply decode and login works / `client_token` is unmapped, so a relogin reads 0 and cannot be told from a new client; the reply's `is_new_player` is not on the wire
   - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
   - unblocked: `PlayerLoginRsp`'s `player_data_version` (7), `is_transfer` (389), `target_home_owner_uid` (646) and `is_data_need_relogin` (410) recovered, nothing left to build for them
-  - blocked: client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`)
+  - blocked: client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`; captured 7.2 logins, cold and relog, carry none of the five uint32 `client_token` candidates (009, 11-26-2026))
   - [ ] **In-game:** log in, return to the login screen with Exit to Login Interface and log back in at once from the same client; the game log treats the second login as the same client coming back (a non-zero `client_token` in `PlayerLoginReq`), not as a new client.
 - [x] **PRO-18** `QueryCurrRegionHttpRsp` uses the 7.2 `RegionInfo` numbering.
   - unit-tested: proto `query_curr_region_http_rsp_encodes_in_every_enabled_version`; proto-v72 `v72_query_curr_region_http_rsp_uses_the_7_2_numbering`
@@ -13248,7 +13251,7 @@ Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057.
   - [ ] **In-game:** with two expeditions done and the material bag at its kind limit, holding none of one expedition's material reward, press claim all; the gate trace shows `AvatarExpeditionGetRewardRsp` on 23263 with that expedition's retcode in `retcode_list` at 5, the client shows the retcode, and the other expedition's reward reaches the bag.
 - [ ] **PRO-60** `AddNoGachaAvatarCardNotify` (8119) carries the granted card's `initial_level` and `initial_promote_level`. Behaviour: ACC-129.
   - partial: the notify is mapped / the two level fields are not, so a new character card never shows the granted level
-  - blocked: client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`)
+  - blocked: client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart)
   - [ ] **In-game:** on an account without Xiangling, `give 3005 1` (the Xiangling card, level 15 by its use params) and use it from the bag; the new character card shows level 15, not level 1.
 - [x] **PRO-208** The rest of the team messages decode on their 7.2 ids: `SetUpAvatarTeamRsp` (4254), `ChooseCurAvatarTeamReq` (28798), `ChooseCurAvatarTeamRsp` (8831), `ChangeAvatarRsp` (23219), `DelBackupAvatarTeamRsp` (25323), `ChangeTeamNameReq` (6665), `ChangeTeamNameRsp` (27798), `ChangeMpTeamAvatarReq` (9772), `ChangeMpTeamAvatarRsp` (24314), `AvatarDieAnimationEndReq` (28357), `AvatarDieAnimationEndRsp` (29820), `AvatarTeamUpdateNotify` (29481). Behaviour: ACC-180, ACC-183, ACC-185, MP-22, CMB-41, ACC-184.
   - [ ] **In-game:** pick another team on the party setup screen, rename it, then in co-op swap a co-op member and let an avatar fall; the gate trace shows `ChooseCurAvatarTeamReq` (28798), `ChangeTeamNameReq` (6665), `ChangeMpTeamAvatarReq` (9772) and `AvatarDieAnimationEndReq` (28357), each answered, none undecodable.

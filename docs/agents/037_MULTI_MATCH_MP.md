@@ -769,16 +769,30 @@ Official 3.4 has neither operation. What the 7.2 client holds (static, from its 
 - No 7.2 card game table holds a refresh count, and no card script of the pack reorders
   characters; the client's `ABC_DISCOVER_PHASE` (beside the `ActivityGCGPVPABC*` tables) points
   at an activity duel mode as their source, not a card.
+- Recovered from the 7.2 client (static, 11-26-2026):
+  - Op 13 is sent by the discover page's refresh button with an empty
+    `GCGOperationDiscoverRefresh`; what shows or enables the button is not located.
+  - Op 3 is sent by a move-left or move-right on a character card: the list is the side's whole
+    character zone as card guids, with the moved card swapped with its neighbour, so it holds
+    guids in their new order, not slot indices. The client sends it only while its own controller
+    has a non-zero entry in the current phase's allowed-controller map, the same check its other
+    operations make; no phase is named.
+  - `GCGMessage` cases 248, 1137, 1539 and 230 are turned into pooled client actions by one case
+    switch; the readers of their fields are not located. The count's obfuscated name in 1137 and
+    1539 is also `GCGPlayerField`'s 7.2 field 623 (dump), which points at a per-side refresh count
+    kept on the player field.
+  - The `Discover` detail's uint32s 1, 5 and 10 and bools 2 and 6 have no reader located; 5 shares
+    its obfuscated name with `GCGMsgDiscoverEnd`'s 3.
 
 Design, pending the client recovery: `Operation::DiscoverRefresh` is allowed only in a `Discover`
 wait of its side while that side's refresh count is above 0; it draws a new offer from the same
 pending discover's pool, takes one off the count, and sends `discover_refresh` then
-`discover_refresh_count`. `Operation::ChangeCharacterIndex` reorders the side's character zone by
-the list (a permutation of the current slots) and sends `change_character_index`. Still to
-recover from the 7.2 binary before either is built: which field of the `Discover` detail is the
-refresh flag and which the count, what grants a refresh count, in which phase the client sends
-op 3, and the 7.2 numbering of the four messages' fields beyond the side. Until then both stay
-refused (GCG-30).
+`discover_refresh_count`. `Operation::ChangeCharacterIndex` reorders the side's character zone to
+the list (the zone's card guids in their new order, a permutation of the current zone) and sends
+`change_character_index`. Still to recover from the 7.2 binary before either is built: which
+field of the `Discover` detail is the refresh flag and which the count, what grants a refresh
+count, and which phases the server allows op 3 in (the client only checks its controller
+permission). Until then both stay refused (GCG-30).
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1377,3 +1391,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `intention_list`; tests watched failing first. Discover refresh and character order designed
   from the 7.2 client (four `GCGMessage` cases 3.4 lacks); still refused until the client recovery
   listed under "Discover refresh and character order (7.2)" lands (GCG-30).
+- [11-26-2026] (21:02:26) Client recovery pass for GCG-30 on
+  `fix/proto-v72-ida-queue-gcg-and-fields`: op 13's sender (the discover page's refresh button,
+  empty body), op 3's sender (a move left or right; the body is the character zone's card guids
+  in their new order) and its controller permission gate, and the one switch that turns
+  `GCGMessage` cases 248, 1137, 1539 and 230 into client actions; recorded under "Discover refresh
+  and character order (7.2)". Still open: the refresh button's condition, the `Discover` detail's
+  five extra fields, what grants a refresh count and which phases allow op 3, so both operations
+  stay refused.
