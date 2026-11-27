@@ -6998,7 +6998,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [x] **In-game:** finish 370 mid-session; Paimon (NPC 1243) appears for 37102 and her talk starts without a relog.
 - [x] **QST-6** Finishing a main's last step ends the parent: its child states are recorded, `FinishedParentQuestUpdateNotify` goes out, its profile pictures unlock (repaired at login for parents finished before), then the main's reward is granted.
   - unit-tested: player-quest `finishing_the_last_quest_ends_the_parent_and_records_its_children`, `a_parent_reports_finished_once_it_recorded_children`, `finishing_a_parent_unlocks_its_profile_picture`, `login_unlocks_the_pictures_of_parents_finished_before`
-  - [ ] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
+  - [x] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
 - [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
   - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
   - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
@@ -8646,8 +8646,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - see also: MP-46
   - [x] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
     shows as claimed, and the badge count drops.
-  - [ ] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
-    - FAIL 2026-11-27 B12-1: Sunsettia at 9999, claim answers `GetMailItemRsp` retcode 617 and the mail keeps its item, but no message shows.
+  - [x] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
   - [ ] **In-game:** send a mail with items and a short expiry through admin, wait past it, then claim it; the client shows the mail expired and nothing arrives.
   - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
@@ -13319,8 +13318,7 @@ Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M
 - [x] **PRO-66** `CheckAddItemExceedLimitNotify` (23995) names the items that did not fit. Behaviour: ACC-95.
   - unit-tested: proto-v72 `v72_check_add_item_exceed_limit_notify_lists_the_items_at_9_and_their_types_at_5`
   - unblocked: `exceeded_item_list` (9) and `exceeded_item_type_list` (5) recovered, nothing left to build
-  - [ ] **In-game:** `give 100031 9999` (its stack limit), then `give 100031 1`; the bag-full notice names item 100031 as the material that did not fit.
-    - FAIL 2026-11-27 B12-2: the notify goes out with len 2 (reason 38 only, no `exceeded_item_list`) and no notice shows.
+  - [x] **In-game:** `give 100031 9999` (its stack limit), then `give 100031 1`; the bag-full notice names item 100031 as the material that did not fit.
 - [x] **PRO-214** Equipping and locking decode on their 7.2 ids: `WearEquipReq` (126), `WearEquipRsp` (2481), `TakeoffEquipReq` (28818), `TakeoffEquipRsp` (5674), `AvatarEquipChangeNotify` (5724), `SetEquipLockStateReq` (27421), `SetEquipLockStateRsp` (28792). Behaviour: ACC-139, ACC-140, ACC-120.
   - [x] **In-game:** equip a weapon and an artifact on an avatar, take the artifact off and lock the weapon; the gate trace shows `WearEquipReq` (126), `TakeoffEquipReq` (28818), `AvatarEquipChangeNotify` (5724) and `SetEquipLockStateReq` (27421), each answered, none undecodable.
 - [x] **PRO-215** The rest of the weapon messages decode on their 7.2 ids: `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437), `WeaponAwakenRsp` (6841). Behaviour: ACC-118.

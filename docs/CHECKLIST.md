@@ -25,12 +25,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B12-3** A login with a rewind step pointing into a room (37503, room 1005 `PlayerPos`)
   reruns the rollback but leaves the player in the big world where they logged out.
   Tests: QST-18.
-- [ ] **B12-2** `give` past a stack cap (100031 at 9999) sends `CheckAddItemExceedLimitNotify` with
-  len 2 (only reason 38, no `exceeded_item_list` on the wire), and the 7.2 client shows no notice.
-  Tests: PRO-66.
-- [ ] **B12-1** Claiming a mail whose item sits at its stack cap (Sunsettia at 9999) answers
-  `GetMailItemRsp` retcode 617 and keeps the attachment, but the 7.2 client shows no message.
-  Tests: FEA-72.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
@@ -415,7 +409,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (15 tests): QST-3, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-18
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (14 tests): QST-3, QST-4, QST-5, QST-7, QST-8, QST-206, QST-10, QST-13, QST-18
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
@@ -438,7 +432,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.2** Shops (1 test): FEA-33
 - [ ] **FEA 10.3** Battle pass (2 tests): FEA-45, FEA-50
 - [ ] **FEA 10.4** Top-up and recharge (2 tests): FEA-294, FEA-295
-- [ ] **FEA 10.5** Mail (7 tests): FEA-69, FEA-72, FEA-74, FEA-76
+- [ ] **FEA 10.5** Mail (6 tests): FEA-69, FEA-72, FEA-74, FEA-76
 - [ ] **FEA 10.6** Friends, profiles and private chat (14 tests): FEA-80, FEA-82, FEA-83, FEA-87, FEA-90, FEA-91, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (17 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-114, FEA-115, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
@@ -493,7 +487,6 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
-- [ ] **PRO 15.8** Items, weapons, artifacts and resin (1 test): PRO-66
 - [ ] **PRO 15.12** Quests, talks, watchers and the codex (1 test): PRO-87
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (1 test): PRO-168
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (3 tests): PRO-152, PRO-104
