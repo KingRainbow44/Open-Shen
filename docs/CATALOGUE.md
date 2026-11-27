@@ -12354,7 +12354,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `log_packets_is_off_by_default`
   - see also: MP-22
   - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded message appears both ways with its direction, union entries marked, in the order the client saw them.
-  - [ ] **In-game:** with `log_packets = true`, press Ascend on an avatar at its level cap; each press logs one `undecodable client packet` line with the same `cmd_id`.
+  - [ ] **In-game:** with `log_packets = true`, teleport to another waypoint; the client's still-unmapped 7.2 commands sent on scene load (cmd_id 9469, 1419, 7253 and 5863 together) each log one `undecodable client packet` line per send with their `cmd_id`, and the session keeps running.
   - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines appear for the M1 commands the v72 schema leaves out, and the largest-body log for the login burst is under half of the KCP limit.
   - [x] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no `encoded elsewhere` line appears.
 - [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`) and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
