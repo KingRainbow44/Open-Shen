@@ -144,7 +144,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
   (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, the animal zone's
   `env_type`, `animal_max_num` and `refresh_time_s`, and the random task zone's `level`,
-  `task_type`, `task_ids` and possible points), `find` (official
+  `task_type`, `task_ids` and possible points, and `random_quest_entrance_ids`), `find` (official
   `findConfigEnvironmentZone`), `position` (its file index), `retag_animal_areas` (an animal
   zone takes the 7.2 level-1 polygon around it, run by `area.rs` at load), `ZONE_AMBUSH_MONSTER`,
   `ZONE_ANIMAL`.
@@ -363,7 +363,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
-  row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`.
+  row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
+  template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
+  `RandomQuestCond` and `RandomQuestContent`), `RandomTemplateRow` with `RandomQuestElem`, and
+  `RandomElemRow` with `QuestElemSample` (`RandomQuestElemPoolExcelConfigData`).
 - `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow`, `RandTaskLevelRow` and
   `RandTaskTables` with official `findDropId`, `findGroupReviseLevel` (`revise_level`) and
   `genRandTaskIdByContentType` (`task_of_content`).
@@ -462,7 +465,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's
   `LOCK_POINT` exec) and `enters_dungeon` (a step's `ENTER_DUNGEON` goal), the inference tables, and
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
-  and `random_entrances` (official `findEntranceConfigVec`).
+  and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
+  `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

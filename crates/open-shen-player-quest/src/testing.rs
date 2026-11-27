@@ -21,11 +21,13 @@ use open_shen_resources::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig,
     MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, MaterialType,
-    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
-    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType,
-    TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
+    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
+    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
+    RandomTemplateRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables,
+    WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, ElementType, ItemCount, ItemId, ItemType,
@@ -739,7 +741,82 @@ pub(crate) fn test_tables() -> QuestTables {
         chapter_id: TRIBAL_CHAPTER,
     };
     tables.tribal_chapters = Table::from_rows("tribal chapters", vec![tribal]).unwrap();
+    add_random(&mut tables);
     tables
+}
+
+pub(crate) const RANDOM_ENTRANCE: u32 = 1;
+pub(crate) const RANDOM_TEMPLATE: MainQuestId = MainQuestId(30000);
+/// Accepted at once; its begin exec sets the global var its sample row names.
+pub(crate) const RANDOM_FIRST: QuestId = QuestId(3000001);
+/// Waits on `RANDOM_FIRST`'s finish, then finishes the parent.
+pub(crate) const RANDOM_SECOND: QuestId = QuestId(3000002);
+pub(crate) const RANDOM_SAMPLE: u32 = 300010101;
+pub(crate) const RANDOM_VAR: u32 = 9002;
+
+fn add_random(tables: &mut QuestTables) {
+    let entrance = RandomEntranceRow {
+        id: RANDOM_ENTRANCE,
+        template_id: RANDOM_TEMPLATE.0,
+        weight: 1,
+        ..RandomEntranceRow::default()
+    };
+    let text = |values: &[&str]| values.iter().map(|&value| value.into()).collect();
+    let first = RandomQuestRow {
+        id: RANDOM_FIRST,
+        main: RANDOM_TEMPLATE,
+        order: 1,
+        begin_exec: vec![QuestExec {
+            kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
+            params: text(&["{GlobalVar}", "5"]),
+        }],
+        finish_cond: vec![RandomQuestContent {
+            kind: TypeName::Known(QuestContentType::FinishPlot),
+            params: text(&["1"]),
+            ..RandomQuestContent::default()
+        }],
+        fail_parent: true,
+        ..RandomQuestRow::default()
+    };
+    let second = RandomQuestRow {
+        id: RANDOM_SECOND,
+        main: RANDOM_TEMPLATE,
+        order: 2,
+        accept_cond: vec![RandomQuestCond {
+            kind: TypeName::Known(QuestCondType::StateEqual),
+            params: text(&["3000001", "3"]),
+        }],
+        finish_cond: vec![RandomQuestContent {
+            kind: TypeName::Known(QuestContentType::FinishPlot),
+            params: text(&["2"]),
+            ..RandomQuestContent::default()
+        }],
+        finish_parent: true,
+        ..RandomQuestRow::default()
+    };
+    let template = RandomTemplateRow {
+        main_id: RANDOM_TEMPLATE,
+        elem_list: vec![RandomQuestElem {
+            name: vec!["{GlobalVar}".into()],
+            pool_id: 3000101,
+        }],
+    };
+    let sample = RandomElemRow {
+        id: RANDOM_SAMPLE,
+        pool_id: 3000101,
+        weight: 1,
+        sample_list: vec![QuestElemSample {
+            kind: "{GlobalVar}".into(),
+            content: RANDOM_VAR.to_string().into(),
+        }],
+    };
+
+    tables.random_entrances = MultiTable::from_rows("random entrances", vec![entrance]);
+    let random_main = main_row(RANDOM_TEMPLATE, PlayMode::All);
+    tables.random_mains = Table::from_rows("random mains", vec![random_main]).unwrap();
+    tables.random_subs = Table::from_rows("random subs", vec![first, second]).unwrap();
+    tables.random_templates = Table::from_rows("random templates", vec![template]).unwrap();
+    tables.random_elems = Table::from_rows("random elems", vec![sample]).unwrap();
 }
 
 fn test_coop() -> CoopTables {

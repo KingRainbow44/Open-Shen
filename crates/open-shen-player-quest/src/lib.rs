@@ -26,6 +26,7 @@ mod persist_tasks;
 pub mod personal_line;
 pub mod proto;
 pub mod rand_task;
+pub mod random;
 pub mod reads;
 mod rename;
 pub mod report;

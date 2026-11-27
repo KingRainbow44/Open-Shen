@@ -175,12 +175,14 @@ pub fn rollback_parent(
 
 /// `None` for a quest with no row as for one never accepted.
 pub fn state(world: &World, player: Entity, quest: QuestId) -> QuestState {
-    let Some(row) = tables(world).quest().subs.get(quest).map(|row| row.main) else {
+    let data = tables(world);
+    let Some(main) = crate::random::sub_row(world, player, data.quest(), quest).map(|row| row.main)
+    else {
         return QuestState::None;
     };
     world
         .get::<QuestBook>(player)
-        .map_or(QuestState::None, |book| book.state(quest, row))
+        .map_or(QuestState::None, |book| book.state(quest, main))
 }
 
 pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool {

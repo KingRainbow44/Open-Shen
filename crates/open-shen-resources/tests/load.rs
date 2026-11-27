@@ -394,6 +394,23 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
     assert_eq!(templates, [1, 2]);
     let level = &quest.random_entrances.get(1)[1].filter_list[0];
     assert_eq!(level.filter_type, RandomQuestFilterType::PlayerLevel);
+    let template = MainQuestId(30000);
+    let random_main = quest.random_mains.get(template).unwrap();
+    assert_eq!(random_main.active_mode, PlayMode::Single);
+    let steps: Vec<QuestId> = quest
+        .random_subs_of(template)
+        .iter()
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(steps, [QuestId(3000001), QuestId(3000002)]);
+    let elems = &quest.random_templates.get(template).unwrap().elem_list;
+    assert_eq!(elems.len(), 2);
+    let pool: Vec<u32> = quest
+        .elem_pool(3000102)
+        .iter()
+        .map(|row| row.weight)
+        .collect();
+    assert_eq!(pool, [100, 50]);
 }
 
 fn assert_fixture_monster_rows(resources: &ResourcePack) {
@@ -4466,6 +4483,27 @@ fn the_real_pack_random_entrances_read_their_filters() {
         ("{QuestRescuePos}", &[40, 100][..])
     );
     assert_eq!(entrances.get(102)[0].filter_logic_type, LogicType::And);
+}
+
+#[test]
+fn the_real_pack_random_templates_read_their_steps_and_pools() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Quest]).unwrap();
+
+    let quest = resources.quest();
+    assert_eq!(quest.random_mains.len(), 26);
+    assert_eq!(quest.random_subs.len(), 98);
+    assert_eq!(quest.random_templates.len(), 26);
+    assert_eq!(quest.random_elems.len(), 682);
+    let template = MainQuestId(30000);
+    assert_eq!(quest.random_subs_of(template).len(), 4);
+    let elems = &quest.random_templates.get(template).unwrap().elem_list;
+    assert_eq!(elems.len(), 5);
+    let pattern = quest.elem_pool(3000105);
+    assert_eq!(&*pattern[0].sample_list[0].content, "1");
 }
 
 #[test]

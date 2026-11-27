@@ -273,6 +273,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary), `reward` (the drop and the count under a cap,
   `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
+- `random.rs`: Random parent quests after official `ParentQuestRandomInfo`: `roll` (weighted
+  entrance and samples, the entrance filters, run-time ids, placeholder-filled rows), `accept`,
+  `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, and the `sub_row` and
+  `main_row` lookups the lifecycle and contents read a random step through.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   group position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,

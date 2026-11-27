@@ -253,7 +253,10 @@ pub use excel::quest::{
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskLevelRow, RandTaskRewardRow, RandTaskRow, RandTaskTables};
-pub use excel::random_quest::{RandomEntranceRow, RandomQuestFilter, RandomQuestFilterType};
+pub use excel::random_quest::{
+    QuestElemSample, RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent,
+    RandomQuestElem, RandomQuestFilter, RandomQuestFilterType, RandomQuestRow, RandomTemplateRow,
+};
 pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;

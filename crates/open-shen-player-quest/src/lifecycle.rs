@@ -30,7 +30,7 @@ use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push
 use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::trigger::{quest_var_changed, update};
-use crate::{inference, reward, rewind};
+use crate::{inference, random, reward, rewind};
 use crate::{plugins, tables};
 
 /// What official `Quest::checkAndUpdateState` does once the counters moved.
@@ -68,6 +68,7 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             crate::cond_meet::flush(world, player);
             Ok(())
         }
+        QuestOp::AcceptRandomParent { main } => accept_random_parent(world, player, main),
     };
     if let Err(error) = result {
         debug!("quest op {op:?} refused: {error}");
@@ -89,15 +90,9 @@ pub(crate) fn check_accept(
         return Err(QuestError::Exists(quest));
     }
     let data = tables(world);
-    let row = data
-        .quest()
-        .subs
-        .get(quest)
+    let row = random::sub_row(world, player, data.quest(), quest)
         .ok_or(QuestError::UnknownQuest(quest))?;
-    let main = data
-        .quest()
-        .mains
-        .get(row.main)
+    let main = random::main_row(world, player, data.quest(), row.main)
         .ok_or(QuestError::UnknownQuest(quest))?;
 
     if gate == Gate::Honour
@@ -158,10 +153,7 @@ fn accept(
 ) -> Result<(), QuestError> {
     check_accept(world, player, quest, source, gate)?;
     let data = tables(world);
-    let row = data
-        .quest()
-        .subs
-        .get(quest)
+    let row = random::sub_row(world, player, data.quest(), quest)
         .ok_or(QuestError::UnknownQuest(quest))?;
     let now = now_secs(world);
 
@@ -171,7 +163,7 @@ fn accept(
     {
         chapter::set_state(world, player, chapter, ChapterState::UnableToBegin);
     }
-    insert_unstarted(world, player, row, now)?;
+    insert_unstarted(world, player, &row, now)?;
 
     start(world, player, quest)
 }
@@ -272,10 +264,9 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
 
     notify::send_list_update(world, player, quest);
     let data = tables(world);
-    let begin = data
-        .quest()
-        .subs
-        .get(quest)
+    let row = random::sub_row(world, player, data.quest(), quest);
+    let begin = row
+        .as_deref()
         .and_then(|row| row.accept.as_ref())
         .map_or(&[][..], |accept| &accept.begin_exec);
     run_execs(world, player, quest, main, begin);
@@ -303,7 +294,7 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
         return;
     };
     let data = tables(world);
-    let Some(row) = data.quest().subs.get(quest) else {
+    let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
         return;
     };
     let mut ranges = Vec::new();
@@ -371,6 +362,11 @@ fn holds_range(row: &SubQuestRow) -> bool {
 
 /// Official `triggerPostQuest`: every quest whose accept cond reads this one's state.
 fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
+    if random::is_random_quest(quest) {
+        trigger_random_steps(world, player, quest);
+        return;
+    }
+
     let data = tables(world);
     let accepts = data
         .quest()
@@ -385,6 +381,20 @@ fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
     crate::cond_meet::check(world, player, data.quest().post_quests(quest));
 }
 
+/// Official `triggerPostQuest` on a random step: every other step of its parent is tried.
+fn trigger_random_steps(world: &mut World, player: Entity, quest: QuestId) {
+    let steps = random::steps_with(world, player, quest);
+    let accepts = steps
+        .into_iter()
+        .filter(|&step| step != quest)
+        .map(|step| QuestOp::Accept {
+            quest: step,
+            source: AcceptSource::PostQuest,
+            gate: Gate::Honour,
+        });
+    push_all(world, player, accepts);
+}
+
 /// Official `Quest::finish` and `Quest::fail` with `internalFinishQuest` and `internalFailQuest`.
 fn end(
     world: &mut World,
@@ -394,10 +404,8 @@ fn end(
 ) -> Result<(), QuestError> {
     let data = tables(world);
     let quests = data.quest();
-    let row = quests
-        .subs
-        .get(quest)
-        .ok_or(QuestError::UnknownQuest(quest))?;
+    let row =
+        random::sub_row(world, player, quests, quest).ok_or(QuestError::UnknownQuest(quest))?;
     let mut book = world
         .get_mut::<QuestBook>(player)
         .ok_or(QuestError::NotLive(quest))?;
@@ -413,7 +421,7 @@ fn end(
 
     let finished = state == QuestState::Finished;
     if finished {
-        grant_gain_items(world, player, row);
+        grant_gain_items(world, player, &row);
     }
     let execs = if finished {
         &row.finish_exec
@@ -487,6 +495,27 @@ fn remove_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     book.parents
         .remove(&main)
         .ok_or(QuestError::ParentNotLive(main))?;
+    random::forget(world, player, main);
+    Ok(())
+}
+
+/// Official `internalAcceptRandomParentQuest`: the parent made and told, then each step tried.
+fn accept_random_parent(
+    world: &mut World,
+    player: Entity,
+    main: MainQuestId,
+) -> Result<(), QuestError> {
+    let steps = random::steps_of(world, player, main).ok_or(QuestError::ParentNotLive(main))?;
+    let now = now_secs(world);
+    begin_parent(world, player, main, now);
+
+    let accepts = steps.into_iter().map(|quest| QuestOp::Accept {
+        quest,
+        source: AcceptSource::PostQuest,
+        gate: Gate::Honour,
+    });
+    push_all(world, player, accepts);
+
     Ok(())
 }
 
@@ -666,7 +695,7 @@ fn rollback_parent(
 /// Official `Quest::checkAndUpdateState` on a live quest whose counters moved.
 pub(crate) fn check_state(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
-    let Some(row) = data.quest().subs.get(quest) else {
+    let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
         return;
     };
     let Some(live) = world
@@ -678,7 +707,7 @@ pub(crate) fn check_state(world: &mut World, player: Entity, quest: QuestId) {
     if live.state != QuestState::Unfinished {
         return;
     }
-    match settle(row, live) {
+    match settle(&row, live) {
         Settle::Finish => push(world, player, QuestOp::Finish { quest }),
         Settle::Fail => push(world, player, QuestOp::Fail { quest }),
         Settle::Stay => {}
