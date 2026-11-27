@@ -4124,11 +4124,11 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.
-  - [ ] **In-game:** defeat the Electro Hypostasis and leave its chest for ten minutes; the chest
+  - [x] **In-game:** defeat the Electro Hypostasis and leave its chest for ten minutes; the chest
     fades unclaimed.
   - [x] **In-game:** defeat the Electro Hypostasis, log out before claiming and log back in within
     ten minutes; the chest is still there and opens.
-  - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
+  - [x] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
     reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
     later.
   - [x] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
