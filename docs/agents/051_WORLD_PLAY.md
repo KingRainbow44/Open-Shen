@@ -817,8 +817,9 @@ pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
   the gallery (`StopReason::None`) and starts `Settle`; `Settle` ends the play as a success. The
   end notify and Lua event of that stage still go out from the copies taken before, as official
   sends them after `onStageEnd`.
-- `fill` writes `hide_and_seek_info`: stage, hunter uid, hider uids, map id, `is_record_score`
-  false. Battle info (avatars, skills, ready flags, costumes) is not built.
+- `fill` writes the info the 7.2 client reads, `hide_and_seek_v4_info` (see "Hide and seek v4
+  info and the pick page"): hunter uid, hider uids, map id, `is_record_score` false and the
+  battle info map.
 - A play player's finished transfer into the play's scene (`TransferFinished`, official
   `onPostEnterScene`) adds them to `entered` and sends the scene the info, except during `Hide`
   and `Seek`, where official kicks a late player (not built, logged); one already entered sends
@@ -832,9 +833,8 @@ pub struct HideAndSeekEnded { pub owner: Uid, pub play_index: u32 }
   `play_index`, so the owner's activity never stays in play; the game seam clears the activity
   only while it holds that play index and no play of it runs (the index starts over at login,
   so a new play may carry the dropped one's).
-- Not built: avatar and skill selection and the ready flow (no 7.2 command id for
-  `HideAndSeekSelectAvatarReq`, `HideAndSeekSetReadyReq` or `HideAndSeekSelectSkillReq`: client
-  recovery), the skills' ability groups (079#hide-and-seek-skill-gallery-indexes), settle
+- Not built: skill selection (see "Hide and seek v4 info and the pick page"), the skills'
+  ability groups (079#hide-and-seek-skill-gallery-indexes), settle
   notifies and rewards, exhibition writes, hider chat channels, `NpcTalkStateNotify` bans,
   disappear and quit punishments, leave and disconnect handling, the end kick or transfer,
   `HideAndSeekGallery`'s score kind (the gallery runs on the base) and match ids. The single
@@ -889,8 +889,8 @@ pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid>;
 - Skills (H26-2): official gives each player its camp's skills only through the group's
   `LF_Init_Player_Skill` (`GetHideAndSeekPlayerSkillList`, then `AttachGalleryAbilityGroup` per
   index), which waits on 079's gallery indexes; the battle info's `skill_list` already carries
-  the camp defaults. The avatar, skill and ready requests have no 7.2 command id (client
-  recovery), so nothing changes the current avatar or the defaults.
+  the camp defaults. The avatar pick and the ready flow are built under "Hide and seek v4 info
+  and the pick page"; the skill pick is not, so the defaults stay.
 - Roles (H26-3): official picks the hunter as the world player with the highest hider count,
   the lowest uid on a tie (strictly greater replaces, over the uid-ordered set), where the seam
   took the lowest uid. A player's count (062, persisted in the record's detail as official's
@@ -904,8 +904,8 @@ pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid>;
   hider), the seek frees it (state 201, authority to the hunter); gallery 7055's `limitRegion`
   (`BigWorld_HideAndSeekArea_V3_QQZ_01`) is client data from the gallery start. The 7.2 run's
   log shows all of these sent. During prepare and pick official has nothing server-side but the
-  client's skill pick page, which the 7.2 client never opened (L18-2); what it waits for is
-  client recovery. No server change for H26-1 beyond the single avatar team.
+  client's skill pick page, which the 7.2 client opens only for the v4 info (L18-2, built under
+  "Hide and seek v4 info and the pick page"). No other server change for H26-1.
 - Tests: world-scene `single_avatar_mode_allows_one_avatar_whatever_the_player_count`;
   world-play `every_player_fields_one_avatar_from_the_start_to_the_end`,
   `each_players_first_entry_reports_its_camp_once`, the refused start and the dropped play
@@ -915,6 +915,84 @@ pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid>;
   `the_count_reads_0_without_an_opening_activity`; the seam
   `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`. In-game: one check per
   gap under WLD-347.
+
+### Hide and seek v4 info and the pick page (agent, H26 rerun)
+
+The 7.2 client's hide and seek page and helpers read only the v4 play (009, 11-26 entries):
+`MultistagePlayInfo.hide_and_seek_v4_info` (7.2 field 1726) under play type 16 (its
+`MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK_V4`), with the stage in `MultistagePlayInfo.stage_type` as its
+`MULTISTAGE_STAGE_HIDE_AND_SEEK_V4_*` codes: 36 prepare, 37 pick, 38 seek, 39 settle. The 3.4
+`hide_and_seek_info` under play type 3 is read by none of them, so the pick page never opened,
+the roles were never shown and nothing waited at the pick (H26-1/2/3, L18-2). Orchestrator
+decision (an assumption banked for the human): base gains the v4 info as a 7.2-only message, as
+it gained 7.2-only commands from 1848, and the play sends it, play type 16 and the v4 stage
+types to the 7.2 client. The pick page's requests follow official 3.4
+`onSelectHideAndSeekAvatar` and `onSetHideAndSeekReady`.
+
+```rust
+// open-shen-proto base: 7.2 only, mapped onto CNPAHIHGBIC and NLHDIADDHID in names.toml.
+message HideAndSeekV4StageInfo { battle_info_map 1, hider_uid_list 2, is_record_score 3,
+    hunter_uid 4, map_id 5 }                      // 7.2: 3, 5, 13, 8, 12
+message HideAndSeekV4PlayerBattleInfo { skill_list 1, avatar_id 2, is_ready 3, costume_id 4 }
+                                                   // 7.2: 15, 8, 2, 1
+MultistagePlayInfo.detail: HideAndSeekV4StageInfo hide_and_seek_v4_info = 18;   // 7.2: 1726
+// v72/client_codes.toml: multistage_play_type 16, multistage_stage_type 36 to 39.
+
+// world-play multistage/hide_and_seek.rs
+impl HideAndSeekStage { const fn v4_stage_type(self) -> u32; }   // Game and Prepare 36, Pick 37,
+                                                                  // Hide and Seek 38, Settle 39
+pub struct HideAndSeekPlay { .., pub ready: BTreeSet<Uid> }       // official ready_uid_set_
+pub fn play_of(world: &mut World, uid: Uid) -> Option<Entity>;
+pub fn picking(world: &World, play: Entity) -> bool;
+pub fn set_avatar(world: &mut World, play: Entity, uid: Uid, avatar_id: u32, costume_id: u32);
+pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayError>;
+// multistage/mod.rs: official rewriteStageTime.
+fn rewrite_stage_time(world: &mut World, play: Entity, secs: u32);
+
+// game seam/hide_and_seek.rs: notify handlers, as neither reply has a 7.2 command id.
+fn select_avatar(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSelectAvatarReq);
+fn set_ready(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSetReadyReq);
+```
+
+- The info: `fill` sets `play_type` 16, `stage_type` the own stage's v4 code and the v4 detail
+  (hunter, hiders, map, `is_record_score` false, the battle info map of official
+  `fillInBattleInfo` with `is_ready` from `ready`). `MultistageKind::code` stays 3 and the Lua
+  events keep the own stage, so the group script sees official's values.
+- Agent pick (assumption): the v4 play has no hide stage, so the own hide shows as 38, the seek;
+  the 7.2 client closes the pick page at the hide, as at the v4 seek. `Game` shows as 36, though
+  no info goes out before the prepare.
+- `play_of`: the hide and seek play whose players hold the uid. Custom: official finds it through
+  the player's own activity (`findCurrentHideAndSeekPlay`), but here only the owner's activity
+  is set in play, so a guest's request would find nothing.
+- Avatar pick (official `onSelectHideAndSeekAvatar`): refused outside the pick stage, for an
+  avatar id the player holds no formal avatar of, or when player-core's `set_mp_team` refuses the
+  one-avatar team (official's `checkAvatarTeamCanJoinSceneTeam` and `checkChangeCurAvatar`); else
+  that team is set (official `setSceneTeamAndAddToScene`, the field follows) and the scene gets
+  `HideAndSeekPlayerSetAvatarNotify` (uid, avatar id, the avatar's costume). A refusal is logged:
+  `HideAndSeekSelectAvatarRsp` has no 7.2 command id, and the 7.2 sender waits for no reply.
+  The co-op team stays that one avatar after the end, so the field does not grow back for a
+  player who picked; official's end transfer, which would re-enter with it, is not built.
+- Ready (official `onSetHideAndSeekReady`): refused for a uid outside the play; a new ready
+  sends the scene `HideAndSeekPlayerReadyNotify` with every ready uid; once all play players are
+  ready, the stage runs the seconds elapsed plus 5 when that is shorter than its duration: the
+  timer is rewritten to 5 s, `duration` becomes that sum, and the stage info goes out again. A
+  repeated ready sends nothing. No stage check, as official. `HideAndSeekSetReadyRsp` has no 7.2
+  command id either.
+- Not built, skill pick: the 7.2 page draws its skills from the player's v4 activity (activity
+  type 4603, 009) and the v4 skill table, whose ids overlap the 3.4 table's with other skills;
+  which table `HideAndSeekSelectSkillReq` ids belong to for this play is a human decision. The
+  battle info keeps the camp defaults of 3.4's table, and the skills' ability groups still wait on
+  079's gallery indexes.
+- Not built: the barrier itself. Gallery 7055's `limitRegion` and the group's walls and cage are
+  sent as before; whether the 7.2 client holds the area once it runs the v4 page is an in-game
+  check.
+- Tests (`multistage/hide_and_seek.rs`): `each_own_stage_shows_as_a_7_2_v4_stage_type`,
+  `the_v4_codes_match_the_7_2_client_codes`, `a_ready_player_is_told_to_the_scene_once_and_shown_ready`,
+  `a_ready_from_outside_the_play_is_refused`, `the_last_ready_cuts_the_stage_to_five_seconds_from_now`,
+  `a_ready_cut_never_lengthens_the_stage`, `an_avatar_is_picked_only_in_the_pick_stage`,
+  `a_set_avatar_tells_the_scene_the_uid_avatar_and_costume`,
+  `a_player_s_play_is_the_hide_and_seek_play_holding_its_uid`; the start and battle info tests read
+  the v4 info. The seam handlers are wiring, checked in game (WLD-347).
 
 ### Mechanicus kind (agent, 053 batch 19)
 
@@ -1772,3 +1850,9 @@ None.
   commands now have 7.2 ids (`HideAndSeekSelectAvatarReq` 29019, `HideAndSeekSelectSkillReq`
   20612, `HideAndSeekSetReadyReq` 9876, `HideAndSeekPlayerSetAvatarNotify` 8658,
   `HideAndSeekPlayerReadyNotify` 27576); their handlers and the v4 info are not built.
+- [11-26-2026] (20:01:02) H26 rerun on `feat/world-play-hide-and-seek-v4-info`, as designed under
+  "Hide and seek v4 info and the pick page": the play sends `hide_and_seek_v4_info` under play
+  type 16 with the v4 stage types (hide shown as the seek, an agent pick), the battle info's
+  ready flags, the avatar pick and the ready flow (the last ready cuts the stage to 5 s). The skill
+  pick and the skills' ability groups stay unbuilt (a human decision, and 079). Tests seen failing
+  on `todo!()` stubs, then passing. In-game checks under WLD-347, not run.

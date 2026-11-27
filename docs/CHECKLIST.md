@@ -91,28 +91,29 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   draws no full stage countdown: the prepare shows the pick page waiting, the pick counts down its
   last 5 s, the hide its last 3 s, and the seek's timer is the group's challenge. No server
   change; the check is reworded to what 7.2 draws (051, 11-26 16:33 entry). Tests: WLD-347.
-- [ ] **H26-1** (blocked) Hide and seek: nothing keeps players in the play area or the hunter
-  penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4 holds them
-  only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's team value 4
-  from the hide, state 201 at the seek), gallery 7055's client-side `limitRegion` from the hide,
-  and during prepare and pick the client's skill pick page; the 7.2 run's log shows the group part
-  sent as official. What the 7.2 client needs to open the pick page and hold its area is client
-  recovery (shared with L18-2); the single avatar team (H26-2) is the only server change. Tests:
-  WLD-347.
+- [ ] **H26-1** (fixed for rerun) Hide and seek: nothing keeps players in the play area or the
+  hunter penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4
+  holds them only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's
+  team value 4 from the hide, state 201 at the seek), gallery 7055's client-side `limitRegion` from
+  the hide, and during prepare and pick the client's skill pick page; the 7.2 run's log shows the
+  group part sent as official. The 7.2 client runs its hide and seek page only for the v4 info
+  under play type 16, which the play now sends (051, "Hide and seek v4 info and the pick page");
+  whether its area then holds is the rerun. Tests: WLD-347.
 - [ ] **H26-2 / L18-2** (fixed for rerun, partly blocked) Hide and seek players keep their own
   team and abilities, and neither client opens the skill pick page or draws its countdowns
   (reported by the human 2026-11-26; L18-2 from the in-game lead). Cause: the single avatar scene
-  team was not built; official 3.4 sets it at the start, so the prepare's move fields only each
-  player's current avatar, and clears it at the end; ours now does too (051, "Hide and seek roles
-  and single avatar"). Still blocked: the skills' ability groups need 079's gallery indexes, and
-  the avatar, skill and ready requests the pick page sends have no 7.2 command id (client
-  recovery). Tests: WLD-347, WLD-386.
+  team was not built (now as official 3.4, 051 "Hide and seek roles and single avatar"), and the
+  7.2 page reads only the v4 info under play type 16 with the v4 stage types, while the play sent
+  the 3.4 info; it now sends the v4 info and serves the page's avatar pick and ready (051, "Hide
+  and seek v4 info and the pick page"). Still blocked: the skill pick (a human decision on the
+  skill table) and the skills' ability groups (079's gallery indexes). Tests: WLD-347, WLD-386.
 - [ ] **H26-3** (fixed for rerun) Hide and seek shows no explicit hider and hunter assignment
   (reported by the human 2026-11-26). Cause: the hunter was always the lowest uid; official 3.4
   picks the player with the most plays as a hider (lowest uid on a tie) and counts each player's
   identity on its first entry, which ours now does. The client is told the roles as official:
   `hunter_uid` and `hider_uid_list` in each stage info and the group's role banners at the hide;
-  the pick page that lists them before the hide is L18-2's. Tests: WLD-347.
+  the 7.2 pick page that lists them before the hide reads them from the v4 info the play now
+  sends (L18-2). Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
 - [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle
@@ -557,6 +558,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 - [ ] client recovery (`GalleryStopNotify` `reason` field): WLD-379
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags): PRO-97
+- [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
 - [ ] client recovery (`HomeLimitedShopGoods` goods id, disable type and buy limit): PRO-170
 - [ ] client recovery (`HomePlantInfoReq` command id): HOM-51
 - [ ] client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
@@ -661,6 +663,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
 - [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
+- [ ] human decision (051 "Hide and seek v4 info and the pick page": which skill table the 7.2 pick page's skill ids belong to): WLD-347
 - [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
 - [ ] human decision (058 open question "Quest scripts"): QST-18
@@ -796,7 +799,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284, PLT-175
-- [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275
+- [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home furniture group configs"): HOM-80, HOM-81
 - [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
