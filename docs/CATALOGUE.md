@@ -7476,13 +7476,13 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [ ] **QST-87** Every main quest has accept data (the overlay reader is PLT-174), so its entrance starts on its own: 4,395 of 4,507 mains are `NoAcceptData` today and need a GM `--force`.
   - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows / 5,961 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none
   - blocked: server data (079 "Quest accept data")
-- [ ] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407.
+- [x] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407. Main 1013, the only main in the pack using `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, passes the gate (QST-259), so 101301 accepts on 101407's finish.
   - plan: 080 (task B1)
-  - partial: 1014 ends on its seeded rows / 101301's main 1013 is held by the gate
-  - unit-tested: player-quest `main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end` (real pack)
+  - unit-tested: player-quest `main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end`, `the_bargain_main_is_startable`, `finishing_main_1014_s_last_step_accepts_the_bargain_main_s_entrance` (real pack)
+  - see also: QST-259
   - [ ] **In-game:** play main 1014 to its end (talk to the NPC of 101404 and watch its dialog through); the hidden 101407 finishes on that talk and 1014 leaves the quest log.
   - [ ] **In-game:** play main 1014 to its end; 101301 is accepted on its own and shows in the quest log.
-    - blocked: prerequisite (main 1013 uses `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, which has no handler, so the gate holds 101301)
+  - [ ] **In-game:** with 101301 accepted, talk to NPC 209201 (talk 101301) and watch its dialog through; 101301 finishes and its objective leaves the quest log.
 - [ ] **QST-224** Quest accept audit B1 (P0), main 1015: rule R2 withdrawn, since official 3.4 accepts 101515 on 101506, 101510 on 101515 and 101512 on 101511 finished, as the seed does; on those rows 1015 ends when each shared talk follows its plot step's finish, and 101604 accepts.
   - plan: 080 (task B1)
   - unit-tested: player-quest `main_1015_ends_on_its_seeded_rows_and_accepts_101604` (real pack)
