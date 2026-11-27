@@ -1170,8 +1170,9 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-231** `weather <climate> [forecasts]|clear` forces or clears the climate of the weather area the target stands in; a count also gives that many of its forecast climates the climate (official GM `WEATHER`'s count).
   - unit-tested: game `weather_takes_a_climate_name_in_any_case_and_a_forecast_count_or_clear`
   - see also: WLD-80, WLD-394
-  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
+  - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (sunny weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to CLIMATE_RAIN` and rain starts falling. `weather clear @<uid>`; the reply says `cleared weather area 2000` and the sky clears again.
   - [ ] **In-game:** on an account past the prologue, `tp -358 202 -695 3 @<uid>` (weather area 2000), then `weather snow 3 @<uid>`; the reply says `forced weather area 2000 to CLIMATE_SNOW and its next 3 forecasts`, and the map's weather forecast for that area shows snow now and for the next three changes.
+    - FAIL 2026-11-27 L18-12: uid 100000012 (AR 40) at -358 202 -695: the reply is only "forced weather area 2000 to CLIMATE_SNOW" (SceneAreaWeatherNotify climate 5), no "and its next 3 forecasts": `force_forecast` found no rolled forecast for area 2000; the map shows no forecast.
 - [x] **ACC-232** `suite <group> <suite>` adds a suite to a loaded group; `group event <group> <EVENT> [params] [source]` raises a script event on it.
   - unit-tested: game `suite_takes_a_group_and_a_suite_id`, `group_event_takes_a_group_an_event_name_and_optional_params_and_source`, `group_event_refuses_an_unknown_event_or_a_bad_param`
   - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), type `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and worktop 441004 appears with its option.

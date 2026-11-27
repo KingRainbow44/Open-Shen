@@ -198,6 +198,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the prompt
   only on the next door click, and the prompt's reason reads "Account Banned (Default Reason)"
   instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
+- [ ] **L18-12** `weather snow 3` in weather area 2000 forces the climate but no forecasts: the
+  reply lacks "and its next 3 forecasts" and the map shows none. Tests: ACC-231.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -277,7 +279,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-202, ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 - [ ] **ACC 1.40** Item, prop and character commands (2 tests): ACC-217, ACC-220
-- [ ] **ACC 1.41** World and combat commands (5 tests): ACC-230, ACC-231, ACC-232, ACC-233
+- [ ] **ACC 1.41** World and combat commands (4 tests): ACC-230, ACC-231, ACC-232, ACC-233
 - [ ] **ACC 1.42** Quest commands (2 tests): ACC-274, ACC-235
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
