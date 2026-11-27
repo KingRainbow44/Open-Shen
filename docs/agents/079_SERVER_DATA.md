@@ -207,6 +207,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-craft-unlocks-and-env-animal-codex`).
 - [11-26-2026] (10:00:15) A dated line under the random tasks and encounter quests entry: the
   pattern id is the task id, and random quests share the pattern scripts and the reward cap (060).
+- [11-26-2026] (23:45:55) A dated line under the exhibition keys, series and displays entry:
+  series 10102 and the hide and seek V3 keys (062, 051,
+  `fix/world-play-hide-and-seek-banner-and-gallery-score`).
 
 ## Entries
 
@@ -1945,6 +1948,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (key pairs and series kinds from recordings; writer groups only by
   their absence; display formulas guess only).
 - **Recorded:** `[11-21-2026]` plans 053 and 062, `feat/script-exhibition-bindings`.
+- [11-26-2026] Series 10102 (hide and seek V3, activity 5111) and the 17 keys
+  `V3_3/HideAndSeek_Gallery_V3` writes are seeded from the official 3.4 rows (062 "Exhibitions",
+  051 L19); a hide and seek round's settle cards are the recording that confirms them.
 
 ### Instable spray buff gacha
 
