@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{AnchorPointData, AnchorPointDataNotify};
+use open_shen_proto::game::{AnchorPointData, AnchorPointDataNotify, Uint32Pair};
 use open_shen_resources::ResourcePack;
 use open_shen_types::{Retcode, SceneId, UnixMillis, Vec3};
 use tracing::warn;
@@ -70,6 +70,20 @@ pub fn check_place(
 pub fn next_usable(state: &WidgetState, config: &WidgetConfig) -> UnixMillis {
     let last = state.last_anchor_use.unwrap_or_default();
     UnixMillis(last.0 + config.cooldown.as_millis() as u64)
+}
+
+/// 7.2's cooldown list, keyed by the waypoint material and by each anchor id until probed.
+pub(crate) fn usable_time_list(state: &WidgetState, config: &WidgetConfig) -> Vec<Uint32Pair> {
+    let next_usable_time = seconds(next_usable(state, config));
+    let keys = state.anchors.iter().map(|anchor| anchor.id);
+    std::iter::once(config.material.0)
+        .chain(keys)
+        .map(|key| Uint32Pair {
+            key,
+            value: next_usable_time,
+            ..Uint32Pair::default()
+        })
+        .collect()
 }
 
 pub fn place(
@@ -161,11 +175,16 @@ pub fn notify(world: &mut World, player: Entity) {
         .get::<WidgetState>(player)
         .cloned()
         .unwrap_or_default();
-    let next_usable_time =
-        anchor_config(&data).map_or(0, |config| seconds(next_usable(&state, &config)));
+    let config = anchor_config(&data);
+    let next_usable_time = config
+        .as_ref()
+        .map_or(0, |config| seconds(next_usable(&state, config)));
     let notify = AnchorPointDataNotify {
         anchor_point_list: state.anchors.iter().map(to_client).collect(),
         next_usable_time,
+        anchor_point_material_next_usable_time_list: config
+            .map(|config| usable_time_list(&state, &config))
+            .unwrap_or_default(),
         ..AnchorPointDataNotify::default()
     };
     send_to(world, player, notify);
@@ -321,6 +340,30 @@ mod tests {
         let late = check_place(&state, &config, SCENE, at(60));
 
         assert_eq!((early, late), (Err(Retcode::ITEM_IN_COOLDOWN), Ok(())));
+    }
+
+    #[test]
+    fn the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor() {
+        let config = config();
+        let mut state = WidgetState::default();
+        let origin = Vec3::default();
+        let first = place(&mut state, &config, SCENE, origin, origin, NOW);
+        let second = place(&mut state, &config, SCENE, origin, origin, NOW);
+        let ready = seconds(next_usable(&state, &config));
+
+        let list = usable_time_list(&state, &config);
+
+        let pair = |key, value| Uint32Pair {
+            key,
+            value,
+            ..Uint32Pair::default()
+        };
+        let expected = [
+            pair(WAYPOINT.0, ready),
+            pair(first.id, ready),
+            pair(second.id, ready),
+        ];
+        assert_eq!(list, expected);
     }
 
     #[test]

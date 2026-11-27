@@ -9494,7 +9494,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     the character enters combat the bonfire vanishes.
 - [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each, and the placing cooldown, the time it had left and resends them.
   - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `a_clock_set_back_keeps_the_anchor_cooldown_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
-  - partial: `AnchorPointDataNotify` is partly mapped on 7.2
+  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`
+  - partial: the 7.2 cooldown list is filled / its pair key is not probed (PRO-104)
   - see also: PRO-104
   - [x] **In-game:** place a portable waypoint, walk
     away and teleport to it from the map; the waypoint gadget stands where the character stood and
@@ -9508,7 +9509,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
     on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
     not a day more.
-  - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
+  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
     at once; the portable waypoint's cooldown ring in the gadget bag shows at most its own length,
     not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
@@ -13529,12 +13530,13 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
 - [x] **PRO-104** Portable waypoints decode: `AnchorPointDataNotify` (29928, anchors 2), `AnchorPointOpReq` (27029, op 2, id 15) and `AnchorPointOpRsp` (3964, op 12, id 9).
   - unit-tested: proto-v72 `v72_anchor_point_data_notify_lists_the_anchors_at_2`, `v72_anchor_point_op_req_takes_27029_with_the_id_at_15_and_the_op_at_2`, `v72_anchor_point_op_rsp_echoes_the_op_at_12_and_the_id_at_9`
   - unit-tested: proto-v72 `v72_anchor_point_cooldowns_ride_the_material_pair_lists_at_13_and_696`
-  - partial: the anchors and requests decode / 7.2 has no single cooldown time; it carries `anchor_point_material_next_usable_time_list`, a `Uint32Pair` list, instead, and the server does not fill it, so no portable waypoint cooldown reaches the client
-  - unblocked: the cooldown lists recovered (`AnchorPointDataNotify` 13, `AllWidgetDataNotify` 696), their fill not built
+  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`
+  - partial: 7.2 has no single cooldown time; `anchor_point_material_next_usable_time_list` (`AnchorPointDataNotify` 13, `AllWidgetDataNotify` 696) is filled / what its pair key holds is not probed, so each list carries a pair keyed by the waypoint material and one per anchor id
   - see also: FEA-191
   - [x] **In-game:** use a portable waypoint from the bag; the gate trace shows `AnchorPointDataNotify` on 29928 with the anchor at 2 (not empty), and the big map shows the portable waypoint icon where the character stood.
   - [x] **In-game:** place a portable waypoint, walk away and teleport to it from the map; the gate trace shows `AnchorPointOpReq` on 27029 with op 1 at 2 and the anchor id at 15, and the avatar lands at the waypoint.
   - [ ] **In-game:** place a portable waypoint, then remove it from the map; the gate trace shows `AnchorPointOpReq` with op 2, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, and the waypoint leaves the map.
+  - [ ] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding the material's pair and the anchor's, and the gadget bag's waypoint shows its cooldown ring with the time left. Then find the key the client reads: with only the material pair in `anchor::usable_time_list`, place and relog again; a ring means the material key, none means the anchor id. Drop the other key.
 - [x] **PRO-105** The widget requests carry every flag the server reads.
   - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
   - unblocked: `QuickUseWidgetReq.is_force_ignore_cd` recovered (758), nothing left to build

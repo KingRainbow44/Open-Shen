@@ -782,10 +782,12 @@ effect's notifies (gadget appear, `WidgetGadgetDataNotify` from 048), then `Quic
 
 Login burst (031, rank `RANK_WIDGET` 4000): `AllWidgetDataNotify` alone carries anchors, lunch
 box, slots, cooldown groups, collectors, backgrounds, weather wizard shield, sky crystal and the
-quick slot list (official `notifyAllData`). The 7.2 mapping of `AllWidgetDataNotify` has no
-field for the quick slot list's extra value or `next_anchor_point_usable_time`, and 7.2's
-`AnchorPointDataNotify` maps no field at all, so neither reaches the 7.2 client until 009 maps
-them. `FireworksReformDataNotify` and `FireworksLaunchDataNotify` go at their own rank,
+quick slot list (official `notifyAllData`). 7.2 has no single anchor cooldown time: both
+`AllWidgetDataNotify` (696) and `AnchorPointDataNotify` (13) carry
+`anchor_point_material_next_usable_time_list` instead, which `anchor::usable_time_list` fills
+with one pair keyed by the waypoint material and one per anchor id, each holding the next
+placing time; whichever key the 7.2 client does not read is dropped once PRO-104's check has
+run. `FireworksReformDataNotify` and `FireworksLaunchDataNotify` go at their own rank,
 `RANK_FIREWORKS` 6000 (official `PlayerFireworksComp`, the 60th component), in the official
 fireworks `notifyAllData` order.
 `WidgetGadgetAllDataNotify` follows `AllWidgetDataNotify` at the same rank, from the seam.
@@ -1386,3 +1388,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   13, `AllWidgetDataNotify` 696, now in base), instead of `next_usable_time`; nothing fills it
   yet, and what the pair's key holds is not recovered (PRO-104). `QuickUseWidgetReq`'s
   `is_force_ignore_cd` decodes at 758.
+- [11-26-2026] (19:18:00) On `feat/feature-widget-build-recovered-fields`: `anchor::usable_time_list`
+  fills the 7.2 cooldown list in `AnchorPointDataNotify` and `AllWidgetDataNotify`. The pair key
+  is not probed, so the list carries both readings: the waypoint material's pair and one pair per
+  anchor id, all with the next placing time. Test
+  `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`, seen failing
+  first. The key check is recorded under PRO-104, not run; FEA-191's cooldown ring check is
+  unticked for a rerun, since the ring may now read the list.
