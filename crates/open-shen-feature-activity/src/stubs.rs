@@ -26,13 +26,13 @@ use open_shen_proto::game::{
     FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp, FungusCultivateReq, FungusCultivateRsp,
     FungusRenameReq, FungusRenameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
     GearActivityFinishPlayPictureReq, GearActivityFinishPlayPictureRsp,
-    GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, HideAndSeekSelectSkillReq,
-    HideAndSeekSelectSkillRsp, LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp,
-    ReceivedTrialAvatarActivityRewardReq, ReceivedTrialAvatarActivityRewardRsp,
-    RogueSwitchAvatarReq, RogueSwitchAvatarRsp, SalesmanTakeRewardReq, SalesmanTakeRewardRsp,
-    SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
-    SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
-    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
+    GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    LanternRiteDoFireworksReformRsp, ReceivedTrialAvatarActivityRewardReq,
+    ReceivedTrialAvatarActivityRewardRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
+    SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
+    SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
+    SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq,
+    SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
     SelectEffigyChallengeConditionRsp, SpiceActivityFinishMakeSpiceReq,
     SpiceActivityFinishMakeSpiceRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
     StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq,
@@ -100,7 +100,6 @@ activity_stubs! {
     GachaActivityTakeRewardReq => GachaActivityTakeRewardRsp,
     GearActivityFinishPlayPictureReq => GearActivityFinishPlayPictureRsp,
     GravenInnocencePhotoFinishReq => GravenInnocencePhotoFinishRsp,
-    HideAndSeekSelectSkillReq => HideAndSeekSelectSkillRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
     ReceivedTrialAvatarActivityRewardReq => ReceivedTrialAvatarActivityRewardRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
@@ -142,8 +141,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last four are the game seam's, as their starts enter a dungeon.
-    const HANDLED: [&str; 10] = [
+    /// The last five are the game seam's: four starts enter a dungeon, the fifth reaches a play.
+    const HANDLED: [&str; 11] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeScoreRewardReq",
@@ -154,6 +153,7 @@ mod tests {
         "EffigyChallengeV2EnterDungeonReq",
         "MistTrialSelectAvatarAndEnterDungeonReq",
         "StartEffigyChallengeReq",
+        "HideAndSeekSelectSkillReq",
     ];
 
     /// Names of the schema's messages that carry a command id.
