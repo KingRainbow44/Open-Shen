@@ -689,7 +689,7 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
     `a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event`; world-combat
     `a_changed_source_recalculates_on_the_next_run`, `a_field_avatar_gets_the_avatar_notify_then_the_entity_notify`
   - see also: PRO-204
-  - [ ] **In-game:** level an avatar with exp books in the character screen; the level-up screen shows the old and new HP, ATK and DEF, and the gate trace shows `AvatarFightPropUpdateNotify` (6762) before `AvatarUpgradeRsp` (29443).
+  - [x] **In-game:** level an avatar with exp books in the character screen; the level-up screen shows the old and new HP, ATK and DEF, and the gate trace shows `AvatarFightPropUpdateNotify` (6762) before `AvatarUpgradeRsp` (29443).
 - [x] **ACC-133** Ascending a character (`AvatarPromoteReq`) at its level cap with the player level and materials; the cap rises, base stats change and the inherent passive of that ascension opens (`ProudSkillChangeNotify`).
   - unit-tested: player-core `promotion_needs_the_cap_level_and_the_player_level`, `a_promotion_short_of_any_cost_is_item_count_not_enough`, `promotion_pays_raises_the_cap_and_unlocks_the_inherent_proud_skill_of_that_level`, `the_proud_skill_change_carries_the_entity_id_the_world_view_reads`, `the_promote_handler_answers_the_check_retcode`
   - [x] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP, ATK and DEF.
@@ -807,10 +807,10 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - blocked: server data (079 "Platform exclusive gliders")
 - [x] **ACC-155** Weapon skins are owned: a skin item unlocks its skins, with `AvatarWeaponSkinDataNotify` on unlock and in the burst.
   - unit-tested: player-core `unlocking_weapon_skins_keeps_known_ones_and_notifies_once`, `owned_and_worn_weapon_skins_round_trip`
-  - [ ] **In-game:** grant the weapon skin item 341001 by command; a sword user's skin picker lists the skin as owned, also after a relog.
+  - [x] **In-game:** grant the weapon skin item 341001 by command; a sword user's skin picker lists the skin as owned, also after a relog.
 - [x] **ACC-266** Wearing a weapon skin (`AvatarChangeWeaponSkinReq`): an owned skin on avatars of its weapon type (several at once, 0 takes it off), and the field weapon shows it after a scene entry.
   - unit-tested: player-core `a_weapon_skin_goes_only_on_its_weapon_type`, `one_skin_is_worn_by_several_avatars`, `the_worn_skin_rides_on_the_scene_weapon_until_taken_off`, `the_skin_handler_sends_the_skin_data_before_the_response`
-  - [ ] **In-game:** obtain a weapon skin item (341001) by command, open a sword user's weapon page and equip the sword skin on two sword users; the skin picker shows the skin owned, both show it worn, a catalyst user cannot pick it, and after the next scene entry the skin shows on the field. Relog; both still wear it.
+  - [x] **In-game:** obtain a weapon skin item (341001) by command, open a sword user's weapon page and equip the sword skin on two sword users; the skin picker shows the skin owned, both show it worn, a catalyst user cannot pick it, and after the next scene entry the skin shows on the field. Relog; both still wear it.
   - [x] **In-game:** with the sword skin worn by the field avatar, teleport to another waypoint; after the scene entry the field model's sword shows the skin (it now rides in the scene weapon info too). Record whether wearing it in place refreshes the field model or needs a scene entry.
 - [ ] **ACC-156** Wearing a weapon skin refreshes the field model at once, and skin expiry, timestamp and use time types follow the 7.2 client.
   - partial: the skin shows after the next scene entry / what refreshes the field weapon, the notify timestamp, `expire_time` and the use time type are unrecovered
