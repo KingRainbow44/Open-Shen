@@ -779,7 +779,7 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
   - unit-tested: player-core `a_statue_area_moves_the_traveler_to_its_element`, `the_area_must_be_an_unlocked_level_one_area_of_the_world_scene_the_player_is_in`, `a_guest_resonates_with_the_areas_the_world_owner_unlocked`, `only_the_traveler_resonates_at_a_statue`; resources `a_level_one_area_reads_its_statue_element`
   - partial: the request is handled / no `AvatarChangeElementTypeRsp` is sent: its 7.2 id is not told apart from the scene module's other retcode-only replies, and the 7.2 statue sends 9279 without waiting for one, so a refusal is only logged
   - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
-  - [ ] **In-game:** with Liyue's statue activated, choose 'Resonate with Geo' at it; the gate trace shows `AvatarChangeElementTypeReq` 9279 with area 9 and scene 3, then `AvatarSkillDepotChangeNotify` with the Geo depot, the traveler's elemental skill on the field is Geo, and the server log has no refusal.
+  - [x] **In-game:** with Liyue's statue activated, choose 'Resonate with Geo' at it; the gate trace shows `AvatarChangeElementTypeReq` 9279 with area 9 and scene 3, then `AvatarSkillDepotChangeNotify` with the Geo depot, the traveler's elemental skill on the field is Geo, and the server log has no refusal.
 - [ ] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
   - blocked: server data (079 "Traveler Pyro, Hydro and Cryo ability groups")
 
@@ -982,7 +982,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
   - partial: the world builds both lists from the pack, and `notify_counters` sends `TeamMoonPhaseChangeNotify` (29960: type 10000, the active team's moon phase avatars) at each `SceneInitFinished` and scene team change / the Hexenzirkel notify is unmapped and not sent
   - blocked: client recovery (the 7.2 Hexenzirkel notify: 25838, handled by the same team counter module, carries one message of two uint32s at 1 and 4 that the client adds and compares against a config threshold, which 057's single level does not fit)
-  - [ ] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
+  - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
 
 ### 1.35 Waypoints, areas, world scenes and forces
 Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
@@ -7994,7 +7994,7 @@ Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Pla
 - [x] **QST-156** `ELEMENT_TYPE_CHANGE` counts the traveler's resonance with a new element.
   - unit-tested: player-watcher `element_type_change_counts_a_change_to_its_element`
   - see also: ACC-149 (the statue sends `AvatarChangeElementTypeReq` with area 9 and scene 3 for Geo)
-  - [ ] **In-game:** resonate the traveler with Geo at a statue; achievement 80002 (`ELEMENT_TYPE_CHANGE` 8) completes.
+  - [x] **In-game:** resonate the traveler with Geo at a statue; achievement 80002 (`ELEMENT_TYPE_CHANGE` 8) completes.
 - [x] **QST-157** `AVATAR_EXPEDITION` counts a finished expedition (an empty p0 or one listing its city).
   - unit-tested: player-watcher `avatar_expedition_counts_its_cities_or_any_when_none_are_listed`
   - [x] **In-game:** send any avatar on an expedition and wait it out; handbook row 60024 (`AVATAR_EXPEDITION`) shows done.
