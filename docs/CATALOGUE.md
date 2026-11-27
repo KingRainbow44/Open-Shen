@@ -204,7 +204,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
 - [x] **ACC-33** World state the player changed (opened chests, picked plants, searched points) is saved in the owner's block rows with the player and comes back after a restart of every server.
   - unit-tested: game `a_saved_block_comes_back_after_a_restart_and_a_login`, `player_data_encoding_matches_the_golden_bytes`, `block_data_encoding_matches_the_golden_bytes`
   - [x] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
-  - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
+  - [x] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
@@ -4221,7 +4221,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
-  - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
+  - [x] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - [x] **WLD-253** Walking over a trifle picks it into the bag with no distance check; drops left
   lying vanish after 600 s.
   - unit-tested: world-gadget `a_trifle_far_away_plans_its_pickup_without_a_distance_check`,
