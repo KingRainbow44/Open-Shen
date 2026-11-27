@@ -75,7 +75,7 @@ pub struct Summoned {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BanAllDrop;
 
-/// Official `summonHandler`; 7.2 hides `isElite` and `affixList`, so neither is applied.
+/// Official `summonHandler`; 7.2 hides `isElite`, so it is not applied.
 pub(crate) fn summon(
     world: &mut World,
     ctx: &ExecCtx,
@@ -124,7 +124,7 @@ pub(crate) fn summon(
         level: level.saturating_add_signed(params.level_delta),
         born: MonsterBornType::DEFAULT,
         script: None,
-        affixes: &[],
+        affixes: &params.affix_list,
     };
     let sight_owner = params.sight_group_with_owner.then_some(summoner);
     let summon = match spawn_monster_as(world, spawn, MEET, sight_owner) {
@@ -550,6 +550,18 @@ mod tests {
         let world = &fixture.harness.world;
         assert!(world.get::<BanAllDrop>(dropless).is_some());
         assert!(world.get::<BanAllDrop>(*dropping).is_none());
+    }
+
+    #[test]
+    fn a_summon_takes_its_actions_affixes() {
+        let mut fixture = fixture(2);
+
+        fixture.summon(&action(|params| params.affix_list = vec![62405, 62432]));
+
+        let summon = fixture.summons()[0];
+        let monster = fixture.harness.world.get::<Monster>(summon).unwrap();
+        assert!(monster.affixes.contains(&62405));
+        assert!(monster.affixes.contains(&62432));
     }
 
     #[test]

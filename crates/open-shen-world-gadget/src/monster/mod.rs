@@ -129,7 +129,7 @@ pub struct MonsterSpawn<'a> {
     pub level: u32,
     pub born: MonsterBornType,
     pub script: Option<&'a MonsterScript>,
-    /// Official GM `-X` affixes, joining the script's.
+    /// Official GM `-X` or `Summon` affixes, joining the script's.
     pub affixes: &'a [u32],
 }
 
