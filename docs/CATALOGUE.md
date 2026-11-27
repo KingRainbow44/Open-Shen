@@ -3176,7 +3176,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `an_assigned_template_reminder_goes_to_each_listed_uid_in_the_scene`,
     `an_assigned_template_reminder_needs_its_three_lists_and_whole_uids`,
     `revoke_template_reminder_goes_to_the_scene_or_the_listed_uids`
-  - [ ] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297, z
+  - [x] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297, z
     -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder text
     shows on screen.
   - [ ] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196, z
