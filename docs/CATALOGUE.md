@@ -1115,7 +1115,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
   - unit-tested: game `a_prop_value_out_of_bounds_is_rejected_naming_the_bound`, `a_currency_prop_grants_or_pays_the_difference`, `a_debt_prop_sets_the_debt_that_a_later_raise_repays_first`, `persist_stamina_moves_under_its_limit_and_temporary_is_written_as_given`, `a_gm_stamina_of_zero_drowns_a_swimming_team`, `prop_and_setprop_are_one_command`
   - [x] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60. With 61 the reply names the bound and the rank is unchanged.
   - [x] **In-game:** type `prop player_scoin 5000 @<uid>` on stdin; the Mora counter in the open bag shows 5000, then `prop player_scoin 100 @<uid>` lowers it to 100.
-  - [ ] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel drops to a fifth of a full 10000 bar and refills from there.
+  - [x] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel drops to a fifth of a full 10000 bar and refills from there.
 - [x] **ACC-218** `avatar add <id|name>` gives a character with its add notify, refusing an owned or unknown one and a player on the born screen.
   - unit-tested: game `avatar_add_obtains_a_new_avatar`, `avatar_add_takes_an_english_avatar_name`, `avatar_add_refuses_a_player_still_on_the_born_screen`, `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`
   - [x] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without a relog; Xingqiu is listed and can be put in the team. `avatar add 10000025 @<uid>` again; the reply says he is already owned and no constellation item arrives.
