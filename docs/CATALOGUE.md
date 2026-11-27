@@ -5732,7 +5732,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over`,
     `the_count_reads_0_without_an_opening_activity`; game
     `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`,
-  - blocked: bug L19-5, bug H26-1, bug H26-2, bug H26-3
+  - blocked: bug H26-1, bug H26-2, bug H26-3
     `a_guest_s_request_goes_through_the_world_owner_s_activity`; world-play
     `the_result_ends_the_seek_and_the_play_settles`,
     `visible_and_caught_uids_fill_the_gallery_info`,
@@ -5742,25 +5742,15 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `the_hide_and_seek_keys_name_series_10102_of_activity_5111`
   - blocked: bug L4-3, bug H26-1, bug H26-2, bug H26-3, bug L19-3
   - see also: FEA-275
-  - [ ] **In-game:** run
+  - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
     with a second player in the owner's world, both `tp 1970 211 -885 3`, then the owner runs
     `hideandseek start 1001039` in chat; both players are moved onto group 133002118's born points
     (hunter at x 1970, z -885) and the skill pick page opens in its waiting state for the 10 s
     prepare; in the 70 s pick it counts down its last 5 seconds; the 40 s hide closes it and
-    - FAIL 2026-11-27 L19-5: every stage ran on time and the pages drew their countdowns (prepare
-      page waiting, pick countdown, ready cut to 5 s, hide 40 s with gallery 7055, end 20 s after
-      the seek), but the seek's challenge timer read 210 s (the group's `duration`), running out
-      30 s before the 240 s seek stage ends
     starts gallery 7055; the seek shows the group's 210 s challenge timer, the seek ends when it
     runs out (the gate trace shows the stage type 39 info then, not 240 s after the seek began),
     and the play ends 20 s later.
-    - FAIL 2026-11-27 L19-5: the seek stage info said 240 s while the group's challenge timer ran
-      210 s, so the client timer ended about 30 s before the stage did
-    - Fixed for rerun: official 3.4 keeps the map's 240 s as the seek's ceiling and ends the seek
-      from the group's `UpdatePlayerGalleryScore` result at the challenge's end; that update was
-      refused here (L19-4) and now ends the stage (051, "Hide and seek gallery and the seek's
-      end"); check reworded to the group's 210 s.
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
     with a second player in the owner's world, both `tp 1970 211 -885 3`, then the owner runs
@@ -5781,7 +5771,6 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     hider); at each hide stage the hunter sees the hunter banner and the hider the hider banner.
     - FAIL 2026-11-27 L19-3: the hunter swapped to the other player in round two, but neither
       client showed a role banner at either hide start (`NormalUidOpNotify` 16 and 17 sent)
-  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     - FAIL 2026-11-27 L19-3: `NormalUidOpNotify` (8577) went to each player with `param_index` 16
       or 17 and `duration` 5, but neither client drew a role banner, only a small "Adventure Rank
       40" line at the top centre for those seconds
@@ -5789,19 +5778,14 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
       maps 16 and 17 through `UidOpNotifyExcelConfigData` to the hunter and rebel lines of the
       7.2 text map, queued on the in-level page's notice channel; what the run drew instead
       needs a live trace of that handler (051, "Hide and seek gallery and the seek's end").
-  - [ ] **In-game:** with the setup above, let the seek's challenge run out; the server log shows
-    no "ScriptLib.UpdatePlayerGalleryScore" line and no "AddExhibitionReplaceableData" line
-    naming `UnknownKey` (a two-player round's empty prey slots still log "player 0 is not in this
-    world", as official 3.4 answers them -1 too), and the seek ends at once.
-    - FAIL 2026-11-27 L19-4: `UpdatePlayerGalleryScore` on gallery 7055 was refused (-1) at each
-      round's end, and `AddExhibitionReplaceableData` refused `hunter_catch_multiple_prey_max`,
-      `hunter_catch_sum`, `is_hunter` and `prey_keep_invisible` as unknown keys
-    - Fixed for rerun: the gallery id was right; `GALLERY_TYPE_HIDE_AND_SEEK` had no kind module,
-      so every update was refused, and the series 10102 keys were missing. Both added as official
-      3.4 (051, "Hide and seek gallery and the seek's end"; 062 "Exhibitions").
+  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     on both clients, which names the hunter and the hider (each player's card shows its current
     avatar); the gate trace shows `MultistagePlayInfoNotify` with play type 16, stage type 36 at
     the prepare, 37 at the pick, 38 at the hide and the seek, and 39 at the settle.
+  - [x] **In-game:** with the setup above, let the seek's challenge run out; the server log shows
+    no "ScriptLib.UpdatePlayerGalleryScore" line and no "AddExhibitionReplaceableData" line
+    naming `UnknownKey` (a two-player round's empty prey slots still log "player 0 is not in this
+    world", as official 3.4 answers them -1 too), and the seek ends at once.
   - [ ] **In-game:** (L18-2) during the pick, one player picks another avatar it owns on the page;
     both clients' pages show that avatar on its card (`HideAndSeekPlayerSetAvatarNotify`) and its
     field holds only that avatar; a pick of the same avatar during the hide changes nothing.
@@ -6438,12 +6422,10 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-151** A pose parameter meta row is stored for late joiners (CMB-96 replays it).
   - unit-tested: world-ability `set_pose_parameter_stores_it_for_late_joiners`
 - [x] **CMB-152** Elemental resonance counts on the server: the `TeamResonance_*` embryo player-core grants (ACC-190) takes the override map the 7.2 client echoes for it, so a recomputed hit includes the resonance's ATK bonus.
-  - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
+  - [x] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
   - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`, `a_team_change_updates_first_carrying_every_new_embryo_then_tells_the_loaded_avatar`; game `a_guests_join_update_carries_the_hosts_new_resonance_embryos`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance), then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each "server damage" line matches the client's number and the HP bar drops by it.
-    - FAIL 2026-11-26 L16-6: Amber (host) and Mavuika (guest) get `team_resonance_list` [10101], but neither attributes page shows the 25% (Mavuika base and current ATK both 62.82).
-    - FAIL 2026-11-26 L16-6: `team_resonance_list [10101]` reached both, but neither page showed a bonus and the server's props for the guest's Mavuika held no `6`. Fixed for rerun: the guest's scene team resend went out before its new embryos were granted, so the guest's client never added `TeamResonance_Fire_Lv2` to its own avatars; the grant now runs first. No `6` in the server's notifies is official 3.4 (it notifies no ability-layer prop), so whether the page can show the bonus is unconfirmed.
-  - [ ] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
+  - [x] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
 - [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps, finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene.
@@ -9726,7 +9708,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     `QuickUseWidgetReq` with `client_detector_info` at 18636 listing configs, answered by
     `QuickUseWidgetRsp` with `client_detector_result` at 9577 and its success set, and
     `WidgetCoolDownNotify` for the detector group; the cooldown ring counts down 30 s.
-    - FAIL 2026-11-24 CAT-3: `QuickUseWidgetReq` (with an undecoded field 18636) is answered `{material_id 220003}`, but no cooldown ring shows, as no 7.2 ability calls `SetToysCD_*`
   - [ ] **In-game:** use the detector 220003 far from any detectable point; the ring counts down
     5 s and the miss text shows (if the 7.2 client sends no `client_detector_info` on a miss, no
     ring shows: record it as a FAIL here).

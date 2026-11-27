@@ -63,6 +63,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   traveler included, gets `AbilityChangeNotify`. The team update now carries the resonance list
   and the traveler's resonance embryos itself, with no resend after it (041, 11-26 entry).
   Tests: FEA-178, WLD-37. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
+
 - [ ] **H26-1** (fixed for rerun) Hide and seek: nothing keeps players in the play area or the
   hunter penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4
   holds them only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's
@@ -107,6 +108,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client sends no quit for console-entered char master 10001 (client side; the server follows
   official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
   is blocked on client recovery. Tests: DUN-85.
+
 - [ ] **L12-6** (MAIN27, minor: ACC-288 itself passed) After the refine page's Auto Add prompt is confirmed, `SetEquipLockStateBatchRsp`
   answers retcode 0 and the refine slots stay empty until Auto Add is pressed again. The reply
   and the store change before it match what the 7.2 client reads; what empties the slots is not
@@ -138,14 +140,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
-- [ ] **L16-6** (fixed for rerun) Co-op Pyro resonance (Amber host, Mavuika guest) reached both
-  lists, but no attributes page showed the 25% bonus. The guest's scene team resend went out
-  before its new resonance embryos were granted, so its client never added the ability to its own
-  avatars; the grant now runs first. The server notifying no ATK percent is official 3.4 (no
-  ability-layer prop is notified), so whether the page can show the bonus is unconfirmed; the new
-  packet check settles the server side (044, 11-26 entry). The guest's one scene team update on
-  joining now carries the list and its avatars' resonance embryos, with no resend (041, 11-26
-  entry). Tests: CMB-152, WLD-37.
+
 - [ ] **L19-6** (fixed for rerun) The L18-3 rerun: with prop 2 = 1 the realm owner's
   map still said "No guests currently" with a visitor inside. The 7.2 client fills that list only
   from `HomeGetOnlineStatusRsp`, which its map asks for (`HomeGetOnlineStatusReq`) when it opens
@@ -164,20 +159,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
   leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
   warning". Tests: ACC-42.
-- [ ] **L19-4** Hide and seek's `UpdatePlayerGalleryScore` calls (hunter win, caught hider) are
-  refused with "bad argument gallery_id" while gallery 7055 runs, and its
-  `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing
-  shows in game; the gallery never gets the result. Tests: WLD-347.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
   rebel lines of `UidOpNotifyExcelConfigData`, queued on the in-level page's notice channel, so
   no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
   and the seek's end"). Tests: WLD-347.
-- [ ] **L19-5** (fixed for rerun) The seek's stage info says 240 s but the group's challenge runs
-  210 s. Official 3.4 keeps the map's 240 s as the ceiling and ends the seek from the group's
-  result update at the challenge's end, which L19-4 refused; it now ends the stage, and the check
-  reads the group's 210 s. Tests: WLD-347.
+
 - [ ] **L19-7** (official, check added for rerun) Matching Domain 5008, the world level 5 player
   became a second host after the world level 8 player's unit instead of joining it, and joined at
   once in the reverse order. Not a server bug: official 3.4 `selectSuitableMatchTeam` skips a host
@@ -210,7 +198,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (134 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-60, WLD-73, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-85, FEA-88, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-109, PRO-111, PRO-258, PRO-262, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-38, DUN-111, CMB-136, MP-72, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16
+- [ ] **Batch 1** Co-op / second client (132 tests): ACC-20, ACC-250, ACC-30, ACC-33, ACC-44, ACC-69, ACC-73, ACC-142, ACC-265, ACC-186, ACC-233, WLD-60, WLD-73, WLD-78, WLD-110, WLD-131, WLD-168, WLD-173, WLD-187, WLD-213, WLD-237, WLD-238, WLD-242, WLD-245, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-268, WLD-270, WLD-306, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-316, WLD-320, CMB-22, CMB-73, CMB-145, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-160, CMB-110, CMB-113, DUN-4, DUN-24, DUN-82, DUN-84, DUN-29, DUN-98, DUN-99, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-81, FEA-85, FEA-88, FEA-94, FEA-135, FEA-145, FEA-161, FEA-165, FEA-207, FEA-327, FEA-329, FEA-208, FEA-209, FEA-211, FEA-219, HOM-23, HOM-34, HOM-43, HOM-48, HOM-55, HOM-60, HOM-99, HOM-61, HOM-63, HOM-64, HOM-65, HOM-66, HOM-68, HOM-69, HOM-70, HOM-82, GCG-37, GCG-42, GCG-45, PLT-81, PLT-93, PLT-131, PLT-171, PLT-187, PLT-191, PLT-229, PRO-27, PRO-192, PRO-49, PRO-208, PRO-73, PRO-220, PRO-109, PRO-111, PRO-258, PRO-262, PRO-145, PRO-288, HOM-106, ACC-271, WLD-310, CMB-163, FEA-328, FEA-219, FEA-220, GCG-42, WLD-27, WLD-27, WLD-38, DUN-111, CMB-136, MP-72, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16
 - [ ] **Batch 2** Fresh account (38 tests): ACC-84, ACC-89, ACC-136, ACC-145, ACC-148, ACC-169, ACC-198, WLD-22, WLD-77, WLD-90, WLD-95, WLD-123, WLD-375, CMB-4, CMB-87, DUN-109, DUN-110, QST-1, QST-2, QST-41, QST-218, QST-170, FEA-10, FEA-116, FEA-141, HOM-27, PLT-246, PLT-85, PLT-86, PLT-133, PLT-141, PLT-171, PLT-224, PRO-69, PRO-218, PRO-154, ACC-161
 - [ ] **Batch 3** Needs a pack edit (22 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-237
 - [ ] **Batch 4** Needs time shift / reset (41 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, WLD-391, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-62, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
