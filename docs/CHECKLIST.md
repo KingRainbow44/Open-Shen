@@ -257,8 +257,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
   leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
   warning". Tests: ACC-42.
-- [ ] **L19-8** Quest 380's chest puts Dvalin's tear (100158) in the bag, but 38003
-  (`QUEST_CONTENT_OBTAIN_ITEM` 100158) finishes only at the next login. Tests: QST-79.
+- [ ] **L19-9** Entering Stormterror's domain (2004) from its point 67 leaves 35721
+  (`QUEST_CONTENT_ENTER_DUNGEON` 2004, 67) running, so 35722 never starts and the won fight ends hanging in
+  the sky. Tests: QST-82.
+- [ ] **L19-8** `QUEST_CONTENT_OBTAIN_ITEM` never advances live: quest 380's chest puts Dvalin's tear
+  (100158) in the bag and quest 355's picked tear (100135) too, but 38003 and 35504 finish only at the next
+  login. Tests: QST-79.
 - [ ] **L19-4** Hide and seek's `UpdatePlayerGalleryScore` calls (hunter win, caught hider) are
   refused with "bad argument gallery_id" while gallery 7055 runs, and its
   `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing
