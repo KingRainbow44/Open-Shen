@@ -9557,10 +9557,10 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: player-core `a_quick_hit_owes_each_new_tree_its_full_drops_past_the_cooldown`, `a_quick_hit_owes_a_tree_only_the_drops_plain_hits_left`, `a_spent_tree_owes_nothing_but_counts_as_hit`, `a_quick_hit_skips_a_known_spot_of_another_type`, `a_full_memory_forgets_the_least_recently_hit_tree_for_a_quick_hit`; feature-widget `a_quick_use_arms_one_tree_request_and_starts_the_group`, `an_armed_hit_tree_out_of_quick_use_is_refused`, `known_tree_types_in_reach_are_kept_by_type_farthest_first`, `a_quick_hit_tree_carries_its_ability_group_in_quick_use`, `the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit`
   - partial: the trees, limits and drops / the talent extra drop (7.2's tree drop rows have no `talentExtraDropId`) and official's `ITEM_LIMIT_HIT_TREE_DROP` item limit
   - see also: FEA-322, PRO-306
-  - [ ] **In-game:** `give 220059 1`, slot it in quick use and use it next to a few trees in the
+  - [x] **In-game:** `give 220059 1`, slot it in quick use and use it next to a few trees in the
     open world; the gate trace shows `WidgetQuickHitTreeReq` answered by `WidgetQuickHitTreeRsp`
     with retcode 0, and the bag gains the trees' wood (up to 3 a tree).
-  - [ ] **In-game:** after the 5 s cooldown, use it again at the same few trees; the Rsp answers
+  - [x] **In-game:** after the 5 s cooldown, use it again at the same few trees; the Rsp answers
     11211 (`QUICK_HIT_TREE_EMPTY_TREES`) and no wood arrives.
 - [x] **FEA-187** The buff toy gives its buff where the buff's type says (official `addServerBuff`): an avatar buff to the current character, a team buff to the team; a buff with no row or another type is refused before its cooldown starts.
   - unit-tested: feature-widget `a_buff_toy_gives_an_avatar_buff_to_the_avatar_and_a_team_buff_to_the_team`, `a_buff_toy_whose_buff_has_no_row_is_refused_before_its_group_starts`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`; resources `a_name_in_both_7_2_dumps_keeps_the_plain_copy`, `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`
@@ -13689,7 +13689,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - [ ] **In-game:** place a Crystalfly Trap and let it collect a crystalfly; the gate trace shows `WidgetReportReq` on 5815 with `is_client_collect` set, and the trap's count rises.
 - [x] **PRO-306** The quick hit tree request decodes: `WidgetQuickHitTreeReq` (7605, the trees at 12, each `HitTreeInfo`'s place at 4 and tree type at 14) and `WidgetQuickHitTreeRsp` (24606, retcode 3); `QuickUseWidgetReq` carries the ability-driven quick use's material at 1591, which the server does not read. Behaviour: FEA-360.
   - unit-tested: proto-v72 `v72_widget_quick_hit_tree_req_lists_each_tree_at_12_with_its_place_at_4_and_type_at_14`, `v72_widget_quick_hit_tree_rsp_answers_its_retcode_at_3`, `v72_quick_use_widget_req_carries_the_ability_driven_material_at_1591`
-  - [ ] **In-game:** `give 220059 1`, slot it and use it next to a few trees; the gate trace shows
+  - [x] **In-game:** `give 220059 1`, slot it and use it next to a few trees; the gate trace shows
     `WidgetQuickHitTreeReq` on 7605 with the trees at 12, each with its place at 4 and a tree
     type at 14, answered on 24606, and no undecodable field.
 - [x] **PRO-152** The one-off gather point detector reaches the map: `OneoffGatherPointDetectorDataNotify` (3178, list at 7) and the detector list in `AllWidgetDataNotify` carry each `OneoffGatherPointDetectorData` with the scene at 4, the map layer at 7, the hint centre at 12 and radius at 11; the 7.2 client files the circle's map mark under the scene at 4. Behaviour: FEA-196.
