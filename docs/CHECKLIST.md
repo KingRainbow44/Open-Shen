@@ -22,6 +22,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **B12-2** `give` past a stack cap (100031 at 9999) sends `CheckAddItemExceedLimitNotify` with
+  len 2 (only reason 38, no `exceeded_item_list` on the wire), and the 7.2 client shows no notice.
+  Tests: PRO-66.
 - [ ] **B12-1** Claiming a mail whose item sits at its stack cap (Sunsettia at 9999) answers
   `GetMailItemRsp` retcode 617 and keeps the attachment, but the 7.2 client shows no message.
   Tests: FEA-72.
@@ -339,11 +342,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171
 - [ ] **ACC 1.30** Renames and recommendations (1 test): ACC-174
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
-- [ ] **ACC 1.33** Quest team locks and scene teams (3 tests): ACC-187, ACC-188
+- [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
 - [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290
-- [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-202, ACC-203, ACC-205, ACC-207
+- [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 - [ ] **ACC 1.40** Item, prop and character commands (1 tests): ACC-217
 - [ ] **ACC 1.41** World and combat commands (6 tests): ACC-224, ACC-230, ACC-231, ACC-232, ACC-233
@@ -399,7 +402,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.4** Server damage recompute (4 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-35, CMB-36, CMB-39, CMB-40
 - [ ] **CMB 7.6** Team death, revive and drowning (5 tests): CMB-41, CMB-42, CMB-136
-- [ ] **CMB 7.7** Fall damage (3 tests): CMB-46, CMB-47
+- [ ] **CMB 7.7** Fall damage (2 tests): CMB-46, CMB-47
 - [ ] **CMB 7.8** Elemental energy and special gauges (1 test): CMB-51
 - [ ] **CMB 7.9** Stamina (4 tests): CMB-57, CMB-59, CMB-60, CMB-61
 - [ ] **CMB 7.10** Server buffs and satiation (2 tests): CMB-141, CMB-142
@@ -417,7 +420,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.2** Group challenge conditions (6 tests): DUN-6, DUN-7, DUN-9, DUN-10, DUN-11
 - [ ] **DUN 8.3** Father and child challenges (5 tests): DUN-13, DUN-14, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
-- [ ] **DUN 8.5** Domain entrances and the entry panel (10 tests): DUN-17, DUN-18, DUN-19, DUN-20, DUN-109, DUN-110
+- [ ] **DUN 8.5** Domain entrances and the entry panel (9 tests): DUN-17, DUN-18, DUN-19, DUN-20, DUN-109, DUN-110
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (3 tests): DUN-85, DUN-112
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (6 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (2 tests): DUN-36, DUN-37

@@ -959,7 +959,7 @@ Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`)
   - [ ] **In-game:** 12026 step 1202605, then 1202606 (the trial removed before the unlock); the field goes back to your selected team and switching avatars still works.
 - [x] **ACC-188** A scene whose row lists specified avatars fields the owned ones alone (the traveler in a story domain) and needs one owned to enter; the selected team comes back on leaving; a quest lock or unlock after entry replaces the specified team.
   - unit-tested: player-core `the_pick_keeps_list_order_skips_unowned_ids_and_stops_at_max`, `a_specified_scene_fields_the_owned_traveler_alone`, `a_scene_without_a_list_brings_the_selected_team_back`, `a_listed_scene_admits_only_an_owner_of_a_listed_avatar`, `the_specified_list_wins_over_a_quest_lock`, `a_quest_lock_after_entry_replaces_the_specified_team`
-  - [ ] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon 2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the domain the full team is back.
+  - [x] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon 2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the domain the full team is back.
 - [x] **ACC-189** A scene team set by a script or play fields exactly its avatars (trials included), with a named lead when given, until an empty one drops it (checked in-game through the plays that set one, such as fishing and mist trials, FEA).
   - unit-tested: player-core `a_scene_team_fields_exactly_its_guids_until_an_empty_one_drops_it`, `a_led_scene_team_keeps_its_order_and_fields_the_named_lead`
 
@@ -1046,7 +1046,7 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
 
 - [x] **ACC-202** A domain can be entered only at its `limitLevel`; co-op entry follows the row's `involveType` (a dynamic one once passed).
   - unit-tested: player-core `a_dungeon_above_the_player_level_cannot_be_entered`, `a_co_op_dungeon_can_be_entered_together`, `a_solo_or_unknown_dungeon_cannot_be_entered_together`, `a_dynamic_dungeon_can_be_entered_together_once_passed`
-  - [ ] **In-game:** read domain 5008's `limitLevel` from its dungeon row, `prop player_level` one below it, then press Enter at its door (`tp 1699 257 -666 3`); the client shows the level refusal and nothing loads.
+  - [x] **In-game:** read domain 5008's `limitLevel` from its dungeon row, `prop player_level` one below it, then press Enter at its door (`tp 1699 257 -666 3`); the client shows the level refusal and nothing loads.
 - [x] **ACC-203** A domain success counts for the day (cleared at the daily reset) and the domain list shows which domains the player passed.
   - unit-tested: player-core `a_failed_run_records_nothing`, `a_co_op_success_counts_but_gives_no_first_pass`, `the_daily_count_resets_on_daily_refresh`, `each_entry_names_its_dungeon_and_whether_the_player_passed_it`, `dungeon_records_round_trip`
   - [ ] **In-game:** clear a domain, leave and reopen its entrance; the domain list marks it passed, also after a relog.
@@ -6075,7 +6075,7 @@ Crates: world-combat (`fall.rs`). Plans: 043. Milestones: M3.
 - [x] **CMB-46** Every `LAND_SPEED` move hurts by the official `CONST_VALUE_FALL_HURT` rate of max HP (more per unit of speed past the minimum), with no repeat check; a hard enough fall kills with the fall die type, and an invincible or HP-locked avatar takes nothing.
   - unit-tested: world-combat `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`, `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`, `landing_hard_takes_the_rate_of_max_hp`, `only_a_landing_that_hurts_marks_the_owner_hurt`, `every_land_speed_entry_hurts_with_no_repeat_check`, `fall_on_ground_or_another_state_takes_nothing`, `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`
   - [x] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar greys it out.
-  - [ ] **In-game:** with `godmode` on, land from the same height; no HP is lost.
+  - [x] **In-game:** with `godmode` on, land from the same height; no HP is lost.
   - [ ] **In-game:** with a shield up (Zhongli's Jade Shield), land from the same height; HP drops by as much as without it, as official, whose fall hurt never consults a shield.
 - [x] **CMB-47** `Actor_FallingDamageRatio` lands on its entity and scales fall damage; a ratio of -1 or less takes none.
   - unit-tested: world-combat `a_falling_damage_ratio_scales_the_hurt`, `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp`; world-ability `a_falling_damage_ratio_property_lands_on_its_entity`
@@ -6612,7 +6612,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
   - unit-tested: world-dungeon `an_entrance_admits_only_the_dungeons_it_lists_with_a_row`, `a_daily_domain_admits_the_days_dungeons_only_on_that_day`, `a_live_quests_dungeon_is_admitted_at_its_point_even_unlisted`, `nothing_is_admitted_off_an_entrance_at_point_zero_or_in_another_scene`, `an_entrance_admits_its_own_difficulties_and_a_live_quests_domain`; game `an_entry_from_no_scene_is_not_in_self_scene`, `an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check`
   - [x] **In-game:** with an account below a domain's level, open its entrance and press enter; the client shows the level limit and nothing loads.
   - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at the daily domain (point 131) and enter the day's first difficulty; it loads too.
-  - [ ] **In-game:** dungeon 10953 has no known entrance (scene 51334 lists only avatars 10000134 and 10000135): without either avatar, type `dungeon 10953 @<uid>`; the entry is refused and the player stays where they were.
+  - [x] **In-game:** dungeon 10953 has no known entrance (scene 51334 lists only avatars 10000134 and 10000135): without either avatar, type `dungeon 10953 @<uid>`; the entry is refused and the player stays where they were.
 - [ ] **DUN-21** An entrance hides a difficulty until its previous dungeon is passed (official `prevDungeonId`).
   - blocked: server data (079 "Dungeon previous difficulty gates")
   - [ ] **In-game:** on an account that has not passed a domain's first difficulty, press F at its entrance; only the difficulties whose previous dungeon is passed list, and after passing the first the next one shows.
@@ -13290,6 +13290,7 @@ Crates: proto, player-core, game (item seam). Plans: 009, 055. Milestones: M2, M
   - unit-tested: proto-v72 `v72_check_add_item_exceed_limit_notify_lists_the_items_at_9_and_their_types_at_5`
   - unblocked: `exceeded_item_list` (9) and `exceeded_item_type_list` (5) recovered, nothing left to build
   - [ ] **In-game:** `give 100031 9999` (its stack limit), then `give 100031 1`; the bag-full notice names item 100031 as the material that did not fit.
+    - FAIL 2026-11-27 B12-2: the notify goes out with len 2 (reason 38 only, no `exceeded_item_list`) and no notice shows.
 - [x] **PRO-214** Equipping and locking decode on their 7.2 ids: `WearEquipReq` (126), `WearEquipRsp` (2481), `TakeoffEquipReq` (28818), `TakeoffEquipRsp` (5674), `AvatarEquipChangeNotify` (5724), `SetEquipLockStateReq` (27421), `SetEquipLockStateRsp` (28792). Behaviour: ACC-139, ACC-140, ACC-120.
   - [x] **In-game:** equip a weapon and an artifact on an avatar, take the artifact off and lock the weapon; the gate trace shows `WearEquipReq` (126), `TakeoffEquipReq` (28818), `AvatarEquipChangeNotify` (5724) and `SetEquipLockStateReq` (27421), each answered, none undecodable.
 - [x] **PRO-215** The rest of the weapon messages decode on their 7.2 ids: `WeaponUpgradeRsp` (26830), `WeaponPromoteReq` (2437), `WeaponAwakenRsp` (6841). Behaviour: ACC-118.
