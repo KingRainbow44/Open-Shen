@@ -136,6 +136,8 @@ Talk-accepted quests (official `updateServerCondMeetStatus`): a quest whose acce
 accept-check round, recompute the set of such quests (not yet accepted, gate passing, all conds
 except `COMPLETE_TALK` true) and send `ServerCondMeetQuestListUpdateNotify { add_quest_id_list,
 del_quest_id_list }` with the difference from `cond_meet`. The full list goes in 058's login burst.
+Per human answer 2026-11-26 (open question 5), each notify after the burst lists only the quests
+whose offer changed against the last list sent to that player, and nothing goes out when none did.
 
 ### Bargains (`bargain.rs`)
 
@@ -667,6 +669,11 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
    `RAND_TASK_COMP_PARAM` comp num, open level, min dist (1, 14, 60); `RAND_TASK_POINT_PARAM`
    point min and max dist (40, 80). The drop's surround range (official `getKillDropSightRange`)
    is still unread: every player in the scene is paid.
+5. Answered (human answer 2026-11-26): `ServerCondMeetQuestListUpdateNotify` sends only the
+   changes against the last list sent to the player, not official 3.4's resend of every checked
+   quest. The full list stays in the login burst. The 7.2 message has both `add_quest_id_list`
+   and `del_quest_id_list`, so a removal goes out as a delta too. "If something breaks, revert":
+   the change is one commit.
 
 ## Progress
 
@@ -1423,3 +1430,9 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `finishRandTask` raises it after the drop and the count, for a successful task only. 061 holds
   the `RAND_TASK` entry. The random quest half (QST-16, official `SceneEncounterRandQuest`) stays
   unbuilt under 058's open question "Random parent quests". In-game check recorded, not run.
+- [11-26-2026] (19:05:00) QST-27 deltas, open question 5: `cond_meet::flush` compares each
+  checked quest with `CondMeet.offered` (the last list sent; the burst sends it whole) and lists
+  only a new offer in `add_quest_id_list` and a withdrawn one in `del_quest_id_list`; with neither,
+  no notify goes out. Tests `a_talk_that_changes_no_offer_sends_nothing` and
+  `a_quest_never_offered_is_never_listed_as_dropped` (new), and the offer, withdraw and queued
+  check tests reworded to deltas, each seen failing first. One in-game check added, not run.

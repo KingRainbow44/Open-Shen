@@ -52,7 +52,7 @@ pub(crate) fn check_all(world: &mut World, player: Entity) {
     check(world, player, &quests);
 }
 
-/// `QuestOp::CondMeet`: each pending quest added or dropped, one notify listing them all.
+/// `QuestOp::CondMeet`: one notify listing only the offers that changed since the last list sent.
 pub(crate) fn flush(world: &mut World, player: Entity) {
     // A later check queued accepts behind this op; only the last queued one reads their result.
     if is_queued(world, player, QuestOp::CondMeet) {
@@ -75,13 +75,14 @@ pub(crate) fn flush(world: &mut World, player: Entity) {
     };
     let mut notify = wire::ServerCondMeetQuestListUpdateNotify::default();
     for (quest, offer) in offers {
-        if offer {
-            meet.offered.insert(quest);
+        if offer && meet.offered.insert(quest) {
             notify.add_quest_id_list.push(quest.0);
-        } else {
-            meet.offered.remove(&quest);
+        } else if !offer && meet.offered.remove(&quest) {
             notify.del_quest_id_list.push(quest.0);
         }
+    }
+    if notify.add_quest_id_list.is_empty() && notify.del_quest_id_list.is_empty() {
+        return;
     }
 
     if let Some(uid) = audience(world, player) {
@@ -201,10 +202,7 @@ mod tests {
         let sent = updates(&mut harness);
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].add_quest_id_list, [TALKED_INTO.0]);
-        assert_eq!(
-            sent[0].del_quest_id_list,
-            [TALK_UNOFFERED.0, FORCED_TALKED.0]
-        );
+        assert!(sent[0].del_quest_id_list.is_empty());
     }
 
     #[test]
@@ -234,18 +232,13 @@ mod tests {
 
         assert!(offered(&harness).is_empty());
         let sent = updates(&mut harness);
-        let talked = [TALKED_INTO.0, TALK_UNOFFERED.0];
-        let every = [TALKED_INTO.0, TALK_UNOFFERED.0, FORCED_TALKED.0];
-        let dropped: Vec<&[u32]> = sent.iter().map(|u| &u.del_quest_id_list[..]).collect();
-        assert_eq!(dropped, [&talked[..], &every[..]]);
-        assert!(
-            sent.iter()
-                .all(|update| update.add_quest_id_list.is_empty())
-        );
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].del_quest_id_list, [TALKED_INTO.0]);
+        assert!(sent[0].add_quest_id_list.is_empty());
     }
 
     #[test]
-    fn every_talk_resends_each_talk_held_quest_even_unchanged_as_official() {
+    fn a_talk_that_changes_no_offer_sends_nothing() {
         let mut harness = with_built_conds();
         check_all(&mut harness.world, harness.player);
         harness.settle();
@@ -256,14 +249,19 @@ mod tests {
             harness.settle();
         }
 
-        let sent = updates(&mut harness);
-        assert_eq!(sent.len(), 2);
-        assert_eq!(sent[0], sent[1]);
-        assert_eq!(sent[0].add_quest_id_list, [TALKED_INTO.0]);
-        assert_eq!(
-            sent[0].del_quest_id_list,
-            [TALK_UNOFFERED.0, FORCED_TALKED.0]
-        );
+        assert_eq!(offered(&harness), [TALKED_INTO]);
+        assert!(updates(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_quest_never_offered_is_never_listed_as_dropped() {
+        let mut harness = with_built_conds();
+
+        check(&mut harness.world, harness.player, &[TALK_UNOFFERED]);
+        harness.settle();
+
+        assert!(offered(&harness).is_empty());
+        assert!(updates(&mut harness).is_empty());
     }
 
     const ROUNDS: QuestOp = QuestOp::RemoveParent {
@@ -297,6 +295,9 @@ mod tests {
     #[test]
     fn a_quest_checked_again_behind_a_queued_check_is_judged_by_the_last_one() {
         let mut harness = with_built_conds();
+        check_all(&mut harness.world, harness.player);
+        harness.settle();
+        harness.sent();
 
         push_with(&mut harness.world, harness.player, [ROUNDS], rounds);
 
