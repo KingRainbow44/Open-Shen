@@ -128,6 +128,7 @@ pub struct MonsterSpawn<'a> {
     pub entity: Option<Entity>, pub scene: Entity, pub monster_id: MonsterId, pub pos: Vec3,
     pub rot: Vec3, pub level: u32, pub born: MonsterBornType,
     pub script: Option<&'a MonsterScript>,
+    pub affixes: &'a [u32],   // official GM `-X`, joining the script's affixes (034's `spawn`)
 }
 
 /// On a scene entity: added to every group member's base level there (050's dungeon revise).

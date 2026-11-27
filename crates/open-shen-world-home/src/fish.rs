@@ -428,6 +428,7 @@ fn spawn_pond_fish(
             level: 1,
             born: MonsterBornType::DEFAULT,
             script: None,
+            affixes: &[],
         };
         if let Err(error) = spawn_monster(world, spawn) {
             debug!("home fish monster {monster_id} not spawned: {error}");

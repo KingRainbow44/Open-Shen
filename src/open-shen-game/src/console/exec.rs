@@ -218,6 +218,7 @@ fn spawn_one(
                 level: op.level,
                 born: MonsterBornType::DEFAULT,
                 script: None,
+                affixes: &[],
             };
             spawn_monster(world, monster)
         }
