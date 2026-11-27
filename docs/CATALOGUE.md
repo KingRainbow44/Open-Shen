@@ -6450,9 +6450,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [ ] **In-game:** with `open_shen_world_ability=trace`, log in and enter the big world; the log shows "scene ability invoke ... dispatched" and no "unknown entity 0x98100001" or "unknown entity 2551185409" line.
   - [x] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the server log has no `AbilityInvocationFailNotify`.
   - [x] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's effects (a shield, a summon) appear on the host's avatar.
-- [ ] **CMB-92** `AbilityInvocationFixedNotify` is read on 7.2 (handled in field order, but none of its six invoke fields has a 7.2 number).
+- [x] **CMB-92** `AbilityInvocationFixedNotify` is read on 7.2, its six invoke fields handled in field order.
   - unit-tested: world-ability `the_fixed_notify_is_handled_in_field_order`
-  - blocked: client recovery (v72 numbers of `invoke1st` to `invoke6th`)
+  - see also: PRO-50
 - [x] **CMB-93** The modifier change meta row: properties, thresholds and `duration` evaluated on the parent instance (a named config when there is no instance), a removal by local id, and an unknown local id failing. Element reactions are CMB-73 and special energy deltas CMB-51.
   - unit-tested: world-ability `modifier_change_added_applies_the_modifier`, `a_threshold_modifier_change_evaluates_on_the_parent_instance`, `modifier_change_evaluates_its_config_properties_on_the_parent_instance`, `modifier_change_removed_removes_the_modifier`, `modifier_change_without_an_instance_falls_back_to_the_named_config`, `modifier_change_with_an_unknown_local_id_fails`
 - [x] **CMB-147** Override param meta rows: a special float argument, an override param set or cleared, and a reinit that replaces the whole map.
@@ -6690,12 +6690,10 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - blocked: server data (079 "Challenge settle and counting")
 - [ ] **DUN-77** The reaction count types (`ELEMENT_REACTION_COUNT`, `CRYSTAL_ELEMENT_REACTION_COUNT`, `SWIRL_ELEMENT_REACTION_COUNT`) count the team's reactions near the group.
   - partial: refused at begin today (DUN-73)
-  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
-  - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
+  - unblocked: the reaction meta's trigger (6), reaction (11), source (15) and reactor (13) recovered; world-combat raises `ElementReactionTriggered` from 7.2 reports, the count not built
 - [ ] **DUN-78** `FREEZE_ENEMY_IN_TIME` counts monsters frozen inside its time.
   - partial: refused at begin today (DUN-73)
-  - partial: `AbilityMetaTriggerElementReaction.trigger_entity_id` recovered (6), nothing reads it
-  - blocked: client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields)
+  - unblocked: the reaction meta's trigger (6), reaction (11), source (15) and reactor (13) recovered; world-combat raises `ElementReactionTriggered` from 7.2 reports, the count not built
 - [ ] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` counts the damage a shield absorbs.
   - partial: refused at begin today (DUN-73) / needs CMB-32's server-side shield absorb
   - unblocked: `AbilityMixinGlobalShield.max_shield` recovered (8), the count not built
@@ -6880,8 +6878,8 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
 - [x] **DUN-37** Way points and slip revive points activate by client request or the script's `ActivateDungeonCheckPoint` (a repeat made newest); a new way point is announced to the instance, and each arrival gets the whole list.
   - unit-tested: world-dungeon `an_arrival_gets_the_whole_way_point_list`, `a_new_way_point_is_announced_to_the_instance`, `a_point_of_another_kind_is_refused`, `a_script_activation_announces_a_new_way_point_once`, `a_script_activation_of_a_known_point_makes_it_the_newest`, `a_script_activation_takes_a_slip_point_and_refuses_any_other_point`, `a_script_way_point_after_a_reset_waits_for_an_arrival`, `a_client_way_point_after_a_reset_waits_for_an_arrival`, `a_script_activation_off_an_instance_is_not_in_a_dungeon`, `a_slip_revive_point_is_kept_apart`; script-world-dungeon `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`, `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`
   - [ ] **In-game:** at AR 35 enter dungeon 103 from scene 3 point 218 (`tp -904 250 255 3`); once the first phase ends and group 220034001 moves the party down to the lower arena, it activates way point 3. Let the whole party fall and choose revive; the party stands on the lower arena (around `-0.1 -56.3 18.2`), not at the dungeon start.
-- [ ] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2.
-  - blocked: client recovery (v72 field for `murderer_entity_id`)
+- [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
+  - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
   - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit.
 
 ### 8.10 Settle and the result screen
@@ -13407,9 +13405,8 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [ ] **In-game:** in co-op, the host fires a charged shot at a monster and uses a dash skill; the gate trace shows `EvtBulletHitNotify` with `single_bullet_id` at 15 and the monster at 1, `EvtRushMoveNotify` with `rush_to_pos` at 15, and `EvtAnimatorStateChangedNotify` with `to_state_hash` at 5 and `layer` at 9, and the guest sees the hit and the dash.
   - [x] **In-game:** in co-op, the host aims a bow; the gate trace shows `EvtAvatarEnterFocusNotify` with its set flags among 2, 4, 5, 7, 11, 12 and 13, `unknown_01` at 1 (-1 so far) and nothing unknown, the guest's copy carries the same `unknown_01`, and the guest sees the host aim.
   - [ ] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
-- [ ] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields.
-  - partial: the cmd id is mapped / none of the six invoke fields, so fixed invocations decode empty
-  - blocked: client recovery (`AbilityInvocationFixedNotify` invoke fields)
+- [x] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields (`invoke1st` to `invoke6th` at 13, 11, 15, 12, 7 and 10).
+  - unit-tested: proto-v72 `v72_ability_invocation_fixed_notify_carries_its_six_invokes`
   - [ ] **In-game:** fight a group of monsters with skills and bursts for a minute; every `AbilityInvocationFixedNotify` on 6391 in the gate trace decodes with its invoke entries, none empty.
 - [x] **PRO-51** `EntityFightPropChangeReasonNotify` (2257) carries `change_hp_debts`.
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
@@ -13433,6 +13430,10 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [x] **In-game:** climb a cliff until stamina runs low, then eat two healing dishes in a row; the gate trace shows `SceneAvatarStaminaStepReq` (24614) answered on 23102 and `AvatarSatiationDataNotify` (9478), none undecodable, and the full-belly icon shows.
 - [x] **PRO-206** Ability sync decodes on their 7.2 ids: `AbilityChangeNotify` (3232), `AbilityInvocationFailNotify` (8013), `ClientAbilitiesInitFinishCombineNotify` (27048), `ClientAbilityChangeNotify` (29899), `ClientAbilityInitFinishNotify` (20121), `ServerGlobalValueChangeNotify` (21972), `ServerUpdateGlobalValueNotify` (26688), `AvatarEquipAffixStartNotify` (27131), `EntityTagChangeNotify` (23837), `CanUseSkillNotify` (3222). Behaviour: WLD-331, CMB-97, PLT-171, CMB-87, WLD-34, CMB-95.
   - [x] **In-game:** log in and use each avatar's skill once; the gate trace shows `ClientAbilityInitFinishNotify` (20121), `ClientAbilityChangeNotify` (29899), `AbilityChangeNotify` (3232) and `ServerGlobalValueChangeNotify` (21972), none undecodable.
+- [x] **PRO-307** `AbilityMetaTriggerElementReaction` carries its reaction (11), source (15) and reactor (13) element types beside the trigger entity (6).
+  - unit-tested: proto-v72 `v72_trigger_element_reaction_reads_its_reaction_source_and_reactor_types`
+  - see also: CMB-73, DUN-77
+  - [ ] **In-game:** apply Hydro to a hilichurl, then hit it with Pyro until a reaction shows; the gate trace decodes each `AbilityMetaTriggerElementReaction` with a nonzero `element_reaction_type` and no unknown field, and the one for the Pyro hit with `element_source_type` 1 (Fire) and `element_reactor_type` 2 (Water).
 
 ### 15.7 Party and avatars
 Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057. Milestones: M1, M4.
@@ -13847,7 +13848,7 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - [ ] **In-game:** finish an open-world timed challenge, then again faster; the second finish shows a new record, and the gate trace shows `ChallengeRecordNotify` on 28097 with `challenge_record_type` at 7 and `best_value` at 12.
 - [x] **PRO-109** The co-op candidate team decodes: `DungeonCandidateTeamInviteReq` (28226, uids packed 15), `DungeonCandidateTeamReplyInviteReq` (8475, `is_accept` 6), `DungeonCandidateTeamSetChangingAvatarReq` (1274, flag 15), `DungeonCandidateTeamChangeAvatarReq` (5316, guids packed 2), `DungeonCandidateTeamKickReq` (6833, uid 5) and the empty `DungeonCandidateTeamLeaveReq` (3442).
   - unit-tested: proto-v72 `v72_dungeon_candidate_team_invite_req_takes_28226_with_the_uids_packed_at_15`, `v72_dungeon_candidate_team_reply_invite_req_takes_8475_with_the_answer_at_6`, `v72_dungeon_candidate_team_set_changing_avatar_req_takes_1274_with_the_flag_at_15`, `v72_dungeon_candidate_team_change_avatar_req_takes_5316_with_the_guids_packed_at_2`, `v72_dungeon_candidate_team_kick_req_takes_6833_with_the_uid_at_5`, `v72_dungeon_candidate_team_leave_req_is_the_empty_class_at_3442`
-  - partial: `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` and `DungeonPlayerDieNotify.murderer_entity_id` are unmapped: no invite expiry, no killer entity
+  - partial: `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` is unmapped: no invite expiry
   - [x] **In-game:** A (100000005) hosts B in co-op, both at level 30 (`prop player_level 30 @<uid>`); `tp 1710 258 -663 3 @100000005`, A presses F at Valley of Remembrance, picks difficulty I and invites B; the gate trace shows `DungeonCandidateTeamInviteReq` on 28226 with B's uid packed at 15, then B accepts and it shows `DungeonCandidateTeamReplyInviteReq` on 8475 with `is_accept` at 6.
   - [x] **In-game:** in the Valley of Remembrance co-op candidate team A formed with B, B opens the character picker and swaps a member; the gate trace shows `DungeonCandidateTeamSetChangingAvatarReq` on 1274 with the flag at 15, then `DungeonCandidateTeamChangeAvatarReq` on 5316 with the picked guids packed at 2.
   - [x] **In-game:** in the Valley of Remembrance co-op candidate team A formed with B, A kicks B; the gate trace shows `DungeonCandidateTeamKickReq` on 6833 with B's uid at 5. Invite B again and have B leave the team; it shows the empty `DungeonCandidateTeamLeaveReq` on 3442.

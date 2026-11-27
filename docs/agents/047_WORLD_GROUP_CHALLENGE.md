@@ -1078,3 +1078,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     `a_gallery_without_a_control_group_refuses_the_level` and
     `dropping_the_arena_gallery_lets_go_of_one_already_gone`, each seen failing first on its
     `todo!()` stub. The stop itself is DUN-113's new in-game check, recorded, not run.
+- [11-27-2026] (13:09:20) On `feat/proto-v72-combat-field-recovery`, 009 recovers the 7.2 reaction
+  meta's `element_reaction_type` (11), `element_source_type` (15) and `element_reactor_type`
+  (13), so the reaction counters and `FREEZE_ENEMY_IN_TIME` no longer wait on the client: 043's
+  `record_reaction` already raises `ElementReactionTriggered` with the reaction for a 7.2 report.
+  Their counting is not built (DUN-77, DUN-78, refused at begin by DUN-73).

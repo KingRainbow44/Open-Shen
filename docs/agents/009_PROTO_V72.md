@@ -3269,3 +3269,32 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `v72_enter_arena_challenge_level_rsp_is_28646_with_the_retcode_at_4`, seen failing first.
     The game seam answers both requests (047). `ArenaChallengeFinishNotify` (22916) stays
     unmapped: nothing sends it.
+- [11-27-2026] (13:09:20) `feat/proto-v72-combat-field-recovery`, the combat and ability blockers of
+  CHECKLIST section 4, from static analysis of the 7.2 client. Each mapping is an
+  `overrides.json` entry with a golden test seen failing first; `v72/proto/` gains only these lines.
+  - `AbilityInvocationFixedNotify` (6391): `invoke1st` 13, `invoke2nd` 11, `invoke3rd` 15,
+    `invoke4th` 12, `invoke5th` 7, `invoke6th` 10. The 6391 sender takes six entries, the shape
+    of the 2.8 client's `SendPacketAbilityInvocationFixed(invoke1st, ..., invoke6th)`, and stores
+    them in turn at the offsets the parser reads those tags into. World-ability already handles
+    the six in field order (CMB-92, PRO-50). Golden test
+    `v72_ability_invocation_fixed_notify_carries_its_six_invokes`.
+  - `AbilityMetaTriggerElementReaction`: `element_reaction_type` 11, `element_source_type` 15,
+    `element_reactor_type` 13. The meta's only sender (argument type 20, which the client's
+    argument to class table confirms) has the 2.8 client's `TrySyncElementReactionToRemote`
+    shape (source caster, reaction, source element, reactor element, hit index): the caster goes
+    to 6, the argument typed by the client's reaction enum to 11, the two element enum arguments
+    to 15 then 13, the hit index to 4. Official 3.4 reads only the trigger and the reaction, as
+    043's `record_reaction` does, so a 7.2 reaction now raises `ElementReactionTriggered`; nothing
+    counts it yet (DUN-77, DUN-78). Golden test
+    `v72_trigger_element_reaction_reads_its_reaction_source_and_reactor_types`; PRO-307.
+  - `murderer_entity_id`: `DungeonPlayerDieNotify` 4, `WorldPlayerDieNotify` 14, by elimination.
+    Both carry the same three unnamed uint32s under the same 7.2 names; the death info copy
+    (0x14BF748A0) takes two of them (one keys the death reason config, one goes to the revive
+    dialog) and neither handler reads the third. The 7.0 client's copy likewise takes two and
+    skips the one Starlight-Protocol V70 names `murderer_entity_id`, and the 2.8 revive dialog
+    never reads it. The server already fills the dungeon one, and now its monster or gadget id
+    too (050, DUN-38); official 3.4 leaves the world one unset. Golden tests
+    `v72_dungeon_player_die_notify_names_the_murderer_at_4` and
+    `v72_world_player_die_notify_names_the_murderer_at_14`.
+  - Not settled here: QST-240 (no Theater target code reached), CMB-32's unnamed damage mixin
+    keys and CMB-109's inputs (045).

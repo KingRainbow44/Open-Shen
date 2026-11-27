@@ -380,7 +380,12 @@ leaves the instance like a quit, so a single-player instance still `Running` set
 ```rust
 pub struct ReviveState { pub used: u32, pub dead_since: Option<UnixMillis> }
 /// From 043's `AllAvatarsDead`; named apart from 042's `DieInfo`.
-pub struct DungeonDeath { pub die_type: PlayerDieType, pub murderer: Option<EntityId> }
+pub struct DungeonDeath {
+    pub die_type: PlayerDieType,
+    pub murderer: Option<EntityId>,
+    pub killer: Option<Killer>,
+}
+pub enum Killer { Monster(MonsterId), Gadget(GadgetId) }
 pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDeath);
 pub fn revive_by_slip(world: &mut World, player: Entity, die_type: PlayerDieType)
     -> Result<(), DungeonError>;
@@ -392,7 +397,8 @@ pub enum DieOption { Revive, Replay, Cancel(Departure) }   // PlayerDieOption 3,
   player joining the instance again starts with it cleared, `used` kept):
   record `dead_since`, raise `GroupEvent::DungeonAllAvatarDie` (89 trigger uses in the 7.1
   scripts), send `DungeonPlayerDieNotify { revive_count, wait_time, dungeon_id, die_type,
-  murderer_entity_id }` to the player, where `revive_count` is the revives used by every player
+  murderer_entity_id, monster_id | gadget_id }` to the player (the killer's config id, as official
+  `setMurdererEntityProtoInfo`), where `revive_count` is the revives used by every player
   (official `getAllPlayerReviveCount`) and `wait_time` is `CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME`
   (30 in 7.2, and when the row is missing); `DungeonDieOptionRsp.revive_count` is the same count.
   Nothing settles on an all-dead team (official `onAllAvatarDie` only records and notifies): the
@@ -2244,3 +2250,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   draws no countdown for these three however key 1 is sent, and the 4012 and 3001 checks now read
   the gate trace instead of a drawn countdown; L15-4 and L18-5 are closed. Whether to stand a
   server-made challenge in for it is under Open questions.
+- [11-27-2026] (13:09:20) DUN-38 on `feat/proto-v72-combat-field-recovery`: 009 recovers 7.2's
+  `murderer_entity_id` at 4, and `DungeonPlayerDieNotify` now also names the killer's monster or
+  gadget id, as official `setMurdererEntityProtoInfo` does. `DungeonDeath` gains `killer`, which
+  the game seam fills from the murderer's `Monster` or `Gadget` (the lookup the world die notify
+  already used, now shared). Test `the_die_notify_names_the_murderer_and_its_monster`, seen
+  failing on a `todo!()` stub first. DUN-38's in-game check stays unticked.
