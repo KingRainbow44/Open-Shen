@@ -318,30 +318,30 @@ pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: PlayerStartMatc
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 
     if let Ok(target) = checked {
-        begin(world, ctx, target);
+        begin(world, ctx.player, ctx.uid, target);
     }
 }
 
 /// Official `startMatch`: every type but a card game opens the world to matched guests.
-fn begin(world: &mut World, ctx: &HandlerCtx, target: MatchTarget) {
+pub(crate) fn begin(world: &mut World, player: Entity, uid: Uid, target: MatchTarget) {
     world
-        .entity_mut(ctx.player)
+        .entity_mut(player)
         .insert(MatchState::Starting { target });
 
     let uids = match target {
-        MatchTarget::Gcg { .. } => vec![ctx.uid],
+        MatchTarget::Gcg { .. } => vec![uid],
         _ => {
-            match_state::set_enter_setting(world, ctx.player, MpSettingType::ENTER_FREELY);
+            match_state::set_enter_setting(world, player, MpSettingType::ENTER_FREELY);
             world
-                .get::<MatchFacts>(ctx.player)
-                .map_or_else(|| vec![ctx.uid], |facts| facts.world_members.clone())
+                .get::<MatchFacts>(player)
+                .map_or_else(|| vec![uid], |facts| facts.world_members.clone())
         }
     };
     let players = match_players(world, &uids);
     request(
         world,
         StartMatch {
-            uid: ctx.uid,
+            uid,
             target,
             players,
         },
