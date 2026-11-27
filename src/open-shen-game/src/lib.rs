@@ -216,7 +216,7 @@ impl GameServer {
         let endpoint = listener.endpoint().to_string();
         let presence =
             login::start_presence(&env, endpoint, config.heartbeat_interval, stop.clone()).await?;
-        // Last: the all-in-one starts gate once the game answers, so a ping means ready.
+        // Last, so a ping means the pack is loaded; the all-in-one waits only 5 s for it.
         let ping_stop = stop.child_token();
         let ping = broker.serve_ping(ping_stop.clone()).await?;
         let mut readers = JoinSet::new();
