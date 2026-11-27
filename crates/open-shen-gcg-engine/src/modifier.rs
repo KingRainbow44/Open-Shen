@@ -318,12 +318,15 @@ impl Duel {
                             ..Used::of(&held)
                         });
                     }
-                    Modifier::BeingHitDamageReduceToHalf { when }
+                    Modifier::BeingHitDamageReduceToHalf { when, keep_usage }
                         if self.covers(held.card, damage.target)
                             && self.holds(catalog, &ctx, when) =>
                     {
                         halvings += 1;
-                        halves.push(Used::of(&held));
+                        halves.push(match keep_usage {
+                            true => Used::sparing(&held),
+                            false => Used::of(&held),
+                        });
                     }
                     _ => {}
                 }

@@ -349,6 +349,8 @@ mod tests {
     const BUNNY: u32 = 900_013;
     /// Stonehide: 3 usages as shield, one a hit, one more when it decreased a Geo hit.
     const STONE: u32 = 900_014;
+    /// `HALVE` that takes no usage.
+    const HALVE_KEEPING: u32 = 900_015;
     const ON_ACTIVE: Place = Place::Status { on: Target::Active };
 
     /// One status per id above, each holding its one modifier and two usages.
@@ -363,6 +365,10 @@ mod tests {
                 r#"{"type": "BeingHitDamageRevise", "delta": -1}"#,
             ),
             (HALVE, r#"{"type": "BeingHitDamageReduceToHalf"}"#),
+            (
+                HALVE_KEEPING,
+                r#"{"type": "BeingHitDamageReduceToHalf", "keep_usage": true}"#,
+            ),
             (GUARD, r#"{"type": "AddShield", "points": 2}"#),
             (
                 INFUSE,
@@ -826,6 +832,19 @@ mod tests {
 
         assert_eq!(lost, 1);
         assert_eq!(duel.stats[1].shield_absorbed, 3 + 2);
+    }
+
+    #[test]
+    fn a_halving_keeping_its_usage_spends_none() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[HALVE, HALVE_KEEPING]);
+
+        let lost = physical_hit(&mut duel, &catalog, 4);
+
+        assert_eq!(lost, 1);
+        assert_eq!(usages(&duel, Controller::B, HALVE), 1);
+        assert_eq!(usages(&duel, Controller::B, HALVE_KEEPING), 2);
     }
 
     #[test]

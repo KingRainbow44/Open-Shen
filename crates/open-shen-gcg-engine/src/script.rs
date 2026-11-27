@@ -757,6 +757,9 @@ pub enum Modifier {
     BeingHitDamageReduceToHalf {
         #[serde(default)]
         when: Condition,
+        /// Takes no usage.
+        #[serde(default)]
+        keep_usage: bool,
     },
     DamageRevise {
         delta: Value,
@@ -877,7 +880,7 @@ impl Modifier {
             | Self::ChangeCharacterReviseCost { when, .. }
             | Self::PlayCardCostFromToken { when, .. }
             | Self::ChangeCharacterSetQuick { when }
-            | Self::BeingHitDamageReduceToHalf { when }
+            | Self::BeingHitDamageReduceToHalf { when, .. }
             | Self::AttachPhysicDamageToElement { when, .. }
             | Self::SetDamageElement { when, .. }
             | Self::FixRerollDice { when, .. }

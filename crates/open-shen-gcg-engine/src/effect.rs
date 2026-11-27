@@ -1909,7 +1909,9 @@ impl Duel {
             });
         }
 
-        if token == TokenKey::LIFE && after <= 0 && self.in_play(card) {
+        let spent = token == TokenKey::LIFE && after <= 0 && self.in_play(card);
+        // A preparing card leaves once its skill is used, so an emptied shield keeps it.
+        if spent && self.prepared_skill(catalog, card).is_none() {
             return self.leave_play(catalog, card, reason);
         }
         if token == TokenKey::NYX_VALUE && after != before && self.in_play(card) {
@@ -2015,7 +2017,8 @@ impl Duel {
             duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
         let counter = counter.map(|start| (TokenKey::COUNTER, self.value(catalog, ctx, start)));
         let usage = usage.map(|count| (TokenKey::LIFE, self.value(catalog, ctx, count)));
-        let shield = shield.map(|points| (TokenKey::SHIELD, self.value(catalog, ctx, points)));
+        let shield =
+            shield.map(|points| (shield_token(catalog, id), self.value(catalog, ctx, points)));
         let overrides: Vec<(TokenKey, i32)> = [duration, counter, usage, shield]
             .into_iter()
             .flatten()
@@ -2492,6 +2495,20 @@ fn stacked(held: i32, start: i32, cap: Option<i32>) -> i32 {
         Some(cap) if held >= cap => held,
         Some(cap) => held.saturating_add(start).min(cap),
     }
+}
+
+/// The token card `id`'s first `AddShield` counts its points in, `SHIELD` when it has none.
+fn shield_token(catalog: &CardCatalog, id: CardId) -> TokenKey {
+    let skills = catalog.card(id).map_or(&[][..], |card| &card.skills);
+    skills
+        .iter()
+        .filter_map(|skill| catalog.script(*skill))
+        .flat_map(|script| &script.modifiers)
+        .find_map(|modifier| match modifier {
+            Modifier::AddShield { token, .. } => Some(*token),
+            _ => None,
+        })
+        .unwrap_or(TokenKey::SHIELD)
 }
 
 #[cfg(test)]
@@ -4558,6 +4575,21 @@ mod tests {
         let card = duel.field(Controller::A).combat_statuses[0];
 
         assert_eq!(token(&duel, card, TokenKey::SHIELD), Some(3));
+    }
+
+    #[test]
+    fn create_card_shield_fills_the_token_its_shield_counts_in() {
+        let catalog = status(r#""modifiers": [{"type": "AddShield", "token": 8, "points": 1}]"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let shielded = r#"{"type": "CreateCard", "card": 900001,
+            "place": {"type": "CombatStatus", "side": "Own"}, "shield": 3}"#;
+
+        run(&mut duel, &catalog, a, effect(shielded));
+        let card = duel.field(Controller::A).combat_statuses[0];
+
+        assert_eq!(token(&duel, card, TokenKey::LIFE), Some(3));
+        assert_eq!(token(&duel, card, TokenKey::SHIELD), None);
     }
 
     #[test]
