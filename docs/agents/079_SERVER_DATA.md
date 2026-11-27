@@ -207,6 +207,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-craft-unlocks-and-env-animal-codex`).
 - [11-26-2026] (10:00:15) A dated line under the random tasks and encounter quests entry: the
   pattern id is the task id, and random quests share the pattern scripts and the reward cap (060).
+- [11-26-2026] (23:26:46) The mp play and scene play invite countdown entry (071,
+  `feat/feature-match-mp-play-owner-invite`).
 
 ## Entries
 
@@ -3433,3 +3435,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   per activity (5023, 5111), not per map.
 - **Recoverable:** full with a four-player round per activity; partial (a prefix) with fewer.
 - **Recorded:** `[11-26-2026]` plan 051, `feat/world-play-hide-and-seek-skill-pick`.
+
+### Mp play and scene play invite countdown
+
+- **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `mp_play.rs`; the scene play
+  invite, not built, reads the same value).
+- **Missing:** official `ConstValueExcelConfigMgr::getInviteValidTimeSec`, the seconds an owner's
+  mp play or scene play invite stays open (`startInviteFlow` keeps the invite until
+  `now + cd + 5` s and sends `cd` in the invite notify). Today an mp play start with guests in the
+  world answers `FAIL` and sends no invite.
+- **Why server-side:** no generic invite row in the 7.2 client's `ConstValueExcelConfigData`
+  (only the dungeon candidate, dungeon restart and card game ones); hk4e-sources shows only the
+  getter, and its `checkConfig` names the backing row in a string the decompile leaves out.
+- **Packets:**
+  - `MpPlayOwnerInviteNotify` (down, 29602), `cd` at 4: sent to every player of the world when
+    the host starts an open mp play with guests in the world (`MpPlayOwnerStartInviteReq`, 8549,
+    `is_skip_match` false).
+  - `ScenePlayOwnerInviteNotify` (down, 9925), `invite_cd` at 11: the same for a scene play's
+    start with guests (`ScenePlayOwnerStartInviteReq`, 22320).
+- **Derivation:** `cd` is the const in seconds, the same in both notifies; one recording settles
+  it. A guest's `MpPlayGuestReplyInviteRsp` answering `FAIL` just past `cd + 5` s confirms the
+  grace.
+- **Recoverable:** full, from one recorded invite; no 7.2 mp play is current and scene plays open
+  only inside activities, so the recording waits on one that runs.
+- **Recorded:** `[11-26-2026]` plan 071, `feat/feature-match-mp-play-owner-invite`.

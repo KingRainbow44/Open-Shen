@@ -528,23 +528,89 @@ pub struct PlayRecord { pub entry_id: u32, pub play_type: u32, pub closed: bool,
 ```
 
 Built: the records, their save part and `play::on_play_opened` and `on_play_closed` for the seam.
-Not built: the handlers below. `MpPlayOwnerCheckReq` (base 1848, 7.2 29037) and
-`MpPlayOwnerStartInviteReq` (base 1849, 7.2 8549) are mapped since 11-26-2026 (009). `ScenePlayOwnerCheckReq` (7.2 21411) and
-`ScenePlayOwnerStartInviteReq` (22320) are mapped since 11-24-2026 (009), but official's check
-runs `PlayerMatchComp::checkMatchAvailability` and `checkSkipMatchAvailability` (the mp mode
-checks, not built here), the start with guests sends official `getInviteValidTimeSec`, a const
-the 7.2 client lacks, and a lone owner's skip-match start enables a scene play battle (051:
-listed, not designed). No 7.2 scene play opens outside an activity action, so the check would
-only ever answer `MP_PLAY_NOT_ACTIVE`. With no way to start an invite, the guest reply handlers
-wait too.
-
 Records are opened and closed by world-play (051) through events `PlayOpened` and `PlayClosed`
-(assumed names, seam-routed). Handlers: `MpPlayOwnerCheckReq` and `ScenePlayOwnerCheckReq` answer
-whether the owner can start (open record, world host, not in match); `*OwnerStartInviteReq` with
-`is_skip_match` false starts an `InviteFlow` over the world's guests, with it true starts a
-`MatchTarget::MpPlay` match; the all-agreed outcome pushes `StartMatchedPlay` as above. Every 7.2
-`MpPlayMatchExcelConfigData` row is a past activity (Crucible, Aster, Dragonspine, Water Sprite,
-Winter Camp), so no record opens in practice (agent: build the flow, expect it idle).
+(assumed names, seam-routed). Every 7.2 `MpPlayMatchExcelConfigData` row is a past activity
+(Crucible, Aster, Dragonspine, Water Sprite, Winter Camp), so no record opens in practice (agent:
+build the flow, expect it idle).
+
+Scene play: `ScenePlayOwnerCheckReq` (7.2 21411) and `ScenePlayOwnerStartInviteReq` (22320) are
+mapped since 11-24-2026 (009), but a lone owner's skip-match start enables a scene play battle
+(051: listed, not designed) and the start with guests sends the invite countdown below. No 7.2
+scene play opens outside an activity action, so the check would only ever answer
+`MP_PLAY_NOT_ACTIVE`. Not built.
+
+### Mp play owner check, invite and guest reply (`mp_play.rs`)
+
+Official `MpHandler::onMpPlayOwnerCheckReq`, `onMpPlayOwnerStartInviteReq` and
+`onMpPlayGuestReplyInviteReq` over `PlayerMpPlayComp`'s `checkInviteFlowCond`, `startInviteFlow`
+and `onGuestReply`. `MpPlayOwnerCheckReq` (7.2 29037), `MpPlayOwnerStartInviteReq` (8549) and
+`MpPlayGuestReplyInviteReq` (21206) are registered with `on_request`.
+
+```rust
+/// Official `PlayerMatchComp::checkMatchAvailability`, shared with `check_start` (request.rs).
+pub(crate) fn check_availability(world: &World, player: Entity) -> Result<(), Retcode>;
+/// Official `checkSkipMatchAvailability`.
+pub fn check_skip_match(world: &World, player: Entity, play_id: u32) -> Result<(), Retcode>;
+/// Official `checkInviteFlowCond`; the refusal names the player (`wrong_uid`).
+pub fn check_invite(world: &World, player: Entity, play_id: u32, is_skip_match: bool)
+    -> Result<(), StartRefusal>;
+
+/// Official `PlayerMpPlayComp::InviteInfo`, on the owner; runtime only, replaced by each start.
+#[derive(Component)]
+pub struct MpPlayInvite { pub play_id: u32, pub agreed: Vec<Uid>, pub refused: Vec<Uid>,
+                          pub deadline: UnixMillis, pub is_skip_match: bool }
+pub struct ReplyEffect { pub start: bool, pub all_agree: Option<bool> }
+impl MpPlayInvite {
+    /// Official `onGuestReply`'s counting over the world's player count.
+    pub fn reply(&mut self, guest: Uid, reply: MatchReply, players: usize) -> ReplyEffect;
+}
+```
+
+- `check_availability`, in official order: not in the own world or in a dungeon
+  (`MATCH_INCORRECT_SCENE`), not `Idle` (`MATCH_ALREADY_IN_MATCH`), `OPEN_STATE_MULTIPLAYER`
+  closed (`MP_OPEN_STATE_FAIL`). `check_start` runs it before its own checks. Not built for want
+  of a fact, as in `check_start`: the client data version ban (a server config switch official
+  ships off), mp availability (`MP_MODE_NOT_AVAILABLE`), an apply in flight
+  (`MATCH_APPLYING_ENTER_MP`), the owner entering another world (`MP_TARGET_ENTERING_OTHER`).
+- `check_skip_match`: not `Idle` (`MATCH_ALREADY_IN_MATCH`); no `MpPlayMatchExcelConfigData` row,
+  or a row with `isMatchNecessary` (`FAIL`); in no world, or a world of other than one player
+  (`FAIL`). Not built, as above: the apply in flight, mp availability, entering another world, and
+  another player pre-entering (`MP_IN_MPING_MODE`). `isMatchNecessary` is scrambled in 7.2 and read
+  from `NOEINEGEMMC`, true on row 1 only, as 3.4's flag (agent, client recovery in 018).
+- `check_invite`: every player of the world, host first, holds the play's record open, else
+  `MP_PLAY_NOT_ACTIVE` naming the first that does not (official walks its unordered player map, so
+  the host-first order is agent); then `check_skip_match` or `check_availability`, a refusal
+  naming the owner. Official's feature switch (`FEATURE_CLOSED`) has no counterpart here; every
+  play is switched on.
+- `MpPlayOwnerCheckReq`: the answer echoes `mp_play_id` and `is_skip_match`; `check_invite`'s
+  refusal with its `wrong_uid`; then the owner's own record missing or closed
+  (`MP_PLAY_NOT_ACTIVE`) or holding a reward for the owner (`MP_PLAY_REMAIN_REWARDS`), each
+  naming the owner.
+- `MpPlayOwnerStartInviteReq`: the answer echoes both fields, with `check_invite`'s retcode (it has
+  no `wrong_uid`); then the owner's record missing or closed (`FAIL`). Alone in the world: a skip
+  pushes `StartMatchedPlay { target: MpPlay }` for the owner (official `jumpMpPlay`, the same
+  start `onMatchSucc` makes), otherwise official `startMpPlayMatch`: `check_availability` again,
+  then the match starts as `PlayerStartMatchReq`'s does, without its answer. Official's play
+  state check (a play past its idle state) has no counterpart: no play runs here. With guests,
+  official sends each player `MpPlayOwnerInviteNotify { cd, is_remain_reward }` and keeps the
+  invite until `now + cd + 5` s, `cd` being `getInviteValidTimeSec`, a server-only const
+  ([079](079_SERVER_DATA.md#mp-play-and-scene-play-invite-countdown)). Until it is recovered the
+  start with guests answers `FAIL` and opens no invite (agent: a `SUCC` with no prompt leaves the
+  owner waiting).
+- `MpPlayGuestReplyInviteReq`, official order: in no world, or the guest the world's host
+  (`FAIL`); the host's invite missing or for another play, or past its deadline (`FAIL`; official
+  sets no timer, so a late reply is the only timeout); no row, or the host's record missing or
+  closed (`FAIL`). Then `MpPlayGuestReplyNotify` to the world but the guest, the reply counted (a
+  guest's repeat answer is not counted twice; agree and refuse lists are kept apart, as official),
+  and once the agreed, owner included, reach the world's player count, the play starts as a lone
+  owner's would (a match, or `StartMatchedPlay` for a skip), a failure only logged; once agreed
+  and refused together reach it, `MpPlayInviteResultNotify { all_agree }` (no refusal) to the
+  whole world. The answer carries the retcode only, as official's.
+
+Tests: the availability checks, the skip-match checks, the record check naming its player, both
+owner handlers' answers and starts, the reply counting and its notifies, the late reply. The
+start with guests, the prompt and the result on the client are in-game checks waiting on an mp
+play that opens.
 
 ### Game glue (`open-shen-game`)
 
