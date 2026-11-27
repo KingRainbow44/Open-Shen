@@ -22,6 +22,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **B12-3** A login with a rewind step pointing into a room (37503, room 1005 `PlayerPos`)
+  reruns the rollback but leaves the player in the big world where they logged out.
+  Tests: QST-18.
 - [ ] **B12-2** `give` past a stack cap (100031 at 9999) sends `CheckAddItemExceedLimitNotify` with
   len 2 (only reason 38, no `exceeded_item_list` on the wire), and the 7.2 client shows no notice.
   Tests: PRO-66.

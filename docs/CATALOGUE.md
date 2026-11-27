@@ -7052,6 +7052,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** fail a quest step whose fail exec rolls back to a checkpoint with a rewind avatar point while the avatar is alive; the player is moved to the checkpoint's position at once.
   - [ ] **In-game:** in 35101, let the whole team die and press revive on the death screen; the team stands up at 35100's rewind point `Q351PlayerRewind1` in scene 3, not at the nearest waypoint, and 35101 runs again.
   - [ ] **In-game:** in main 375 with 37503 as its current step, stand in Mondstadt, log out and log back in; the player loads into room 1005 at its rewind point `PlayerPos`. Then `quest finish 37503 @<uid>`, walk out of the room, enter a domain, log out inside it and log back in; the login lands in Mondstadt by the domain's entrance, not in room 1005.
+    - FAIL 2026-11-27 B12-3: with 37503 reached from 37501, logging in from Mondstadt reruns the rollback but lands in scene 3, not room 1005.
 
 ### 9.2 The quest log, variables and quest notifies
 Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `tribal.rs`, `cond_meet.rs`, `handlers.rs`). Plans: 058, 059. Milestone: M5.
