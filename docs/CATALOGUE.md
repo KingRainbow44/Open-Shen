@@ -2737,7 +2737,7 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
     `will_unload_is_handled_before_members_are_removed`,
     `a_refresh_requested_from_lua_runs_will_refresh_against_the_old_members`,
     `a_pending_refresh_is_replaced_by_a_later_one`
-  - [ ] **In-game:** from inside a domain, leave it back to Mondstadt, then `tp -644 135 3750 3`;
+  - [x] **In-game:** from inside a domain, leave it back to Mondstadt, then `tp -644 135 3750 3`;
     the server log shows no `settle guard tripped` line, and with `RUST_LOG=open_shen_script=debug`
     group 133301142 logs its `TD_DeathFieldStandard GroupLoad` lines.
 - [x] **WLD-134** Group variables raise `VARIABLE_CHANGE` with new and old values on every write,
@@ -13068,6 +13068,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [x] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` limits are 1, walk for a few seconds; the gate trace shows `ForceDragAvatarNotify` on 27804 with `delta_time_ms` near 500 at 8, and once a move is accepted again one with only `is_first_valid` set at 11.
 - [x] **PRO-305** The client's drag-back request `ForceDragBackTransferNotify` decodes on 29057. Behaviour: WLD-357.
   - unit-tested: proto-v72 `v72_force_drag_back_transfer_notify_is_29057`
+  - [x] **In-game:** run WLD-53's strict-row walk; about 10 s after the avatar is more than 20 m from where it started, the gate trace shows `ForceDragBackTransferNotify` decoded on 29057, never an undecodable command.
 - [x] **PRO-163** `EntityMoveRoomNotify` has a 7.2 command (8527: `entity_id` 3, `dest_room_id` 5), so house room moves are decoded. Behaviour: WLD-65.
   - [x] **In-game:** run WLD-53's strict-row walk; about 10 s after the avatar is more than 20 m from where it started, the gate trace shows `ForceDragBackTransferNotify` decoded on 29057, never an undecodable command.
   - [ ] **In-game:** in a Floating Abode realm, walk into the mansion and from room to room; the gate trace shows each `EntityMoveRoomNotify` decoded, never an undecodable command.
