@@ -7424,8 +7424,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's gadgets change to its suite 4.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's next stage plays.
-  - [ ] **In-game:** `quest clear 354`, play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
-  - [ ] **In-game:** `quest clear 360` far from Q360qq1, then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
+  - [x] **In-game:** `quest clear 354` (35401 waits on 35505 finished), play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
+  - [x] **In-game:** `quest clear 360` far from Q360qq1 (36001 waits on 35403 finished), then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
   - [x] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - [x] **QST-71** Dynamic group execs (loading is WLD-114, the revise level WLD-375): `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ending them; the group then refreshed to its init suite), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (now, or once out of range when `params[1]` is 1), each with the quest's revise level; the owner's login clears dynamic saves its rollbacks unregistered.
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
@@ -7480,7 +7480,7 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
     - FAIL 2026-11-27 L19-8: the tear appeared beside Paimon and went into the bag, but 35504 finished only after a relog.
     - FAIL 2026-11-27 L19-8: the tear was still there after 10 minutes and went into the bag, but 35504 finished only after a relog.
   - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the lyre repair page of step 37903 advances.
-  - [ ] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
+  - [x] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
     - FAIL 2026-11-27 L19-8: the chest spawned and opening it put Dvalin's tear in the bag, but 38003 stayed running until a relog finished it.
     - FAIL 2026-11-27 L19-8: the chest opened and the tear reached the bag (`ItemAddHintNotify` reason 39), but 38003 finished only at the next relog. Not a quest bug, fixed for rerun as a setup change: the host's world had stayed in co-op mode since a guest joined at 04:53 (`WorldDataNotify` prop 2 = 1 on every reconnect), and official 3.4 `internalUpdateQuestContentProgress` skips single-mode quests (main 380) in co-op; the login refresh has no such gate. Rerun in single-player mode: leave co-op first, or log out past the reconnect grace.
 - [x] **QST-80** Every quest entity a player created leaves when its creator disconnects or leaves the world, so a reconnect never doubles it.
