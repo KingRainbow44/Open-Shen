@@ -1921,3 +1921,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   path order; the real pack's site counts move to match. Tests
   `a_name_in_both_7_2_dumps_keeps_the_plain_copy` and
   `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`, seen failing first.
+- [11-26-2026] (22:57:15) On `fix/game-team-resonance-swap-order` (L19-1, 041, 11-26 entry):
+  `sync_field_grants` no longer sends; it marks each avatar whose grants changed `UntoldGrants`,
+  and `tell_field_grants`, registered as world-scene's `team_updated` hook, sends each marked,
+  loaded avatar its `AbilityChangeNotify` after the team update. Told first, the 7.2 client added
+  a stayer's new resonance ability before the update named the resonance, so its `AttackRatio`
+  stayed 0.

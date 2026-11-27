@@ -37,6 +37,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   list once; the ice hilichurl's config repeats four sleep and sit abilities, so its id 20 is
   `Monster_Hili_Ice_EliteSet` where ours was the second `Hili_None_TurnToSit`. Monster embryos now
   skip repeats too. Tests: CMB-89.
+- [ ] **L19-1** (fixed for rerun) Swapping a second Pyro avatar into a team showed Fervent
+  Flames, but only the new avatar's ATK rose 25%: the three stayers' client added
+  `TeamResonance_Fire_Lv2` with `AttackRatio` 0. Their `AbilityChangeNotify` went out before the
+  `SceneTeamUpdateNotify` carrying the new resonance list. Official 3.4 sends
+  `TeamResonanceChangeNotify` before the ability refresh; 7.2 trims that notify, so the update now
+  goes first and each loaded stayer's `AbilityChangeNotify` follows it, as R01-6's fishing swap
+  (041, 11-26 entry). Tests: ACC-190, CMB-152, WLD-37.
 - [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
   `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
   opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.

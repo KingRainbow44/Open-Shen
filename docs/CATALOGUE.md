@@ -969,9 +969,10 @@ Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`)
 Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Milestones: M4, M8.
 
 - [x] **ACC-190** Elemental resonance: the official resonances of a full field team (two of one element, four different elements), one per group, granted to the formal field avatars (trial avatars neither count nor get one) and shown in the party screen; a depot change moves it.
-  - unit-tested: player-core `two_pyro_avatars_activate_the_fire_resonance`, `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`, `one_resonance_per_group_is_active`, `a_trial_avatar_is_neither_counted_nor_granted_a_resonance`, `changing_a_field_avatars_depot_moves_the_resonance`
+  - unit-tested: player-core `two_pyro_avatars_activate_the_fire_resonance`, `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`, `one_resonance_per_group_is_active`, `a_trial_avatar_is_neither_counted_nor_granted_a_resonance`, `changing_a_field_avatars_depot_moves_the_resonance`; game `a_second_pyro_swapped_in_updates_first_then_tells_each_stayer_its_quarter_attack`
   - see also: WLD-37, CMB-152
   - [ ] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
+    - FAIL 2026-11-27 L19-1: swapping a second Pyro in shows Fervent Flames, but only the new avatar's ATK rises 25%; the three stayers' client `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `AttackRatio` 0, after their `AbilityChangeNotify` went out before the `SceneTeamUpdateNotify` carrying [10101]. Fixed for rerun: the team update now goes first, then each loaded stayer's `AbilityChangeNotify`, since 7.2 trims official 3.4's earlier `TeamResonanceChangeNotify` and the update is where the client reads the resonance.
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
 - [ ] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`
@@ -1664,9 +1665,10 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
     `a_direct_team_sync_sends_its_one_update_in_place_with_the_resonances`,
     `a_guest_joining_sends_one_update_carrying_the_rebuilt_resonances`,
     `a_guest_leaving_sends_the_rest_one_update_carrying_the_rebuilt_resonances`; world-ability
-    `a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo`; game
+    `a_team_change_updates_first_carrying_every_new_embryo_then_tells_the_loaded_avatar`; game
     `a_guests_join_update_carries_the_hosts_new_resonance_embryos`,
-    `a_swap_that_changes_the_resonance_tells_the_stayers_then_updates_once_then_attaches`
+    `a_swap_that_changes_the_resonance_updates_once_then_tells_the_stayers_then_attaches`,
+    `a_second_pyro_swapped_in_updates_first_then_tells_each_stayer_its_quarter_attack`
   - see also: ACC-190, CMB-152, FEA-178
   - [ ] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then out;
     the Pyro resonance shows at once and goes at once, and the packet log shows one
@@ -6382,12 +6384,12 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-151** A pose parameter meta row is stored for late joiners (CMB-96 replays it).
   - unit-tested: world-ability `set_pose_parameter_stores_it_for_late_joiners`
 - [x] **CMB-152** Elemental resonance counts on the server: the `TeamResonance_*` embryo player-core grants (ACC-190) takes the override map the 7.2 client echoes for it, so a recomputed hit includes the resonance's ATK bonus.
-  - [x] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
-  - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`, `a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo`; game `a_guests_join_update_carries_the_hosts_new_resonance_embryos`
+  - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance applies once: ATK on each player's attributes page includes the 25% bonus a single time.
+  - unit-tested: world-ability `the_client_echo_of_an_embryo_sets_the_map_its_modifiers_read`; world-combat `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `a_resonance_resend_carries_the_embryos_granted_in_the_same_pass`, `a_team_change_updates_first_carrying_every_new_embryo_then_tells_the_loaded_avatar`; game `a_guests_join_update_carries_the_hosts_new_resonance_embryos`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set up Amber, Bennett, Zhongli and Kaeya (Pyro resonance), then hit a Lv1 hilichurl with Kaeya's E and another with Zhongli's normal attacks; each "server damage" line matches the client's number and the HP bar drops by it.
     - FAIL 2026-11-26 L16-6: Amber (host) and Mavuika (guest) get `team_resonance_list` [10101], but neither attributes page shows the 25% (Mavuika base and current ATK both 62.82).
     - FAIL 2026-11-26 L16-6: `team_resonance_list [10101]` reached both, but neither page showed a bonus and the server's props for the guest's Mavuika held no `6`. Fixed for rerun: the guest's scene team resend went out before its new embryos were granted, so the guest's client never added `TeamResonance_Fire_Lv2` to its own avatars; the grant now runs first. No `6` in the server's notifies is official 3.4 (it notifies no ability-layer prop), so whether the page can show the bonus is unconfirmed.
-  - [x] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
+  - [ ] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
 - [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps, finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene.
@@ -9462,7 +9464,7 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
     lead, enter fishing at another pond, then walk more than 50 m from it; the team screen edits the
     preset team again, not a fishing team.
 - [x] **FEA-178** Casting, the bite and the battle (`StartFishingReq`, `FishCastRodReq` with the bag's bait, `FishBiteReq` paying the bait, `FishBattleBeginReq`, `FishBattleEndReq`); `ExitFishingReq` and the script's `StopFishing` end it.
-  - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`, game `a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups`, `a_swap_that_changes_the_resonance_tells_the_stayers_then_updates_once_then_attaches`, world-ability `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
+  - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`, game `a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups`, `a_swap_that_changes_the_resonance_updates_once_then_tells_the_stayers_then_attaches`, world-ability `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6). Fixed for rerun: the swap's team update now goes out before the fishing ability groups attach.
   - see also: WLD-290
   - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`), from a team without the
