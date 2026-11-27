@@ -188,6 +188,7 @@ fn create(
                 level: info.level,
                 born: MonsterBornType::DEFAULT,
                 script: None,
+                affixes: &[],
             };
             spawn_monster(world, spawn).map_err(|_| "monster spawn failed")?
         }

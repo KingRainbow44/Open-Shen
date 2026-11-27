@@ -1144,9 +1144,9 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-222** `tp <x> <y> <z> [scene]` teleports the target; outside a scene it is refused.
   - unit-tested: game `tp_parses_a_position_and_an_optional_scene`, `teleport_and_spawn_outside_a_scene_are_rejected`
   - [x] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and the avatar stands at that spot in Teyvat.
-- [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds.
-  - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`
-  - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
+- [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds; `spawn monster <id> <count> <level> <affix_id...>` adds affixes as official GM `-X` does (in-game under WLD-264 and CMB-113).
+  - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`, `spawn_monster_takes_every_word_after_the_level_as_an_affix`, `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`
+  - [ ] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
 - [x] **ACC-224** `killall [group|all] [force]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group id that group's), sparing partners and other scenes; a monster in limbo stops at its floor unless `force` is given.
   - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`
   - [x] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
@@ -4483,12 +4483,15 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `random_create_makes_one_gadget_of_the_list`,
     `create_gadget_places_the_gadget_in_the_actions_room`,
     `create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
-  - [x] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
     `created_gadgets_and_moving_platforms_take_their_owners_group_vision_type`
+  - [x] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
-  - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it died,
-    for a co-op partner too.
+  - [ ] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` (affix 8005,
+    `MonsterInfusionAffix_Crucible_Ice_Small`, whose `ServerCreateGadgetOnKillMixin` names gadget
+    70330029) and kill the hilichurl; a Cryo element orb (gadget 70330029) appears where it died,
+    for both co-op players. No reachable open-world monster carries such an affix in the 7.2 pack,
+    and 44000606 (affix 5466) needs the activity's team value `GV_DeathExplodeActive`.
   - [ ] **In-game:** in co-op, the guest stands nearer a monster that casts a `byServer`
     `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
     guest's client. When the guest leaves, it keeps acting on the host's client.
@@ -6608,7 +6611,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `avatar_combat_flips_in_combat_and_its_recover_flag`, `removing_the_ability_drops_in_combat`, `owner_killed_runs_every_held_mixin_hook_in_foreach_order`
   - see also: HOM 11.12
   - [x] **In-game:** while fighting a hilichurl camp, ask to visit a friend's Serenitea Pot; the visit is refused as in combat (`HOME_IN_COMBAT`), and goes through once the fight is over.
-  - [ ] **In-game:** in co-op, kill a monster carrying an ability with `ServerCreateGadgetOnKill` (in the 7.2 pack only monster affix abilities hold it, such as `ConfigAbility_MonsterAffix_TPS`); the gadget it names appears for both players.
+  - [ ] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` and kill the hilichurl; affix 8005's ability `MonsterInfusionAffix_Crucible_Ice_Small` holds `ServerCreateGadgetOnKillMixin` at ability level, so the kill hook creates gadget 70330029 (a Cryo element orb) where it died, for both co-op players. One run covers WLD-264's on-kill check too.
 
 ### 7.19 Climate meters, weather and Snezhnaya frigid
 Crates: world-ability (`exec/actions/climate.rs`, `exec/mixins/climate.rs`), world-scene climate meter. Plans: 045 (S3), 039. Milestones: M8.

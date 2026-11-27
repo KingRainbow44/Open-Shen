@@ -129,11 +129,13 @@ pub struct MonsterSpawn<'a> {
     pub level: u32,
     pub born: MonsterBornType,
     pub script: Option<&'a MonsterScript>,
+    /// Official GM `-X` affixes, joining the script's.
+    pub affixes: &'a [u32],
 }
 
-/// Official `affix_set_`, a sorted set of the excel and script affixes; 0 is padding.
-pub fn affix_list(excel: &[u32], script: &[u32]) -> Vec<u32> {
-    let set: BTreeSet<u32> = excel.iter().chain(script).copied().collect();
+/// Official `affix_set_`, a sorted set of the excel, script and GM affixes; 0 is padding.
+pub fn affix_list(excel: &[u32], extra: &[u32]) -> Vec<u32> {
+    let set: BTreeSet<u32> = excel.iter().chain(extra).copied().collect();
     set.into_iter().filter(|affix| *affix != 0).collect()
 }
 
@@ -219,6 +221,7 @@ pub(crate) fn spawn_monster_as(
         .unwrap_or_else(|| vision_level(world, &row.vision_level));
     let pose_id = script.and_then(|script| script.pose_id).unwrap_or(0);
     let script_affix = script.map_or(&[][..], |script| script.affix.as_slice());
+    let affixes = affix_list(&row.affix, &[script_affix, spawn.affixes].concat());
     let names = match script {
         Some(script) => {
             let pick = |len| world.resource_mut::<WorldRng>().below(len);
@@ -247,7 +250,7 @@ pub(crate) fn spawn_monster_as(
         level: spawn.level,
         pose_id,
         init_pose_id: pose_id,
-        affixes: affix_list(&row.affix, script_affix),
+        affixes: affixes.clone(),
         is_elite: script.is_some_and(|script| script.is_elite),
         title_id: names.title_id,
         special_name_id: names.special_name_id,
@@ -270,7 +273,7 @@ pub(crate) fn spawn_monster_as(
     }
     let embryos = MonsterEmbryos {
         monster_id: spawn.monster_id,
-        affixes: &affix_list(&row.affix, script_affix),
+        affixes: &affixes,
         is_elite: script.is_some_and(|script| script.is_elite),
         is_light_config: script.is_some_and(|script| script.is_light_config),
     };
@@ -377,6 +380,7 @@ pub(crate) fn build_member(
         level: level::monster_spawn_level(world, spec.group, spec.level),
         born,
         script: Some(script),
+        affixes: &[],
     };
     let monster = spawn_monster(world, spawn)?;
     let saved = world
@@ -869,6 +873,7 @@ mod tests {
             level: 1,
             born: MonsterBornType::DEFAULT,
             script: None,
+            affixes: &[],
         };
         let error = spawn_monster(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownMonster(MonsterId(1))));

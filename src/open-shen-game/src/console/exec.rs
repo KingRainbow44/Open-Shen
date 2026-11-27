@@ -218,6 +218,7 @@ fn spawn_one(
                 level: op.level,
                 born: MonsterBornType::DEFAULT,
                 script: None,
+                affixes: &op.affixes,
             };
             spawn_monster(world, monster)
         }
@@ -508,9 +509,10 @@ mod tests {
     use open_shen_proto::Packet;
     use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
-        AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
-        QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
-        Table, TypeName, WeaponTables,
+        AbilityConfigs, AbilityTables, AcceptData, AvatarTables, ConfigAbility, DefaultAbilities,
+        ItemTables, LogicType, MainQuestRow, MonsterAffixRow, MonsterRow, MonsterTables,
+        OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestTables,
+        ResourcePack, Sites, SubQuestRow, Table, TypeName, WeaponTables,
     };
     use open_shen_resources::{
         MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
@@ -518,10 +520,11 @@ mod tests {
     };
     use open_shen_transport::admin::{HealOp, UnlockMapOp};
     use open_shen_types::{
-        EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, PlayerDieType, Uid,
-        UnixMillis,
+        AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, PlayerDieType,
+        Uid, UnixMillis,
     };
     use open_shen_types::{PointId, SceneType};
+    use open_shen_world_ability::Abilities;
     use open_shen_world_combat::StaminaRecovery;
     use open_shen_world_combat::stamina::StaminaMotion;
     use open_shen_world_combat::{
@@ -529,6 +532,7 @@ mod tests {
     };
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
     use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
@@ -648,6 +652,74 @@ mod tests {
         for (spawn, error) in cases {
             assert_eq!(exec(&mut world, player, &spawn), Err(error));
         }
+    }
+
+    #[test]
+    fn a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once() {
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, Uid(100_000_001));
+        let unarmed = MonsterRow {
+            id: MonsterId(21010101),
+            affix: vec![9009],
+            ..MonsterRow::default()
+        };
+        let affix = |id, name: &str| MonsterAffixRow {
+            id,
+            ability_name: vec![name.to_owned()],
+            pre_add: false,
+        };
+        let affixes = vec![affix(8005, "Affix_Gm"), affix(9009, "Affix_Excel")];
+        let config = |name: &str| ConfigAbility {
+            name: name.to_owned(),
+            hash: AbilityHash::of(name),
+            is_dynamic: false,
+            modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: Sites::default(),
+        };
+        let configs = vec![config("Affix_Gm"), config("Affix_Excel")];
+        let mut pack = fixture_pack();
+        pack.set_monster(MonsterTables {
+            monsters: Table::from_rows("monsters", vec![unarmed]).unwrap(),
+            affixes: Table::from_rows("affixes", affixes).unwrap(),
+            ..MonsterTables::default()
+        });
+        pack.set_ability(AbilityTables {
+            configs: AbilityConfigs::from_configs("test", configs).unwrap(),
+            defaults: DefaultAbilities {
+                non_humanoid_move_abilities: Some(Vec::new()),
+                ..DefaultAbilities::default()
+            },
+            ..AbilityTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = crate::coop::testing::player(
+            &mut world,
+            &registry,
+            Uid(100_000_001),
+            SceneKind::BigWorld,
+        );
+        let spawn = op(admin_op::Op::Spawn(SpawnOp {
+            kind: SpawnKind::MONSTER,
+            id: 21010101,
+            count: 1,
+            level: 1,
+            affixes: vec![9009, 8005],
+            ..SpawnOp::default()
+        }));
+
+        let ran = exec(&mut world, player, &spawn);
+
+        assert_eq!(ran, reply("spawned 1 x 21010101"));
+        let mut monsters = world.query::<(&Monster, &Abilities)>();
+        let (monster, abilities) = monsters.single(&world).unwrap();
+        assert_eq!(monster.affixes, [8005, 9009]);
+        let granted: Vec<_> = abilities
+            .iter()
+            .map(|instance| instance.config.hash)
+            .collect();
+        let names = ["Affix_Gm", "Affix_Excel"].map(AbilityHash::of);
+        assert_eq!(granted, names);
     }
 
     fn bag_world() -> (World, Entity) {

@@ -124,6 +124,7 @@ pub(crate) fn summon(
         level: level.saturating_add_signed(params.level_delta),
         born: MonsterBornType::DEFAULT,
         script: None,
+        affixes: &[],
     };
     let sight_owner = params.sight_group_with_owner.then_some(summoner);
     let summon = match spawn_monster_as(world, spawn, MEET, sight_owner) {

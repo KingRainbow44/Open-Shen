@@ -80,7 +80,7 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "spawn",
             aliases: &[],
-            usage: "spawn monster <id> [count] [level] | spawn gadget <id> [count]",
+            usage: "spawn monster <id> [count [level [affix_id...]]] | spawn gadget <id> [count]",
             summary: "spawn monsters or gadgets at the player",
             node: Some("command.spawn"),
             target: TargetRule::Online,
@@ -1102,7 +1102,7 @@ fn teleport(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgE
     })))
 }
 
-/// A gadget has no level; level 0 travels for it.
+/// A gadget has no level or affixes; level 0 travels for it.
 fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
     let (kind, name_kind, what) = match args.word("monster or gadget")? {
         "monster" => (SpawnKind::MONSTER, NameKind::Monster, "monster_id"),
@@ -1115,12 +1115,17 @@ fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
         SpawnKind::MONSTER => args.opt_u32("level", 1, MONSTER_LEVEL)?,
         _ => 0,
     };
+    let mut affixes = Vec::new();
+    while kind == SpawnKind::MONSTER && args.has_more() {
+        affixes.push(args.u32("affix_id")?);
+    }
 
     Ok(op(admin_op::Op::Spawn(SpawnOp {
         kind,
         id,
         count,
         level,
+        affixes,
         ..SpawnOp::default()
     })))
 }
@@ -1517,6 +1522,24 @@ mod tests {
         );
         let crowd = parse(spawn, "monster 21010101 51");
         assert!(matches!(crowd, Err(ArgError::OutOfRange { .. })));
+    }
+
+    #[test]
+    fn spawn_monster_takes_every_word_after_the_level_as_an_affix() {
+        let with_affixes = admin_op::Op::Spawn(SpawnOp {
+            kind: SpawnKind::MONSTER,
+            id: 21010101,
+            count: 1,
+            level: 1,
+            affixes: vec![8005, 4297],
+            ..SpawnOp::default()
+        });
+        assert_eq!(
+            parse(spawn, "monster hilichurl 1 1 8005 4297"),
+            Ok(with_affixes)
+        );
+        let named = parse(spawn, "monster 21010101 1 1 fire");
+        assert!(matches!(named, Err(ArgError::NotANumber { .. })));
     }
 
     #[test]

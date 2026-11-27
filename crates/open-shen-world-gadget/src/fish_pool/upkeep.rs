@@ -292,6 +292,7 @@ fn spawn_fish(
         level: FISH_LEVEL,
         born: MonsterBornType::DEFAULT,
         script: Some(&script),
+        affixes: &[],
     };
     match spawn_monster(world, spawn) {
         Ok(_) => {

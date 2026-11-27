@@ -107,6 +107,7 @@ fn spawn_animals(world: &mut World, scene: Entity, arrangement: &SceneArrangemen
             level: 1,
             born: MonsterBornType::DEFAULT,
             script: None,
+            affixes: &[],
         };
         if let Err(error) = spawn_monster(world, spawn) {
             debug!("home animal {} not spawned: {error}", animal.furniture_id);
