@@ -274,6 +274,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the prompt
   only on the next door click, and the prompt's reason reads "Account Banned (Default Reason)"
   instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
+- [ ] **L18-13** (fixed for rerun) FEA-322's Windsong Lyre (220025) opened its page with no
+  `QuickUseWidgetReq`, only `WatcherEventTypeNotify` type 24. Not a server bug: the 7.2 client
+  sends a quick use only for the crystal and quick hit tree kinds and handles the open page,
+  instrument and take photo kinds alone. The check is reworded to The Boon of the Elder Tree
+  (220059) and the feature narrowed (072, 11-26 entry). Tests: FEA-322.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
