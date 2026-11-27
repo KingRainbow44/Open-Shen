@@ -60,7 +60,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
   the scene's `WeatherAreas` climate state; type 0 closes an area. `climate_area_at` (official
   `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
-  1 s tick, `update_climate`, `server_buffs`), behind `[game.world] climate_meter`, emitting
+  1 s tick, `update_climate`, `server_buffs`; held under a client time lock), behind
+  `[game.world] climate_meter`, emitting
   `ClimateChanged` for the game's props and team buffs, then `ClimateAreaChanged` on a new area
   id (official `ChangeClimateAreaEvent`) and `ClimateAreaEntered` when the area's climate type
   moves to a nonzero one (official `EnterClimateAreaEvent`). A full meter whose type and area type
@@ -220,7 +221,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
   the 7.2 wait-until clock's `ClientSetGameTimeReq`, the hour timer and the 10 s time sync, and a new
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
-  weather locked; the hour and each time set run the forecast refresh.
+  weather locked; the hour and each time set run the forecast refresh. `set_client_lock` (official
+  `setIsGameTimeLockedByClient`): a per-player `ClientTimeLocked`; the owner's also stops the clock.
 - `src/weather.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
   (`scene_weather_areas`; `init_scene_weather`, official `initWeatherArea` once at spawn and none
   in a room; `open_weather_area` and `close_weather_area`, official `addWeatherArea` and
