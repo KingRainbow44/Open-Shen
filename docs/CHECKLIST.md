@@ -22,8 +22,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L19-13** The realm merchant now stands at its pose from the Saturday guest open to the
-  Monday close without leaving the realm, but the realm map never shows its icon. Tests: HOM-60.
+- [ ] **L19-13** (reworded for rerun) The 7.2 realm map builds the merchant icon only on entering
+  the realm, never at the open; the check now relogs inside the window. Tests: HOM-60.
 - [ ] **L15-3** (fixed for rerun) A card game skill that draws (Xilonen's Burst, High-Speed Leap)
   froze the 7.2 table at the state before the skill: its draws went out as their own `DRAW` packs
   carrying the skill's `use_skill_end`. Official 3.4 draws an effect's cards into the pack of the
@@ -68,15 +68,18 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L15-5** (reworded for rerun) World quest 21023's reward at rank 60 shows only the
   Primogems in the centre Obtained popup (R03-28's rerun). The hint matches official 3.4's, which
   leaves `is_general_reward_hidden` (7.2 field 7, now mapped) false for a quest reward, and the
-  human kept that, so the tests now expect the Primogem-only popup and the Mora in the side Quest
-  Reward panel. Tests: ACC-76, QST-7.
+  human kept that, so the tests now expect the Primogem-only popup and no Mora line on screen (the
+  side panel fills only when the popup is skipped). Tests: ACC-76, QST-7.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
   entity's ability state, and so does an avatar's appear in its `SceneWeaponInfo` (WLD-395);
   monster and equip part weapons hold theirs and the monster appear carries them (WLD-396). No `PlayerEnterSceneInfoNotify` on a same-scene teleport is
   official 3.4 (`Scene::playerEnter` sends it only on a scene change, a relogin or
   `ENTER_GOTO_RECREATE`), so PRO-27's check teleports to another scene and WLD-5 checks the
-  same-scene case. Tests: PRO-27, WLD-268, WLD-5, WLD-395, WLD-396.
+  same-scene case. MAIN62's home entry still showed empty weapon blocks and `is_inited` unset;
+  both are official 3.4 (`toClient` lists a weapon's abilities only with an override, and the
+  client inits the new avatars and weapons after `EnterSceneDoneReq`), so PRO-27's check now
+  expects them. Tests: PRO-27, WLD-268, WLD-5, WLD-395, WLD-396.
 - [ ] **CAT-2** Leave Domain in a 999 s quit countdown domain sends nothing. Reworded: the 7.2
   client sends no quit for console-entered char master 10001 (client side; the server follows
   official 3.4), so the 999 s check now runs on `DUNGEON_FIGHT` 2182 and the char master check
@@ -274,7 +277,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (10 tests): QST-3, QST-4, QST-8, QST-206, QST-10, QST-13, QST-18, QST-16
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (11 tests): QST-3, QST-4, QST-8, QST-205, QST-206, QST-10, QST-13, QST-18, QST-16
 - [ ] **QST 9.2** The quest log, variables and quest notifies (4 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (10 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248

@@ -8,6 +8,7 @@ use open_shen_proto::game::{
     Reliquary as ReliquaryInfo, ReliquaryPendingDataNotify, StoreItemChangeNotify,
     StoreItemDelNotify, StoreType, StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
 };
+use open_shen_resources::ResourcePack;
 use open_shen_types::{Guid, ItemId, ItemType};
 
 use super::equipment::{EquipLock, Reliquary, Weapon};
@@ -289,8 +290,11 @@ pub(super) fn queue_hint(
     if reason == ActionReasonType::AUTO_RECOVER || reason == ActionReasonType::BUY_RESIN {
         return;
     }
-    let (transformed, kept): (Vec<_>, Vec<_>) =
-        obtained.iter().partition(|item| item.by_overflow_transform);
+    let data = world.resource::<GameData>().0.clone();
+    let (transformed, kept): (Vec<_>, Vec<_>) = obtained
+        .iter()
+        .filter(|item| !silently_used(&data, item.item_id))
+        .partition(|item| item.by_overflow_transform);
     let mut item_list: Vec<ItemHint> = kept.into_iter().map(item_hint).collect();
     let mut overflow_transformed_item_list = Vec::new();
     for item in transformed {
@@ -307,6 +311,10 @@ pub(super) fn queue_hint(
         }
         overflow_transformed_item_list.push(hint);
     }
+    if item_list.is_empty() {
+        return;
+    }
+
     let hint = ItemAddHintNotify {
         item_list,
         overflow_transformed_item_list,
@@ -317,6 +325,17 @@ pub(super) fn queue_hint(
     let mut player = world.entity_mut(player);
     let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
     batch.hints.push(hint);
+}
+
+/// Official hints a used-on-gain item only when its row sets `isForceGetHint`.
+fn silently_used(data: &ResourcePack, item_id: ItemId) -> bool {
+    let forced = data
+        .item()
+        .materials
+        .get(item_id)
+        .is_some_and(|row| row.is_force_get_hint);
+
+    classify(data, item_id) == Some(ItemClass::UsedOnGain) && !forced
 }
 
 fn item_hint(item: &ObtainedItem) -> ItemHint {
@@ -431,7 +450,9 @@ mod tests {
 
     use super::*;
     use crate::basic::props::{PlayerProp, set_prop};
-    use crate::basic::testing::{AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, ORE, RELIC};
+    use crate::basic::testing::{
+        AQUILA_FAVONIA, BOOK, CHAIR, COSTUME_ITEM, DULL_BLADE, Harness, NAME_CARD_ITEM, ORE, RELIC,
+    };
     use crate::item::{EquipInit, grant_equipment};
 
     const MORA: ItemId = ItemId(202);
@@ -809,5 +830,28 @@ mod tests {
             MessageKind::ResinChangeNotify,
         ];
         assert_eq!(kinds(&harness.sent()), each_grant.repeat(2));
+    }
+
+    #[test]
+    fn a_used_on_gain_item_is_left_out_of_the_hint_unless_its_row_forces_it() {
+        let mut harness = Harness::spawned();
+        let list = [(MORA, 5), (COSTUME_ITEM, 1), (BOOK, 1), (NAME_CARD_ITEM, 1)];
+        let hint = hint_after(&mut harness, &list);
+
+        let items = [(MORA.0, 5, true), (NAME_CARD_ITEM.0, 1, true)];
+        assert_eq!(hinted(&hint.item_list), items);
+    }
+
+    #[test]
+    fn a_grant_of_only_unhinted_used_on_gain_items_sends_no_hint() {
+        let mut harness = Harness::spawned();
+        give(
+            &mut harness,
+            &[(COSTUME_ITEM, 1), (BOOK, 1)],
+            ActionReasonType::GADGET_INTERACT,
+        );
+        harness.settle();
+
+        assert!(!kinds(&harness.sent()).contains(&MessageKind::ItemAddHintNotify));
     }
 }

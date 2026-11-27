@@ -170,11 +170,13 @@ Rules (from `PlayerQuestComp`, `Quest`, `ParentQuest`):
 
 - A sub quest exists in `quests` from accept until its parent ends. When the parent finishes,
   fails or is canceled, each child's last state moves into `ParentQuest::children` and the child
-  leaves `quests` (official `recordChildQuestState` then `internalRemoveQuest`; agent, verify the
-  exact point against `internalFinishParentQuest`). `state(quest)` reads `quests` first, then
-  the parent's `children`, else `None`.
-- A finished parent stays in `parents` for ever with its finish counts; a repeatable main quest
-  (`MainQuestRow.repeatable`) is accepted again from scratch and keeps its counters.
+  leaves `quests` (official `recordChildQuestState` then `internalRemoveQuest`; a finish removes
+  every config child, live or not, see parent finish below). `state(quest)` reads `quests` first,
+  then the parent's `children`, else `None`.
+- A finished parent stays in `parents` for ever with its finish counts. A repeatable main quest
+  (`MainQuestRow.repeatable`) may accept steps again, but official 3.4 never reopens a finished
+  parent on accept: a rerun cancels (daily task refresh, reputation, activities) or resets
+  (`ROLLBACK_PARENT_QUEST`) the parent first, so the next accept makes a new one.
 - Global vars start at `QuestGlobalVarConfigData.defaultValue`; only changed keys are stored.
 
 ### The operation queue (`ops.rs`)
@@ -231,9 +233,9 @@ Accept (`internalAcceptQuest`):
    `FinishedParentQuestUpdateNotify` for it (`emplaceParentQuest(is_notify)`, `is_finished` false,
    state 0) before the quest's own `QuestListUpdateNotify`; when the new parent's main
    begins its chapter (`isChapterBeginMainQuest`) and `canStartParentQuest` refuses, set the
-   chapter `UnableToBegin` and notify `ChapterStateNotify`. A repeatable parent that begins again
-   drops its child states and, when there were any, notifies `FinishedParentQuestUpdateNotify`
-   (`clearChildQuestState`).
+   chapter `UnableToBegin` and notify `ChapterStateNotify`. An existing parent, a finished one
+   too, keeps its state, vars and counters, and only drops its child states, notifying
+   `FinishedParentQuestUpdateNotify` when there were any (`clearChildQuestState`).
 4. Clear any stale child state of this quest in the parent; insert and notify
    `QuestListUpdateNotify` with the `Unstarted` quest (`emplaceQuest`); start it at once (official
    `internalAcceptQuest` calls `internalStartQuest` directly, no op is queued).
@@ -285,13 +287,18 @@ unless exec `UPDATE_PARENT_QUEST_REWARD_INDEX` moved it; agent, verify
 locked it (057 `team::unlock(TeamLockBy::Quest(main))`); recheck `CondKind::MainQuestFinished`
 through 054's `open_state::recheck`, which also reruns 054's level walk with no gain (official
 `tryLevelUp` after the limits change), so adventure exp stored at a quest-locked cap levels the
-player up as soon as the ascension quest's parent finishes. The children then leave `quests` as
-silent remove ops (official `removeQuest(child, .., is_notify = false)`). Parent fail and
+player up as soon as the ascension quest's parent finishes. Every config child (the main's sub
+quests, or a random parent's rolled steps) then leaves `quests` as a silent remove op (official
+`removeQuest(child, .., is_notify = false)` over `child_quest_list`), so a step a post-quest
+accept queued behind the finish is removed too. Parent fail and
 cancel (`internalFailParentQuest`, `internalCancelParentQuest`) record no child states: they set
-the state, notify `FinishedParentQuestUpdateNotify`, emit, grant nothing, remove every child with
-`QuestDelNotify`, then drop the parent record (`removeParentQuest`), so the main can be accepted
-again. Cancelling a finished parent notifies `CancelFinishParentQuestNotify` instead and drops it
-too.
+the state, notify `FinishedParentQuestUpdateNotify`, emit, grant nothing, queue a remove with
+`QuestDelNotify` for every config child (as parent finish, over `child_quest_list`), then queue
+the parent record's drop (`removeParentQuest`), so the main can be accepted again. Cancelling a
+finished parent notifies `CancelFinishParentQuestNotify` instead and drops it too. The removes
+join the back of the queue like any op, so an op already waiting (a post-quest accept reading a
+finished step, an accept of the same main) runs first, and a step it accepts leaves with the
+parent.
 
 Lent avatars: a quest that lends avatars (the first mirror users, M5, through 059's recovered
 mirror team execs) takes frozen copies with 056's `mirror::snapshot(world, player, source,
@@ -1796,3 +1803,28 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-27-2026] (01:44:06) From 080 (B1): main 1013's `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, the
   only use in the 7.2.0 pack, has its handler (QST-259), so the startability gate admits 1013 and
   101301 accepts once 1014's 101407 finishes; QST-88 is built, its in-game checks not run.
+- [11-27-2026] (04:27:51) Accepting a step under a finished repeatable parent no longer reopens
+  it: official `internalAcceptQuest` creates a parent only when absent and otherwise just clears
+  its child states, and a rerun cancels or resets the parent first. With the commission entrance
+  rows, a Fontaine commission's step waiting on its finish step (2401507, 2402107) had restarted
+  mains 24015, 24016, 24017, 24020 and 24021 (QST-205; test
+  `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`, seen
+  failing first). Its in-game check is not run.
+- [11-27-2026] (04:47:22) Parent finish removes every config child (the main's sub quests, or a
+  random parent's rolled steps), not only the steps live at finish time, as official
+  `internalFinishParentQuest` over `child_quest_list`: the step a post-quest accept queued behind
+  the finish op had stayed live under the finished parent (QST-205; test seen failing first).
+- [11-27-2026] (05:17:36) A parent fail or cancel removes every config child (the main's sub
+  quests, or a random parent's rolled steps), not only the steps live when it runs, as official
+  `internalFailParentQuest` and `internalCancelParentQuest` over `child_quest_list`, in plain FIFO
+  order: a cancel run inside a drain with an accept of the same main queued behind it had left the
+  accepted step under no parent (QST-9; tests
+  `a_step_accepted_behind_a_cancel_leaves_with_the_cancelled_parent` and
+  `a_post_accept_queued_behind_a_parent_fail_still_reads_the_finished_step`, seen failing first).
+  No in-game check: the client cannot show the queue order.
+- [11-27-2026] (05:17:36) Checked, not changed: a GM accept of a step whose main is finished and
+  not repeatable stays refused. Official `acceptQuest(is_force)` skips `canAcceptQuest`, but both
+  its callers refuse first: GM `QUEST ACCEPT <id>` on any parent in state `FINISHED`, and
+  `forceAcceptQuestByMUIP` on a finished non-repeatable one. Left open: official GM also refuses a
+  finished repeatable parent and skips the single-mode check, and a coop start point forces its
+  accept with no parent check at its call site; ours accepts the first and checks the other two.

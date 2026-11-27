@@ -961,6 +961,34 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_fresh_weapon_without_overrides_enters_with_an_empty_weapon_block() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let weapon = harness.field_weapon(avatar, OWNER);
+        add_ability(
+            &mut harness.world,
+            weapon,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+
+        let mut enter = AvatarEnterSceneInfo::default();
+        avatar_enter(&harness.world, avatar, &mut enter);
+        let mut team = SceneTeamAvatar::default();
+        team_avatar(&harness.world, avatar, &mut team);
+
+        let avatar_state = enter.avatar_ability_info.unwrap();
+        assert!(!avatar_state.is_inited);
+        assert!(!avatar_state.applied_abilities.is_empty());
+        let empty = Some(AbilitySyncStateInfo::default());
+        assert_eq!(enter.weapon_ability_info, empty);
+        assert_eq!(team.weapon_ability_info, empty);
+    }
+
     fn finished(uid: Uid) -> TransferFinished {
         TransferFinished {
             uid,

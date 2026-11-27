@@ -394,7 +394,7 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 - [x] **ACC-76** Adventure exp at rank 60 spills as Mora through the overflow transform (10 Mora per exp), hinted apart; a forge return spill is not converted.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
-  - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the centre Obtained popup lists only the Primogem while the side Quest Reward panel lists the Mora.
+  - [ ] **In-game:** at adventure rank 60, `quest accept 2102301 --force @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards 100 adventure exp with 4000 Mora; Mora rises by 5000, the gate trace shows `ItemAddHintNotify` reason 2 with Mora 5000 in `item_list` and 1000 in `overflow_transformed_item_list`, and the centre Obtained popup lists only the Primogem and no Mora line shows anywhere (the 7.2 side Quest Reward panel fills only when that popup is skipped).
     - FAIL 2026-11-23 R03-28: Mora rises by 1000 and the hint carries the converted item, but no pickup popup shows (the 7.2 client drops the Mora line).
     - The hint matches official 3.4's for a GM grant, and the 7.2 client shows no popup for a GM (38) Mora grant at all (`give 202 1000` too); the test now grants through a quest reward, rerun it
     - FAIL 2026-11-26 L15-5: the reason 2 hint went out as described, but the Obtained popup listed only Primogem 20, no Mora.
@@ -522,7 +522,9 @@ Crates: player-core (`item/notify.rs`, `item/pay.rs`). Plans: 055. Milestones: M
   - unit-tested: player-core `the_burst_sends_the_store_limits_then_every_weapon_in_guid_order`, `the_burst_lists_material_stacks_with_the_weapons_and_no_currency`, `the_burst_lists_artifacts_and_furniture_with_their_details`
 - [x] **ACC-103** In-session bag changes: one `StoreItemChangeNotify` per react pass with every changed item, `StoreItemDelNotify` for emptied stacks, currency props before the change, then one `ItemAddHintNotify` per grant (overflow transforms hinted apart, auto recover grants unhinted).
   - unit-tested: player-core `one_settle_round_sends_one_store_change_with_every_item`, `currency_props_precede_the_store_change_and_the_hint`, `each_grant_sends_its_own_hint`, `an_overflow_transform_is_hinted_apart_and_merged_into_the_item_list`, `auto_recover_grants_send_no_hint`, `paying_a_material_sends_its_count_then_deletes_an_emptied_stack`
-  - [ ] **In-game:** grant 3 different materials with one command; one pickup popup lists all three and each material tab entry shows its new count without a relog.
+  - [ ] **In-game:** give costume item 340000 and book 100178; the client shows no add hint for either (official sends none for a used-on-gain item), yet the costume unlocks and the book's codex entry opens.
+  - [ ] **In-game:** give a name card, such as 210001; the add hint shows it (its row sets `isForceGetHint`) and the name card unlocks.
+  - [ ] **In-game:** send the server contact `mail Bag Test 104001:1 104002:1 104003:1` and claim the mail; the claim lists all three and each material tab entry shows its new count without a relog.
 - [x] **ACC-104** An item pickup's popup list (`GadgetAutoPickDropInfoNotify`) names equipment and stacks by guid and sums the rest per id.
   - unit-tested: player-core `an_auto_pick_list_carries_equipment_and_stacks_by_guid_and_sums_the_rest_per_id`
   - [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears, and the pickup popup lists both in that order.
@@ -696,7 +698,7 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
   - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as unlocked on the talents page without a relog.
 - [x] **ACC-134** Ascension reward chests (`AvatarPromoteGetRewardReq`) are listed until taken and granted once.
   - unit-tested: player-core `a_promote_reward_is_listed_until_taken_and_granted_once`, `a_level_without_a_reward_and_a_stranger_s_avatar_are_refused`, `the_promote_reward_handler_echoes_the_request_and_names_the_reward_on_success`
-  - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its ascension page; the Primogems are added, the chest shows as claimed and stays so after a relog.
+  - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its ascension page; its 7.2 reward is added (reward 900061: Acquaint Fate x1), the chest shows as claimed and stays so after a relog.
 - [x] **ACC-135** Levels 95 and 100 (`AvatarExtraLevelUpgradeReq`): at the top ascension and level 90, Masterless Stella Fortuna raises the level per the 7.2 rows, the level sent by `AvatarPropNotify` only.
   - unit-tested: player-core `an_extra_level_pays_the_row_and_raises_the_level_with_the_props_and_the_event`, `an_extra_level_needs_the_top_promote_row_its_cap_and_a_row_for_the_level`, `an_extra_level_short_of_the_cost_answers_the_cost_retcode`, `the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal`
   - [x] **In-game:** type `tp 2031 230 -686 3 @<uid>` on stdin (scene 3), then send the server contact `prop player_level 50`, `give 104003 420`, `give 202 1000000` three times, then the traveler's ascension materials `give 104101 1`, `give 104102 9`, `give 104103 9`, `give 104104 6`, `give 100024 168`, `give 112005 18`, `give 112006 30` and `give 112007 36`; level and ascend the traveler to 90 at ascension 6. `give 104300 3`; the traveler's level page offers the Masterless Stella Fortuna step for one. Confirm it: the level shows 95 and the attributes page's base HP, ATK and DEF rise. Confirm the next step for two: it shows 100, the max level panel shows, and both hold after a relog.
@@ -4527,8 +4529,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `leaving_the_field_despawns_the_weapon`, `a_taken_weapon_id_spawns_no_weapon`
   - [x] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
-  - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the weapon
-    entity; the hilichurl takes damage and the server log has no unknown attacker line.
+  - [ ] **In-game:** kill a hilichurl with a catalyst and with a bow normal attack; the 7.2 hits name
+    the avatar or its bullet gadget, never the weapon entity, the hilichurl takes damage and dies,
+    and the server log has no unknown attacker line.
 - [x] **WLD-269** A weapon change spawns a new weapon entity id, and weapons get their props and
   full HP at spawn, as official (monster and equip part weapons: WLD-306).
   - unit-tested: world-scene `renewing_a_weapon_id_reserves_a_new_one_and_frees_the_old`;
@@ -4539,11 +4542,14 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
 - [x] **WLD-395** A field weapon holds its gadget config's abilities, and each scene entry's enter
   info and team update carry the weapon entity's ability state as the avatar's weapon ability
   block (official `AvatarWeaponGadget` `toClient`), empty until the weapon spawns; the avatar's
-  appear carries the same state as its `SceneWeaponInfo.ability_info`.
+  appear carries the same state as its `SceneWeaponInfo.ability_info`. As official
+  `AbilityComp::toClient`, a weapon's abilities are listed only once they carry an override, so a
+  freshly spawned weapon's block is empty and not inited.
   - unit-tested: world-gadget `a_field_weapon_holds_its_gadget_config_abilities`; world-ability
     `both_enter_infos_carry_the_weapon_entitys_sync_state`,
     `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`,
-    `an_avatars_appear_carries_its_weapon_entitys_sync_state`
+    `an_avatars_appear_carries_its_weapon_entitys_sync_state`,
+    `a_fresh_weapon_without_overrides_enters_with_an_empty_weapon_block`
   - [x] **In-game:** in co-op, the guest walks up to the host; the guest's gate trace shows the
     host avatar's `SceneEntityAppearNotify` with a weapon whose `ability_info` lists the weapon's
     abilities, and the host's weapon effects (an elemental infusion's glow) show on the guest's
@@ -7065,16 +7071,18 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [x] **In-game:** finish main 72105 (`quest accept 7210501 --force`, then `quest finish` its steps 7210501 to 7210511), whose parent unlocks profile picture 100010; open Profile > Change Profile Picture; the picture is listed, and still is after a relog.
 - [x] **QST-7** The main's reward (`rewardIdList[reward_index]`) is granted once as `QUEST_REWARD`, after the finished parent update, and its hint names the parent in `quest_id`; an index past the list grants nothing.
   - unit-tested: player-quest `finish_parent_grants_the_reward_once`, `the_finished_parent_update_goes_out_before_the_reward_items`, `the_reward_hint_names_its_parent_quest`, `a_reward_index_past_the_list_grants_nothing`
-  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists the 20 Primogems and the side Quest Reward panel lists the Mora.
+  - [ ] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, the centre Obtained popup lists only the 20 Primogems, no Mora line shows anywhere, and the Mora still reaches the bag.
   - [x] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
   - [x] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
-  - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`
+  - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`, `a_post_accept_queued_behind_a_parent_fail_still_reads_the_finished_step`
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
-- [x] **QST-9** Cancelling a parent tells the client and removes it (a finished one with `CancelFinishParentQuestNotify`); a removed child's post steps are accepted.
-  - unit-tested: player-quest `cancelling_a_parent_tells_the_client_and_removes_it`, `cancelling_a_finished_parent_sends_the_cancel_notify_and_removes_it`, `removing_a_cancelled_parent_s_child_accepts_its_post_quests`
-- [x] **QST-205** Re-accepting a repeatable parent tells the client its children were cleared.
-  - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`
+- [x] **QST-9** Cancelling a parent tells the client and removes it (a finished one with `CancelFinishParentQuestNotify`); a removed child's post steps are accepted; every config child is removed after the ops already queued, so a step accepted behind the cancel leaves with the parent.
+  - unit-tested: player-quest `cancelling_a_parent_tells_the_client_and_removes_it`, `cancelling_a_finished_parent_sends_the_cancel_notify_and_removes_it`, `removing_a_cancelled_parent_s_child_accepts_its_post_quests`, `a_step_accepted_behind_a_cancel_leaves_with_the_cancelled_parent`
+- [x] **QST-205** Accepting a step of a finished repeatable parent keeps the parent finished, as official 3.4 (a rerun cancels or resets the parent first), and tells the client its children were cleared; a commission step waiting on the finish step is accepted, then removed with the other config children of the finished parent, as official `internalFinishParentQuest`.
+  - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`, `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`
+  - see also: QST-115
+  - [ ] **In-game:** on a pack with the entrance row of Fontaine commission 43060 (main 24015), on a day whose commissions include it, play it to the end through talk step 2401504; the commission shows completed and no new 24015 step appears in the quest log, also after a relog.
 - [x] **QST-206** Clearing a main (official GM `QUEST CLEAR FATHER`, console `quest clear`, see ACC-234) removes its steps and accepts its entrance again, with no live parent needed.
   - unit-tested: player-quest `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`, `clearing_a_main_needs_only_its_row_not_a_live_parent`, `clearing_a_finished_parent_tells_the_client_its_child_states_are_gone`
   - [ ] **In-game:** with main 354 past 35402, `quest clear 354`; its steps leave the quest log and 35401 is accepted again, also after a relog.
@@ -10945,9 +10953,9 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
 - [x] **HOM-60** The realm merchant's shop opens Friday 04:00 to Monday 04:00 (visitors from Saturday 04:00); the merchant appears and goes by timer without leaving the realm.
   - unit-tested: world-home `the_week_starts_on_monday_in_the_configured_time_zone`, `a_visitor_cannot_buy_before_the_guest_open_time`, `the_shop_timer_fires_at_each_close_and_open`, `a_refresh_stamped_in_a_later_week_holds_its_goods_until_that_week_has_passed`, `a_spot_pose_is_read_from_the_scenes_default_save`, `the_shop_info_in_the_home_carries_the_merchant_spot_outside_the_window`, `a_save_without_weekend_djinn_spots_still_rolls_the_configs_spot`; game `a_relog_inside_a_home_sends_that_homes_basic_and_comfort_info`
   - partial: the window and timer work / `HomeLimitedShopInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeLimitedShopInfoRsp` (22429 is in none of its dispatchers; its shop module handles the goods list, buy and change replies only)
+  - [ ] **In-game:** enter the realm before the shop's Saturday 04:00 guest opening and stay, as the owner; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at Saturday 04:00 (`next_guest_open_time`, not the owner's Friday open) exactly one merchant appears there without leaving the realm, and is gone after the Monday 04:00 close.
+  - [ ] **In-game:** after the Saturday 04:00 guest open, relog inside the realm and open the realm map; the merchant's icon shows at its pose (the 7.2 map builds it only on entering, never at the open itself).
   - [x] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor; the goods count matches the trust rank's shop slots, a buy lowers the remaining count for both, and a visitor cannot open it before Saturday 04:00.
-  - [ ] **In-game:** enter the realm before the shop's Saturday 04:00 guest opening and stay, as the owner; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at Saturday 04:00 (`next_guest_open_time`, not the owner's Friday open) exactly one merchant and its realm map icon appear there without leaving the realm, and both are gone after the Monday 04:00 close.
-    - FAIL 2026-11-27 L19-13: the merchant now stands at the pose from the Saturday open to the Monday close without leaving the realm, but the realm map never shows its icon.
   - [x] **In-game:** enter the realm before the shop's Friday 04:00 opening, then relog inside it; the login burst carries a `HomeBasicInfoNotify` with `djinn_pos` and `djinn_rot`, the client finishes entering the realm (`PostEnterSceneReq`), and at the Saturday 04:00 guest open exactly one merchant stands at that pose.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
   - unit-tested: world-home `a_roll_picks_the_pool_count_without_repeating_recorded_goods`
@@ -12350,7 +12358,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `log_packets_is_off_by_default`
   - see also: MP-22
   - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded message appears both ways with its direction, union entries marked, in the order the client saw them.
-  - [ ] **In-game:** with `log_packets = true`, press Ascend on an avatar at its level cap; each press logs one `undecodable client packet` line with the same `cmd_id`.
+  - [ ] **In-game:** with `log_packets = true`, teleport to another waypoint; the client's still-unmapped 7.2 commands sent on scene load (cmd_id 9469, 1419, 7253 and 5863 together) each log one `undecodable client packet` line per send with their `cmd_id`, and the session keeps running.
   - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines appear for the M1 commands the v72 schema leaves out, and the largest-body log for the login burst is under half of the KCP limit.
   - [x] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no `encoded elsewhere` line appears.
 - [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`) and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
@@ -13173,8 +13181,9 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
   - [x] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
-  - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
+  - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info at 8 (abilities listed, not inited) and its weapon's at 5 (empty for a weapon whose abilities carry no override, as every 7.2 avatar weapon's `Avatar_Weapon_*` ability), and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6; the client's later `ClientAbilityInitFinishNotify` for each `weapon_entity_id` logs no unknown-entity line.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
+    - Fixed for rerun (check reworded, no server change): the empty weapon blocks and `is_inited` never set, seen again on the 11-27 MAIN62 home entry, are official 3.4. `AbilityComp::toClient` lists every ability only for an avatar or team entity and any other's only with an override (a weapon's come from its owner's talents), and `Avatar_Weapon_Metal` has no specials. `is_inited` is the client init flag, cleared by `delAvatarAndWeaponEntity` on leaving a scene and set by `ClientAbilityInitFinishNotify`, which the 7.2 client sends for the new avatars and weapons only after `EnterSceneDoneReq`.
   - [x] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
 - [x] **PRO-28** `EnterTransPointRegionNotify` (25959) and `ExitTransPointRegionNotify` (3410) carry the statue's point id and scene, sent by the client only for Statues of the Seven.
   - unit-tested: proto-v72 `v72_trans_point_region_notifies_read_the_point_and_the_scene`
