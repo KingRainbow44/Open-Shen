@@ -2451,7 +2451,7 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
 - [x] **WLD-102** A script moves the avatar along a point array (`MoveAvatarByPointArray`): a lead
   point facing each array point, the script speed over the points' velocity, seen by every viewer
   (`AvatarFollowRouteNotify`).
-  - unit-tested: world-scene `facing_turns_level_and_vertical_directions_as_a_look_rotation`,
+  - unit-tested: world-scene `facing_is_officials_direction_to_rotation_in_radians`,
     `the_route_starts_at_the_avatar_and_follows_the_listed_points`,
     `a_script_speed_overrides_each_array_points_velocity`,
     `a_point_array_move_sends_one_follow_route_notify_to_viewers`,
@@ -2461,9 +2461,14 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
     travels along the path facing its way with its effect and ends at the last point, and a co-op
     partner sees the same movement.
-- [ ] **WLD-103** The avatar faces its route the way official does.
-  - partial: a look rotation stands in for official's decompiled facing (041 open question); settled
-    by the route in-game check
+- [x] **WLD-103** The avatar faces its route the way official does: each lead and array point
+  carries official `directionToRotation(dir, false)` of its step, in radians.
+  - unit-tested: world-scene `facing_is_officials_direction_to_rotation_in_radians`,
+    `the_route_starts_at_the_avatar_and_follows_the_listed_points`
+  - blocked: server data (079 "Scene point arrays")
+  - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray` on a route that
+    turns (a leg towards negative x included); the avatar keeps about its facing along the route,
+    with no visible turn per leg, the same as the official server.
 
 ### 2.15 Pathfinding
 Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.

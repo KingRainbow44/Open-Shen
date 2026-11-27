@@ -163,15 +163,20 @@ fn to_route_point(point: &PlatformPoint, rotation: Vec3, velocity: f32) -> Route
     }
 }
 
-/// A look rotation in radians, as official's `directionToRotation(dir, false)` is assumed to be.
+/// Official `directionToRotation(dir, false)` in radians. Not a look rotation; don't make it one.
 fn facing(dir: Vec3) -> Vec3 {
     let length = dir.length();
-    if length == 0.0 {
-        return Vec3::ZERO;
-    }
+    let unit = if length <= f32::EPSILON {
+        Vec3::ZERO
+    } else {
+        dir * (1.0 / length)
+    };
 
-    let unit = Vec3::new(dir.x / length, dir.y / length, dir.z / length);
-    Vec3::new(-unit.y.asin(), unit.x.atan2(unit.z), 0.0)
+    Vec3::new(
+        -(unit.y * unit.z).atan2(unit.x * unit.x + unit.y * unit.y),
+        -(unit.z * -unit.x).asin(),
+        -unit.y.atan2(unit.x),
+    )
 }
 
 #[cfg(test)]
@@ -189,12 +194,17 @@ mod tests {
     }
 
     #[test]
-    fn facing_turns_level_and_vertical_directions_as_a_look_rotation() {
+    fn facing_is_officials_direction_to_rotation_in_radians() {
         let cases = [
+            (Vec3::new(3.0, 0.0, 4.0), Vec3::new(0.0, 0.500_654_7, 0.0)),
+            (
+                Vec3::new(2.0, 4.0, 4.0),
+                Vec3::new(-0.674_740_9, 0.224_093_1, -1.107_148_7),
+            ),
+            (Vec3::new(2.0, 0.0, 0.0), Vec3::ZERO),
+            (Vec3::new(-2.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -PI)),
+            (Vec3::new(0.0, 3.0, 0.0), Vec3::new(0.0, 0.0, -FRAC_PI_2)),
             (Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO),
-            (Vec3::new(2.0, 0.0, 0.0), Vec3::new(0.0, FRAC_PI_2, 0.0)),
-            (Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, PI, 0.0)),
-            (Vec3::new(0.0, 3.0, 0.0), Vec3::new(-FRAC_PI_2, 0.0, 0.0)),
             (Vec3::ZERO, Vec3::ZERO),
         ];
         for (dir, expected) in cases {
@@ -219,51 +229,55 @@ mod tests {
 
     #[test]
     fn the_route_starts_at_the_avatar_and_follows_the_listed_points() {
-        let first = point(Vec3::new(0.0, 0.0, 10.0), 3.0, 0.0);
-        let second = point(Vec3::new(10.0, 0.0, 10.0), 0.0, 2.0);
+        let first = point(Vec3::new(3.0, 0.0, 4.0), 3.0, 0.0);
+        let second = point(Vec3::new(5.0, 4.0, 8.0), 0.0, 2.0);
 
         let route = route_points(Vec3::ZERO, &[&first, &second], 0.0);
 
-        let rotation = |v| Some(route_point::RotateParams::Rotation(to_vector(v)));
-        let east = Vec3::new(0.0, FRAC_PI_2, 0.0);
         let expected = [
             (
                 vector(Vec3::ZERO),
                 LEAD_ARRIVE_RANGE,
                 Some(route_point::MoveParams::Velocity(1.0)),
-                rotation(Vec3::ZERO),
             ),
             (
                 vector(first.position),
                 0.5,
                 Some(route_point::MoveParams::Velocity(3.0)),
-                rotation(Vec3::ZERO),
             ),
             (
                 vector(first.position),
                 LEAD_ARRIVE_RANGE,
                 Some(route_point::MoveParams::Velocity(1.0)),
-                rotation(east),
             ),
             (
                 vector(second.position),
                 0.5,
                 Some(route_point::MoveParams::Time(2.0)),
-                rotation(east),
             ),
         ];
         let got: Vec<_> = route
-            .into_iter()
+            .iter()
             .map(|point| {
                 (
-                    point.position,
+                    point.position.clone(),
                     point.arrive_range,
-                    point.move_params,
-                    point.rotate_params,
+                    point.move_params.clone(),
                 )
             })
             .collect();
         assert_eq!(got, expected);
+
+        let towards_first = Vec3::new(0.0, 0.500_654_7, 0.0);
+        let towards_second = Vec3::new(-0.674_740_9, 0.224_093_1, -1.107_148_7);
+        let facings = [towards_first, towards_first, towards_second, towards_second];
+        for (point, expected) in route.iter().zip(facings) {
+            let Some(route_point::RotateParams::Rotation(rotation)) = &point.rotate_params else {
+                panic!("{:?} is not a fixed rotation", point.rotate_params);
+            };
+            let rotation = from_vector(rotation);
+            assert!(close(rotation, expected), "{rotation:?}");
+        }
     }
 
     #[test]
