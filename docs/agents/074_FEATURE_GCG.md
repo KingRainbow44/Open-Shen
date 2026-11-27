@@ -655,7 +655,8 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   10 sit, 9 stands, all far outside scene 1076's tavern), while every seating's
   `inviteScenePoint` is still 1 or 4 (3.4's const was `["1:2,4:5", "1:3,4:6"]`). Built as
   official over the 7.2 rows: the character sits on 1 or 4 and stands on point 0, since neither
-  is paired. Which point the 7.2 client expects is not recovered.
+  is paired, which the human confirmed (11-26-2026). Which point the 7.2 client expects is not
+  recovered.
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.

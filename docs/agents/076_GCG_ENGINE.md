@@ -1228,7 +1228,7 @@ trigger heard on either side, `EventOnSide` opponent and `HitReactionIn`.
 Furina needed a character changing its card id mid-duel; that is built under "Character change
 vocabulary (stage 3)" below, and with it weekly guest 268 and Clorinde's invitation games.
 
-Cicin's Cold Glare is built on an assumption pending the human (open question 1): Cryo Cicins'
+Cicin's Cold Glare follows the human's answer to open question 1: Cryo Cicins'
 Normal Attack gain is no longer capped at 3, and once their usages are above 3 the talent deals 2
 Cryo after its holder's skill and leaves the usages as they are.
 
@@ -1336,10 +1336,8 @@ against a `todo!()` stub or a missing event; one `src/pack_cards.rs` test per ca
 the games of weekly guests 271, 274 and 277 and the invitation games of Kachina, Xilonen and
 Citlali, seen failing against the pack without the scripts.
 
-Iansan is not built: her Caloric Balancing Plan reads "after your character performs $[K53] or
-switches 2 times, if their Nightsoul points are 2", where 7.2's keyword 53 is Prepare Skill, and
-"their" may name Iansan or the character acting; her Kinetic Energy Scale names
-`$[C113151]`, a card of another character, for her own Nightsoul's Blessing (open question 2).
+Iansan waited on open question 2, now answered; she is scripted under "Last weekly guest
+vocabulary (stage 3)".
 
 Agent picks:
 
@@ -1407,7 +1405,7 @@ Agent picks:
   gauge to 6 and the points to 0 as round 1's action phase begins.
 - Crucible of Death and Life's +1 to own Normal Attacks takes one usage per hit. Its first line
   acts on nothing: keyword 58 says using a Technique is not using a skill, and no character skill
-  of the pack spends Nightsoul points (open question 3).
+  of the pack spends Nightsoul points, as the human confirmed (open question 3).
 - All-Fire Armaments: Ring of Searing Radiance hears another own character's Normal Attack and
   Technique, and hits before it spends Mavuika's point, so the Blessing leaving at 0, and the Ring
   with it, cuts no part of its effect short. Her Nightsoul's Blessing leaves by its own script at
@@ -1428,9 +1426,9 @@ Agent picks:
 The weekly guests after 270, and 296, each hold one unscripted character with its talent. Sethos
 (1413, weekly guest 273), Lan Yan (1512, 278), Mizuki (1514, 281), Escoffier (1115, 284), Dahlia
 (1215, 289) and Illuga (1612, 296) are scripted, and with them their character invitation games.
-Guests 280, 282 and 285 hold Iansan (open question 2); 287, 290 to 293 and 295 hold Ineffa, Aino,
-Lauma or Nefer, on Lunar reactions or Moonsign, which no 7.2 rule enables; 288 waits on open
-question 4. They need (agent, unless an official source is named):
+Guests 280, 282 and 285 hold Iansan and 288 Mika, scripted under "Last weekly guest vocabulary
+(stage 3)"; 287, 290 to 293 and 295 hold Ineffa, Aino, Lauma or Nefer, scripted under "Moonsign
+vocabulary (stage 3)". They need (agent, unless an official source is named):
 
 - `MarkPick::EventCard`: the firing event's cur card, while it is in its owner's hand (Illuga's
   passive giving Cost Reduction to the card that joined the hand).
@@ -1496,10 +1494,9 @@ Agent picks:
 Emilie (1710, weekly guest 272), Chasca (1511, 275), Heizou (1513, 279), Ifa (1515, 283), Ororon
 (1416, 286), Durin (1317) and Venti (1503, both 294) are scripted with their talents, and with
 them the invitation games of the first six. Venti's invitation games hold Embrace of Winds, whose
-Stormzone variant is not built. Varka (1517, 297) is not built: the 7.2 texts of Windbound
-Execution, Four Winds' Ascension and Azure Devour (keywords 1054, 1055 and 1057) and of its Cost
-Reduction (3005) are empty, and Azure Devour - Preparing names a skill (26047) that is not
-Varka's. They need (agent, unless an official source is named):
+Stormzone variant is not built. Varka (1517, 297) waited on keyword texts the 7.2 data leaves
+empty; he is scripted under "Last weekly guest vocabulary (stage 3)". They need (agent, unless
+an official source is named):
 
 - `SwitchTo::OpponentNearest`: the opponent's living character nearest the cur character's
   position, the foremost of a tie, as keyword 7 words it (Stormeye).
@@ -1508,7 +1505,8 @@ Varka's. They need (agent, unless an official source is named):
 - `Effect::HenshinInHand`: this card, while in its owner's hand, takes another id, one
   `CardHenshin` (Shadowhunt Shell turning to the active character's element).
 - `Target::OpponentPrevious`: the opponent's living character before its active one, wrapping,
-  none when it stands alone, as `OpponentNext` (Cacucu's Supporting Fire).
+  none when it stands alone, as `OpponentNext` (Cacucu's Supporting Fire); the human confirmed
+  none for both (11-26-2026).
 
 Everything else is existing vocabulary. `RULES_REVISION` stays 20: the new names were unknown
 before and `card` defaults to none, so no existing script replays differently. Tests:
@@ -1557,9 +1555,8 @@ with them the six characters' invitation games. Their Moonsign passives turn the
 Electro-Charged into Lunar-Charged (reaction 141) and Bloom into Lunar-Bloom (142). No 7.2 rule
 lists 141 to 143, so a converted reaction needs no rule entry; its reaction skill is a pack script
 (`Reaction_141`, `Reaction_142`), and a card converting to a reaction whose skill cannot run is
-not playable. Varesa (1415) and Gaming (1316) are not built: every deck holding them (weekly
-guests 282 and 285, their invitation games) also holds Iansan, who waits on open question 2. They
-need (agent, unless an official source is named):
+not playable. Varesa (1415) and Gaming (1316), whose decks all hold Iansan, are scripted under
+"Last weekly guest vocabulary (stage 3)". They need (agent, unless an official source is named):
 
 - `Modifier::ConvertReaction { to }`: while its card is in play, a reaction set off on a character
   of the holder's opponent, on the element pair of reaction row `to`, is reaction `to` instead.
@@ -1625,6 +1622,79 @@ Agent picks:
   Electro and Cryo on the opposing active character. Its first skill holds both hits, the others
   are empty. Purrsonal Coordinated Assistance Robots deals Anemo for an Anemo, Dendro or Geo
   active character. "Lunar Reaction or Swirl" is reactions 141 to 143 and 107 to 110.
+
+### Last weekly guest vocabulary (stage 3)
+
+Iansan (1414, weekly guest 280), Varesa (1415), Gaming (1316, both with Iansan in 282 and 285),
+Mika (1117, 288) and Varka (1517, 297) are scripted with their talents, so every weekly guest
+from 201 to 297 plays, as do the five characters' invitation games. The human's answers set
+Iansan (open question 2: a prepared skill, her own Nightsoul points, `$[C113151]` read as her
+Blessing 114141) and Mika (open question 4: the next Normal Attack of the character that set
+Soulwind off, on any later turn). Varka's 7.2 keyword texts 1054, 1055 and 1057 are empty; the
+human named the Genius Invokation card pages of the Genshin Impact Fandom wiki, the live game's
+text, as their source: Four Winds' Ascension is an Elemental Skill dealing 6 Anemo, Azure Devour
+a Normal Attack dealing 2 Physical, Windbound Execution the card Sturm und Drang creates, and
+keyword 3005 the Cost Reduction mark. Azure Devour - Preparing names skill 26047, a Geo skill of
+another card; it prepares Azure Devour (15175) instead. They need (agent, unless an official
+source is named):
+
+- `Condition::PlungingAttack` in a skill's own effects, where no event is firing, reads that
+  skill (Varesa's By the Horns).
+- `Condition::PlungingAttack` holds for any skill of a holder of a `GCG_TAG_FALL_ATTACK` card,
+  as the hidden 113164 and 114155 make Charmed Cloudstrider and Guardian Vent: Volcano Kablam
+  "considered a Plunging Attack"; a Normal Attack after switching in counts as before.
+
+Everything else is existing vocabulary. Caloric Balancing Plan's "performs Prepare Skill" is
+`TriggerPoint::Prepare`, the wording Workout (321028) uses for "prepares a Skill". `RULES_REVISION`
+stays 20: no existing script reads `PlungingAttack` in its own effects and no existing script
+creates a `GCG_TAG_FALL_ATTACK` card, so no operation list replays differently. Tests:
+`any_skill_of_a_holder_of_a_fall_attack_card_is_plunging` and
+`plunging_attack_in_a_skills_own_effects_reads_the_running_skill` in `trigger.rs`, each seen
+failing against the old condition; one `src/pack_cards.rs` test per skill set, created card
+family and talent under `OPEN_SHEN_TEST_PACK`, each seen failing before its scripts existed;
+`tests/pack_decks.rs` gains the games of weekly guests 280, 282, 285, 288 and 297 and the five
+invitation games. In-game: one check per new weekly guest under GCG-80.
+
+Talents played as a Combat Action are refused unless played on that character while it is active
+(their choice rows ask `ONSTAGE`); A Hero of Justice's Triumph and Dawn's Return ask only for
+the living character.
+
+Agent picks:
+
+- Caloric Balancing Plan acts while Iansan holds her Blessing: when any own character starts
+  preparing a skill, and on every second own switch, counted in `COUNTER` on her. Its three a
+  round are counted in scratch token 121 on her, set back to 0 at Round Start. At 2 points it heals
+  the own character missing the most HP, else Iansan gains a point. The three passive rows split
+  the prepare half (14144), the switch half (14145) and the reset (14146).
+- Kinetic Energy Scale adds 2 to hits of the own active character. While Iansan holds her Blessing
+  it keeps its usage and her point drops by one after each such hit, Piercing aside.
+- Teachings of the Collective of Plenty (In Effect) (214142) is named by no text and not built.
+- Varesa's Sudden Onrush switches back to her as her side's next turn opens and leaves, even
+  when she is already active. Apex Drive hears her becoming active by any switch and prepares
+  Volcano Kablam, which the talent's +1 to her Bursts covers. Tag-Team Triple Jump! hears her own
+  skills only; prepared ones raise no skill trigger. The hidden second Riding the Night-Rainbow
+  (14156) is empty.
+- Wushou Arts uses Charmed Cloudstrider as its side's turn opens with Gaming active, as an
+  effect's skill that keeps the turn; the prepare card 113163 is not created. The hidden second
+  Charmed Cloudstrider (13165) is empty, and Bringer of Blessing's +1 is a revision of the plunge.
+  Suanni: Man Chai's piercing hit lands after the skill, at 5 HP or more.
+- Soulwind attaches Detector (111174) to the attacker and, with Companion's Counsel on a living
+  Mika, Explosive Beacon (111175); neither lasts the round its row's text names, per the answer.
+  Explosive Beacon adds to a Physical Normal Attack only. Suppressive Barrage (In Effect) stacks
+  with no limit and adds to any own Physical hit, summons' included.
+- Varka's "Pyro, Hydro, Electro, or Cryo characters on the field" counts defeated characters, as
+  `CharactersWithTag` does. Windbound Execution's infusion lives on Sturm und Drang, for its two
+  rounds; its Windbound Execution card comes once, on the second Normal Attack. Northwind Avatar's
+  extra 2 Anemo is a second hit of the Burst, so Northwind Avatar (In Effect) (115179) is not
+  created.
+- Windbound Execution's Select offers both event cards; the picked one is placed on Varka, makes
+  its In Effect status there and leaves. As the next round starts the status takes one die,
+  switches to Varka and attaches the Preparing card. Azure Devour's infusion is the first of
+  Pyro, Hydro, Electro and Cryo applied to a living own character then, held in the Preparing
+  card's `COUNTER`, for its two 2-damage hits only.
+- "For None May Take From Us Our Freedom of Song" readies its two +1s after a Swirl by any own
+  character or summon while Varka is active, once a round, in scratch tokens 120 and 121 on the
+  talent; each is spent by the next own hit of its element.
 
 ### Catalog
 
@@ -1849,7 +1919,7 @@ Message fields follow each official `toClient`. A switch an effect makes (`Chang
 Overloaded too) is `SelectOnStageByEffect` naming the skill running the effect, as official
 `setOnStageBySkill`; a player's, the opening's and a defeat's choice stay `SelectOnStage`.
 `CharDie` names the defeated character's controller (official 3.4 builds no `CharDie` at all; the
-engine keeps sending it). Known differences left as they are: the on-stage reasons
+engine keeps sending it). Known differences, kept by the human (11-26-2026): the on-stage reasons
 (`InitOnStage`, `DieOnStage`, `SelectOnStage`, ticked in-game) where official `setOnStage` passes
 `DEFAULT` or `QUICKLY_ONSTAGE`; `SkillResult` sends `before_hp`, which official leaves unset and
 the 7.2 codec drops; `GCGCard.skill_limits_list` and `SkillLimitsChange` wait on stage 5 and on
@@ -2387,10 +2457,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   the starter deck's scripts; report which decks become playable.
 - [x] Stage 3 wave 2 (pack repository): tavern games 40001, 40002, 40004 and 40005, then the
   weekly guests' decks.
-- [ ] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
-  297 done but 280, 282 and 285 (Iansan, open question 2; Varesa and Gaming wait with them), 288
-  (open question 4) and 297 (Varka, on keyword texts the 7.2 data leaves empty); NPC guests 101
-  to 120 done.
+- [x] Stage 3 wave 3 (pack repository): weekly guests from 222 on, then the NPC guests; 222 to
+  297 and NPC guests 101 to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
 - [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
@@ -2429,6 +2497,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 1. Answered (human, 11-26-2026): "gain passes 3, usages stay", as built. Cicin's Cold Glare deals
    2 Cryo after its holder's skill while Cryo Cicins' usages are above their limit (3), and the
    talent leaves the usages where they are.
+1. Cicin's Cold Glare deals 2 Cryo after its holder's skill "if Cryo Cicins' Usages have exceeded
+   their upper limit" (3). Does official let Cryo Cicins' Normal Attack gain pass 3, and does the
+   talent then take the usages back down? Answered (human, 11-26-2026): the gain passes 3, the
+   talent deals 2 Cryo while the usages are above 3, and the usages stay, as built.
 2. Iansan's Caloric Balancing Plan (14144 to 14146): 7.2's text reads "after your character
    performs $[K53] or switches 2 times, if their Nightsoul points are 2, heal the most damaged
    character on your side for 1 HP, otherwise gain 1 Nightsoul point", and keyword 53 is Prepare
@@ -2438,6 +2510,14 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 3. Answered (human, 11-26-2026): "nothing, per keyword 58", as built. Mavuika's Crucible of Death
    and Life (113152) "Skills no longer consume Nightsoul points" covers neither her Flamestrider
    Techniques nor her Ring's spend, since keyword 58 says a Technique is no skill.
+   `$[C113151]` mean her own Nightsoul's Blessing (114141)? Answered (human, 11-26-2026): a
+   prepared skill, Iansan's own Nightsoul points, and 113151 is her Blessing 114141.
+3. Mavuika's Crucible of Death and Life (113152) reads "All your characters' Skills no longer
+   consume Nightsoul points", and keyword 58 says using a Technique is not using a skill. No
+   character skill of the pack spends points, only Techniques (her Flamestriders among them) and
+   statuses (her Ring). Built on keyword 58, so the line acts on nothing: does it cover the
+   Flamestrider Techniques, or the Ring's spend? Answered (human, 11-26-2026): neither, per
+   keyword 58, as built.
 4. Under the official `doDamage` order, the pack scripts that read as official shields (the
    `GCG_TAG_SUB_HURT` cards on `_Global_LifeAsShield_Once`, `_Global_LifeAsShield_Once_Least2`,
    `_Global_LifeAsShield_Once_Least3`, `_Global_ShieldAsShield_Once`,
@@ -2453,8 +2533,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    this character uses Normal Attack this turn costs 2 fewer Unaligned Element", and his talent
    "triggering Soulwind will cause the next Normal Attack by that character this turn to deal
    Physical +2 DMG". A Normal Attack ends the turn, so "this turn" never comes. Which Normal Attack
-   does Soulwind cut, whose is "this character", and when does the talent's +2 land? Mika (weekly
-   guest 288) waits on the answer.
+   does Soulwind cut, whose is "this character", and when does the talent's +2 land? Answered
+   (human, 11-26-2026): the next Normal Attack of the character that set Soulwind off, on any
+   later turn, and the +2 lands on that attack.
 
 ## Progress
 
@@ -3004,3 +3085,12 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   the card id (two copies of a monster); a planned side sends an info every round, empty when the
   round has no rows, as official sends one at every `Dice` phase; only an `Active` use removes an
   intended skill. Not built: mid-round regeneration, attack-block clearing, the AI following them.
+- [11-26-2026] (18:36:42) Human answers applied (11-26-2026): open questions 1 and 3 confirmed as
+  built, open question 2 (Iansan) and open question 4 (Mika's Soulwind) answered; on-stage
+  reasons, `CharDie` and `OpponentPrevious` alone kept as built.
+- [11-26-2026] (18:36:42) Stage 3 last weekly guests on `feat/gcg-weekly-guests-iansan-mika-varka`
+  (GCG-80): Iansan, Varesa, Gaming, Mika and Varka are scripted with their talents, Varka from the
+  live game's card text (vocabulary under "Last weekly guest vocabulary (stage 3)",
+  `RULES_REVISION` still 20), so weekly guests 280, 282, 285, 288 and 297 play, as do the five
+  characters' invitation games, and every weekly guest from 201 to 297 plays. Agent picks as
+  listed under the vocabulary.
