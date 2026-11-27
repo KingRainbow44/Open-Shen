@@ -4902,12 +4902,17 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_second_vehicle_of_one_gadget_replaces_the_first_and_a_plain_gadget_is_refused`
   - see also: WLD-399
   - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
-    Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers
-    it, and a co-op guest sees the avatar seated.
+    Waverider, swim to it from more than 4 m away, board it and sail; the boat appears on the
+    water, the avatar sits in it and steers it, and a co-op guest sees the avatar seated.
     - FAIL 2026-11-24 L3-4: the summoned Waverider's appear reached the client (vehicle info,
       stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
     - FAIL 2026-11-26 L16-4: boarded and drawn now, but about 200 m out the server sends the rider
       `SceneEntityDisappearNotify` MISS for his own boat; boat and avatar vanish mid-sail.
+    - FAIL 2026-11-27 L20-4: after a hard restart the kept boat on the summon spot was drawn but
+      offered no board prompt, and a summon said "No space to summon". Not a server bug: its appear
+      matches one boarded after an earlier restart, and the 7.2 client offers the prompt only when
+      the avatar enters the boat's 4 m field, while every try was a `tp` landing within 4 m. A full
+      summon spot is official (L16-1). The check now swims in from outside 4 m.
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
   - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
