@@ -948,6 +948,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-26-2026] plan 080, human answer 2026-11-26: official 3.4's rows win over the seed in the
   2,084 mains whose 7.2 sub quest ids equal official's; 13 personal line first steps whose
   `Inferred` row already was official's row are now `Official`. Nothing new is missing.
+- [11-27-2026] plan 080 B4: 98 `Inferred` rows over 34 post-3.4 LQ mains from rules R1 to R4.
+  Left for a recording: mains 11035, 13031, 13032, 14045, 15000, 15006, 15019, 15024, 15032,
+  15046, 15050, 16003, 16004 and 16010 (an entrance with no row as the anchor, a step with
+  several anchors, or a talk needing a later step finished), 13021 (7.2 reworked it), and every
+  `ParallelTalk` group of the LQ mains official 3.4 does not hold. Recoverable per main as for B3.
 
 ### Post-3.4 quest, talk and watcher server types
 

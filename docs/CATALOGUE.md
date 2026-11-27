@@ -7546,8 +7546,16 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** start main 8018 (A Space and Time Without You) at its first step (`quest accept 801801 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
   - [ ] **In-game:** start main 8020 (Memories That Should Not Exist) at its first step (`quest accept 802008 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
   - [ ] **In-game:** start main 8021 (World-Order Narration) at its first step (`quest accept 802106 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
-- [ ] **QST-92** Quest accept audit B4 (P1): LQ, 137 mains with a strong finding (82 blocking).
+- [ ] **QST-92** Quest accept audit B4 (P1): the post-3.4 LQ mains official 3.4 does not hold, reshaped by rules R1 to R4 (`Inferred` rows) where every strong finding has an anchor the rules can take.
   - plan: 080 (task B4)
+  - partial: 98 `Inferred` rows over 34 mains (5032, 13019, 13026, 13027, 14005 to 14007, 14009, 14015, 14017, 14032, 14033, 14036 to 14039, 14044, 14046, 15003, 15004, 15010, 15011, 15028, 15038, 15039, 15044, 15048, 16002, 16019, 19076, 19172, 19173, 19182, 19185) / 11035, 13031, 13032, 14045, 15000, 15006, 15019, 15024, 15032, 15046, 15050, 16003, 16004 and 16010 go to capture (080 Progress names why), 13021 is a 7.2 rework of a main official 3.4 holds, 487 and 11103 keep the rows official 3.4 holds, and `ParallelTalk`, a hint, stays everywhere
+  - unit-tested: player-quest `the_b4_mains_keep_no_derived_finding`, `each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack built with the B4 rows)
+  - [ ] **In-game:** start main 14007 (A Familiar Threat) at its first step (`quest accept 1400701 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows)
+  - [ ] **In-game:** start main 14044 (Shaped by Fame) at its first step (`quest accept 1404401 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows)
+  - [ ] **In-game:** start main 15010 (The Mysterious Island's Truth) at its first step (`quest accept 1501001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows)
 - [ ] **QST-93** Quest accept audit B5 (P2): IQ (129 mains, 63 blocking) and EQ (70 mains, 50 blocking).
   - plan: 080 (task B5)
 - [ ] **QST-94** Quest accept audit B6 (P3): WQ, 498 mains (286 blocking), in batches of about 50.
@@ -7567,7 +7575,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
   where the seed differs break 62 more and add 7308708's, whose official row waits on its own
-  finish (218 left), and plan 080 B3's `Inferred` rows break 24 more (194 left).
+  finish (218 left), plan 080 B3's `Inferred` rows break 24 more (194 left), and B4's 22 more
+  (172 left).
   - plan: 080 (Design, "Accept cycles")
   - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
   - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
