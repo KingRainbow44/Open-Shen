@@ -114,8 +114,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   team was not built (now as official 3.4, 051 "Hide and seek roles and single avatar"), and the
   7.2 page reads only the v4 info under play type 16 with the v4 stage types, while the play sent
   the 3.4 info; it now sends the v4 info and serves the page's avatar pick and ready (051, "Hide
-  and seek v4 info and the pick page"). Still blocked: the skill pick (a human decision on the
-  skill table) and the skills' ability groups (079's gallery indexes). Tests: WLD-347, WLD-386.
+  and seek v4 info and the pick page"), the skill pick on the v4 table (assumption q207), and
+  gives back at the end the co-op team an avatar pick replaced (051, "Hide and seek skill pick,
+  end team and client info"). Still blocked: the skills' ability groups (079's gallery indexes).
+  Tests: WLD-347, WLD-386.
 - [ ] **H26-3** (fixed for rerun) Hide and seek shows no explicit hider and hunter assignment
   (reported by the human 2026-11-26). Cause: the hunter was always the lowest uid; official 3.4
   picks the player with the most plays as a hider (lowest uid on a tie) and counts each player's
@@ -668,7 +670,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
 - [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
-- [ ] human decision (051 "Hide and seek v4 info and the pick page": which skill table the 7.2 pick page's skill ids belong to): WLD-347
+- [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347
 - [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
@@ -806,6 +808,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284, PLT-175
+- [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home furniture group configs"): HOM-80, HOM-81
