@@ -3121,4 +3121,19 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     relog cannot be told from a cold login by the request. The request's writer is not located
     statically, so which candidate is the token stays open, now without a use.
   - Card game discover refresh and character order (GCG-30): recorded in 037.
+- [11-26-2026] (22:08:11) `fix/proto-v72-client-lock-game-time`: `ClientLockGameTimeNotify`
+  (PRO-42), from the 7.2 client by static analysis, after a packet-log rerun drew only empty
+  notifies at talks.
+  - The mapping stands: the class's writer emits tag 0x60 (field 12, varint) from its one bool, and
+    its size is twice that bool, so `is_lock` false is the empty body the traces show.
+  - Its one sender takes the bool. `InteractionManager.OnCreateTalkFinish` passes true only when
+    the starting talk's config has its lock flag on, and marks the manager locked;
+    `ClearAfterKeyListFinish`, `ResumeGameTime` and the other clears pass false on every talk
+    end, locked or not. The flag is read as the talk row's `lockGameTime` (the name
+    AnimeGameDataModels gives the 3.4 column): the one set lock in a day of logs came at talk
+    7014198, which sets it, 17 s before that talk's `NpcTalkReq`.
+  - No proto change. PRO-42's check now starts talk 7014198. The server still ignores the notify;
+    official 3.4 `onClientLockGameTimeNotify` stores it as the player's client lock, which stops
+    the game clock and sends `IS_GAME_TIME_LOCKED` (10008) when the combined lock changes
+    (039 lists it as not built).
 
