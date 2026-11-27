@@ -60,9 +60,10 @@ the codex itself (a leaf, 069 or later).
   `team::current_avatars`; this plan names it `team::active_avatars`. 034's `unlockmap` calls
   `scene_progress::unlock_all` and `map_area::open_all`.
 - 003_TYPES (assumed): `SceneId`, `PointId`, `DungeonId`, `Guid`, `Uid`, `Vec3`, `UnixMillis`.
-- 008_PROTO_REPO and 009_PROTO_V72: `AddCustomTeamReq`, `RemoveCustomTeamReq`, their responses and
-  `CustomTeamListNotify` enter the base schema with M4, each with a stable command id, field names
-  from the maintainer-supplied 7.2 version dump.
+- 008_PROTO_REPO and 009_PROTO_V72: the 7.2 ids of the backup team messages
+  (`AddBackupAvatarTeamReq`, `DelBackupAvatarTeamReq`, their responses and
+  `AvatarTeamAllDataNotify`). 7.2 has no custom team messages; its custom teams are the backup
+  teams (11-19).
 
 ## Design
 
@@ -173,12 +174,10 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
 - `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is
   `FULL_BACKUP_TEAM`. `del_backup` of an id that is not a backup team is
   `BACKUP_TEAM_ID_NOT_VALID`.
-- Custom teams are the 7.2 client's name for backup teams: `AddCustomTeamReq` and
-  `RemoveCustomTeamReq` call `add_backup` and `del_backup`, as the base
-  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` do. Each change sends
-  `AvatarTeamAllDataNotify`, then `CustomTeamListNotify { custom_team_ids, avatar_team_map }`,
-  then the response (AstaPS's working 7.2 order, recovered, to verify in-game);
-  `CustomTeamListNotify` is also in the login burst after `AvatarDataNotify`.
+- Custom teams are the 7.2 client's name for backup teams, and 7.2 uses the backup team
+  messages for them: `AddBackupAvatarTeamReq` calls `add_backup` and `DelBackupAvatarTeamReq`
+  `del_backup`. Each change sends `AvatarTeamAllDataNotify`, then the response. At login the
+  teams and the backup order ride in `AvatarDataNotify`; no team notify of its own is sent.
 
 ### Active team (`active.rs`)
 
@@ -648,17 +647,17 @@ written by 032). `check_setup`/`set_team`, `check_switch`/`switch_current`, `che
 
 ## Packets
 
-Handled here: `ChangeTeamNameReq`, `AddBackupAvatarTeamReq`, `DelBackupAvatarTeamReq`,
-`AddCustomTeamReq`, `RemoveCustomTeamReq`, `ChangeMpTeamAvatarReq`, `GetScenePointReq`,
-`GetSceneAreaReq`, `GetMapAreaReq`, `MarkMapReq`.
+Handled here: `ChangeTeamNameReq`, `AddBackupAvatarTeamReq`, `DelBackupAvatarTeamReq` (the 7.2
+custom teams), `ChangeMpTeamAvatarReq`, `GetScenePointReq`, `GetSceneAreaReq`, `GetMapAreaReq`,
+`MarkMapReq`.
 Handled by 032 with functions here: `SetUpAvatarTeamReq`, `ChangeAvatarReq`,
 `ChooseCurAvatarTeamReq`, `UnlockTransPointReq`, `SceneTransToPointReq`, `PersonalSceneJumpReq`,
 `DungeonEntryInfoReq`, `PlayerEnterDungeonReq`.
 
 Sent: `AvatarTeamUpdateNotify`, `TeamResonanceChangeNotify`, `ScenePointUnlockNotify`,
 `SceneAreaUnlockNotify`, `MapAreaChangeNotify`, `AllMarkPointNotify`, `TeamMoonPhaseChangeNotify`,
-`TeamHexenzirkelChangeNotify`, `AvatarTeamAllDataNotify`, `CustomTeamListNotify`. Login burst
-(after 056): `CustomTeamListNotify`, `AllMarkPointNotify`; map areas are not
+`TeamHexenzirkelChangeNotify`, `AvatarTeamAllDataNotify`. Login burst (after 056):
+`AllMarkPointNotify`; the teams ride in 056's `AvatarDataNotify`; map areas are not
 pushed, the client asks with `GetMapAreaReq` (agent). `PlayerWorldSceneInfoListNotify` is 039's.
 Scene init: `TeamMoonPhaseChangeNotify`, then `TeamHexenzirkelChangeNotify`, as
 `SceneInitFinished` subscribers (041 orders them).

@@ -1967,9 +1967,10 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
     camera moves to the point and the entities around it appear, and walking the avatar out of the
     puzzle area returns the view to the avatar.
 - [ ] **WLD-360** The eye point notify carries its region fields to the 7.2 client.
-  - partial: `PlayerEyePointStateNotify` sent / 9 of its 12 fields mapped for 7.2 (region id, config
-    id and group missing; the client keys its eye points by 15 and leaves 13 and 14 unread)
-  - blocked: client recovery (`PlayerEyePointStateNotify` region ids)
+  - partial: `PlayerEyePointStateNotify` sent, 10 of its 12 fields mapped for 7.2 with the region
+    entity id at 15, the key the client stores its eye point region by / no config id or group id
+    (the client leaves 13 and 14 unread)
+  - blocked: client recovery (`PlayerEyePointStateNotify` region config and group ids)
 - [x] **WLD-67** Players hold group vision type sets: their own set (type 1 by default) united with
   each region's `vision_type_list` they stand in, a held mutex source type hiding its targets from
   the region sets, reset on a scene change.
@@ -12531,10 +12532,10 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-91** The client's transfer fields on a fresh login pass through unless `zero_fresh_transfer_fields` (off by default) zeroes them.
   - unit-tested: gate `fresh_login_keeps_the_clients_transfer_fields_by_default`, `the_switch_zeroes_a_fresh_logins_transfer_fields`, `zero_fresh_transfer_fields_is_off_by_default_and_loads`
 - [ ] **PLT-92** The 7.2 `PlayerLoginReq` and `GetPlayerTokenRsp` carry every official field (`client_token`, the reply's `is_new_player`, `gm_uid`, `account_type`, `reg_platform` and the white list flags).
-  - partial: the login works with the mapped fields / `client_token`, the reply's `is_new_player` and the white list flags have no 7.2 number, so a relogin cannot be told from a new client by its token
+  - partial: the login works with the mapped fields, the reply carries `is_new_player` at 15 (PRO-17), and the 7.2 client sends no `client_token`, which the gate fills from the session's KCP token before the game reads it / the white list flags have no 7.2 number
   - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
   - unblocked: `PlayerLoginReq`'s `gm_uid` (1494), `account_type` (12), `reg_platform` (60), `target_home_owner_uid` (1657), `is_transfer` (1640) and `is_editor` (14), and `GetPlayerTokenRsp`'s `gm_uid` (10), `account_type` (2), `reg_platform` (1205) and `is_proficient_player` (1) recovered, nothing left to build for them
-  - blocked: client recovery (7.2 `PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`, `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid`; captured 7.2 logins, cold and relog, carry none of the five uint32 `client_token` candidates (009, 11-26-2026))
+  - blocked: client recovery (7.2 `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid`: three unnamed bools, 74, 646 and 1352, and the 7.2 reply handler is virtualized, so no reader tells them apart (009, 11-27-2026))
   - see also: PRO-17
 - [x] **PLT-93** Session transfer for co-op and homes: node's `login.begin` for the host or home owner is retried while the old game still holds the player, the session reopens on the target game with the cached login replayed (`is_transfer`, the target), the same tunnel is reused on the same game, and `TransferFailed` closes it at 30 s (co-op join: MP 13.2; home visits: HOM 11.2).
   - unit-tested: gate `transfer_reopens_on_the_target_game_with_the_cached_login`, `replayed_login_carries_is_transfer_and_the_target`, `a_home_transfer_replays_the_login_with_only_the_owner`, `transfer_to_the_same_game_reuses_its_tunnel`, `transfer_to_the_own_uid_is_sent_as_a_fresh_login`, `still_online_elsewhere_is_retried_until_granted`, `target_offline_closes_with_transfer_failed`, `transfer_deadline_closes_with_transfer_failed`, `client_packets_during_transfer_are_dropped`
@@ -13221,6 +13222,7 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
   - blocked: client recovery (`PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids)
 - [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
 - [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
+  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / `GetPlayerTokenReq` and `GetPlayerTokenRsp` keep unmapped fields (PRO-16, PLT-92) and `PlayerEyePointStateNotify` its region config and group ids (PRO-34)
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
   - partial: the ticked checks below were seen; the unticked ones were not
   - [ ] **In-game:** log in fresh with the patched 7.2 client; login completes and the world loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it lists per command are all accounted for in the gap notes of the v72 plan.
@@ -13232,11 +13234,11 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
   - unit-tested: proto-v72 `v72_get_player_token_req_decodes_hand_built_bytes`, `v72_get_player_token_req_reads_lang_at_793_and_account_type_at_15`
   - partial: `account_ext` and `psn_region` (strings 1 and 5, order unknown) are left out; `GetPlayerTokenRsp` has no 7.2 `gm_uid`, `account_type`, `reg_platform`, `is_proficient_player`, `is_login_white_list` or `is_watchdog_uid`, which the gate never sets
   - [x] **In-game:** log in with the 7.2 client and capture the first `GetPlayerTokenReq` the gate receives; field 965 holds the dispatch ticket string, 15 a plausible `account_type` and 793 the client language.
-- [ ] **PRO-17** `PlayerLoginReq` (23172) and `PlayerLoginRsp` (20835) carry every field the server reads or writes. Behaviour: ACC-4, PLT-92.
-  - partial: the request and reply decode and login works / `client_token` is unmapped, so a relogin reads 0 and cannot be told from a new client; the reply's `is_new_player` is not on the wire
-  - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`
+- [x] **PRO-17** `PlayerLoginReq` (23172) and `PlayerLoginRsp` (20835) carry every field the server reads or writes. Behaviour: ACC-4, PLT-92.
+  - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`, `v72_player_login_rsp_carries_the_new_player_at_15_and_the_ability_hash_switch_at_2`; gate `fresh_login_carries_the_session_fields_the_gate_holds`
   - unblocked: `PlayerLoginRsp`'s `player_data_version` (7), `is_transfer` (389), `target_home_owner_uid` (646) and `is_data_need_relogin` (410) recovered, with `DataResVersionNotify.is_data_need_relogin` (8) that shares its 7.2 name (proto-v72 `v72_data_res_version_notify_carries_the_data_relogin_at_8`); nothing left to build for them
-  - blocked: client recovery (`PlayerLoginReq.client_token`, `PlayerLoginRsp.is_new_player`; captured 7.2 logins, cold and relog, carry none of the five uint32 `client_token` candidates (009, 11-26-2026))
+  - unblocked: the reply's `is_new_player` (15) and `is_use_ability_hash` (2) recovered from the 7.2 client (009, 11-27-2026). The 7.2 client sends no `client_token` (none of the five uint32 candidates is on the wire or set by the request's writer); since b11de853e the gate fills it from the session's KCP token before the game reads it, so nothing is left to build
+  - [ ] **In-game:** log in on a fresh account with the gate trace on, then relog; the first `PlayerLoginRsp` on 20835 carries field 15 (`is_new_player`) set, the relog's leaves it out.
   - [ ] **In-game:** log in, return to the login screen with Exit to Login Interface and log back in at once from the same client; the game log treats the second login as the same client coming back (a non-zero `client_token` in `PlayerLoginReq`), not as a new client.
 - [x] **PRO-18** `QueryCurrRegionHttpRsp` uses the 7.2 `RegionInfo` numbering.
   - unit-tested: proto `query_curr_region_http_rsp_encodes_in_every_enabled_version`; proto-v72 `v72_query_curr_region_http_rsp_uses_the_7_2_numbering`
@@ -13309,10 +13311,12 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [ ] **In-game:** with group 155002001 of scene 5 (Enkanomiya) loaded, run `quest accept 7227505 --force` and open the map; points 33 and 37 appear, and the gate trace shows `ScenePointUnlockNotify` on 9454 with both at 7, not at 10.
   - [ ] **In-game:** after unlocking Enkanomiya points 33 and 37 through quest 7227505, relog and open the Enkanomiya map; points 33 and 37 are still shown, and the gate trace shows `GetScenePointRsp` on 28627 carrying them at 9, not at 14.
 - [ ] **PRO-34** `PlayerEyePointStateNotify` (28986) carries the eye point's region and flags.
-  - unit-tested: proto-v72 `v72_eye_point_state_notify_carries_the_use_flag_and_shape`
-  - partial: 9 of 12 base fields are mapped (the use flag at 7, the stream filter at 10 and the
-    shape at 12 by the client's handler) / no region id, config id or group
-  - blocked: client recovery (`PlayerEyePointStateNotify` region ids)
+  - unit-tested: proto-v72 `v72_eye_point_state_notify_carries_the_use_flag_and_shape`,
+    `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`
+  - partial: 10 of 12 base fields are mapped (the use flag at 7, the stream filter at 10, the
+    shape at 12 and the region entity id at 15 by the client's handler) / no config id or group
+    id (the 7.2 client never reads 13 or 14, so nothing orders them)
+  - blocked: client recovery (`PlayerEyePointStateNotify` region config and group ids)
   - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
 - [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
   - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`

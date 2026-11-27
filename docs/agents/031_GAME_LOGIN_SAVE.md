@@ -479,7 +479,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 100 | Basic | `basic::notify_all`: `PlayerDataNotify`, `PlayerNicknameAuditDataNotify`, `PlayerLevelRewardUpdateNotify`, `OpenStateUpdateNotify`, `PlayerSignatureAuditDataNotify` | 054 |
 | 400 | Item | `StoreWeightLimitNotify`, `PlayerStoreNotify` | 055 |
 | 500 | Avatar | `AvatarDataNotify`, `AvatarWeaponSkinDataNotify`, `AvatarExpeditionDataNotify` | 056 |
-| 600 | Scene | `CustomTeamListNotify`, then `AllMarkPointNotify` | 057 |
+| 600 | Scene | `AllMarkPointNotify` (no team notify: 7.2's custom teams are the backup teams, which ride in `AvatarDataNotify`) | 057 |
 | 700 | Quest | `FinishedParentQuestNotify`, `QuestListNotify`, `QuestGlobalVarNotify` | 058 |
 | 1200 | Mp | `PlayerPropNotify` of `IS_MP_MODE_AVAILABLE` | 033 |
 | 1300 | Cook | `CookDataNotify` | 068 |
@@ -513,8 +513,9 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 
 Constants for these ranks live in `burst.rs` as `pub const RANK_*: LoginRank`. Milestone 1 needs
 only ranks 100, 400, 500 and 600. Messages the 7.2 client expects that the base schema lacks
-(056's `AvatarWeaponSkinDataNotify` and 057's `CustomTeamListNotify` among them) enter base with
-their owning plan's milestone (009) and are slotted here by that plan. `AvatarSatiationDataNotify`
+(056's `AvatarWeaponSkinDataNotify` among them) enter base with their owning plan's milestone
+(009) and are slotted here by that plan; 057 adds none, since 7.2 uses the backup team messages
+for its custom teams. `AvatarSatiationDataNotify`
 is not in the burst: world-combat sends it itself (056).
 
 ### Born data (`born.rs`)
