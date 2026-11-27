@@ -6454,7 +6454,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
     draws no shield segment on an avatar's HP bar, the caster's own included.
   - [ ] **In-game:** in co-op, the host uses Beidou's elemental skill near the guest; the guest
     still sees the skill's lightning arc on the host's Beidou.
-  - [ ] **In-game:** in co-op, the host eats a team buff dish (ACC-111), then the guest joins; the
+  - [x] **In-game:** in co-op, the host eats a team buff dish (ACC-111), then the guest joins; the
     host's buff still shows on the host's avatar, ends on time, and neither client logs a missing
     modifier when it ends.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify` for each one in the scene, its client init finished or not.
