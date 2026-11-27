@@ -1124,7 +1124,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
   - [x] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
 - [x] **ACC-220** `mail <title> <text> [item:count...]` sends a mail to the target.
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`
-  - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
+  - [x] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
 - [x] **ACC-221** `openstate <id> [value]` sets one open state (value 0 closes it), `openstate all` sends every stored state in one update without flooding the gate.
   - unit-tested: player-core `set_many_sends_one_update_notify_of_every_stored_state`, `set_many_compares_against_the_value_before_the_call`
   - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run `openstate all`; the session stays open, gate logs no `over the rate limit` line and its inbound log no burst of cmd id 6949, and the Paimon menu, chat and the menu's other buttons show at once and stay after a relog.
@@ -8618,10 +8618,10 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - unit-tested: feature-mail `read_marks_drop_ids_the_cache_lacks_and_the_reply_moves_the_badge`
   - [ ] **In-game:** with two unread mails, open one; it shows as read and the mailbox badge count drops by one.
 - [x] **FEA-70** Starring a mail (`ChangeMailStarNotify`) keeps it starred across a relog and moves it to the collection tab.
-  - [ ] **In-game:** star a mail, relog, open the mailbox; the star is still there.
+  - [x] **In-game:** star a mail, relog, open the mailbox; the star is still there.
 - [x] **FEA-71** Deleting mails (`DelMailReq`, batch delete included) answers only the ids multi deleted, so starred mails and mails with unclaimed items stay.
   - unit-tested: feature-mail `a_delete_answers_only_the_ids_multi_deleted`
-  - [ ] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
+  - [x] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
     and starred mails stay.
 - [x] **FEA-72** Claiming attachments (`GetMailItemReq`): an expired mail answers `MAIL_EXPIRED`, a mail already in flight is refused, a claim that does not fit the bag claims nothing (`ITEM_EXCEED_LIMIT`), an empty claim answers `MAIL_ITEM_NOT_GET`; a claim sends the mail change, the badge, then the response.
   - unit-tested: feature-mail `claiming_an_expired_mail_fails_with_mail_expired`, `claiming_a_mail_already_in_flight_is_refused`, `a_claim_that_does_not_fit_the_bag_claims_nothing`, `a_claim_reply_sends_change_then_badge_then_response`, `an_empty_claim_reply_answers_mail_item_not_get_and_frees_the_mail`
@@ -8629,8 +8629,9 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [x] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
     shows as claimed, and the badge count drops.
   - [ ] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
+    - FAIL 2026-11-27 B12-1: Sunsettia at 9999, claim answers `GetMailItemRsp` retcode 617 and the mail keeps its item, but no message shows.
   - [ ] **In-game:** send a mail with items and a short expiry through admin, wait past it, then claim it; the client shows the mail expired and nothing arrives.
-  - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
+  - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
   - unit-tested: game `mailed_equipment_shows_the_levels_the_grant_creates_it_with`
   - plan: 065 (task "Show mailed equipment" box still unticked; built in the game's mailbox glue)
