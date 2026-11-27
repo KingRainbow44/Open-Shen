@@ -3656,6 +3656,7 @@ fn thunderbeasts_targe_takes_one_from_a_hit_left_at_three_or_more_and_keeps_its_
 
     assert_eq!((small, doubled), (2, 2 * 2 - 1));
     assert_eq!(token(&duel, targe, TokenKey::ROUND_COUNT), 2);
+    assert_eq!(token(&duel, targe, TokenKey::LIFE), 1);
 }
 
 #[test]
