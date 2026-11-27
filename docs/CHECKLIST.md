@@ -152,7 +152,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 3** Needs a pack edit (23 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-3, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-237
 - [ ] **Batch 4** Needs time shift / reset (38 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-239, WLD-246, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-34, FEA-46, FEA-57, FEA-129, FEA-145, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, HOM-91, PRO-270, GCG-42, PRO-294, ACC-62
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (38 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-357, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185, DUN-113
-- [ ] **Batch 6** Serenitea Pot (own realm) (65 tests): WLD-115, WLD-333, DUN-22, QST-213, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
+- [ ] **Batch 6** Serenitea Pot (own realm) (68 tests): WLD-115, WLD-333, DUN-22, QST-213, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (6 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
@@ -417,6 +417,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`META_TRIGGER_ELEMENT_REACTION`'s reaction, source and reactor type fields): DUN-77, DUN-78
+- [ ] client recovery (`PlayerApplyCreateBlueprintNotify` command id): HOM-77
 - [ ] client recovery (`PlayerEyePointStateNotify` region ids): PRO-34
 - [ ] client recovery (`PlayerEyePointStateNotify` region ids): WLD-360
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
@@ -441,14 +442,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (rule 3's reaction rule text): GCG-65
 - [ ] client recovery (scene play invite and owner messages): WLD-352
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
-- [ ] client recovery (the 7.2 `HomeWorldBgmExcelConfigData` room and exterior usable keys): HOM-34
 - [ ] client recovery (the 7.2 `SceneEntityAiInfo` route field 9): WLD-321
 - [ ] client recovery (the 7.2 client has no command id for it, and the base schema lacks the command): FEA-92
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
 - [ ] client recovery (the 7.2 pose notify): ACC-158
-- [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump): HOM-56
+- [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read): HOM-56
 - [ ] client recovery (the 7.2 widget type registry): FEA-182
-- [ ] client recovery (the Lua key that fills `pos_follow_config_id_map`; it is not in the 3.4 sources): HOM-100
 
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
 - [ ] client recovery (the client ack has no 7.2 command): FEA-151
@@ -458,12 +457,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the row reader's byte for the flag): DUN-15
 - [ ] client recovery (the rule row's timer and draw fields): GCG-54
-- [ ] client recovery (the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`; `PlayerApplyCreateBlueprintNotify` command id): HOM-77
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
 - [ ] client recovery (the trigger collection order): GCG-58
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
 - [ ] client recovery (v72 field for `murderer_entity_id`): DUN-38
+- [ ] client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped): HOM-76
 - [ ] client recovery (v72 numbers of `invoke1st` to `invoke6th`): CMB-92
 - [ ] client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel): GCG-103
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
@@ -473,7 +472,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (whether the 7.2 boss chest dialog offers Condensed Resin): WLD-241
 - [ ] client recovery (which 7.2 `GroupLinksBundle` column is `isDefaultShowMark`): PLT-175
 - [ ] client recovery (which game hours count as daytime for `IS_DAYTIME`, by the recovery rule of 059): QST-261
-- [ ] client recovery (which slot the 7.2 client saves a searched blueprint into, and what a full set answers): HOM-76
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open questions 2 and 3: payload placement shapes and a selector re-sent without its payload): PLT-185
 - [ ] human decision (008 open question 1: the pointer commit subject): PLT-195
@@ -515,6 +513,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195
+- [ ] human decision (075 open question 1: which empty slot a save takes, and whether a saved slot holds the searched code or a new publish of its layout): HOM-76
 
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
 - [ ] human decision (080 open question on the `source` of rows that replace derived ones: `Curated` or a new source value): QST-96
@@ -656,7 +655,9 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home furniture group configs"): HOM-80, HOM-81
+- [ ] server data (079 "Home blueprint cooldown slots"): HOM-77
 - [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
+- [ ] server data (079 "Home group follow members"): HOM-100
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Instable spray buff gacha"): WLD-343

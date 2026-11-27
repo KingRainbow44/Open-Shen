@@ -214,6 +214,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/world-play-hide-and-seek-banner-and-gallery-score`).
 - [11-27-2026] (00:58:54) The quest single-mode refresh flag entry (058,
   `fix/player-core-depot-change-skill-reset`).
+- [11-27-2026] (13:19:00) The home group follow members entry (052,
+  `feat/world-home-client-recovery`): the 7.2 client holds no follow field, so it is server data.
+- [11-27-2026] (13:24:00) The home blueprint cooldown slots entry (075,
+  `feat/world-home-client-recovery`): the 7.2 client never reads the constant.
 
 ## Entries
 
@@ -3524,3 +3528,54 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (steps with no state-driven content, or never live at a co-op login,
   stay a guess).
 - **Recorded:** `[11-27-2026]` plan 058, `fix/player-core-depot-change-skill-reset`.
+
+### Home group follow members
+
+- **Plans:** `052_WORLD_HOME.md` (`open-shen-world-home` `groups.rs`, world-group's home group
+  load).
+- **Missing:** official `GroupScriptConfig::pos_follow_config_id_map` for the home groups (config
+  id to the config id whose pose it takes when official `overrideGroupParam` moves a group), and
+  the Lua key that fills it. Without it a following member keeps its own script pose, or the
+  centre shift, when the group piece moves.
+- **Why server-side:** the map is read from the server's group Lua; the 3.4 Lua loader
+  (hk4e-sources `scene_script_config.cpp`) names no key for it, and the 7.2 client's
+  `HomeworldGroup_*` binout carries no follow field (only `radius`, `height` and `groupUnits`).
+  The pack's home group scripts (`scene<N>_group4200N000<k>`) carry `follow_entity = <config id>`
+  on worktop gadgets (70360001) and reminder regions; that key is the candidate.
+- **Packets:**
+  - `SceneEntityAppearNotify` (down, 4469): entering the realm with a racing, seek or stake piece
+    placed; every member of its group with its position and rotation.
+  - `GroupSuiteNotify` (down, 22857): the same entry; the group id.
+- **Derivation:** record the entry twice with the group piece placed at two different poses. A
+  member whose recorded pose equals another member's pose both times (and differs from its own
+  script pose moved by the centre shift) follows that member: one map entry, follower to leader.
+  Compare with the candidate key's pairs. One pair of recordings per group piece.
+- **Recoverable:** partial (a follower whose leader sits at its own pose in both recordings stays
+  a guess).
+- **Recorded:** `[11-27-2026]` plan 052, `feat/world-home-client-recovery`.
+
+### Home blueprint cooldown slots
+
+- **Plans:** `075_FEATURE_HOME.md` (`open-shen-feature-home` `blueprint.rs`).
+- **Missing:** which value of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (7.2: 5, 10, 1, 3, then two
+  empty slots) is the cooldown of the blueprint create, copy option, search and preview requests,
+  and whether the save to slot cooldown (`HOME_BLUEPRINT_SAVE_TO_SLOT_CD`, 9818) reads one.
+  Without it no blueprint cooldown is applied.
+- **Why server-side:** official 3.4 reads the slots through `ConstValueExcelConfigMgr` getters
+  (`getHomeBlueprintSearchCD`, `getHomeBlueprintPreviewCD`) whose bodies are not in hk4e-sources,
+  and the 7.2 client never reads the constant for these requests: its search sender
+  (0x14CB63A40, through 0x151B95060) and save sender (0x14F093BC0) send without a time check, and
+  the home module, the blueprint manager and the share code dialog hold no read of const 307.
+- **Packets:**
+  - `HomeSearchBlueprintReq` (up, 1311) twice in a row with the same code, then again each second;
+    `HomeSearchBlueprintRsp` (down, 7944) answers `HOME_BLUEPRINT_SEARCH_CD` (9813) until the
+    cooldown ends.
+  - The same for `HomePreviewBlueprintReq` (up, 21622) and `HomePreviewBlueprintRsp` (down, 27937,
+    9814), `HomeCreateBlueprintReq` (up, 21734) and `HomeCreateBlueprintRsp` (down, 25045, 9808),
+    `HomeSetBlueprintSlotOptionReq` (up, 4917) and `HomeSetBlueprintSlotOptionRsp` (down, 9185,
+    9809), and `HomeSaveBlueprintToSlotReq` (up, 2900) and its reply (down, 22291, 9818).
+- **Derivation:** the last refused second of each request names its slot, since the four values
+  differ (5, 10, 1, 3 seconds, if the unit is seconds; the gaps confirm it). One run of each
+  request settles it.
+- **Recoverable:** full.
+- **Recorded:** `[11-27-2026]` plan 075, `feat/world-home-client-recovery`.

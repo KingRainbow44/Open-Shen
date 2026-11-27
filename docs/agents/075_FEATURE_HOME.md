@@ -579,8 +579,8 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
   create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` has no
   7.2 command id); the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
-  `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are not recovered (client recovery
-  below); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
+  `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are server data (079 "Home blueprint
+  cooldown slots"); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
   service.
 
 The game executes `BlueprintCall` in its multi glue (`multi/blueprint.rs`) on partition 0:
@@ -1042,11 +1042,30 @@ single-file export):
 - The game seam's `HomeSceneInitFinishReq`, `HomePlantSeedReq`, `HomeLimitedShopGoodsListReq`
   and `HomeLimitedShopInfoReq` (the last has no base id either, so it is not registered).
 
-Client values not yet read: the slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (7.2: 5, 10, 1,
-3) between the blueprint create, option, search and preview cooldowns (3.4 reads them through
-getters whose bodies are not in the sources); the cooldowns are built once the client's own use
-of the constant names them. `PlayerApplyCreateBlueprintNotify` has no 7.2 command id, so no
-friend's copy apply reaches an owner.
+The slot order of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (7.2: 5, 10, 1, 3) between the blueprint
+create, option, search and preview cooldowns is server data, not a client value: 3.4 reads it
+through getters whose bodies are not in the sources, and the 7.2 client never reads the constant
+for these requests (its search sender 0x14CB63A40 and save sender 0x14F093BC0 send without a time
+check). [079 "Home blueprint cooldown slots"](079_SERVER_DATA.md#home-blueprint-cooldown-slots)
+says how a recording settles it; the cooldowns wait on it. `PlayerApplyCreateBlueprintNotify` has
+no 7.2 command id, so no friend's copy apply reaches an owner.
+
+Saving a searched blueprint (`HomeSaveBlueprintToSlotReq` 2900, reply 22291), read from the 7.2
+client:
+
+- The slot set is whatever `HomeGetBlueprintSlotInfoRsp` lists: its handler (0x14EBE37B0) keys
+  each entry by `slot_id`, takes the list's length as the capacity and counts the entries with a
+  share code as filled.
+- The save button (0x14F093BC0) shows the slot full dialog when filled reaches the capacity and
+  sends nothing; otherwise it sends the searched code (0x151B8C730).
+- The reply handler (0x151B84DE0) shows the same dialog for `HOME_BLUEPRINT_SLOT_FULL` (9816),
+  a toast for any other nonzero retcode, and on success hands `slot_info` to the slot store
+  (0x14C240F50, 0x14EBE33D0), which fills the entry of that `slot_id` only while it is empty, then
+  raises client event 1492 with the slot id.
+- So the server names the slot: any listed slot still empty is accepted, and a full set answers
+  9816. Which empty slot official picks is not shown.
+- The slot info's 7.2 field 4 (offset 0x34, unmapped in v72) turns a slot's shown state to 2
+  (saved from another player) ahead of `is_allow_copy` (15): base's `is_save_from_other` (7).
 
 `TakeFurnitureMakeRsp`'s output and return item lists are in 7.2 at 1 and 7, under the
 obfuscated names `TakeAllForgeOutputRsp`'s lists carry, and are mapped now. `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and `exchanged_count` are
@@ -1062,7 +1081,11 @@ marked blocked in the crate's `INDEX.md`.
    answers, are not decided. The client checks the capacity before sending (009). The 3.4 game and multi servers
    neither handle the request nor answer 9816 (`HOME_BLUEPRINT_SLOT_FULL`, base enum) anywhere,
    so stage 2 does not build it. Answered (human, 11-24-2026): reverse engineer the 7.2 client
-   and build only what it shows.
+   and build only what it shows. Read (11-27-2026, Client recovery above): the reply names the
+   slot, any empty listed slot is taken, a full set answers 9816. Not shown: which empty slot,
+   and what a saved slot holds (the searched code itself, or the layout published again under a
+   new code), which decides how delete (multi deletes only an owner's code) and the copy option
+   treat it. Still open.
 
 ## Progress
 
@@ -1370,3 +1393,11 @@ marked blocked in the crate's `INDEX.md`.
   `FurnitureMakeHelpReq` is still 5161 or 7994. 5161 is a button send from two pages, 7994 an
   automatic send on opening the craft page with an empty list; neither sender is placed in a
   friend's realm. HOM-42 and PRO-158 stay blocked.
+- [11-27-2026] (13:25:42) Home client recovery on `feat/world-home-client-recovery`, from static
+  reading of the 7.2 client:
+  - HOM-76: the save to slot flow is read (Client recovery above): the reply names the slot, any
+    empty listed slot is taken, a full set answers 9816, and the slot info's 7.2 field 4 is
+    base's `is_save_from_other`, unmapped in v72. Which empty slot and what a saved slot holds
+    are not shown, so open question 1 stays open and nothing is built.
+  - HOM-77: the 7.2 client never reads `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` for the blueprint
+    requests, so the slot order is server data (079 "Home blueprint cooldown slots").
