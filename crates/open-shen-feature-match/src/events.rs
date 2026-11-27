@@ -309,12 +309,17 @@ fn refusers(reason: RemoveReason, uids: &[Uid]) -> &[Uid] {
     }
 }
 
-/// Official `onTeamDismiss` reads a refusal as `PLAYER_CANCEL`; a stop keeps `PLAYER_CONFIRM`.
+/// Official `onTeamDismiss` reasons: refusals and every `removeMatchUnit` read `PLAYER_CANCEL`.
 fn dismiss_reason(reason: RemoveReason) -> MatchReason {
     match reason {
-        RemoveReason::Refused => MatchReason::PLAYER_CANCEL,
-        _ => reason.match_reason(),
+        RemoveReason::ConfirmTimeout => MatchReason::CONFIRM_TIMEOUT,
+        _ => MatchReason::PLAYER_CANCEL,
     }
+}
+
+/// Official `removeMatchUnit` erases the member before `onTeamDismiss`, so it hears none.
+fn hears_dismiss(reason: RemoveReason, requeued: bool) -> bool {
+    requeued || matches!(reason, RemoveReason::Refused | RemoveReason::ConfirmTimeout)
 }
 
 /// Official `onTeamDismiss`, after the refusers' confirm notifies.
@@ -330,11 +335,28 @@ fn dismiss(
     for &member in refusers(reason, uids) {
         send_confirm(world, uid, confirming.target, member, false);
     }
+    if hears_dismiss(reason, requeued) {
+        send_dismiss(world, uid, confirming.target, reason, uids);
+    }
 
-    let match_id = confirming.target.match_id();
+    if requeued {
+        requeue(world, player, confirming.target, confirming.estimate);
+    } else {
+        removed(world, player, reason);
+    }
+}
+
+fn send_dismiss(
+    world: &mut World,
+    uid: Uid,
+    target: MatchTarget,
+    reason: RemoveReason,
+    uids: &[Uid],
+) {
+    let match_id = target.match_id();
     let uid_list = uids.iter().map(|uid| uid.0).collect();
     let match_reason = dismiss_reason(reason);
-    if let MatchTarget::General { .. } = confirming.target {
+    if let MatchTarget::General { .. } = target {
         let notify = PlayerGeneralMatchDismissNotify {
             uid_list,
             match_id,
@@ -350,12 +372,6 @@ fn dismiss(
             ..PlayerGCGMatchDismissNotify::default()
         };
         send(world, Recipient::Player(uid), notify);
-    }
-
-    if requeued {
-        requeue(world, player, confirming.target, confirming.estimate);
-    } else {
-        removed(world, player, reason);
     }
 }
 
@@ -781,6 +797,69 @@ mod tests {
             dismiss_reason(RemoveReason::ConfirmTimeout),
             MatchReason::CONFIRM_TIMEOUT
         );
+    }
+
+    #[test]
+    fn a_member_removed_mid_confirm_dismisses_the_team_as_a_player_cancel() {
+        for reason in [
+            RemoveReason::Cancelled,
+            RemoveReason::Logout,
+            RemoveReason::Interrupted,
+            RemoveReason::Transferred,
+        ] {
+            assert_eq!(
+                dismiss_reason(reason),
+                MatchReason::PLAYER_CANCEL,
+                "{reason:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_teammate_logging_out_mid_confirm_dismisses_the_team_as_a_player_cancel() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(gcg()));
+        on_match_event(&mut harness.world, HOST, team_confirm());
+        harness.settle();
+        harness.sent();
+
+        let dismissed = MatchEvent::Dismissed {
+            reason: RemoveReason::Logout,
+            uids: vec![OTHER],
+            requeued: true,
+        };
+        on_match_event(&mut harness.world, HOST, dismissed);
+        harness.settle();
+
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 2);
+        let dismiss = PlayerGCGMatchDismissNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(dismiss.uid_list, [OTHER.0]);
+        assert_eq!(dismiss.reason, MatchReason::PLAYER_CANCEL);
+        assert!(matches!(harness.state(), MatchState::Queued { .. }));
+    }
+
+    #[test]
+    fn a_member_cancelling_mid_confirm_hears_no_dismiss_only_its_stop() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(general()));
+        on_match_event(&mut harness.world, HOST, team_confirm());
+        harness.settle();
+        harness.sent();
+
+        let dismissed = MatchEvent::Dismissed {
+            reason: RemoveReason::Cancelled,
+            uids: vec![HOST],
+            requeued: false,
+        };
+        on_match_event(&mut harness.world, HOST, dismissed);
+        harness.settle();
+
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 1);
+        let stop = PlayerMatchStopNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(stop.reason, MatchReason::PLAYER_CANCEL);
+        assert_eq!(harness.state(), MatchState::Idle);
     }
 
     #[test]

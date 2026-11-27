@@ -1812,13 +1812,13 @@ fn vortex_vanquisher_adds_one_while_shielded_and_a_shield_point_after_an_element
     );
     let shielded = loss(&mut duel, catalog, A, &physical);
     attack(&mut duel, catalog, A, SkillTag::Elemental);
-    let once = token(&duel, shield, TokenKey::SHIELD);
+    let once = token(&duel, shield, TokenKey::LIFE);
     b_passes(&mut duel, catalog);
     attack(&mut duel, catalog, A, SkillTag::Elemental);
 
     assert_eq!((bare, shielded), (2, 3));
     assert_eq!(once, 2);
-    assert_eq!(token(&duel, shield, TokenKey::SHIELD), 2);
+    assert_eq!(token(&duel, shield, TokenKey::LIFE), 2);
 }
 
 #[test]
@@ -1945,7 +1945,7 @@ fn tepetlisaurus_draws_two_and_shields_its_holder_once_the_hand_holds_an_outside
     assert_eq!((drawn, unshielded), (2, 0));
     let paydirt = in_play(&duel, A, 301301);
     assert_eq!(paydirt.len(), 1);
-    assert_eq!(token(&duel, paydirt[0], TokenKey::SHIELD), 2);
+    assert_eq!(token(&duel, paydirt[0], TokenKey::LIFE), 2);
     assert_eq!(in_play(&duel, A, 313004), []);
 }
 
@@ -1963,7 +1963,7 @@ fn waverider_shields_its_holder_deals_two_and_gains_a_usage_when_switched_out() 
     switch_to(&mut duel, catalog, 1);
 
     assert_eq!(shield.len(), 1);
-    assert_eq!(token(&duel, shield[0], TokenKey::SHIELD), 2);
+    assert_eq!(token(&duel, shield[0], TokenKey::LIFE), 2);
     assert_eq!(FOE_HP - duel.character(foe).unwrap().hp, 2);
     assert_eq!((used, token(&duel, waverider, TokenKey::LIFE)), (1, 2));
 }
@@ -2036,7 +2036,7 @@ fn yikes_shields_and_deals_three_as_the_sixth_technique_of_the_match_is_played()
     assert_eq!(FOE_HP - duel.character(foe).unwrap().hp, 3);
     let cheers = in_play(&duel, A, 301307);
     assert_eq!(cheers.len(), 1);
-    assert_eq!(token(&duel, cheers[0], TokenKey::SHIELD), 3);
+    assert_eq!(token(&duel, cheers[0], TokenKey::LIFE), 3);
 }
 
 #[test]
@@ -2710,7 +2710,7 @@ fn dominus_lapidis_summons_stone_stele_and_striking_stone_adds_a_two_point_jade_
     use_technique(&mut duel, catalog, A, STRIKING_STONE);
     let striking = FOE_HP - hp(&duel, B, 0) - lapidis;
     let shield = in_play(&duel, A, 116032);
-    let points = token(&duel, shield[0], TokenKey::SHIELD);
+    let points = token(&duel, shield[0], TokenKey::LIFE);
     effect(
         &mut duel,
         catalog,
@@ -3082,7 +3082,7 @@ fn dawnfrost_darkstar_enters_the_blessing_once_with_an_opal_shield_and_itzpapa()
     assert_eq!(darkstar, 1);
     assert_eq!(nightsoul(&duel, CITLALI_BLESSING), 1);
     assert_eq!(opal.len(), 1);
-    assert_eq!(token(&duel, opal[0], TokenKey::SHIELD), 1);
+    assert_eq!(token(&duel, opal[0], TokenKey::LIFE), 1);
     assert_eq!(in_play(&duel, A, ITZPAPA).len(), 1);
     assert!(!usable(&duel, catalog, 11142));
 }
@@ -3102,7 +3102,7 @@ fn itzpapa_trades_a_point_for_an_opal_shield_when_hit_and_hits_cryo_on_reaching_
     let standby = [FOE_HP - hp(&duel, B, 1), FOE_HP - hp(&duel, B, 2)];
 
     assert_eq!((spent, opal.len()), (0, 1));
-    assert_eq!(token(&duel, opal[0], TokenKey::SHIELD), 1);
+    assert_eq!(token(&duel, opal[0], TokenKey::LIFE), 1);
     assert_eq!((burst, standby), (3, [1, 1]));
     assert_eq!(nightsoul(&duel, CITLALI_BLESSING), 2);
 }
@@ -3469,7 +3469,7 @@ fn illusory_bubble_doubles_the_flat_sum_then_full_plate_halves_and_shields_it() 
     create(&mut duel, catalog, A, ILLUSORY_BUBBLE, OWN_COMBAT);
     create(&mut duel, catalog, B, DAY_OF_RESISTANCE, ON_ACTIVE);
     let plate = create(&mut duel, catalog, B, FULL_PLATE, OWN_COMBAT);
-    let shield = u32::try_from(token(&duel, plate, TokenKey::SHIELD)).unwrap();
+    let shield = u32::try_from(token(&duel, plate, TokenKey::LIFE)).unwrap();
 
     let lost = loss(
         &mut duel,
@@ -3656,6 +3656,7 @@ fn thunderbeasts_targe_takes_one_from_a_hit_left_at_three_or_more_and_keeps_its_
 
     assert_eq!((small, doubled), (2, 2 * 2 - 1));
     assert_eq!(token(&duel, targe, TokenKey::ROUND_COUNT), 2);
+    assert_eq!(token(&duel, targe, TokenKey::LIFE), 1);
 }
 
 #[test]
@@ -3672,6 +3673,43 @@ fn stonehide_spends_nothing_on_a_hit_already_at_zero() {
     assert_eq!((zero, kept), (0, 3));
     assert_eq!(lessened, 3 - 1 - 1);
     assert_eq!(token(&duel, stonehide, TokenKey::LIFE), 2);
+}
+
+/// HP A's active character loses to `amount` Geo from B's.
+fn geo_hit_on_a(duel: &mut Duel, catalog: &CardCatalog, amount: u32) -> u32 {
+    loss(duel, catalog, B, &damage("Geo", amount, "OpponentActive"))
+}
+
+#[test]
+fn stonehide_spends_one_more_usage_only_on_a_geo_hit_it_decreased() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(&mut duel, catalog, A, DAY_OF_RESISTANCE, ON_ACTIVE);
+    let stonehide = create(&mut duel, catalog, A, STONEHIDE, ON_ACTIVE);
+
+    let zero = geo_hit_on_a(&mut duel, catalog, 1);
+    let kept = token(&duel, stonehide, TokenKey::LIFE);
+    let lessened = geo_hit_on_a(&mut duel, catalog, 3);
+
+    assert_eq!((zero, kept), (0, 3));
+    assert_eq!(lessened, 3 - 1 - 1);
+    assert_eq!(token(&duel, stonehide, TokenKey::LIFE), 3 - 2);
+}
+
+#[test]
+fn craggy_greatshield_spends_one_more_usage_only_on_a_geo_hit_it_decreased() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    create(&mut duel, catalog, A, DAY_OF_RESISTANCE, ON_ACTIVE);
+    let craggy = create(&mut duel, catalog, A, CRAGGY_GREATSHIELD, ON_ACTIVE);
+
+    let zero = geo_hit_on_a(&mut duel, catalog, 1);
+    let kept = token(&duel, craggy, TokenKey::LIFE);
+    let lessened = geo_hit_on_a(&mut duel, catalog, 4);
+
+    assert_eq!((zero, kept), (0, 3));
+    assert_eq!(lessened, 4 - 1 - 2);
+    assert_eq!(token(&duel, craggy, TokenKey::LIFE), 3 - 2);
 }
 
 #[test]
@@ -3691,13 +3729,30 @@ fn full_plate_from_noelle_starts_with_two_points_and_shields_after_the_halving()
     let catalog = pack!();
     let mut duel = table(catalog, [1602, 1201, 1301], FOES);
     attack(&mut duel, catalog, A, SkillTag::Elemental);
-    let points = a_token(&duel, FULL_PLATE, TokenKey::SHIELD);
+    let points = a_token(&duel, FULL_PLATE, TokenKey::LIFE);
 
     let lost = hit_on_a(&mut duel, catalog, 5);
 
     assert_eq!(points, 2);
     assert_eq!(lost, 5_u32.div_ceil(2) - 2);
     assert!(in_play(&duel, A, FULL_PLATE).is_empty());
+}
+
+/// Tidecaller: Surf Embrace: Beidou's 2 point shield while she prepares Wavestrider.
+const TIDECALLER: u32 = 114051;
+
+#[test]
+fn tidecaller_keeps_preparing_once_its_shield_counted_in_usages_is_spent() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    let tidecaller = create(&mut duel, catalog, A, TIDECALLER, ON_ACTIVE);
+    let points = token(&duel, tidecaller, TokenKey::LIFE);
+
+    let lost = hit_on_a(&mut duel, catalog, 3);
+
+    assert_eq!((points, lost), (2, 3 - 2));
+    assert_eq!(token(&duel, tidecaller, TokenKey::LIFE), 0);
+    assert_eq!(duel.cards[&tidecaller].zone, Zone::Modify);
 }
 
 /// Illuga with Hydro Barbara and Pyro Diluc.
@@ -3795,7 +3850,7 @@ const DANCE_VESTMENTS: u32 = 215121;
 fn swallow_wisp(duel: &Duel) -> i32 {
     in_play(duel, A, SWALLOW_WISP_SHIELD)
         .first()
-        .map_or(0, |card| token(duel, *card, TokenKey::SHIELD))
+        .map_or(0, |card| token(duel, *card, TokenKey::LIFE))
 }
 
 #[test]
@@ -3971,7 +4026,7 @@ const GO_OUT_WITH_JOY: u32 = 212151;
 fn shield_points(duel: &Duel) -> i32 {
     in_play(duel, A, SHIELD)
         .first()
-        .map_or(0, |card| token(duel, *card, TokenKey::SHIELD))
+        .map_or(0, |card| token(duel, *card, TokenKey::LIFE))
 }
 
 fn favor(duel: &Duel) -> i32 {

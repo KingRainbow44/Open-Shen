@@ -5,7 +5,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::replace_current;
-use open_shen_player_quest::QuestTrigger;
+use open_shen_player_quest::{QuestTrigger, take_rewind_move};
 use open_shen_proto::game::{
     AvatarDieAnimationEndReq, AvatarDieAnimationEndRsp, PlayerDieType, WorldPlayerDieNotify,
     WorldPlayerReviveReq, WorldPlayerReviveRsp, world_player_die_notify,
@@ -19,7 +19,7 @@ use open_shen_world_dungeon::{DungeonDeath, on_all_dead, revive_by_slip};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::monster::{Monster, MonsterKind};
 use open_shen_world_scene::enter::{
-    ScenePresence, TransferReason, begin_transfer, revive_destination,
+    ScenePresence, TransferDest, TransferReason, begin_transfer, revive_destination,
 };
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::InScene;
@@ -209,8 +209,35 @@ fn world_player_revive(
     }
 }
 
-/// Official `rebornTeam`, at the nearest point the world owner unlocked in this scene.
+/// Official `rebornTeam`: at a held rewind move of this scene, else the nearest unlocked point.
 fn reborn_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
+    let dest = match rewind_reborn(world, player) {
+        Some(dest) => dest,
+        None => revive_point(world, player)?,
+    };
+    begin_transfer(world, player, dest, TransferReason::Revival)?;
+    Ok(())
+}
+
+/// Official `findRebornPositionRotation` clears the held move even when its scene is another.
+fn rewind_reborn(world: &mut World, player: Entity) -> Option<TransferDest> {
+    let scene_id = world.get::<ScenePresence>(player)?.scene_id;
+    let rewind = take_rewind_move(world, player)?;
+    if rewind.scene_id != scene_id {
+        let held = rewind.scene_id;
+        debug!("{player} revives in scene {scene_id}, its rewind move to {held} dropped");
+        return None;
+    }
+
+    Some(TransferDest::Pos {
+        scene_id,
+        pos: rewind.pos,
+        rot: Some(rewind.rot),
+    })
+}
+
+/// The nearest point the world owner unlocked in this scene.
+fn revive_point(world: &World, player: Entity) -> Result<TransferDest, Retcode> {
     let death = team_death(world, player);
     let owner = owner_or(world, player);
     let scene = world
@@ -218,10 +245,7 @@ fn reborn_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
         .map(|presence| presence.scene_id);
     let unlocked = |point| scene.is_some_and(|scene| is_point_unlocked(world, owner, scene, point));
 
-    let dest = revive_destination(world, player, death, &unlocked)?;
-    begin_transfer(world, player, dest, TransferReason::Revival)?;
-
-    Ok(())
+    revive_destination(world, player, death, &unlocked)
 }
 
 /// World-combat's `ReviveHooks::set_current`: the entry revive's living avatar takes the field.
@@ -250,6 +274,8 @@ fn transfer_finished(world: &mut World, event: &TransferFinished) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_quest::PendingRewindMove;
+    use open_shen_types::{SceneId, Vec3};
     use open_shen_world_combat::ReviveRules;
     use open_shen_world_scene::enter::Entering;
 
@@ -308,5 +334,46 @@ mod tests {
 
         assert!(world.get::<PendingMpRevive>(guest).is_none());
         assert_eq!(after(&mut world, MP_REVIVE_WAIT), None);
+    }
+
+    fn host_holding_a_rewind_move_to(scene_id: SceneId) -> (World, Entity, PendingRewindMove) {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        world.init_resource::<ReviveRules>();
+        let rewind = PendingRewindMove {
+            scene_id,
+            pos: Vec3::new(12.0, 200.0, -34.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        world.entity_mut(host).insert(rewind);
+
+        (world, host, rewind)
+    }
+
+    #[test]
+    fn a_revive_takes_a_held_rewind_move_in_its_scene() {
+        let (mut world, host, rewind) = host_holding_a_rewind_move_to(SceneId(3));
+
+        assert_eq!(reborn_team(&mut world, host), Ok(()));
+
+        let dest = world.get::<Entering>(host).unwrap().dest;
+        assert_eq!(
+            (dest.scene_id, dest.pos, dest.rot),
+            (SceneId(3), rewind.pos, rewind.rot)
+        );
+        assert!(world.get::<PendingRewindMove>(host).is_none());
+    }
+
+    #[test]
+    fn a_revive_in_another_scene_drops_the_held_rewind_move() {
+        let (mut world, host, rewind) = host_holding_a_rewind_move_to(SceneId(1001));
+
+        assert_eq!(reborn_team(&mut world, host), Ok(()));
+
+        let dest = world.get::<Entering>(host).unwrap().dest;
+        assert_eq!(dest.scene_id, SceneId(3));
+        assert_ne!(dest.pos, rewind.pos);
+        assert!(world.get::<PendingRewindMove>(host).is_none());
     }
 }

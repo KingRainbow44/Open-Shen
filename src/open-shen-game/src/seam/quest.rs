@@ -7,7 +7,9 @@ use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::daily::{self, DailyEvent, PointSource};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
-use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, take_rewind_move, trigger};
+use open_shen_player_quest::{
+    Entered, PendingRewindMove, QuestTrigger, WorldReads, take_rewind_move, trigger,
+};
 use open_shen_resources::{AvatarTables, SceneTables};
 use open_shen_types::{
     ConfigId, DungeonId, EntityId, GadgetId, GroupId, LifeState, MainQuestId, SceneId, SceneType,
@@ -41,12 +43,13 @@ use open_shen_world_scene::events::{
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{
-    PlayerLocation, QuestSceneRange, register_quest_scene_range, unregister_quest_scene_range,
+    PlayerLocation, QuestSceneRange, SavedPresence, register_quest_scene_range,
+    unregister_quest_scene_range,
 };
 use open_shen_world_scene::scene::{dummy_point, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::time::game_minutes;
-use open_shen_world_scene::world::{WorldState, owned_world};
+use open_shen_world_scene::world::{SceneLocation, WorldState, owned_world, owned_world_mut};
 use tracing::debug;
 
 /// Official `getDefaultWorldMainSceneId`: pattern groups live only here.
@@ -133,7 +136,7 @@ fn cur_avatar_dead(world: &World, player: Entity) -> bool {
     life.is_some_and(|life| life.state != LifeState::Alive)
 }
 
-/// Official `notifyPlayerData` logs in at a pending rollback move; only a big-world one here.
+/// Official `initAndBeginEnterScene` logs in at a pending rollback move of the own world.
 fn resume_at_rewind_move(world: &mut World, player: Entity) {
     let Some(rewind) = take_rewind_move(world, player) else {
         return;
@@ -143,14 +146,45 @@ fn resume_at_rewind_move(world: &mut World, player: Entity) {
         .get::<PlayerUid>(player)
         .is_some_and(|uid| uid.0 == owner);
     let data = world.resource::<GameData>().0.clone();
-    let scene = data.scene().scenes.get(rewind.scene_id);
-    if !own || scene.is_none_or(|row| row.scene_type != SceneType::World) {
-        let scene_id = rewind.scene_id;
-        debug!("{player} logs in without the rewind move to scene {scene_id}: no own big world");
-        return;
-    }
+    let scene_type = data
+        .scene()
+        .scenes
+        .get(rewind.scene_id)
+        .map(|row| row.scene_type);
 
-    set_return_location(world, player, rewind.scene_id, rewind.pos, rewind.rot);
+    match scene_type {
+        Some(SceneType::World) if own => {
+            set_return_location(world, player, rewind.scene_id, rewind.pos, rewind.rot);
+        }
+        Some(SceneType::Room) if own => log_in_at_room(world, player, rewind),
+        _ => {
+            let scene_id = rewind.scene_id;
+            debug!("{player} logs in without the rewind move to scene {scene_id}: not its own");
+        }
+    }
+}
+
+/// Not a return location: one naming a room outlives the stay, so later logins land there again.
+fn log_in_at_room(world: &mut World, player: Entity, rewind: PendingRewindMove) {
+    let mut saved = world
+        .get::<SavedPresence>(player)
+        .copied()
+        .unwrap_or_default();
+    saved.cur_scene = Some(rewind.scene_id);
+    saved.resume_at_prev = false;
+    world.entity_mut(player).insert(saved);
+
+    let location = SceneLocation {
+        pos: rewind.pos,
+        rot: rewind.rot,
+        last_valid_pos: rewind.pos,
+        last_valid_rot: rewind.rot,
+    };
+    let Some(mut owned) = owned_world_mut(world) else {
+        return;
+    };
+    let room = owned.scenes.entry(rewind.scene_id).or_default();
+    room.owner_location = Some(location);
 }
 
 fn cur_vehicle(world: &World, player: Entity) -> Option<GadgetId> {
@@ -639,6 +673,62 @@ mod tests {
         resume_at_rewind_move(&mut world, host);
         assert_eq!(world.get::<SavedPresence>(host).unwrap().prev_scene, None);
         assert!(world.get::<PendingRewindMove>(host).is_none());
+    }
+
+    #[test]
+    fn a_login_enters_a_pending_room_rewind_point_keeping_the_return_location() {
+        use open_shen_resources::SceneRow;
+        use open_shen_world_scene::enter::{Resolved, TransferDest, resolve};
+
+        use crate::coop::testing::{self, HOST};
+        use crate::runtime::testing::fixture_pack;
+
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let row = |id, scene_type| SceneRow {
+            id: SceneId(id),
+            scene_type,
+            ..SceneRow::default()
+        };
+        let rows = vec![row(3, SceneType::World), row(1005, SceneType::Room)];
+        let scenes = SceneTables {
+            scenes: Table::from_rows("scenes", rows).unwrap(),
+            ..SceneTables::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_scene(scenes);
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+
+        let left_at = SavedPresence {
+            cur_scene: Some(SceneId(3)),
+            prev_scene: Some(SceneId(3)),
+            prev_pos: Vec3::new(7.0, 8.0, 9.0),
+            prev_rot: Vec3::ZERO,
+            resume_at_prev: true,
+        };
+        let rewind = PendingRewindMove {
+            scene_id: SceneId(1005),
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        world.entity_mut(host).insert((left_at, rewind));
+
+        resume_at_rewind_move(&mut world, host);
+
+        let saved = world.get::<SavedPresence>(host).copied().unwrap();
+        assert_eq!(saved.cur_scene, Some(SceneId(1005)));
+        assert!(!saved.resume_at_prev);
+        assert_eq!(saved.prev_scene, left_at.prev_scene);
+        assert_eq!(saved.prev_pos, left_at.prev_pos);
+        assert!(world.get::<PendingRewindMove>(host).is_none());
+        let Ok(Resolved::Here(dest)) = resolve(&world, host, &TransferDest::Resume) else {
+            panic!("the login entry did not resolve in this world");
+        };
+        assert_eq!(
+            (dest.scene_id, dest.pos, dest.rot),
+            (SceneId(1005), rewind.pos, rewind.rot)
+        );
     }
 
     #[test]

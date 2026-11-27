@@ -92,7 +92,7 @@ pub(crate) fn on_leave(world: &mut World, event: &KillSelfLeave) {
 }
 
 /// Official `leaveScene(VISION_DIE)`; a monster still here leaves as `Group::delEntity` does.
-fn leave(world: &mut World, target: Entity) {
+pub(crate) fn leave(world: &mut World, target: Entity) {
     if world.get::<InScene>(target).is_none() || world.get::<Avatar>(target).is_some() {
         return;
     }

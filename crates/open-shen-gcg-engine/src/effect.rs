@@ -35,7 +35,7 @@ impl Duel {
                 target,
             } => {
                 let amount = amount(self, *value).unsigned_abs();
-                self.living(ctx, *target)
+                self.living(catalog, ctx, *target)
                     .into_iter()
                     .map(|target| {
                         Action::Damage(Damage {
@@ -56,7 +56,7 @@ impl Duel {
             } => {
                 let amount = amount(self, *value).unsigned_abs();
                 let mut actions = Vec::new();
-                for target in self.living(ctx, *target) {
+                for target in self.living(catalog, ctx, *target) {
                     if amount > 0
                         && let Some(card) = self.heal_conversion(catalog, ctx, target, amount)
                     {
@@ -94,7 +94,7 @@ impl Duel {
                 random,
             } => {
                 let amount = amount(self, *value).unsigned_abs();
-                let mut targets = self.living(ctx, *target);
+                let mut targets = self.living(catalog, ctx, *target);
                 if let Some(tag) = tag {
                     targets.retain(|guid| {
                         catalog
@@ -118,7 +118,7 @@ impl Duel {
                 tag,
                 card,
             } => {
-                let mut summons = self.targets(ctx, *target);
+                let mut summons = self.targets(catalog, ctx, *target);
                 summons.retain(|card| self.cards[card].zone == Zone::Summon);
                 if let Some(id) = card {
                     summons.retain(|guid| self.cards[guid].id == *id);
@@ -154,7 +154,7 @@ impl Duel {
 
             Effect::Revive { hp, target } => {
                 let hp = amount(self, *hp).unsigned_abs();
-                for target in self.targets(ctx, *target) {
+                for target in self.targets(catalog, ctx, *target) {
                     self.revive(target, hp);
                 }
                 Vec::new()
@@ -162,7 +162,7 @@ impl Duel {
 
             Effect::AttachElement { element, target } => {
                 let mut actions = Vec::new();
-                for target in self.living(ctx, *target) {
+                for target in self.living(catalog, ctx, *target) {
                     let Some(reaction) = self.react(catalog, target, *element) else {
                         continue;
                     };
@@ -269,7 +269,7 @@ impl Duel {
                     self.use_up_in_hand(ctx.this);
                     return Vec::new();
                 }
-                let mut doomed = self.targets(ctx, *target);
+                let mut doomed = self.targets(catalog, ctx, *target);
                 if let Some(id) = card {
                     doomed = self.attachments_of(&doomed, *id);
                 }
@@ -420,7 +420,7 @@ impl Duel {
             }
             Effect::SetHp { hp, target } => {
                 let hp = amount(self, *hp).unsigned_abs();
-                for target in self.living(ctx, *target) {
+                for target in self.living(catalog, ctx, *target) {
                     self.set_hp(target, hp);
                 }
                 Vec::new()
@@ -573,7 +573,7 @@ impl Duel {
                 };
                 let holder = self.cards[&card].attached_to;
                 let to = self
-                    .living(ctx, *target)
+                    .living(catalog, ctx, *target)
                     .into_iter()
                     .find(|to| Some(*to) != holder);
                 if let Some(to) = to {
@@ -637,7 +637,7 @@ impl Duel {
                 first,
             } => {
                 let delta = self.value(catalog, ctx, *value);
-                let mut targets = self.living(ctx, *target);
+                let mut targets = self.living(catalog, ctx, *target);
                 if let Some(element) = element {
                     targets.retain(|guid| self.character_element(*guid) == Some(*element));
                 }
@@ -658,8 +658,8 @@ impl Duel {
             }
 
             Effect::TransferEnergy { from, to, givers } => {
-                let mut from = self.living(ctx, *from);
-                let to = self.living(ctx, *to);
+                let mut from = self.living(catalog, ctx, *from);
+                let to = self.living(catalog, ctx, *to);
                 for _ in 0..*givers {
                     let Some(giver) = self.transfer_energy(&from, &to) else {
                         break;
@@ -685,7 +685,7 @@ impl Duel {
             } => {
                 let value = self.value(catalog, ctx, *value);
                 let max = max.map(|max| self.value(catalog, ctx, max));
-                let mut changed = self.targets(ctx, *target);
+                let mut changed = self.targets(catalog, ctx, *target);
                 if let Some(id) = only {
                     changed = self.attachments_of(&changed, *id);
                 }
@@ -747,7 +747,7 @@ impl Duel {
 
             Effect::ForEach { target, then } => {
                 let mut actions = Vec::new();
-                for character in self.living(ctx, *target) {
+                for character in self.living(catalog, ctx, *target) {
                     let each = ScriptCtx {
                         targets: vec![character],
                         ..ctx.clone()
@@ -762,7 +762,7 @@ impl Duel {
             }
 
             Effect::UseNormalAttack { by } => {
-                let Some(character) = self.living(ctx, *by).into_iter().next() else {
+                let Some(character) = self.living(catalog, ctx, *by).into_iter().next() else {
                     return Vec::new();
                 };
                 self.normal_attack(catalog, character)
@@ -780,7 +780,7 @@ impl Duel {
 
             Effect::ReturnToHand { target } => {
                 let mut actions = Vec::new();
-                for card in self.targets(ctx, *target) {
+                for card in self.targets(catalog, ctx, *target) {
                     let attached = self.cards[&card].attached_to.is_some();
                     if attached && self.in_play(card) {
                         actions.extend(self.return_to_hand(catalog, card));
@@ -917,7 +917,12 @@ impl Duel {
     }
 
     /// The cards `target` names for this script, defeated characters included.
-    pub(crate) fn targets(&self, ctx: &ScriptCtx, target: Target) -> Vec<CardGuid> {
+    pub(crate) fn targets(
+        &self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        target: Target,
+    ) -> Vec<CardGuid> {
         let owner = self.owner(ctx.this);
         let standby = |side: Controller| -> Vec<CardGuid> {
             let active = self.active(side);
@@ -1011,7 +1016,7 @@ impl Duel {
                 .combat_statuses
                 .iter()
                 .copied()
-                .find(|card| self.shield_points(*card) > 0)
+                .find(|card| self.holds_shield(catalog, *card))
                 .into_iter()
                 .collect(),
             Target::MissingEnergy | Target::StandbyMissingEnergy => {
@@ -1415,7 +1420,7 @@ impl Duel {
         from: Target,
         tag: Option<&CardTag>,
     ) -> Option<CardGuid> {
-        let holder = self.living(ctx, from).into_iter().next()?;
+        let holder = self.living(catalog, ctx, from).into_iter().next()?;
         let tagged = |card: &CardGuid| {
             let def = catalog.card(self.cards[card].id);
             tag.is_none_or(|tag| def.is_some_and(|def| def.tags.contains(tag)))
@@ -1476,8 +1481,13 @@ impl Duel {
         picks
     }
 
-    pub(crate) fn living(&self, ctx: &ScriptCtx, target: Target) -> Vec<CardGuid> {
-        let mut targets = self.targets(ctx, target);
+    pub(crate) fn living(
+        &self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        target: Target,
+    ) -> Vec<CardGuid> {
+        let mut targets = self.targets(catalog, ctx, target);
         targets.retain(|guid| self.life(*guid) == Some(Life::Alive));
 
         targets
@@ -1899,7 +1909,9 @@ impl Duel {
             });
         }
 
-        if token == TokenKey::LIFE && after <= 0 && self.in_play(card) {
+        let spent = token == TokenKey::LIFE && after <= 0 && self.in_play(card);
+        // A preparing card leaves once its skill is used, so an emptied shield keeps it.
+        if spent && self.prepared_skill(catalog, card).is_none() {
             return self.leave_play(catalog, card, reason);
         }
         if token == TokenKey::NYX_VALUE && after != before && self.in_play(card) {
@@ -2005,7 +2017,8 @@ impl Duel {
             duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
         let counter = counter.map(|start| (TokenKey::COUNTER, self.value(catalog, ctx, start)));
         let usage = usage.map(|count| (TokenKey::LIFE, self.value(catalog, ctx, count)));
-        let shield = shield.map(|points| (TokenKey::SHIELD, self.value(catalog, ctx, points)));
+        let shield =
+            shield.map(|points| (shield_token(catalog, id), self.value(catalog, ctx, points)));
         let overrides: Vec<(TokenKey, i32)> = [duration, counter, usage, shield]
             .into_iter()
             .flatten()
@@ -2024,7 +2037,7 @@ impl Duel {
                     self.chosen_statuses.push((ctx.clone(), created));
                     return Vec::new();
                 }
-                let Some(character) = self.living(ctx, on).into_iter().next() else {
+                let Some(character) = self.living(catalog, ctx, on).into_iter().next() else {
                     return Vec::new();
                 };
                 (self.owner(character), Zone::Modify, Some(character))
@@ -2482,6 +2495,20 @@ fn stacked(held: i32, start: i32, cap: Option<i32>) -> i32 {
         Some(cap) if held >= cap => held,
         Some(cap) => held.saturating_add(start).min(cap),
     }
+}
+
+/// The token card `id`'s first `AddShield` counts its points in, `SHIELD` when it has none.
+fn shield_token(catalog: &CardCatalog, id: CardId) -> TokenKey {
+    let skills = catalog.card(id).map_or(&[][..], |card| &card.skills);
+    skills
+        .iter()
+        .filter_map(|skill| catalog.script(*skill))
+        .flat_map(|script| &script.modifiers)
+        .find_map(|modifier| match modifier {
+            Modifier::AddShield { token, .. } => Some(*token),
+            _ => None,
+        })
+        .unwrap_or(TokenKey::SHIELD)
 }
 
 #[cfg(test)]
@@ -3155,8 +3182,12 @@ mod tests {
         let a = duel.active(Controller::A).unwrap();
         let foes = duel.field(Controller::B).characters.clone();
 
-        let others = duel.targets(&about(a, foes[1]), Target::EventCharacterOthers);
-        let no_event = duel.targets(&ScriptCtx::new(a, SkillId(0)), Target::EventCharacterOthers);
+        let others = duel.targets(&catalog, &about(a, foes[1]), Target::EventCharacterOthers);
+        let no_event = duel.targets(
+            &catalog,
+            &ScriptCtx::new(a, SkillId(0)),
+            Target::EventCharacterOthers,
+        );
 
         assert_eq!(others, [foes[0], foes[2]]);
         assert!(no_event.is_empty());
@@ -4417,13 +4448,22 @@ mod tests {
         }
         set_hp(&mut duel, foes[1], 3);
 
-        assert_eq!(duel.targets(&ctx, Target::FieldHighestHp), [foes[1]]);
+        assert_eq!(
+            duel.targets(&catalog, &ctx, Target::FieldHighestHp),
+            [foes[1]]
+        );
 
         set_hp(&mut duel, own[2], 4);
-        assert_eq!(duel.targets(&ctx, Target::FieldHighestHp), [own[2]]);
+        assert_eq!(
+            duel.targets(&catalog, &ctx, Target::FieldHighestHp),
+            [own[2]]
+        );
 
         set_hp(&mut duel, foes[2], 4);
-        assert_eq!(duel.targets(&ctx, Target::FieldHighestHp), [foes[2]]);
+        assert_eq!(
+            duel.targets(&catalog, &ctx, Target::FieldHighestHp),
+            [foes[2]]
+        );
     }
 
     #[test]
@@ -4538,6 +4578,21 @@ mod tests {
     }
 
     #[test]
+    fn create_card_shield_fills_the_token_its_shield_counts_in() {
+        let catalog = status(r#""modifiers": [{"type": "AddShield", "token": 8, "points": 1}]"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let shielded = r#"{"type": "CreateCard", "card": 900001,
+            "place": {"type": "CombatStatus", "side": "Own"}, "shield": 3}"#;
+
+        run(&mut duel, &catalog, a, effect(shielded));
+        let card = duel.field(Controller::A).combat_statuses[0];
+
+        assert_eq!(token(&duel, card, TokenKey::LIFE), Some(3));
+        assert_eq!(token(&duel, card, TokenKey::SHIELD), None);
+    }
+
+    #[test]
     fn standby_missing_energy_takes_the_characters_after_the_active_one_in_switch_order() {
         let catalog = CardCatalog::for_tests().build();
         let duel = in_main(&catalog, [1, 0]);
@@ -4545,11 +4600,11 @@ mod tests {
         let ctx = ScriptCtx::new(own[1], SkillId(0));
 
         assert_eq!(
-            duel.targets(&ctx, Target::MissingEnergy),
+            duel.targets(&catalog, &ctx, Target::MissingEnergy),
             [own[1], own[2], own[0]]
         );
         assert_eq!(
-            duel.targets(&ctx, Target::StandbyMissingEnergy),
+            duel.targets(&catalog, &ctx, Target::StandbyMissingEnergy),
             [own[2], own[0]]
         );
     }
@@ -4636,9 +4691,9 @@ mod tests {
             ..ScriptCtx::new(a, SkillId(0))
         };
 
-        assert_eq!(duel.targets(&hit, Target::DamageTarget), [foe]);
+        assert_eq!(duel.targets(&catalog, &hit, Target::DamageTarget), [foe]);
         let none = ScriptCtx::new(a, SkillId(0));
-        assert_eq!(duel.targets(&none, Target::DamageTarget), []);
+        assert_eq!(duel.targets(&catalog, &none, Target::DamageTarget), []);
     }
 
     #[test]
@@ -4651,7 +4706,10 @@ mod tests {
 
         let ctx = ScriptCtx::new(a, SkillId(0));
 
-        assert_eq!(duel.targets(&ctx, Target::OpponentNext), [foes[2]]);
+        assert_eq!(
+            duel.targets(&catalog, &ctx, Target::OpponentNext),
+            [foes[2]]
+        );
     }
 
     #[test]
@@ -4662,11 +4720,14 @@ mod tests {
         let foes = duel.field(Controller::B).characters.clone();
         let ctx = ScriptCtx::new(a, SkillId(0));
 
-        let wrapped = duel.targets(&ctx, Target::OpponentPrevious);
+        let wrapped = duel.targets(&catalog, &ctx, Target::OpponentPrevious);
         set_hp(&mut duel, foes[2], 0);
 
         assert_eq!(wrapped, [foes[2]]);
-        assert_eq!(duel.targets(&ctx, Target::OpponentPrevious), [foes[1]]);
+        assert_eq!(
+            duel.targets(&catalog, &ctx, Target::OpponentPrevious),
+            [foes[1]]
+        );
     }
 
     #[test]
@@ -4677,7 +4738,7 @@ mod tests {
 
         let ctx = ScriptCtx::new(a, SkillId(0));
 
-        assert_eq!(duel.targets(&ctx, Target::ActiveOrChosen), [a]);
+        assert_eq!(duel.targets(&catalog, &ctx, Target::ActiveOrChosen), [a]);
     }
 
     #[test]
@@ -4773,14 +4834,14 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         let own = duel.field(Controller::A).characters.clone();
         let ctx = ScriptCtx::new(own[0], SkillId(0));
-        let unhurt = duel.targets(&ctx, Target::MostHurt);
+        let unhurt = duel.targets(&catalog, &ctx, Target::MostHurt);
 
         set_hp(&mut duel, own[0], 7);
         set_hp(&mut duel, own[1], 6);
         set_hp(&mut duel, own[2], 0);
 
         assert_eq!(unhurt, []);
-        assert_eq!(duel.targets(&ctx, Target::MostHurt), [own[1]]);
+        assert_eq!(duel.targets(&catalog, &ctx, Target::MostHurt), [own[1]]);
     }
 
     #[test]
@@ -4789,14 +4850,14 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         let own = duel.field(Controller::A).characters.clone();
         let ctx = ScriptCtx::new(own[0], SkillId(0));
-        let unhurt = duel.targets(&ctx, Target::LeastHurt);
+        let unhurt = duel.targets(&catalog, &ctx, Target::LeastHurt);
 
         set_hp(&mut duel, own[0], 7);
         set_hp(&mut duel, own[1], 9);
         set_hp(&mut duel, own[2], 0);
 
         assert_eq!(unhurt, [own[0]]);
-        assert_eq!(duel.targets(&ctx, Target::LeastHurt), [own[1]]);
+        assert_eq!(duel.targets(&catalog, &ctx, Target::LeastHurt), [own[1]]);
     }
 
     #[test]
@@ -4806,7 +4867,7 @@ mod tests {
         let own = duel.field(Controller::A).characters.clone();
         let foes = duel.field(Controller::B).characters.clone();
         let ctx = ScriptCtx::new(own[0], SkillId(0));
-        let tied = duel.targets(&ctx, Target::OpponentLowestHp);
+        let tied = duel.targets(&catalog, &ctx, Target::OpponentLowestHp);
 
         set_hp(&mut duel, own[1], 1);
         set_hp(&mut duel, foes[0], 6);
@@ -4815,7 +4876,10 @@ mod tests {
         set_hp(&mut duel, foes[2], 4);
 
         assert_eq!(tied, [foes[0]]);
-        assert_eq!(duel.targets(&ctx, Target::OpponentLowestHp), [foes[2]]);
+        assert_eq!(
+            duel.targets(&catalog, &ctx, Target::OpponentLowestHp),
+            [foes[2]]
+        );
     }
 
     #[test]
@@ -4825,7 +4889,7 @@ mod tests {
         let own = duel.field(Controller::A).characters.clone();
         let foes = duel.field(Controller::B).characters.clone();
         let ctx = ScriptCtx::new(own[0], SkillId(0));
-        let tied = duel.targets(&ctx, Target::OpponentHighestHp);
+        let tied = duel.targets(&catalog, &ctx, Target::OpponentHighestHp);
 
         set_hp(&mut duel, foes[0], 4);
         set_hp(&mut duel, foes[1], 9);
@@ -4833,7 +4897,10 @@ mod tests {
         set_hp(&mut duel, foes[2], 6);
 
         assert_eq!(tied, [foes[0]]);
-        assert_eq!(duel.targets(&ctx, Target::OpponentHighestHp), [foes[2]]);
+        assert_eq!(
+            duel.targets(&catalog, &ctx, Target::OpponentHighestHp),
+            [foes[2]]
+        );
     }
 
     #[test]
@@ -5829,9 +5896,9 @@ mod tests {
         let foes = duel.field(Controller::B).characters.clone();
         let ctx = ScriptCtx::new(own[1], SkillId(0));
 
-        let facing = duel.targets(&ctx, Target::OpponentNearest);
+        let facing = duel.targets(&catalog, &ctx, Target::OpponentNearest);
         duel.character_mut(foes[1]).unwrap().life = Life::Defeated;
-        let tie = duel.targets(&ctx, Target::OpponentNearest);
+        let tie = duel.targets(&catalog, &ctx, Target::OpponentNearest);
 
         assert_eq!(facing, [foes[1]]);
         assert_eq!(tie, [foes[0]]);
@@ -5844,9 +5911,9 @@ mod tests {
         let own = duel.field(Controller::A).characters.clone();
         let ctx = ScriptCtx::new(own[2], SkillId(0));
 
-        let wrapped = duel.targets(&ctx, Target::Next);
+        let wrapped = duel.targets(&catalog, &ctx, Target::Next);
         duel.character_mut(own[0]).unwrap().life = Life::Defeated;
-        let skipped = duel.targets(&ctx, Target::Next);
+        let skipped = duel.targets(&catalog, &ctx, Target::Next);
 
         assert_eq!(wrapped, [own[0]]);
         assert_eq!(skipped, [own[1]]);
@@ -6068,28 +6135,34 @@ mod tests {
     }
 
     #[test]
-    fn shield_combat_status_names_the_first_combat_status_holding_shield_points() {
-        let first = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::OnStage, "");
-        let catalog = with_card(first, SUMMON, GcgCardType::OnStage, "").build();
+    fn shield_combat_status_names_the_first_combat_status_holding_shield_points_in_any_token() {
+        let reduction = r#""usage": {"count": 2},
+            "modifiers": [{"type": "AddShield", "token": 8, "limit_one_times": 1}]"#;
+        let shield = r#""modifiers": [{"type": "AddShield", "token": 8, "points": 1}]"#;
+        let first = with_card(
+            CardCatalog::for_tests(),
+            STATUS,
+            GcgCardType::OnStage,
+            reduction,
+        );
+        let catalog = with_card(first, SUMMON, GcgCardType::OnStage, shield).build();
         let mut duel = in_main(&catalog, [0, 0]);
         let a = duel.active(Controller::A).unwrap();
-        let bare = create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+        let reduced = create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
         let shielded = create(&mut duel, &catalog, Controller::A, SUMMON, COMBAT);
-        let tokens = &mut duel.cards.get_mut(&shielded).unwrap().tokens;
-        tokens.insert(TokenKey::SHIELD, 2);
 
         run(
             &mut duel,
             &catalog,
             a,
             effect(
-                r#"{"type": "ChangeCardVar", "token": 7, "op": "Add", "value": 1,
+                r#"{"type": "ChangeCardVar", "token": 8, "op": "Add", "value": 1,
                     "target": "ShieldCombatStatus"}"#,
             ),
         );
 
-        assert_eq!(token(&duel, bare, TokenKey::SHIELD), None);
-        assert_eq!(token(&duel, shielded, TokenKey::SHIELD), Some(3));
+        assert_eq!(token(&duel, reduced, TokenKey::LIFE), Some(2));
+        assert_eq!(token(&duel, shielded, TokenKey::LIFE), Some(2));
     }
 
     #[test]

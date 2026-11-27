@@ -1759,3 +1759,7 @@ In-game checks:
   `questId`) and `vintage_deals` (`VintageDealRow`, `VintageMarketDealExcelConfigData`: `itemId`
   and `traderConfig`'s `id` and `num`, the `{}` padding dropped), both optional. Row tests seen failing
   first; `the_real_pack_vintage_market_rows_match_the_7_2_data` passes on the 7.2.0 pack.
+- [11-26-2026] (20:20:00) For 048's `EvtDestroyServerGadgetNotify` (WLD-263): `GadgetConfigs`
+  reads each `BinOutput/Gadget` config's top-level `canRemoveByClient` (`can_remove_by_client`,
+  false when absent; 129 7.2 configs set it), with `with_removable_by_client` for packs built in
+  code. Test `a_gadget_config_reads_can_remove_by_client`, seen failing first on a `todo!()` stub.

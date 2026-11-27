@@ -6,14 +6,16 @@ use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ClientGadgetInfo, EvtCreateGadgetNotify, EvtDestroyGadgetNotify,
+    ClientGadgetInfo, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, EvtDestroyServerGadgetNotify,
     EvtLocalGadgetOwnerLeaveSceneNotify, ForwardType, GadgetBornType, Vector, VisionType,
 };
 use open_shen_proto::{Command, ENTITY_CLIENT_MARK, client_entity_mark};
 use open_shen_resources::{GadgetCombatProperty, LevelOption};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
-use open_shen_world_combat::{CreatureDied, CreatureLevel, Life, init_gadget_props};
+use open_shen_world_combat::{
+    CreatureDied, CreatureLevel, HpOutcome, HpReason, Life, init_gadget_props, kill,
+};
 use open_shen_world_group::origin::inherit_origin_owner;
 use open_shen_world_scene::aoi::{SpawnRoom, Visibility, VisionLevel};
 use open_shen_world_scene::authority::{Authority, AuthorityRule};
@@ -31,6 +33,7 @@ use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
 use crate::gadget::{Gadget, GadgetStateComp, MISS, StateBeginTime, now_s, vision_level};
+use crate::kill_self::leave;
 use crate::monster::level::dungeon_revise_level;
 
 /// Official `GadgetClientComp`; the gadget's owner is `Gadget::owner`, as for server gadgets.
@@ -225,6 +228,57 @@ pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroy
     }
 
     forward(world, ctx.uid, notify.forward_type, notify);
+}
+
+/// Official `onEvtDestroyServerGadgetNotify`: neither creator nor authority is checked.
+pub(crate) fn on_destroy_server(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: EvtDestroyServerGadgetNotify,
+) {
+    let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
+        return;
+    };
+    let Some(gadget) = find(world, scene, notify.entity_id) else {
+        debug!(
+            "{} destroys entity {}, not found",
+            ctx.uid, notify.entity_id
+        );
+        return;
+    };
+
+    if !removable_by_client(world, gadget) {
+        debug!(
+            "{} destroys entity {}, not a gadget the client can remove, dropped",
+            ctx.uid, notify.entity_id
+        );
+        return;
+    }
+
+    // A killed gadget leaves through the death pipeline, after the kill settles.
+    let living = world
+        .get::<Life>(gadget)
+        .is_some_and(|life| life.state == LifeState::Alive);
+    let killed = living
+        && matches!(
+            kill(world, gadget, HpReason::SubKillServerGadget, None),
+            HpOutcome::Killed { .. }
+        );
+    if !killed {
+        leave(world, gadget);
+    }
+}
+
+/// Official `ConfigGadget::can_remove_by_client`; a monster or avatar is no gadget.
+fn removable_by_client(world: &World, entity: Entity) -> bool {
+    let Some(gadget) = world.get::<Gadget>(entity) else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    data.gadget()
+        .gadgets
+        .get(gadget.gadget_id)
+        .is_some_and(|row| data.gadget().configs.can_remove_by_client(&row.json_name))
 }
 
 /// Official destroy-on-leave and destroy-on-disconnect lists; a disconnect leaves the scene too.
@@ -451,13 +505,11 @@ mod tests {
     use open_shen_proto::game::{
         AbilityInvocationsNotify, AbilityInvokeEntry, AttackResult, CombatInvocationsNotify,
         CombatInvokeEntry, EntityMoveInfo, EvtBeingHitInfo, EvtLocalGadgetOwnerLeaveSceneNotify,
-        ForwardType, MotionInfo, MotionState, SceneEntityAppearNotify, SceneEntityDisappearNotify,
-        Vector, scene_entity_info, scene_gadget_info,
+        ForwardType, LifeStateChangeNotify, MotionInfo, MotionState, SceneEntityAppearNotify,
+        SceneEntityDisappearNotify, Vector, scene_entity_info, scene_gadget_info,
     };
     use open_shen_types::{ConfigId, EntityId, PeerId, Vec3};
-    use open_shen_world_combat::{
-        AcceptedHit, CombatLimits, FightProps, HitVerdict, HpReason, kill, validate_hit,
-    };
+    use open_shen_world_combat::{AcceptedHit, CombatLimits, FightProps, HitVerdict, validate_hit};
     use open_shen_world_scene::aoi::{reset_view, room_of, set_visibility, viewers_of};
     use open_shen_world_scene::authority::force_authority;
     use open_shen_world_scene::entity::{Transform, hide_avatar};
@@ -467,7 +519,7 @@ mod tests {
 
     use super::*;
     use crate::gadget::Gadget;
-    use crate::testing::{BIG_WORLD, CRATE, GUEST, HILI, Harness, OWNER, PLAIN};
+    use crate::testing::{BIG_WORLD, CRATE, GUEST, HILI, Harness, OWNER, PLAIN, REMOVABLE};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 arrow's id as the client sends it: category 4 under the client's top bit.
@@ -1097,6 +1149,93 @@ mod tests {
             field.harness.sent::<EvtDestroyGadgetNotify>(),
             [(Recipient::Players(vec![GUEST]), destroy)]
         );
+    }
+
+    /// Group 7's crate (1), its HP-less removable gadget (2), a plain gadget (3) and a monster (4).
+    fn server_gadgets() -> (Harness, Entity) {
+        let source = format!(
+            "gadgets = {{ \
+               {{ config_id = 1, gadget_id = {CRATE}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                 level = 1 }}, \
+               {{ config_id = 2, gadget_id = {REMOVABLE}, pos = {{ x = 151, y = 0, z = 150 }}, \
+                 level = 1 }}, \
+               {{ config_id = 3, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, \
+                 level = 1 }} }}\n\
+             monsters = {{ {{ config_id = 4, monster_id = {HILI}, \
+               pos = {{ x = 153, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, monsters = {{ 4 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        harness.sent_kinds();
+
+        (harness, group)
+    }
+
+    fn destroy_server(harness: &mut Harness, entity: Entity) {
+        let notify = EvtDestroyServerGadgetNotify {
+            entity_id: harness.entity_id(entity).raw(),
+            ..EvtDestroyServerGadgetNotify::default()
+        };
+        harness.notify(OWNER, notify);
+    }
+
+    #[test]
+    fn a_removable_gadget_the_client_destroys_dies_then_leaves() {
+        let (mut harness, group) = server_gadgets();
+        let crate_gadget = harness.gadget(group, 1).unwrap();
+        let id = harness.entity_id(crate_gadget);
+
+        destroy_server(&mut harness, crate_gadget);
+
+        assert_eq!(harness.gadget(group, 1), None);
+        let died = harness.sent::<LifeStateChangeNotify>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].1.entity_id, id.raw());
+        assert_eq!(died[0].1.life_state, LifeState::Dead.code());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+        let reasons: Vec<_> = harness
+            .events::<CreatureDied>()
+            .iter()
+            .map(|died| died.reason)
+            .collect();
+        assert_eq!(reasons, [HpReason::SubKillServerGadget]);
+    }
+
+    #[test]
+    fn a_removable_gadget_without_hp_leaves_with_die() {
+        let (mut harness, group) = server_gadgets();
+        let removable = harness.gadget(group, 2).unwrap();
+        let id = harness.entity_id(removable);
+
+        destroy_server(&mut harness, removable);
+
+        assert_eq!(harness.gadget(group, 2), None);
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+        assert!(harness.events::<CreatureDied>().is_empty());
+    }
+
+    #[test]
+    fn a_gadget_the_config_keeps_or_a_monster_is_not_destroyed_by_the_client() {
+        let (mut harness, group) = server_gadgets();
+        let plain = harness.gadget(group, 3).unwrap();
+        let monster = harness.monster(group, 4).unwrap();
+
+        destroy_server(&mut harness, plain);
+        destroy_server(&mut harness, monster);
+
+        assert_eq!(harness.gadget(group, 3), Some(plain));
+        assert_eq!(harness.monster(group, 4), Some(monster));
+        assert!(harness.sent_kinds().is_empty());
     }
 
     #[test]

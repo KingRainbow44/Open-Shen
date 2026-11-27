@@ -1916,7 +1916,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         }
     }
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
-    assert_eq!(total, 383_692);
+    assert_eq!(total, 383_715);
     let expected = [
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
@@ -1930,12 +1930,12 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ChangeTag", (1_062, 0)),
         ("ClearShareCD", (3, 0)),
         ("ClampDamageReceivedMixin", (2, 0)),
-        ("CopyGlobalValue", (2_093, 0)),
+        ("CopyGlobalValue", (2_094, 0)),
         ("CostStaminaMixin", (46, 0)),
-        ("CreateGadget", (4_409, 0)),
+        ("CreateGadget", (4_422, 0)),
         ("CreateMovingPlatform", (2, 0)),
-        ("DamageByAttackValue", (1_651, 0)),
-        ("DebugLog", (5_577, 0)),
+        ("DamageByAttackValue", (1_652, 0)),
+        ("DebugLog", (5_603, 0)),
         ("DebugMixin", (1, 0)),
         ("DeductStamina", (11, 0)),
         ("DropSubfield", (35, 0)),
@@ -1949,12 +1949,12 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("GetTeamTotalMaxEnergyToOverridemap", (3, 0)),
         ("GlobalMainShieldMixin", (50, 0)),
         ("GlobalSubShieldMixin", (45, 0)),
-        ("HealHP", (740, 0)),
-        ("KillSelf", (5_399, 0)),
-        ("KillServerGadget", (157, 0)),
+        ("HealHP", (749, 0)),
+        ("KillSelf", (5_409, 0)),
+        ("KillServerGadget", (158, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
-        ("ModifyAvatarSkillCD", (144, 0)),
+        ("ModifyAvatarSkillCD", (145, 0)),
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
         ("ModifyDamageMixin", (1_694, 0)),
@@ -1969,24 +1969,24 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
         ("ReviveElemEnergyMixin", (16, 0)),
-        ("ReviveStamina", (73, 0)),
+        ("ReviveStamina", (76, 0)),
         ("ScenePropSyncMixin", (31, 0)),
         ("ServerCreateGadgetOnKillMixin", (102, 0)),
         ("ServerFinishWatcherMixin", (115, 0)),
-        ("ServerLuaCall", (3_046, 0)),
+        ("ServerLuaCall", (3_074, 0)),
         ("ServerLuaTriggerEvent", (883, 0)),
         ("ServerMonsterLog", (743, 0)),
         ("SetCrashDamage", (1, 0)),
         ("SetGlobalValueByTargetDistance", (81, 0)),
-        ("SetGlobalValueToOverrideMap", (1_879, 0)),
-        ("SetGlobalValueV2", (15_022, 0)),
+        ("SetGlobalValueToOverrideMap", (1_884, 0)),
+        ("SetGlobalValueV2", (15_029, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
         ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
-        ("ShieldBarMixin", (235, 0)),
+        ("ShieldBarMixin", (236, 0)),
         ("Summon", (265, 0)),
         ("SwitchHealToHPDebtsMixin", (2, 0)),
-        ("TriggerAttackEvent", (6_898, 0)),
+        ("TriggerAttackEvent", (6_913, 0)),
         ("TriggerAttackTargetMapEvent", (17, 0)),
         ("TriggerCreateGadgetToEquipPart", (24, 0)),
         ("TriggerDropEquipParts", (6, 0)),
@@ -2135,6 +2135,31 @@ fn the_anemo_traveler_skill_sites_match_the_7_2_client_invokes() {
         panic!("{:?}", ball.params);
     };
     assert_eq!((params.config_id, params.base_energy), (ItemId(2021), 6.0));
+}
+
+#[test]
+fn the_waverider_repair_heal_site_matches_the_7_2_client_invoke() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let configs = &resources.ability().configs;
+    let handler = configs
+        .get("Vehicle_Skiff_Normal_ServerBuff_Handler")
+        .unwrap();
+    let Some(Site::Action(heal)) = handler.sites.get(32_827) else {
+        panic!("no action at 32827");
+    };
+    assert_eq!(heal.kind, ActionKind::HealHp);
+    let ActionParams::HealHp(params) = &heal.params else {
+        panic!("{:?}", heal.params);
+    };
+    assert_eq!(
+        params.amount_by_target_max_hp_ratio,
+        DynamicFloat::Const(0.5)
+    );
 }
 
 #[test]
@@ -3291,7 +3316,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         .materials
         .iter()
         .filter(|row| row.auto_enter_bag == Some(true));
-    assert_eq!(auto_enter_bag.count(), 1941);
+    assert_eq!(auto_enter_bag.count(), 1949);
     // The seeded column: a 3.4 food `autoPick` lacks enters the bag, a post-3.4 material does not.
     for (id, auto_enter_bag) in [
         (305, true),
