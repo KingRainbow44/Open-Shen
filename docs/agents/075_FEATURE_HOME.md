@@ -777,6 +777,10 @@ official `PlayerHomeComp::notifyAllData` sends `sendHomeBasicInfoNotify` and
 `HomeSnapshotBin` (current module, room scene, level and exp, the current module's block and room
 comfort) and `LimitedShop::fillShopInfo` (the owner copy's merchant times and pose); the seam
 builds them from `snapshot::basic_info`, `snapshot::comfort_info` and 052's `owner_shop_info`.
+In a home world (a relogin inside a realm) the same slot sends that home's own pair, 052's
+`notify_basic_info` and `comfort::info_notify`, as official `notifyAllData` ends with
+`Home::notifyAllDataToPlayer` whenever the player's current world is a home (L18-4). Agent
+pick: official sends it after the companion notifies; ours keeps the outside pair's slot.
 
 ## Data
 
