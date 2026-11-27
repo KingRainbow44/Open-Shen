@@ -523,8 +523,8 @@ pub struct PlayRecord { pub entry_id: u32, pub play_type: u32, pub closed: bool,
 ```
 
 Built: the records, their save part and `play::on_play_opened` and `on_play_closed` for the seam.
-Not built: the handlers below. `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` carry no
-command id in the base protocol nor any 7.2 id. `ScenePlayOwnerCheckReq` (7.2 21411) and
+Not built: the handlers below. `MpPlayOwnerCheckReq` (base 1848, 7.2 29037) and
+`MpPlayOwnerStartInviteReq` (base 1849, 7.2 8549) are mapped since 11-26-2026 (009). `ScenePlayOwnerCheckReq` (7.2 21411) and
 `ScenePlayOwnerStartInviteReq` (22320) are mapped since 11-24-2026 (009), but official's check
 runs `PlayerMatchComp::checkMatchAvailability` and `checkSkipMatchAvailability` (the mp mode
 checks, not built here), the start with guests sends official `getInviteValidTimeSec`, a const
@@ -662,8 +662,8 @@ with the other save messages. `MatchState`, `MatchFacts` and `ActiveInvite` are 
 Registered with `on_notify` and answered at once with `Outbox::respond`: `PlayerStartMatchReq`.
 Registered with `on_request` and answered at once: `PlayerCancelMatchReq`,
 `PlayerConfirmMatchReq`, `PlayerGetForceQuitBanInfoReq`, `DraftOwnerStartInviteReq`,
-`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`. Not registered, for want of a
-command id: `MpPlayOwnerCheckReq`,
+`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`. Not registered (all six have 7.2
+ids now; their handlers wait on the checks above): `MpPlayOwnerCheckReq`,
 `MpPlayOwnerStartInviteReq`, `MpPlayGuestReplyInviteReq`, `ScenePlayOwnerCheckReq`,
 `ScenePlayOwnerStartInviteReq`, `ScenePlayGuestReplyInviteReq`.
 
