@@ -655,11 +655,14 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   listed entity gets official `refreshAuthority` with no player given: an unlocked `Viewer`
   entity outside any sight group (`Visibility::WithOwner`, as member or root) goes to
   `successor`'s pick with its followers, dropping a forced hold; any other is skipped (official
-  `canChangeAuthority` false, or the sight group's own job). No pick (no viewer, no host in the
-  scene) keeps the holder, since the claim would take official's peer 0 back. The moves are
+  `canChangeAuthority` false, or the sight group's own job). An entity with no connected viewer
+  keeps its holder, unannounced: official sets peer 0, which the next viewer's appear claims back.
+  The sight group map and the player read are built only once an id qualifies. The moves are
   announced together, one notify per viewer, like `force_authority`'s. Tests: the closest viewer takes a flagged entity, the
   first unknown or unflagged id ends the list, the 20-id cap, a locked or sight-grouped entity is
-  skipped while the list goes on.
+  skipped while the list goes on, followers move along, a forced hold is kept on the same holder
+  and dropped on a move, a fresh ping beats a nearer stale one, an unseen entity keeps its holder
+  with no notify, a sender outside a scene is ignored.
 - The authority picked at spawn is not announced: official `beforeEnterPlayerView` sends no notify
   for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
   `Authority` (official `SceneMonsterInfo` and `SceneGadgetInfo`).
@@ -2705,3 +2708,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   on a `todo!()` stub first. Agent picks: a re-pick finding no one keeps the holder, as official's
   peer 0 would be claimed back; a move drops a forced hold. One in-game check added on WLD-406, not
   run.
+- [11-27-2026] (14:30:22) `feat/quest-coop-dialog-save-and-auth-refresh`, WLD-406 review fixes:
+  a client refresh of an entity with no connected viewer keeps its holder and sends nothing,
+  instead of falling back to a host who cannot see it either (the stale timer's fallback is
+  unchanged). The sight group map and the player read are built only once a listed id qualifies.
+  Five tests added: the unseen entity (seen failing first), followers, forced holds, ping ranking
+  and a sender outside a scene (over existing behaviour). Not run in-game.

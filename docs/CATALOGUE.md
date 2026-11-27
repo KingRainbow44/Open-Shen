@@ -2097,12 +2097,18 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   `onRefreshEntityAuthNotify`) re-picks each listed entity whose config sets
   `isRefreshAuthWhenAuthOutSight`, in order: the closest connected viewer takes it, fresh pings
   first. A list of over 20 ids is dropped whole, the first unknown or unflagged id ends the list,
-  and a locked or sight-grouped entity is skipped while the list goes on.
+  and a locked or sight-grouped entity is skipped while the list goes on. An entity no connected
+  viewer sees keeps its holder, unannounced.
   - unit-tested: world-scene
     `a_client_refresh_hands_a_closest_flagged_entity_to_the_nearest_viewer`,
     `a_client_refresh_ends_at_the_first_unknown_or_unflagged_id`,
     `a_client_refresh_of_over_twenty_ids_is_dropped_whole`,
-    `a_client_refresh_skips_a_locked_or_sight_grouped_entity_and_goes_on`
+    `a_client_refresh_skips_a_locked_or_sight_grouped_entity_and_goes_on`,
+    `a_client_refresh_moves_followers_with_their_leader`,
+    `a_client_refresh_keeps_a_forced_hold_on_the_same_holder_and_drops_it_on_a_move`,
+    `a_client_refresh_prefers_a_fresh_ping_to_a_nearer_stale_one`,
+    `a_client_refresh_of_an_entity_nobody_sees_keeps_its_holder_unannounced`,
+    `a_client_refresh_from_a_player_outside_a_scene_is_ignored`
   - [ ] **In-game:** in co-op with the gate trace on, fight monsters with both players until the
     trace shows `RefreshEntityAuthNotify` on 21859, decoded with its `entity_id_list`, not
     undecodable; for each listed entity whose config sets `isRefreshAuthWhenAuthOutSight` and
