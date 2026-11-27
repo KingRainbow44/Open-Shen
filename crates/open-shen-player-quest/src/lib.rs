@@ -30,6 +30,7 @@ pub mod reads;
 mod rename;
 pub mod report;
 mod reward;
+pub mod scripts;
 pub mod shape;
 pub mod state;
 pub mod talk;
@@ -60,6 +61,7 @@ pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
 pub use persist_tasks::{COOP, DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};
 pub use reads::WorldReads;
+pub use scripts::QuestScripts;
 pub use trigger::{Entered, IrodoriKind, QuestTrigger, lua_notify, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
 
