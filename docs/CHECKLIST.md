@@ -563,6 +563,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a pack rebuilt with the resource pack's `Official` accept rows): QST-258 (test)
 - [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows): QST-92 (test)
 - [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows): QST-93 (test)
+- [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows): QST-94 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)

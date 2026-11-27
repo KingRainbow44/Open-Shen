@@ -7563,8 +7563,16 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
   - [ ] **In-game:** start main 40100 (Opening Festivities) at its first step (`quest accept 4010001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
     - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B5 accept rows)
-- [ ] **QST-94** Quest accept audit B6 (P3): WQ, 498 mains (286 blocking), in batches of about 50.
+- [ ] **QST-94** Quest accept audit B6 (P3): the post-3.4 WQ mains official 3.4 does not hold, reshaped by rules R1 to R4 (`Inferred` rows) in five batches by id where every strong finding has an anchor the rules can take.
   - plan: 080 (task B6)
+  - partial: 293 `Inferred` rows over 125 mains in batches B6.1 to B6.5 (804, 70069, 70100, 70120, 70536, 70538, 70672, 70809, 70828, 71100, 71103, 71163, 71525 to 71529, 73322, 73330, 73335, 73342, 73343, 73524, 74005, 74025, 74034, 74040, 74042, 74045, 74051, 74053, 74056, 74060, 74078, 74083, 74099, 74105, 74112, 74113, 74141, 74148, 74156, 74157, 74184, 74187, 74189, 74222, 74227, 74672, 74800, 75014, 75016, 75018, 75021, 75025, 75029, 75032, 75033, 75048, 75069, 75095, 75098, 75106, 75107, 75130, 75132, 75136, 75177 to 75180, 75209, 75230, 75240, 75246, 75251, 75260, 75261, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094 to 76096, 76098 to 76100, 76125, 76142, 76147, 76673, 76675, 76678, 76679, 77102, 77104, 77112, 77116, 77126, 77129, 77142, 77170, 77195, 77202, 77210, 77212, 77233, 77240, 77242, 77656, 79041, 79044, 79045, 79050, 79056, 79060 to 79062 and 79064) / 97 mains go to capture (080 Progress lists them and why), 10 are 7.2 reworks of mains official 3.4 holds, 999, 70516, 70660, 72266 and 73007 keep the rows official 3.4 holds and 73285 a later version's, and `ParallelTalk`, a hint, stays everywhere
+  - unit-tested: player-quest `the_b6_1_mains_keep_no_derived_finding` to `the_b6_5_mains_keep_no_derived_finding`, `each_b6_1_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` to `each_b6_5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack built with the B6 rows)
+  - [ ] **In-game:** start main 70100 (Swords and Secrets) at its first step (`quest accept 7010001 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
+  - [ ] **In-game:** start main 74083 (Wilting Weeping Willow) at its first step (`quest accept 7408301 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
+  - [ ] **In-game:** start main 79060 (Towards the Lighthouse, or Far Away) at its first step (`quest accept 7906018 --force @<uid>` if nothing offers it) and play it to its end; each objective it shows can be finished, and the quest completes and leaves the log.
+    - blocked: prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows)
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)
   - blocked: server data (079 "Quest accept data")
@@ -7581,7 +7589,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
   where the seed differs break 62 more and add 7308708's, whose official row waits on its own
   finish (218 left), plan 080 B3's `Inferred` rows break 24 more (194 left), B4's 22 more
-  (172 left), and B5's 13 more (159 left).
+  (172 left), B5's 13 more (159 left), and B6's 64 more (95 left).
   - plan: 080 (Design, "Accept cycles")
   - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
   - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
