@@ -1126,13 +1126,38 @@ pub(crate) fn of_gallery(world: &World, scene: Entity, gallery_id: GalleryId) ->
   activity 5111 (062 "Exhibitions", `079#exhibition-keys-series-and-displays`). An empty prey
   slot writes for uid 0, which official answers -1 with an error log; so does this binding, so
   nothing changes there.
-- Role banner (L19-3), client recovery: the 7.2 handler of `NormalUidOpNotify` reads
-  `param_index` from field 14 (as sent), looks it up in `UidOpNotifyExcelConfigData` (row 16 is
-  the hunter's "Maintain vigilance..." line, 17 the rebel's "Look for a good place to hide...",
-  both in the 7.2 text map) and queues the text on the main in-level page's notice channel 2,
-  ignoring `duration`; a queued notice shows only while that page is on top. The sent values are
-  what 7.2 reads, so no server change; why the run showed another line needs a live trace of
-  that handler.
+- Role banner (L19-3), client recovery: the 7.2 handler of `NormalUidOpNotify` (cmd id 8577)
+  does nothing for `param_index` 0, else reads it from field 14 (as sent) and looks it up in
+  `UidOpNotifyExcelConfigData` (row 16 is the hunter's "Maintain vigilance..." line, 17 the
+  rebel's "Look for a good place to hide...", both in the 7.2 text map). The format arguments
+  are the nicknames of `param_uid_list` first, then `param_list`. The line goes to the in-level
+  tips page the main in-level page holds, as notice type Banner (1); the 2 earlier read as a channel
+  is the layer that page is pushed on. `duration` drives the close timer (3 s when 0). A notice
+  that arrives while another banner shows or closes only overwrites the pending text, is never
+  drawn and is cleared by that close. Nothing on this path writes "Adventure Rank", so the line
+  the run drew comes from another writer of the same slot or from the page's own state. The
+  sent values are what 7.2 reads, so no server change. The `GalleryStartNotify` at the hide
+  carries `end_time` equal to `start_time`: official 3.4 sets `end_time_` to now plus the row's
+  duration, and gallery 7055 has none in 3.4 or 7.2, so that is official and not the cause.
+- Next for L19-3, a live probe at the hide with both clients, armed before the owner's
+  `hideandseek start 1001039` (7.2 obfuscated names, addresses from the 7.2 client):
+  - Rule out an IFix patch: the redirect bytes at 0x145825CFB, 0x145825A60, 0x1457DEEB3,
+    0x1457DEE89 and 0x145825CDC must read 0; a 1 means a cached patch replaces the method.
+  - Trace the handler `BFIFKIIDFKN.HBOMLCALNIE` (0x148A54930): it fires at the hide with the
+    notify's `+0x2C` 16 or 17 and `+0x28` 5.
+  - Trace `BFIFKIIDFKN.BBLPAGNHALG(string, PGOHJGOHLIF)` (0x148745FF0) from 10 s before to 10 s
+    after the hide. A call carrying "Adventure Rank" names the culprit through its caller (the
+    other Banner writers are 0x148751540, 0x148A381D0, 0x148A517B0, 0x14863E9D0 and
+    0x14B5671F0). If our own text is wrong, read row 16's text hash through
+    `OHABDGBGAPO.DIELFCLGHPF(16)` and its `+0x14`.
+  - Read the tips page `AFHGCLFGNOM` (the main page's `+0x248`) at the hide: `+0x300` pending,
+    `+0x308` text, `+0x310` state (0 idle, 1 shown, 2 closing), `+0x318` type, `+0x1F8` load
+    state. A state already 1 or 2 before the hide means the slot was busy; a 0 to 1 move means
+    reading the text component at `+0x280` and its hierarchy path.
+  - Find the visible "Adventure Rank" text object directly, take its hierarchy path and owning
+    page, and hook its text setter for the writer's stack. ACC-3 found a top-centre "Adventure
+    Rank N" line to be the 7.2 client's own load tip, so check whether it is that page. Screenshot
+    both clients at the hide and record the result under WLD-347's H26-3 check.
 - Tests: world-play `the_result_ends_the_seek_and_the_play_settles`,
   `visible_and_caught_uids_fill_the_gallery_info`,
   `an_update_naming_no_gallery_player_or_a_repeat_is_refused`,
@@ -2023,3 +2048,9 @@ None.
   handler reads (client recovery above), so it needs a live trace. Tests seen failing on
   `todo!()` stubs (the key and score table tests on the missing rows), then passing. In-game
   checks under WLD-347, not run.
+- [11-27-2026] (12:47:47) L19-3 follow-ups on `fix/world-gallery-start-end-time`: the hide's
+  `GalleryStartNotify` with `end_time` equal to `start_time` matches official 3.4 (`doStart`
+  sets `end_time_` to now plus the row's duration, and gallery 7055 has none), so no code change;
+  every gallery shares that start and `prestart_moves_to_started_when_its_timer_fires` already
+  pins the zero-duration case. The role banner note now names the Banner notice type, the
+  duration's close timer and the probe list for the live trace (CHECKLIST L19-3).

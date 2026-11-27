@@ -2461,7 +2461,7 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
 - [x] **WLD-102** A script moves the avatar along a point array (`MoveAvatarByPointArray`): a lead
   point facing each array point, the script speed over the points' velocity, seen by every viewer
   (`AvatarFollowRouteNotify`).
-  - unit-tested: world-scene `facing_turns_level_and_vertical_directions_as_a_look_rotation`,
+  - unit-tested: world-scene `facing_is_officials_direction_to_rotation_in_radians`,
     `the_route_starts_at_the_avatar_and_follows_the_listed_points`,
     `a_script_speed_overrides_each_array_points_velocity`,
     `a_point_array_move_sends_one_follow_route_notify_to_viewers`,
@@ -2471,9 +2471,14 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
     travels along the path facing its way with its effect and ends at the last point, and a co-op
     partner sees the same movement.
-- [ ] **WLD-103** The avatar faces its route the way official does.
-  - partial: a look rotation stands in for official's decompiled facing (041 open question); settled
-    by the route in-game check
+- [x] **WLD-103** The avatar faces its route the way official does: each lead and array point
+  carries official `directionToRotation(dir, false)` of its step, in radians.
+  - unit-tested: world-scene `facing_is_officials_direction_to_rotation_in_radians`,
+    `the_route_starts_at_the_avatar_and_follows_the_listed_points`
+  - blocked: server data (079 "Scene point arrays")
+  - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray` on a route that
+    turns (a leg towards negative x included); the avatar keeps about its facing along the route,
+    with no visible turn per leg, the same as the official server.
 
 ### 2.15 Pathfinding
 Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
@@ -2817,7 +2822,7 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
     the gate opens once and stepping on it again does nothing more.
 - [x] **WLD-131** A `forbid_guest` trigger ignores a co-op guest, and fires for the host.
   - unit-tested: world-group `a_forbid_guest_trigger_ignores_a_guest_uid`
-  - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
+  - [x] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
     fires. The host walking in fires it.
 - [x] **WLD-132** Default triggers join the table once, only from the script, and leave with the
   suite that lists them.
@@ -4576,7 +4581,11 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
-    and walk up; the guest sees the Mitachurl without its shield.
+    - FAIL 2026-11-27 L21-4: after the join both clients got the Mitachurl's appear with no
+      `weapon_list` and both drew the shield again.
+    and walk up at once; the guest sees the Mitachurl without its shield until the Mitachurl grows
+    a new one (its own skill, `TriggerCreateGadgetToEquipPartNotify` with gadget 50004012), which
+    both players then see.
   - [ ] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and fight
     a Cryo Hilichurl Grenadier (monster 21011301) until it lifts a slime bomb to throw (gadget
     42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in its hand
@@ -5830,11 +5839,12 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     - FAIL 2026-11-27 L19-3: `NormalUidOpNotify` (8577) went to each player with `param_index` 16
       or 17 and `duration` 5, but neither client drew a role banner, only a small "Adventure Rank
       40" line at the top centre for those seconds
-    - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent and
+    - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent,
       maps 16 and 17 through `UidOpNotifyExcelConfigData` to the hunter and rebel lines of the
-      7.2 text map, queued on the in-level page's notice channel; what the run drew instead
-  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
-      needs a live trace of that handler (051, "Hide and seek gallery and the seek's end").
+      7.2 text map and shows the line in the in-level tips page's Banner slot (type 1) for
+      `duration` seconds (3 when 0); a banner already showing keeps the slot and drops ours.
+      What the run drew instead needs a live trace of that handler (051, "Hide and seek gallery
+      and the seek's end").
   - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     on both clients, which names the hunter and the hider (each player's card shows its current
     avatar); the gate trace shows `MultistagePlayInfoNotify` with play type 16, stage type 36 at
@@ -6788,7 +6798,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** type `dungeon 2205 @<uid>` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
 - [x] **DUN-24** A plot dungeon is refused to the host in co-op (official `enterDungeon`), and a guest asking for one gets plot-in-MP first.
   - unit-tested: world-dungeon `only_a_plot_dungeon_is_refused_to_the_host_in_co_op`; game `a_guest_asking_for_a_plot_dungeon_in_co_op_gets_plot_in_mp_first`
-  - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the entry is refused with the co-op notice and nothing loads.
+  - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the 7.2 client opens the panel with Start greyed for each entry, so it sends no enter. Then type `dungeon 1001 @<host uid>`; the console answers `cannot enter dungeon 1001: Retcode(1118)` (`DUNGEON_CANNOT_ENTER_PLOT_IN_MP`) and nothing loads.
 - [x] **DUN-82** A guest cannot enter a dungeon from the host's world alone (`MP_IN_MP_MODE` while the host has a team).
   - unit-tested: world-dungeon `a_guest_cannot_enter_from_the_host_world`; game `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`
   - [x] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon 5008 @<guest uid>`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
@@ -10583,7 +10593,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
     accepts step 7368201; `tp 1830.5 235 -931 3`; the gate trace shows `SceneEntityAppearNotify`
     with npc 30249 at 1831.9 234.4 -931.9 and `GroupSuiteNotify` with group 133002165 at suite 1.
-    Talk 7368201 itself cannot be played: the 7.2 client draws no server-sent NPC of block 3002.
+    Talk 7368201 itself cannot be played: the 7.2 client does not draw npc 30249 (1250 and 1251 are
+    `invisiable` readable NPCs of group 133002226 that never draw on any client).
     - FAIL 2026-11-25 L10-5: npc 30249 is sent at its point once cond 2016020 meets, but the 7.2 client never draws it, so talk 7368201 cannot start
   - [x] **In-game:** with activity 2012 open and cond 2012011 met as above, relog; npc 30064 stands
     at group 133209077 and quest 7268501 is accepted.
@@ -12877,13 +12888,16 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-176** The pack build tool turns the extracted 7.2 data into a pack: excel merge, rename and normalisation, binout with real path hashes, name indexes from both text map sets, scripts with a compile check and scene point arrays, placeholder file names recovered, `build --zip`, format 2, and a `validate` command against `open-shen-resources`.
   - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue and the nearby teleport waypoint are interactable.
   - plan: 018 (built in the pack repository, not on this repository's main; the 018 tasks are ticked)
-- [ ] **PLT-177** The pack build merges overlays from `overlay/` with their provenance and seeds the drop, vision, quest accept and world spawn tables.
+- [x] **PLT-177** The pack build merges overlays from `overlay/` with their provenance and seeds the drop, vision, quest accept and world spawn tables.
   - unit-tested: open-shen-pack `version_overlay_rows_replace_common_rows_with_the_same_key`, `directory_overlay_files_replace_common_files_by_name`, `overlay_sources_count_each_tables_rows_and_files_by_the_layer_they_came_from`
-  - partial: the build merges `overlay/common/` and `overlay/<version>/` (rule 6 directories included) into `Server/`; `report.json`'s `overlaySources` counts each table's rows by layer on the resource pack repository's `feat/resources-overlay-merge-step` / that branch is not merged, no released pack carries it, and the `MonsterDrop` and `GadgetDropTag` seeds are not written
-  - plan: 018
+  - plan: 018 (on the resource pack repository's main since `feat/resources-overlay-merge-step` merged: the build merges `overlay/common/` and `overlay/<version>/`, rule 6 directories included, into `Server/`, `overlay/README.md` gives each table's provenance, and the live 7.2.0 pack's `report.json` counts every seeded table's rows by layer in `overlaySources`; the plan's `MonsterDrop` seed landed as `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`, from the same two files under their official names (049), and `GadgetDropTag` as `Server/GadgetController.json`, whose source holds no drop tag, so `ChestDrop` carries the chest tags)
 - [ ] **PLT-178** The pack tool's `validate` runs as a CI job against the pinned Open Shen revision.
+  - partial: `validate` and its pinned Open Shen revision are on the resource pack repository's main / no CI job runs it
+  - blocked: prerequisite (the end of the project: the human wants CI only then, in a private repository)
   - plan: 018
 - [ ] **PLT-281** A `packs/7.2.0` pack is built and released, passing `the_real_pack_loads_without_errors`.
+  - partial: the live 7.2.0 pack is built from the resource pack repository's main (format 2.16) and passes `the_real_pack_loads_without_errors` (seen 11-27-2026) / it is not released
+  - blocked: prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from)
   - plan: 018
 - [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
   - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`) / the special proud skill opens and the glider id pair are not
@@ -12903,12 +12917,12 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-309** The pack tool seeds `DungeonChallengeConfigData`'s `isSettleWhenAllRelatedPlayerExitSightAsChild` on every row from the official 3.4 values (`seeds/DungeonChallengeSettleOnExitSight.json`), pack format 2.14.
   - plan: 018, 047
   - see also: DUN-111
-- [ ] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
-  - plan: 018, 048
-  - partial: the pack branch `feat/resources-viewpoint-oneoff-build` generates it (73 rows on the 7.2.0 pack, pack format 2.15) / not merged, and no live pack is rebuilt with it yet
+- [x] **PLT-286** `Server/ViewpointOneoff.json` is generated in the build.
+  - unit-tested: open-shen-pack `placed_viewpoints_without_one_off_are_written_sorted_by_group_then_config`, `a_pack_without_the_codex_table_gets_no_file`, `an_overlay_carrying_the_generated_table_fails_the_build`, `a_group_script_that_fails_to_run_fails_the_build_naming_it`
+  - plan: 018, 048 (on the resource pack repository's main since `feat/resources-viewpoint-oneoff-build` merged, pack format 2.16; the live 7.2.0 pack carries the file, 73 rows)
 - [ ] **PLT-287** `names/SOURCES.md` exists and carries the name entries server plans asked for, each with its evidence.
   - plan: 018
-  - partial: the pack branch `feat/resources-name-sources` adds the 18 located excel keys and the 3 card game declared value kinds the plans read by alias, each with its `names/SOURCES.md` row / not merged, and the entries only the 7.2 client can place are missing
+  - partial: `names/SOURCES.md` is on the resource pack repository's main with a row for every `names/` entry, the located excel keys and the 3 card game declared value kinds the plans read by alias included (`feat/resources-name-sources` merged), and the live 7.2.0 pack carries them / the entries only the 7.2 client can place are missing
   - blocked: client recovery (018's name map rows the 7.2 values cannot place: order-only pairs and unconfirmed candidates)
 - [ ] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`).
   - blocked: human decision (018: the extraction is still undesigned)
@@ -12916,7 +12930,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
 - [ ] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
-  - blocked: human decision (018 open questions)
+  - partial: overlay keys are settled (the build keys each table by its server row's key fields, SPEC.md rule 3) and so are group script fixes (human, 048: `Server/ChestDropFix.json`, keyed by scene, group and config id) / the two report shapes are not
+  - blocked: human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape)
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
 - [ ] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand (calendar: MP 13.7, FEA events menu).
   - partial: operator calendar entries work / there is no `Server/ActivitySchedule` table and no pack in multi
@@ -13209,11 +13224,10 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
 - [x] **PRO-11** Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
 - [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
-  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game / `GetPlayerTokenRsp` and `PlayerLoginReq`/`Rsp` keep unmapped fields (PRO-16, PRO-17)
-- [ ] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
-  - partial: the M1 login, scene entry and team commands entered base with commands 1661-1723 / the 009 plan box stays open and no list says which M1 messages remain
-- [ ] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
-  - partial: batches added base commands 1736-1799 as plans needed them (extra level, daily task city filter, card game deck and duel, expedition start list, Escoffier cook, reward plan, mist trial, draft replies) / the 009 plan box stays open and no list says which listed messages remain
+  - partial: 009's "Base gap lists" checks every M1 message and field; every field the server reads or writes is mapped but four / `PlayerLoginRsp.is_new_player` (PRO-17) and `PlayerEyePointStateNotify`'s three region fields (PRO-34), which the server writes, have no 7.2 number
+  - blocked: client recovery (`PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids)
+- [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
+- [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
   - partial: the ticked checks below were seen; the unticked ones were not
   - [ ] **In-game:** log in fresh with the patched 7.2 client; login completes and the world loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it lists per command are all accounted for in the gap notes of the v72 plan.
@@ -13917,7 +13931,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** with two finished forge queues, press claim all; the gate trace shows `TakeAllForgeOutputReq` on 20915 answered by `TakeAllForgeOutputRsp` on 5436, and the reward popup lists the forged items.
 - [x] **PRO-117** The cooking pot decodes: `PlayerCookArgsReq` (3024), `GetCompoundDataReq` (29739), `PlayerCompoundMaterialBoostReq` (3054), `TakeCompoundOutputReq` (1715, `is_claim_all` 10), `TakeCompoundOutputRsp` (8528, `retcode_list` 11) and `CompoundQueueData` (6, 9, 10).
   - unit-tested: proto-v72 `v72_compound_messages_read_the_client_numbering`, `v72_take_compound_output_req_reads_the_claim_all_flag_at_10`, `v72_take_compound_output_rsp_reads_the_retcode_list_at_11`
-  - [ ] **In-game:** at a cooking pot, open the recipe list, start processing meat, boost it and collect; the gate trace shows `PlayerCookArgsReq` on 3024, `GetCompoundDataReq` on 29739, `PlayerCompoundMaterialBoostReq` on 3054 and `TakeCompoundOutputReq` on 1715, and the pot shows its ready and waiting counts, which needs `CompoundQueueData` read at 6, 9 and 10.
+  - [x] **In-game:** at a cooking pot, open the recipe list, start processing meat, boost it and collect; the gate trace shows `PlayerCookArgsReq` on 3024, `GetCompoundDataReq` on 29739, `PlayerCompoundMaterialBoostReq` on 3054 and `TakeCompoundOutputReq` on 1715, and the pot shows its ready and waiting counts, which needs `CompoundQueueData` read at 6, 9 and 10.
   - [x] **In-game:** process two kinds of meat at the cooking pot, wait for both and press claim all; the gate trace shows `TakeCompoundOutputReq` on 1715 with `is_claim_all` at 10 and no group or compound, and both outputs reach the bag.
   - [ ] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself raw meat up to its stack limit, then press claim all; the gate trace shows `TakeCompoundOutputRsp` on 8528 with the raw meat's retcode in `retcode_list` at 11, and the flour reaches the bag.
 - [x] **PRO-118** Cooking and combining carry their recovered fields, and Escoffier's skill cook decodes as `AvatarEscoffierSkillCookReq` (2787, empty), `Rsp` (2713) and `DataNotify` (9613).
@@ -14295,10 +14309,9 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.
 
 - [x] **PRO-146** Plan 081 lists every client message each component sends, handles or forwards, with its direction, 7.2 cmd id, the fields used, its 7.2 state, how it was recovered or what blocks it, and where, plus the gaps by priority and a message index.
-- [ ] **PRO-147** The catalogue matches the protocol on main.
-  - partial: built against protocol `5a3f4bf` / later batches made rows stale: the card game deck, duel and settle rows (now mapped), `DungeonRestartReq` (now 7857), `FinishMainCoopRsp`/`SaveMainCoopRsp` (the co-op graph exists), `DoGachaRsp.make_win_50_50` (now 462), `ShopGoods` prices, `FurnitureMakeReq` and `GetPlayerHomeCompInfoReq` (now 28799, 9546), the home wood info and exchange (now mapped), `GCGDSCardData`, card counts and proficiency (now mapped), the controller update and card move (now mapped), `GCGOperationReq.op_seq` (now 15), deck rename, card back and field replies (now mapped), `AnchorPointDataNotify` (anchors at 2), the mansion stairs and doors, `HomeLimitedShopGoods` and `HomePlantSubFieldData` gather and seed (now mapped), `AbilityMetaModifierChange` (two flags now mapped), the `GachaInfo.item_parent_type` row (the field sits on `GachaUpInfo`, mapped at 14), and messages handled since have no row (fishing, home blueprints and fish farming, daily attendance, card game tavern and duel prepare, mist trial, dungeon restart invites)
+- [x] **PRO-147** The catalogue matches the protocol on main.
 - [ ] **PRO-148** Every field of the messages the server sends is checked against the 7.2 client's reader, not only paired by name.
-  - partial: the field audit checked the login, scene entry, item, quest and chat messages, then 64 more (combat props, death, peers, rewards, daily tasks, tower, activity watchers, stores, drafts), then 50 more (ability sync and invokes, AI, eye point, skill depots, expeditions, widgets, dungeon entries, matching), then 2 more (gacha info and wish request) and the hit's ability identifier / 40 messages stay unchecked (009 field audit progress notes)
+  - partial: the field audit checked the login, scene entry, item, quest and chat messages, then 64 more (combat props, death, peers, rewards, daily tasks, tower, activity watchers, stores, drafts), then 50 more (ability sync and invokes, AI, eye point, skill depots, expeditions, widgets, dungeon entries, matching), then 2 more (gacha info and wish request) and the hit's ability identifier, then the 40 most-sent server-sent messages not yet read (combat and ability forwarding, entity and AI sync, props, locations, scene time, team and play team entities, authority, path queries, drop hints, scene entry replies), no wrong number found / 40 messages of the earlier list stay unchecked, 8 of the latest batch are only partly checked (scene entity appear and move, team update, element op batch, the four scene entry replies) and the less-sent server-sent messages are still paired by name only (009 field audit progress notes)
 - [ ] **PRO-149** Shared types the dump has no counterpart for (36 messages, 48 enums, `ProtEntityType` 10 and 434 `Retcode` numbers) are settled as shared or moved to base.
   - blocked: human decision (009 q2)
 
@@ -14363,7 +14376,6 @@ Crates: all. Plans: 002 (each milestone names its plans). A milestone is closed 
 - [ ] **FUT-25** UGC (073, a stub plan); closed when FEA's user-generated content features are.
   - plan: 073
 - [x] **FUT-10** Final step, the message catalogue: every message the server sends, handles or forwards, with its 7.2 cmd id, mapped state and recovery method, in one artifact.
-  - partial: the catalogue exists / rows are stale since 11-23 (GCG rows, `DungeonRestartReq`, co-op rows, `HomeChangeBgmReq`); regenerate it (PRO-147)
   - plan: 081
 
 ### 16.2 After the roadmap

@@ -32,9 +32,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   skills as the snapshot does (076 and 037, 11-26 entries). Tests: GCG-80, GCG-95, GCG-29.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
-  official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
+  official 3.4, and npc 30249 is not drawn on 7.2 (1250 and 1251 are invisible readable NPCs that never draw). The 7.2
   client's NPC appear branch only forwards to its hotfix patch layer, and the int motion at 25
   (PRO-304) is not read on any appear, so its fill changes nothing here.
+  The 7.2 client draws group NPCs from its own born data, gated by `GroupSuiteNotify` and
+  `GroupUnloadNotify` and its daily-disable and ban lists; it reads no `SceneNpcInfo` field.
+  The 11-27 client probe found 30249's suite applied, its born position enabled, it on neither
+  list, and the client's born spawn run for it; the server appear never reaches the client's NPC
+  module. Not caused by sending group NPCs: 30064 is sent the same way (official 3.4 creates suite
+  NPCs as server entities) and is drawn, and 30249 stays undrawn after a relog's MEET appear too,
+  so no server change. Next: probe whether the born spawn returns an entity and actor for 30249.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
@@ -107,9 +114,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
   (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
   Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
-  rebel lines of `UidOpNotifyExcelConfigData`, queued on the in-level page's notice channel, so
-  no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
-  and the seek's end"). Tests: WLD-347.
+- [ ] **L21-4** A shield Mitachurl whose shield the host broke is sent again with no
+  `weapon_list` once a guest joins (both the host's re-entry and the guest's appears), and both
+  7.2 clients draw the shield again. Tests: WLD-267.
+  rebel lines of `UidOpNotifyExcelConfigData`, shown as a Banner notice for `duration` seconds,
+  so no server change. Tests: WLD-347.
+  - Next: a live probe at the hide on both clients: trace the handler and every Banner call, read
+    the tips page, find the drawn line's owner (051, "Hide and seek gallery", "Next for L19-3").
 
 ## 2. Unbuilt work
 
@@ -122,16 +133,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
-- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
-- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-177, PLT-178, PLT-281, PLT-286, PLT-287, PLT-180
+- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
+- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
-- [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94, QST-276
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
 
-- [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
+- [ ] **PRO 15.22** The message catalogue (Final): PRO-148
 
 ## 3. Test batches
 
@@ -356,6 +366,7 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
+- [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids): PRO-13
 - [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override): CMB-33
 - [ ] client recovery (060 open question 2: notify fields 1 and 13, reply field 9): QST-122
@@ -474,7 +485,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 
 - [ ] human decision (016 open question: reword 001's data principle to name the zip form): PLT-166
-- [ ] human decision (018 open questions): PLT-181
+- [ ] human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 - [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
 
@@ -583,6 +594,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the rogue diary start and shikigami requests): FEA-283, PRO-178
 - [ ] prerequisite (the 7.2 client lacks two Fleur Fair requests): PRO-179
 - [ ] prerequisite (the 7.2 client lacks two Sea Lamp requests): PRO-174
+- [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
+- [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
@@ -669,7 +682,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
-- [ ] server data (079 "Scene point arrays"): WLD-102, WLD-275
+- [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Security channel decrypt tables"): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test)
 - [ ] server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies"): PLT-164

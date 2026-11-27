@@ -180,7 +180,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
      `AvatarInfo` field holds an extra level state: the 7.2 client reads levels 95 to 100 from
      `PROP_LEVEL` (open question 3, settled from the client). The owned trace effect list is base's existing
      `AvatarDataNotify.owned_trails_list`, which v72 maps at 14.
-   - 057_PLAYER_TEAM_PROGRESS: `AddCustomTeamReq`/`Rsp`, `RemoveCustomTeamReq`/`Rsp`, `CustomTeamListNotify`.
+   - 057_PLAYER_TEAM_PROGRESS: none. The 7.2 client has no `AddCustomTeamReq`/`Rsp`,
+     `RemoveCustomTeamReq`/`Rsp` or `CustomTeamListNotify`; its custom teams are the backup team
+     messages base already has (057, 11-19).
    - 068_FEATURE_CRAFT: `TakeAllForgeOutputReq` (no fields) and `TakeAllForgeOutputRsp`
      (`output_item_list`, `extra_output_item_list` and `return_item_list` of `ItemHint`,
      `retcode`, and one repeated `int32` AstaPS leaves unnamed, given an Open Shen name). The
@@ -395,6 +397,122 @@ needs it; until then the feature that needs it is blocked on it. A value is fixe
 through `scripts/v72/overrides.json` (message, field, number or cmd id, which input it came from
 and, for the client, how it was obtained), never in `v72/proto/`.
 
+### Base gap lists (M1 and M4)
+
+Every message the M1 plans for login, scene entry, movement and team handle, and every message
+and field listed for M4 under "Base gaps", checked against the protocol on main (Open-Shen-Protocol
+`effe852`: `base/proto`, the generated `v72/proto`, `names.toml`, `scripts/v72/overrides.json`).
+Pairs in parentheses are (base command id, 7.2 cmd id). A field is in one of three states:
+entered base (a 7.2-only message or field added by hand under the "Base gaps" rule), mapped in
+v72 (a base field the generated v72 message carries under its 7.2 number), or missing, with what
+recovering it needs. `unknown_*` fields are base placeholders the server does not read or write;
+they are counted, not listed. Whether the server reads or writes a missing field was checked in
+the code on main.
+
+#### M1
+
+The M1 set is this plan's "M1 command set", plus the rest of the Packets sections of 031 (login),
+041 (scene entry and its burst), 040 (appear, disappear and moves) and 057's M1 slice (active
+team), and the login burst ranks 100 to 500 of 031's table (rank 600 is M4).
+
+Fully mapped, every base field carrying its 7.2 number:
+
+- Session and login (031, 026, 027): `PingReq` (1053, 26605), `PingRsp` (1054, 25763),
+  `UnionCmdNotify` (1553, 24007), `PlayerLogoutReq` (1116, 22252), `PlayerForceExitReq`
+  (1097, 22134, empty), `PlayerForceExitRsp` (1098, 6417), `SetPlayerBornDataReq` (1374, 8541),
+  `SetPlayerBornDataRsp` (1375, 414), `DoSetPlayerBornDataNotify` (338, 5008, empty),
+  `PlayerSetLanguageReq` (1142, 9823), `PlayerSetLanguageRsp` (1143, 5892),
+  `JoinPlayerFailNotify` (1692, 5129; entered base with the 63 M1 commands).
+- Login burst (054, 055, 056): `PlayerDataNotify` (1089, 7193), `PlayerNicknameAuditDataNotify`
+  (1122, 7718), `PlayerLevelRewardUpdateNotify` (1113, 26146), `OpenStateUpdateNotify` (1036,
+  5804), `PlayerSignatureAuditDataNotify` (1147, 24086), `PlayerStoreNotify` (1151, 20892),
+  `AvatarDataNotify` (89, 20143), `StoreWeightLimitNotify` (1426, 22609; two `unknown_*`, the
+  uint32s 4 and 7 the 7.2 handler never reads).
+- Scene entry (041): `EnterSceneReadyReq` (431, 5046), `EnterSceneReadyRsp` (432, 9948),
+  `EnterScenePeerNotify` (430, 28392), `SceneInitFinishReq` (1288, 4905), `SceneInitFinishRsp`
+  (1289, 21392), `EnterSceneDoneReq` (428, 1017), `EnterSceneDoneRsp` (429, 298),
+  `PostEnterSceneReq` (1154, 1696), `PostEnterSceneRsp` (1155, 26760), `GuestPostEnterSceneNotify`
+  (796, 3660), `SceneTeamUpdateNotify` (1314, 1144), `PlayerEnterSceneInfoNotify` (1093, 21761),
+  `SyncTeamEntityNotify` (1435, 28486), `SyncScenePlayTeamEntityNotify` (1434, 25445),
+  `ScenePlayerInfoNotify` (1309, 29039), `HostPlayerNotify` (904, 3672),
+  `WorldPlayerLocationNotify` (1654, 486), `ScenePlayerLocationNotify` (1310, 20584),
+  `AvatarFollowRouteNotify` (111, 7558), `ServerTimeNotify` (1347, 8392), `WorldDataNotify`
+  (1648, 7828), `LevelTagDataNotify` (952, 25174), `SceneForceUnlockNotify` (1285, 20389),
+  `SceneTimeNotify` (1315, 2094), `PlayerGameTimeNotify` (1102, 2518), `SceneAreaWeatherNotify`
+  (1266, 25995), `DelTeamEntityNotify` (327, 22143), and with placeholders only
+  `WorldPlayerInfoNotify` (1653, 20401; one `unknown_*`), `PlayerWorldSceneInfoListNotify` (1153,
+  29592; one) and `SceneDataNotify` (1272, 3377; two). `PlayerEnterSceneNotify` (1094, 27748)
+  maps its 20 named fields; `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type`
+  and `extra_pos_scene_id` (17 to 20) entered base for M1 and carry 957, 2008, 941 and 46 with
+  their masks; six `unknown_*`.
+- Entities and movement (039, 040): `SceneEntityAppearNotify` (1276, 4469),
+  `SceneEntityDisappearNotify` (1277, 1530), `ScenePlayerBackgroundAvatarRefreshNotify` (1308,
+  9170), `SceneEntityMoveNotify` (1280, 1647; one `unknown_*`), `EntityMoveRoomNotify` (447,
+  8527), `CombatInvocationsNotify` (283, 5791), `AbilityInvocationsNotify` (4, 4433),
+  `ClientAbilityInitFinishNotify` (262, 20121), `EntityFightPropUpdateNotify` (443, 23211).
+- Team (057, 032): `SetUpAvatarTeamReq` (1385, 28691), `SetUpAvatarTeamRsp` (1386, 4254),
+  `ChangeAvatarReq` (199, 4204), `ChangeAvatarRsp` (200, 23219).
+
+With missing fields:
+
+| Message | Mapped | Missing |
+|---|---|---|
+| `GetPlayerTokenReq` (743, 24604) | 19 of 21 | `account_ext`, `psn_region`: not read; strings 1 and 5 in an unrecovered order |
+| `GetPlayerTokenRsp` (744, 27808) | 30 of 41 | `is_login_white_list`, `is_watchdog_uid`: not written; three large bools not told apart. Nine `unknown_*` |
+| `PlayerLoginReq` (1114, 23172) | 31 of 43 | Not read: `environment_error_code`, `checksum`, `ua_pc`, `extra_bin_data`, `security_library_version`, `security_library_md5`, `tracking_io_info`, `adjust_tracking_info`. Overwritten by the gate before the game reads the request (027): `country_code`, `client_port`, `target_home_param`, and `client_token`, which the gate fills with the session's KCP token; captured 7.2 logins carry none of its five candidates |
+| `PlayerLoginRsp` (1115, 20835) | 32 of 44 | `is_new_player`: **written by the game and dropped on the 7.2 wire**; the client's unnamed bools 2 and 15 are not told apart (PRO-17, client recovery). Not written: `is_login_rsp_split`, `is_use_ability_hash`, `is_enable_client_hash_debug`. Eight `unknown_*` |
+| `PlayerEyePointStateNotify` (1095, 28986) | 9 of 12 | `region_config_id`, `region_entity_id`, `region_group_id`: **written by 040 and dropped on the 7.2 wire**; the client keys its eye points by 15 and leaves 13 and 14 unread (PRO-34, client recovery) |
+
+The non-shared types these messages carry (47, `SceneEntityInfo` and the moved `define_base`
+family among them) map every field the server writes. Their absent base fields are ones 7.2 does
+not have: `SceneGadgetInfo.trifle_item` (048), `SceneMonsterInfo.kill_num` (049) and
+`monster_route` (7.2 carries it in `SceneEntityAiInfo` at 9), and `AbilityScalarValueEntry`'s
+`value_type` and non-float values (7.2 carries only the float at 3). The shared types they carry
+(94, `AvatarInfo` among them) keep the shared numbering the shared check confirmed; the types it
+could not compare are open question 2. `SceneEntityInfo.interpolate_move_info` entered base (24,
+7.2 25).
+
+Result: no message an M1 plan handles is missing from base, and none of the dump commands base
+lacks was in an M1 plan when the gap report last named them (11-16), so the M1 "Base gaps" task is
+complete. Two
+fields the server writes still miss their 7.2 numbers, `PlayerLoginRsp.is_new_player` and
+`PlayerEyePointStateNotify`'s three region fields; both wait on client recovery, and the M1 gap
+task stays open on them alone.
+
+#### M4
+
+- 056_PLAYER_AVATAR, all entered base and mapped:
+  `AvatarChangeWeaponSkinReq` (1725, 25745: `avatar_guid_list` 9, `weapon_skin_id` 12),
+  `AvatarChangeWeaponSkinRsp` (1726, 9892: `retcode` 10, `avatar_guid_list` 1, `weapon_skin_id`
+  4), `AvatarWeaponSkinDataNotify` (1727, 26932: `weapon_skin_info_list` 2,
+  `record_weapon_skin_id_list` 14; `WeaponSkinInfo` `weapon_skin_id` 10,
+  `equipped_avatar_guid_list` 3, `expire_time` 2), `AvatarChangeTraceEffectReq` (1728, 23711:
+  `avatar_guid` 4, `trace_effect_id` 6), `AvatarChangeTraceEffectRsp` (1729, 25284: `retcode` 15,
+  `avatar_guid` 10, `trace_effect_id` 14), `AvatarChangeTraceEffectNotify` (1730, 1453:
+  `entity_info` 9), `AvatarGainTraceEffectNotify` (1731, 29672: `trace_effect_id` 9),
+  `AvatarExtraLevelUpgradeReq` (1738, 3595: `avatar_guid` 12, `from_level` 7; an Open Shen name
+  in `names.toml`, since the dump lacks the class) and `AvatarExtraLevelUpgradeRsp` (1739, 5936:
+  `retcode` 2, `avatar_guid` 1, `old_level` 8, `cur_level` 13). The avatar fields: the shared
+  `AvatarInfo` holds `trace_effect_id` 31 and `weapon_skin_id` 32 at the shared numbers, the
+  moved `SceneAvatarInfo` holds them at 23 and 24 in base and v72, and `AvatarDataNotify`'s owned
+  trace effects are `owned_trails_list` (base 10, 7.2 14). No extra level field exists (open
+  question 3).
+- 057_PLAYER_TEAM_PROGRESS: the 7.2 client has no `AddCustomTeamReq`, `RemoveCustomTeamReq`,
+  their responses or `CustomTeamListNotify` (057's 11-19 progress); its custom teams are the
+  backup team messages, all mapped: `AddBackupAvatarTeamReq` (37, 29601, empty),
+  `AddBackupAvatarTeamRsp` (38, 25919: `retcode` 7), `DelBackupAvatarTeamReq` (322, 2864:
+  `backup_avatar_team_id` 5), `DelBackupAvatarTeamRsp` (323, 25323: `backup_avatar_team_id` 2,
+  `retcode` 14) and `AvatarTeamAllDataNotify` (129, 1108: all four). Nothing enters base.
+- 068_FEATURE_CRAFT, entered base and mapped: `TakeAllForgeOutputReq` (1732, 20915, no fields;
+  an Open Shen name in `names.toml`) and `TakeAllForgeOutputRsp` (1733, 5436: `retcode_list` 3,
+  `return_item_list` 8, `extra_output_item_list` 13, `output_item_list` 14, `retcode` 12; the
+  four lists in `names.toml`), with the v65, v66 and v70 mappings (20654 and 24431, 5734 and
+  2198, 25566 and 21083). The batch 4 field `TakeCompoundOutputReq.is_claim_all` is base 3, 7.2
+  10.
+
+Result: every M4 message and field listed under "Base gaps" is in base and mapped, or does not
+exist in 7.2; the M4 task is complete.
+
 ## Persistence
 
 None.
@@ -576,12 +694,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
   with its source, and regenerate.
+  - [ ] Left by "Base gap lists": `PlayerLoginRsp.is_new_player` and `PlayerEyePointStateNotify`'s
+    `region_config_id`, `region_entity_id` and `region_group_id`.
 - [x] Add the base additions decided for M1 (63 stable command ids, three
   `PlayerEnterSceneNotify` fields), bless the lock and regenerate.
-- [ ] For each 7.2-only message an M1 plan handles, add it to base by hand ("Base gaps"), with an
+- [x] For each 7.2-only message an M1 plan handles, add it to base by hand ("Base gaps"), with an
   Open Shen name in 008's `names.toml` where only an obfuscated name is recoverable, a stable
   command id, its entity id marks and a blessed lock, and regenerate.
-- [ ] At M4, add the messages and fields listed under "Base gaps" (056, 057, 068), with the
+- [x] At M4, add the messages and fields listed under "Base gaps" (056, 057, 068), with the
   `names.toml` entries for the forge messages, and regenerate.
 - [x] Recover the 128 activity type codes and the post-3.4 activity cond type codes
   (`REGISTER_DAYS_LESS_EQUAL`) of 062, and the chronicled wish gacha type code (063), from the 7.2
@@ -3269,6 +3389,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `v72_enter_arena_challenge_level_rsp_is_28646_with_the_retcode_at_4`, seen failing first.
     The game seam answers both requests (047). `ArenaChallengeFinishNotify` (22916) stays
     unmapped: nothing sends it.
+- [11-27-2026] (12:29:54) `docs/protocol-base-gap-lists`: "Base gap lists (M1 and M4)" written
+  under Design from Open-Shen-Protocol `effe852`, closing the two base gap tasks; the M1 gap task
+  stays open on `PlayerLoginRsp.is_new_player` and the eye point region fields. The 057 bullet of
+  the "Base gaps" step now says 7.2 has no custom team messages. Docs only.
 - [11-27-2026] (12:40:52) Gap: `RefreshEntityAuthNotify` (base command 1213, client to server,
   official `onRefreshEntityAuthNotify`; 039's authority would handle it) has no 7.2 cmd id. The
   dump's per-topic files hold no unmapped command of its shape (one `repeated uint32` entity id
@@ -3277,3 +3401,58 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `repeated uint32` it labels `entity_id_list`, 6733 (field 9) and 21859 (field 8). Two candidates
   from a source that is not an input, so it stays unmapped until the client (input 7) picks one;
   039 leaves the handler unbuilt.
+- [11-27-2026] (12:53:37) `fix/proto-v72-field-audit-batch-5`, PRO-148's fifth batch: the 40
+  most-sent server-sent messages of a day's server log of 7.2 clients that no earlier pass had
+  checked by reader (most had only the 11-21-2026 pin by name), plus five nested types their
+  handlers read, all from static analysis of the 7.2 client. Each class was found by its cmd id
+  getter; its parser gives every tag's offset and read call (uint32, int32, enum, bool, uint64 and
+  each list or map codec apart), and a handler, where the dispatcher at 0x150809C20 or the entity
+  dispatcher at 0x14BDBA490 names one, gives the meaning of fields of one type. Where the parser
+  is virtualized, the static constructor's list tag, the size calc or the writer stands in.
+  - No wrong number or type: every mapped field sits at the tag and read type the parser has, so
+    no override, proto line or golden test changes.
+  - Checked by their readers (8, plus 5 nested types): `PlayerGameTimeNotify` (the handler takes
+    9 as the game time it reduces to an hour of day; `uid` 4 by elimination, `is_home` 3 a bool);
+    `WorldPlayerRTTNotify` and `PlayerRTTInfo` (each entry goes into a dictionary keyed by 10 with
+    5 as the value); `QueryPathRsp` (8 finds the pending query, 15 is compared with
+    `RETCODE_PATHFINDING_ERROR_SCENE`, 13 switches on success and partial, the list at 4 is read
+    as x, y, z corners; the int32 at 3, stored on the query, and the list at 10 stay unmapped);
+    `EntityAiSyncNotify` and `AiSyncInfo` (5 looks up the entity; the bool at 10 sets the AI's
+    path state to 2 or 1, so it is `has_path_to_target`, and 12 sets another state, by
+    elimination `is_self_killing`); `DropHintNotify` (the Vector at 7 is the drop position the
+    hint takes beside each item id of 5; unmapped, 12 is the rotation, 14 an entity whose own
+    position and rotation replace both, and the bool at 15 suppresses the hint);
+    `EntityAuthorityChangeNotify` and `AuthorityChange` (the writer puts 12 at the offset the
+    handler hands to the entity manager as the entity id; `authority_peer_id` 2 by elimination);
+    `SyncTeamEntityNotify` and `TeamEntityInfo` (the handler looks up or creates the team entity
+    with 8 as its id and 13 as its peer, skipping the entry whose 8 equals the entity manager's
+    own team entity; the message at 7 stays unmapped); `SyncScenePlayTeamEntityNotify` and
+    `PlayTeamEntityInfo` (1 is compared with the current scene; each entry's 1 is the entity
+    looked up, 5 keys the gadget config table, 3 is compared with the local peer, 2 is not read).
+  - Checked by their parsers, no field of a shared type left open (24): `CombatInvocationsNotify`,
+    `AbilityInvocationsNotify`, `ClientAbilityInitFinishNotify` and `ClientAbilityChangeNotify`
+    (the last three invoke lists share one codec type), `WorldPlayerLocationNotify` and
+    `ScenePlayerLocationNotify` (their location lists share one codec type),
+    `SceneEntityDisappearNotify`, `EntityFightPropUpdateNotify`, `AvatarFightPropNotify`,
+    `AvatarFightPropUpdateNotify`, `AvatarPropNotify`, `PlayerPropNotify`,
+    `ScenePlayerInfoNotify`, `GroupSuiteNotify`, `DeathZoneInfoNotify`, `SceneTimeNotify`,
+    `PlayerSetPauseRsp`, `PlayerHomeCompInfoNotify`, `FurnitureCurModuleArrangeCountNotify`,
+    `OneoffGatherPointDetectorDataNotify`, `GetMapAreaRsp`, `GetHomeExchangeWoodInfoRsp`,
+    `GetAllSceneGalleryInfoRsp`, `FurnitureMakeRsp` (its four lists have four codec types; the
+    list at 11 stays unmapped).
+  - Partly checked (8): `SceneEntityAppearNotify` (virtualized parser; the static constructor
+    builds the entity list with tag 18 and the size calc pairs the enum and the uint32 apart);
+    `SceneTeamUpdateNotify` (virtualized; the list's tag 42 checked, the bool at 13 not);
+    `SceneEntityMoveNotify` (the parser confirms 1, 2, 11 and 15, but the dispatcher at 0x14AA4C2A0
+    hands 1647 to a stub that only runs a hotfix hook, so no reader tells the three uint32s
+    apart; the message at 8 stays unmapped); `MassiveEntityElementOpBatchNotify` (virtualized;
+    the server forwards the client's own notify, whose live bodies carry an entity id at 13, the
+    sender's uid at 6, which base names `user_id` and v72 leaves unmapped, small values at 1 and
+    8, and no 2); `SceneInitFinishRsp`, `PostEnterSceneRsp`, `EnterSceneReadyRsp` and
+    `EnterSceneDoneRsp` (virtualized; token and retcode differ in type, so only their masks could
+    be wrong, and scene entry works).
+  - Next pass: the next most-sent server-sent messages, from `GetScenePointRsp` and
+    `AllMarkPointNotify` down, and the nested types this batch only reached by type
+    (`DeathZoneInfo`, `Uint32Pair`, `HomeExchangeWoodInfo`'s three uint32s,
+    `OneoffGatherPointDetectorData`, `VehicleLocationInfo`); the 40 of the 11-26-2026 (16:10:00)
+    list stay as they were.
