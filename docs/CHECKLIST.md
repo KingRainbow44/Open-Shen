@@ -23,12 +23,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 ## 1. Blockers and bugs
 
 - [ ] **B12-3** A login with a rewind step pointing into a room (37503, room 1005 `PlayerPos`)
-  reruns the rollback but leaves the player in the big world where they logged out.
-  Tests: QST-18.
 - [ ] **V2-1** A talk never sets the game time lock: each `NpcTalkReq` is followed only by
   `ClientLockGameTimeNotify {}` (4743), never one with the flag at 12 set as the dialogue opens.
   Either 7.2 sets the lock on something other than a talk, or field 12 is not the flag; check
   the 7.2 client before a rerun. Tests: PRO-42.
+  reruns the rollback but usually leaves the player in the big world where they logged out (one
+  login in five reached the room). Tests: QST-18.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
@@ -328,7 +328,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-339, WLD-382, QST-148, FEA-222, PRO-115
 - [ ] **Batch 13** Gadgets and widgets (20 tests): ACC-200, WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-180, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244
 - [ ] **Batch 14** Shop, gacha, battle pass (10 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255
-- [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (18 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188
+- [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (17 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188
 - [ ] **Batch 16** Other (29 tests): QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-137, PRO-140, ACC-290
 - [ ] **Batch 17** Card game duels (178 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-24, GCG-85, GCG-25, GCG-26, GCG-89, GCG-90, GCG-32, GCG-86, GCG-92, GCG-59, PRO-76, PRO-142, PRO-150, PRO-286, QST-37, QST-57, GCG-2, GCG-16, GCG-28, GCG-29, GCG-30, GCG-33, GCG-34, GCG-35, GCG-36, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-144, PRO-287, PRO-292, GCG-97, GCG-100, GCG-101
 - [ ] **Batch 18** Server config and restarts (69 tests): ACC-16, ACC-28, ACC-31, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152
@@ -397,7 +397,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.14** ScriptLib: players, chains and challenges (1 test): WLD-186
 - [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (8 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (6 tests): WLD-206, WLD-207, WLD-208
-- [ ] **WLD 4.1** Gadget spawn, state and interaction (9 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219, WLD-220
+- [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219
 - [ ] **WLD 4.2** Chests and search points (7 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-248, WLD-249

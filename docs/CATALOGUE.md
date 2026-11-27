@@ -3181,7 +3181,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `an_assigned_template_reminder_goes_to_each_listed_uid_in_the_scene`,
     `an_assigned_template_reminder_needs_its_three_lists_and_whole_uids`,
     `revoke_template_reminder_goes_to_the_scene_or_the_listed_uids`
-  - [ ] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297, z
+  - [x] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297, z
     -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder text
     shows on screen.
   - [ ] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196, z
@@ -3793,7 +3793,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
 - [x] **WLD-220** Post-3.4 gadget types carry the 7.2 client's entity type codes
   (`UgcSpecialGadget` 73 to `BrokenIce` 78) in `SceneGadgetInfo.gadget_type`.
   - unit-tested: world-gadget `the_gadget_types_after_3_4_carry_the_7_2_client_s_entity_type_codes`
-  - [ ] **In-game:** `tp -2675 200 9727 3 @<uid>` and stand by gadget 38016 of group 133515038 (gadget
+  - [x] **In-game:** `tp -2675 200 9727 3 @<uid>` and stand by gadget 38016 of group 133515038 (gadget
     70292227, a `CurveMoveGadget`); the gate trace shows its `SceneEntityAppearNotify` with
     `gadget_type` 76 and the client shows the gadget.
 - [x] **WLD-221** Gadget spawns carry their config's initial entity tags (`entityTags.initTags`).
@@ -7082,7 +7082,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** fail a quest step whose fail exec rolls back to a checkpoint with a rewind avatar point while the avatar is alive; the player is moved to the checkpoint's position at once.
   - [ ] **In-game:** in 35101, let the whole team die and press revive on the death screen; the team stands up at 35100's rewind point `Q351PlayerRewind1` in scene 3, not at the nearest waypoint, and 35101 runs again.
   - [ ] **In-game:** in main 375 with 37503 as its current step, stand in Mondstadt, log out and log back in; the player loads into room 1005 at its rewind point `PlayerPos`. Then `quest finish 37503 @<uid>`, walk out of the room, enter a domain, log out inside it and log back in; the login lands in Mondstadt by the domain's entrance, not in room 1005.
-    - FAIL 2026-11-27 B12-3: with 37503 reached from 37501, logging in from Mondstadt reruns the rollback but lands in scene 3, not room 1005.
+    - FAIL 2026-11-27 B12-3: with 37503 reached from 37501, the login reruns the rollback but lands in scene 3 on four of five logins (one on 99650a344 reached room 1005); the domain half passes.
 
 ### 9.2 The quest log, variables and quest notifies
 Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `tribal.rs`, `cond_meet.rs`, `handlers.rs`). Plans: 058, 059. Milestone: M5.
