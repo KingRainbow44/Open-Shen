@@ -1184,7 +1184,11 @@ mod tests {
     }
 
     /// A `Viewer` monster at the origin in `owner`'s sight group.
-    fn spawn_member(harness: &mut testing::Harness, owner: Entity, prefs: AuthorityPrefs) -> Entity {
+    fn spawn_member(
+        harness: &mut testing::Harness,
+        owner: Entity,
+        prefs: AuthorityPrefs,
+    ) -> Entity {
         let scene = harness.world.get::<InScene>(owner).unwrap().scene;
         let entity = harness.world.spawn(prefs).id();
         let spec = SpawnSpec {
