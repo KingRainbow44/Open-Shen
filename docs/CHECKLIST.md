@@ -52,16 +52,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
   move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
   WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
-- [ ] **R01-6** (fixed for rerun) The 7.2 client leaves fishing on the first cast. On a swap to
-  the traveler the server attached the fishing ability groups before the traveler was fielded, so
-  they rode in its first `SceneTeamUpdateNotify`; the client added them while the traveler was
-  still off stage and dropped their start trigger, the cast became a normal attack that moved the
-  avatar off the fishing spot, and the client exited. The swap now sends the team update first,
-  as official 3.4 `playerEnterFishing`, then the groups attach and every field avatar, the
-  traveler included, gets `AbilityChangeNotify`. The team update now carries the resonance list
-  and the traveler's resonance embryos itself, with no resend after it (041, 11-26 entry).
-  Tests: FEA-178, WLD-37. Blocks FEA-177, FEA-318 to FEA-320, WLD-290, QST-46.
-
 - [ ] **H26-1** (fixed for rerun) Hide and seek: nothing keeps players in the play area or the
   hunter penned during prepare, pick and hide (reported by the human 2026-11-26). Official 3.4
   holds them only through the group (suite 3's walls, cage 118001 at state 0 with the hunter's
@@ -426,7 +416,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop`, `isElite`, `levelDelta` and `affixList`): WLD-265
 - [ ] client recovery (7.2 `TreasureMapRegionInfo` and `TreasureMapActivityDetailInfo` progress fields): FEA-273
 - [ ] client recovery (7.2 coop var field): QST-239
-- [ ] client recovery (7.2 fishing exits on the first cast, R01-6): WLD-290, FEA-177, FEA-318, FEA-319, FEA-320
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286
 - [ ] client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key): ACC-156

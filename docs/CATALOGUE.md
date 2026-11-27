@@ -4878,7 +4878,6 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `a_cast_shocks_fish_in_flee_range_and_chooses_the_least_weighted_distance`,
     `a_zero_weight_attracts_without_choosing_and_a_shocked_fish_is_ignored`,
     `exit_takes_only_the_anglers_own_client_gadgets_as_its_rods`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - see also: FEA-177, FEA-178
   - [x] **In-game:** enter fishing at the pond
     of pool 1002 (`tp 1850 196 -1271 3`) and cast near the fish; one swims to the bait and bites,
@@ -7251,8 +7250,6 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-46** Capture and fishing objectives: `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`, `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any) and `FISHING_SUCC` (param 0 refuses furniture or other fish; no params never counts).
   - unit-tested: player-quest `a_capture_counts_for_a_listed_monster_or_widget_and_an_empty_list_takes_any`, `a_tag_list_needs_a_listed_tag_the_widget_and_monster_share`, `fishing_succ_filters_furniture_by_param_0_and_an_empty_list_never_counts`
   - [ ] **In-game:** run world quest 70661 to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond; the step finishes.
-    - blocked: bug R01-6
-    - blocked: bug R01-6
 - [x] **QST-47** Player objectives: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL` (each cast of its skill, not the normal attack), `TEAM_DEAD`, `UNLOCK_TRANS_POINT` and `UNLOCK_AREA`.
   - unit-tested: player-quest `player_level_up_counts_the_level_itself`, `skill_counts_each_cast_of_its_skill`; game `the_normal_attack_is_the_current_depot_s_first_skill`
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each objective asks; each objective ticks and the next one shows.
@@ -9480,7 +9477,6 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
 
 - [x] **FEA-177** Entering fishing (`EnterFishingReq`) swaps the traveler in to lead with the rod out (official `changeDefaultAvatar`); the old team is kept per pool and restored on exit, walking more than 50 m away, entering a domain or logging out.
   - unit-tested: feature-exploration `the_traveler_already_current_keeps_the_team`, `the_traveler_joins_the_end_and_leads_the_swapped_team`, `a_full_team_drops_its_first_avatar_for_the_traveler`, `a_held_traveler_keeps_a_team_over_the_allowed_size`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - see also: WLD-290
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
@@ -9495,24 +9491,19 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
     preset team again, not a fishing team.
 - [x] **FEA-178** Casting, the bite and the battle (`StartFishingReq`, `FishCastRodReq` with the bag's bait, `FishBiteReq` paying the bait, `FishBattleBeginReq`, `FishBattleEndReq`); `ExitFishingReq` and the script's `StopFishing` end it.
   - unit-tested: script-feature-exploration `stop_fishing_needs_the_player_in_the_frames_scene`, game `a_swap_fields_the_traveler_before_the_handler_attaches_the_fishing_groups`, `a_swap_that_changes_the_resonance_updates_once_then_tells_the_stayers_then_attaches`, world-ability `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6). Fixed for rerun: the swap's team update now goes out before the fishing ability groups attach.
   - see also: WLD-290
-  - [ ] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`), from a team without the
+  - [x] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`), from a team without the
     traveler on the field, enter fishing and cast near a fish with a bait it takes; the rod is cast
     and `FishCastRodReq` follows with no `ExitFishingReq`. Wait for the bite and win the QTE; one
     bait is spent, the fish's reward arrives in the bag and the result screen lists it.
-    - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official. Fixed for rerun: the fishing groups rode in the swapped-in traveler's first `SceneTeamUpdateNotify`, added while it was off stage; the team update now goes first, then `AbilityChangeNotify` to every field avatar, as official 3.4.
   - [x] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
 - [x] **FEA-318** A won fish battle pays the fish's reward row, then the pool's drop, with the bag checks.
   - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it)
   - blocked: server data (079 "Fish catch drops")
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-319** A catch unlocks the fish's compound at the cooking pot (FEA-110).
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - [x] **In-game:** catch a fish whose compound is still locked, then open a cooking pot; the compound is listed and `CompoundUnlockNotify` arrived once.
 - [x] **FEA-320** A catch moves the `FishingSucc` quest trigger and the fishing watchers, read with their furniture, other world and tag params.
   - unit-tested: feature-exploration `a_catch_counts_for_furniture_other_world_and_tag_params`
-  - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-179** The last rod cast is saved and preselected (`PlayerFishingDataNotify`, rank 5900).
   - unit-tested: feature-exploration `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`, `the_data_notify_carries_rod_0_before_any_cast`, `the_last_fishing_rod_round_trips_and_starts_at_0`
   - [x] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
