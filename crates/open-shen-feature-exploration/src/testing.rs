@@ -354,7 +354,7 @@ fn target(id: u32, investigation_id: u32) -> InvestigationTargetRow {
         progress: 3,
         reward_id: TARGET_REWARD,
         trigger_config: TriggerConfig {
-            trigger: TypeName::Known(WatcherTriggerType::LevelAvatarFinishDungeonCount),
+            trigger: TypeName::Known(WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule),
             params: ["", "", "", "", ""].map(Box::from),
         },
         ..InvestigationTargetRow::default()
