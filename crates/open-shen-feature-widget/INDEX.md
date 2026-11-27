@@ -81,8 +81,8 @@ and fireworks.
   `notifyAllOneoffGatherPointDetectorData`).
 - `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
-  generator's or weather wizard's group follows the attach-avatar slot, a feather's or attach
-  ability trigger's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
+  generator's or weather wizard's group follows the attach-avatar slot, a feather's, attach
+  ability trigger's or quick hit tree's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
   off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
   `slot_list`.
 - `src/state.rs`: `WidgetState` (with the quick hit tree's unsaved armed flag), `AnchorPoint`,
