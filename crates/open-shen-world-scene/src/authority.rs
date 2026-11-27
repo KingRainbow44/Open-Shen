@@ -11,7 +11,7 @@ use crate::ids::InScene;
 use crate::info::build_entity_info;
 use crate::location::PlayerLocation;
 use crate::peer::{Peer, host_peer, peer_of, uid_of_peer};
-use crate::scene::{SceneRoot, players_in_scene};
+use crate::scene::SceneRoot;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Authority(pub PeerId);
@@ -155,7 +155,7 @@ fn hand_over(
     }
 }
 
-/// Re-picks where the rule asks and sends one `EntityAuthorityChangeNotify` per scene.
+/// Re-picks where the rule asks and tells each viewer its changes in one notify.
 pub fn refresh_authority(world: &mut World) {
     let mut ruled = world.query_filtered::<(
         Entity,
@@ -173,7 +173,7 @@ pub fn refresh_authority(world: &mut World) {
     // Leaders settle first, so a follower reads where its leader went this pass.
     ruled.sort_by_key(|(_, rule, ..)| matches!(rule, AuthorityRule::Follow(_)));
     let players = Players::read(world);
-    let mut changes: BTreeMap<Entity, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
+    let mut changes = Vec::new();
     for (entity, rule, held, forced, in_scene) in ruled {
         let wanted = wanted_authority(world, &players, entity, rule, held, forced, in_scene.scene);
         if forced && (held != wanted || holder_sees(world, &players, entity, held)) {
@@ -193,14 +193,9 @@ pub fn refresh_authority(world: &mut World) {
                 PeerId(0)
             }
         };
-        changes
-            .entry(in_scene.scene)
-            .or_default()
-            .push((in_scene.id, entity, announced));
+        changes.push((in_scene.id, entity, announced));
     }
-    for (scene, changed) in changes {
-        announce(world, scene, changed);
-    }
+    announce(world, &players, changes);
 }
 
 /// Every player in peer order, read once: a query per ruled entity outweighed the whole tick.
@@ -262,15 +257,23 @@ impl Players {
     }
 }
 
-/// One `EntityAuthorityChangeNotify` to every player in `scene`.
-fn announce(world: &mut World, scene: Entity, changed: Vec<(EntityId, Entity, PeerId)>) {
-    let players = players_in_scene(world, scene);
-    if players.is_empty() {
-        return;
+/// Official `notifyAuthorityChanged`: one notify per viewer; a follower's go to its leader's.
+fn announce(world: &mut World, players: &Players, changed: Vec<(EntityId, Entity, PeerId)>) {
+    let mut told: BTreeMap<Uid, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
+    for change in changed {
+        let seen = match world.get::<AuthorityRule>(change.1) {
+            Some(AuthorityRule::Follow(leader)) => *leader,
+            _ => change.1,
+        };
+        for viewer in players.viewers_of(world, seen) {
+            told.entry(viewer).or_default().push(change);
+        }
     }
 
-    let notify = change_notify(world, changed);
-    send(world, Recipient::Players(players), notify);
+    for (viewer, changed) in told {
+        let notify = change_notify(world, changed);
+        send(world, Recipient::Player(viewer), notify);
+    }
 }
 
 /// The changes sorted by entity id.
@@ -311,7 +314,8 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool 
     world.entity_mut(entity).insert(ForcedAuthority);
     let mut changed = Vec::new();
     hand_over(world, entity, in_scene.id, peer, &mut changed);
-    announce(world, in_scene.scene, changed);
+    let players = Players::read(world);
+    announce(world, &players, changed);
 
     true
 }
@@ -503,6 +507,13 @@ mod tests {
         shown
     }
 
+    fn changed_peers(notify: &EntityAuthorityChangeNotify) -> Vec<(u32, u32)> {
+        let changes = notify.authority_change_list.iter();
+        changes
+            .map(|change| (change.entity_id, change.authority_peer_id))
+            .collect()
+    }
+
     fn spawn_viewer_monster(harness: &mut testing::Harness, scene: Entity, pos: Vec3) -> Entity {
         let spec = SpawnSpec {
             scene,
@@ -629,7 +640,8 @@ mod tests {
 
     #[test]
     fn a_follower_moves_with_its_leader_in_the_same_notify() {
-        let (mut harness, scene, guest, monster) = guest_held_monster();
+        let (mut harness, guest, monster, closest) = three_viewers();
+        let scene = harness.world.get::<InScene>(monster).unwrap().scene;
         let weapon = spawn_follower(&mut harness, scene, monster);
         let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
         harness.sent::<EntityAuthorityChangeNotify>();
@@ -641,15 +653,15 @@ mod tests {
             let held = harness.world.get::<Authority>(entity);
             assert_eq!(held, Some(&Authority(PeerId(1))));
         }
-        let sent = harness.sent::<EntityAuthorityChangeNotify>();
-        let changed: Vec<(u32, u32)> = sent
-            .iter()
-            .flat_map(|(_, notify)| &notify.authority_change_list)
-            .map(|change| (change.entity_id, change.authority_peer_id))
-            .collect();
         let id = |entity| harness.world.get::<InScene>(entity).unwrap().id.raw();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(changed, [(id(monster), 1), (id(weapon), 1)]);
+        let all = vec![(id(monster), 1), (id(closest), 3), (id(weapon), 1)];
+        let told: Vec<(Recipient, Vec<(u32, u32)>)> = harness
+            .sent::<EntityAuthorityChangeNotify>()
+            .into_iter()
+            .map(|(to, notify)| (to, changed_peers(&notify)))
+            .collect();
+        let each = |uid| (Recipient::Player(uid), all.clone());
+        assert_eq!(told, [each(harness.owner), each(Uid(30))]);
     }
 
     #[test]
@@ -665,8 +677,11 @@ mod tests {
             Some(&Authority(PeerId(1)))
         );
         let sent = harness.sent::<EntityAuthorityChangeNotify>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].1.authority_change_list.len(), 2);
+        let told: Vec<(Recipient, usize)> = sent
+            .iter()
+            .map(|(to, notify)| (to.clone(), notify.authority_change_list.len()))
+            .collect();
+        assert_eq!(told, [(Recipient::Player(Uid(20)), 2)]);
         assert!(!force_authority(&mut harness.world, weapon, PeerId(2)));
     }
 
@@ -685,12 +700,16 @@ mod tests {
             harness.world.get::<Authority>(monster),
             Some(&Authority(PeerId(1)))
         );
-        let sent = harness.sent::<EntityAuthorityChangeNotify>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner, Uid(20)]));
-        let change = &sent[0].1.authority_change_list[0];
         let id = harness.world.get::<InScene>(monster).unwrap().id.raw();
-        assert_eq!((change.entity_id, change.authority_peer_id), (id, 1));
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        let told: Vec<(Recipient, u32, u32)> = sent
+            .iter()
+            .map(|(to, notify)| {
+                let change = &notify.authority_change_list[0];
+                (to.clone(), change.entity_id, change.authority_peer_id)
+            })
+            .collect();
+        assert_eq!(told, [(Recipient::Player(Uid(20)), id, 1)]);
 
         assert!(force_authority(&mut harness.world, monster, PeerId(1)));
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
@@ -868,6 +887,28 @@ mod tests {
         assert_eq!(pinged(3_000, 0, 50, 120), [3, 3]);
         assert_eq!(pinged(0, 3_000, 120, 50), [1, 1]);
         assert_eq!(pinged(0, 2_000, 120, 50), [3, 3]);
+    }
+
+    #[test]
+    fn an_authority_change_reaches_only_the_entitys_viewers() {
+        let (mut harness, guest, monster, _) = three_viewers();
+        let scene = harness.world.get::<InScene>(monster).unwrap().scene;
+        harness.add_player(Uid(40));
+        harness.field_avatar(Uid(40), scene, Vec3::new(1_000.0, 0.0, 0.0));
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(1)))
+        );
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        let told: Vec<Recipient> = sent.into_iter().map(|(to, _)| to).collect();
+        let each = Recipient::Player;
+        assert_eq!(told, [each(harness.owner), each(Uid(30))]);
     }
 
     #[test]
@@ -1051,11 +1092,14 @@ mod tests {
 
         assert_eq!(harness.world.get::<Authority>(gadget), None);
         let sent = harness.sent::<EntityAuthorityChangeNotify>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner, Uid(30)]));
+        let to_owner: Vec<&EntityAuthorityChangeNotify> = sent
+            .iter()
+            .filter(|(to, _)| *to == Recipient::Player(harness.owner))
+            .map(|(_, notify)| notify)
+            .collect();
+        assert_eq!(to_owner.len(), 1);
         let id = harness.world.get::<InScene>(gadget).unwrap().id.raw();
-        let cleared = sent[0]
-            .1
+        let cleared = to_owner[0]
             .authority_change_list
             .iter()
             .any(|change| (change.entity_id, change.authority_peer_id) == (id, 0));
@@ -1087,7 +1131,7 @@ mod tests {
     fn authority_changes_of_one_call_go_out_as_one_notify() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
-        harness.field_avatar(harness.owner, scene, Vec3::new(100.0, 0.0, 0.0));
+        harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
         let guest = harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::ZERO);
         let first = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
@@ -1100,7 +1144,7 @@ mod tests {
 
         let sent = harness.sent::<EntityAuthorityChangeNotify>();
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner]));
+        assert_eq!(sent[0].0, Recipient::Player(harness.owner));
         let changed: Vec<(u32, u32)> = sent[0]
             .1
             .authority_change_list
