@@ -1,5 +1,6 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
+pub mod arena_challenge;
 pub mod calendar;
 mod channeller_slab;
 pub mod char_amusement;

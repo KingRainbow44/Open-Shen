@@ -4430,6 +4430,31 @@ fn the_real_pack_aster_mid_difficulties_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_arena_challenge_levels_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let levels = &resources.activity().arena_challenges;
+    assert_eq!(levels.len(), 125);
+    let extra = levels.get(25).unwrap();
+    let level = (
+        extra.schedule_id,
+        extra.arena_challenge_id,
+        extra.arena_challenge_level,
+    );
+    assert_eq!(level, (5_034_001, 1, 4));
+    assert_eq!((extra.gallery_id, extra.watcher_id), (5013, 1_503_404));
+    assert!(extra.is_extra_level);
+    assert!(!levels.get(22).unwrap().is_extra_level);
+    let previews = &resources.activity().arena_challenge_previews;
+    let center = previews.get(5_034_001).and_then(|row| row.center());
+    assert_eq!(center, Some(Vec3::new(-2188.0, 200.4, -3479.0)));
+}
+
+#[test]
 fn the_real_pack_activity_shop_sheets_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

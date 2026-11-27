@@ -1,4 +1,4 @@
-use open_shen_types::{DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId};
+use open_shen_types::{DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId, Vec3};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -61,6 +61,9 @@ const ASTER_MID_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/AsterMidDifficultyExcel
 const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConfigData.json";
 const IRODORI_FLOWER_THEME_EXCEL: &str = "ExcelBinOutput/IrodoriFlowerThemeExcelConfigData.json";
 const SALE_EXCEL: &str = "ExcelBinOutput/NewActivitySaleExcelConfigData.json";
+const ARENA_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityArenaChallengeExcelConfigData.json";
+const ARENA_CHALLENGE_PREVIEW_EXCEL: &str =
+    "ExcelBinOutput/ActivityArenaChallengePreviewExcelConfigData.json";
 const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
 const COND_SERVER_OVERLAY: &str = "Server/NewActivityCondExcelConfigData.json";
@@ -630,6 +633,53 @@ impl Typed for VintageTraderDemand {
     }
 }
 
+/// `ActivityArenaChallengeExcelConfigData`, one level of an arena of an arena challenge schedule.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ArenaChallengeRow {
+    pub id: u32,
+    pub schedule_id: u32,
+    pub arena_challenge_id: u32,
+    pub arena_challenge_level: u32,
+    pub gallery_id: u32,
+    pub watcher_id: u32,
+    pub is_extra_level: bool,
+}
+
+impl Row for ArenaChallengeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityArenaChallengePreviewExcelConfigData`, where a schedule's arenas are picked.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ArenaChallengePreviewRow {
+    pub schedule_id: u32,
+    pub center_pos_list: Vec<f32>,
+}
+
+impl ArenaChallengePreviewRow {
+    /// None unless the row lists exactly x, y and z; 7.2's dungeon arena row lists none.
+    pub fn center(&self) -> Option<Vec3> {
+        match self.center_pos_list[..] {
+            [x, y, z] => Some(Vec3::new(x, y, z)),
+            _ => None,
+        }
+    }
+}
+
+impl Row for ArenaChallengePreviewRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.schedule_id
+    }
+}
+
 /// `LuminanceStoneChallengeStageExcelConfigData`, one stage of the luminance stone track.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -920,6 +970,8 @@ pub struct ActivityTables {
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub sales: Table<ActivitySaleRow>,
+    pub arena_challenges: Table<ArenaChallengeRow>,
+    pub arena_challenge_previews: Table<ArenaChallengePreviewRow>,
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
@@ -986,6 +1038,8 @@ impl ActivityTables {
             fleur_fair_dungeons,
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             sales,
+            arena_challenges: table(pack, ARENA_CHALLENGE_EXCEL, &mut errors),
+            arena_challenge_previews: table(pack, ARENA_CHALLENGE_PREVIEW_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
@@ -1036,6 +1090,8 @@ impl ActivityTables {
             self.fleur_fair_dungeons.len(),
             self.irodori_flower_themes.len(),
             self.sales.len(),
+            self.arena_challenges.len(),
+            self.arena_challenge_previews.len(),
         ];
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
@@ -1166,6 +1222,38 @@ mod tests {
         assert_eq!((row.present_id, row.open_order, row.open_day), (14, 2, 5));
         assert_eq!(row.group_id_list, [GroupId(133004080), GroupId(201004010)]);
         assert_eq!(row.reward_id, RewardId(3057317));
+    }
+
+    #[test]
+    fn an_arena_challenge_row_reads_its_gallery_watcher_and_extra_flag() {
+        let json = r#"{"arenaChallengeId": 1, "arenaChallengeLevel": 4,
+            "challengeTarget1TextMapHash": 1, "galleryId": 5013, "id": 25, "isExtraLevel": true,
+            "scheduleId": 5034001, "watcherId": 1503404}"#;
+
+        let row: ArenaChallengeRow = serde_json::from_str(json).unwrap();
+
+        let level = (
+            row.schedule_id,
+            row.arena_challenge_id,
+            row.arena_challenge_level,
+        );
+        assert_eq!((row.id, level), (25, (5034001, 1, 4)));
+        assert_eq!((row.gallery_id, row.watcher_id), (5013, 1503404));
+        assert!(row.is_extra_level);
+    }
+
+    #[test]
+    fn an_arena_challenge_preview_row_reads_its_center_only_from_three_numbers() {
+        let json = r#"{"MIDDBMDMFKL": 7065503, "centerPosList": [1564.328, 252.1966, -1641.672],
+            "rewardId": 30800, "scheduleId": 5019001}"#;
+        let dungeon = r#"{"dungeonId": 9150, "scheduleId": 5214001}"#;
+
+        let row: ArenaChallengePreviewRow = serde_json::from_str(json).unwrap();
+        let dungeon: ArenaChallengePreviewRow = serde_json::from_str(dungeon).unwrap();
+
+        assert_eq!(row.schedule_id, 5019001);
+        assert_eq!(row.center(), Some(Vec3::new(1564.328, 252.1966, -1641.672)));
+        assert_eq!(dungeon.center(), None);
     }
 
     #[test]

@@ -17,28 +17,28 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
     ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
-    ActivityTables, ActivityWatcherRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
-    BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty, CharAmusementLevelRow,
-    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ConstValueRow,
-    ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
-    DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
-    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
-    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow,
-    FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
-    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
-    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables,
-    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow,
-    VintageDecoRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables, BlossomRefreshCond,
+    BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty,
+    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
+    ConstValueRow, ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables,
+    DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
+    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
+    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
+    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
+    FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    IrodoriFlowerThemeRow, ItemTables, LogicType, LuminanceOverallRow, LuminanceStageRow,
+    MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType, NewActivityRow,
+    NewActivitySaleType, NewActivityType, QuestTables, ResourcePack, RewardRow,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
+    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
+    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
+    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig,
+    TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId,
@@ -290,6 +290,24 @@ pub(crate) const LOOP_STAGE_OPEN_DAY: u32 = 3;
 pub(crate) const ONEOFF_DUNGEON: DungeonId = DungeonId(7201);
 pub(crate) const ONEOFF_REWARD: RewardId = RewardId(3_015_101);
 
+/// An `ARENA_CHALLENGE` on schedule 1: arena 1's two normal levels and its extra level 4, arena
+/// 2's level 1 from day 2, arena 3's lone extra level.
+pub(crate) const ARENA: u32 = 5034;
+pub(crate) const ARENA_GALLERY: u32 = 5006;
+pub(crate) const ARENA_SECOND_GALLERY: u32 = 5002;
+pub(crate) const ARENA_EXTRA_GALLERY: u32 = 5013;
+pub(crate) const ARENA_EXTRA_LEVEL: u32 = 4;
+/// Arena 1's level 3 is a row of schedule 2 only.
+pub(crate) const ARENA_OTHER_SCHEDULE_LEVEL: u32 = 3;
+/// Arena 1's extra level 5 names a gallery the dungeon tables lack.
+pub(crate) const ARENA_NO_GALLERY_LEVEL: u32 = 5;
+/// The watchers of arena 1's normal levels 1 and 2.
+pub(crate) const ARENA_NORMAL_WATCHERS: [u32; 2] = [1_503_401, 1_503_402];
+/// Scene 3's group whose challenges at these indexes finish arena 1's levels 1 and 2.
+pub(crate) const ARENA_GROUP: GroupId = GroupId(133_209_011);
+pub(crate) const ARENA_INDEXES: [u32; 2] = [111, 112];
+/// Finishes arena 1's level 3 of schedule 2.
+pub(crate) const ARENA_OTHER_SCHEDULE_INDEX: u32 = 113;
 /// An `IRODORI`, with flower themes 1 to 4.
 pub(crate) const IRODORI: u32 = 2012;
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
@@ -441,6 +459,27 @@ fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow 
         reward_id: WATCHER_REWARD,
         is_disuse: false,
         is_auto_grant,
+    }
+}
+
+/// Finishes `ARENA_GROUP`'s challenge at `index` in scene 3.
+fn arena_watcher(id: u32, index: u32) -> ActivityWatcherRow {
+    let place = [
+        format!("0,{},0", ARENA_GROUP.0),
+        "3".to_owned(),
+        index.to_string(),
+    ];
+    let mut params: [Box<str>; 5] = Default::default();
+    for (slot, param) in params.iter_mut().zip(place) {
+        *slot = param.into();
+    }
+
+    ActivityWatcherRow {
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FinishChallenge),
+            params,
+        },
+        ..watcher_row(id, "", false)
     }
 }
 
@@ -698,6 +737,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
+        arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
+        arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
+        arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -824,6 +866,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![COND_STAGE_TWO, COND_STAGE_TWO_UP, COND_FINAL_GALLERY],
         ),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
+        with_watchers(
+            ARENA,
+            NewActivityType::ArenaChallenge,
+            ARENA_NORMAL_WATCHERS.to_vec(),
+        ),
         with_watchers(
             FUNGUS,
             NewActivityType::FungusFighter,
@@ -987,8 +1034,36 @@ pub(crate) fn activity_tables() -> ActivityTables {
         delivery: delivery_tables(),
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
+        arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
         ..ActivityTables::default()
     }
+}
+
+fn arena_challenges() -> Vec<ArenaChallengeRow> {
+    let row = |id, schedule_id, (arena_challenge_id, arena_challenge_level), gallery_id| {
+        ArenaChallengeRow {
+            id,
+            schedule_id,
+            arena_challenge_id,
+            arena_challenge_level,
+            gallery_id,
+            watcher_id: 1_503_400 + id,
+            is_extra_level: false,
+        }
+    };
+    let extra = |id, schedule_id, level, gallery_id| ArenaChallengeRow {
+        is_extra_level: true,
+        ..row(id, schedule_id, level, gallery_id)
+    };
+    vec![
+        row(1, 1, (1, 1), ARENA_GALLERY),
+        row(2, 1, (1, 2), ARENA_GALLERY),
+        extra(3, 1, (1, ARENA_EXTRA_LEVEL), ARENA_EXTRA_GALLERY),
+        row(4, 1, (2, 1), ARENA_SECOND_GALLERY),
+        row(5, 2, (1, ARENA_OTHER_SCHEDULE_LEVEL), ARENA_GALLERY),
+        extra(6, 1, (1, ARENA_NO_GALLERY_LEVEL), 9_999),
+        extra(7, 1, (3, ARENA_EXTRA_LEVEL), ARENA_EXTRA_GALLERY),
+    ]
 }
 
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
@@ -1348,6 +1423,9 @@ fn dungeon_tables() -> DungeonTables {
         gallery(28009, 51008),
         gallery(28001, 51008),
         gallery(1001, 3),
+        gallery(ARENA_GALLERY, 3),
+        gallery(ARENA_SECOND_GALLERY, 3),
+        gallery(ARENA_EXTRA_GALLERY, 3),
     ];
     let dungeons = vec![
         dungeon(5300, 51008, "DUNGEON_FIGHT"),

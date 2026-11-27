@@ -16,7 +16,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 # Agent - Message Catalogue
 
 Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1201 rows over 1134 distinct messages: 936 mapped, 53 partial, 145 missing for 7.2, counting the rows the seventh and later client batches added or changed.
-Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1206 rows over 1139 distinct messages: 939 mapped, 54 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
+Every client message the server code sends, handles or forwards, component by component, built against `main` with the protocol submodule at `5a3f4bf`. 1210 rows over 1143 distinct messages: 943 mapped, 54 partial, 146 missing for 7.2, counting the rows the seventh and later client batches added or changed.
 
 ## How to use
 
@@ -55,7 +55,7 @@ Recovering the next message mechanically:
 
 | Component | Messages | Mapped | Partial | Missing |
 |---|---|---|---|---|
-| [open-shen-game](#open-shen-game) | 198 | 181 | 8 | 9 |
+| [open-shen-game](#open-shen-game) | 202 | 185 | 8 | 9 |
 | [open-shen-player-core](#open-shen-player-core) | 120 | 114 | 5 | 1 |
 | [open-shen-player-watcher](#open-shen-player-watcher) | 10 | 10 | 0 | 0 |
 | [open-shen-ecs](#open-shen-ecs) | 0 | 0 | 0 | 0 |
@@ -194,6 +194,10 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `EffigyChallengeV2EnterDungeonRsp` | S->C | none | retcode*, level_id*, challenge_mode_difficulty*, challenge_mode_skill_no* | missing | no 7.2 type paired with this name | src/seam/activity_dungeon.rs `effigy_challenge_v2_enter_dungeon` |
 | `ChannellerSlabEnterLoopDungeonReq` | C->S | none | dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name; plan 062 notes the client never sends it | src/seam/activity_dungeon.rs `channeller_slab_enter_loop_dungeon` |
 | `ChannellerSlabEnterLoopDungeonRsp` | S->C | none | retcode*, dungeon_index*, difficulty_id*, condition_id_list*, point_id* | missing | no 7.2 type paired with this name | src/seam/activity_dungeon.rs `channeller_slab_enter_loop_dungeon` |
+| `CheckArenaChallengeLevelReq` | C->S | 21238 | arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1862); id: cmd id getter; fields: writer tags, dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level) | src/seam/arena_challenge.rs `check_arena_challenge_level` |
+| `CheckArenaChallengeLevelRsp` | S->C | 8517 | retcode, arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1863); id: cmd id getter; fields: dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level, and retcode's) | src/seam/arena_challenge.rs `check_arena_challenge_level` |
+| `EnterArenaChallengeLevelReq` | C->S | 1151 | arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1864); id: cmd id getter; fields: writer tags, dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level) | src/seam/arena_challenge.rs `enter_arena_challenge_level` |
+| `EnterArenaChallengeLevelRsp` | S->C | 28646 | retcode, arena_challenge_id, arena_challenge_level | mapped | 7.2-only base addition (command 1865); id: cmd id getter; fields: dump name (the dump's obfuscated names for `ArenaChallengeMonsterLevel`'s id and level, and retcode's) | src/seam/arena_challenge.rs `enter_arena_challenge_level` |
 | `StartFishingReq` | C->S | 28310 | rod_entity_id, fish_pool_id | mapped | id: cmd id getter, sender match against an older client; fields: dump name (fish_pool_id), field shape (rod_entity_id, the obfuscated name of `FishCastRodReq`'s; the client never fills it, so it reads 0) | src/seam/fishing.rs `start_fishing` |
 | `FishCastRodReq` | C->S | 1654 | pos, bait_id, rod_id, rod_entity_id | mapped | id and pos: dump name; fields: writer tags, sender match against an older client (bait_id, rod_id, rod_entity_id) | src/seam/fishing.rs `cast_rod`, `cast` |
 | `FishBattleEndRsp` | S->C | 2697 | reward_item_list, drop_item_list, talent_item_list, retcode, no_reward_reason, is_got_reward, battle_result | mapped | id and fields: dump name; drop_item_list and talent_item_list: writer tags, sender match against an older client (the handler's order and the extra mark on the talent items) | src/seam/fishing.rs `battle_end`, `grant_catch` |
@@ -725,8 +729,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `SignInInfoRsp` | S->C | 27018 | none | mapped | id: cmd id getter | `src/op.rs` `on_sign_in_info` (empty list) |
 | `SpiceActivityFinishMakeSpiceReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `SpiceActivityFinishMakeSpiceRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `StartArenaChallengeLevelReq` | C->S | none | none | missing | the 7.2 client has no such class: 7.1 had it on 26836, and the 7.2 arena levels start on a newer unmapped pair (21238 answered on 8517, then 1151 answered on 28646; 009 11-27) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `StartArenaChallengeLevelRsp` | S->C | none | retcode* | missing | the 7.2 client has no such class: 7.1 had it on 21838, and the 7.2 arena levels start on a newer unmapped pair (21238 answered on 8517, then 1151 answered on 28646; 009 11-27) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `StartArenaChallengeLevelReq` | C->S | none | none | missing | the 7.2 client has no such class: 7.1 had it on 26836, and the 7.2 arena levels start on a newer pair, `CheckArenaChallengeLevelReq` (21238) then `EnterArenaChallengeLevelReq` (1151), which the game seam answers (009 11-27) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `StartArenaChallengeLevelRsp` | S->C | none | retcode* | missing | the 7.2 client has no such class: 7.1 had it on 21838, and the 7.2 arena levels start on a newer pair, answered on `CheckArenaChallengeLevelRsp` (8517) and `EnterArenaChallengeLevelRsp` (28646) by the game seam (009 11-27) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `StartBuoyantCombatGalleryReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `StartBuoyantCombatGalleryRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `StartRogueDiaryPlayReq` | C->S | none | none | missing | no 7.2 type paired with this name; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
@@ -2168,6 +2172,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `ChannellerSlabSaveAssistInfoRsp`: feature-activity
 - `ChapterStateNotify`: player-quest
 - `CheckAddItemExceedLimitNotify`: player-core
+- `CheckArenaChallengeLevelReq`: game
+- `CheckArenaChallengeLevelRsp`: game
 - `ChooseCurAvatarTeamReq`: game
 - `ChooseCurAvatarTeamRsp`: game
 - `CityReputationDataNotify`: feature-exploration
@@ -2293,6 +2299,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `EffigyChallengeV2EnterDungeonRsp`: game
 - `ElectroherculesBattleSelectDifficultyReq`: feature-activity
 - `ElectroherculesBattleSelectDifficultyRsp`: feature-activity
+- `EnterArenaChallengeLevelReq`: game
+- `EnterArenaChallengeLevelRsp`: game
 - `EnterChessDungeonReq`: feature-activity
 - `EnterChessDungeonRsp`: feature-activity
 - `EnterSceneDoneReq`: world-scene, game (named), gate (named), script-feature-exploration (named), script-world-play (named), world-dungeon (named), world-play (named)

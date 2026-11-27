@@ -997,3 +997,84 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   with the same arena id and level, and neither is 3.4's `StartArenaChallengeLevelReq` with its
   gadget entity. Which one, if either, takes the base name is a question for a human; DUN-8 stays
   blocked.
+- [11-27-2026] (03:17:34) Design, `feat/world-group-arena-two-step-start`, from the assumed human
+  answer to the 02:55:37 question (base gains the 7.2-only pair, the second request carrying the
+  3.4 level start) and hk4e-sources `activity_handler.cpp` (`onStartArenaChallengeLevelReq`),
+  `arena_challenge_activity.cpp` (`startArenaChallengeLevel`, `getLevelOpenTime`),
+  `arena_challenge_gallery.cpp` (`notifySelectDifficultyEvent`), `base_gallery.cpp`
+  (`notifyGroupEvent`) and `ActivityArenaChallengeExcelConfig.cpp` (the normal level watchers):
+  - Base commands 1862 to 1865: `CheckArenaChallengeLevelReq` (21238) and its `Rsp` (8517),
+    `EnterArenaChallengeLevelReq` (1151) and its `Rsp` (28646); each request carries
+    `arena_challenge_id` and `arena_challenge_level`, each reply `retcode` and the same pair
+    echoed (009).
+  - 062: `ArenaChallengeRow` (`ActivityArenaChallengeExcelConfigData`: schedule, arena id, level,
+    gallery, watcher, `isExtraLevel`) in `ActivityTables::arena_challenges`, and
+    `ArenaChallengePreviewRow` (`ActivityArenaChallengePreviewExcelConfigData`: schedule and
+    `centerPosList`, `center` only from three numbers) in `arena_challenge_previews`; feature-activity's
+    `arena_challenge.rs` with `ArenaLevel`, `opening_arena` (the opening `ARENA_CHALLENGE`
+    record, else `ACTIVITY_CLOSE`) and `level_gallery` (the row by schedule, id and level and its
+    gallery row, else `NOT_FOUND_CONFIG`; before the schedule's begin by open day, the open day
+    being the arena id, `FAIL`; an extra level needs every normal level watcher of its arena
+    finished, else `FAIL`, and `NOT_FOUND_CONFIG` when the arena has no normal level).
+  - The game seam's `arena_challenge.rs` answers both requests. `check_start` runs official's
+    order: `opening_arena`, the requester owns the world (`NOT_IN_SELF_SCENE`), the world is not
+    co-op (`MP_IN_MP_MODE`), `level_gallery`, the owner's main world scene (`FAIL`), no arena
+    gallery this player started still held by world-play (`ARENA_ACTIVITY_ALREADY_STARTED`).
+    `CheckArenaChallengeLevelReq` is answered after `check_start` alone, the readiness check.
+    `EnterArenaChallengeLevelReq` goes on with the arena gadget (no entity is sent: the group
+    gadget of that scene closest to the schedule's preview centre, within a metre, else
+    `ENTITY_NOT_EXIST`), world-play's `start_for` with the scene's players (`FAIL`), keeps the
+    gallery as the player's arena gallery, and raises `EVENT_SELECT_DIFFICULTY` through
+    world-play's `raise_on_control_group`, now public (official `notifyGroupEvent`: source the
+    gadget, `param1` its config id, `param2` the level, `param3` the arena id, the player's uid).
+    `ARENA_ACTIVITY_ALREADY_STARTED` (900) joins the types' retcodes.
+  - Not official 3.4 here: the gadget pick (official takes the client's entity). The preview
+    centres sit on the arena selector gadgets (70360146) the 3.4 client sent: 575010 of group
+    133001575 for schedule 5019001, 29001 of group 133209029 for 5034001 (0.1 m off); schedules
+    5085001 and 5151001 have no preview row, so their levels answer `ENTITY_NOT_EXIST`. Gallery 5001
+    (schedule 5019001) has no control group in the 3.4 or 7.2 gallery table, so official raises
+    the event on no group and group 133001575 never hears it: DUN-8 stays unreachable this way.
+    A player away from the selector, whose group is not loaded, gets `ENTITY_NOT_EXIST`.
+    Schedule 5034001's galleries name group 133209014, whose triggers read `param2` and `param3`.
+  - Not built: the rest of official `ArenaChallengeActivity` (the detail, the finish and its
+    notify, the watcher finish, the gallery drop on finish or login, `is_finish_any_level`).
+  - Unit tests: resources `an_arena_challenge_row_reads_its_gallery_watcher_and_extra_flag`,
+    `an_arena_challenge_preview_row_reads_its_center_only_from_three_numbers` and the real pack
+    rows; feature-activity, one per check of `opening_arena` and `level_gallery`; the seam's
+    `nearest_within` (the gadget pick); golden tests for the four messages. The seam's world
+    checks, the gallery and the event are an in-game check (DUN-113).
+- [11-27-2026] (03:48:46) Built as designed on `feat/world-group-arena-two-step-start`: the
+  feature-activity, game seam and resources tests named in DUN-113, each seen failing first on
+  its `todo!()` stub (the rows' parse tests excepted), and feature-activity's stub coverage test
+  counts the two arena requests as the seam's. DUN-113's in-game check is recorded, not run.
+- [11-27-2026] (04:14:48) Review fixes on `feat/world-group-arena-two-step-start`, from
+  hk4e-sources `arena_challenge_activity.cpp` (`onChallengeFinishEvent`, `onLogin`, `onSettle`,
+  `tryDestroyGalleryOnChallengeFinishOrLogin`), `ActivityArenaChallengeExcelConfig.cpp`
+  (`findLevelByChallengeIndex`) and `scene_gallery_comp.cpp` (`forceStopAndClearGallery`):
+  - The gallery drop is built. Feature-activity's `level_of_challenge` maps a challenge's scene,
+    group and index to its schedule and level through each level watcher's
+    `TRIGGER_FINISH_CHALLENGE` place (no dungeon, no challenge id, as official's config check), and
+    `ends_opening_level` keeps a level of the opening arena's schedule. The game seam stops the
+    player's arena gallery (world-play's `stop`, reason none, no interrupt) on such a level's
+    `ChallengeFinished`, success or fail, on the arena's `ActivitySettled` and at login with the
+    arena opening. 7.2's arena galleries have no duration and its arena Lua never stops them, so
+    before this a second level answered `ARENA_ACTIVITY_ALREADY_STARTED` until a scene change.
+  - A home world answers `NOT_IN_SELF_SCENE` (official `isInMyPlayerWorld` is false there).
+  - The check answers `ENTITY_NOT_EXIST` for a schedule without a preview centre (5085001, 5151001,
+    and 5214001's empty one), as the enter's gadget lookup always would, so the client never opens
+    a loading screen the enter cannot finish.
+  - Not official: a level whose gallery has no control group (schedule 5019001's 5001) answers
+    `FAIL` on both requests, logged, and starts nothing; 3.4 starts the gallery and raises
+    `EVENT_SELECT_DIFFICULTY` on no group, so the level never begins.
+  - Kept: the main world scene. The reviewers read official as `getCurScene<PlayerWorldScene>`
+    from a log string; both `startArenaChallengeLevel` and the drop call
+    `PlayerSceneComp::getMainWorldScene`, the owner's scene 3, as built.
+  - Not built: `is_finish_any_level` (no record field, no detail and no cond 53 reads it yet) and
+    `ArenaChallengeFinishNotify` (unmapped), both FEA-285.
+  - Unit tests: feature-activity `a_challenge_maps_to_the_level_whose_watcher_finishes_it` and
+    `only_a_level_of_the_opening_arenas_schedule_ends_it`; the seam's
+    `only_the_requesters_own_big_world_out_of_co_op_starts_a_level`,
+    `a_schedule_without_a_preview_center_refuses_as_a_missing_gadget`,
+    `a_gallery_without_a_control_group_refuses_the_level` and
+    `dropping_the_arena_gallery_lets_go_of_one_already_gone`, each seen failing first on its
+    `todo!()` stub. The stop itself is DUN-113's new in-game check, recorded, not run.
