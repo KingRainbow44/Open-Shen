@@ -90,6 +90,8 @@ monster weapons and the monster death pipeline.
   the version is unknown. It spawns in the notify's `room_id`, under `sight_group_with_owner`
   joins its owner's sight group (`Visibility::WithOwner`), and is held by the sender, or by the
   holder of an owner that is not an avatar unless `is_peer_id_from_player` is set (`holder_of`).
+  `EvtDestroyServerGadgetNotify` (`on_destroy_server`) kills any gadget in the sender's scene
+  whose config sets `canRemoveByClient` and takes it away with `VISION_DIE`.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes, `IMMOVABLE` as official
   `Entity::isMovable`), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
