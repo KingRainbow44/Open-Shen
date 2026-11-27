@@ -1040,6 +1040,27 @@ mod tests {
     }
 
     #[test]
+    fn a_lower_world_level_single_hosts_apart_but_a_higher_one_joins_the_waiting_host() {
+        let now = Instant::now();
+        let (higher, lower) = (player(9, 8), player(12, 5));
+
+        let mut pool = Pool::new(DUNGEON, rules(4));
+        pool.add(solo(DUNGEON, higher.clone(), now), now).unwrap();
+        pool.tick(now, &mut rng());
+        pool.add(solo(DUNGEON, lower.clone(), now), now).unwrap();
+        let effects = pool.tick(now, &mut rng());
+        assert_eq!(effects, [MatchEffect::Host { host: Uid(12) }]);
+        assert!(pool.tick(now, &mut rng()).is_empty());
+
+        let mut pool = Pool::new(DUNGEON, rules(4));
+        pool.add(solo(DUNGEON, lower, now), now).unwrap();
+        pool.tick(now, &mut rng());
+        pool.add(solo(DUNGEON, higher, now), now).unwrap();
+        let effects = pool.tick(now, &mut rng());
+        assert_eq!(offered_host(&effects, 9), Some(Uid(12)));
+    }
+
+    #[test]
     fn a_blacklist_either_way_keeps_a_guest_from_a_host() {
         let now = Instant::now();
         let mut pool = Pool::new(DUNGEON, rules(4));
