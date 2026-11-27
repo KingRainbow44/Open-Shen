@@ -1912,3 +1912,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   alias key behaves like a no-drop or no-experience flag, and the other key is the alive-by-owner
   flag. The client's owner death path that reads it cannot be seen without the binary. Code
   unchanged, as asked; the current alias marks those 4 summons alive-by-owner.
+- [11-26-2026] (20:33:27) On `fix/feature-widget-waverider-toolbox-heal` (072's L18-7): 7.2
+  dumps 75 abilities a second way, with a root `$type`, obfuscated types and shifted keys (six
+  `Temp/GadgetAbilities` and `Temp/MonsterAbilities` files), and 62 of those names also exist as
+  a plain copy. Keeping the first in path order kept the obfuscated copy for the 50 vehicle
+  names and some monster ones, so their server-run actions, the Waverider's `HealHP` among them,
+  were unknown types. `AbilityConfigs::load` now keeps the plain copy of a name in both, else the first in
+  path order; the real pack's site counts move to match. Tests
+  `a_name_in_both_7_2_dumps_keeps_the_plain_copy` and
+  `the_waverider_repair_heal_site_matches_the_7_2_client_invoke`, seen failing first.
