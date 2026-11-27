@@ -263,10 +263,21 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
   leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
   warning". Tests: ACC-42.
-- [ ] **L19-4** Hide and seek's `UpdatePlayerGalleryScore` calls (hunter win, caught hider) are
-  refused with "bad argument gallery_id" while gallery 7055 runs, and its
-  `AddExhibitionReplaceableData` keys (`hunter_catch_sum`, `is_hunter`, ...) are unknown. Nothing
-  shows in game; the gallery never gets the result. Tests: WLD-347.
+- [ ] **L19-4** (fixed for rerun) The group's `UpdatePlayerGalleryScore` on hide and seek gallery
+  7055 was refused at each round's end, and four exhibition keys were unknown. The gallery id was
+  right: `GALLERY_TYPE_HIDE_AND_SEEK` had no kind module, and series 10102's keys were missing;
+  both are now as official 3.4 (051 and 062). Empty prey slots still answer -1, as official.
+  Tests: WLD-347.
+- [ ] **L19-3** Hide and seek's role banners never show: each player gets `NormalUidOpNotify`
+  (8577) with `param_index` 16 or 17 at the hide, but both clients draw only a small "Adventure
+  Rank 40" line. The 7.2 handler reads the index as sent and maps 16 and 17 to the hunter and
+  rebel lines of `UidOpNotifyExcelConfigData`, queued on the in-level page's notice channel, so
+  no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
+  and the seek's end"). Tests: WLD-347.
+- [ ] **L19-5** (fixed for rerun) The seek's stage info says 240 s but the group's challenge runs
+  210 s. Official 3.4 keeps the map's 240 s as the ceiling and ends the seek from the group's
+  result update at the challenge's end, which L19-4 refused; it now ends the stage, and the check
+  reads the group's 210 s. Tests: WLD-347.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25

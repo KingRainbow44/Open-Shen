@@ -1288,17 +1288,21 @@ impl PendingExhibition {
 The tables behind it are server-only (`079#exhibition-keys-series-and-displays`); the crate
 holds what 7.2 Lua and the pack recover, as constants:
 
-- Lua keys, official `PlayerExhibitionExcelConfig`'s key to id map: 12 pairs. Two from script
+- Lua keys, official `PlayerExhibitionExcelConfig`'s key to id map: 29 pairs. Two from script
   tables (`{id = 11601101, key = "Permanent_SumeruNurseryPlay_LevelCount"}` in
   `V3_0/SumeruOneLineDraw`, `11601102` `Permanent_SumeruNurseryPlay_FarmCount` in
   `V3_0/SumeruFarm`), three from the comments over `V2_8/BoatRace_V2`'s guide reads (11405108 to
   11405110, `Activity_SummerTimeV2_BoatRace_Guide1` to `3`), seven from the summer dungeon groups
   that read an id and then write a key once (11401108, 11401109 Kazuha, 11402108, 11402109 Mona,
-  11403109 Fischl, 11404109, 11404110 Xinyan `_Guide1`/`_Guide2`).
+  11403109 Fischl, 11404109, 11404110 Xinyan `_Guide1`/`_Guide2`). Since L19, 17 more: the keys
+  `V3_3/HideAndSeek_Gallery_V3` writes (`is_hunter`, `hunter_catch_sum`, `prey_keep_invisible`,
+  `hunter_catch_multiple_prey_max` and the hunter and prey result cards), with their official
+  3.4 ids in series 10102 (10102004 to 10102041).
 - Series: an id's series is `id / 1000`, the rule `ExhibitionListExcelConfigData` rows follow
   (those rows cover only other series). 11601 is permanent (its keys say `Permanent_`); 11401 to
   11405 are activity 2014 (`SUMMER_TIME_2_8`), the only activity whose watchers read their ids.
-  Agent picks.
+  Agent picks. 10102 is activity 5111, official 3.4's series row (7.2's
+  `ExhibitionScoreExcelConfigData` also lists 10102 as hide and seek's).
 - Official also checks that the writing group may write the key (`checkLuaWriteExhibition`, the
   key row's group and group tag lists). Those lists are not recovered, so any group may write a
   recovered key (agent pick).

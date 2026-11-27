@@ -1081,6 +1081,66 @@ fn select_skill(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSelectSkill
   `a_guest_s_request_goes_through_the_world_owner_s_activity`. The handlers, the team kept at the
   first pick and its return at the end are wiring, checked in game (WLD-347).
 
+### Hide and seek gallery and the seek's end (agent, L19)
+
+Read against official 3.4 `HideAndSeekGallery` (`updatePlayerScore`, `toClient`,
+`notifyPlayerCaptured`), `HideAndSeekMultistagePlay` (`initStage`'s `stage_duration_vec`,
+`recordSettleTime`) and `ScriptLib::AddExhibitionReplaceableData`. The in-game run L19 found the
+group's `UpdatePlayerGalleryScore` refused on gallery 7055 (`GALLERY_TYPE_HIDE_AND_SEEK` had no
+kind module, so every update was -1) and the seek's 240 s outliving the group's 210 s challenge.
+
+```rust
+// world-play gallery/kinds.rs: the score table also carries strings and whole-number lists.
+pub struct ScoreUpdate { .., pub texts: BTreeMap<String, String>, pub lists: BTreeMap<String, Vec<i64>> }
+impl ScoreUpdate {
+    pub fn text(&self, key: &str) -> Option<&str>;
+    pub fn list(&self, key: &str) -> Option<&[i64]>;
+}
+
+// world-play gallery/hide_and_seek.rs
+/// Official `hunter_visible_uid_vec_`, `caught_uid_set_`, `ghost_uid_set_` and `result_opt_`.
+#[derive(Component)]
+pub struct HideAndSeekRound { pub visible: Vec<Uid>, pub caught: BTreeSet<Uid>, pub ghosts: BTreeSet<Uid>, pub hunter_won: Option<bool> }
+pub(crate) const DEF: GalleryKindDef; // init, fill_info, update_score
+
+// world-play multistage/hide_and_seek.rs
+/// The scene's hide and seek play running `gallery_id`, official's `multistage_group_id_` lookup.
+pub(crate) fn of_gallery(world: &World, scene: Entity, gallery_id: GalleryId) -> Option<Entity>;
+```
+
+- `update_type` picks the update, any other or none is -1 (official's `getTableValue` failures
+  and its unknown type): `updateVisibleUidList` (`uid_list`, every uid a gallery player, replaces
+  the visible list), `updateCaughtUid` (`caught_uid` a gallery player, not caught before),
+  `updateGhostUid` (`ghost_uid` a gallery player, not a ghost before) and `updateGalleryResult`
+  (`is_hunter_win` a boolean, kept, then the gallery's play ends its stage as a success). The two
+  list updates queue the gallery info, whose `hide_and_seek_info` carries the visible and caught
+  lists (the 7.2 message is empty, so only older clients read them).
+- The result ends the seek: official's `endStage(1)` from the result is what ends the seek when
+  the group's challenge does (`defs.duration`, 210 s on group 133002118); the map's 240 s seek
+  (`stage_duration_vec[3]`, official `initStage`) is only its ceiling. So the stage length stays
+  the map's, and the play ends 20 s after the group's result (L19-5).
+- Not built: official `notifyPlayerCaptured`'s `HideAndSeekPlayerCapturedNotify` (no command id in
+  3.4's proto nor a 7.2 message), and `recordCaughtUid` and `recordSettleTime`, which feed only
+  official's settle log (no settle notify is built here).
+- Exhibitions: the V3 script's 17 keys get their series 10102 ids, the series opening with
+  activity 5111 (062 "Exhibitions", `079#exhibition-keys-series-and-displays`). An empty prey
+  slot writes for uid 0, which official answers -1 with an error log; so does this binding, so
+  nothing changes there.
+- Role banner (L19-3), client recovery: the 7.2 handler of `NormalUidOpNotify` reads
+  `param_index` from field 14 (as sent), looks it up in `UidOpNotifyExcelConfigData` (row 16 is
+  the hunter's "Maintain vigilance..." line, 17 the rebel's "Look for a good place to hide...",
+  both in the 7.2 text map) and queues the text on the main in-level page's notice channel 2,
+  ignoring `duration`; a queued notice shows only while that page is on top. The sent values are
+  what 7.2 reads, so no server change; why the run showed another line needs a live trace of
+  that handler.
+- Tests: world-play `the_result_ends_the_seek_and_the_play_settles`,
+  `visible_and_caught_uids_fill_the_gallery_info`,
+  `an_update_naming_no_gallery_player_or_a_repeat_is_refused`,
+  `an_unknown_or_missing_update_type_is_refused`; script-world-play
+  `a_score_table_keeps_strings_and_whole_number_lists`; feature-activity
+  `the_hide_and_seek_keys_name_series_10102_of_activity_5111`. The banner and the seek's end are
+  in-game checks (WLD-347).
+
 ### Mechanicus kind (agent, 053 batch 19)
 
 Built for 053's tower defense names, read against official 3.4 `MechanicusMultistagePlay`
@@ -1954,3 +2014,12 @@ None.
   stubs, then passing, but for `the_v4_skill_rows_read_their_7_2_shapes` (its enum aliases came
   with it) and the renamed entry test (the per-player send came first). In-game checks under
   WLD-347, not run.
+- [11-26-2026] (23:45:55) L19 fixes on `fix/world-play-hide-and-seek-banner-and-gallery-score`, as
+  designed under "Hide and seek gallery and the seek's end": the hide and seek gallery kind takes
+  the group's visible, caught, ghost and result updates (`ScoreUpdate` now carries strings and
+  number lists), the result ending the seek as official 3.4 does, so the seek closes with the
+  group's 210 s challenge and the map's 240 s stays its ceiling (L19-4, L19-5); series 10102's
+  exhibition keys added (062). L19-3 stays open: the role banner's notify matches what the 7.2
+  handler reads (client recovery above), so it needs a live trace. Tests seen failing on
+  `todo!()` stubs (the key and score table tests on the missing rows), then passing. In-game
+  checks under WLD-347, not run.

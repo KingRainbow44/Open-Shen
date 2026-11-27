@@ -11,7 +11,7 @@ use crate::proto::{ExhibitionBin, ExhibitionsCompBin};
 use crate::record::Activities;
 use crate::watcher;
 
-/// Official `PlayerExhibitionExcelConfig`'s Lua keys, server-only; read from 7.2 scripts.
+/// Official `PlayerExhibitionExcelConfig`'s Lua keys, server-only; those 7.2 scripts write.
 const LUA_KEYS: &[(&str, u32)] = &[
     ("Activity_SummerTimeV2_BoatRace_Guide1", 11_405_108),
     ("Activity_SummerTimeV2_BoatRace_Guide2", 11_405_109),
@@ -25,13 +25,34 @@ const LUA_KEYS: &[(&str, u32)] = &[
     ("Activity_SummerTimeV2_Xinyan_Guide2", 11_404_110),
     ("Permanent_SumeruNurseryPlay_FarmCount", 11_601_102),
     ("Permanent_SumeruNurseryPlay_LevelCount", 11_601_101),
+    ("hunter_catch_multiple_prey_max", 10_102_039),
+    ("hunter_catch_sum", 10_102_027),
+    ("hunter_miss_all", 10_102_007),
+    ("hunter_miss_none", 10_102_004),
+    ("hunter_miss_one", 10_102_005),
+    ("hunter_miss_two", 10_102_006),
+    ("hunter_win_by_EX", 10_102_019),
+    ("hunter_win_in_time", 10_102_020),
+    ("is_hunter", 10_102_036),
+    ("prey_alive_only", 10_102_008),
+    ("prey_alive_win", 10_102_010),
+    ("prey_dead_win", 10_102_011),
+    ("prey_keep_invisible", 10_102_041),
+    ("prey_win_by_detect", 10_102_022),
+    ("prey_win_by_guide", 10_102_021),
+    ("prey_win_in_transfer", 10_102_037),
+    ("prey_win_without_skill", 10_102_016),
 ];
 
 /// `SUMMER_TIME_2_8`, the one activity whose watchers read series 11401 to 11405.
 const SUMMER_TIME_2_8: ActivityId = ActivityId(2014);
 
+/// The hide and seek activity whose maps run `V3_3/HideAndSeek_Gallery_V3`, series 10102's.
+const HIDE_AND_SEEK_V3: ActivityId = ActivityId(5111);
+
 /// Official `ExhibitionSeriesExcelConfig`, server-only; kinds from key prefixes and watchers.
 const SERIES: &[(u32, SeriesKind)] = &[
+    (10102, SeriesKind::Activity(HIDE_AND_SEEK_V3)),
     (11401, SeriesKind::Activity(SUMMER_TIME_2_8)),
     (11402, SeriesKind::Activity(SUMMER_TIME_2_8)),
     (11403, SeriesKind::Activity(SUMMER_TIME_2_8)),
@@ -471,6 +492,20 @@ mod tests {
         assert_eq!(
             series_kind(KAZUHA_GUIDE),
             Some(SeriesKind::Activity(ActivityId(SUMMER)))
+        );
+    }
+
+    #[test]
+    fn the_hide_and_seek_keys_name_series_10102_of_activity_5111() {
+        let keys = ["is_hunter", "hunter_catch_sum", "prey_keep_invisible"];
+        let ids = keys.map(|key| lua_key(key).map(|id| id.0));
+        assert_eq!(ids, [Some(10_102_036), Some(10_102_027), Some(10_102_041)]);
+
+        let max = lua_key("hunter_catch_multiple_prey_max").unwrap();
+        assert_eq!(max, ExhibitionId(10_102_039));
+        assert_eq!(
+            series_kind(max),
+            Some(SeriesKind::Activity(ActivityId(5111)))
         );
     }
 

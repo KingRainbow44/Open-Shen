@@ -91,8 +91,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed` and
   `IrodoriFlowerThemeFinished`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
-  accumulable values by id, written only in an active series, the 12 Lua keys and 6 series
-  recovered from 7.2 (079), `PendingExhibition` for writes held until a play succeeds (at most
+  accumulable values by id, written only in an active series, the 29 Lua keys and 7 series
+  recovered (079), `PendingExhibition` for writes held until a play succeeds (at most
   1000 uids), and the `feature-activity/exhibitions` save part; each landed write goes to
   `watcher.rs`'s triggers.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
