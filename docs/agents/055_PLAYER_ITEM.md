@@ -547,6 +547,9 @@ A react system `flush_store`, in `Phase::Player` and ordered after 054's prop fl
    `overflow_transformed_item_list` with `is_new` false, and its count is also added to the
    `item_list` entry of the same id, or appended there with `is_new` false (official
    `triggerItemAddEvent`).
+   A used-on-gain item is left out unless its `MaterialRow.is_force_get_hint` is set (every name
+   card row sets it, costume 340000 and book 100178 do not), and a grant whose `item_list` ends up
+   empty sends nothing.
 
 `flush_item_notifies(world, player)` sends one player's queued props and batch at once, in the
 same order, for a caller whose next packets must follow the items, as official `addItemBatch`
@@ -1085,7 +1088,7 @@ Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unl
 - `MaterialExcelConfigData` (10,679 rows): `id`, `itemType`, `materialType`, `stackLimit`,
   `maxUseCount`, `useTarget`, `itemUse[] { useOp, useParam[] }`, `useOnGain`, `useLevel`,
   `cdTime` (read as `cd_time_s`), `cdGroup`, `satiationParams`, `destroyRule`, `rankLevel`,
-  `noFirstGetHint`. Enums `ItemUseOp`,
+  `isForceGetHint`, `noFirstGetHint`. Enums `ItemUseOp`,
   `ItemUseTarget`, `MaterialType`, `DestroyRule` with `Unknown`.
 - `WeaponExcelConfigData`: `id`, `gadgetId`, `rankLevel` (017's `WeaponRow.rank_level`, which
   024 adds; this plan only reads it), `weaponBaseExp`, `weaponPromoteId`, `skillAffix`,
@@ -1877,3 +1880,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   flag as prop 10044 and sends its `PlayerPropNotify` even unchanged before the `SUCC` response
   (7.2 20116), as official `onSetIsAutoUnlockSpecificEquipReq`; `spawn_equipment` already reads
   the prop. In-game checks recorded unticked under ACC-262.
+- [11-27-2026] (04:26:14) `fix/player-core-force-get-hint`: `MaterialRow` reads `isForceGetHint`
+  and `queue_hint` skips a used-on-gain item without it, as official `triggerItemAddEvent`
+  (`!is_auto_used || is_force_get_hint`); the notify is dropped when `item_list` is left empty.
+  `noFirstGetHint` is not read by that branch and stays unread. In-game checks recorded
+  unticked under ACC-103.
