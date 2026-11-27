@@ -251,7 +251,6 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
   - partial: a full inbox kicks its session and slow inputs are counted; no timer, boundary or stamp loop spins after a clock move (audited; die records and group unloads no longer pile up after a set back); log lines no longer block a worker; the per-input and per-tick world paths were audited for scans that grow with the entity count (one quadratic view diff fixed) / the near 100% worker was never profiled: the last co-op server log answers pings within 15 ms at 450 inputs a second, so a profile of a loaded run is what remains; a co-op join or kick held the host's world for 0.4 to 0.85 s: the watcher login pass now refreshes the combat ability grants once, the co-op checks read each quest's mp block flag instead of the quest table, and the join and leave log their phase times, slow hooks their plugin and slow world or deferred calls their own time / the guest's quest login round now reads each main's startability from a per-pack memo instead of working it out about 6500 times, a content event copies a quest's progress only when it moves it, and the activity conds recheck once per react pass instead of once per `QuestStateChanged` (about 150 per login); the ignored game bench `a_guest_leaving_and_rejoining_three_times_stalls_neither_world` measures the host world's wait per leave and rejoin, on saved players too
   - unit-tested: game `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset`, `a_started_mp_block_quest_makes_mp_mode_unavailable`; world-combat `a_death_after_a_clock_set_back_drops_the_records_stamped_later`; world-group `a_clock_set_back_still_unloads_a_group_out_of_range_after_the_delay`; player-watcher `a_held_refresh_grants_the_group_once_the_hold_ends`, `a_hold_without_a_combat_change_leaves_the_avatars_untouched`; player-quest `a_loaded_quest_carries_its_rows_mp_block_flag`, `a_world_reads_what_the_gate_works_out_on_every_read`, `other_handlers_or_another_pack_get_their_own_startability`; feature-activity `a_burst_of_quest_changes_in_one_settle_rechecks_the_conds_once`, `a_quest_change_still_meets_the_cond_its_settle_made_true`
   - [x] **In-game:** with a host and a guest fighting at a hilichurl camp, run `time shift +8h`, wait 20 s, run `time reset` and keep fighting for six minutes; ping replies stay under a second and requests such as opening the map answer at once.
-    - FAIL 2026-11-27 L19-2: three leave/rejoin cycles raised the host world's `slow_inputs` from 28 to 36 (no WARN printed: the warning is throttled to powers of two), and the guest's first leave logged "a world call took 491ms".
   - [ ] **In-game:** host and guest in co-op, guest leaves and rejoins 3 times; the host world's `world stats` debug line (once a minute, `world{kind=Big owner=<host uid>}`) shows `slow_inputs` (inputs over `slow_input_ms`, 50 ms by default) unchanged from the line before the first leave to the line after the last rejoin, and neither world logs `a world call took`. The slow-input warning is throttled to the first and each power of two, so the counter is the evidence, not the warning.
     - FAIL 2026-11-27 L19-2: on the optimised build the host world's `slow_inputs` went from 27 to 36 over the three cycles (no warning printed, as the throttle skipped those counts), and the guest's own world logged `a world call took 491.304971ms` on the first leave, right after its `Spawned` hooks and daily reset. Fixed for rerun: the join's settle rechecked every activity cond once per `QuestStateChanged` and the quest login worked out every main's startability again for each accept; both now run once (see the partial line). Rerun reading the counter as the check now says.
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
@@ -1184,8 +1183,6 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
   - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
-    - FAIL 2026-11-26 L16-5: the player lands at scene 50055's born point and falls into the abyss
-      in a loop (`ABYSS` death); abandoning returns him where he typed it.
   - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
 
 ### 1.42 Quest commands
@@ -5773,13 +5770,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     hider); at each hide stage the hunter sees the hunter banner and the hider the hider banner.
     - FAIL 2026-11-27 L19-3: the hunter swapped to the other player in round two, but neither
       client showed a role banner at either hide start (`NormalUidOpNotify` 16 and 17 sent)
-  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
     - FAIL 2026-11-27 L19-3: `NormalUidOpNotify` (8577) went to each player with `param_index` 16
       or 17 and `duration` 5, but neither client drew a role banner, only a small "Adventure Rank
       40" line at the top centre for those seconds
     - Not fixed, client recovery: the 7.2 handler reads `param_index` from field 14 as sent and
       maps 16 and 17 through `UidOpNotifyExcelConfigData` to the hunter and rebel lines of the
       7.2 text map, queued on the in-level page's notice channel; what the run drew instead
+  - [x] **In-game:** (L18-2) with the setup above, the prepare opens the hide and seek pick page
       needs a live trace of that handler (051, "Hide and seek gallery and the seek's end").
   - [ ] **In-game:** with the setup above, let the seek's challenge run out; the server log shows
     no "ScriptLib.UpdatePlayerGalleryScore" line and no "AddExhibitionReplaceableData" line
@@ -10894,9 +10891,9 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [ ] **In-game:** sow seed 130001 (a tree crop, bundle 150001) and wait until it is ripe; the tree stands with its fruit, each fruit is picked on its own, and the tree goes with the last.
     - FAIL 2026-11-26 L17-5: the tree and both fruit show and pick one by one, but the tree stays
       drawn after the last pick (its base got a `DIE` disappear) until the realm is entered again.
-  - [x] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
     - FAIL 2026-11-26 L17-5: after the last fruit of tree crop 130001 is picked, the base 77305001 gets a DIE disappear but the 7.2 client keeps drawing the tree until the realm is re-entered.
       - Fixed for rerun: every crop gadget a sub field clears now gets `LifeStateChangeNotify` (dead) before its disappear, the tree base first, as official `HomeSubFieldData::clearGadget`.
+  - [x] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client offers no gather, or the server refuses it, and the owner can still harvest it.
 - [x] **HOM-49** Crops stay through a leave and return, and a field moved in edit mode keeps its crops; a removed field drops them.
   - unit-tested: world-home `moving_a_field_keeps_its_crops`, `removing_a_field_drops_its_crops`, `a_respawn_drops_the_crops_of_a_removed_field`, `an_old_save_without_gathers_left_refills_them`
   - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
@@ -11677,7 +11674,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** type `gcg week 294 @<uid>` (alone, it unlocks at once), challenge weekly guest 294 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** with the invitation board open (GCG-41's first check) and three Match Invitation Letters (107020), start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
   - [ ] **In-game:** `give` Xilonen, build a deck holding her with a Hydro and a Pyro character and duel an NPC guest; she starts with Source Sample: Geo at 1 stack and the Hydro and Pyro Samples, her Elemental Skill attaches Combat Blading Gear and Nightsoul's Blessing with 1 point and is then greyed out, her Normal Attack deals Geo and fills the points to 2, at the next Round Start the opponent gains Take Extra Geo, Hydro and Pyro DMG and the Gear and Blessing leave, and High-Speed Leap draws three cards.
-    - FAIL 2026-11-26 L15-3: after Ocelotlicue Point! or High-Speed Leap draws, the 7.2 client froze the table at the state before the skill until a relog and back to duel; the Technique button showed only after that relog.
+    - FAIL 2026-11-26 L15-3: after Ocelotlicue Point! or High-Speed Leap draws, the 7.2 client froze the table at the state before the skill until a relog and back to duel; the Technique button showed only after that relog. Fixed for rerun.
   - [ ] **In-game:** `give` Tour of Tepeilhuitl (216111), build a deck with Xilonen holding it and duel an NPC guest; played with Xilonen active, she equips it and uses Yohual's Scratch, and switching away and back to her raises her Nightsoul points from 1 to 2.
   - [ ] **In-game:** `give` Citlali, build a deck holding her and duel an NPC guest; her Elemental Skill deals 1 Cryo and creates Opal Shield and Itzpapa, a hit on your active character trades her point for another Opal Shield, and her Burst pierces the opposing standby characters and, on reaching 2 points, Itzpapa deals 1 more Cryo.
   - [ ] **In-game:** `give` Mamaloaco's Frigid Rain (211141), build a deck with Citlali holding it and duel an NPC guest; after an opposing character takes Melt or Frozen DMG, Mamaloaco's Frigid Rain (In Effect) shows 2 usages and your next two Hydro or Pyro hits deal 1 more.
