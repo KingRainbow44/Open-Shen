@@ -9,6 +9,7 @@ use tracing::error;
 use crate::avatar::TalentId;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
+use crate::basic::time::GameTimeLock;
 use crate::dungeon_records::{FirstPass, RunMode};
 use crate::equip::{EquipChange, EquipSlot};
 use crate::item::ObtainedItem;
@@ -57,6 +58,10 @@ pub enum PlayerEventKind {
     },
     PauseChanged {
         state: ClockState,
+    },
+    /// Official `setIsGameTimeLockedByClient`, on each change of the client's own lock.
+    ClientTimeLockChanged {
+        lock: GameTimeLock,
     },
     StaminaLimitChanged {
         limit: StaminaValue,
