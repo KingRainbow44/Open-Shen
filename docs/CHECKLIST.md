@@ -23,8 +23,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 ## 1. Blockers and bugs
 
 - [ ] **B12-3** A login with a rewind step pointing into a room (37503, room 1005 `PlayerPos`)
-  reruns the rollback but leaves the player in the big world where they logged out.
-  Tests: QST-18.
+  reruns the rollback but usually leaves the player in the big world where they logged out (one
+  login in five reached the room). Tests: QST-18.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
@@ -376,7 +376,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.14** ScriptLib: players, chains and challenges (1 test): WLD-186
 - [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (8 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (6 tests): WLD-206, WLD-207, WLD-208
-- [ ] **WLD 4.1** Gadget spawn, state and interaction (9 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219, WLD-220
+- [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219
 - [ ] **WLD 4.2** Chests and search points (7 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
 - [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-248, WLD-249
