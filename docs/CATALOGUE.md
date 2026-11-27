@@ -3326,8 +3326,9 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
       which the hide and seek gallery groups open at their load and close only when the hunter or
       the hiders win, so the console-ended plays of 11-27 left it open; the cleanup group
       133212610's one enter fire was spent at 11-26 18:01:32 and its interval refresh (24 h) was
-      not due. Both match official 3.4. Fixed for rerun: nothing to fix on this path; a same-scene
-      goto inside a region now leaves it and enters it again, as official. Rerun once 3151 is
+      not due. Both match official 3.4. Fixed for rerun: the rain path itself needs no change; a
+      separate fix found on the way makes a same-scene goto inside a region leave it and enter it
+      again, as official, so the region triggers fire on a goto rerun. Rerun once 3151 is
       closed (133212610 loaded more than 24 h after that fire closes it, or no gallery ended
       early since) with 3017 as above.
   - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
