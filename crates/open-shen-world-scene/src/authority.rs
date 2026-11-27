@@ -558,7 +558,7 @@ fn movable(world: &World, entity: Entity) -> bool {
         && world.get::<AuthorityLocked>(entity).is_none()
 }
 
-/// Official `refreshAuthority` with no player given; no pick keeps the holder.
+/// No connected viewer keeps the holder: official sets peer 0, which the next appear claims back.
 fn re_pick(
     world: &mut World,
     players: &Players,
@@ -567,6 +567,11 @@ fn re_pick(
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
 ) {
     let viewers = players.viewers_of(world, entity);
+    let (fresh, stale) = connected(world, &viewers);
+    if fresh.is_empty() && stale.is_empty() {
+        return;
+    }
+
     let Some(next) = successor(world, players, entity, &viewers) else {
         return;
     };
@@ -1583,6 +1588,26 @@ mod tests {
 
         assert_eq!(skipped.map(|entity| holder(&harness, entity)), [2, 2, 2]);
         assert_eq!(holder(&harness, closest), 3);
+    }
+
+    #[test]
+    fn a_client_refresh_of_an_entity_nobody_sees_keeps_its_holder_unannounced() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(500.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        let monster = spawn_preferring(&mut harness, scene, Vec3::ZERO, CLOSEST);
+        harness.world.get_mut::<Transform>(monster).unwrap().pos = Vec3::new(250.0, 0.0, 0.0);
+        harness.tick();
+        assert!(viewers_of(&harness.world, monster).is_empty());
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        let (owner, id) = (harness.owner, raw_id(&harness, monster));
+        client_refresh(&mut harness, owner, vec![id]);
+
+        assert_eq!(holder(&harness, monster), 2);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
     }
 
     #[test]
