@@ -87,6 +87,11 @@ pub struct WidgetRow {
     pub level_sgv_key: String,
     pub revive_materials: Vec<ItemId>,
     pub capture_tag_array: Vec<u32>,
+    /// The quick hit tree's reach from the avatar, widened by `hitRadiusTolerance`.
+    pub hit_radius: f32,
+    pub hit_radius_tolerance: f32,
+    /// Most trees one `WidgetQuickHitTreeReq` may name.
+    pub hit_num_limit: u32,
     /// A capture widget's catch unlocks its Archive entry.
     pub is_enter_codex: bool,
     pub heal_materials: HealMaterials,
