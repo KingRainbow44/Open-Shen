@@ -4541,11 +4541,14 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
 - [x] **WLD-395** A field weapon holds its gadget config's abilities, and each scene entry's enter
   info and team update carry the weapon entity's ability state as the avatar's weapon ability
   block (official `AvatarWeaponGadget` `toClient`), empty until the weapon spawns; the avatar's
-  appear carries the same state as its `SceneWeaponInfo.ability_info`.
+  appear carries the same state as its `SceneWeaponInfo.ability_info`. As official
+  `AbilityComp::toClient`, a weapon's abilities are listed only once they carry an override, so a
+  freshly spawned weapon's block is empty and not inited.
   - unit-tested: world-gadget `a_field_weapon_holds_its_gadget_config_abilities`; world-ability
     `both_enter_infos_carry_the_weapon_entitys_sync_state`,
     `an_avatar_whose_weapon_has_not_spawned_sends_an_empty_weapon_block`,
-    `an_avatars_appear_carries_its_weapon_entitys_sync_state`
+    `an_avatars_appear_carries_its_weapon_entitys_sync_state`,
+    `a_fresh_weapon_without_overrides_enters_with_an_empty_weapon_block`
   - [x] **In-game:** in co-op, the guest walks up to the host; the guest's gate trace shows the
     host avatar's `SceneEntityAppearNotify` with a weapon whose `ability_info` lists the weapon's
     abilities, and the host's weapon effects (an elemental infusion's glow) show on the guest's
@@ -13177,8 +13180,9 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
   - [ ] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
-  - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
+  - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info at 8 (abilities listed, not inited) and its weapon's at 5 (empty for a weapon whose abilities carry no override, as every 7.2 avatar weapon's `Avatar_Weapon_*` ability), and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6; the client's later `ClientAbilityInitFinishNotify` for each `weapon_entity_id` logs no unknown-entity line.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
+    - Fixed for rerun (check reworded, no server change): the empty weapon blocks and `is_inited` never set, seen again on the 11-27 MAIN62 home entry, are official 3.4. `AbilityComp::toClient` lists every ability only for an avatar or team entity and any other's only with an override (a weapon's come from its owner's talents), and `Avatar_Weapon_Metal` has no specials. `is_inited` is the client init flag, cleared by `delAvatarAndWeaponEntity` on leaving a scene and set by `ClientAbilityInitFinishNotify`, which the 7.2 client sends for the new avatars and weapons only after `EnterSceneDoneReq`.
   - [x] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
 - [x] **PRO-28** `EnterTransPointRegionNotify` (25959) and `ExitTransPointRegionNotify` (3410) carry the statue's point id and scene, sent by the client only for Statues of the Seven.
   - unit-tested: proto-v72 `v72_trans_point_region_notifies_read_the_point_and_the_scene`
