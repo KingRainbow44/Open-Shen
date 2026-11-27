@@ -395,7 +395,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (4 tests): FEA-169
-- [ ] **FEA 10.16** Gadgets (widgets) (7 tests): FEA-186, FEA-322, FEA-191, FEA-193, FEA-196, FEA-202, FEA-205
+- [ ] **FEA 10.16** Gadgets (widgets) (6 tests): FEA-186, FEA-322, FEA-191, FEA-196, FEA-202, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (1 test): FEA-254
