@@ -573,11 +573,11 @@ fn drop_parent(
     main: MainQuestId,
     state: ParentQuestState,
 ) -> Result<(), QuestError> {
+    let config_children = random::steps_of(world, player, main)
+        .unwrap_or_else(|| tables(world).quest().subs_of(main).to_vec());
     let mut book = world
         .get_mut::<QuestBook>(player)
         .ok_or(QuestError::ParentNotLive(main))?;
-    let book = &mut *book;
-    let children = children_of(book, main);
     let parent = book
         .parents
         .get_mut(&main)
@@ -598,7 +598,7 @@ fn drop_parent(
         _ => warn!("parent {main} left in state {before:?}, wanted {state:?}"),
     }
 
-    let removes = children.into_iter().map(|(quest, _)| QuestOp::Remove {
+    let removes = config_children.into_iter().map(|quest| QuestOp::Remove {
         quest,
         tell: Tell::Client,
         kind: RemoveKind::ParentEnded,
@@ -1323,6 +1323,54 @@ mod tests {
         let parents: Vec<wire::FinishedParentQuestUpdateNotify> = of(&sent);
         assert_eq!(parents[0].parent_quest_list[0].parent_quest_state, 3);
         assert_eq!(deleted(&sent), [QUEST.0]);
+    }
+
+    #[test]
+    fn a_step_accepted_behind_a_cancel_leaves_with_the_cancelled_parent() {
+        let mut harness = Harness::with_live_quest();
+        harness.handlers(TestHandlers::Refuse);
+        let gm = |quest| QuestOp::Accept {
+            quest,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        };
+        let cancel = QuestOp::CancelParent { main: MAIN };
+
+        push_all(
+            &mut harness.world,
+            harness.player,
+            [cancel, gm(QUEST), gm(NEXT)],
+        );
+        harness.settle();
+
+        let book = harness.book();
+        assert!(book.parent(MAIN).is_none());
+        assert!(book.quest(QUEST).is_none());
+        assert!(book.quest(NEXT).is_none());
+        assert_eq!(deleted(&harness.sent()), [QUEST.0, NEXT.0]);
+    }
+
+    #[test]
+    fn a_post_accept_queued_behind_a_parent_fail_still_reads_the_finished_step() {
+        let mut harness = Harness::with_live_quest();
+        harness.handlers(TestHandlers::Refuse);
+        let ops = [
+            QuestOp::Finish { quest: QUEST },
+            QuestOp::FailParent { main: MAIN },
+        ];
+
+        push_all(&mut harness.world, harness.player, ops);
+        harness.settle();
+
+        assert!(
+            harness
+                .quest_states()
+                .contains(&(NEXT, QuestState::Unfinished))
+        );
+        let book = harness.book();
+        assert!(book.parent(MAIN).is_none());
+        assert!(book.quest(NEXT).is_none());
+        assert_eq!(deleted(&harness.sent()), [QUEST.0, NEXT.0]);
     }
 
     #[test]

@@ -7075,10 +7075,10 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [x] **In-game:** finish a whole short quest; the completion banner shows and the reward items appear in the bag.
   - [x] **In-game:** `quest accept 2102301 --force`, then `quest finish` 2102301, 2102302 and 2102303; the gate trace shows `ItemAddHintNotify` reason 2 with `quest_id` 21023, and the reward popup lists the 20 Primogems and the Mora.
 - [x] **QST-8** A step that fails its parent removes the parent at once (its post steps run first), so the quest leaves the log and can be accepted again.
-  - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`
+  - unit-tested: player-quest `a_failed_parent_is_removed_and_its_quest_can_be_accepted_again`, `a_failed_quest_s_post_quests_run_before_its_parent_fails`, `a_post_accept_queued_behind_a_parent_fail_still_reads_the_finished_step`
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once, and after a relog it can be accepted again.
-- [x] **QST-9** Cancelling a parent tells the client and removes it (a finished one with `CancelFinishParentQuestNotify`); a removed child's post steps are accepted.
-  - unit-tested: player-quest `cancelling_a_parent_tells_the_client_and_removes_it`, `cancelling_a_finished_parent_sends_the_cancel_notify_and_removes_it`, `removing_a_cancelled_parent_s_child_accepts_its_post_quests`
+- [x] **QST-9** Cancelling a parent tells the client and removes it (a finished one with `CancelFinishParentQuestNotify`); a removed child's post steps are accepted; every config child is removed after the ops already queued, so a step accepted behind the cancel leaves with the parent.
+  - unit-tested: player-quest `cancelling_a_parent_tells_the_client_and_removes_it`, `cancelling_a_finished_parent_sends_the_cancel_notify_and_removes_it`, `removing_a_cancelled_parent_s_child_accepts_its_post_quests`, `a_step_accepted_behind_a_cancel_leaves_with_the_cancelled_parent`
 - [x] **QST-205** Accepting a step of a finished repeatable parent keeps the parent finished, as official 3.4 (a rerun cancels or resets the parent first), and tells the client its children were cleared; a commission step waiting on the finish step is accepted, then removed with the other config children of the finished parent, as official `internalFinishParentQuest`.
   - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`, `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`
   - see also: QST-115

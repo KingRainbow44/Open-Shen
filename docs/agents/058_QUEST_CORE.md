@@ -292,10 +292,13 @@ quests, or a random parent's rolled steps) then leaves `quests` as a silent remo
 `removeQuest(child, .., is_notify = false)` over `child_quest_list`), so a step a post-quest
 accept queued behind the finish is removed too. Parent fail and
 cancel (`internalFailParentQuest`, `internalCancelParentQuest`) record no child states: they set
-the state, notify `FinishedParentQuestUpdateNotify`, emit, grant nothing, remove every child with
-`QuestDelNotify`, then drop the parent record (`removeParentQuest`), so the main can be accepted
-again. Cancelling a finished parent notifies `CancelFinishParentQuestNotify` instead and drops it
-too.
+the state, notify `FinishedParentQuestUpdateNotify`, emit, grant nothing, queue a remove with
+`QuestDelNotify` for every config child (as parent finish, over `child_quest_list`), then queue
+the parent record's drop (`removeParentQuest`), so the main can be accepted again. Cancelling a
+finished parent notifies `CancelFinishParentQuestNotify` instead and drops it too. The removes
+join the back of the queue like any op, so an op already waiting (a post-quest accept reading a
+finished step, an accept of the same main) runs first, and a step it accepts leaves with the
+parent.
 
 Lent avatars: a quest that lends avatars (the first mirror users, M5, through 059's recovered
 mirror team execs) takes frozen copies with 056's `mirror::snapshot(world, player, source,
@@ -1811,3 +1814,17 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   random parent's rolled steps), not only the steps live at finish time, as official
   `internalFinishParentQuest` over `child_quest_list`: the step a post-quest accept queued behind
   the finish op had stayed live under the finished parent (QST-205; test seen failing first).
+- [11-27-2026] (05:17:36) A parent fail or cancel removes every config child (the main's sub
+  quests, or a random parent's rolled steps), not only the steps live when it runs, as official
+  `internalFailParentQuest` and `internalCancelParentQuest` over `child_quest_list`, in plain FIFO
+  order: a cancel run inside a drain with an accept of the same main queued behind it had left the
+  accepted step under no parent (QST-9; tests
+  `a_step_accepted_behind_a_cancel_leaves_with_the_cancelled_parent` and
+  `a_post_accept_queued_behind_a_parent_fail_still_reads_the_finished_step`, seen failing first).
+  No in-game check: the client cannot show the queue order.
+- [11-27-2026] (05:17:36) Checked, not changed: a GM accept of a step whose main is finished and
+  not repeatable stays refused. Official `acceptQuest(is_force)` skips `canAcceptQuest`, but both
+  its callers refuse first: GM `QUEST ACCEPT <id>` on any parent in state `FINISHED`, and
+  `forceAcceptQuestByMUIP` on a finished non-repeatable one. Left open: official GM also refuses a
+  finished repeatable parent and skips the single-mode check, and a coop start point forces its
+  accept with no parent check at its call site; ours accepts the first and checks the other two.
