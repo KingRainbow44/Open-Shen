@@ -89,6 +89,7 @@ pub struct QuestTables {
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
+    quest_var_readers: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_content: BTreeMap<(QuestContentType, i64), Vec<QuestId>>,
     entrances: BTreeMap<MainQuestId, Vec<QuestId>>,
     chapter_begun_by: BTreeMap<MainQuestId, ChapterId>,
@@ -160,6 +161,11 @@ impl QuestTables {
         self.post_quests.get(&quest).map_or(&[], Vec::as_slice)
     }
 
+    /// Steps of other mains whose `QUEST_VAR_NOT_EQUAL` accept cond names `main` in `params[2]`.
+    pub fn quest_var_readers(&self, main: MainQuestId) -> &[QuestId] {
+        self.quest_var_readers.get(&main).map_or(&[], Vec::as_slice)
+    }
+
     /// Official `event_quest_map_`: steps with a finish or fail content of `kind` on `param`.
     pub fn content_candidates(&self, kind: QuestContentType, param: i64) -> &[QuestId] {
         self.by_content
@@ -222,6 +228,14 @@ impl QuestTables {
                     .or_default()
                     .push(sub.id);
 
+                let named = cond.named_parent().filter(|&parent| parent != sub.main);
+                if let (QuestCondType::QuestVarNotEqual, Some(parent)) = (kind, named) {
+                    self.quest_var_readers
+                        .entry(parent)
+                        .or_default()
+                        .push(sub.id);
+                }
+
                 let waits_on_state = reads_state(kind);
                 let Ok(before) = u32::try_from(first) else {
                     continue;
@@ -244,6 +258,7 @@ impl QuestTables {
             .by_accept_cond
             .values_mut()
             .chain(self.post_quests.values_mut())
+            .chain(self.quest_var_readers.values_mut())
             .chain(self.by_content.values_mut())
         {
             list.dedup();
@@ -711,6 +726,27 @@ mod tests {
         );
         assert!(tables.post_quests(QuestId(101)).is_empty());
         assert_eq!(tables.entrances_of(MainQuestId(1)), [QuestId(100)]);
+    }
+
+    #[test]
+    fn quest_var_readers_list_steps_naming_another_main_s_vars() {
+        let not_equal = |parent| cond(QuestCondType::QuestVarNotEqual, &[0, 1, parent]);
+        let equal = cond(QuestCondType::QuestVarEqual, &[0, 1, 2]);
+        let unnamed = cond(QuestCondType::QuestVarNotEqual, &[0, 1]);
+        let tables = tables(
+            vec![
+                sub(100, 1, 1, vec![not_equal(2)]),
+                sub(101, 1, 2, vec![not_equal(1)]),
+                sub(102, 1, 3, vec![not_equal(0)]),
+                sub(103, 1, 4, vec![equal]),
+                sub(104, 1, 5, vec![unnamed]),
+            ],
+            vec![],
+        );
+
+        assert_eq!(tables.quest_var_readers(MainQuestId(2)), [QuestId(100)]);
+        assert!(tables.quest_var_readers(MainQuestId(1)).is_empty());
+        assert!(tables.quest_var_readers(MainQuestId(0)).is_empty());
     }
 
     #[test]
