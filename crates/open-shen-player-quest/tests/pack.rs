@@ -9,7 +9,7 @@ use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
-use open_shen_player_quest::shape::{ShapeFinding, Strength, shape};
+use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
@@ -892,6 +892,9 @@ const B5_MAINS: [u32; 35] = [
     40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
 ];
 
+/// B5's rows co-accept its six endings, and three fail while another is live; back to capture.
+const B5_LIVE_FAIL_MAIN: MainQuestId = MainQuestId(25032);
+
 #[test]
 fn the_b5_mains_keep_no_derived_finding() {
     let Some(data) = real_pack() else {
@@ -900,10 +903,14 @@ fn the_b5_mains_keep_no_derived_finding() {
 
     let found = shape(data.quest());
 
+    let live_fail = |finding: &ShapeFinding| {
+        finding.main == B5_LIVE_FAIL_MAIN && finding.kind == ShapeKind::FailOnCoAccepted
+    };
     let left: Vec<&ShapeFinding> = found
         .iter()
         .filter(|finding| B5_MAINS.contains(&finding.main.0))
         .filter(|finding| finding.kind.strength() == Strength::Derived)
+        .filter(|finding| !live_fail(finding))
         .collect();
     assert!(left.is_empty(), "{left:#?}");
 }
@@ -918,6 +925,38 @@ fn each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
 
     let open = left_open_after_forced_play(&data, mains);
     assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Plan 080 B6: 74014's steps fail on its rowless entrance, 74246's on a step the rules co-accept.
+const B6_FAIL_CONTENT_MAINS: [u32; 2] = [74014, 74246];
+
+#[test]
+fn the_b6_fail_content_mains_report_the_fail_kinds() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let fail_kinds = [ShapeKind::FailPastRowless, ShapeKind::FailOnCoAccepted];
+    let fails: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| B6_FAIL_CONTENT_MAINS.contains(&finding.main.0))
+        .filter(|finding| fail_kinds.contains(&finding.kind))
+        .collect();
+    let fail = |main, quest, kind, anchor, blocking| ShapeFinding {
+        main: MainQuestId(main),
+        quest: QuestId(quest),
+        kind,
+        anchor: Some(QuestId(anchor)),
+        blocking,
+    };
+    let expected = [
+        fail(74014, 7401414, ShapeKind::FailPastRowless, 7401401, false),
+        fail(74014, 7401417, ShapeKind::FailPastRowless, 7401401, true),
+        fail(74246, 7424602, ShapeKind::FailOnCoAccepted, 7424603, true),
+    ];
+    assert_eq!(fails, expected.iter().collect::<Vec<_>>());
 }
 
 /// Mains whose parent never finishes when each live step is forced through in data order.
