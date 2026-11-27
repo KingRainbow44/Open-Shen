@@ -685,7 +685,11 @@ fn dispatch(task: &mut WorldTask, input: InboundPacket);
 ```
 
 1. `PlayerIndex::get(uid)`; missing means the player left after the packet was queued: drop at
-   `debug!`.
+   `debug!`. Found, the player's `LastPing` (020) is set to `WallClock` now, before the decode,
+   whatever the kind: official `defaultProcessPacketFunc` refreshes `last_recv_ping_time_` there
+   for every reliable packet the client may send, and every client packet is reliable over KCP
+   (the official gate marks each one so). The ping timeout (031) and 039's stale-holder check
+   read it.
 2. `Packet::decode_base(kind, &body)`; a failure is dropped as above.
 3. `registry.handler(kind)`; missing: drop with a throttled `debug!` naming the kind. No
    generic error response exists in the protocol, so none is sent.
@@ -880,7 +884,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
 - `runtime/task.rs` also: `an_oversize_frame_kicks_only_its_receivers_and_keeps_the_tunnel`.
 - `runtime/dispatch.rs`: `a_response_is_flushed_after_the_notifies_its_request_caused`,
   `a_response_carries_its_request_client_seq`, `a_packet_for_a_player_not_in_the_world_is_dropped`,
-  `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`.
+  `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`,
+  `any_client_packet_stamps_the_last_ping_even_one_nothing_handles`.
 - `runtime/task.rs`: `a_world_with_players_ticks_ten_times_per_second`,
   `a_world_without_players_neither_ticks_nor_fires_timers`,
   `a_due_timer_fires_between_ticks_at_its_deadline`,
@@ -1392,3 +1397,12 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `no_handler_outside_an_events_content_kinds_moves_on_it` (058), seen failing first, and
   `a_quest_state_reaches_the_steps_naming_it_and_a_quest_var_its_mains_steps` (058). In-game
   check under ACC-42, not run.
+- [11-27-2026] (13:31:33) `fix/game-ping-stamp-on-every-packet`: dispatch stamps `LastPing` on
+  every client packet for a player found in the world, before the decode (step 1 above), as
+  official `defaultProcessPacketFunc` does; `PingReq` no longer stamps it itself (031). Official
+  also requires the command to be in its client-allowed set; ours has no such set, and only
+  client frames reach dispatch. Test `any_client_packet_stamps_the_last_ping_even_one_nothing_handles`
+  seen failing first. `a_joined_world_keeps_its_pace_after_a_clock_shift_and_reset` now pings
+  both sessions after its first minute, since its 140 s of silence trips the ping timeout once
+  the join's packets stamp `LastPing`. No in-game check of its own: 039's WLD-404 stale-host
+  check covers it.
