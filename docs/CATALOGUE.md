@@ -4474,9 +4474,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `random_create_makes_one_gadget_of_the_list`,
     `create_gadget_places_the_gadget_in_the_actions_room`,
     `create_gadget_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
-  - [x] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     `a_moving_platform_with_its_owners_sight_group_is_seen_exactly_with_the_owner`,
     `created_gadgets_and_moving_platforms_take_their_owners_group_vision_type`
+  - [x] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
   - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it died,
     for a co-op partner too.
