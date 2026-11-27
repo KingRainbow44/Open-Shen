@@ -3929,6 +3929,33 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   - Not changed: the member `uid`. Whether the 7.2 client resolves a uid-less member differently
     from 3.4 is unknown; a client probe settles it if the rerun still fails. WLD-291's new
     co-op join check is unticked, not run.
+- [11-27-2026] (13:46:25) In-game failure L20-5 rerun on main b1a4a558b (the guest still loads
+  broken) on `fix/world-gadget-rider-scene-team-on-join`. No server change; every packet the guest
+  gets matches official 3.4:
+  - Join (13:28): the guest's team update has the host's riding avatar on the scene with
+    `cur_vehicle_info`, its other avatar off; the boat then the seated avatar appear MEET. The
+    host's single-to-co-op re-entry (`ENTER_GOTO`, reason 58) hides its avatar, the team update
+    at its `SceneInitFinishReq` lists it off the scene, and it appears again (TRANSPORT) still
+    seated. Official 3.4 does the same: `Player::disappearInCurScene` runs
+    `PlayerVehicleComp::onDisappearInCurScene`, which gets the rider off only when the goto moves
+    it more than `getVehicleTransferMaxDistance` from the vehicle (here 0 m), and
+    `Avatar::toClient` fills the seat only while `isOnScene`. The other `exitVehicle` callers
+    (leaving the scene, `checkVehicleDistance` on a move, boarding another, the interact request,
+    the vehicle leaving the scene, a GM command) do not run on the world turning co-op.
+  - The guest relog at 13:31, while the host rode and with no host re-entry, broke the same way,
+    so the re-entry is not the trigger. A relog after the host got off (13:33) loaded fine; the
+    only difference is the seated host (its avatar's `cur_vehicle_info`, the boat's member).
+  - Client recovery from the 7.0 client, matched by fields: the boat appear and
+    `VehicleInteractRsp` both store each member's avatar guid by `pos` on the gadget and never
+    read `uid`, so adding the member uid would change nothing. An avatar's `cur_vehicle_info`
+    goes onto that avatar's own data object (built per appear from its guid): entity id, seat,
+    its `gadget_id` and `vehicle_type`, and the enter pose; leaving with a type of 2 to 5 raises
+    a UI event. We send `entity_id` and the seat, as official 3.4 `fillVehicleInfo` does. Where
+    the guest's own skill bar and team slots pick up the host's seat was not found statically.
+  - Not built: filling `gadget_id`, `vehicle_type` and the enter pose (no evidence the guest
+    needs them, and official 3.4 sent none of them). Next is a probe on the guest client after it
+    loads: its current avatar entity and guid, that avatar's vehicle fields, the boat's seat guids.
+    WLD-291's co-op join check stays unticked, not run.
 - [11-27-2026] (08:00:28) Authority review fixes on `fix/world-scene-authority-official-rules`:
   a driver getting off now drops the vehicle's forced hold with its lock (039's
   `unlock_authority`), so the next refresh re-picks it if the driver no longer sees the boat;

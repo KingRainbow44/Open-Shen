@@ -40,10 +40,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
   move now carries its riders' current avatars (official `processVehicleExtraMove`). Tests:
   WLD-400, WLD-291, WLD-295, QST-171 (81075, then 81078's dash, which was not judged).
-- [ ] **L20-5** (fixed for rerun) A guest who joins while the host rides a Waverider loads into a
-  broken scene: the team slots show "?" and the skill bar is the Waverider's, until a relog. The
-  guest's team update named the seat on the host's off-field avatars too; as official 3.4, only an
-  avatar on the scene now carries `cur_vehicle_info`. Tests: WLD-291.
+- [ ] **L20-5** (rerun failed, needs a client probe) A guest who joins while the host rides a
+  Waverider loads into a broken scene: the team slots show "?" and the skill bar is the
+  Waverider's, until the host gets off and the guest relogs. What the guest is sent matches
+  official 3.4 (048, 11-27 13:46); the probe has to show which avatar the guest client takes as
+  its own after the boat and the seated host appear, and what it does with a `cur_vehicle_info`
+  that carries only the entity id. Tests: WLD-291.
 - [ ] **H26-2 / L18-2** (fixed for rerun, partly blocked) Hide and seek players keep their own
   team and abilities, and neither client opens the skill pick page or draws its countdowns
   (reported by the human 2026-11-26; L18-2 from the in-game lead). Cause: the single avatar scene
