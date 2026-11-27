@@ -222,14 +222,11 @@ impl QuestTables {
                     .or_default()
                     .push(sub.id);
 
-                let reads_state = matches!(
-                    kind,
-                    QuestCondType::StateEqual | QuestCondType::StateNotEqual
-                );
+                let waits_on_state = reads_state(kind);
                 let Ok(before) = u32::try_from(first) else {
                     continue;
                 };
-                if reads_state && cond.params.len() > 1 && self.subs.contains(QuestId(before)) {
+                if waits_on_state && cond.params.len() > 1 && self.subs.contains(QuestId(before)) {
                     self.post_quests
                         .entry(QuestId(before))
                         .or_default()
@@ -262,11 +259,7 @@ impl QuestTables {
             let mut driven = false;
             let mut entrance = false;
             for cond in &accept.conds {
-                let reads_state = matches!(
-                    cond.kind.known(),
-                    Some(QuestCondType::StateEqual | QuestCondType::StateNotEqual)
-                );
-                if !reads_state {
+                if !cond.kind.known().is_some_and(reads_state) {
                     continue;
                 }
                 driven = true;
@@ -540,6 +533,17 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
     Ok(())
 }
 
+/// A cond whose first param is a quest it waits on the state of.
+fn reads_state(kind: QuestCondType) -> bool {
+    matches!(
+        kind,
+        QuestCondType::StateEqual
+            | QuestCondType::StateNotEqual
+            | QuestCondType::QuestStateNotEqual
+            | QuestCondType::StateInterval
+    )
+}
+
 fn fill_comb(comb: &mut LogicType, seeded: LogicType) {
     if *comb == LogicType::None {
         *comb = seeded;
@@ -673,6 +677,40 @@ mod tests {
             tables.accept_candidates(QuestCondType::PlayerLevelEqualGreater, 1),
             [QuestId(100)]
         );
+    }
+
+    #[test]
+    fn post_quest_index_and_entrances_read_the_post_3_4_state_conds() {
+        let tables = tables(
+            vec![
+                sub(
+                    100,
+                    1,
+                    1,
+                    vec![cond(QuestCondType::PlayerLevelEqualGreater, &[1])],
+                ),
+                sub(
+                    101,
+                    1,
+                    2,
+                    vec![cond(QuestCondType::QuestStateNotEqual, &[100, 3])],
+                ),
+                sub(
+                    102,
+                    1,
+                    3,
+                    vec![cond(QuestCondType::StateInterval, &[100, 101])],
+                ),
+            ],
+            vec![],
+        );
+
+        assert_eq!(
+            tables.post_quests(QuestId(100)),
+            [QuestId(101), QuestId(102)]
+        );
+        assert!(tables.post_quests(QuestId(101)).is_empty());
+        assert_eq!(tables.entrances_of(MainQuestId(1)), [QuestId(100)]);
     }
 
     #[test]
