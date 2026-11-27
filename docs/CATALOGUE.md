@@ -2328,7 +2328,7 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     `the_init_game_time_reads_fractional_hours`,
     `the_owners_spawn_restores_the_saved_game_clock_and_lock`, `a_locked_game_time_does_not_advance`
   - see also: ACC-84
-  - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky shows
+  - [x] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky shows
     morning and the gate trace's `PlayerGameTimeNotify` reads `game_time` about 438 (07:18), repeated
     unchanged by the 10 s syncs (the fresh Paimon menu has no clock yet).
 - [x] **WLD-91** The clock menu sets the time (`ChangeGameTimeReq`): only the scene owner, at most
@@ -4105,7 +4105,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [ ] **In-game:** type `time shift +1d` on stdin, defeat the Electro Hypostasis, type `time
     reset`, relog and leave the chest unclaimed; it fades ten minutes after the defeat, not a day
     later.
-  - [ ] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
+  - [x] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
     3, group 133001313); the resin shortage message shows and the chest stays.
 - [x] **WLD-240** Weekly bosses show the weekly discount (half resin) in the chest dialog for the
   first three claims of the week, the fourth costing full resin, and a claim past the weekly take
@@ -6650,7 +6650,7 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - unit-tested: world-group `the_last_viewer_leaving_fails_the_challenge`, `a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify`, `a_guest_walking_into_a_running_challenge_gets_its_banner_each_time`, `an_effigy_dungeon_keeps_its_challenge_when_the_last_viewer_looks_away`, `an_effigy_dungeon_fails_its_challenge_when_the_last_viewer_leaves_the_scene`, `a_view_reset_fails_the_challenges_of_the_last_viewer`; game `a_leaving_guest_is_told_what_its_scene_leave_sent_it_before_it_moves_on`
   - [x] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
   - [x] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out of range; the guest's banner goes while the host's challenge keeps counting.
-  - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
+  - [x] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group; the guest's banner appears with the current kill count and time, and goes again on leaving.
   - [x] **In-game:** in co-op, the host starts a challenge with the guest near it, then the guest leaves the world from the co-op menu; the guest's own world shows no challenge banner while the host's challenge keeps counting.
 - [x] **DUN-5** `DungeonInterruptChallengeReq` interrupts a running challenge from the client (official `finishChallengeByClient`): the request's row needs an `interruptButtonType`, a host button the sender in its own world; the challenge fails with the group's fail event (official checks the finish reason, not the interrupt stat, before skipping events), and a row with `isTransBackWhenInterrupt` moves the sender to the group's block entry. Every refusal answers -1.
   - unit-tested: world-group `a_button_lets_through_everyone_but_a_host_button_only_the_world_owner`, `a_host_interrupt_fails_the_challenge_with_its_event`, `a_host_button_refuses_a_guest_and_a_row_without_one_refuses_everyone`, `an_interrupt_needs_a_known_row_a_loaded_group_and_a_running_index`, `a_trans_back_row_moves_the_interrupter_to_the_group_entry`
@@ -6788,7 +6788,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** type `dungeon 2205 @<uid>` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
 - [x] **DUN-24** A plot dungeon is refused to the host in co-op (official `enterDungeon`), and a guest asking for one gets plot-in-MP first.
   - unit-tested: world-dungeon `only_a_plot_dungeon_is_refused_to_the_host_in_co_op`; game `a_guest_asking_for_a_plot_dungeon_in_co_op_gets_plot_in_mp_first`
-  - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the 7.2 client opens the panel with Start greyed for each entry, so it sends no enter. Then type `dungeon 1001 @<host uid>`; the console answers `cannot enter dungeon 1001: Retcode(1118)` (`DUNGEON_CANNOT_ENTER_PLOT_IN_MP`) and nothing loads.
+  - [x] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the 7.2 client opens the panel with Start greyed for each entry, so it sends no enter. Then type `dungeon 1001 @<host uid>`; the console answers `cannot enter dungeon 1001: Retcode(1118)` (`DUNGEON_CANNOT_ENTER_PLOT_IN_MP`) and nothing loads.
 - [x] **DUN-82** A guest cannot enter a dungeon from the host's world alone (`MP_IN_MP_MODE` while the host has a team).
   - unit-tested: world-dungeon `a_guest_cannot_enter_from_the_host_world`; game `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`
   - [x] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon 5008 @<guest uid>`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
@@ -6861,7 +6861,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - crates: world-dungeon (`data.rs`)
   - partial: dungeon id, revise level and scene level are built / the 7.2 message maps only `dungeon_id`, so the two levels never reach the client
   - unit-tested: world-dungeon `an_arrival_is_told_the_dungeon_and_its_level_revise`
-  - [ ] **In-game:** `tp 1710 258 -663 3` and enter Valley of Remembrance I (5008, level revise 46) from scene 3 point 42; the gate trace shows `DungeonReviseLevelNotify` (7864) with `dungeon_id` 5008 just before `PostEnterSceneRsp` (official sends it from `postEnterScene`, ahead of the reply), the client logs no decode error, and the monsters show Lv. 47 as before.
+  - [x] **In-game:** `tp 1710 258 -663 3` and enter Valley of Remembrance I (5008, level revise 46) from scene 3 point 42; the gate trace shows `DungeonReviseLevelNotify` (7864) with `dungeon_id` 5008 just before `PostEnterSceneRsp` (official sends it from `postEnterScene`, ahead of the reply), the client logs no decode error, and the monsters show Lv. 47 as before.
 - [x] **DUN-91** An `ITEM_USE_ADD_DUNGEON_COND_TIME` item (7.2's maze time items 2026 and 2027, used on gain) extends the running dungeon's time limit by its seconds times the count (official `useItemAddDungeonCondTime` and `relaxTimeRestriction`): play type 0 or the row's, the time limit timer moved, the new end time sent to the scene.
   - crates: world-dungeon (`data.rs`, `pass.rs`), resources (`excel/item.rs`), player-core (`item/mod.rs`), game seam (`dungeon.rs`)
   - unit-tested: world-dungeon `a_relax_moves_the_in_time_limit`, `a_rule_without_in_time_takes_no_relax`, `a_relax_moves_a_running_run_s_end_and_tells_the_scene`, `a_relax_for_another_play_type_changes_nothing`, `a_relax_outside_a_dungeon_is_refused`, `play_type_codes_follow_the_official_enum`; resources `a_maze_time_item_reads_its_dungeon_cond_time_op`; player-core `every_card_game_gain_op_and_the_dungeon_time_op_are_used_on_gain`; game `a_cond_time_item_relaxes_its_seconds_times_the_count`
@@ -13563,7 +13563,7 @@ Crates: proto, player-core, game. Plans: 009, 054, 057. Milestones: M1, M4.
 - [x] **PRO-217** Player props, pause and language decode on their 7.2 ids: `PlayerPropNotify` (22660), `PlayerPropChangeReasonNotify` (27727), `SetPlayerPropReq` (8505), `SetPlayerPropRsp` (8100), `OpenStateChangeNotify` (22263), `PlayerSetPauseReq` (28734), `PlayerSetPauseRsp` (24681), `PlayerSetLanguageReq` (9823), `PlayerSetLanguageRsp` (5892), `PlayerLevelRewardUpdateNotify` (26146), `TakePlayerLevelRewardRsp` (24429). Behaviour: ACC-65, WLD-363, ACC-67, ACC-68, ACC-85, WLD-93.
   - [x] **In-game:** open the Paimon menu (the game pauses), change the game language in Settings and gain Adventure EXP; the gate trace shows `PlayerSetPauseReq` (28734), `PlayerSetLanguageReq` (9823) and `PlayerPropNotify` (22660), each answered where it has a reply, none undecodable.
 - [x] **PRO-218** Naming and the opening decode on their 7.2 ids: `SetPlayerNameReq` (9429), `SetPlayerNameRsp` (21931), `PlayerNicknameNotify` (20881), `PlayerNicknameAuditDataNotify` (7718), `SetPlayerBornDataReq` (8541), `SetPlayerBornDataRsp` (414), `DoSetPlayerBornDataNotify` (5008). Behaviour: ACC-53, ACC-22.
-  - [ ] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) carrying the name, answered by `SetPlayerBornDataRsp` (414), none undecodable, and the name shows on the profile (the 7.2 opening sends no `SetPlayerNameReq`).
+  - [x] **In-game:** on a fresh account, pick the traveler and name them in the opening; the gate trace shows `SetPlayerBornDataReq` (8541) carrying the name, answered by `SetPlayerBornDataRsp` (414), none undecodable, and the name shows on the profile (the 7.2 opening sends no `SetPlayerNameReq`).
 - [x] **PRO-219** Namecards, signature and birthday decode on their 7.2 ids: `SetNameCardReq` (3230), `SetNameCardRsp` (5735), `UnlockNameCardNotify` (23430), `SetPlayerSignatureReq` (4867), `SetPlayerSignatureRsp` (1869), `PlayerSignatureNotify` (344), `PlayerSignatureAuditDataNotify` (24086), `SetPlayerBirthdayReq` (26764), `SetPlayerBirthdayRsp` (459), `UpdatePlayerShowNameCardListReq` (28628), `UpdatePlayerShowNameCardListRsp` (21097). Behaviour: ACC-55, ACC-56, ACC-54, ACC-256, FEA-90.
   - [x] **In-game:** on the profile, pick another namecard, change the signature and set a birthday; the gate trace shows `SetNameCardReq` (3230), `SetPlayerSignatureReq` (4867) and `SetPlayerBirthdayReq` (26764), each answered, none undecodable, and the profile shows them after a relog.
 
