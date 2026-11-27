@@ -284,9 +284,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   sends a quick use only for the crystal and quick hit tree kinds and handles the open page,
   instrument and take photo kinds alone. The check is reworded to The Boon of the Elder Tree
   (220059) and the feature narrowed (072, 11-26 entry). Tests: FEA-322.
-- [ ] **L18-14** `suite 133004441 1` answers "group 133004441 is not loaded" even on the group:
-  block 3004 marks it `dynamic_load`, so ACC-232's check needs a distance-loaded group or a
-  command that loads it. Tests: ACC-232.
+- [ ] **L18-14** (fixed for rerun) `suite 133004441 1` answers "group 133004441 is not loaded"
+  even on the group: block 3004 marks it `dynamic_load`. Not a server bug: official 3.4
+  `GROUP_SUITE` refuses a group the scene has not loaded too, so ACC-232's check is reworded to
+  distance-loaded group 133222301 (034, 11-26 23:30 entry). Tests: ACC-232.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
