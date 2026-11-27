@@ -12713,10 +12713,8 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli player charge-back <uid> 201 100` with the player online; Primogems drop by 100 (to 0 and into debt when fewer were held).
 - [x] **PLT-206** `run --uid <uid> -- <line>` runs any console command line on the game that registered it (preferring the one holding the target), with quoted words kept as one word.
   - unit-tested: cli `run_words_survive_the_games_line_grammar`, `run_takes_the_line_after_two_dashes`; transport `run_command_goes_to_the_lowest_game_that_registered_the_command`, `run_command_prefers_the_registered_game_holding_the_target`, `run_command_for_a_command_no_game_registered_is_unknown_command`
-  - [ ] **In-game:** `open-shen-cli run --uid <uid> -- give 202 10` with the player online; the CLI prints the game's line and Mora rises by 10.
-    - FAIL 2026-11-27 L18-9: the CLI prints "error: unknown command give" (also `help`, `heal`); only custom commands like `weather` reach a game, since games report only custom specs to node.
-  - [ ] **In-game:** `open-shen-cli run --uid <uid> -- give "Mystic Enhancement Ore" 10` with the player online; the quoted name reaches the game as one word and 10 ores arrive.
-    - FAIL 2026-11-27 L18-9: "error: unknown command give", same cause as the check above.
+  - [x] **In-game:** `open-shen-cli run --uid <uid> -- give 202 10` with the player online; the CLI prints the game's line and Mora rises by 10.
+  - [x] **In-game:** `open-shen-cli run --uid <uid> -- give "Mystic Enhancement Ore" 10` with the player online; the quoted name reaches the game as one word and 10 ores arrive.
 - [x] **PLT-207** `player kick <uid>` goes through node with the server kick reason; an offline player answers player offline.
   - unit-tested: transport `kick_goes_through_node_with_the_server_kick_reason`, `kick_of_an_offline_player_is_player_offline`
   - see also: PLT-96
@@ -12738,6 +12736,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - unit-tested: transport `find_players_asks_the_named_regions_dbgate`, `player_status_returns_each_location`, `player_status_without_uids_is_a_bad_argument`; admin `presence_maps_each_state`, `find_players_keeps_its_key_and_limit`
   - [ ] **In-game:** with uid U online and V logged out, `open-shen-cli player find --nickname <U's name>` prints U's uid, and `player status U V` prints U online on its game and V offline.
     - FAIL 2026-11-27 L18-10: `player find --nickname second2` (uid 100000012, name shown in the Paimon menu) prints nothing, `find --uid` shows an empty name column, and `player status 100000012 100000011` prints only the online uid, no offline line for 100000011.
+    - FAIL 2026-11-27 L18-10 (MAIN47 rerun): `player status 100000012 100000011` now prints 100000011 offline, but `player find --nickname second2` still prints nothing and `find --uid 100000012` still shows no name.
 - [x] **PLT-210** `player export` writes a logged-out player's last save to a file and `player import --expected-version` replaces the stored player with it, including deleting blocks the export lacks.
   - unit-tested: admin `an_exported_player_round_trips_through_the_api_export`, `an_export_of_another_format_is_a_bad_argument`; cli `import_needs_the_expected_version`, `an_export_prints_without_its_blobs`
   - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
