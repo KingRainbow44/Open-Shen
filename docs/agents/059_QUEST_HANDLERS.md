@@ -2472,8 +2472,12 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     - `QUEST_GLOBAL_VAR_NOT_EQUAL` (`content/quest.rs`): `QUEST_GLOBAL_VAR_EQUAL` with `!=`, its
       sibling's update on `GlobalVar` (set 1 while it holds) and refresh (1 while it holds). The
       data reads it so: main 14034's branch steps 1403404 to 1403411 each finish on
-      `QUEST_GLOBAL_VAR_EQUAL` 1403201 X and fail on `_NOT_EQUAL` 1403201 X, so at their start
-      only the branch the var names survives.
+      `QUEST_GLOBAL_VAR_EQUAL` 1403201 X and fail on `_NOT_EQUAL` 1403201 X. They do not start
+      together: the seeded accept rows chain them, each waiting for the one before it Finished.
+      A single fail content step (1403404, 1403405, 1403408, 1403409) fails at its start unless
+      the var names its branch. 1403406, 1403407, 1403410 and 1403411 fail on two `_NOT_EQUAL`s
+      (1403201 and 1403203) with no comb in the 7.2 data or the seed, so under AND they fail only
+      when both vars leave the branch (Progress, 11-27 review fixes).
     - `ACTIVITY_END` (`content/activity.rs`, `Needs::Plugin(ACTIVITY)`): the official 3.4 cond of
       the same name as a state content, `params[0]` a schedule (all three uses: 2045001, 2052001,
       5328001); refresh 1 once `activity_schedule_ended`, and `Set(1)` on the
