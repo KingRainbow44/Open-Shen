@@ -1339,7 +1339,7 @@ Crates: world-scene (`enter/`). Plans: 041. Milestones: M1, M6.
   - [ ] **In-game:** offer oculi at Mondstadt's Statue of the Seven until it reaches level 2
     (unlocks scene 3 force 1), then relog in Mondstadt; the burst's `SceneForceUnlockNotify` lists
     force 1 with `is_add` unset, and the wind current that level unlocks is still up.
-  - [ ] **In-game:** teleport to another waypoint in the same scene, then use each field avatar's
+  - [x] **In-game:** teleport to another waypoint in the same scene, then use each field avatar's
     skill; the gate trace shows no `PlayerEnterSceneInfoNotify` between that `SceneInitFinishReq`
     and its reply, and every skill plays.
 - [x] **WLD-6** The player's weather goes out at entry done, empty when no weather area holds the
@@ -13172,7 +13172,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - blocked: human decision (009 q1)
 - [x] **PRO-27** `PlayerEnterSceneInfoNotify` (21761) carries each avatar's ability info at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` (1144) each `SceneTeamAvatar`'s at 8 and 6, so skills and bursts play after a transfer and a co-op guest sees the host's effects.
   - unit-tested: proto-v72 `v72_avatar_enter_scene_info_takes_the_avatar_abilities_at_8_and_the_weapon_at_5`, `v72_scene_team_avatar_takes_the_avatar_abilities_at_8_and_the_weapon_at_6`
-  - [ ] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
+  - [x] **In-game:** log in, teleport to another waypoint, run `energy`, then switch to each avatar and use its skill and burst; each one plays.
   - [ ] **In-game:** with a four-avatar team, teleport to another scene; the gate trace shows `PlayerEnterSceneInfoNotify` on 21761 with every avatar's ability info (abilities listed, inited once the client's ability init finished) at 8 and its weapon's at 5, and `SceneTeamUpdateNotify` on 1144 with them at 8 and 6.
     - FAIL 2026-11-23 R04-2: every avatar's `weapon_ability_info` (5) went out empty (still built empty on main)
   - [x] **In-game:** join a co-op world as the guest and watch the host use each avatar's skill and burst; the guest sees every effect, which needs the host's `SceneTeamAvatar` ability info read at 8 and the weapon's at 6.
