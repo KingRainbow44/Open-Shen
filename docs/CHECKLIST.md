@@ -429,9 +429,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
-- [ ] client recovery (each cond's meaning, by the recovery rule of 059): QST-39
 - [ ] client recovery (each content's meaning, by the recovery rule of 059): QST-59
-- [ ] client recovery (each exec's meaning, by the recovery rule of 059): QST-77
+
 - [ ] client recovery (no 7.2 field carries them): FEA-153
 - [ ] client recovery (rule 3's reaction rule text): GCG-65
 - [ ] client recovery (scene play invite and owner messages): WLD-352
@@ -442,6 +441,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 pose notify): ACC-158
 - [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read): HOM-56
 - [ ] client recovery (the 7.2 widget type registry): FEA-182
+- [ ] client recovery (the avatar config table behind the `PLAYER_*_AVATAR` feature tags): QST-39
 
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
 - [ ] client recovery (the client ack has no 7.2 command): FEA-151
@@ -519,6 +519,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (QST-16): QST-216 (test), QST-222 (test)
 - [ ] prerequisite (WLD-75's sprint and glide crossing check showing the lag): WLD-76
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
+- [ ] prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does): QST-39 (test)
 - [ ] prerequisite (a 7.2 draft that autostarts a gallery outside the island party; none does): FEA-220 (test)
 - [ ] prerequisite (a 7.2 fail settle while a die prompt is up in a row with the flag; none of the 27 has a time limit): DUN-94 (test)
 - [ ] prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does): WLD-221 (test)

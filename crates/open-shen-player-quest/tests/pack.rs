@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -7,6 +8,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
+use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
@@ -18,7 +20,8 @@ use open_shen_player_quest::{
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    Area, LogicType, OverlaySource, QuestCondType, ResourcePack, ResourcesConfig, TypeName,
+    Area, LogicType, OverlaySource, QuestCond, QuestCondType, ResourcePack, ResourcesConfig,
+    TypeName,
 };
 use open_shen_types::{
     AvatarId, EntityId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
@@ -623,6 +626,98 @@ fn main_2009_s_parent_finishes_on_its_seeded_rows() {
     let book = world.get::<QuestBook>(player).unwrap();
     let parent = book.parent(main).map(|parent| parent.state);
     assert_eq!(parent, Some(ParentQuestState::Finished));
+}
+
+/// The three most used recovered conds; the 7.2 data uses them only in talk begin conds.
+#[test]
+fn the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_client_would() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, _react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    let mut checked: BTreeMap<QuestCondType, usize> = BTreeMap::new();
+    for talk in data.quest().talk.talks.iter() {
+        for talk_cond in &talk.begin_cond {
+            let Some(kind) = talk_cond.kind.known() else {
+                continue;
+            };
+            let expected = match kind {
+                QuestCondType::QuestStateNotEqual => talk_cond.number(1) != Some(0),
+                // Every global var these talks name defaults to 0.
+                QuestCondType::QuestGlobalVarNotEqual => talk_cond.number(1) != Some(0),
+                QuestCondType::StateInterval => false,
+                _ => continue,
+            };
+            let cond = QuestCond {
+                kind: TypeName::Known(kind),
+                params: (0..2)
+                    .map(|index| talk_cond.number(index).unwrap())
+                    .collect(),
+                ..QuestCond::default()
+            };
+            let cx = CondCx {
+                world: &world,
+                player,
+                quest: QuestId(0),
+                main: talk.quest_id,
+            };
+
+            let holds = (cond_handler(kind).unwrap().eval)(&cx, &cond);
+            assert_eq!(holds, expected, "talk {:?}: {talk_cond:?}", talk.id);
+            *checked.entry(kind).or_default() += 1;
+        }
+    }
+
+    assert_eq!(checked.len(), 3, "{checked:?}");
+}
+
+/// Talk 60114's begin cond: `STATE_INTERVAL` over 60101 and 60115.
+#[test]
+fn state_interval_holds_from_its_first_quest_s_start_until_its_second_finishes() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        ANY_CHAPTER_LEVEL,
+    );
+    let interval = QuestCond {
+        kind: TypeName::Known(QuestCondType::StateInterval),
+        params: vec![60101, 60115],
+        ..QuestCond::default()
+    };
+    let holds = |world: &World| {
+        let cx = CondCx {
+            world,
+            player,
+            quest: QuestId(0),
+            main: MainQuestId(601),
+        };
+        (cond_handler(QuestCondType::StateInterval).unwrap().eval)(&cx, &interval)
+    };
+    assert!(!holds(&world));
+
+    force_accept(&mut world, player, QuestId(60101), Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert!(holds(&world));
+
+    force_accept(&mut world, player, QuestId(60115), Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert!(holds(&world));
+
+    force_finish(&mut world, player, QuestId(60115)).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert!(!holds(&world));
 }
 
 /// Finishes each live step in data order, a shared talk right after its plot step:

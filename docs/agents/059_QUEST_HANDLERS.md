@@ -2443,3 +2443,66 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `a_current_avatar_change_accepts_quests_waiting_on_the_new_avatar_s_element` (a wind traveler
   replacing an elementless lead accepts a wind quest and a can-change quest), seen failing first.
   No in-game check, as before.
+- [11-27-2026] (12:49:38) QST-39 and QST-77 client pass and design on
+  `feat/player-quest-post-34-conds-execs`. Usage in the 7.2.0 pack: no accept row
+  (`QuestAccept`) names a post-3.4 cond; the 54 post-3.4 cond types it uses all sit in talk begin
+  conds (the 7.2 client checks them; official 3.4 never evaluates a talk begin cond on the
+  server), so none blocks a main today. Execs: 2,513 post-3.4 rows over 50 types, led by
+  `UNLOCK_MIRROR_AVATAR_TEAM` 1106, `SET_IS_GAME_TIME_LOCKED_V2` 227,
+  `SET_MAP_LAYER_UNLOCK_STATE` 226, `UNLOCK_AVATAR_TEAM_V2` 164 and `BATCH_SET_QUEST_VAR` 155.
+  - Evidence: the 7.2 client's talk cond evaluator (RVA `0x85F5340`, a switch over the cond type
+    with params 0 to 2 as ints) reads each recovered cond through the same accessor as its 3.4
+    sibling's case: 119 `QUEST_STATE_NOT_EQUAL` is case 2 (`STATE_NOT_EQUAL`) line for line;
+    118 `QUEST_GLOBAL_VAR_NOT_EQUAL` reads the global var of case 44 and compares `!=`; 117
+    `QUEST_VAR_NOT_EQUAL` reads the quest var of case 24 and compares `!=`; 114, 115 and 116
+    `ITEM_NUM_EQUAL`, `_GREATER` and `_LESS` read the item count of case 3 (`PACK_HAVE_ITEM`)
+    and compare `==`, `>` and `<` with param 1; 110 `STATE_INTERVAL` holds while quest param 0
+    is `UNFINISHED` or `FINISHED` and quest param 1 is missing, `UNSTARTED` or `UNFINISHED`
+    (both through the quest manager's lookup and the state getter, RVA `0x15001B570`, a copy of
+    case 1's); 132 `PRESENT_AT_SPECIFIC_SCENE` compares the scene with param 0, negated when
+    param 1 is 1.
+  - Design, each `Recovered`, `Needs::Core`: `QUEST_STATE_NOT_EQUAL` reuses
+    `state::state_not_equal`; `state::state_interval` (a missing param reads as quest 0, as the
+    client's: a missing first fails, a missing second holds); `vars::quest_var_not_equal` (the
+    main param 2 names, else the accepting quest's parent; talk 7518501 names 75178, not its own
+    main; the 3.4 siblings ignore param 2, which accept row 200918 fills with a sub quest id) and
+    `vars::global_var_not_equal`; `items::item_num_equal`,
+    `item_num_greater`, `item_num_less`; `present_at_specific_scene` gains the param 1 negation.
+  - Accept checks (agent picks, no 3.4 source): the global var write runs
+    `QUEST_GLOBAL_VAR_NOT_EQUAL` beside its siblings; every item obtain or loss runs the three
+    `ITEM_NUM_*` conds of that item, as their contents move on every count change;
+    `QUEST_VAR_NOT_EQUAL` rides the quest var change of the parent it names (resources'
+    `quest_var_readers` add the steps of other mains); resources' post quest index and entrance
+    rule read `QUEST_STATE_NOT_EQUAL` and `STATE_INTERVAL` (its
+    param 0) as they read `STATE_EQUAL`, so a state change of param 0 accepts the step.
+  - Not recovered, conds: `PLAYER_CURRENT_AVATAR`, `_NOT_AVATAR`, `PLAYER_TEAM_CONTAINS_AVATAR`,
+    `_NOT_CONTAINS_AVATAR` and `PLAYER_HAVE_AVATAR` (param 1, as 1011 or 2201, is a feature tag
+    looked up through a per-avatar config table the pack does not carry; params 2 and 3 admit
+    trial avatars); `PACK_HAVE_ANY_ITEM` (the evaluator's default case, false);
+    `PACK_HAVE_ITEM_WITH_ID` (compares an id read off a manager that is not the bag);
+    `WORLD_LEVEL_REACH` (reads `PLAYER_WORLD_LEVEL_LIMIT >= param 0`, recovered, not built:
+    nothing raises a change of that prop); the vehicle, gadget, story and activity kinds wait on
+    the systems that own them.
+  - Not recovered, execs: none newly. The 7.2 client runs no quest exec (the 11-22 21:43:22
+    entry), so an exec's effect is server behaviour; the four unrecovered kinds above
+    `BATCH_SET_QUEST_VAR` keep the two readings earlier entries record, and
+    `UNLOCK_AVATAR_TEAM_V2` stays as its precedent: 40 of the 45 mains using it lock no team at
+    all. `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` write value 2 (6001 and 6002), which the
+    3.4 flag sibling cannot hold; `SET_MAP_LAYER_UNLOCK_STATE` has no 7.2 message the protocol
+    names yet. The 079 capture still decides them.
+  - Tests: one per cond in its file (holds, fails, short params), the accepts on an item change,
+    a global var write and a quest start in `trigger.rs`, resources' post quest index, and a
+    real-pack test that evaluates every talk begin cond of the three most used recovered kinds on
+    a fresh player. In-game checks for `QUEST_STATE_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL`
+    on QST-39, blocked until an accept row names them.
+- [11-27-2026] (13:02:51) Built as designed above on `feat/player-quest-post-34-conds-execs`;
+  every new test was seen failing on a `todo!()` stub first (the real-pack one on the
+  `STATE_INTERVAL` stub), then passing. The harness pack gains mains 971 to 973, one per new
+  accept path. No exec changed. Nothing here is server-side only, so 079 gains nothing.
+- [11-27-2026] (13:32:34) Review fixes on `feat/player-quest-post-34-conds-execs`, the design
+  bullets above reworded to match: `STATE_INTERVAL` holds with no second param, as the 7.2
+  client's quest 0 reads; `QUEST_VAR_NOT_EQUAL` reads the main its param 2 names, and a quest var
+  change re-checks the steps of other mains naming it (harness main 974). `QUEST_VAR_EQUAL`,
+  `_GREATER` and `_LESS` keep ignoring param 2, as official 3.4 does. The real-pack tests pin the
+  global var expectation to the pack's 0 defaults and run talk 60114's `STATE_INTERVAL` (60101,
+  60115) through a start, a second start and a finish. The new unit tests were seen failing first.

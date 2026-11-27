@@ -164,6 +164,14 @@ pub struct QuestContent {
     pub count: u32,
 }
 
+impl QuestCond {
+    /// `params[2]` as the main whose quest vars a post-3.4 quest var cond reads, when non-zero.
+    pub fn named_parent(&self) -> Option<MainQuestId> {
+        let parent = u32::try_from(*self.params.get(2)?).ok()?;
+        (parent != 0).then_some(MainQuestId(parent))
+    }
+}
+
 impl QuestContent {
     /// Official `Quest::isCondSatisfy`: a count of 0 needs one step like a count of 1.
     pub fn target(&self) -> u32 {
