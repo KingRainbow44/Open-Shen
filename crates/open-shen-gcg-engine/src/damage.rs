@@ -72,6 +72,7 @@ impl Duel {
         });
         let mut actions = Vec::new();
         let mut details = Vec::new();
+        let mut decreased_by = Vec::new();
         let amount = if piercing {
             damage.amount
         } else {
@@ -84,6 +85,7 @@ impl Duel {
 
             self.stats[target_side].shield_absorbed += revision.halved;
             let absorbed = self.absorb(catalog, damage.target, revision.amount);
+            decreased_by.extend(absorbed.shields.iter().filter_map(|shield| shield.card));
             details.extend(absorbed.shields);
             actions.extend(absorbed.actions);
 
@@ -172,6 +174,7 @@ impl Duel {
         actions.push(Action::Fire(Event {
             character: Some(damage.target),
             by: actor,
+            decreased_by,
             ..event(TriggerPoint::TakeDamage, self.owner(damage.target))
         }));
         if let Some(reaction) = reaction {
@@ -344,6 +347,10 @@ mod tests {
     const WALL: u32 = 900_012;
     /// A summon with 1 `SHIELD` usage, 2 damage a point, one point a hit.
     const BUNNY: u32 = 900_013;
+    /// Stonehide: 3 usages as shield, one a hit, one more when it decreased a Geo hit.
+    const STONE: u32 = 900_014;
+    /// `HALVE` that takes no usage.
+    const HALVE_KEEPING: u32 = 900_015;
     const ON_ACTIVE: Place = Place::Status { on: Target::Active };
 
     /// One status per id above, each holding its one modifier and two usages.
@@ -358,6 +365,10 @@ mod tests {
                 r#"{"type": "BeingHitDamageRevise", "delta": -1}"#,
             ),
             (HALVE, r#"{"type": "BeingHitDamageReduceToHalf"}"#),
+            (
+                HALVE_KEEPING,
+                r#"{"type": "BeingHitDamageReduceToHalf", "keep_usage": true}"#,
+            ),
             (GUARD, r#"{"type": "AddShield", "points": 2}"#),
             (
                 INFUSE,
@@ -395,6 +406,17 @@ mod tests {
         let catalog = with_card(catalog, WALL, GcgCardType::OnStage, wall);
 
         with_card(catalog, BUNNY, GcgCardType::Summon, bunny)
+    }
+
+    /// `STONE` on top of `catalog`.
+    fn stonehide(catalog: TestCatalog) -> TestCatalog {
+        let stone = r#""usage": {"count": 3},
+            "modifiers": [{"type": "AddShield", "token": 8, "limit_one_times": 1}],
+            "triggers": [{"point": "TakeDamage", "consume": 1, "then": [], "when": {"type": "All",
+                "of": [{"type": "CurDamageElement", "of": [{"Of": "Geo"}]},
+                    {"type": "DecreasedByThis"}]}}]"#;
+
+        with_card(catalog, STONE, GcgCardType::State, stone)
     }
 
     /// Puts each status of `ids` on `owner`'s active character.
@@ -813,6 +835,19 @@ mod tests {
     }
 
     #[test]
+    fn a_halving_keeping_its_usage_spends_none() {
+        let catalog = modifiers(CardCatalog::for_tests());
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[HALVE, HALVE_KEEPING]);
+
+        let lost = physical_hit(&mut duel, &catalog, 4);
+
+        assert_eq!(lost, 1);
+        assert_eq!(usages(&duel, Controller::B, HALVE), 1);
+        assert_eq!(usages(&duel, Controller::B, HALVE_KEEPING), 2);
+    }
+
+    #[test]
     fn every_being_hit_revise_that_holds_acts_even_once_the_hit_is_at_zero() {
         let catalog = modifiers(CardCatalog::for_tests());
         let mut duel = in_main(&catalog, [0, 0]);
@@ -973,6 +1008,23 @@ mod tests {
 
         assert_eq!((first, second), (1, 1));
         assert_eq!(usages(&duel, Controller::B, FREE), 2);
+    }
+
+    #[test]
+    fn a_take_damage_trigger_hears_whether_this_cards_shield_took_some_of_the_hit() {
+        let catalog = modifiers(stonehide(CardCatalog::for_tests()));
+        let mut duel = in_main(&catalog, [0, 0]);
+        statuses(&mut duel, &catalog, Controller::B, &[LESSEN, STONE]);
+        let geo = DamageElement::Of(Element::Geo);
+        let opponent = Target::OpponentActive;
+
+        let zero = loss(&mut duel, &catalog, Controller::A, opponent, geo, 1);
+        let kept = usages(&duel, Controller::B, STONE);
+        let lessened = loss(&mut duel, &catalog, Controller::A, opponent, geo, 3);
+
+        assert_eq!((zero, kept), (0, 3));
+        assert_eq!(lessened, 3 - 1 - 1);
+        assert_eq!(usages(&duel, Controller::B, STONE), 3 - 2);
     }
 
     #[test]

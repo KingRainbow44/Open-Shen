@@ -3,6 +3,7 @@
   "modifiers": [
     {
       "type": "AddShield",
+      "token": 8,
       "points": 1
     }
   ]

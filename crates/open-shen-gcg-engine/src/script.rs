@@ -757,6 +757,9 @@ pub enum Modifier {
     BeingHitDamageReduceToHalf {
         #[serde(default)]
         when: Condition,
+        /// Takes no usage.
+        #[serde(default)]
+        keep_usage: bool,
     },
     DamageRevise {
         delta: Value,
@@ -877,7 +880,7 @@ impl Modifier {
             | Self::ChangeCharacterReviseCost { when, .. }
             | Self::PlayCardCostFromToken { when, .. }
             | Self::ChangeCharacterSetQuick { when }
-            | Self::BeingHitDamageReduceToHalf { when }
+            | Self::BeingHitDamageReduceToHalf { when, .. }
             | Self::AttachPhysicDamageToElement { when, .. }
             | Self::SetDamageElement { when, .. }
             | Self::FixRerollDice { when, .. }
@@ -1213,6 +1216,8 @@ pub enum Condition {
     Acting,
     /// The damage goes to a character of this card's opponent.
     DamageToOpponent,
+    /// This card's shield took some of the damage taken.
+    DecreasedByThis,
     /// The event's switch left the character this card is attached to.
     SwitchedFromHolder,
     /// The owner's hand holds a card whose id is not in its starting deck.
@@ -1327,6 +1332,7 @@ impl Condition {
             | Self::EventCharacterHasTag { .. }
             | Self::Acting
             | Self::DamageToOpponent
+            | Self::DecreasedByThis
             | Self::SwitchedFromHolder
             | Self::HandOutsideStartingDeck
             | Self::TargetHoldsTag { .. }

@@ -335,7 +335,7 @@ mod tests {
             hit(&mut duel, &catalog, Geo, 1, Target::OpponentActive);
             let combat = duel.field(Controller::A).combat_statuses.clone();
             let crystal = of(&duel, &combat, CRYSTALLIZE).unwrap();
-            shields.push(token(&duel, crystal, TokenKey::SHIELD));
+            shields.push(token(&duel, crystal, TokenKey::LIFE));
         }
 
         assert_eq!(hp(&duel), [4, 10, 10]);

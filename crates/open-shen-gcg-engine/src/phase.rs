@@ -1504,6 +1504,8 @@ mod tests {
     const WATCHING: u32 = 900_002;
     const FROZEN: u32 = 900_003;
     const SHIELDED: u32 = 900_004;
+    /// `PREPARING` with its shield counted in its usages.
+    const PREPARING_ON_USAGES: u32 = 900_005;
 
     /// A 2-shield status preparing 11012 (Cryo 3), a combat status counting `AfterSkill`, a freeze.
     fn preparing_catalog() -> CardCatalog {
@@ -1518,6 +1520,13 @@ mod tests {
                 ),
             );
         let catalog = with_card(catalog, WATCHING, GcgCardType::OnStage, counting);
+        let catalog = with_card(catalog, PREPARING_ON_USAGES, GcgCardType::State, "").script(
+            &format!("Test_{PREPARING_ON_USAGES}"),
+            &format!(
+                r#"{{"name": "Test_{PREPARING_ON_USAGES}", "prepare": 11012,
+                    "modifiers": [{{"type": "AddShield", "token": 8, "points": 2}}]}}"#
+            ),
+        );
 
         let shielded = r#""modifiers": [{"type": "AddShield", "points": 2}]"#;
         let catalog = with_card(catalog, SHIELDED, GcgCardType::State, shielded);
@@ -1593,6 +1602,37 @@ mod tests {
 
         assert_eq!(zone, Zone::Modify);
         assert_eq!(duel.character(a).unwrap().hp, 10 - 1);
+        assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
+        assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
+    }
+
+    #[test]
+    fn a_preparing_card_outlasts_its_emptied_shield_counted_in_usages() {
+        let catalog = preparing_catalog();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        let preparing = create(
+            &mut duel,
+            &catalog,
+            Controller::A,
+            PREPARING_ON_USAGES,
+            ON_ACTIVE,
+        );
+        let hit = Action::Damage(crate::damage::Damage {
+            source: b,
+            target: a,
+            element: crate::damage::DamageElement::Physical,
+            amount: 3,
+            skill: SkillId(12011),
+            from_seq: 0,
+        });
+
+        duel.resolve(&catalog, vec![hit]);
+        let card = duel.card(preparing).unwrap();
+        let emptied = (card.zone, card.tokens[&TokenKey::LIFE]);
+        duel.hand_turn(&catalog);
+
+        assert_eq!(emptied, (Zone::Modify, 0));
         assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
         assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
     }
