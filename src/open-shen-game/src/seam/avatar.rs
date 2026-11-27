@@ -1,25 +1,28 @@
 //! Avatar as creature: player fields for the scene entity and team, world fields for `AvatarInfo`.
 
-use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World, owner_of};
+use open_shen_ecs::prelude::{Entity, HandlerCtx, PlayerIndex, Registrar, World, owner_of};
 use open_shen_player_core::avatar::fetter::{FetterFact, refresh_related};
 use open_shen_player_core::avatar::{
-    AvatarCore, WorldAvatarView, avatar_info, by_guid, level_prop_pair, notify_skill_info,
-    skill_info_notify,
+    AvatarCore, WorldAvatarView, avatar_info, by_guid, change_element, check_change_element,
+    level_prop_pair, notify_skill_info, skill_info_notify,
 };
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_proto::Packet;
-use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
-use open_shen_types::{EntityId, LifeState};
+use open_shen_proto::game::{
+    AvatarChangeElementTypeReq, AvatarInfo, SceneEntityInfo, SceneTeamAvatar,
+};
+use open_shen_types::{EntityId, LifeState, SceneId};
 use open_shen_world_ability::{equip_affix_list, notify_affix_cooldowns};
-use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
+use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view, zero_energy};
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::team::on_field;
 use open_shen_world_scene::world::{WorldMode, WorldState};
+use tracing::warn;
 
 use crate::runtime::defer;
 
@@ -44,6 +47,22 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(affix_cooldowns_after_entry);
     r.on_event(fetters_after_quest);
     r.on_event(fetters_after_parent_quest);
+    r.on_notify(change_element_type);
+}
+
+/// Official `onAvatarChangeElementTypeReq`; the 7.2 statue waits for no reply, so none is sent.
+fn change_element_type(world: &mut World, ctx: &HandlerCtx, req: AvatarChangeElementTypeReq) {
+    let scene = SceneId(req.scene_id);
+    match check_change_element(world, ctx.player, scene, req.area_id) {
+        Ok(plan) => {
+            zero_energy(world, plan.avatar());
+            change_element(world, plan);
+        }
+        Err(retcode) => warn!(
+            "element change of {} at area {} of scene {scene} refused: {retcode:?}",
+            ctx.uid, req.area_id
+        ),
+    }
 }
 
 /// Official `PlayerAvatarComp::onFinishQuestEvent`.

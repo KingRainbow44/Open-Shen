@@ -57,7 +57,9 @@ and info hooks, and the moderation callout.
   player-core's `CostumeChanged` it defers `notify_skill_info` past the flush carrying the
   costume notify and `AvatarChangeCostumeRsp` (official `onAvatarChangeCostumeReq` order). A
   finished quest or parent quest rechecks player-core's friendship entries naming it
-  (`refresh_related`, official `onFinishQuestEvent`).
+  (`refresh_related`, official `onFinishQuestEvent`). `AvatarChangeElementTypeReq`: player-core's
+  `check_change_element`, then world-combat's `zero_energy` and `change_element`; no reply, a
+  refusal is logged.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
