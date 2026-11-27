@@ -2725,9 +2725,10 @@ entry (agent, pending review) and runs on the base; `IRODORI` (2012) has one sin
   and the `fleur_fair_info` detail wait on a `FLEUR_FAIR` kind. Its `initDungeonParam` for 051's
   fleur fair play needs the same entry's columns, which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
-  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`, neither with a 7.2
-  command id (009), so 051's Irodori chess play is never inited. Its flowers, poetry and master
-  galleries are out of this batch; the flowers are designed under "Irodori flower themes".
+  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; only the second has a 7.2
+  command id (22129, 009 11-27 second pass) and nothing handles it, so 051's Irodori chess play
+  is never inited. Its flowers, poetry and master galleries are out of this batch; the flowers
+  are designed under "Irodori flower themes".
 
 ### Irodori flower themes (`irodori.rs`, agent, QST-58)
 
@@ -2811,7 +2812,8 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
   gameserver handles none of `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` or
   `SeaLampTakePhaseRewardReq`, and its `SeaLampActivity` keeps no phase or contribution, only
   popularity, the lamp coin and its sections. 7.2 pairs no type with the three requests or their
-  responses, and its `SeaLampActivityDetailInfo` keeps only `progress` and `days` (PRO-174). Only
+  responses (the phase reward's two shape candidates belong elsewhere, 009 11-27 second pass),
+  and its `SeaLampActivityDetailInfo` keeps only `progress` and `days` (PRO-174). Only
   `SeaLampFlyLampReq` is official 3.4 logic, and 7.2 maps only its response (2966).
 - Lantern Rite fireworks reform (`NEW_ACTIVITY_SEA_LAMP_2_4`, 2402, activity 2010): official
   `LanternRiteActivity::startFireworksReform`, `doFireworksReform` and `endFireworksReform` answer
@@ -2999,7 +3001,9 @@ All `on_request`, so notifies precede the response (020).
   `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`: above;
   `ActivityTakeAllScoreRewardReq` waits on its 7.2 command id.
 - `ActivityPlayOpenAnimNotify` comes from the client once it has played the opening animation;
-  an `Open` record goes from `OpenAnim::Pending` to `Played` (official `playOpenAnim`).
+  an `Open` record goes from `OpenAnim::Pending` to `Played` (official `playOpenAnim`). 7.2 sends
+  it on 1920; whether 7.2's `ActivityInfo` reports `Played` back at field 10 is 009 open
+  question 8.
 - `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
   cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
 - `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`
