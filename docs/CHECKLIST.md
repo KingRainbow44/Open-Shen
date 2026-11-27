@@ -22,11 +22,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **B12-3** (fixed for rerun) A login in main 375 with 37503 current re-accepted 37503 but
-  entered scene 3, not room 1005 at `PlayerPos`. MAIN44 predates the rewind move. On MAIN46 two
-  logins of three landed on main 351's rewind point instead: 351 was live on a rewind step, and
-  official 3.4 rolls mains back in id order and keeps the first login move. No server change; the
-  check now runs `quest clear 351` first. Tests: QST-18.
 - [ ] **V2-1** A talk never sets the game time lock: each `NpcTalkReq` is followed only by
   `ClientLockGameTimeNotify {}` (4743), never one with the flag at 12 set as the dialogue opens.
   Either 7.2 sets the lock on something other than a talk, or field 12 is not the flag; check
@@ -73,11 +68,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   and `player find --limit 5` alone panicked. Saves now write both columns, a stored uid node
   lacks shows offline, and `--limit` left the key group. Log U in and out once before the rerun.
   Tests: PLT-209.
-- [ ] **L18-12** (fixed for rerun) `weather snow 3` in area 2000 forced the climate but no
-  forecasts, and the map showed no forecast panel. Not a server bug: the account's weather was
-  still locked (Act I's 360 unfinished), and official 3.4 rolls no forecast while locked. Area 2000
-  rolls one once unlocked; the check now unlocks the weather first and reads the forecast through
-  a clock skip, as the 7.2 client never asked for a forecast (039, 11-26 entry). Tests: ACC-231.
 - [ ] **L10-5** Npc 30249 is sent once cond 2016020 meets, but the 7.2 client never draws it, so
   talk 7368201 cannot start. Tests: FEA-348. Reworded to the server side: the packets match
   official 3.4, and no server-sent NPC of block 3002 (30249, 1250, 1251) is drawn on 7.2. The 7.2
@@ -275,8 +265,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `GetPlayerTokenRsp` retcode 21, so the client shows "Server connection lost" and the prompt
   only on the next door click, and the prompt's reason reads "Account Banned (Default Reason)"
   instead of the ban's text. Tests: PLT-211, PLT-301, ACC-8, PLT-29.
-- [ ] **L18-12** `weather snow 3` in weather area 2000 forces the climate but no forecasts: the
-  reply lacks "and its next 3 forecasts" and the map shows none. Tests: ACC-231.
 - [ ] **L18-13** (fixed for rerun) FEA-322's Windsong Lyre (220025) opened its page with no
   `QuickUseWidgetReq`, only `WatcherEventTypeNotify` type 24. Not a server bug: the 7.2 client
   sends a quick use only for the crystal and quick hit tree kinds and handles the open page,
