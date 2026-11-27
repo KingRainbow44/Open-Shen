@@ -29,6 +29,7 @@ pub struct ConfigEntity {
 pub struct ConfigCommon {
     /// Spelled as the config spells it.
     pub is_force_refresh_authotiry_to_host: bool,
+    pub is_refresh_auth_when_auth_out_sight: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -291,14 +292,19 @@ mod tests {
     }
 
     #[test]
-    fn a_config_reads_its_force_to_host_flag_and_one_without_reads_false() {
+    fn a_config_reads_its_authority_flags_and_one_without_reads_false() {
         let forced: ConfigEntity = serde_json::from_str(
             r#"{ "common": { "affectedByWorld": true, "isForceRefreshAuthotiryToHost": true } }"#,
         )
         .unwrap();
+        let closest: ConfigEntity =
+            serde_json::from_str(r#"{ "common": { "isRefreshAuthWhenAuthOutSight": true } }"#)
+                .unwrap();
         let bare: ConfigEntity = serde_json::from_str(r#"{ "common": {} }"#).unwrap();
         assert!(forced.common.is_force_refresh_authotiry_to_host);
-        assert!(!bare.common.is_force_refresh_authotiry_to_host);
+        assert!(!forced.common.is_refresh_auth_when_auth_out_sight);
+        assert!(closest.common.is_refresh_auth_when_auth_out_sight);
+        assert_eq!(bare.common, ConfigCommon::default());
     }
 
     #[test]

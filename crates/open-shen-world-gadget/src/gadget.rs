@@ -311,6 +311,7 @@ pub(crate) fn insert_init_tags(world: &mut World, entity: Entity, gadget_id: Gad
 pub(crate) fn insert_authority_prefs(world: &mut World, entity: Entity, common: &ConfigCommon) {
     let prefs = AuthorityPrefs {
         to_scene_owner: common.is_force_refresh_authotiry_to_host,
+        closest: common.is_refresh_auth_when_auth_out_sight,
     };
     if prefs != AuthorityPrefs::default() {
         world.entity_mut(entity).insert(prefs);

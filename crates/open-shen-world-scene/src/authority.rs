@@ -33,6 +33,8 @@ pub enum AuthorityRule {
 pub struct AuthorityPrefs {
     /// `isForceRefreshAuthotiryToHost`: the scene owner takes it on coming into view.
     pub to_scene_owner: bool,
+    /// `isRefreshAuthWhenAuthOutSight`: a re-pick takes the closest viewer, not the lowest RTT.
+    pub closest: bool,
 }
 
 /// A script-forced `Viewer` holder, kept while in the scene until it first sees the entity.
@@ -317,7 +319,7 @@ fn wanted_authority(
             if held.is_none() {
                 return claimant(world, players, entity, &viewers);
             }
-            nearest_viewer(world, players, entity, &viewers)
+            successor(world, players, entity, &viewers)
         }
         AuthorityRule::Follow(leader) => leader_holder(world, leader),
     }
@@ -330,6 +332,29 @@ fn leader_holder(world: &World, leader: Entity) -> Option<PeerId> {
 fn holder_sees(world: &World, players: &Players, entity: Entity, held: Option<PeerId>) -> bool {
     held.and_then(|peer| uid_of_peer(world, peer))
         .is_some_and(|holder| players.viewers_of(world, entity).contains(&holder))
+}
+
+/// Official `refreshAuthority`: the lowest RTT, unmeasured last, ties in peer order; or closest.
+fn successor(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
+    let closest = world
+        .get::<AuthorityPrefs>(entity)
+        .is_some_and(|prefs| prefs.closest);
+    if closest {
+        return nearest_viewer(world, players, entity, viewers);
+    }
+
+    let index = world.resource::<PlayerIndex>();
+    let rtt_ms = |uid: Uid| {
+        index
+            .get(uid)
+            .and_then(|player| world.get::<PlayerRtt>(player))
+            .map_or(u32::MAX, |rtt| rtt.0)
+    };
+    viewers
+        .iter()
+        .min_by_key(|uid| rtt_ms(**uid))
+        .and_then(|uid| peer_of(world, *uid))
+        .or_else(|| host_in_scene(world, players, entity))
 }
 
 /// The scene owner among the viewers for a force-to-host entity, else the nearest viewer.
@@ -489,7 +514,37 @@ mod tests {
 
     const TO_OWNER: AuthorityPrefs = AuthorityPrefs {
         to_scene_owner: true,
+        closest: false,
     };
+
+    const CLOSEST: AuthorityPrefs = AuthorityPrefs {
+        to_scene_owner: false,
+        closest: true,
+    };
+
+    fn set_rtt(harness: &mut testing::Harness, uid: Uid, rtt_ms: u32) {
+        let player = harness.player(uid);
+        harness.world.entity_mut(player).insert(PlayerRtt(rtt_ms));
+    }
+
+    /// Guest 20 holds both monsters by the origin; the owner and guest 30 stay in view.
+    fn three_viewers() -> (testing::Harness, Entity, Entity, Entity) {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(5.0, 0.0, 0.0));
+        harness.add_player(Uid(30));
+        harness.field_avatar(Uid(30), scene, Vec3::new(10.0, 0.0, 0.0));
+        let plain = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        let closest = spawn_preferring(&mut harness, scene, Vec3::ZERO, CLOSEST);
+        for monster in [plain, closest] {
+            let held = harness.world.get::<Authority>(monster);
+            assert_eq!(held, Some(&Authority(PeerId(2))));
+        }
+
+        (harness, guest, plain, closest)
+    }
 
     /// The owner far off and a guest by the origin, so a monster there starts on the guest.
     fn guest_held_monster() -> (testing::Harness, Entity, Entity, Entity) {
@@ -672,6 +727,39 @@ mod tests {
         );
         harness.tick();
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged() {
+        let (mut harness, guest, plain, closest) = three_viewers();
+        let owner = harness.owner;
+        set_rtt(&mut harness, owner, 50);
+        set_rtt(&mut harness, Uid(30), 120);
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+
+        let held = |entity| harness.world.get::<Authority>(entity).copied();
+        assert_eq!(held(plain), Some(Authority(PeerId(1))));
+        assert_eq!(held(closest), Some(Authority(PeerId(3))));
+    }
+
+    #[test]
+    fn a_viewer_with_no_rtt_yet_ranks_after_a_measured_one_and_ties_keep_peer_order() {
+        let successor = |rtt_of_30: Option<u32>| {
+            let (mut harness, guest, plain, _) = three_viewers();
+            if let Some(rtt_ms) = rtt_of_30 {
+                set_rtt(&mut harness, Uid(30), rtt_ms);
+            }
+            let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+            harness.join(guest, dungeon);
+            refresh_authority(&mut harness.world);
+            harness.world.get::<Authority>(plain).copied()
+        };
+
+        assert_eq!(successor(None), Some(Authority(PeerId(1))));
+        assert_eq!(successor(Some(120)), Some(Authority(PeerId(3))));
     }
 
     #[test]
