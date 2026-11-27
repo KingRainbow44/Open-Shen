@@ -66,6 +66,19 @@ pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherCon
     }
 }
 
+/// `add` for each, with the combat ability grants redone once at the end, not per combat watcher.
+pub fn add_all(
+    world: &mut World,
+    player: Entity,
+    watchers: impl IntoIterator<Item = (WatcherId, WatcherConfig)>,
+) {
+    client::holding_grants(world, player, |world| {
+        for (id, config) in watchers {
+            add(world, player, id, &config);
+        }
+    });
+}
+
 /// Official `addWatcher` minus the notify; true when new, and a finished one fires at once.
 pub(crate) fn insert(
     world: &mut World,

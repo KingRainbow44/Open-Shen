@@ -16,7 +16,9 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game as wire;
-use open_shen_resources::{PlayMode, QuestContent, QuestContentType, ResourcePack, SubQuestRow};
+use open_shen_resources::{
+    PlayMode, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
+};
 use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
 use crate::handler::{ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
@@ -531,17 +533,24 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
     let data = tables(world);
     let handlers = Handlers::of(world);
     let live = unfinished(world, player);
-    for quest in live {
+    for (quest, main, start_game_minutes) in live {
         let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
             continue;
         };
-        let single = random::main_row(world, player, data.quest(), row.main)
-            .is_some_and(|main| main.active_mode == PlayMode::Single);
-        if facts.in_mp() && (single || !facts.in_own_world) {
+        if facts.in_mp()
+            && (!facts.in_own_world || is_single(world, player, data.quest(), row.main))
+        {
             continue;
         }
 
-        let Some(progress) = stepped(world, player, &handlers, &row, event) else {
+        let cx = ContentCx {
+            world,
+            player,
+            quest: row.id,
+            main,
+            start_game_minutes,
+        };
+        let Some(progress) = stepped(&cx, &handlers, &row, event) else {
             continue;
         };
         write_progress(world, player, quest, progress);
@@ -578,33 +587,37 @@ pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
     check_state(world, player, quest);
 }
 
-fn unfinished(world: &World, player: Entity) -> Vec<QuestId> {
+/// Each `Unfinished` quest with its main and start minutes, which an update never changes.
+fn unfinished(world: &World, player: Entity) -> Vec<(QuestId, MainQuestId, u32)> {
     world
         .get::<QuestBook>(player)
         .map_or_else(Vec::new, |book| {
             book.quests()
                 .filter(|quest| quest.state == QuestState::Unfinished)
-                .map(|quest| quest.id)
+                .map(|quest| (quest.id, quest.main, quest.start_game_minutes))
                 .collect()
         })
 }
 
+fn is_single(world: &World, player: Entity, quests: &QuestTables, main: MainQuestId) -> bool {
+    random::main_row(world, player, quests, main)
+        .is_some_and(|main| main.active_mode == PlayMode::Single)
+}
+
 /// The quest's counters after `event`, or `None` when no content of it matched.
 fn stepped(
-    world: &World,
-    player: Entity,
+    cx: &ContentCx,
     handlers: &Handlers,
     row: &SubQuestRow,
     event: &ContentEvent,
 ) -> Option<(Vec<u32>, Vec<u32>)> {
-    let cx = content_cx(world, player, row.id)?;
-    let finish_steps = matched(&cx, handlers, &row.finish_cond, event);
-    let fail_steps = matched(&cx, handlers, &row.fail_cond, event);
+    let finish_steps = matched(cx, handlers, &row.finish_cond, event);
+    let fail_steps = matched(cx, handlers, &row.fail_cond, event);
     if finish_steps.is_empty() && fail_steps.is_empty() {
         return None;
     }
 
-    let live = world.get::<QuestBook>(player)?.quest(row.id)?;
+    let live = cx.world.get::<QuestBook>(cx.player)?.quest(cx.quest)?;
     let finish = stepped_progress(&live.finish_progress, row.finish_cond.len(), finish_steps);
     let fail = stepped_progress(&live.fail_progress, row.fail_cond.len(), fail_steps);
 
