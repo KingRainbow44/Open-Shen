@@ -206,7 +206,7 @@ pub fn stand_point(values: &ConstValues, sit: u32) -> u32 {
     0
 }
 
-/// Official `fillTavernInfo`: the owner's chosen avatar and where the invited character is.
+/// Official `fillTavernInfo`: the owner's chosen avatar, the invited character and its duel flags.
 pub(crate) fn info_of(world: &World, owner: Entity) -> GCGTCTavernInfoNotify {
     let (avatar_id, element_type) = chosen_avatar(world, owner).unwrap_or_default();
     let invite = world.get::<GcgTavernInvite>(owner);
@@ -216,6 +216,8 @@ pub(crate) fn info_of(world: &World, owner: Entity) -> GCGTCTavernInfoNotify {
         character_id: invite.map_or(0, |invite| invite.character_id),
         level_id: invite.map_or(0, |invite| invite.level_id.0),
         point_id: invite.map_or(0, |invite| invite.point_id),
+        is_owner_in_duel: invite.is_some_and(|invite| invite.owner_in_duel),
+        is_last_duel_win: invite.is_some_and(|invite| invite.last_duel_won),
         ..GCGTCTavernInfoNotify::default()
     }
 }
@@ -241,7 +243,7 @@ pub fn on_enter_tavern(world: &mut World, uid: Uid, owner: Entity) {
 }
 
 /// Official `enterStateCharacterStand` on a tavern duel's settle: the character stands up.
-pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid) {
+pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid, is_win: bool) {
     let Some(mut invite) = world.get::<GcgTavernInvite>(player).copied() else {
         return;
     };
@@ -249,9 +251,31 @@ pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid) {
     let tavern = world.get::<GcgTavern>(player);
     let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg()));
 
+    invite.last_duel_won = is_win;
     invite.point_id = stand_point(&data.item().const_values, sit);
     world.entity_mut(player).insert(invite);
     broadcast(world, player, uid);
+}
+
+/// Official `enterStateOwnerInDuel`, on the owner's entry into the duel dungeon.
+pub fn on_owner_enter_duel(world: &mut World, player: Entity, uid: Uid) {
+    set_owner_in_duel(world, player, uid, true);
+}
+
+/// Official `enterStateOwnerLeaveDuel`, on the owner leaving the duel dungeon.
+pub fn on_owner_leave_duel(world: &mut World, player: Entity, uid: Uid) {
+    set_owner_in_duel(world, player, uid, false);
+}
+
+/// Official sends no `broadNpcInfo` here: the character stays where it is.
+fn set_owner_in_duel(world: &mut World, player: Entity, uid: Uid, in_duel: bool) {
+    let Some(mut invite) = world.get::<GcgTavernInvite>(player).copied() else {
+        return;
+    };
+
+    invite.owner_in_duel = in_duel;
+    world.entity_mut(player).insert(invite);
+    broadcast_info(world, player, uid);
 }
 
 /// Official `clearTavernInfo`: the invited character leaves and the owner's tavern hears it.
@@ -263,6 +287,11 @@ pub(crate) fn dismiss(world: &mut World, player: Entity, uid: Uid) {
 
 /// Official `broadcastTavernInfo` then `broadNpcInfo`.
 fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
+    broadcast_info(world, owner, owner_uid);
+    scene::broadcast(world, owner, owner_uid);
+}
+
+fn broadcast_info(world: &mut World, owner: Entity, owner_uid: Uid) {
     let notify = info_of(world, owner);
     request(
         world,
@@ -271,7 +300,6 @@ fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
             notify,
         },
     );
-    scene::broadcast(world, owner, owner_uid);
 }
 
 /// Official `GCGTavernChallenge::invite`, then `enterStateCharacterSit`.
@@ -325,10 +353,13 @@ fn invite(
     enter_deck(world, player, Some(level_id)).map_err(|error| error.retcode())?;
 
     let tavern = world.get::<GcgTavern>(player);
+    let last = world.get::<GcgTavernInvite>(player);
     let invite = GcgTavernInvite {
         character_id,
         level_id,
         point_id: tavern.map_or(0, |tavern| sit_point(tavern, data.gcg())),
+        owner_in_duel: false,
+        last_duel_won: last.is_some_and(|last| last.last_duel_won),
     };
     world.entity_mut(player).insert(invite);
     broadcast(world, player, uid);
@@ -671,6 +702,7 @@ mod tests {
             character_id: FREE,
             level_id: GameId(41),
             point_id,
+            ..GcgTavernInvite::default()
         }
     }
 
@@ -707,7 +739,7 @@ mod tests {
     fn a_tavern_settle_stands_the_invited_character_on_its_stand_point() {
         let mut harness = invite_harness();
         seat_tavern(&mut harness, 1);
-        on_settle(&mut harness.world, harness.player, UID);
+        on_settle(&mut harness.world, harness.player, UID, false);
         harness.settle();
         assert!(harness.captured().infos.is_empty());
 
@@ -715,7 +747,7 @@ mod tests {
             .world
             .entity_mut(harness.player)
             .insert(sitting(INVITE_SIT));
-        on_settle(&mut harness.world, harness.player, UID);
+        on_settle(&mut harness.world, harness.player, UID, false);
         harness.settle();
 
         assert_eq!(invited(&harness), Some(sitting(INVITE_STAND)));
@@ -723,6 +755,65 @@ mod tests {
         assert_eq!(infos.len(), 1);
         assert_eq!(infos[0].notify.point_id, INVITE_STAND);
         assert_eq!(harness.captured().npcs.len(), 1);
+    }
+
+    /// The duel flags of each tavern info broadcast so far.
+    fn duel_flags(harness: &mut Harness) -> Vec<(bool, bool)> {
+        let captured = harness.captured();
+        let infos = captured.infos.iter();
+        let flags = infos.map(|info| (info.notify.is_owner_in_duel, info.notify.is_last_duel_win));
+        flags.collect()
+    }
+
+    #[test]
+    fn the_owner_is_in_duel_from_entering_the_duel_dungeon_until_leaving_it() {
+        let mut harness = invite_harness();
+        let player = harness.player;
+        on_owner_enter_duel(&mut harness.world, player, UID);
+        harness.settle();
+        assert!(harness.captured().infos.is_empty());
+
+        harness.world.entity_mut(player).insert(sitting(INVITE_SIT));
+        on_owner_enter_duel(&mut harness.world, player, UID);
+        harness.settle();
+        let in_duel = invited(&harness).map(|invite| invite.owner_in_duel);
+        on_owner_leave_duel(&mut harness.world, player, UID);
+        harness.settle();
+
+        assert_eq!(in_duel, Some(true));
+        assert_eq!(duel_flags(&mut harness), [(true, false), (false, false)]);
+        assert!(harness.captured().npcs.is_empty());
+        assert_eq!(invited(&harness), Some(sitting(INVITE_SIT)));
+    }
+
+    #[test]
+    fn the_last_duel_result_holds_through_a_new_invite_until_the_character_is_dismissed() {
+        let mut harness = invite_harness();
+        with_valid_deck(&mut harness);
+        harness.open(SCENE_BUILDER_OPEN_STATE);
+        harness.open(INVITE_OPEN_STATE);
+        let player = harness.player;
+        assert_eq!(invite(&mut harness, FREE, 41), Retcode::SUCC);
+
+        on_owner_enter_duel(&mut harness.world, player, UID);
+        on_settle(&mut harness.world, player, UID, true);
+        on_owner_leave_duel(&mut harness.world, player, UID);
+        harness.settle();
+        on_settle(&mut harness.world, player, UID, false);
+        on_settle(&mut harness.world, player, UID, true);
+        harness.settle();
+        assert_eq!(invite(&mut harness, FREE, 41), Retcode::SUCC);
+        dismiss(&mut harness.world, player, UID);
+        harness.settle();
+
+        let won_then_left = [(false, false), (true, false), (true, true), (false, true)];
+        let lost_then_won = [(false, false), (false, true)];
+        let reinvited_then_dismissed = [(false, true), (false, false)];
+        let flags = duel_flags(&mut harness);
+        assert_eq!(flags[..4], won_then_left);
+        assert_eq!(flags[4..6], lost_then_won);
+        assert_eq!(flags[6..], reinvited_then_dismissed);
+        assert_eq!(invited(&harness), None);
     }
 
     #[test]

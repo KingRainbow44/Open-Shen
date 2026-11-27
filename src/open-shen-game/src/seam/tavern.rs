@@ -39,6 +39,7 @@ fn on_dungeon_left(world: &mut World, left: &DungeonLeft) {
     }
     if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
         world.entity_mut(player).insert(LeftDuelLast);
+        tavern::on_owner_leave_duel(world, player, left.uid);
     }
 }
 
@@ -49,6 +50,10 @@ fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
         return;
     };
     let after_duel = world.entity_mut(player).take::<LeftDuelLast>().is_some();
+
+    if entered.uid == entered.owner_uid && in_duel_dungeon(world, player) {
+        tavern::on_owner_enter_duel(world, player, entered.uid);
+    }
 
     let Some(ids) = tavern_ids(world) else {
         return;

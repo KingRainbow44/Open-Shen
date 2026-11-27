@@ -478,7 +478,9 @@ and info hooks, and the moderation callout.
   loaded tavern group, `BroadcastTavernNpcs` and `BroadcastTavernInfo` send to everyone in the
   owner's tavern scene. Any
   `EnteredScene` outside dungeon 2162 calls `duel::brief_running_duel` (official
-  `onPostEnterSceneEvent`). `GCGSettleOptionReq` goes to `duel::on_settle_option` with whether
+  `onPostEnterSceneEvent`). The owner entering dungeon 2162 and leaving it call
+  `tavern::on_owner_enter_duel` and `on_owner_leave_duel`. `GCGSettleOptionReq` goes to
+  `duel::on_settle_option` with whether
   the player is in dungeon 2162 (official `isInGCGDungeon`).
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
