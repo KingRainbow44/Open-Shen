@@ -80,7 +80,7 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "spawn",
             aliases: &[],
-            usage: "spawn monster <id> [count] [level] [affix_id...] | spawn gadget <id> [count]",
+            usage: "spawn monster <id> [count [level [affix_id...]]] | spawn gadget <id> [count]",
             summary: "spawn monsters or gadgets at the player",
             node: Some("command.spawn"),
             target: TargetRule::Online,
