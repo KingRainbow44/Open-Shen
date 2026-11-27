@@ -1550,7 +1550,9 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
 - `enter` in official order: the vehicle in a scene (-1), the player's current avatar alive
   (`AVATAR_NOT_ALIVE`; no `Life` counts as alive), the vehicle block (-1), slot 0 only (-1), the
   seat free (`VEHICLE_SLOT_OCCUPIED`), then off any other vehicle, seated, the vehicle's authority
-  forced to the driver's peer and `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver,
+  forced to the driver's peer and locked there (039's `AuthorityLocked`, official
+  `GadgetVehicleComp::canChangeAuthority`) until `exit` frees the driver seat,
+  `VehicleStaminaNotify { entity_id, cur_stamina }` to the driver,
   then `VehicleInteractRsp { entity_id, interact_type: IN, member { uid, avatar_guid, pos } }` to
   the vehicle's scene. Official `onPlayerEnterVehicle` runs between the seat and the slot 0
   steps: the block's `server_buff_id`, when set, goes on the rider's team through 042's
@@ -2486,6 +2488,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
+- [x] Gadget spawn (and vehicles): insert 039's `AuthorityPrefs` from the config's `common`
+  `isForceRefreshAuthotiryToHost` and `isRefreshAuthWhenAuthOutSight` (`ConfigCommon`), as
+  official `Gadget` init; none set inserts nothing.
 - [x] Install 045's `LuaCallHooks::gadget_id` at init (`gadget::lua_gadget_id`), so an ability
   Lua call keeps its source's controller key after a later `KillSelf`; tested with world-group's
   `group_member` on a group gadget.

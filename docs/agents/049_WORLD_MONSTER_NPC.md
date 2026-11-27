@@ -1020,6 +1020,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] Monster spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Monster` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
+- [x] Monster spawn: insert 039's `AuthorityPrefs` from the config's `common` authority flags, as
+  official `Monster` init.
 
 ## Open questions
 
