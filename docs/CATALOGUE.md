@@ -4564,6 +4564,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
     and walk up; the guest sees the Mitachurl without its shield.
+    - FAIL 2026-11-27 L21-4: after the join both clients got the Mitachurl's appear with no
+      `weapon_list` and both drew the shield again.
   - [ ] **In-game:** with a co-op partner, `tp 1708 302 -920 3` (scene 3 group 133002426) and fight
     a Cryo Hilichurl Grenadier (monster 21011301) until it lifts a slime bomb to throw (gadget
     42101019 on `equip03`, its `Monster_Hili_Ice_CreateBomb` ability); the bomb shows in its hand

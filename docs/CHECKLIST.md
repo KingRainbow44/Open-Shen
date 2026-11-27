@@ -108,6 +108,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   rebel lines of `UidOpNotifyExcelConfigData`, queued on the in-level page's notice channel, so
   no server change; the next step is a live trace of that handler (051, "Hide and seek gallery
   and the seek's end"). Tests: WLD-347.
+- [ ] **L21-4** A shield Mitachurl whose shield the host broke is sent again with no
+  `weapon_list` once a guest joins (both the host's re-entry and the guest's appears), and both
+  7.2 clients draw the shield again. Tests: WLD-267.
 
 ## 2. Unbuilt work
 
