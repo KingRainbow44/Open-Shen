@@ -25,6 +25,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B12-3** A login with a rewind step pointing into a room (37503, room 1005 `PlayerPos`)
   reruns the rollback but leaves the player in the big world where they logged out.
   Tests: QST-18.
+- [ ] **V2-1** A talk never sets the game time lock: each `NpcTalkReq` is followed only by
+  `ClientLockGameTimeNotify {}` (4743), never one with the flag at 12 set as the dialogue opens.
+  Either 7.2 sets the lock on something other than a talk, or field 12 is not the flag; check
+  the 7.2 client before a rerun. Tests: PRO-42.
 - [ ] **V1-2** (fixed for rerun) `JoinPlayerSceneRsp` (5538) was never sent: the guest's
   transfer started on the agreed apply result, so its `JoinPlayerSceneReq` came after it had
   left. Official 3.4 starts the transfer from that request and answers it first; ours now does
