@@ -647,6 +647,19 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   re-picks only on view events, so the forced player keeps it while standing in the entity's
   scene even unseen (a hide-and-seek hunter far from the prison): a `ForcedAuthority` marker
   holds it until that player first sees the entity, from then the `Viewer` rule applies.
+- `on_refresh_entity_auth` is official `onRefreshEntityAuthNotify` for `RefreshEntityAuthNotify`
+  (7.2 21859): the client names entities whose holder it wants re-picked. A list of over 20 ids,
+  or one from a player outside a scene, is dropped whole. The ids are read in order in the
+  sender's scene; the first unknown one, or one without `AuthorityPrefs::closest`
+  (`isRefreshAuthWhenAuthOutSight`), ends the list, and the ones before it keep their move. Each
+  listed entity gets official `refreshAuthority` with no player given: an unlocked `Viewer`
+  entity outside any sight group (`Visibility::WithOwner`, as member or root) goes to
+  `successor`'s pick with its followers, dropping a forced hold; any other is skipped (official
+  `canChangeAuthority` false, or the sight group's own job). No pick (no viewer, no host in the
+  scene) keeps the holder, since the claim would take official's peer 0 back. The moves are
+  announced together, one notify per viewer, like `force_authority`'s. Tests: the closest viewer takes a flagged entity, the
+  first unknown or unflagged id ends the list, the 20-id cap, a locked or sight-grouped entity is
+  skipped while the list goes on.
 - The authority picked at spawn is not announced: official `beforeEnterPlayerView` sends no notify
   for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
   `Authority` (official `SceneMonsterInfo` and `SceneGadgetInfo`).
@@ -1589,7 +1602,7 @@ Handled: `CombatInvocationsNotify` (notify, forwards rebuilt per recipient group
 `EnterWorldAreaReq` to `EnterWorldAreaRsp`, `ChangeGameTimeReq` to `ChangeGameTimeRsp`,
 `SceneWeatherForcastReq` to `SceneWeatherForcastRsp` (7.2 ids 23101 and 2833),
 `GetScenePointReq` to `GetScenePointRsp`, `GetSceneAreaReq` to `GetSceneAreaRsp`,
-`CutSceneFinishNotify` (notify). Not handled:
+`CutSceneFinishNotify` (notify), `RefreshEntityAuthNotify` (notify). Not handled:
 `SceneEntitiesMovesReq` and `SceneEntityMoveReq`, which official 3.4 defines but never handles.
 
 Sent: `SceneEntityAppearNotify`, `SceneEntityDisappearNotify` (from spawn and despawn, one per call
@@ -2686,3 +2699,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   failing first for the threshold, the sight group and the stamp; the lock, sole viewer, follower
   and follower routing tests were added over the existing code. WLD-404's timer check reworded
   for the new delay, with an idle co-op check and a sight group check added; all unticked, not run.
+- [11-27-2026] (13:30:20) `feat/quest-coop-dialog-save-and-auth-refresh`, WLD-406:
+  `on_refresh_entity_auth` handles `RefreshEntityAuthNotify` as designed under Authority (official
+  `onRefreshEntityAuthNotify` and `refreshAuthority` with no player given). Four tests, seen failing
+  on a `todo!()` stub first. Agent picks: a re-pick finding no one keeps the holder, as official's
+  peer 0 would be claimed back; a move drops a forced hold. One in-game check added on WLD-406, not
+  run.
