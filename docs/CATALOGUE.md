@@ -10944,7 +10944,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - [ ] **In-game:** on such an account, note the merchant's spot in the Serenitea Pot menu, then enter the realm; the merchant stands at that same spot.
 - [x] **HOM-62** A realm chosen or changed while the shop is open has its merchant at once.
   - unit-tested: world-home `a_module_chosen_or_changed_while_open_has_its_merchant_at_once`, `the_merchant_spot_is_rerolled_when_its_position_is_gone`
-  - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change the realm layout; the merchant stands in the realm both times.
+  - [x] **In-game:** on a Saturday, enter the realm for the first time that week, then change the realm layout; the merchant stands in the realm both times.
 
 ### 11.12 Visitors
 Crates: game (`coop/home_entry.rs`, `coop/home_apply.rs`), world-home (`visitors.rs`), feature-home (`unlock.rs`). Plans: 033, 052, 075, 066. Milestone: M8.
