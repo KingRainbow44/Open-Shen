@@ -85,9 +85,10 @@ crates/open-shen-feature-match/
   src/events.rs     on_match_reply, on_match_event: multi's answers into state and packets
   src/join.rs       host and guest roles: pre-approval, world joins, membership reports
   src/punish.rs     MatchPunish, refresh, ban checks
-  src/invite.rs     InviteFlow, shared by draft, mp play and scene play
+  src/invite.rs     InviteFlow, the draft's two rounds
   src/draft.rs      draft handlers and exec intent
-  src/play.rs       MpPlayRecords, ScenePlayRecords, owner check and invite handlers
+  src/play.rs       MpPlayRecords, ScenePlayRecords
+  src/mp_play.rs    mp play owner check, start and guest reply handlers
   src/persist.rs
 ```
 
@@ -420,7 +421,9 @@ stub-only, so it is answered empty (`SUCC`, match id and expire time 0) until 06
 ### Invite flows (`invite.rs`)
 
 Draft, mp play and scene play all run "owner asks, guests in the same world reply, all must
-agree before a deadline". One plain struct serves the three (no trait):
+agree before a deadline". One plain struct serves the draft (no trait); the mp play keeps
+official's own `InviteInfo` counting in `mp_play.rs` (no deadline timer, the owner counted as
+agreed, the start and the result settled apart):
 
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -733,17 +736,18 @@ with the other save messages. `MatchState`, `MatchFacts` and `ActiveInvite` are 
 Registered with `on_notify` and answered at once with `Outbox::respond`: `PlayerStartMatchReq`.
 Registered with `on_request` and answered at once: `PlayerCancelMatchReq`,
 `PlayerConfirmMatchReq`, `PlayerGetForceQuitBanInfoReq`, `DraftOwnerStartInviteReq`,
-`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`. Not registered (all six have 7.2
-ids now; their handlers wait on the checks above): `MpPlayOwnerCheckReq`,
-`MpPlayOwnerStartInviteReq`, `MpPlayGuestReplyInviteReq`, `ScenePlayOwnerCheckReq`,
+`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`, `MpPlayOwnerCheckReq`,
+`MpPlayOwnerStartInviteReq`, `MpPlayGuestReplyInviteReq`. Not registered (all three have 7.2
+ids; they wait on the scene play battles above): `ScenePlayOwnerCheckReq`,
 `ScenePlayOwnerStartInviteReq`, `ScenePlayGuestReplyInviteReq`.
 
 Sent: `PlayerMatchInfoNotify`, `PlayerMatchSuccNotify`, `PlayerMatchStopNotify`,
 `PlayerGeneralMatchConfirmNotify`, `PlayerGeneralMatchDismissNotify`,
 `PlayerGCGMatchConfirmNotify`, `PlayerGCGMatchDismissNotify`,
-`PlayerMatchAgreedResultNotify`, the draft notifies, `MpPlayOwnerInviteNotify`, `MpPlayGuestReplyNotify`,
-`MpPlayInviteResultNotify`, `ScenePlayOwnerInviteNotify`, `ScenePlayGuestReplyNotify`,
-`ScenePlayInviteResultNotify`, `ScenePlayInfoListNotify` (login burst).
+`PlayerMatchAgreedResultNotify`, the draft notifies, `MpPlayGuestReplyNotify`,
+`MpPlayInviteResultNotify`, `ScenePlayInfoListNotify` (login burst). Not sent yet:
+`MpPlayOwnerInviteNotify` (waits on the invite countdown), `ScenePlayOwnerInviteNotify`,
+`ScenePlayGuestReplyNotify` and `ScenePlayInviteResultNotify` (wait on the scene plays).
 
 Order on start: `PlayerStartMatchRsp` at once, then `PlayerMatchInfoNotify` once multi added the
 unit (official `onPlayerStartMatchReq` answers before `startMatch`, `onAddMatchUnitRsp` only logs,
@@ -757,7 +761,7 @@ and `onMatchStartNotify` broadcasts the info). Not handled:
 | `MatchExcelConfigData` | general match rows, `confirmTime`, `matchSubType` | player counts scrambled, named by value and loaded by 037 (`MatchSizes`); 018's entries table holds them to confirm on the 7.2 client |
 | `GCGMatchExcelConfigData` | card game match rows | present, three rows, fields beyond `id` empty in the dump |
 | `MatchPunishExcelConfigData` | `times`, `punishTime` | present; `MatchPunishRow` on `DungeonTables.match_punishes` (agent: no new area) |
-| `MpPlayMatchExcelConfigData` | `minPlayers`, `maxPlayers`, `playType` | present, all past activities |
+| `MpPlayMatchExcelConfigData` | `minPlayers`, `maxPlayers`, `playType`, `isMatchNecessary` | present, all past activities; `isMatchNecessary` scrambled, read from `NOEINEGEMMC` (row 1 only, as 3.4; agent, client recovery in 018) |
 | `DraftExcelConfigData` | `exec`, `execSubType`, `param`, `minPlayerCount`, `confirmCountDown`, `twiceConfirmCountDown`, `transferConfig`, `isNeedTwiceConfirm` | present; `DraftRow` on `DungeonTables.drafts`. Its booleans are scrambled (`KBNJFDEMDAD`, true on every row, is likely `enableMp`; `KHNPLODOPCK` matches AstaPS-Resource's `isNeedAllAgree` row for row; `MMAEHAEJPDE` is read as `isNeedTwiceConfirm`, agent); the single player path reads none of them; client recovery in 018 |
 | `DungeonExcelConfigData` | multi-enter flag and player cap, through player-core | present |
 | `OpenStateConfigData` | match open states | present |
@@ -832,6 +836,16 @@ Unit tests:
   `a_lone_owner_is_moved_to_the_draft_positions`,
   `an_autostart_gallery_is_refused_until_it_has_an_executor`,
   `an_agreed_invite_moves_everyone_before_the_second_round`.
+- `mp_play.rs`: `the_owner_check_names_the_first_player_without_the_play_open`,
+  `the_owner_check_names_the_owner_for_a_failed_match_check`,
+  `the_owner_check_refuses_a_reward_still_owed_to_the_owner`,
+  `a_skip_match_check_needs_a_lone_owner_and_a_play_that_may_skip_matching`,
+  `a_lone_owner_start_starts_an_mp_play_match_without_a_start_answer`,
+  `a_lone_owner_skip_start_jumps_into_the_play`,
+  `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`,
+  `replies_start_the_play_once_everyone_agreed_and_settle_once_everyone_answered`,
+  `a_guest_reply_tells_the_others_then_starts_the_match_and_settles_the_invite`,
+  `a_reply_past_the_deadline_is_refused`, and the rest listed under FEA-215 in the catalogue.
 - `persist.rs`: `punish_and_play_records_round_trip`.
 - `play.rs`: `a_closed_play_keeps_its_record_marked_closed`,
   `the_login_list_holds_each_scene_play_not_closed`,
@@ -904,11 +918,12 @@ In-game checks (need 037, 033 and 050):
   arrives through 037.
 - [x] `invite.rs`, `draft.rs`, `play.rs`: tests, then the draft start handler, the draft guest
   reply logic and the play records.
-- [ ] Register the draft guest replies, and build the mp play and scene play owner check, invite
-  and guest reply handlers. Blocked: the mp play requests have no command id; the scene play
-  ones are mapped (11-24-2026) but need official `checkMatchAvailability` and
-  `checkSkipMatchAvailability`, 051's scene play battles, and the invite countdown
-  (`getInviteValidTimeSec`), which is not in the 7.2 client.
+- [x] Register the draft guest replies, and build the mp play owner check, invite and guest
+  reply handlers. Built: `mp_play.rs` with official `checkMatchAvailability` and
+  `checkSkipMatchAvailability`; a start with guests answers `FAIL` until the invite countdown is
+  recovered (079#mp-play-and-scene-play-invite-countdown).
+- [ ] The scene play owner check, invite and guest reply handlers. Blocked: 051's scene play
+  battles and the invite countdown (079#mp-play-and-scene-play-invite-countdown).
 - [x] `persist.rs`; record in-game items; full gate.
 - [x] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table. Built:
   `RANK_SCENE_PLAY` (4200) in the game's `login/burst.rs`, `play::notify_scene_plays`.
@@ -1098,3 +1113,11 @@ In-game checks (need 037, 033 and 050):
   `PLAYER_CANCEL`, as official `removeMatchUnit`, where the removal's own reason was sent; the
   removed member hears no dismiss, only its stop. Multi no longer times out or drops a confirming
   team's members for sync loss (037). Tests seen failing first.
+- [11-26-2026] (23:34:33) On `feat/feature-match-mp-play-owner-invite` (FEA-215), against official
+  3.4: `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq` and `MpPlayGuestReplyInviteReq` are
+  answered in `mp_play.rs` (design above), `check_availability` pulled out of `check_start` and
+  shared. The invite countdown (`getInviteValidTimeSec`) is server-only, not client recovery as
+  this plan read it (079 entry added), so a start with guests answers `FAIL`; the guest reply
+  and its notifies are built against the invite it will open. `MpPlayInviteResultNotify.all_agree`
+  is mapped at 2 (009) and `isMatchNecessary` read from `NOEINEGEMMC`. Tests seen failing on
+  `todo!()` first. In-game checks recorded, not run: they wait on a 7.2 mp play that opens.

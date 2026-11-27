@@ -280,7 +280,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146 (QST-234 and QST-237 are built but for QST-237's arena kind, which waits on FEA-285; their assumed slot orders wait on the human, section 4)
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8, FEA-13
-- [ ] **FEA 10.17** Matching and drafts (M6, M7, M8): FEA-215
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-13, PRO-14, PRO-153, PRO-15
@@ -699,6 +698,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 monster config that lists `entityTags.initTags`; none does): WLD-305 (test)
 - [ ] prerequisite (a 7.2 monster drop holding an `autoEnterBag` material; none does): WLD-254 (test)
+- [ ] prerequisite (a 7.2 mp play that opens; none does): FEA-215 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] prerequisite (a 7.2 row using `HOME_DO_PLANT`; none does): HOM-108 (test)
 - [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
@@ -821,6 +821,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Mist trial exhibition server keys"): FEA-253
 - [ ] server data (079 "Mist trial level execs"): FEA-250
 - [ ] server data (079 "Monster drop tags"): WLD-315
+- [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352
 - [ ] server data (079 "Natlan donation rules"): FEA-353
 - [ ] server data (079 "Parent quest video keys"): QST-28 (test), PLT-266

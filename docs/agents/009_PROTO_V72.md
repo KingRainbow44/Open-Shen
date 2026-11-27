@@ -3147,3 +3147,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   tree into `v72/proto`. `WidgetQuickHitTreeReq` (7605, trees 12), `HitTreeInfo` (place 4, type
   14) and `WidgetQuickHitTreeRsp` (24606, retcode 3) were already complete; golden tests now pin
   them (PRO-306). The material test was seen failing first.
+
+- [11-26-2026] (23:34:33) On `feat/feature-match-mp-play-owner-invite` (071's FEA-215), from the
+  7.2 version dump: `MpPlayInviteResultNotify.all_agree` is the dump's `all_argee` at 2 (official
+  3.4's own spelling, so the generator never paired it); an override and the line in `v72/proto`,
+  with a golden test seen failing first. `MpPlayGuestReplyInviteReq` (21206, `is_agree` 11,
+  `mp_play_id` 12) and every other mp play invite message were complete; a golden test now pins
+  the request.
