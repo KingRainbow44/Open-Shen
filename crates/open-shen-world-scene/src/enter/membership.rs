@@ -5,7 +5,7 @@ use tracing::debug;
 
 use crate::aoi::{GroupVisionTypes, LoadAnchor, Visibility, reset_view, set_anchor};
 use crate::area::CurrentArea;
-use crate::authority::{AuthorityRule, refresh_authority};
+use crate::authority::{self, AuthorityRule, refresh_authority};
 use crate::cutscene;
 use crate::enter::dest::{Destination, OwnWorld, scene_kind};
 use crate::enter::transfer::{Entering, LeavingWorld, Origin, SameScene, own_world};
@@ -301,6 +301,7 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         .entity_mut(player)
         .remove::<(LoadAnchor, ScenePresence, GroupVisionTypes)>();
     cutscene::player_left(world, presence.scene, uid);
+    authority::player_left(world, presence.scene, uid);
     if own_world(world, player) == OwnWorld::Yes {
         remember_location(world, player, presence.scene_id);
     }

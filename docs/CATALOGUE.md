@@ -1999,15 +1999,16 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
 ### 2.9 Entity authority and combat invocation forwarding
 Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: M1, M3, M6.
 - [x] **WLD-69** Each shared entity (monster, gadget) is simulated by one client: owner, nearest
-  viewer at spawn, or host; authority moves only when the holder stops seeing the entity, and all
-  changes of one call go out in one `EntityAuthorityChangeNotify`.
+  viewer at spawn, or host; authority moves only when the holder stops seeing the entity, and each
+  of the entity's viewers hears the changes of one call in one `EntityAuthorityChangeNotify`.
   - unit-tested: world-scene `owner_rule_follows_the_owner_peer`,
     `viewer_rule_picks_the_nearest_viewer_at_spawn`,
     `authority_moves_only_when_the_holder_stops_seeing_the_entity`,
     `a_departed_owners_entity_loses_authority_instead_of_passing_to_the_next_peer`,
     `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`,
-    `authority_changes_of_one_call_go_out_as_one_notify`
-  - [x] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
+    `authority_changes_of_one_call_go_out_as_one_notify`,
+    `an_authority_change_reaches_only_the_entitys_viewers`
+  - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
     and the guest away; the monsters keep fighting without freezing or snapping back.
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
   in co-op appears to every viewer already held by the nearest viewer's client.
@@ -2041,13 +2042,36 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
 - [x] **WLD-404** When the holder leaves an entity's view, the remaining viewer with the lowest
   ping takes it (one never measured last, ties in peer order), or the closest one when the config
   sets `isRefreshAuthWhenAuthOutSight`. A disconnected viewer is skipped, and one whose last ping
-  is over 2 s old ranks after every other.
+  is over 7 s old ranks after every other (the 7.2 client pings about every 5 s). In co-op, a
+  once-a-second check also re-picks everything a player holds once its last ping is over 7 s old,
+  at most every 3 s per player, a sight group (a summoner and its summons) to one holder.
   - crates: world-scene (`authority.rs`), world-gadget, resources, ecs (`seam.rs`), game
   - unit-tested: world-scene
     `a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged`,
     `a_viewer_with_no_rtt_yet_ranks_after_a_measured_one_and_ties_keep_peer_order`,
     `a_re_pick_skips_a_disconnected_viewer_however_close_or_quick`,
-    `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last`
+    `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_seven_seconds_old_last`,
+    `a_holder_whose_ping_goes_stale_hands_its_entities_on_within_a_second`,
+    `a_stale_holder_is_re_picked_only_in_co_op_and_at_most_every_three_seconds`,
+    `a_holder_pinging_every_five_seconds_keeps_its_entities_until_it_falls_silent`,
+    `a_stale_holders_sight_group_moves_whole_to_the_lowest_rtt_viewer`,
+    `leaving_a_scene_drops_the_players_re_pick_stamp_there`,
+    `the_stale_timer_leaves_a_locked_entity_with_its_holder`,
+    `a_stale_sole_viewer_keeps_its_entity_and_nobody_hears_of_it`,
+    `the_stale_timer_moves_a_follower_with_its_leader`,
+    `a_followers_change_reaches_its_leaders_viewers_not_its_own`
+  - [ ] **In-game:** in co-op with the gate trace on, the host walks up to a hilichurl camp first
+    and the guest follows, so the host holds the camp; stop the host's client process for 15 s
+    (`kill -STOP`, then `kill -CONT`). About 8 to 9 s after the stop the trace shows an
+    `EntityAuthorityChangeNotify` giving the camp's monsters to the guest's peer, the guest's
+    screen shows them still fighting, and they stay on the guest after the host resumes.
+  - [ ] **In-game:** in co-op with the gate trace on, both players stand idle for a minute with a
+    hilichurl camp in view but out of its reach; the trace shows no `EntityAuthorityChangeNotify`
+    for the camp while both clients keep pinging.
+  - [ ] **In-game:** in co-op with the gate trace on, the host draws a monster that summons into
+    its sight group (`sightGroupWithOwner`) and lets a summon appear while the guest watches; stop
+    the host's client for 15 s. The trace's `EntityAuthorityChangeNotify` gives the summoner and
+    its summons the same peer.
   - [ ] **In-game:** with three clients in co-op and the gate trace on, the guest nearest a
     hilichurl holds it while the others stand in view, the farther of them with the lower ping;
     the holder walks away, and the trace's `EntityAuthorityChangeNotify` names the lower-ping
@@ -2065,9 +2089,10 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [x] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
     sails it past the host and away; the host sees the boat move smoothly with the guest seated,
     and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
-  - [x] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
+  - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
-    `EntityAuthorityChangeNotify` moves the boat to peer 1, and the host can board it.
+    `EntityAuthorityChangeNotify` moves the boat to peer 1 and goes to the host alone, and the
+    host can board it.
 - [x] **WLD-72** Combat invocations (`CombatInvocationsNotify`) are forwarded per official's forward
   table: only from the entity's authority unless the entry is a hit, the sender left out except for
   `cur`, local and server-only entries reaching nobody.

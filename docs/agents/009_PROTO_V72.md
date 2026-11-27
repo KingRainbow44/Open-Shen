@@ -3395,6 +3395,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   under Design from Open-Shen-Protocol `effe852`, closing the two base gap tasks; the M1 gap task
   stays open on `PlayerLoginRsp.is_new_player` and the eye point region fields. The 057 bullet of
   the "Base gaps" step now says 7.2 has no custom team messages. Docs only.
+- [11-27-2026] (12:40:52) Gap: `RefreshEntityAuthNotify` (base command 1213, client to server,
+  official `onRefreshEntityAuthNotify`; 039's authority would handle it) has no 7.2 cmd id. The
+  dump's per-topic files hold no unmapped command of its shape (one `repeated uint32` entity id
+  list), AstaPS's opcodes and protos lack it, and the 7.1 cross-check names nothing. Only the
+  single-file export holds candidates: two unmapped commands whose one field is a
+  `repeated uint32` it labels `entity_id_list`, 6733 (field 9) and 21859 (field 8). Two candidates
+  from a source that is not an input, so it stays unmapped until the client (input 7) picks one;
+  039 leaves the handler unbuilt.
 - [11-27-2026] (12:53:37) `fix/proto-v72-field-audit-batch-5`, PRO-148's fifth batch: the 40
   most-sent server-sent messages of a day's server log of 7.2 clients that no earlier pass had
   checked by reader (most had only the 11-21-2026 pin by name), plus five nested types their
