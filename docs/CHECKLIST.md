@@ -33,6 +33,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   list once; the ice hilichurl's config repeats four sleep and sit abilities, so its id 20 is
   `Monster_Hili_Ice_EliteSet` where ours was the second `Hili_None_TurnToSit`. Monster embryos now
   skip repeats too. Tests: CMB-89.
+- [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
+  `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
+  opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.
 - [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
   `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
   spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and
@@ -62,6 +65,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   summon ("No space to summon"). The meet appear and the kept boat are official 3.4; the appear
   now carries the born pos and open AI, and a full logout saves the owner's boats (WLD-399). Rerun
   facing the water, the summon spot clear. Tests: WLD-291, WLD-399.
+- [ ] **L18-6** Hidden achievement 81078 (`VEHICLE_DASH` 2, 15) never completes: the 7.2 client
+  reports `SKIFF_DASH` only in the boat's own `ENTITY_MOVE`, while the watcher reads the rider
+  avatar's motion state. Tests: QST-171.
 - [ ] **L16-4** (fixed for rerun) A ridden Waverider was sent `SceneEntityDisappearNotify` MISS
   to its own rider about 200 m from the boarding point: the 7.2 client moves only the boat, and
   the rider's sight centre stayed on the seated avatar's last own position. Each applied vehicle
@@ -176,6 +182,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
   and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
   DUN-89, DUN-91.
+- [ ] **L18-5** The L15-4 rerun: `dungeon 4012` now sends `DungeonDataNotify {1: 480000}` then `{}`;
+  the 7.2 client builds its countdown widget but draws nothing, and the label reads 7999:53 without
+  counting down. Tests: DUN-89.
 - [ ] **L15-4** (fixed for rerun) The L13-2 rerun still showed no countdown in dungeon 4012, with
   `{1: 480}`, the way points and an empty data notify before `EnterSceneDoneRsp`. A client probe
   showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the

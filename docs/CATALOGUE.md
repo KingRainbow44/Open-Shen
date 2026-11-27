@@ -810,8 +810,8 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - blocked: client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key)
 - [x] **ACC-157** Trace effects: unlocking one adds it to the wardrobe (`AvatarGainTraceEffectNotify`), `AvatarChangeTraceEffectReq` puts it on its own avatar only (0 takes it off), shown on the field after a scene entry.
   - unit-tested: player-core `unlocking_a_trace_effect_adds_it_to_the_wardrobe`, `a_trace_effect_goes_only_on_its_avatar`, `a_trace_effect_the_player_lacks_is_refused`, `trace_effect_zero_takes_it_off`, `owned_and_worn_trace_effects_round_trip`, `a_trace_effect_item_unlocks_its_trace_effect_on_gain_and_is_not_stored`, `every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect` (real pack); resources `a_trace_effect_item_reads_its_unlock_op`
-  - [ ] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
-  - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker; the picker shows it owned and worn, and after the next scene entry the effect shows on the field.
+  - [x] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
+  - [x] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker; the picker shows it owned and worn, and after the next scene entry the effect shows on the field.
 - [ ] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
   - partial: the condition reads false, so those poses stay locked
   - blocked: client recovery (the 7.2 pose notify)
@@ -1177,8 +1177,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
     - FAIL 2026-11-26 L16-5: the player lands at scene 50055's born point and falls into the abyss
       in a loop (`ABYSS` death); abandoning returns him where he typed it.
-  - [ ] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
-    - FAIL 2026-11-26 L16-5: `dungeon 2110` landed at scene 50055's born pos (103.6 10.6 149) and the party fell into the abyss in a loop until `DungeonPlayerDieNotify`; the first try, 14 s after a `tp`, answered `Retcode(170)`. Fixed for rerun: official 3.4 enters 2110 at the same born pos; 2110 is a test-state row whose test level the 7.2 client draws no floor for, so the check now uses daily domain 4200. The refusal came between the tp's `EnterSceneDoneReq` and `PostEnterSceneReq` (041: an answered entry still holds off a dungeon entry).
+  - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
 
 ### 1.42 Quest commands
 Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
@@ -4843,7 +4842,7 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     `exit_takes_only_the_anglers_own_client_gadgets_as_its_rods`
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
   - see also: FEA-177, FEA-178
-  - [ ] **In-game:** enter fishing at the pond
+  - [x] **In-game:** enter fishing at the pond
     of pool 1002 (`tp 1850 196 -1271 3`) and cast near the fish; one swims to the bait and bites,
     the QTE starts, and winning it removes that fish.
   - [ ] **In-game:** at the pond of pool 1002
@@ -4938,10 +4937,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - see also: QST-171
   - [ ] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
     avatar takes no damage and is not targeted, and after getting off it is.
-  - [ ] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
+  - [x] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
     sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
-    - FAIL 2026-11-26 L16-4: mid-dash, about 200 m out, the boat was missed to its own rider and
-      vanished; the stamina notifies went on down to 0. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
   - [x] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
     guest's map shows the host's boat moving.
   - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
@@ -6621,7 +6618,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the loading screen clears inside the domain, the objective shows, and the party is the field party.
 - [x] **DUN-112** A dungeon without an arrival lands at its scene script's first `born_point_list` point, else at its born pos (official `DungeonScene::getBornPoint`); 472 dungeon scenes list some, 52 of them over 20 m from the born pos. The co-op turn through the list is not built.
   - unit-tested: lua `the_born_point_list_reads_in_order_and_an_absent_one_is_empty`; world-scene `a_dungeon_is_born_at_its_first_script_born_point_and_a_room_at_its_born_pos`; game `born_points_keep_the_first_of_each_scene_that_lists_some`
-  - [ ] **In-game:** type `dungeon 2205 @<uid>` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
+  - [x] **In-game:** type `dungeon 2205 @<uid>` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
 - [x] **DUN-24** A plot dungeon is refused to the host in co-op (official `enterDungeon`), and a guest asking for one gets plot-in-MP first.
   - unit-tested: world-dungeon `only_a_plot_dungeon_is_refused_to_the_host_in_co_op`; game `a_guest_asking_for_a_plot_dungeon_in_co_op_gets_plot_in_mp_first`
   - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the entry is refused with the co-op notice and nothing loads.
@@ -6690,6 +6687,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** `dungeon 4012 @<uid>` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); once the domain loads its countdown shows about 8:00 and runs down with the scene clock.
     - FAIL 2026-11-26 L13-2: `DungeonDataNotify {}` came before `EnterSceneDoneRsp` and `{1: 488}` only after it, then `DungeonWayPointNotify`; no countdown showed at 9, 15 or 55 s. Fixed for rerun: the clock starts when the instance is made, so the init's notify carries key 1 (about 480) ahead of the way points and the data.
     - FAIL 2026-11-26 L15-4: before `EnterSceneDoneRsp` came `DungeonDataNotify {1: 480}`, `DungeonWayPointNotify {}`, then `DungeonDataNotify {}`; the domain loaded (Leave Domain icon, way point) with no countdown at 5, 20 or 35 s. The 7.2 client's handler keeps key 1 through the empty notify and reads it as a scene second, so neither suspect holds; the cause is open (050, 11-26 entry). Fixed for rerun: the 7.2 countdown reads key 1 as a level-time deadline in ms; the end time is now the run's scene ms plus the limit in ms.
+    - FAIL 2026-11-27 L18-5: `DungeonDataNotify {1: 480000}` then `{}` before `EnterSceneDoneRsp`; the countdown widget is built but nothing is drawn, and its label reads 7999:53 without counting down.
   - [ ] **In-game:** in `dungeon 4012 @<uid>`, let the whole team fall and choose to retry; after the reload the countdown starts again from about 8:00.
   - [ ] **In-game:** `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the countdown shows about 4:00, and each monster defeated raises the kill counter by one.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3)
@@ -7938,6 +7936,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
   - [ ] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
+    - FAIL 2026-11-27 L18-6: four 23 s dashes left 81078 at 0; the 7.2 client puts `SKIFF_DASH` only on the boat's own `ENTITY_MOVE`, never on the rider avatar the watcher reads.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
   - unit-tested: player-watcher `finish_dungeon_counts_any_run_or_only_the_listed_dungeons`, `take_dungeon_first_pass_reward_waits_for_every_listed_dungeon`, `take_dungeon_first_pass_reward_refreshes_from_the_passed_dungeons`, `mp_dungeon_times_counts_co_op_runs_of_its_dungeon`, `weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon`, `weekly_boss_kill_counts_only_a_listed_open_world_boss`, `world_boss_reward_counts_each_take_and_a_trace_back_one_starts_at_the_lifetime_takes`
   - [x] **In-game:** with battle pass mission 73008 (`FINISH_DUNGEON` 10) open, clear any domain; the mission's count rises by one.
@@ -9390,19 +9389,20 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
     and `FishCastRodReq` follows with no `ExitFishingReq`. Wait for the bite and win the QTE; one
     bait is spent, the fish's reward arrives in the bag and the result screen lists it.
     - FAIL 2026-11-23 R01-6: the 7.2 client leaves fishing on the first cast although every enter and start reply matches official. Fixed for rerun: the fishing groups rode in the swapped-in traveler's first `SceneTeamUpdateNotify`, added while it was off stage; the team update now goes first, then `AbilityChangeNotify` to every field avatar, as official 3.4.
+  - [x] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
 - [x] **FEA-318** A won fish battle pays the fish's reward row, then the pool's drop, with the bag checks.
   - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it)
   - blocked: server data (079 "Fish catch drops")
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-319** A catch unlocks the fish's compound at the cooking pot (FEA-110).
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
-  - [ ] **In-game:** catch a fish whose compound is still locked, then open a cooking pot; the compound is listed and `CompoundUnlockNotify` arrived once.
+  - [x] **In-game:** catch a fish whose compound is still locked, then open a cooking pot; the compound is listed and `CompoundUnlockNotify` arrived once.
 - [x] **FEA-320** A catch moves the `FishingSucc` quest trigger and the fishing watchers, read with their furniture, other world and tag params.
   - unit-tested: feature-exploration `a_catch_counts_for_furniture_other_world_and_tag_params`
   - blocked: client recovery (7.2 fishing exits on the first cast, R01-6)
 - [x] **FEA-179** The last rod cast is saved and preselected (`PlayerFishingDataNotify`, rank 5900).
   - unit-tested: feature-exploration `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`, `the_data_notify_carries_rod_0_before_any_cast`, `the_last_fishing_rod_round_trips_and_starts_at_0`
-  - [ ] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
+  - [x] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
 - [x] **FEA-180** A catch talent for the pool's city adds its count to every reward line (the largest rolled count wins), falling back to the plain reward when the bag check fails.
   - unit-tested: feature-exploration `a_talent_for_the_pool_city_adds_its_count_to_every_line`, `the_largest_rolled_count_wins_and_only_in_its_cities`
   - [ ] **In-game:** fish in Inazuma with the talent's avatar owned; some catches pay one extra
@@ -10795,6 +10795,7 @@ Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `
   - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening and stay; every `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at 04:00 exactly one merchant appears there without leaving the realm, and it is gone after the Monday 04:00 close.
     - FAIL 2026-11-26 L17-6: the merchant never showed in the realm; the realm's `HomeBasicInfoNotify` went out without `djinn_pos`/`djinn_rot`, while the copies sent in Teyvat carried them.
       - Fixed for rerun: the in-realm shop info gated the pose on the shop being open; it now always sends the current realm's spot from the scene's default save, as official `HomeLimitedShopComp::fillShopInfo`.
+    - FAIL 2026-11-26 L18-4: rerun on the fix: the in-realm `HomeBasicInfoNotify` still has no `djinn_pos`/`djinn_rot` (the Teyvat copy has them) and no merchant appeared at the opening.
 - [x] **HOM-98** The merchant rolls as many goods as the trust rank's pool count, without repeating recorded goods.
   - unit-tested: world-home `a_roll_picks_the_pool_count_without_repeating_recorded_goods`
   - [ ] **In-game:** on a weekend, open the realm merchant's shop at two different trust ranks; the goods count matches each rank's shop slots.
@@ -13625,7 +13626,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [ ] **In-game:** with Mona in the party, convert weapon ascension materials at an Alchemy bench until her refund passive triggers, then with Sucrose, craft Hero's Wit from Adventurer's Experience until her double passive triggers; each result screen lists the returned or extra materials beside the main output.
 - [x] **PRO-119** Fishing decodes: `StartFishingReq` (28310, rod 7, pool 13), `FishCastRodReq` (1654, bait 3, rod 6, rod entity 4), `FishBattleEndRsp` (2697, drops 6, talent items 2) and `ExitFishingReq` (27833, empty) with `Rsp` (24435).
   - unit-tested: proto-v72 `v72_start_fishing_req_is_28310_with_the_rod_at_7_and_the_pool_at_13`, `v72_fish_cast_rod_req_takes_the_bait_at_3_the_rod_at_6_and_the_rod_entity_at_4`, `v72_fish_battle_end_rsp_lists_the_drops_at_6_and_the_talent_items_at_2`, `v72_exit_fishing_req_is_the_empty_class_at_27833`
-  - [ ] **In-game:** at a fishing spot, pick a bait and cast; the gate trace shows `StartFishingReq` on 28310 with the pool at 13 and `FishCastRodReq` on 1654 with the bait at 3, the rod at 6 and the rod entity at 4, the cast is answered with retcode 0 and the bait lands in the water.
+  - [x] **In-game:** at a fishing spot, pick a bait and cast; the gate trace shows `StartFishingReq` on 28310 with the pool at 13 and `FishCastRodReq` on 1654 with the bait at 3, the rod at 6 and the rod entity at 4, the cast is answered with retcode 0 and the bait lands in the water.
   - [ ] **In-game:** land a fish with an Inazuma talent avatar owned; `FishBattleEndRsp` on 2697 shows the catch, the drops from 6 and the talent's extra fish from 2 marked as extra.
   - [x] **In-game:** leave the fishing spot with the exit button; the gate trace shows `ExitFishingReq` on 27833, answered by `ExitFishingRsp` on 24435, and the team comes back.
 - [x] **PRO-263** The rest of the forge messages decode on their 7.2 ids: `ForgeDataNotify` (27588), `ForgeFormulaDataNotify` (25150), `ForgeGetQueueDataRsp` (3970), `ForgeQueueDataNotify` (24138), `ForgeQueueManipulateReq` (2494), `ForgeQueueManipulateRsp` (3772), `ForgeStartRsp` (1759). Behaviour: FEA-113, FEA-98, FEA-114.
