@@ -4270,3 +4270,9 @@ entry, set through admin):
   `a_camp_take_rechecks_the_slab_conds_before_its_info` seen failing first. No in-game check:
   the 7.2 conds a take moves, 5053's `FINISH_CHANNELLER_SLAB_ANY_STAGE_ALL_CAMP` and
   `..._APPOINTED_STAGE_ALL_CAMP`, have no kind cond hook yet, so they never meet.
+- [11-27-2026] (03:20:14) `feat/world-group-arena-two-step-start` (047's 11-27 design, DUN-113):
+  `ActivityTables` gains `arena_challenges` (`ActivityArenaChallengeExcelConfigData`) and
+  `arena_challenge_previews` (`ActivityArenaChallengePreviewExcelConfigData`), and
+  `arena_challenge.rs` holds official `startArenaChallengeLevel`'s activity checks (`opening_arena`,
+  `level_gallery`) for the game seam's 7.2 arena requests. `ARENA_CHALLENGE` still runs on the base
+  kind: its detail, finish and watcher finish are not built (FEA-285).

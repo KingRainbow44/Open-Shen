@@ -3251,3 +3251,21 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     with a success flag; its listener is not found (the 1779 compares sit in a large dispatcher,
     0x14C15E3E0, not decoded). The fish page (`HomeUpdateFishFarmingInfoReq` 7256, sender
     0x148F97440) listens for none of the three, so 28284 is left by elimination only.
+- [11-27-2026] (03:20:14) `feat/world-group-arena-two-step-start`, the 02:55:37 arena question
+  settled by the assumed human answer (base gains the 7.2-only pair, `StartArenaChallengeLevelReq`
+  keeps its 3.4 shape and stays unmapped). Base additions, named for their role in the 7.2 page:
+  - `CheckArenaChallengeLevelReq` (command 1862, 7.2 21238): `arena_challenge_id` 14,
+    `arena_challenge_level` 4. `CheckArenaChallengeLevelRsp` (1863, 8517): `retcode` 1,
+    `arena_challenge_id` 14, `arena_challenge_level` 7.
+  - `EnterArenaChallengeLevelReq` (1864, 1151): `arena_challenge_id` 13, `arena_challenge_level`
+    3. `EnterArenaChallengeLevelRsp` (1865, 28646): `retcode` 4, `arena_challenge_id` 2,
+    `arena_challenge_level` 9.
+  - Each field carries the obfuscated name the dump gives `ArenaChallengeMonsterLevel`'s id and
+    level (or every reply's retcode), and the senders write the id and level arguments to those
+    tags; overrides with the sender and handler addresses of the 02:55:37 entry. Base fields are
+    numbered 1 up in base order. Golden tests `v72_check_arena_challenge_level_req_is_21238_with_the_id_at_14`,
+    `v72_check_arena_challenge_level_rsp_is_8517_with_the_level_at_7`,
+    `v72_enter_arena_challenge_level_req_is_1151_with_the_id_at_13` and
+    `v72_enter_arena_challenge_level_rsp_is_28646_with_the_retcode_at_4`, seen failing first.
+    The game seam answers both requests (047). `ArenaChallengeFinishNotify` (22916) stays
+    unmapped: nothing sends it.
