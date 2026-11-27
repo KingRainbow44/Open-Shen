@@ -4091,7 +4091,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `every_big_world_gather_point_spawns_as_a_modelled_gadget`; game
     `a_gathers_item_notifies_go_out_before_the_points_drop_hint`,
     `drop_hints_follow_chests_and_pickups_not_gathering`
-  - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
+  - [x] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
     (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
   - [ ] **In-game:** pick an apple; it vanishes at once.
@@ -7331,7 +7331,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's next stage plays.
   - [ ] **In-game:** `quest clear 354`, play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
   - [ ] **In-game:** `quest clear 360` far from Q360qq1, then `tp 2193 216 -1129 3`; the hilichurl at 2187,-1149 is there and killing it finishes 36001.
-  - [ ] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
+  - [x] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - [x] **QST-71** Dynamic group execs (loading is WLD-114, the revise level WLD-375): `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ending them; the group then refreshed to its init suite), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (now, or once out of range when `params[1]` is 1), each with the quest's revise level; the owner's login clears dynamic saves its rollbacks unregistered.
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
   - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses is ignored / what it names is open (059 open question)
