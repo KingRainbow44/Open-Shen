@@ -334,7 +334,12 @@ mod tests {
     use open_shen_types::QuestId;
 
     use super::*;
-    use crate::testing::{Harness, MAIN, QUEST, content};
+    use crate::api::state;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::state::QuestState;
+    use crate::testing::{Harness, MAIN, QUEST, RIDE_AND_QUEST, RIDE_QUEST, RIDE_VEHICLE, content};
+    use crate::trigger::trigger;
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
         ContentCx {
@@ -710,6 +715,33 @@ mod tests {
         assert_eq!(got(&drillhead, &boarded), None);
         let handler = crate::content::content_handler(QuestContentType::LeaveVehicle);
         assert!(handler.unwrap().refresh.is_none());
+    }
+
+    #[test]
+    fn an_or_ride_step_fails_on_getting_off_its_vehicle_and_an_and_one_stays() {
+        let mut harness = Harness::new();
+        for quest in [RIDE_QUEST, RIDE_AND_QUEST] {
+            harness.push(QuestOp::Accept {
+                quest,
+                source: AcceptSource::Gm,
+                gate: Gate::Skip,
+            });
+        }
+
+        let left = |gadget| QuestTrigger::LeaveVehicle {
+            gadget_id: GadgetId(gadget),
+        };
+
+        trigger(&mut harness.world, harness.player, left(45003011));
+        harness.settle();
+        let after_another = state(&harness.world, harness.player, RIDE_QUEST);
+        trigger(&mut harness.world, harness.player, left(RIDE_VEHICLE));
+        harness.settle();
+
+        assert_eq!(after_another, QuestState::Unfinished);
+        let now = |quest| state(&harness.world, harness.player, quest);
+        assert_eq!(now(RIDE_QUEST), QuestState::Failed);
+        assert_eq!(now(RIDE_AND_QUEST), QuestState::Unfinished);
     }
 
     #[test]

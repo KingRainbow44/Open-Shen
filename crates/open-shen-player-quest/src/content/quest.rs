@@ -208,8 +208,13 @@ mod tests {
     use open_shen_types::MainQuestId;
 
     use super::*;
+    use crate::api::state;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{Harness, MAIN, NEXT, QUEST, content};
+    use crate::testing::{
+        BRANCH_AND_QUEST, BRANCH_QUEST, BRANCH_VAR, Harness, MAIN, NEXT, QUEST, SIDE_VAR, content,
+    };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
@@ -265,6 +270,30 @@ mod tests {
 
         assert_eq!(global_var_not_equal_now(&cx(&harness), &differs), Some(0));
         assert_eq!(global_var_not_equal(&cx(&harness), &differs, &global), None);
+    }
+
+    #[test]
+    fn an_or_branch_step_fails_once_its_second_var_leaves_the_branch_and_an_and_one_stays() {
+        let mut harness = Harness::new();
+        set_global_var(&mut harness.world, harness.player, BRANCH_VAR, 2);
+        harness.settle();
+        for quest in [BRANCH_QUEST, BRANCH_AND_QUEST] {
+            harness.push(QuestOp::Accept {
+                quest,
+                source: AcceptSource::Gm,
+                gate: Gate::Skip,
+            });
+        }
+
+        let now = |harness: &Harness, quest| state(&harness.world, harness.player, quest);
+        let on_branch = now(&harness, BRANCH_QUEST);
+
+        set_global_var(&mut harness.world, harness.player, SIDE_VAR, 1);
+        harness.settle();
+
+        assert_eq!(on_branch, QuestState::Unfinished);
+        assert_eq!(now(&harness, BRANCH_QUEST), QuestState::Failed);
+        assert_eq!(now(&harness, BRANCH_AND_QUEST), QuestState::Unfinished);
     }
 
     #[test]

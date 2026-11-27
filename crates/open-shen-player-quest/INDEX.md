@@ -32,6 +32,8 @@ deduction pages, the quest notifies and the quest save part.
   unlocking line 9 spends the key and accepts 1104001; 080's B2 to B6 mains keep no derived
   shape finding, and each B3 to B6 main ends once its steps finish in data order, any step with
   no row forced, but for those whose rollbacks loop or whose end forcing cannot reach; B6's
-  74014 and 74246 report `FailPastRowless` and `FailOnCoAccepted`.
+  74014 and 74246 report `FailPastRowless` and `FailOnCoAccepted`; a shipped step of each
+  recovered post-3.4 content moves, and on a pack with the post-3.4 fail combs those steps read
+  `LOGIC_OR` and fail on one content.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.
