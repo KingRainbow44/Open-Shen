@@ -6903,9 +6903,12 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - unit-tested: world-dungeon `set_up_team_moves_to_the_born_point_and_hands_the_team_over`, `set_up_team_refuses_team_0_one_past_the_chosen_and_an_empty_one`, `set_up_team_is_refused_off_a_tower_level`, `set_up_team_restarts_the_speed_check`, `count_time_adds_each_started_span_to_the_total`, `count_time_refuses_a_stop_before_a_start_and_a_second_start`; script-world-dungeon `tower_count_time_status_answers_official_codes`, `tower_mirror_team_set_up_is_minus_1_off_a_tower_level`, `tower_mirror_team_set_up_answers_0_for_a_chosen_team`
   - [ ] **In-game:** on floor 9 or above, clear the first half of a chamber; the second team appears at the start with its skills greyed out until the second half begins, then usable.
   - [ ] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341, scene 33401); finish the first half's challenge. Group 233401003's `TowerMirrorTeamSetUp(2)` brings the half change: the second team stands at the chamber start and the first team is gone from the field.
-- [ ] **DUN-65** The half change ends combat (`COMBAT_END_TOWER_HALF_LEVEL_END`).
-  - unblocked: the 7.2 `CombatEndType` values recovered (`COMBAT_END_TOWER_HALF_LEVEL_END` 1, `COMBAT_END_TOWER_LEVEL_END` 2, `COMBAT_END_DUNGEON_SETTLE` 3), the combat end list and its send not built
+- [x] **DUN-65** Combat ends (`ServerCombatEndNotify`): the half change (`COMBAT_END_TOWER_HALF_LEVEL_END` 1), a tower level's settle (`COMBAT_END_TOWER_LEVEL_END` 2) and every dungeon settle (`COMBAT_END_DUNGEON_SETTLE` 3) join the player's unfinished list, sent whole on each end and after every scene entry until the client removes them (`ClientRemoveCombatEndModifierNotify`).
+  - crates: world-dungeon (`combat_end.rs`, `tower.rs`), game seam (`dungeon.rs`)
+  - unit-tested: world-dungeon `each_end_sends_every_end_the_client_has_not_removed`, `an_entry_resends_only_the_ends_the_client_has_not_removed`, `set_up_team_ends_the_first_halfs_combat`, `the_settle_ends_the_levels_combat`; game `every_settled_player_gets_the_dungeon_settle_combat_end_after_the_notify`
   - [ ] **In-game:** capturing packets, clear the first half of a floor 9 chamber; a combat end of type `COMBAT_END_TOWER_HALF_LEVEL_END` goes out before the second team appears.
+  - [ ] **In-game:** finish any domain; the gate trace shows `DungeonSettleNotify`, then `ServerCombatEndNotify` (25135) with 3 at 9, and the client answers `ClientRemoveCombatEndModifierNotify` (21875) with 3 at 14; leaving the domain sends no `ServerCombatEndNotify` again.
+  - [ ] **In-game:** settle a Spiral Abyss chamber; the gate trace shows `ServerCombatEndNotify` with 2, then one with 2 and 3 after `DungeonSettleNotify`, and the client's removals answer them.
 - [x] **DUN-66** Mirror avatars as state: entering keeps the overworld HP and energy and starts every team avatar at full (or the values carried from the previous chamber); leaving the Abyss, the player leaving and any arrival outside a tower level put the overworld values back.
   - unit-tested: feature-tower `reading_takes_hp_and_energy_as_fractions_of_their_max`, `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`, `an_avatar_keeps_its_first_overworld_values_until_taken`, `the_level_start_lists_every_team_avatar_full_unless_carried`, `a_pass_carries_the_team_values_into_the_next_level`, `a_retry_after_a_fail_starts_from_the_level_start_values`, `the_last_level_drops_the_carried_values`, `a_new_run_enters_with_every_team_avatar_full`
   - [x] **In-game:** hurt the team in the overworld, pick it for a floor and enter chamber 1; every avatar starts at full HP and full energy.
@@ -9052,9 +9055,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
 - [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
-  - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`
-  - partial: the level actions, the open state row actions and the open state ids are built / `IMPROVE_TPS_STAMINA` is not
-  - unblocked: `PROP_MAX_TPS_STAMINA` recovered (10080, `PROP_CUR_PERSIST_TPS_STAMINA` 10081), `IMPROVE_TPS_STAMINA` not built
+  - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `a_level_up_raises_the_tps_stamina_limit_and_leaves_the_current`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`; player-core `prop_ids_match_the_client_prop_type_numbers`, `a_first_login_starts_tps_stamina_full_at_its_base_limit`, `the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra`, `stamina_rules_read_the_7_2_const_values`
   - [ ] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
     Nod-Krai shrine); cutscene 188 plays, the client gets `OpenStateChangeNotify` with 6013 at 1,
     and waypoint 1708 of scene 3 shows unlocked on the map.
@@ -9063,6 +9064,9 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
   - [ ] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
     (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
+  - [ ] **In-game:** run `openstate 7011 1` and `give 107036 3`, then offer at the altar of
+    offering 19 (scene 3); the gate trace shows `PlayerPropNotify` with 10080 going from 20000 to
+    24000 and 10081 left at 20000, and the TPS stamina bar is longer on the next TPS play.
 - [x] **FEA-144** Offering level watchers (`TRIGGER_OFFERING_LEVEL`) count levels reached, also before the watcher existed.
   - unit-tested: feature-exploration `an_offering_watcher_added_after_its_level_counts_it_at_once`, `an_offering_watcher_steps_on_its_level_or_any_above`
   - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
@@ -9515,7 +9519,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     the character enters combat the bonfire vanishes.
 - [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each, and the placing cooldown, the time it had left and resends them.
   - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `a_clock_set_back_keeps_the_anchor_cooldown_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
-  - partial: `AnchorPointDataNotify` is partly mapped on 7.2
+  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`
+  - partial: the 7.2 cooldown list is filled / its pair key is not probed (PRO-104)
   - see also: PRO-104
   - [x] **In-game:** place a portable waypoint, walk
     away and teleport to it from the map; the waypoint gadget stands where the character stood and
@@ -9529,7 +9534,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint, note its time left
     on the map, wait a minute and type `time reset`; the map shows about a minute less than noted,
     not a day more.
-  - [x] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
+  - [ ] **In-game:** type `time shift +1d` on stdin, place a portable waypoint and type `time reset`
     at once; the portable waypoint's cooldown ring in the gadget bag shows at most its own length,
     not a day more.
 - [x] **FEA-192** Ability group generators in the attach-avatar slot (the seelie) add their group, follow the active character, come back at login and are replaced by a second one; feathers and attach ability triggers carry their group in quick use, also after a relog.
@@ -13563,12 +13568,13 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
 - [x] **PRO-104** Portable waypoints decode: `AnchorPointDataNotify` (29928, anchors 2), `AnchorPointOpReq` (27029, op 2, id 15) and `AnchorPointOpRsp` (3964, op 12, id 9).
   - unit-tested: proto-v72 `v72_anchor_point_data_notify_lists_the_anchors_at_2`, `v72_anchor_point_op_req_takes_27029_with_the_id_at_15_and_the_op_at_2`, `v72_anchor_point_op_rsp_echoes_the_op_at_12_and_the_id_at_9`
   - unit-tested: proto-v72 `v72_anchor_point_cooldowns_ride_the_material_pair_lists_at_13_and_696`
-  - partial: the anchors and requests decode / 7.2 has no single cooldown time; it carries `anchor_point_material_next_usable_time_list`, a `Uint32Pair` list, instead, and the server does not fill it, so no portable waypoint cooldown reaches the client
-  - unblocked: the cooldown lists recovered (`AnchorPointDataNotify` 13, `AllWidgetDataNotify` 696), their fill not built
+  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`
+  - partial: 7.2 has no single cooldown time; `anchor_point_material_next_usable_time_list` (`AnchorPointDataNotify` 13, `AllWidgetDataNotify` 696) is filled / what its pair key holds is not probed, so each list carries a pair keyed by the waypoint material and one per anchor id
   - see also: FEA-191
   - [x] **In-game:** use a portable waypoint from the bag; the gate trace shows `AnchorPointDataNotify` on 29928 with the anchor at 2 (not empty), and the big map shows the portable waypoint icon where the character stood.
   - [x] **In-game:** place a portable waypoint, walk away and teleport to it from the map; the gate trace shows `AnchorPointOpReq` on 27029 with op 1 at 2 and the anchor id at 15, and the avatar lands at the waypoint.
   - [ ] **In-game:** place a portable waypoint, then remove it from the map; the gate trace shows `AnchorPointOpReq` with op 2, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, and the waypoint leaves the map.
+  - [ ] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding the material's pair and the anchor's, and the gadget bag's waypoint shows its cooldown ring with the time left. Then find the key the client reads: with only the material pair in `anchor::usable_time_list`, place and relog again; a ring means the material key, none means the anchor id. Drop the other key.
 - [x] **PRO-105** The widget requests carry every flag the server reads.
   - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
   - unblocked: `QuickUseWidgetReq.is_force_ignore_cd` recovered (758), nothing left to build

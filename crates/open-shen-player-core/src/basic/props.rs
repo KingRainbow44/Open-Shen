@@ -64,6 +64,8 @@ pub enum PlayerProp {
     CurPersistDiveStamina = 10050,
     RoleCombatCoin = 10053,
     CurPhlogiston = 10054,
+    MaxTpsStamina = 10080,
+    CurPersistTpsStamina = 10081,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +81,7 @@ pub enum PropOwner {
 }
 
 impl PlayerProp {
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 47] = [
         Self::LastChangeAvatarTime,
         Self::MaxSpringVolume,
         Self::CurSpringVolume,
@@ -125,6 +127,8 @@ impl PlayerProp {
         Self::CurPersistDiveStamina,
         Self::RoleCombatCoin,
         Self::CurPhlogiston,
+        Self::MaxTpsStamina,
+        Self::CurPersistTpsStamina,
     ];
 
     pub const fn id(self) -> u32 {
@@ -189,6 +193,8 @@ impl PlayerProp {
             Self::CurPersistDiveStamina => "CUR_PERSIST_DIVE_STAMINA",
             Self::RoleCombatCoin => "PLAYER_ROLE_COMBAT_COIN",
             Self::CurPhlogiston => "CUR_PHLOGISTON",
+            Self::MaxTpsStamina => "MAX_TPS_STAMINA",
+            Self::CurPersistTpsStamina => "CUR_PERSIST_TPS_STAMINA",
         }
     }
 
@@ -236,6 +242,8 @@ impl PlayerProp {
             Self::ForgePoint => Some((0, 400_000)),
             Self::MaxStamina => Some((0, 24_000)),
             Self::MaxDiveStamina | Self::CurPersistDiveStamina => Some((0, 12_000)),
+            // CONST_VALUE_TPS_STAMINA_LIMIT plus CONST_VALUE_TPS_EXTRA_STAMINA_LIMIT[0] in 7.2.
+            Self::MaxTpsStamina | Self::CurPersistTpsStamina => Some((0, 40_000)),
             Self::MaxSpringVolume => Some((0, 8_500_000)),
             Self::SpringAutoUsePercent => Some((0, 100)),
             _ => None,
@@ -245,6 +253,7 @@ impl PlayerProp {
     const fn max_of(self) -> Option<Self> {
         match self {
             Self::CurPersistDiveStamina => Some(Self::MaxDiveStamina),
+            Self::CurPersistTpsStamina => Some(Self::MaxTpsStamina),
             Self::CurSpringVolume => Some(Self::MaxSpringVolume),
             _ => None,
         }
@@ -253,6 +262,7 @@ impl PlayerProp {
     const fn current_of(self) -> Option<Self> {
         match self {
             Self::MaxDiveStamina => Some(Self::CurPersistDiveStamina),
+            Self::MaxTpsStamina => Some(Self::CurPersistTpsStamina),
             Self::MaxSpringVolume => Some(Self::CurSpringVolume),
             _ => None,
         }
@@ -280,13 +290,14 @@ pub(crate) struct PendingPropNotify {
     reasons: Vec<PlayerPropChangeReasonNotify>,
 }
 
-/// From `CONST_VALUE_STAMINA_LIMIT`, `CONST_VALUE_EXTRA_STAMINA_LIMIT[0]` and
-/// `CONST_VALUE_DIVE_STAMINA_LIMIT`, in hundredths.
+/// From `CONST_VALUE_STAMINA_LIMIT`, `CONST_VALUE_EXTRA_STAMINA_LIMIT[0]`,
+/// `CONST_VALUE_DIVE_STAMINA_LIMIT` and `CONST_VALUE_TPS_STAMINA_LIMIT`, in hundredths.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StaminaRules {
     pub base: StaminaValue,
     pub max: StaminaValue,
     pub dive: StaminaValue,
+    pub tps: StaminaValue,
 }
 
 impl Default for StaminaRules {
@@ -295,6 +306,7 @@ impl Default for StaminaRules {
             base: StaminaValue(10_000),
             max: StaminaValue(24_000),
             dive: StaminaValue(12_000),
+            tps: StaminaValue(20_000),
         }
     }
 }
@@ -304,10 +316,12 @@ impl StaminaRules {
         let base = consts.u32("CONST_VALUE_STAMINA_LIMIT")?;
         let extra = consts.u32("CONST_VALUE_EXTRA_STAMINA_LIMIT")?;
         let dive = consts.u32("CONST_VALUE_DIVE_STAMINA_LIMIT")?;
+        let tps = consts.u32("CONST_VALUE_TPS_STAMINA_LIMIT")?;
         Some(Self {
             base: StaminaValue(base * 100),
             max: StaminaValue((base + extra) * 100),
             dive: StaminaValue(dive * 100),
+            tps: StaminaValue(tps * 100),
         })
     }
 }
@@ -692,6 +706,8 @@ mod tests {
             ("CUR_PERSIST_DIVE_STAMINA", 10050),
             ("PLAYER_ROLE_COMBAT_COIN", 10053),
             ("CUR_PHLOGISTON", 10054),
+            ("MAX_TPS_STAMINA", 10080),
+            ("CUR_PERSIST_TPS_STAMINA", 10081),
         ];
         let ours: Vec<_> = PlayerProp::ALL
             .into_iter()
@@ -869,11 +885,24 @@ mod tests {
     }
 
     #[test]
+    fn a_first_login_starts_tps_stamina_full_at_its_base_limit() {
+        let harness = Harness::spawned();
+        let world = &harness.world;
+        let player = harness.player;
+        assert_eq!(prop(world, player, PlayerProp::MaxTpsStamina), 20_000);
+        assert_eq!(
+            prop(world, player, PlayerProp::CurPersistTpsStamina),
+            20_000
+        );
+    }
+
+    #[test]
     fn stamina_rules_read_the_7_2_const_values() {
         let rows = [
             ("CONST_VALUE_STAMINA_LIMIT", "100"),
             ("CONST_VALUE_EXTRA_STAMINA_LIMIT", "140"),
             ("CONST_VALUE_DIVE_STAMINA_LIMIT", "120"),
+            ("CONST_VALUE_TPS_STAMINA_LIMIT", "200"),
         ]
         .into_iter()
         .map(|(name, value)| const_row(name, value))
@@ -882,6 +911,14 @@ mod tests {
         let rules = StaminaRules::from_consts(&consts).unwrap();
         assert_eq!(rules, StaminaRules::default());
         assert_eq!(rules.dive, StaminaValue(12_000));
+        assert_eq!(rules.tps, StaminaValue(20_000));
+    }
+
+    #[test]
+    fn the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra() {
+        let bound = Some((0, 40_000));
+        assert_eq!(PlayerProp::MaxTpsStamina.bounds(), bound);
+        assert_eq!(PlayerProp::CurPersistTpsStamina.bounds(), bound);
     }
 
     #[test]

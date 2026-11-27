@@ -1899,6 +1899,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   its own still notifies, as official `BaseTalent::enable` asks its guard to. Test
   `a_team_change_tells_the_loaded_avatar_first_and_its_update_carries_every_new_embryo`, seen
   failing first.
+=======
 - [11-26-2026] (18:42:06) On `fix/proto-v72-recover-fields-b` (q162, "Verify from client."): the
   7.2 key `Summon` reads as `aliveByOwner` is not verified, and the data says it is the wrong key.
   What holds: the 7.2 client's metadata has one action config class whose fields are exactly the

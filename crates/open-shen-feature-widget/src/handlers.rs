@@ -227,9 +227,13 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         let config = WidgetConfig::find(&data, material)?;
         Some(report::collector_to_client(&state, &config))
     });
-    let next_anchor_point_usable_time = anchor::anchor_config(&data).map_or(0, |config| {
-        anchor::seconds(anchor::next_usable(&state, &config))
+    let anchor_config = anchor::anchor_config(&data);
+    let next_anchor_point_usable_time = anchor_config.as_ref().map_or(0, |config| {
+        anchor::seconds(anchor::next_usable(&state, config))
     });
+    let anchor_cooldowns = anchor_config
+        .map(|config| anchor::usable_time_list(&state, &config))
+        .unwrap_or_default();
     let notify = AllWidgetDataNotify {
         oneoff_gather_point_detector_data_list: report::detectors_to_client(
             world,
@@ -253,6 +257,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         anchor_point_list: state.anchors.iter().map(anchor::to_client).collect(),
         sky_crystal_detector_data: Some(report::sky_crystal_to_client(&state)),
         next_anchor_point_usable_time,
+        anchor_point_material_next_usable_time_list: anchor_cooldowns,
         ..AllWidgetDataNotify::default()
     };
     send_to(world, player, notify);
