@@ -145,11 +145,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   in a home; that request's 7.2 cmd id, 3385, read from the client, was missing from the 7.2
   codec, so it never reached the server. It is mapped now (009) and the home world answers it as
   official `onServerHomeGetOnlineStatusReq` (052, 11-27 entry). Tests: HOM-70 (HOM-67 passed from the Co-Op Mode page).
-- [ ] **L19-8** (fixed for rerun) Quest 380's chest put Dvalin's tear (100158) in the bag, but
-  38003 (`QUEST_CONTENT_OBTAIN_ITEM`) finished only at the next relog; L19's 35504 tear pickup did
-  the same. Not a quest bug: the host's world had stayed in co-op mode since a guest joined at
-  04:53, and official 3.4 moves no single-mode quest in co-op (the login refresh has no such gate).
-  Rerun in single-player mode (058, 11-27 entry). Tests: QST-79.
 - [ ] **L18-14** (fixed for rerun) `suite 133004441 1` answers "group 133004441 is not loaded"
   even on the group: block 3004 marks it `dynamic_load`, and nothing had registered it. The
   lookup is right: official 3.4 `GROUP_SUITE` refuses an unloaded group too and loads dynamic

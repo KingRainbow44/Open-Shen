@@ -7450,8 +7450,6 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - unit-tested: game `either_share_entry_may_list_the_entity_and_a_gadget_matches_its_chest_drop_too`, `scene_zero_names_the_current_dungeon_and_nothing_elsewhere`, `a_dungeon_is_reachable_only_from_inside_and_a_world_only_when_it_is_ones_own`
   - [x] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found"; Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances the quest to the next step.
   - [x] **In-game:** on 35504, leave Dvalin's tear lying for over 10 minutes, then walk back to it; it is still there and picking it up advances the quest.
-    - FAIL 2026-11-27 L19-8: the tear appeared beside Paimon and went into the bag, but 35504 finished only after a relog.
-    - FAIL 2026-11-27 L19-8: the tear was still there after 10 minutes and went into the bag, but 35504 finished only after a relog.
   - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the lyre repair page of step 37903 advances.
   - [x] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
 - [x] **QST-80** Every quest entity a player created leaves when its creator disconnects or leaves the world, so a reconnect never doubles it.
