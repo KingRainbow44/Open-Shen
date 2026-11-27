@@ -223,6 +223,7 @@ impl TestCatalog {
             first_draw_num: 5,
             second_draw_num: 5,
             hand_card_limit: 10,
+            ..GcgRuleRow::default()
         });
 
         self
@@ -289,6 +290,17 @@ impl TestCatalog {
             }
         }
 
+        self
+    }
+
+    /// The standard rule's `turnTime` and bonus pools, in seconds as the row holds them.
+    pub fn rule_timers(mut self, turn: u32, start: u32, roll: u32, round: u32) -> Self {
+        for row in &mut self.rules {
+            if row.id == Self::RULE.0 {
+                row.turn_time = turn;
+                (row.start_bonus_time, row.roll_bonus_time, row.round_time) = (start, roll, round);
+            }
+        }
         self
     }
 
