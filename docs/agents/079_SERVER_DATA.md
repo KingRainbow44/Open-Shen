@@ -212,6 +212,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-26-2026] (23:45:55) A dated line under the exhibition keys, series and displays entry:
   series 10102 and the hide and seek V3 keys (062, 051,
   `fix/world-play-hide-and-seek-banner-and-gallery-score`).
+- [11-27-2026] (00:58:54) The quest single-mode refresh flag entry (058,
+  `fix/player-core-depot-change-skill-reset`).
 
 ## Entries
 
@@ -3465,3 +3467,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full, from one recorded invite; no 7.2 mp play is current and scene plays open
   only inside activities, so the recording waits on one that runs.
 - **Recorded:** `[11-26-2026]` plan 071, `feat/feature-match-mp-play-owner-invite`.
+
+### Quest single-mode refresh flag
+
+- **Plans:** `058_QUEST_CORE.md` (`open-shen-player-quest` `lifecycle.rs`'s login refresh,
+  `Server/QuestAccept.json`'s `isRefreshSingleModeOnly`).
+- **Missing:** official `QuestExcelConfig.is_refresh_single_mode_only` per sub quest. Official
+  `internalRefreshQuestProgress` (the login refresh, `refreshAllQuestProgress`) leaves a marked
+  step of a single-mode main alone while the player is in co-op mode. The gate is built, but no
+  pack row carries the flag, so every step still refreshes at a co-op login.
+- **Why server-side:** no 7.2 quest binout row has a key that matches it (every boolean key of
+  the 7.2 sub quests is a named one or set on a single row); official reads it from its quest
+  excel, which the client never receives.
+- **Packets:**
+  - `QuestListNotify` (down, 7876) in the login burst of a player entering another player's
+    world (and of a host who logs in with the world still in co-op mode): each live step's
+    `finish_progress_list` and state.
+  - The same notify at the next solo login, and `QuestProgressUpdateNotify` (down, 4955) for the
+    step in between.
+- **Derivation:** take a single-mode step that is live with a state-driven content already met
+  (an item count, a scene level tag, a quest global var) when the player logs into co-op. Marked:
+  the co-op burst shows the old counters and the step unfinished, and the next solo login
+  finishes it. Unmarked: the co-op burst already shows it moved or finished. One recording per
+  step, and only steps that meet those terms can be told apart.
+- **Recoverable:** partial (steps with no state-driven content, or never live at a co-op login,
+  stay a guess).
+- **Recorded:** `[11-27-2026]` plan 058, `fix/player-core-depot-change-skill-reset`.
