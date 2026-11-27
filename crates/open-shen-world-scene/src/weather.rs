@@ -613,7 +613,7 @@ pub fn weather_area_by_position(world: &World, scene: SceneId, pos: Vec3) -> Opt
     area_at(world, scene, pos, None)
 }
 
-/// Quest exec `LockWeather`: official reads it only to hold the forecast refresh.
+/// The owner's `IS_WEATHER_LOCKED` mirror, which official reads only in the forecast refresh.
 pub fn lock_weather(world: &mut World, lock: WeatherLock) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("weather lock {lock:?} with the owner away, ignored");
