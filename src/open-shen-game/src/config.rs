@@ -227,7 +227,7 @@ pub struct GroupsSection {
     pub script_idle_ms: u64,
     /// Official `lua_gc_interval`, how often idle group scripts are looked for.
     pub script_evict_every_ms: u64,
-    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1.
+    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1; on by default (human).
     pub unlisted_npc_born: bool,
 }
 
@@ -240,7 +240,7 @@ impl Default for GroupsSection {
             half_remote_level: VisionLevelName::Normal,
             script_idle_ms: 300_000,
             script_evict_every_ms: 120_000,
-            unlisted_npc_born: false,
+            unlisted_npc_born: true,
         }
     }
 }
@@ -1290,10 +1290,10 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn unlisted_npc_born_groups_stay_off_unless_switched_on() {
-        assert!(!load("").unwrap().game.groups.unlisted_npc_born);
-        let on = load("[game.groups]\nunlisted_npc_born = true\n").unwrap();
-        assert!(on.game.groups.unlisted_npc_born);
+    fn unlisted_npc_born_groups_stay_on_unless_switched_off() {
+        assert!(load("").unwrap().game.groups.unlisted_npc_born);
+        let off = load("[game.groups]\nunlisted_npc_born = false\n").unwrap();
+        assert!(!off.game.groups.unlisted_npc_born);
     }
 
     #[test]

@@ -2578,16 +2578,16 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds `133101350: 1`
     and NPC 2326 stands by its gadgets; walking away until it unloads sends a `GroupUnloadNotify`
     naming it.
-- [x] **WLD-118** `[game.groups] unlisted_npc_born` (off by default) also names, at suite 1, the
-  `SceneNpcBorn` groups no block lists, so their NPCs (Madame Ping) stand in the world.
+- [x] **WLD-118** `[game.groups] unlisted_npc_born` (on by default, human answer 2026-11-26) also
+  names, at suite 1, the `SceneNpcBorn` groups no block lists, so their NPCs (Madame Ping) stand
+  in the world; `false` leaves them out.
   - unit-tested: world-group
-    `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on`,
-    `scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default`
+    `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`,
+    `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
+    `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - blocked: server data (079 "Server group, block and scene Lua")
-  - blocked: human decision (046 open question 3, off by default until each group's suite is
-    settled)
-  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with
-    `unlisted_npc_born = true` under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
+  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
+    `unlisted_npc_born` key under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
     `GroupSuiteNotify` after the scene enter holds `301001007: 1` and Madame Ping (NPC 2093) stands
     there with her name tag.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.

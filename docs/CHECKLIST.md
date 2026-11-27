@@ -694,7 +694,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (045 open question: read a raw ball body through the protocol facade, or leave it unread): CMB-54
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
 - [ ] human decision (046 open question 2): WLD-138
-- [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
 - [ ] human decision (047 open question: `isSuccessWhenNotSettled`): DUN-15
 - [ ] human decision (048 open question on bare chests, keep official `FAIL`): WLD-224
 - [ ] human decision (048 open question on boss chest stand-ins): WLD-241
