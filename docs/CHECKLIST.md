@@ -153,7 +153,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **WLD 2.14** Cutscenes and avatar routes (M2, M5): WLD-103
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-90, QST-91, QST-92, QST-93, QST-94
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.17** Weapons (M4): ACC-262
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-147, PRO-148
@@ -195,7 +194,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104, ACC-105
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (6 tests): ACC-107, ACC-110, ACC-111, ACC-114
-- [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
+- [ ] **ACC 1.17** Weapons (5 tests): ACC-260, ACC-119, ACC-262
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (2 tests): ACC-132, ACC-134
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.23** Equipping weapons and artifacts (1 test): ACC-141
