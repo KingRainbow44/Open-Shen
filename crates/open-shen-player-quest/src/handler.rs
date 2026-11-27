@@ -55,6 +55,13 @@ impl Handlers {
         world.get_resource::<Self>().copied().unwrap_or(Self::BUILT)
     }
 
+    /// By address: the tables are statics, so the same address holds the same handlers.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        std::ptr::eq(self.conds, other.conds)
+            && std::ptr::eq(self.contents, other.contents)
+            && std::ptr::eq(self.execs, other.execs)
+    }
+
     pub(crate) fn cond(&self, kind: QuestCondType) -> Option<&'static CondHandler> {
         find(self.conds, kind, |handler| handler.kind)
     }

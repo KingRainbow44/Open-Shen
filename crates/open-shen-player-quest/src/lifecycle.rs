@@ -22,16 +22,15 @@ use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::run_execs;
-use crate::gate::{Gate, Startability, startability_with};
-use crate::handler::Handlers;
+use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
+use crate::tables;
 use crate::trigger::{quest_var_changed, update};
 use crate::{inference, random, reward, rewind};
-use crate::{plugins, tables};
 
 /// What official `Quest::checkAndUpdateState` does once the counters moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,12 +96,7 @@ pub(crate) fn check_accept(
 
     if gate == Gate::Honour
         && !parent_live(book, row.main)
-        && let Startability::Blocked(reasons) = startability_with(
-            data.quest(),
-            row.main,
-            &plugins(world),
-            &Handlers::of(world),
-        )
+        && let Startability::Blocked(reasons) = Startabilities::of(world).get(row.main)
     {
         return Err(QuestError::Blocked(row.main, reasons));
     }
@@ -834,14 +828,11 @@ pub(crate) fn accept_by_cond(world: &mut World, player: Entity) {
     };
     let data = tables(world);
     let quests = data.quest();
-    let plugins = plugins(world);
-    let handlers = Handlers::of(world);
+    let startabilities = Startabilities::of(world);
     let source = AcceptSource::Cond;
     let mut accepts = Vec::new();
     for main in quests.mains.iter() {
-        if !parent_live(book, main.id)
-            && startability_with(quests, main.id, &plugins, &handlers) != Startability::Startable
-        {
+        if !parent_live(book, main.id) && !startabilities.is_startable(main.id) {
             continue;
         }
         let candidates = match book.parent(main.id) {
@@ -916,6 +907,7 @@ mod tests {
     use open_shen_types::{DungeonId, ItemCount, Retcode, SceneId, Vec3};
 
     use super::*;
+    use crate::handler::Handlers;
     use crate::rewind::{PendingRewindMove, take_rewind_move};
     use crate::scripts::{AvatarScript, QuestScript, ScriptPoint};
     use crate::testing::{

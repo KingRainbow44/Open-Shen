@@ -1,14 +1,18 @@
 //! The startability gate: a main quest runs only when every type it uses has a handler.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use open_shen_ecs::prelude::World;
 use open_shen_resources::TalkExecType;
 use open_shen_resources::{
-    QuestCondType, QuestContentType, QuestExecType, QuestTables, SubQuestRow, TypeName,
+    QuestCondType, QuestContentType, QuestExecType, QuestTables, ResourcePack, SubQuestRow,
+    TypeName,
 };
 use open_shen_types::{MainQuestId, QuestId};
 
 use crate::handler::{Handlers, Needs};
+use crate::{plugins, tables};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HandlerKind {
@@ -74,7 +78,7 @@ pub enum Startability {
     Blocked(Vec<BlockReason>),
 }
 
-/// Pure and cheap, a few dozen rows per main quest, so it runs on every accept with no cache.
+/// Uncached, for the report and the pack tests; world code reads `Startabilities`.
 pub fn startability(tables: &QuestTables, main: MainQuestId, plugins: &[&str]) -> Startability {
     startability_with(tables, main, plugins, &Handlers::BUILT)
 }
@@ -172,8 +176,81 @@ fn block(
     }
 }
 
+/// One game's answers: its pack, plugins and handlers stay put while its worlds run.
+struct Memo {
+    pack: Weak<ResourcePack>,
+    plugins: Vec<&'static str>,
+    handlers: Handlers,
+    by_main: Mutex<HashMap<MainQuestId, Startability>>,
+}
+
+impl Memo {
+    fn serves(&self, pack: &Arc<ResourcePack>, plugins: &[&str], handlers: &Handlers) -> bool {
+        std::ptr::eq(self.pack.as_ptr(), Arc::as_ptr(pack))
+            && self.plugins == plugins
+            && self.handlers.same(handlers)
+    }
+}
+
+/// Shared by every world; a `Weak` holds a dropped pack's address, so no new pack can reuse it.
+static MEMOS: Mutex<Vec<Arc<Memo>>> = Mutex::new(Vec::new());
+
+/// `startability_with` on a world's pack, plugins and handlers, each main worked out once.
+pub(crate) struct Startabilities {
+    pack: Arc<ResourcePack>,
+    memo: Arc<Memo>,
+}
+
+impl Startabilities {
+    pub(crate) fn of(world: &World) -> Self {
+        let (pack, plugins, handlers) = (tables(world), plugins(world), Handlers::of(world));
+        let mut memos = MEMOS.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = memos
+            .iter()
+            .find(|memo| memo.serves(&pack, &plugins, &handlers))
+            .cloned();
+        let memo = found.unwrap_or_else(|| {
+            memos.retain(|memo| memo.pack.strong_count() > 0);
+            let memo = Arc::new(Memo {
+                pack: Arc::downgrade(&pack),
+                plugins,
+                handlers,
+                by_main: Mutex::default(),
+            });
+            memos.push(memo.clone());
+            memo
+        });
+
+        Self { pack, memo }
+    }
+
+    pub(crate) fn get(&self, main: MainQuestId) -> Startability {
+        self.read(main, Startability::clone)
+    }
+
+    pub(crate) fn is_startable(&self, main: MainQuestId) -> bool {
+        self.read(main, |found| *found == Startability::Startable)
+    }
+
+    fn read<T>(&self, main: MainQuestId, look: impl FnOnce(&Startability) -> T) -> T {
+        let Memo {
+            plugins,
+            handlers,
+            by_main,
+            ..
+        } = &*self.memo;
+        let mut by_main = by_main.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = by_main
+            .entry(main)
+            .or_insert_with(|| startability_with(self.pack.quest(), main, plugins, handlers));
+
+        look(found)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::prelude::GameData;
     use open_shen_resources::{
         AcceptData, OverlaySource, QuestCond, QuestContent, QuestExec, Table,
     };
@@ -378,6 +455,64 @@ mod tests {
                 .filter(|reason| **reason == unsupported)
                 .count(),
             1
+        );
+    }
+
+    static CORE_CONDS: &[CondHandler] = &[CondHandler {
+        needs: Needs::Core,
+        ..TEST_CONDS[0]
+    }];
+
+    /// A world over `subs` with the test handlers and no registry, so no plugins.
+    fn world_over(subs: Vec<SubQuestRow>) -> World {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_quest(tables(subs));
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        world.insert_resource(TEST_HANDLERS);
+        world
+    }
+
+    fn activity_quest() -> SubQuestRow {
+        let activity = QuestCond {
+            kind: TypeName::Known(QuestCondType::ActivityOpen),
+            ..QuestCond::default()
+        };
+        accepted(35100, vec![activity])
+    }
+
+    #[test]
+    fn a_world_reads_what_the_gate_works_out_on_every_read() {
+        let world = world_over(vec![activity_quest()]);
+        let direct = startability_with(&tables(vec![activity_quest()]), MAIN, &[], &TEST_HANDLERS);
+
+        let gate = Startabilities::of(&world);
+
+        assert_eq!(gate.get(MAIN), direct);
+        assert_eq!(Startabilities::of(&world).get(MAIN), direct);
+        assert!(!gate.is_startable(MAIN));
+    }
+
+    #[test]
+    fn other_handlers_or_another_pack_get_their_own_startability() {
+        let mut world = world_over(vec![activity_quest()]);
+        assert!(!Startabilities::of(&world).is_startable(MAIN));
+
+        world.insert_resource(Handlers {
+            conds: CORE_CONDS,
+            ..TEST_HANDLERS
+        });
+        let core = Startabilities::of(&world).is_startable(MAIN);
+
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_quest(tables(Vec::new()));
+        world.insert_resource(GameData(Arc::new(pack)));
+        let emptied = Startabilities::of(&world).get(MAIN);
+
+        assert!(core);
+        assert_eq!(
+            emptied,
+            Startability::Blocked(vec![BlockReason::NoSubQuests])
         );
     }
 }
