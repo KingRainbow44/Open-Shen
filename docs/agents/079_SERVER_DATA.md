@@ -3474,8 +3474,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/QuestAccept.json`'s `isRefreshSingleModeOnly`).
 - **Missing:** official `QuestExcelConfig.is_refresh_single_mode_only` per sub quest. Official
   `internalRefreshQuestProgress` (the login refresh, `refreshAllQuestProgress`) leaves a marked
-  step of a single-mode main alone while the player is in co-op mode. The gate is built, but no
-  pack row carries the flag, so every step still refreshes at a co-op login.
+  step of a single-mode main alone while the player is in co-op mode. The pack seeds 4,694
+  marked steps from older data; the packets below confirm or correct them.
 - **Why server-side:** no 7.2 quest binout row has a key that matches it (every boolean key of
   the 7.2 sub quests is a named one or set on a single row); official reads it from its quest
   excel, which the client never receives.
