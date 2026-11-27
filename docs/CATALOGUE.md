@@ -528,7 +528,7 @@ Crates: player-core (`item/notify.rs`, `item/pay.rs`). Plans: 055. Milestones: M
   - [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears, and the pickup popup lists both in that order.
 - [x] **ACC-105** Paying costs: equal ids summed before comparing, a short currency answers its own retcode and a short material `ITEM_COUNT_NOT_ENOUGH`; weapons and artifacts paid must be owned, unlocked, not worn and named once.
   - unit-tested: player-core `check_cost_sums_equal_ids_before_comparing`, `a_short_currency_reports_its_own_retcode`, `a_short_material_is_item_count_not_enough_and_furniture_is_not_payable`, `a_locked_food_weapon_is_rejected`, `a_worn_food_weapon_is_rejected`, `equipment_not_owned_or_named_twice_is_rejected`, `paying_removes_stacks_and_despawns_equipment`
-  - [ ] **In-game:** in a weapon's upgrade screen, try to pick a weapon another avatar wears as enhancement material; it cannot be selected, or the upgrade is refused and both weapons stay.
+  - [x] **In-game:** in a weapon's upgrade screen, try to pick a weapon another avatar wears as enhancement material; it cannot be selected, or the upgrade is refused and both weapons stay.
 
 ### 1.15 Currency debt
 Crates: player-core (`item/stacks.rs`), game (`save/offline.rs`, console `prop`). Plans: 055, 034, 035. Milestone: M6.
