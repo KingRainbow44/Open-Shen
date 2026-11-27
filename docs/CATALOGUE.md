@@ -483,7 +483,6 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** send the server contact `give 203 1`; the reply refuses the grant and the Genesis Crystal counter is unchanged.
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
-    - FAIL 2026-11-27 L18-8: with `command.give` granted the reply is "error: count must be in 1..=1000000; usage: give <item_id> [count]", so the command refuses before the Mora cap; Mora unchanged, cap retcode never reached.
   - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
 
 ### 1.13 Bag limits and overflow
@@ -1686,9 +1685,6 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
     `a_costume_and_trace_effect_change_together_sends_each_notify_once`
   - [x] **In-game:** in co-op, the host changes the on-field avatar's trace effect; the guest sees
     the new effect on the next attack without a relog.
-    - FAIL 2026-11-26 L16-2: no trace effect can be owned: `give 215006` (Zhongli's Echo)
-      answers -1 and nothing calls the trace unlock, so the Dressing Room's Echo stays locked.
-    - FAIL 2026-11-26 L16-2: `give 215006` (Zhongli's Echo) was refused with retcode -1 and Dressing Room > Echo stayed locked, so no trace effect could be owned and the check never started. Fixed for rerun: a trace effect item now unlocks its trace effect on grant (ACC-157); `give 215006` first, then rerun it.
 
 ### 2.5 Entity ids and the scene entity
 Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. Milestones: M1.
@@ -4354,10 +4350,6 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     with the guest standing beside the host and once with the guest joining while the field is up;
     each time the guest's screen draws the moon field on the ground as the host's does, and the
     field entity (gadget 41125001) in the guest's `SceneEntityAppearNotify` carries `life_state` 1.
-    - FAIL 2026-11-26 L17-2: the host drew the field, the guest (joined while it was up) did not;
-      its appear carried no `life_state`. Fixed for rerun: the field's config takes
-      `useCreatorProperty`, and a client gadget now copies its prop owner's props as official 3.4
-      does, so it is created alive.
   - [ ] **In-game:** in co-op, the guest fights the Zharptitsa while the host stands next to it, so
     the host's client raises the ice pillars; on the guest's screen the guest's hits wear a pillar
     down and the pillars' blasts hurt the guest, which needs the pillar's camp in its appear.
@@ -6382,7 +6374,6 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [ ] **In-game:** with Wavebreaker's Fin on a polearm user, use the burst on a training dummy with a four-member team, then swap two members for avatars with lower max energy (team change) and burst again; the second burst's damage is lower.
   - [x] **In-game:** capturing packets in co-op, let a hilichurl trigger the Aquila Favonia passive of the host's field avatar, then within 15 s have the host swap another member of the team out (team change); the guest's `SceneTeamUpdateNotify` carries that avatar's `avatar_info.equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000. A team update more than 15 s after the trigger lists none.
   - [x] **In-game:** capturing packets, let a hilichurl trigger the Aquila Favonia passive of the field avatar, then log out at once and log back in; the login's `AvatarDataNotify` carries that avatar's `equip_affix_list` with Aquila's affix and a `left_cd_time` under 15000, and getting hit below full HP again before that time is up does not trigger the passive.
-    - FAIL 2026-11-25 L12-4: the login `AvatarDataNotify` carried `{111501, left_cd_time 11600}`, yet a hit 4 s after login healed again and the server restarted the cooldown (`AvatarEquipAffixStartNotify` 15000). Fixed for rerun: the cooldown is re-sent after the avatar appears.
   - [ ] **In-game:** let a hilichurl trigger the Aquila Favonia passive of the field avatar, then enter a domain at once; if the load ends inside the 15 s, getting hit below full HP before they are up does not trigger the passive.
 - [x] **CMB-154** The seam keeps its non-official `PostEnterScene` repeat of `AvatarSkillInfoNotify`, which keeps skill cooldowns across a relog (ACC-146; human, 11-24-2026).
 
@@ -6534,21 +6525,17 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `set_global_value_v2_sets_and_notifies_the_scene`, `set_global_value_v2_clamps_a_limited_value_and_leaves_a_random_one_to_the_client`
   - [x] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
     effects play on both clients, and the server log has no `AbilityInvocationFailNotify` other than
-    - FAIL 2026-11-26 L16-7: effects show on both clients, but the team entity's REMOVED for instanced modifier 8 is refused (`has no modifier InstancedModifierId(8)`).
     `invoke target ... is not in the scene` for a monster or gadget that died a moment before, and
     a team entity modifier `REMOVED` whose add rode in an init the sender sent for another
     player's client gadget (official 3.4 fails those the same way). The 7.2 client sent no
     `SetGlobalValueV2` invoke for Charlotte's hold E or Chiori's E.
-    - FAIL 2026-11-26 L16-7: the host's team entity refused `REMOVED` of instanced modifier 8, and a gadget target (Amber's bunny) was not in the scene. Fixed for rerun (check reworded, no server change): the host's client sent `ClientAbilityInitFinishNotify` for the guest's Mavuika battle weapon gadget, carrying that modifier's add on its own team entity; official 3.4 drops such an init whole (`canHandleAbilityInvoke` on the notify's entity) and answers the later `REMOVED` with `AbilityInvocationFailNotify`, as here. The bunny died 6 ms before the invoke naming it, the same race as the monsters.
 - [x] **CMB-161** `CopyGlobalValue` copies the applier's reaction damage into the server map, only under its switch and its one rule.
   - unit-tested: world-ability `copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`, `copy_global_value_copies_nothing_off_the_switch_or_its_one_rule`
 - [ ] **CMB-109** The stage 1 value actions left: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and `SetOvergrowDamgeToGlobalValue`.
   - blocked: client recovery (their 7.2 inputs, see 045's progress)
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
-    - FAIL 2026-11-26 L17-2: add notify and the guest's `tag_list` arrive, but when the field ends (disappear to both, `EvtDestroyGadgetNotify`) no `EntityTagChangeNotify` with `is_add` false reaches either client.
   - [x] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).
-    - FAIL 2026-11-26 L17-2: the add notify and the guest's `tag_list` were right, but no `EntityTagChangeNotify` `is_add` false reached either client when the field ended. Fixed for rerun: official 3.4 sends none (a tag leaves only through a `ChangeTag` action, never at death), so the check is reworded to official.
 - [x] **CMB-111** `UseItem` requests the item from an avatar using it on itself (`UseItemFromAbility`, taken from the bag by ACC-114); `RequestEscoffierFood` emits `AbilityCookRequested` for the target avatar or its top owner avatar (the cook is FEA-105, its dish FEA-106).
   - unit-tested: world-ability `use_item_requests_the_item_from_the_avatars_player`, `use_item_aimed_at_another_entity_requests_nothing`, `use_item_on_a_non_avatar_requests_nothing`, `request_escoffier_food_emits_ability_cook_requested_for_the_avatar`, `request_escoffier_food_on_a_gadget_names_its_owner_avatar`, `request_escoffier_food_without_an_avatar_emits_nothing`
   - partial: the intents and the seam routes are built / the cooked dish's drop waits on FEA-106 (079 "Escoffier cook drops")
@@ -7485,8 +7472,6 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
     - FAIL 2026-11-27 L19-8: the tear was still there after 10 minutes and went into the bag, but 35504 finished only after a relog.
   - [ ] **In-game:** in quest 379, reach step 37902 in scene 1009; the Holy Lyre (70300200) the client creates stays next to the avatar with no `SceneEntityDisappearNotify` for it, and the lyre repair page of step 37903 advances.
   - [x] **In-game:** in quest 380, reach step 38003 by the statue (scene 3 near x 2353, z -1732); the chest (70211021) spawns there, opening it puts Dvalin's tear (100158) in the bag, and 38003 finishes.
-    - FAIL 2026-11-27 L19-8: the chest spawned and opening it put Dvalin's tear in the bag, but 38003 stayed running until a relog finished it.
-    - FAIL 2026-11-27 L19-8: the chest opened and the tear reached the bag (`ItemAddHintNotify` reason 39), but 38003 finished only at the next relog. Not a quest bug, fixed for rerun as a setup change: the host's world had stayed in co-op mode since a guest joined at 04:53 (`WorldDataNotify` prop 2 = 1 on every reconnect), and official 3.4 `internalUpdateQuestContentProgress` skips single-mode quests (main 380) in co-op; the login refresh has no such gate. Rerun in single-player mode: leave co-op first, or log out past the reconnect grace.
 - [x] **QST-80** Every quest entity a player created leaves when its creator disconnects or leaves the world, so a reconnect never doubles it.
   - [x] **In-game:** on 35504 with the tear lying, drop the connection and log in again within two minutes; exactly one tear stands where Paimon points.
 - [x] **QST-81** `QuestDestroyNpcReq` removes only a quest NPC of that id and parent, else answers `FAIL`; `QuestDestroyEntityReq` removes a created entity.
@@ -8080,11 +8065,8 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
 - [x] **QST-171** Vehicle kinds (boarding is WLD-292 and WLD-293): `ENTER_VEHICLE` (the vehicle type, on boarding), `VEHICLE_DURATION` (the type, then the fewest seconds seated before getting off), stepped before a rider leaving the world is saved, `VEHICLE_FRIENDS` (the type; boarding the vehicle of a player who rides one you own counts for both of you) and `VEHICLE_DASH` (the type, then the fewest seconds; the rider's avatar, or the vehicle it drives, leaving a skiff dash it held that long by the client's scene clock).
   - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`, `vehicle_friends_counts_each_swap_of_its_type`, `vehicle_dash_needs_its_type_dashing_at_least_its_seconds`; world-combat `a_change_tells_how_long_the_state_it_left_was_kept_by_the_scene_clock`; world-gadget `a_rider_s_vehicle_type_is_its_vehicle_s_and_none_on_foot`, `a_kept_move_off_a_skiff_dash_credits_its_driver_with_its_whole_seconds`, `a_driver_s_move_off_a_dash_raises_the_dash_for_the_driver`; game `only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap`, `only_leaving_a_skiff_dash_tells_its_whole_seconds`
   - [x] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
-    - FAIL 2026-11-24 L3-4: the Waverider is created (`CreateVehicleRsp`, appear sent) but never drawn, so it cannot be boarded
-    - FAIL 2026-11-26 L16-4: boarded, but the boat was missed to its own rider about 200 m from the boarding point, so the three minute sail could not be held. Fixed for rerun: a vehicle's applied move now carries its riders' current avatars, player location and sight centre (WLD-400).
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
-    - FAIL 2026-11-26 L18-6: four 23 s dashes left 81078 at 0 with no `AchievementUpdateNotify`; the 7.2 client sends `SKIFF_DASH` only on the boat's own `ENTITY_MOVE`, never on the rider's avatar. Fixed for rerun: a driver's vehicle move leaving `SKIFF_DASH` now feeds the dash to the driver (061, 11-26 entry).
   - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
   - unit-tested: player-watcher `finish_dungeon_counts_any_run_or_only_the_listed_dungeons`, `take_dungeon_first_pass_reward_waits_for_every_listed_dungeon`, `take_dungeon_first_pass_reward_refreshes_from_the_passed_dungeons`, `mp_dungeon_times_counts_co_op_runs_of_its_dungeon`, `weekly_boss_kill_counts_a_run_of_any_weekly_boss_dungeon`, `weekly_boss_kill_counts_only_a_listed_open_world_boss`, `world_boss_reward_counts_each_take_and_a_trace_back_one_starts_at_the_lifetime_takes`
@@ -9620,12 +9602,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** `give 220028 1`, ride a Waverider and let it take damage (ram the shore or a
     monster's hits), then while seated use the Waverider Repair Toolbox from the gadget bag; the
     Waverider's HP bar rises and the toolbox's cooldown starts.
-    - FAIL 2026-11-26 L17-3: 220028 is the Waverider Repair Toolbox; used while seated, the server
-      pays it but rejects buff 600202 (a team buff) as not the avatar's type, so nothing heals.
-    - FAIL 2026-11-26 L18-7: buff 600202 reaches the four team avatars and the cooldown starts,
-      but no `EntityFightPropUpdateNotify` follows and the boat bar stays at 26394 / 26763.
-      Fixed for rerun: the server ran the vehicle's `HealHP` invoke on the obfuscated 7.2 copy of
-      `Vehicle_Skiff_Normal_ServerBuff_Handler`; a name in both dumps now keeps the plain copy.
 - [x] **FEA-188** The Serenitea Pot teapot (gadget creator): Place stands it in front of the avatar and pressing F opens the realm.
   - unit-tested: feature-widget `the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config`
   - [x] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
@@ -9726,7 +9702,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     `QuickUseWidgetReq` with `client_detector_info` at 18636 listing configs, answered by
     `QuickUseWidgetRsp` with `client_detector_result` at 9577 and its success set, and
     `WidgetCoolDownNotify` for the detector group; the cooldown ring counts down 30 s.
-    - FAIL 2026-11-24 CAT-3: `QuickUseWidgetReq` (with an undecoded field 18636) is answered `{material_id 220003}`, but no cooldown ring shows, as no 7.2 ability calls `SetToysCD_*`
   - [ ] **In-game:** use the detector 220003 far from any detectable point; the ring counts down
     5 s and the miss text shows (if the 7.2 client sends no `client_detector_info` on a miss, no
     ring shows: record it as a FAIL here).
@@ -10842,7 +10817,6 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - unit-tested: feature-home `starting_pays_the_materials_and_fills_a_slot`, `a_finished_slot_grants_the_furniture_and_frees_the_slot`, `a_clock_set_back_keeps_a_running_craft_its_remaining_time`, `a_clock_set_back_pushes_the_rebased_slots_to_the_open_page`, `a_clock_set_back_pushes_nothing_without_a_craft`
   - [x] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in the furnishing inventory and trust rank exp rises on the first craft only.
   - [x] **In-game:** type `time shift +1d` on stdin, start a furniture craft, wait a minute and type `time reset` while staying logged in; reopening the craft page shows the time it had left, not a day more, and the craft finishes when it ends.
-    - FAIL 2026-11-25 B-31: a craft started on a +7d shift still reads 7 days 13 hours on the open session after `time reset`; nothing is resent and the page asks `FurnitureMakeReq` once per session, a relog shows the right 13h53m
   - [x] **In-game:** with a craft running after `time shift +1d`, type `time reset` while staying logged in; the gate trace shows an unasked `FurnitureMakeRsp` right after the reset, the client logs no error for it, and the Creation Queue shows the rebased time left without a relog.
 - [x] **HOM-93** A running craft finished early pays the accelerate item.
   - unit-tested: feature-home `fast_finish_pays_the_accelerate_item`, `get_now_through_take_all_pays_the_accelerate_item`
@@ -13349,8 +13323,6 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - partial: forwarded whole, so peers lose `EvtAvatarEnterFocusNotify`'s `fast_focus`, `can_move`, `show_cross_hair` and `MassiveEntityElementOpBatchNotify`'s `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`
   - [ ] **In-game:** in co-op, the host fires a charged shot at a monster and uses a dash skill; the gate trace shows `EvtBulletHitNotify` with `single_bullet_id` at 15 and the monster at 1, `EvtRushMoveNotify` with `rush_to_pos` at 15, and `EvtAnimatorStateChangedNotify` with `to_state_hash` at 5 and `layer` at 9, and the guest sees the hit and the dash.
   - [x] **In-game:** in co-op, the host aims a bow; the gate trace shows `EvtAvatarEnterFocusNotify` with its set flags among 2, 4, 5, 7, 11, 12 and 13, `unknown_01` at 1 (-1 so far) and nothing unknown, the guest's copy carries the same `unknown_01`, and the guest sees the host aim.
-    - FAIL 2026-11-25 L6-19: the 7.2 notify carries an unmapped varint field 1 (-1); the guest saw the aim
-    - field 1 is now mapped as `unknown_01` and forwarded with the rest, rerun it
   - [ ] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
 - [ ] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields.
   - partial: the cmd id is mapped / none of the six invoke fields, so fixed invocations decode empty
@@ -13865,7 +13837,6 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
 - [x] **PRO-264** Alchemy decodes on their 7.2 ids: `CombineReq` (3580), `CombineDataNotify` (24832), `CombineFormulaDataNotify` (263). Behaviour: FEA-118, FEA-98.
   - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
-    - FAIL 2026-11-25 L12-1: the Mondstadt bench page lists its recipes but ignores tabs, close and Craft, its tab hints read "En", and only a relog leaves it; no `CombineReq` is sent
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.
