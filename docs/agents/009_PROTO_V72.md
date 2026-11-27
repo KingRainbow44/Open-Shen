@@ -3269,3 +3269,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `v72_enter_arena_challenge_level_rsp_is_28646_with_the_retcode_at_4`, seen failing first.
     The game seam answers both requests (047). `ArenaChallengeFinishNotify` (22916) stays
     unmapped: nothing sends it.
+- [11-27-2026] (12:40:52) Gap: `RefreshEntityAuthNotify` (base command 1213, client to server,
+  official `onRefreshEntityAuthNotify`; 039's authority would handle it) has no 7.2 cmd id. The
+  dump's per-topic files hold no unmapped command of its shape (one `repeated uint32` entity id
+  list), AstaPS's opcodes and protos lack it, and the 7.1 cross-check names nothing. Only the
+  single-file export holds candidates: two unmapped commands whose one field is a
+  `repeated uint32` it labels `entity_id_list`, 6733 (field 9) and 21859 (field 8). Two candidates
+  from a source that is not an input, so it stays unmapped until the client (input 7) picks one;
+  039 leaves the handler unbuilt.
