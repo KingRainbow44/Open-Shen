@@ -4052,7 +4052,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_guest_below_the_hosts_world_level_is_refused`,
     `a_blossom_chest_records_its_reward_point_until_it_goes`
   - see also: FEA-132
-  - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the ley line blossom
+  - [x] **In-game:** in co-op, with the guest at the host's world level, clear the ley line blossom
     of group 133001375 (scene 3); with only one claim the chest fades for both 10 s after it, and
     once both players have claimed it goes at once.
 - [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads,
@@ -13476,7 +13476,7 @@ Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057.
   - blocked: client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart)
   - [ ] **In-game:** on an account without Xiangling, `give 3005 1` (the Xiangling card, level 15 by its use params) and use it from the bag; the new character card shows level 15, not level 1.
 - [x] **PRO-208** The rest of the team messages decode on their 7.2 ids: `SetUpAvatarTeamRsp` (4254), `ChooseCurAvatarTeamReq` (28798), `ChooseCurAvatarTeamRsp` (8831), `ChangeAvatarRsp` (23219), `DelBackupAvatarTeamRsp` (25323), `ChangeTeamNameReq` (6665), `ChangeTeamNameRsp` (27798), `ChangeMpTeamAvatarReq` (9772), `ChangeMpTeamAvatarRsp` (24314), `AvatarDieAnimationEndReq` (28357), `AvatarDieAnimationEndRsp` (29820), `AvatarTeamUpdateNotify` (29481). Behaviour: ACC-180, ACC-183, ACC-185, MP-22, CMB-41, ACC-184.
-  - [ ] **In-game:** pick another team on the party setup screen, rename it, then in co-op swap a co-op member and let an avatar fall; the gate trace shows `ChooseCurAvatarTeamReq` (28798), `ChangeTeamNameReq` (6665), `ChangeMpTeamAvatarReq` (9772) and `AvatarDieAnimationEndReq` (28357), each answered, none undecodable.
+  - [x] **In-game:** pick another team on the party setup screen, rename it, then in co-op swap a co-op member and let an avatar fall; the gate trace shows `ChooseCurAvatarTeamReq` (28798), `ChangeTeamNameReq` (6665), `ChangeMpTeamAvatarReq` (9772) and `AvatarDieAnimationEndReq` (28357), each answered, none undecodable.
 - [x] **PRO-209** The avatar roster decodes on their 7.2 ids: `AvatarAddNotify` (3231), `AvatarDelNotify` (7646), `AvatarRenameInfoNotify` (24921), `AvatarPromoteGetRewardReq` (28280), `AvatarPromoteGetRewardRsp` (27361). Behaviour: ACC-126, ACC-169, ACC-173, ACC-174, QST-112, ACC-134.
   - [x] **In-game:** `avatar add 10000025 @<uid>`, then claim an ascension reward on the character screen; the gate trace shows `AvatarAddNotify` (3231) and `AvatarPromoteGetRewardReq` (28280) answered on 27361, none undecodable, and Xingqiu is listed without a relog.
 - [x] **PRO-210** Outfits, weapon skins and trails decode on their 7.2 ids: `AvatarChangeCostumeReq` (8716), `AvatarChangeCostumeRsp` (6216), `AvatarChangeCostumeNotify` (21746), `AvatarGainCostumeNotify` (3152), `AvatarChangeWeaponSkinReq` (25745), `AvatarChangeWeaponSkinRsp` (9892), `AvatarGainTraceEffectNotify` (29672). Behaviour: ACC-265, ACC-153, ACC-151, ACC-266, ACC-157.
