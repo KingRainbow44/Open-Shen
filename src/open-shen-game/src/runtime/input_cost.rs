@@ -289,11 +289,8 @@ fn saved(var: &str) -> Option<(Uid, Vec<u8>)> {
     Some((uid, blob))
 }
 
-/// The host and the guest in the host's world, both standing at `CAMP` with its monsters loaded.
-async fn coop_at_camp(
-    pack: std::path::PathBuf,
-    saves: [Option<(Uid, Vec<u8>)>; 2],
-) -> (Coop, Pair) {
+/// The stock game on the real pack, its clock at today's date, nobody logged in yet.
+async fn coop_on(pack: std::path::PathBuf) -> Coop {
     let game: GameSections = toml::from_str("tunnel = { listen = \"mem\" }").unwrap();
     let resources = ResourcesConfig { path: pack };
     let (data, layouts, vision, scripts) = crate::load_pack(resources, &game).await.unwrap();
@@ -315,7 +312,16 @@ async fn coop_at_camp(
         .env
         .clock
         .set_offset_ms(i64::try_from(today).unwrap_or_default());
-    let mut coop = Coop::launch_on(harness, false).await;
+
+    Coop::launch_on(harness, false).await
+}
+
+/// The host and the guest in the host's world, both standing at `CAMP` with its monsters loaded.
+async fn coop_at_camp(
+    pack: std::path::PathBuf,
+    saves: [Option<(Uid, Vec<u8>)>; 2],
+) -> (Coop, Pair) {
+    let mut coop = coop_on(pack).await;
     let [host, guest] = saves;
     let pair = Pair {
         host: host.as_ref().map_or(HOST, |(uid, _)| *uid),
@@ -751,3 +757,4 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
     drop(stall);
     coop.shutdown().await;
 }
+
