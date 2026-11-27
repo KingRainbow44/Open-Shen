@@ -4485,7 +4485,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     appear on the guest's screen together with their summoner, not before.
   - [ ] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
     current avatar.
-  - [ ] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
+  - [x] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
     world; the guest sees the field, and the log has no "ability FieldEntityCountChangeMixin not
     implemented" line.
   - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
