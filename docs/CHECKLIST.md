@@ -65,11 +65,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   shows no banner for `NormalUidOpNotify` 16 and 17 at the hide. Tests: WLD-347.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
-- [ ] **L15-5** (reworded for rerun) World quest 21023's reward at rank 60 shows only the
-  Primogems in the centre Obtained popup (R03-28's rerun). The hint matches official 3.4's, which
-  leaves `is_general_reward_hidden` (7.2 field 7, now mapped) false for a quest reward, and the
-  human kept that, so the tests now expect the Primogem-only popup and no Mora line on screen (the
-  side panel fills only when the popup is skipped). Tests: ACC-76, QST-7.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
   rerun: field weapons hold their gadget config abilities and both enter infos carry the weapon
   entity's ability state, and so does an avatar's appear in its `SceneWeaponInfo` (WLD-395);
