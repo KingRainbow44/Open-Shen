@@ -14285,8 +14285,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 Crates: every crate that sends or handles a client message. Plans: 081, 009. Milestone: Final.
 
 - [x] **PRO-146** Plan 081 lists every client message each component sends, handles or forwards, with its direction, 7.2 cmd id, the fields used, its 7.2 state, how it was recovered or what blocks it, and where, plus the gaps by priority and a message index.
-- [ ] **PRO-147** The catalogue matches the protocol on main.
-  - partial: built against protocol `5a3f4bf` / later batches made rows stale: the card game deck, duel and settle rows (now mapped), `DungeonRestartReq` (now 7857), `FinishMainCoopRsp`/`SaveMainCoopRsp` (the co-op graph exists), `DoGachaRsp.make_win_50_50` (now 462), `ShopGoods` prices, `FurnitureMakeReq` and `GetPlayerHomeCompInfoReq` (now 28799, 9546), the home wood info and exchange (now mapped), `GCGDSCardData`, card counts and proficiency (now mapped), the controller update and card move (now mapped), `GCGOperationReq.op_seq` (now 15), deck rename, card back and field replies (now mapped), `AnchorPointDataNotify` (anchors at 2), the mansion stairs and doors, `HomeLimitedShopGoods` and `HomePlantSubFieldData` gather and seed (now mapped), `AbilityMetaModifierChange` (two flags now mapped), the `GachaInfo.item_parent_type` row (the field sits on `GachaUpInfo`, mapped at 14), and messages handled since have no row (fishing, home blueprints and fish farming, daily attendance, card game tavern and duel prepare, mist trial, dungeon restart invites)
+- [x] **PRO-147** The catalogue matches the protocol on main.
 - [ ] **PRO-148** Every field of the messages the server sends is checked against the 7.2 client's reader, not only paired by name.
   - partial: the field audit checked the login, scene entry, item, quest and chat messages, then 64 more (combat props, death, peers, rewards, daily tasks, tower, activity watchers, stores, drafts), then 50 more (ability sync and invokes, AI, eye point, skill depots, expeditions, widgets, dungeon entries, matching), then 2 more (gacha info and wish request) and the hit's ability identifier / 40 messages stay unchecked (009 field audit progress notes)
 - [ ] **PRO-149** Shared types the dump has no counterpart for (36 messages, 48 enums, `ProtEntityType` 10 and 434 `Retcode` numbers) are settled as shared or moved to base.
@@ -14353,7 +14352,6 @@ Crates: all. Plans: 002 (each milestone names its plans). A milestone is closed 
 - [ ] **FUT-25** UGC (073, a stub plan); closed when FEA's user-generated content features are.
   - plan: 073
 - [x] **FUT-10** Final step, the message catalogue: every message the server sends, handles or forwards, with its 7.2 cmd id, mapped state and recovery method, in one artifact.
-  - partial: the catalogue exists / rows are stale since 11-23 (GCG rows, `DungeonRestartReq`, co-op rows, `HomeChangeBgmReq`); regenerate it (PRO-147)
   - plan: 081
 
 ### 16.2 After the roadmap
