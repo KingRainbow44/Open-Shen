@@ -23,7 +23,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   team full, special energy gauges included).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
-  `announce`, `mail`, `recharge`, `time`, `suite`, `group`, `leveltag`, `dungeon`, `permission`,
+  `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `gcg`,
   `home`, `actdungeon`, `fungus`, `hideandseek`, `irodori`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
@@ -86,7 +86,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `remote.rs`: `RemoteCommands` from node's `ListCommandsRsp`, `command_info`, `reported`, the
   `TargetRule` and `CommandTargetRule` conversions.
 - `scene.rs`: Custom `suite <group_id> <suite_id>` (official GM `GROUP_SUITE ADD_EXTRA`, a group
-  loaded in the target's scene), `group event <group_id> <EVENT_NAME> [params] [source]` (a
+  loaded in the target's scene), `dynamicgroup reg <group_id>` (official GM `DYNAMICGROUP REG`,
+  world-group's `register_dynamic_group` on a `dynamic_load` group of the target's scene, the
+  target as owner), `group event <group_id> <EVENT_NAME> [params] [source]` (a
   script event raised on such a group, no official twin), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
   target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`) and
   `randtask <id>` (official GM `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
