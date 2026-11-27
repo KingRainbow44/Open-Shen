@@ -1763,6 +1763,31 @@ fn the_real_pack_names_the_first_mist_trial_scenes_team_ability() {
 }
 
 #[test]
+fn the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let ability = resources.ability();
+    let config = ability
+        .configs
+        .get("Monster_Fatuus_Mage_Ice_SummonCicin")
+        .unwrap();
+    let mut alive_by_owner = Vec::new();
+    for (_, site) in config.sites.iter() {
+        if let Site::Action(action) = site
+            && let ActionParams::Summon(summon) = &action.params
+        {
+            alive_by_owner.push(summon.alive_by_owner);
+        }
+    }
+    alive_by_owner.sort_unstable();
+    assert_eq!(alive_by_owner, [false, false, false, true, true, true]);
+}
+
+#[test]
 fn the_real_pack_gives_the_stormterror_scene_the_two_travelers_alone() {
     let Some(config) = real_pack() else {
         return;

@@ -69,7 +69,7 @@ pub struct GroupLoadConfig {
     pub pass_every: Duration,
     /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered.
     pub half_remote_level: VisionLevel,
-    /// Off by default: their init suite is a guess, and some may be quest or activity only.
+    /// On by default (human): their init suite is a guess, and some may be quest or activity only.
     pub unlisted_npc_born: bool,
 }
 
@@ -80,7 +80,7 @@ impl Default for GroupLoadConfig {
             max_unloads_per_pass: 50,
             pass_every: Duration::from_secs(1),
             half_remote_level: VisionLevel::Normal,
-            unlisted_npc_born: false,
+            unlisted_npc_born: true,
         }
     }
 }
@@ -1596,21 +1596,21 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
-    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on() {
-        let config = GroupLoadConfig {
-            unlisted_npc_born: true,
-            ..GroupLoadConfig::default()
-        };
+    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default() {
         let expected = [(2, 1), (7001, 1)].into_iter().collect();
 
-        assert_eq!(enter_done_suites(config), expected);
+        assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
     }
 
     #[test]
-    fn scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default() {
+    fn scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off() {
+        let config = GroupLoadConfig {
+            unlisted_npc_born: false,
+            ..GroupLoadConfig::default()
+        };
         let expected = [(2, 1)].into_iter().collect();
 
-        assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
+        assert_eq!(enter_done_suites(config), expected);
     }
 
     #[test]

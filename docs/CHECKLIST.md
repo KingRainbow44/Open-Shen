@@ -332,7 +332,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.5** Game server startup and configuration (1 test): ACC-52
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (5 tests): ACC-53, ACC-256, ACC-56, ACC-57, ACC-59
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
-- [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73
+- [ ] **ACC 1.9** Adventure rank and world level (3 tests): ACC-73, ACC-75
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.11** Player time, pause and the daily reset (1 test): ACC-86
 - [ ] **ACC 1.12** The bag: granting items (3 tests): ACC-88, ACC-91, ACC-93
@@ -676,13 +676,9 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (031 open question 3): ACC-252
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
 
-- [ ] human decision (040 open question 1): WLD-63
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
-- [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
 - [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347
-- [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
-- [ ] human decision (054 open question 1): ACC-75
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
 - [ ] human decision (058 progress 11-26-2026, "Quest fail counts on 7.2"): PRO-92, QST-209
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71

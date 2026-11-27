@@ -385,10 +385,12 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
 - [x] **ACC-74** The world level rises with adventure rank as official `calcWorldLevelLimit` (world level 1 at rank 20 and so on), also for an old save at login.
   - unit-tested: player-core `crossing_level_twenty_lifts_the_cap_and_raises_the_world_level`, `a_login_at_rank_forty_five_without_quests_raises_an_old_save_to_world_level_five`, `level_limits_need_both_the_level_and_the_quest`, `world_level_reaches_the_7_2_world_level_nine`
   - [x] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner shows rank 21 and the paimon menu shows world level 1 without a relog.
-- [ ] **ACC-75** The 7.2 world level 9 opens as the 7.2 client expects.
-  - partial: world level 9 follows official's next-row check at the band's cap (rank 60) / whether 7.2 opens it at rank 58 is not known
-  - unit-tested: player-core `the_7_2_world_level_nine_row_waits_for_the_level_sixty_cap`
-  - blocked: human decision (054 open question 1)
+- [x] **ACC-75** The 7.2 world level 9 opens at adventure rank 58 with its ascension quest done,
+  as its lock row says, not at rank 60.
+  - unit-tested: player-core `the_7_2_world_level_nine_row_opens_at_rank_fifty_eight`
+  - [ ] **In-game:** on a rank 57 account whose world level 9 ascension quest (main quest 25015)
+    is done, grant adventure exp (item 102) by command to pass rank 58; the Paimon menu shows
+    world level 9 without a relog.
 - [x] **ACC-76** Adventure exp at rank 60 spills as Mora through the overflow transform (10 Mora per exp), hinted apart; a forge return spill is not converted.
   - unit-tested: player-core `exp_at_level_sixty_is_all_spilled`, `spill_at_the_max_converts_at_ten_mora_per_exp`, `overflow_converts_whole_base_counts_only`, `a_forge_return_spill_is_not_converted`, `a_transform_result_never_transforms_again`, `adventure_exp_at_rank_sixty_is_granted_as_mora_by_overflow_transform`
   - see also: ACC-87
@@ -1910,8 +1912,8 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `view_hooks_see_the_entities_that_left_a_view`, `vision_replace_no_notify_sends_nothing`,
     `viewers_of_lists_active_viewers_in_peer_order`
 - [x] **WLD-62** The vision levels' grid widths and ranges come from the pack's
-  `Server/VisionLevel.json`; a missing, empty or bad-row file starts on the built-in seed table with
-  a warning, and bad JSON fails the pack load.
+  `Server/VisionLevel.json`; a missing file starts on the built-in seed table with a warning, an
+  empty or bad-row file fails the start (WLD-63), and bad JSON fails the pack load.
   - unit-tested: world-scene `a_vision_table_missing_a_level_is_refused`,
     `vision_level_names_parse_from_script_strings`,
     `without_a_vision_table_ranged_entities_are_never_candidates`
@@ -1919,9 +1921,11 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. Seed `LittleRemote` (range 160, width 40) is an agent pick, the official value unrecovered.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
-- [ ] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
-  level or give a zero width, fails the start (only a missing file falls back to the seed).
-  - blocked: human decision (040 open question 1)
+- [x] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
+  level or give a zero width, fails the start with `GameError::Vision` (only a missing file falls
+  back to the seed).
+  - unit-tested: game `a_pack_without_a_vision_overlay_starts_with_the_seed_table`,
+    `an_empty_vision_overlay_refuses_the_start`, `a_bad_vision_overlay_refuses_the_start`
 
 ### 2.8 Sight: rooms, eye points and group vision types
 Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans: 040, 046, 053. Milestones: M1, M2, M5.
@@ -2581,16 +2585,16 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds `133101350: 1`
     and NPC 2326 stands by its gadgets; walking away until it unloads sends a `GroupUnloadNotify`
     naming it.
-- [x] **WLD-118** `[game.groups] unlisted_npc_born` (off by default) also names, at suite 1, the
-  `SceneNpcBorn` groups no block lists, so their NPCs (Madame Ping) stand in the world.
+- [x] **WLD-118** `[game.groups] unlisted_npc_born` (on by default, human answer 2026-11-26) also
+  names, at suite 1, the `SceneNpcBorn` groups no block lists, so their NPCs (Madame Ping) stand
+  in the world; `false` leaves them out.
   - unit-tested: world-group
-    `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on`,
-    `scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default`
+    `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`,
+    `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
+    `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - blocked: server data (079 "Server group, block and scene Lua")
-  - blocked: human decision (046 open question 3, off by default until each group's suite is
-    settled)
-  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with
-    `unlisted_npc_born = true` under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
+  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
+    `unlisted_npc_born` key under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
     `GroupSuiteNotify` after the scene enter holds `301001007: 1` and Madame Ping (NPC 2093) stands
     there with her name tag.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
@@ -3054,18 +3058,15 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
 - [ ] **WLD-365** `SetLimitOptimization` sends its notify (`SetLimitOptimizationNotify`).
   - blocked: client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids)
-- [ ] **WLD-161** The reference-only name `CreateVariable` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
-- [ ] **WLD-366** The reference-only name `GetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
-- [ ] **WLD-367** The reference-only name `SetVariableValue` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
-- [ ] **WLD-368** The reference-only name `GetMonsterID` is bound.
-  - partial: catalogued as an M8 reference name, answering its fallback / nothing official to bind
-  - blocked: human decision (053 open question on the reference-only names)
+- [x] **WLD-161** The reference-only name `CreateVariable` is bound as Grasscutter and AstaPS do:
+- [x] **WLD-366** The reference-only name `GetVariableValue` is bound as Grasscutter and AstaPS do:
+- [x] **WLD-367** The reference-only name `SetVariableValue` is bound as Grasscutter and AstaPS do:
+- [x] **WLD-368** The reference-only name `GetMonsterID` is bound as Grasscutter and AstaPS do:
+  it answers 0 for any arguments and changes nothing.
+  - unit-tested: script `create_variable_is_bound_and_answers_zero_without_creating_anything`
+  - unit-tested: script `get_variable_value_is_bound_and_answers_zero`
+  - unit-tested: script `set_variable_value_is_bound_and_answers_zero_without_writing_anything`
+  - unit-tested: script-world-gadget `get_monster_id_is_bound_and_answers_zero_even_for_a_live_monster`
 
 ### 3.10 ScriptLib: groups, variables and suites
 Crates: script (`fns/group.rs`, `fns/log.rs`). Plans: 053. Milestones: M2.
@@ -5101,7 +5102,8 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
     `a_silent_removal_takes_the_weapons_and_raises_no_die`,
     `a_summon_alive_by_its_summoner_leaves_the_scene_with_it`; resources
-    `a_7_2_summon_reads_its_alive_by_owner_key`
+    `a_7_2_summon_reads_its_alive_by_owner_key`,
+    `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then walk out of sight of the camp
     until it unloads; the cicins leave with the mage.
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
@@ -5234,7 +5236,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
 - [x] **WLD-317** Summons alive by their owner die with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
     `a_summon_alive_by_its_summoner_dies_with_it`; resources
-    `a_7_2_summon_reads_its_alive_by_owner_key`
+    `a_7_2_summon_reads_its_alive_by_owner_key`,
+    `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
     her.
 - [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a

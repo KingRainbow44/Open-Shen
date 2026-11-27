@@ -2371,7 +2371,7 @@ the design above, official is built:
     `sightGroupWithOwner`, `enableRotationOffset`; the born position is the payload's),
     `Summon` (`monsterID`, `summonTag`, `bornSlotIndex`, `sightGroupWithOwner`, and 3.4's
     `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta`, `affixList`, which 7.2 hides; 7.2's
-    `ODMJLJOHHCN` is read as `aliveByOwner`),
+    `PJEGBFJJDOB` is read as `aliveByOwner`, client-checked 2026-11-26),
     `KillServerGadget` (`gadgetInfo.configID`), `TriggerDropEquipParts` (`dropAll`,
     `equipParts`), `TriggerThrowEquipPart` (`equipPart`) and `TriggerCreateGadgetToEquipPart`
     (`equipPart`, `gadgetID`). `MixinKind` gains `ServerCreateGadgetOnKillMixin` (`campID`,
@@ -2801,3 +2801,9 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   (`Avatar_Columbina_ElementalBurst_MoonField`) runs `ChangeTag` only with `isAdd` true, and its
   life timer ends in `KillSelf`, so official sends no removal either. No behaviour change; the
   `EntityTags` doc names the trap and CMB-110's check is reworded to expect none.
+- [11-26-2026] (19:29:43) `SummonParams.alive_by_owner` takes 7.2's `PJEGBFJJDOB` instead of
+  `ODMJLJOHHCN` (human answer 2026-11-26, client-checked against the 23 `Summon` rows paired with
+  official 3.4; see 044's Progress). Tests `a_7_2_summon_reads_its_alive_by_owner_key` (a fail
+  branch row without the key is not alive by its owner), the gadget and equip part fixture, and the
+  real-pack `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`, each seen
+  failing first.

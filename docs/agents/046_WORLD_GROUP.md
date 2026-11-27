@@ -16,6 +16,15 @@
 
 # Agent - World Group
 
+> **Decision (human answer 2026-11-26): `[game.groups] unlisted_npc_born` is on by default.**
+> The `SceneNpcBorn` groups no block lists (75 in scene 3, Madame Ping's 301001007 among them)
+> are named at a guessed suite 1 on every scene enter unless an operator switches the key off.
+> Their real init suite lives in server-only Lua (079 "Server group, block and scene Lua"), so
+> some of these NPCs may stand where the official server would only place them under a quest or
+> activity, or at another suite. Expect more NPCs than official, some maybe wrong; a
+> `GroupSuiteNotify` capture per group is what settles each suite. Set the key to `false` to
+> get only the groups a block lists.
+
 ## Scope
 
 Builds the group half of `crates/open-shen-world-group`: block save units, group load and unload
@@ -393,7 +402,7 @@ pub struct GroupLoadConfig {
     pub pass_every: Duration,          // default 1 s (agent)
     /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered; default Normal (agent).
     pub half_remote_level: VisionLevel,
-    /// Unlisted `SceneNpcBorn` groups at a guessed suite 1 on scene enter; default off.
+    /// Unlisted `SceneNpcBorn` groups at a guessed suite 1 on scene enter; default on (human).
     pub unlisted_npc_born: bool,
 }
 
@@ -1931,11 +1940,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
    does it request the reload of a `reload_groups` region? It depends on post-3.4 behaviour not
    recovered from the 7.2 client. Built: its own category, no reload (agent). Its release
    raising `LEAVE_REGION` is answered (human, 2026-11-19), see Progress.
-3. The init suite of a `SceneNpcBorn` group no block lists (75 in scene 3, 301001007 with Madame
-   Ping among them) lives in Lua only official holds (079). Built: suite 1 when the group's born
-   entries list it, behind `[game.groups] unlisted_npc_born`, off by default, as some of these
-   groups may load only under a quest or activity (agent). Recommended: keep it off until a
-   `GroupSuiteNotify` capture settles each group's suite.
+3. Answered (human answer 2026-11-26): `[game.groups] unlisted_npc_born` is on by default (see
+   the decision at the top of this plan). The init suite of a `SceneNpcBorn` group no block lists
+   (75 in scene 3, 301001007 with Madame Ping among them) still lives in Lua only official holds
+   (079); suite 1 when the group's born entries list it stays a guess until a `GroupSuiteNotify`
+   capture settles each group's suite.
 
 ## Progress
 
@@ -2615,3 +2624,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   7.2 pack triggers on the event guard with `evt.param1 == evt.param2`. An equal write leaves the
   save clean. Test `an_equal_set_or_a_zero_change_still_raises_variable_change`, seen failing
   first, replaces `setting_an_equal_value_raises_nothing`.
+- [11-26-2026] (19:16:55) On `feat/world-apply-human-answers-20261126`: `[game.groups]
+  unlisted_npc_born` is on by default (human answer 2026-11-26, Open questions 3, the decision at
+  the top of this plan): `GroupLoadConfig` and the game's `GroupsSection` default to true and the
+  example config sets it. Tests `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`
+  and `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off` replace the
+  off-by-default pair, seen failing first.

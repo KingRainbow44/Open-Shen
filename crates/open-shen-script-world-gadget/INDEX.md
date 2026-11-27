@@ -51,7 +51,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
   spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
   `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`, `GetMonsterIdByEntityId`,
-  `SetMonsterBattleByGroup`, `CreateMonsterWithGlobalValue` (and `CreateMonster`'s
+  the reference-only `GetMonsterID` (always 0), `SetMonsterBattleByGroup`, `CreateMonsterWithGlobalValue` (and `CreateMonster`'s
   `server_global_value`, seeded before the appear), `AutoMonsterTide` (world-group's
   `start_tide`; official refuses an empty list or a `max_monster_count` above the list's
   length), `PauseAutoMonsterTide`, `ContinueAutoMonster`, `EndMonsterTide` and

@@ -3012,8 +3012,6 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `GetOpeningDungeonListByRosterId` | a player-side dungeon roster read (official `PlayerDungeonComp::getDungeonSetByRosterID`) | M7 |
 | `TowerCountTimeStatus`, `TowerMirrorTeamSetUp` | 050's tower runtime (`tower.rs`, `TowerRun`) | M7 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
-| `CreateVariable`, `GetVariableValue`, `SetVariableValue` | a decision (Open questions): no source has semantics; official 3.4 `registerLib` binds none of them, both references are unimplemented stubs | M8 |
-| `GetMonsterID` | a decision (Open questions): no source has a meaning; reference-only, never called, both references return 0 | M8 |
 
 ## Persistence
 
@@ -3359,15 +3357,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   2026-11-21.
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
-- The reference-only names `CreateVariable`, `GetVariableValue`, `SetVariableValue` and
-  `GetMonsterID` (WLD-161, WLD-366 to WLD-368) have no semantics to bind: official 3.4
-  `ScriptLib::registerLib` and `ScriptLibBase::registerLib` bind none of the four (an official
-  script calling one would hit a nil field), Grasscutter and AstaPS only log and answer 0 (their
-  `CreateVariable` takes a type name and a value, the other three one int), and no 7.1-era or
-  7.2 pack script calls any of them. Keep them as catalogued stubs answering their fallback
-  (`Zero` for `CreateVariable` and `SetVariableValue`, `MinusOne` for the two getters) and close
-  the four items as nothing to build, or bind them as the references' 0? Recommended: keep the
-  stubs and close the items. Built: nothing (agent).
+- Answered (human answer 2026-11-26): the reference-only names `CreateVariable`,
+  `GetVariableValue`, `SetVariableValue` and `GetMonsterID` (WLD-161, WLD-366 to WLD-368) are
+  bound as Grasscutter and AstaPS do, each answering 0 for any arguments with no side effects.
+  Official 3.4 binds none of the four and no 7.1-era or 7.2 pack script calls them; see Progress.
 
 ## Progress
 
@@ -4340,3 +4333,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `RandTaskHooks::finish` (the seam's scene encounter, QST-128): 0 for a group no task of the id
   created, else the finish's answer. Test
   `finish_rand_task_hands_a_group_a_rand_task_created_to_the_encounter`, seen failing first.
+- [11-26-2026] (18:43:30) On `feat/world-apply-human-answers-20261126`: `CreateVariable`,
+  `GetVariableValue` and `SetVariableValue` bound in `fns/group.rs`, `GetMonsterID` in the gadget
+  crate's `monster.rs`, each answering 0 for any arguments and a bad context alike, touching
+  nothing (human answer 2026-11-26). Tests
+  `create_variable_is_bound_and_answers_zero_without_creating_anything`,
+  `get_variable_value_is_bound_and_answers_zero`,
+  `set_variable_value_is_bound_and_answers_zero_without_writing_anything`,
+  `get_monster_id_is_bound_and_answers_zero_even_for_a_live_monster`, each seen failing first.
