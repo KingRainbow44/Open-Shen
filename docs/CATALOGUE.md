@@ -7743,7 +7743,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - unit-tested: player-quest `gm_tasks_hold_each_known_id_once_with_its_level_reward`, `gm_tasks_refuse_the_first_id_with_no_row`, `a_gm_set_cancels_the_old_tasks_and_starts_the_new_ones`, `a_gm_set_quest_task_accepts_its_step_and_holds_past_a_same_day_login`, `a_gm_set_is_refused_for_an_unknown_id_or_a_guest_and_keeps_the_tasks`; game `dailytask_takes_set_and_one_or_more_task_ids`
   - plan: 060, 034
   - crates: player-quest (`daily.rs`), game (console `commands.rs`)
-  - [ ] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
+  - [x] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
 
 ### 9.14 Encounter points
 Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
