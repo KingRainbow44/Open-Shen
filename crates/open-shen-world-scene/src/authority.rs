@@ -798,18 +798,16 @@ mod tests {
 
     #[test]
     fn a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged() {
-        let (mut harness, guest, plain, closest) = three_viewers();
-        let owner = harness.owner;
-        set_rtt(&mut harness, owner, 50);
-        set_rtt(&mut harness, Uid(30), 120);
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let measured = |owner_rtt: u32, third_rtt: u32| {
+            let (mut harness, guest, plain, closest) = three_viewers();
+            let owner = harness.owner;
+            set_rtt(&mut harness, owner, owner_rtt);
+            set_rtt(&mut harness, Uid(30), third_rtt);
+            re_pick(harness, guest, [plain, closest])
+        };
 
-        harness.join(guest, dungeon);
-        refresh_authority(&mut harness.world);
-
-        let held = |entity| harness.world.get::<Authority>(entity).copied();
-        assert_eq!(held(plain), Some(Authority(PeerId(1))));
-        assert_eq!(held(closest), Some(Authority(PeerId(3))));
+        assert_eq!(measured(50, 120), [1, 3]);
+        assert_eq!(measured(120, 50), [3, 3]);
     }
 
     #[test]
