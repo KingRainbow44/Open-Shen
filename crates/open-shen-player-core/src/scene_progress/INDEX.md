@@ -40,5 +40,6 @@ map pins, gadget chain levels and tree hits a player owns.
   obtained wood types; a transient dungeon's points and the held entrances are never saved.
 - `trees.rs`: Official `hitTree` past its scene and type checks: `HitTrees` (runtime, the last
   drop and the remembered trees), `HitTreeRules` (`CONST_VALUE_HIT_TREE_DROP_PARAM` and
-  `_PROB`), `hit` (cooldown, spot match, least recently hit eviction, chance by drops) and the
-  saved `ObtainedWoodTypes`.
+  `_PROB`), `hit` (cooldown, spot match, least recently hit eviction, chance by drops),
+  `QuickHitLimits` and `quick_hit` (official `getWidgetQuickHitTreeOutput` for one tree type:
+  each tree spent, the drops it still owed) and the saved `ObtainedWoodTypes`.

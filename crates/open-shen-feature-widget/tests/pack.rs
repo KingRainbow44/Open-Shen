@@ -146,3 +146,16 @@ fn the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config() {
     assert_eq!(gadget.distance_destroy_distance, 80.0);
     assert!(gadget.is_combat_destroy);
 }
+
+#[test]
+fn the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let row = kind::hit_tree(data.widget()).unwrap();
+
+    assert_eq!(row.material, ItemId(220059));
+    let reach = (row.hit_radius, row.hit_radius_tolerance, row.hit_num_limit);
+    assert_eq!(reach, (8.0, 0.5, 20));
+}

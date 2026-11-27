@@ -3137,3 +3137,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     the game clock and sends `IS_GAME_TIME_LOCKED` (10008) when the combined lock changes
     (039 lists it as not built).
 
+- [11-26-2026] (22:37:39) On `feat/feature-widget-quick-hit-tree`, from the 7.2 version dump and
+  the 7.2 client by static analysis (072's quick hit tree). `QuickUseWidgetReq.material_id`, a
+  base field at 5000 named in `names.toml`, maps at 1591: the dump numbers the class's uint32 at
+  instance offset 0x28 1591, and the 9655 sender (0x14CCB1A20) writes its material argument there
+  only beside a client or new detector param; the quick-use helper (0x150EDB460) passes the
+  widget's material for the ability-driven use (0x14A5EA640) and 0 for the button. The generator
+  pairs it through `names.toml`, so no override was needed; the line is copied from a regenerated
+  tree into `v72/proto`. `WidgetQuickHitTreeReq` (7605, trees 12), `HitTreeInfo` (place 4, type
+  14) and `WidgetQuickHitTreeRsp` (24606, retcode 3) were already complete; golden tests now pin
+  them (PRO-306). The material test was seen failing first.

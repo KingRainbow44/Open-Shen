@@ -184,9 +184,14 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
             config.kind,
             Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
         ),
+        // Official's quick hit tree extends the attach ability trigger.
         SlotTag::QuickUse => matches!(
             config.kind,
-            Some(WidgetKind::ThunderBirdFeather | WidgetKind::UseAttachAbilityTrigger)
+            Some(
+                WidgetKind::ThunderBirdFeather
+                    | WidgetKind::UseAttachAbilityTrigger
+                    | WidgetKind::QuickHitTree
+            )
         ),
     };
     if !rides_the_slot {
@@ -477,6 +482,24 @@ mod tests {
                 effect(false, TRIGGER_ABILITY, none),
             ]
         );
+    }
+
+    #[test]
+    fn a_quick_hit_tree_carries_its_ability_group_in_quick_use() {
+        let mut harness = Harness::new();
+        harness.give(HIT_TREE, 1);
+
+        set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(HIT_TREE, WidgetSlotOp::ATTACH),
+        );
+
+        let attach = WidgetEffect::AttachAbility {
+            group: HIT_TREE_ABILITY.to_owned(),
+            scope: AbilityScope::NoneFilter,
+        };
+        assert_eq!(harness.effects(), [attach]);
     }
 
     #[test]
