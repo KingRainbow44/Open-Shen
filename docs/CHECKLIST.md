@@ -105,11 +105,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
 
-- [ ] **L18-14** (fixed for rerun) `suite 133004441 1` answers "group 133004441 is not loaded"
-  even on the group: block 3004 marks it `dynamic_load`, and nothing had registered it. The
-  lookup is right: official 3.4 `GROUP_SUITE` refuses an unloaded group too and loads dynamic
-  groups with its separate `DYNAMICGROUP REG`, now built as `dynamicgroup reg <group>`; run it
-  first, then `suite` (034, 11-27 entry). Tests: ACC-232, ACC-291.
 - [ ] **L19-2** Three co-op guest leave/rejoin cycles still make slow inputs: the host world's
   `slow_inputs` rose from 28 to 36, and the guest's own world logged a 491 ms call on its first
   leave. The slow warning is throttled to powers of two, so the log alone cannot show "no
@@ -203,7 +198,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (3 tests): ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
-- [ ] **ACC 1.41** World and combat commands (3 tests): ACC-230, ACC-232, ACC-233
+- [ ] **ACC 1.41** World and combat commands (2 tests): ACC-230, ACC-233
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
