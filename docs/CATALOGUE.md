@@ -2037,7 +2037,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     each adds 3 energy, and the burst becomes usable.
 - [x] **WLD-73** A 7.2 hit's unknown fields echo byte for byte to the other clients.
   - unit-tested: world-scene `a_hit_with_unknown_fields_echoes_byte_identical_through_the_tunnel`
-  - [ ] **In-game:** in co-op, the guest hits a hilichurl with a charged attack; the host sees the
+  - [x] **In-game:** in co-op, the guest hits a hilichurl with a charged attack; the host sees the
     same hit effect and damage number at the same moment.
 
 ### 2.10 Areas, scene unlocks and forces
