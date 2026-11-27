@@ -3398,3 +3398,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   duel never reached.
 - **Recoverable:** partial (one observed run per game, not the generator).
 - **Recorded:** `[11-26-2026]` plans 076 and 037, `feat/feature-gcg-arena-pve-pick-design`.
+
+### Hide and seek end transfer positions
+
+- **Plans:** `051_WORLD_PLAY.md` ("Hide and seek skill pick, end team and client info",
+  `multistage/hide_and_seek.rs`), `017_RESOURCES_TABLES.md` (`excel/hide_and_seek.rs`).
+- **Missing:** official `ActivityHideAndSeekBasicConfig.transfer_list` (the detail config's
+  `transfer_pos_vec`, more than three `"x,y,z"` positions per activity), where official
+  `kickOrTransferPlayerOnEnd` moves each scene player in turn at the play's end, with
+  `ENTER_REASON_HIDE_AND_SEEK` (69) and the current avatar's rotation. Without it no player is
+  moved at the end; the players stay where the play left them (their teams are put back in place).
+- **Why server-side:** the 7.2 `ActivityHideAndSeekBasicConfigData` rows carry no transfer
+  column; official reads it from its own `txt` copy (hk4e-sources
+  `rewriteActivityHideAndSeekBasicConfig`).
+- **Packets:**
+  - `PlayerEnterSceneNotify` (down, 27748) right after the settle's end
+    (`MultistagePlayEndNotify` for the hide and seek play): `pos` and `enter_reason` 69, one per
+    player, sent in the scene's player order (the owner's first).
+- **Derivation:** the n-th player moved takes `transfer_list[n]`, so one round with four players
+  gives the four positions in order; rounds with fewer players give a prefix each. Positions are
+  per activity (5023, 5111), not per map.
+- **Recoverable:** full with a four-player round per activity; partial (a prefix) with fewer.
+- **Recorded:** `[11-26-2026]` plan 051, `feat/world-play-hide-and-seek-skill-pick`.

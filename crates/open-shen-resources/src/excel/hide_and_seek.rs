@@ -10,13 +10,20 @@ use crate::table::{Row, Table};
 const MAP_EXCEL: &str = "ExcelBinOutput/HideAndSeekMatchExcelConfigData.json";
 const SKILL_EXCEL: &str = "ExcelBinOutput/HideAndSeekSkillExcelConfigData.json";
 const BASIC_EXCEL: &str = "ExcelBinOutput/ActivityHideAndSeekBasicConfigData.json";
+const V4_SKILL_EXCEL: &str = "ExcelBinOutput/HideAndSeekV4SkillExcelConfigData.json";
 
 /// Official `HIDE_AND_SEEK_SKILL_CATEGORY`, also a player's camp in a play.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum HideAndSeekCamp {
-    #[serde(rename = "HIDE_AND_SEEK_SKILL_CATEGORY_HUNTER")]
+    #[serde(
+        rename = "HIDE_AND_SEEK_SKILL_CATEGORY_HUNTER",
+        alias = "HIDE_AND_SEEK_V4_SKILL_CATEGORY_HUNTER"
+    )]
     Hunter,
-    #[serde(rename = "HIDE_AND_SEEK_SKILL_CATEGORY_PREY")]
+    #[serde(
+        rename = "HIDE_AND_SEEK_SKILL_CATEGORY_PREY",
+        alias = "HIDE_AND_SEEK_V4_SKILL_CATEGORY_PREY"
+    )]
     Prey,
     #[serde(rename = "HIDE_AND_SEEK_SKILL_CATEGORY_GHOST")]
     Ghost,
@@ -28,11 +35,20 @@ pub enum HideAndSeekCamp {
 /// Official `HIDE_AND_SEEK_SKILL_SUB_CATEGORY`, the slot a skill fills.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum HideAndSeekSlot {
-    #[serde(rename = "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_COMMON")]
+    #[serde(
+        rename = "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_COMMON",
+        alias = "HIDE_AND_SEEK_V4_SKILL_SUB_CATEGORY_COMMON"
+    )]
     Common,
-    #[serde(rename = "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_SKILL1")]
+    #[serde(
+        rename = "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_SKILL1",
+        alias = "HIDE_AND_SEEK_V4_SKILL_SUB_CATEGORY_SKILL1"
+    )]
     Skill1,
-    #[serde(rename = "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_SKILL2")]
+    #[serde(
+        rename = "HIDE_AND_SEEK_SKILL_SUB_CATEGORY_SKILL2",
+        alias = "HIDE_AND_SEEK_V4_SKILL_SUB_CATEGORY_SKILL2"
+    )]
     Skill2,
     #[default]
     #[serde(other)]
@@ -67,7 +83,7 @@ impl Row for HideAndSeekMapRow {
     }
 }
 
-/// `HideAndSeekSkillExcelConfigData`.
+/// `HideAndSeekSkillExcelConfigData`, and the 7.2 `HideAndSeekV4SkillExcelConfigData` rows.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HideAndSeekSkillRow {
@@ -110,6 +126,7 @@ pub struct HideAndSeekTables {
     pub maps: Table<HideAndSeekMapRow>,
     pub skills: Table<HideAndSeekSkillRow>,
     pub basics: Table<HideAndSeekBasicRow>,
+    pub v4_skills: Table<HideAndSeekSkillRow>,
 }
 
 impl HideAndSeekTables {
@@ -118,11 +135,17 @@ impl HideAndSeekTables {
             maps: super::activity::table(pack, MAP_EXCEL, errors),
             skills: super::activity::table(pack, SKILL_EXCEL, errors),
             basics: super::activity::table(pack, BASIC_EXCEL, errors),
+            v4_skills: super::activity::table(pack, V4_SKILL_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 3] {
-        [self.maps.len(), self.skills.len(), self.basics.len()]
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
+        [
+            self.maps.len(),
+            self.skills.len(),
+            self.basics.len(),
+            self.v4_skills.len(),
+        ]
     }
 
     pub fn basic_of_activity(&self, activity_id: u32) -> Option<&HideAndSeekBasicRow> {
@@ -145,6 +168,16 @@ impl HideAndSeekTables {
             })
         };
         basic.skill_list.iter().find(is_default).copied()
+    }
+
+    /// The v4 table's first default of that camp and slot, in id order.
+    pub fn v4_default_skill(&self, camp: HideAndSeekCamp, slot: HideAndSeekSlot) -> Option<u32> {
+        self.v4_skills
+            .iter()
+            .find(|skill| {
+                skill.is_default && skill.skill_category == camp && skill.skill_sub_category == slot
+            })
+            .map(|skill| skill.id)
     }
 }
 
@@ -223,6 +256,52 @@ mod tests {
         assert_eq!(skill.gallery_ability_group_index, None);
         assert_eq!((basic.id, basic.activity_id), (2, 5111));
         assert_eq!(basic.skill_list, [2, 3, 4]);
+    }
+
+    #[test]
+    fn the_v4_skill_rows_read_their_7_2_shapes() {
+        let hunter = r#"{"id": 4, "isDefault": true, "order": 100, "skillID": 20539,
+            "skillCategory": "HIDE_AND_SEEK_V4_SKILL_CATEGORY_HUNTER",
+            "skillSubCategory": "HIDE_AND_SEEK_V4_SKILL_SUB_CATEGORY_SKILL1"}"#;
+        let prey = r#"{"id": 9, "order": 30, "skillID": 20523,
+            "skillCategory": "HIDE_AND_SEEK_V4_SKILL_CATEGORY_PREY",
+            "skillSubCategory": "HIDE_AND_SEEK_V4_SKILL_SUB_CATEGORY_COMMON"}"#;
+
+        let hunter: HideAndSeekSkillRow = serde_json::from_str(hunter).unwrap();
+        let prey: HideAndSeekSkillRow = serde_json::from_str(prey).unwrap();
+
+        assert_eq!(
+            (hunter.id, hunter.skill_category, hunter.skill_sub_category),
+            (4, HideAndSeekCamp::Hunter, HideAndSeekSlot::Skill1)
+        );
+        assert!(hunter.is_default);
+        assert_eq!(
+            (prey.id, prey.skill_category, prey.skill_sub_category),
+            (9, HideAndSeekCamp::Prey, HideAndSeekSlot::Common)
+        );
+        assert!(!prey.is_default);
+    }
+
+    #[test]
+    fn a_v4_default_skill_is_the_tables_first_default_by_camp_and_slot() {
+        use HideAndSeekCamp::{Hunter, Prey};
+        use HideAndSeekSlot::{Common, Skill1, Skill2};
+        let v4_skills = vec![
+            skill(1, Hunter, Common, false),
+            skill(2, Hunter, Common, true),
+            skill(3, Hunter, Common, true),
+            skill(8, Prey, Common, true),
+            skill(10, Prey, Skill1, true),
+        ];
+        let tables = HideAndSeekTables {
+            v4_skills: Table::from_rows(V4_SKILL_EXCEL, v4_skills).unwrap(),
+            ..tables()
+        };
+
+        assert_eq!(tables.v4_default_skill(Hunter, Common), Some(2));
+        assert_eq!(tables.v4_default_skill(Prey, Common), Some(8));
+        assert_eq!(tables.v4_default_skill(Prey, Skill1), Some(10));
+        assert_eq!(tables.v4_default_skill(Hunter, Skill2), None);
     }
 
     #[test]

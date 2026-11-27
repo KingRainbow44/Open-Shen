@@ -6,10 +6,11 @@ use std::iter;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::multistage_play_info::Detail;
 use open_shen_proto::game::{
-    HideAndSeekPlayerReadyNotify, HideAndSeekPlayerSetAvatarNotify, HideAndSeekV4PlayerBattleInfo,
+    HideAndSeekPlayerBattleInfo, HideAndSeekPlayerReadyNotify, HideAndSeekPlayerSetAvatarNotify,
+    HideAndSeekStageInfo, HideAndSeekStageType, HideAndSeekV4PlayerBattleInfo,
     HideAndSeekV4StageInfo, MultistagePlayInfo,
 };
-use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot};
+use open_shen_resources::{HideAndSeekCamp, HideAndSeekSlot, HideAndSeekTables};
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::find_or_load_group;
@@ -77,6 +78,74 @@ const V4_PLAY_TYPE: u32 = 16;
 /// Official `onSetHideAndSeekReady`: what is left of the stage once every player is ready.
 const READY_CUT_S: u32 = 5;
 
+/// The gate's name for the 7.2 manifest, the one client whose page reads only the v4 info.
+const V72_PROTOCOL: &str = "v72";
+
+/// Which hide and seek info a client reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum InfoShape {
+    V4,
+    /// Official 3.4 `hide_and_seek_info` under play type 3.
+    Classic,
+}
+
+impl InfoShape {
+    /// A session the gate named another version reads the 3.4 info; an unnamed one is 7.2's.
+    pub(super) fn of(world: &World, uid: Uid) -> Self {
+        let player = world.resource::<PlayerIndex>().get(uid);
+        let version = player.and_then(|player| world.get::<ProtocolVersion>(player));
+        match version {
+            Some(named) if !named.0.is_empty() && named.0 != V72_PROTOCOL => Self::Classic,
+            _ => Self::V4,
+        }
+    }
+}
+
+/// Official `hunter_slot_skill_map_` and `hider_slot_skill_map_`, in `PERSONAL` slot order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PickedSkills {
+    pub hunter: [Option<u32>; 3],
+    pub prey: [Option<u32>; 3],
+}
+
+impl PickedSkills {
+    fn camp(&self, camp: HideAndSeekCamp) -> Option<&[Option<u32>; 3]> {
+        match camp {
+            HideAndSeekCamp::Hunter => Some(&self.hunter),
+            HideAndSeekCamp::Prey => Some(&self.prey),
+            _ => None,
+        }
+    }
+
+    fn camp_mut(&mut self, camp: HideAndSeekCamp) -> Option<&mut [Option<u32>; 3]> {
+        match camp {
+            HideAndSeekCamp::Hunter => Some(&mut self.hunter),
+            HideAndSeekCamp::Prey => Some(&mut self.prey),
+            _ => None,
+        }
+    }
+
+    /// Official's merge: each slot `picked` names replaces the held one.
+    fn take(&mut self, picked: Self) {
+        let slots = self.hunter.iter_mut().chain(&mut self.prey);
+        for (held, new) in slots.zip(picked.hunter.into_iter().chain(picked.prey)) {
+            if new.is_some() {
+                *held = new;
+            }
+        }
+    }
+
+    /// Each slot's held skill, else the v4 table's default, else 0.
+    fn shown(&self, tables: &HideAndSeekTables, camp: HideAndSeekCamp) -> Vec<u32> {
+        let held = self.camp(camp).copied().unwrap_or_default();
+        let slots = held.into_iter().zip(HideAndSeekSlot::PERSONAL);
+        slots
+            .map(|(held, slot)| held.or_else(|| tables.v4_default_skill(camp, slot)))
+            .map(|skill| skill.unwrap_or(0))
+            .collect()
+    }
+}
+
 /// What official `initHideAndSeekPlay` hands `createPlay`; `is_record_score` is always false.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HideAndSeekStart {
@@ -101,6 +170,8 @@ pub struct HideAndSeekPlay {
     pub stage: HideAndSeekStage,
     /// Official `ready_uid_set_`.
     pub ready: BTreeSet<Uid>,
+    /// 7.2 v4 skill ids; custom, official keeps them in each player's activity.
+    pub skills: BTreeMap<Uid, PickedSkills>,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
     /// Config ids of the map group's born points, the hunter's first.
@@ -212,6 +283,7 @@ fn spawn_play(
         entered: BTreeSet::new(),
         stage: HideAndSeekStage::Game,
         ready: BTreeSet::new(),
+        skills: BTreeMap::new(),
         durations,
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,
@@ -247,15 +319,6 @@ fn leave_single_avatar(world: &mut World) {
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity> {
     super::find(world, scene, group, play_index)
         .filter(|play| world.get::<HideAndSeekPlay>(*play).is_some())
-}
-
-/// The hide and seek play `uid` takes part in; custom, as only the owner's activity holds it.
-pub fn play_of(world: &mut World, uid: Uid) -> Option<Entity> {
-    let mut plays = world.query_filtered::<(Entity, &MultistagePlay), With<HideAndSeekPlay>>();
-    plays
-        .iter(world)
-        .find(|(_, base)| base.players.contains(&uid))
-        .map(|(play, _)| play)
 }
 
 /// Official `onSelectHideAndSeekAvatar`'s check: an avatar is picked only in the pick stage.
@@ -323,6 +386,60 @@ pub fn set_ready(world: &mut World, play: Entity, uid: Uid) -> Result<(), PlayEr
     }
 
     Ok(())
+}
+
+/// Official `onHideAndSeekSelectSkillReq` on 7.2 v4 ids: the hunter's three, then the hider's.
+pub fn select_skills(
+    world: &mut World,
+    play: Entity,
+    uid: Uid,
+    skill_ids: &[u32],
+) -> Result<Vec<u32>, PlayError> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().hide_and_seek;
+    let picked = sort_picks(tables, skill_ids)?;
+
+    let mut held = world
+        .get_mut::<HideAndSeekPlay>(play)
+        .ok_or(PlayError::MultistageRefused("no hide and seek play"))?;
+    if held.camp(uid).is_none() {
+        return Err(PlayError::MultistageRefused(
+            "not in the hide and seek play",
+        ));
+    }
+    let skills = held.skills.entry(uid).or_default();
+    skills.take(picked);
+    let skills = *skills;
+
+    super::notify_stage(world, play);
+
+    let mut answer = skills.shown(tables, HideAndSeekCamp::Hunter);
+    answer.extend(skills.shown(tables, HideAndSeekCamp::Prey));
+    Ok(answer)
+}
+
+/// Official's sort into each camp's slots; another camp's skill is skipped.
+fn sort_picks(tables: &HideAndSeekTables, skill_ids: &[u32]) -> Result<PickedSkills, PlayError> {
+    let mut picked = PickedSkills::default();
+    for &id in skill_ids {
+        let skill = tables
+            .v4_skills
+            .get(id)
+            .ok_or(PlayError::MultistageRefused("unknown hide and seek skill"))?;
+        let slot = HideAndSeekSlot::PERSONAL
+            .iter()
+            .position(|slot| *slot == skill.skill_sub_category);
+        let (Some(slots), Some(slot)) = (picked.camp_mut(skill.skill_category), slot) else {
+            continue;
+        };
+        if slots[slot].replace(id).is_some() {
+            return Err(PlayError::MultistageRefused(
+                "two hide and seek skills for one slot",
+            ));
+        }
+    }
+
+    Ok(picked)
 }
 
 /// The stage ends `READY_CUT_S` from now unless it would end sooner anyway.
@@ -508,17 +625,35 @@ pub(super) fn on_drop(world: &mut World, play: Entity) {
     emit(world, HideAndSeekEnded { owner, play_index });
 }
 
-/// Official `toClient`, as the 7.2 client reads it: the v4 info, play type and stage type.
-pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
+/// Official `toClient`; the 7.2 client reads the v4 info with its own play and stage types.
+pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo, shape: InfoShape) {
     let Some(held) = world.get::<HideAndSeekPlay>(play) else {
         return;
     };
+    let battle_info_map = battle_info_map(world, play, held, shape);
+    if shape == InfoShape::Classic {
+        let detail = HideAndSeekStageInfo {
+            stage_type: HideAndSeekStageType(held.stage as i32),
+            hunter_uid: held.hunter.0,
+            hider_uid_list: held.hiders.keys().map(|uid| uid.0).collect(),
+            map_id: held.map_id,
+            is_record_score: false,
+            battle_info_map: battle_info_map
+                .into_iter()
+                .map(|(uid, info)| (uid, classic_battle_info(info)))
+                .collect(),
+            ..HideAndSeekStageInfo::default()
+        };
+        info.detail = Some(Detail::HideAndSeekInfo(detail));
+        return;
+    }
+
     let detail = HideAndSeekV4StageInfo {
         hunter_uid: held.hunter.0,
         hider_uid_list: held.hiders.keys().map(|uid| uid.0).collect(),
         map_id: held.map_id,
         is_record_score: false,
-        battle_info_map: battle_info_map(world, play, held),
+        battle_info_map,
         ..HideAndSeekV4StageInfo::default()
     };
     info.play_type = V4_PLAY_TYPE;
@@ -531,6 +666,7 @@ fn battle_info_map(
     world: &World,
     play: Entity,
     held: &HideAndSeekPlay,
+    shape: InfoShape,
 ) -> BTreeMap<u32, HideAndSeekV4PlayerBattleInfo> {
     let on_scene = world
         .get::<MultistagePlay>(play)
@@ -542,7 +678,7 @@ fn battle_info_map(
     let mut infos = BTreeMap::new();
     for (uid, camp) in camps {
         let info = if on_scene.contains(&uid) {
-            battle_info(world, held, uid, camp)
+            battle_info(world, held, uid, camp, shape)
         } else {
             HideAndSeekV4PlayerBattleInfo::default()
         };
@@ -552,12 +688,13 @@ fn battle_info_map(
     infos
 }
 
-/// Official `fill{Hunter,Hider}BattleInfo`; no skill is ever selected, so each slot's default.
+/// Official `fill{Hunter,Hider}BattleInfo`; the 3.4 info shows each slot's 3.4 default.
 fn battle_info(
     world: &World,
     held: &HideAndSeekPlay,
     uid: Uid,
     camp: HideAndSeekCamp,
+    shape: InfoShape,
 ) -> HideAndSeekV4PlayerBattleInfo {
     let player = world.resource::<PlayerIndex>().get(uid);
     let team = player.and_then(|player| world.get::<ActiveTeam>(player));
@@ -567,14 +704,22 @@ fn battle_info(
 
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().hide_and_seek;
-    let skill = |slot| {
-        tables
-            .default_skill(held.activity_id, camp, slot)
-            .unwrap_or(0)
+    let skill_list = match shape {
+        InfoShape::V4 => {
+            let picked = held.skills.get(&uid).copied().unwrap_or_default();
+            picked.shown(tables, camp)
+        }
+        InfoShape::Classic => HideAndSeekSlot::PERSONAL
+            .map(|slot| {
+                tables
+                    .default_skill(held.activity_id, camp, slot)
+                    .unwrap_or(0)
+            })
+            .to_vec(),
     };
 
     HideAndSeekV4PlayerBattleInfo {
-        skill_list: HideAndSeekSlot::PERSONAL.map(skill).to_vec(),
+        skill_list,
         avatar_id: world
             .get::<Avatar>(avatar)
             .map_or(0, |held| held.avatar_id.0),
@@ -583,6 +728,16 @@ fn battle_info(
             .map_or(0, |shown| shown.0.costume_id),
         is_ready: held.ready.contains(&uid),
         ..HideAndSeekV4PlayerBattleInfo::default()
+    }
+}
+
+fn classic_battle_info(info: HideAndSeekV4PlayerBattleInfo) -> HideAndSeekPlayerBattleInfo {
+    HideAndSeekPlayerBattleInfo {
+        skill_list: info.skill_list,
+        avatar_id: info.avatar_id,
+        is_ready: info.is_ready,
+        costume_id: info.costume_id,
+        ..HideAndSeekPlayerBattleInfo::default()
     }
 }
 
@@ -760,13 +915,13 @@ mod tests {
             panic!("a hide and seek play fills the v4 info");
         };
         let hunter = HideAndSeekV4PlayerBattleInfo {
-            skill_list: HUNTER_SKILLS.to_vec(),
+            skill_list: V4_HUNTER_SKILLS.to_vec(),
             avatar_id: 10000001,
             costume_id: 201,
             ..HideAndSeekV4PlayerBattleInfo::default()
         };
         let hider = HideAndSeekV4PlayerBattleInfo {
-            skill_list: PREY_SKILLS.to_vec(),
+            skill_list: V4_PREY_SKILLS.to_vec(),
             avatar_id: 10000001,
             ..HideAndSeekV4PlayerBattleInfo::default()
         };
@@ -937,8 +1092,9 @@ mod tests {
     }
 
     #[test]
-    fn an_entered_player_entering_again_sends_the_scene_the_info() {
+    fn an_entered_player_entering_again_sends_each_scene_player_the_info() {
         let mut harness = Harness::new();
+        harness.add_guest();
         start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -947,12 +1103,10 @@ mod tests {
         harness.transfer(OWNER, BIG_WORLD);
 
         let sent = harness.sent::<MultistagePlayInfoNotify>();
-        let scene = harness.scene();
-        let recipient = Recipient::Scene {
-            scene,
-            except: None,
-        };
-        assert_eq!(sent.last().unwrap().0, recipient);
+        let recipients: Vec<Recipient> = sent.into_iter().map(|(to, _)| to).collect();
+        assert_eq!(recipients.len(), 2);
+        assert!(recipients.contains(&Recipient::Player(OWNER)));
+        assert!(recipients.contains(&Recipient::Player(GUEST)));
     }
 
     #[test]
@@ -1189,13 +1343,110 @@ mod tests {
     }
 
     #[test]
-    fn a_player_s_play_is_the_hide_and_seek_play_holding_its_uid() {
+    fn a_skill_pick_fills_each_camps_slots_and_answers_held_or_default() {
         let mut harness = Harness::new();
-        harness.add_guest();
-        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        let play = picking_round(&mut harness);
+
+        let answered = select_skills(&mut harness.world, play, GUEST, &[3, 9]);
+
+        assert_eq!(answered.unwrap(), [3, 4, 6, 9, 10, 11]);
+        let picked = PickedSkills {
+            hunter: [Some(3), None, None],
+            prey: [Some(9), None, None],
+        };
+        assert_eq!(
+            held(&harness, play).skills,
+            BTreeMap::from([(GUEST, picked)])
+        );
+    }
+
+    #[test]
+    fn a_skill_pick_keeps_slots_it_does_not_name() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+
+        select_skills(&mut harness.world, play, GUEST, &[3]).unwrap();
+        let answered = select_skills(&mut harness.world, play, GUEST, &[7]);
+
+        assert_eq!(answered.unwrap(), [3, 4, 7, 8, 10, 11]);
+    }
+
+    #[test]
+    fn an_unknown_skill_or_a_second_skill_for_a_slot_is_refused() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+        let world = &mut harness.world;
+
+        let unknown = select_skills(world, play, GUEST, &[3, 99]);
+        let doubled = select_skills(world, play, GUEST, &[1, 3]);
+        let untouched = select_skills(world, play, GUEST, &[]);
+
+        assert!(unknown.is_err());
+        assert!(doubled.is_err());
+        assert_eq!(untouched.unwrap(), [2, 4, 6, 8, 10, 11]);
+    }
+
+    #[test]
+    fn a_skill_pick_from_outside_the_play_is_refused() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+
+        let refused = select_skills(&mut harness.world, play, THIRD, &[3]);
+
+        assert!(refused.is_err());
+        assert!(held(&harness, play).skills.is_empty());
+    }
+
+    #[test]
+    fn a_skill_pick_shows_in_the_v4_battle_info_and_tells_the_scene() {
+        let mut harness = Harness::new();
+        let play = picking_round(&mut harness);
+
+        select_skills(&mut harness.world, play, GUEST, &[3, 9]).unwrap();
+        select_skills(&mut harness.world, play, OWNER, &[5, 9]).unwrap();
         harness.settle();
 
-        assert_eq!(play_of(&mut harness.world, GUEST), Some(play));
-        assert_eq!(play_of(&mut harness.world, THIRD), None);
+        let sent = harness.sent::<MultistagePlayInfoNotify>();
+        assert_eq!(sent.len(), 4);
+        let detail = v4_detail(sent.last().unwrap().1.info.clone().unwrap());
+        let skills = |uid: Uid| detail.battle_info_map[&uid.0].skill_list.clone();
+        assert_eq!(skills(OWNER), [2, 4, 5]);
+        assert_eq!(skills(GUEST), [9, 10, 11]);
+    }
+
+    #[test]
+    fn an_older_client_reads_the_3_4_info_and_a_7_2_client_the_v4_info() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        let owner = harness.player(OWNER);
+        let named = |name: &str| ProtocolVersion(name.to_owned());
+        harness.world.entity_mut(owner).insert(named("v72"));
+        harness.world.entity_mut(guest).insert(named("v70"));
+
+        start(&mut harness.world, 1, round(GUEST, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+
+        let sent = harness.sent::<MultistagePlayInfoNotify>();
+        let to = |uid| {
+            let found = sent.iter().find(|(to, _)| *to == Recipient::Player(uid));
+            found.unwrap().1.info.clone().unwrap()
+        };
+        let (newer, older) = (to(OWNER), to(GUEST));
+        assert_eq!((newer.play_type, newer.stage_type), (16, 36));
+        assert!(matches!(newer.detail, Some(Detail::HideAndSeekV4Info(_))));
+        assert_eq!(
+            (older.play_type, older.stage_type),
+            (3, char_amusement::IDLE)
+        );
+        let Some(Detail::HideAndSeekInfo(detail)) = older.detail else {
+            panic!("an older client reads the 3.4 info");
+        };
+        assert_eq!(detail.stage_type, HideAndSeekStageType(0));
+        assert_eq!((detail.hunter_uid, detail.map_id), (GUEST.0, HIDE_MAP));
+        assert_eq!(detail.hider_uid_list, [OWNER.0]);
+        let hunter = &detail.battle_info_map[&GUEST.0];
+        assert_eq!(hunter.skill_list, HUNTER_SKILLS);
+        assert_eq!(hunter.avatar_id, 10000001);
+        assert_eq!(detail.battle_info_map[&OWNER.0].skill_list, PREY_SKILLS);
     }
 }

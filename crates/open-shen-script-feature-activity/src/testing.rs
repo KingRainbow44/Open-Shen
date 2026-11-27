@@ -513,6 +513,7 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
         skills: ResourceTable::from_rows("skills", skills).unwrap(),
         basics: ResourceTable::from_rows("basics", vec![basic]).unwrap(),
+        ..HideAndSeekTables::default()
     }
 }
 

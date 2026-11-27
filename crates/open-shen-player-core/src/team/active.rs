@@ -76,6 +76,20 @@ pub fn set_mp_team(
     Ok(())
 }
 
+/// Puts back a co-op team kept earlier, unchecked; nothing once the player left co-op.
+pub fn restore_mp_team(world: &mut World, player: Entity, team: Option<MpTeam>) {
+    if !WorldFacts::of(world, player).in_mp() {
+        return;
+    }
+
+    let mut entity = world.entity_mut(player);
+    match team {
+        Some(team) => entity.insert(team),
+        None => entity.remove::<MpTeam>(),
+    };
+    write_active(world, player);
+}
+
 /// React schedule, `Phase::Player`: co-op starts on the selected team and leaving drops it.
 pub(crate) fn follow_world_facts(
     world: &mut World,
@@ -780,6 +794,43 @@ mod tests {
             mode(&harness.world, player),
             TeamMode::Preset(TeamId::FIRST)
         );
+    }
+
+    #[test]
+    fn a_restored_co_op_team_replaces_whatever_was_set_since() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let world = &mut harness.world;
+        set_mp_team(world, player, &[traveler, lumine], lumine, 2, |_| true).unwrap();
+        let kept = world.get::<MpTeam>(player).cloned();
+        set_mp_team(world, player, &[traveler], traveler, 1, |_| true).unwrap();
+
+        restore_mp_team(world, player, kept.clone());
+
+        assert_eq!(harness.world.get::<MpTeam>(player).cloned(), kept);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars, [aether, lumine_entity]);
+        assert_eq!(active.current, lumine_entity);
+    }
+
+    #[test]
+    fn restoring_outside_co_op_changes_nothing() {
+        let mut harness = Harness::spawned();
+        let [_, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        let team = MpTeam {
+            avatars: vec![lumine],
+            lead: lumine,
+        };
+
+        restore_mp_team(&mut harness.world, player, Some(team));
+
+        assert!(harness.world.get::<MpTeam>(player).is_none());
+        assert_eq!(active_avatars(&harness.world, player).len(), 3);
     }
 
     #[test]

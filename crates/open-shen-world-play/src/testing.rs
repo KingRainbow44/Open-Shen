@@ -88,6 +88,9 @@ pub(crate) const HIDE_GALLERY: GalleryId = GalleryId(7055);
 /// Hide and seek activity 5111's default hunter and prey skills, by slot; 0 where it has none.
 pub(crate) const HUNTER_SKILLS: [u32; 3] = [1, 2, 0];
 pub(crate) const PREY_SKILLS: [u32; 3] = [11, 0, 12];
+/// The 7.2 v4 table's defaults; its ids 1 to 11 overlap the 3.4 rows with other skills.
+pub(crate) const V4_HUNTER_SKILLS: [u32; 3] = [2, 4, 6];
+pub(crate) const V4_PREY_SKILLS: [u32; 3] = [8, 10, 11];
 /// Group 9's points 902 to 905, `HIDE_MAP`'s transport points.
 pub(crate) const BORN_POINTS: [Vec3; 4] = [
     Vec3::new(100.0, 0.0, 100.0),
@@ -420,10 +423,32 @@ fn hide_and_seek() -> HideAndSeekTables {
         skill_list: skills.iter().map(|skill| skill.id).collect(),
     };
 
+    let v4_skill = |id, skill_category, skill_sub_category, is_default| HideAndSeekSkillRow {
+        id,
+        skill_category,
+        skill_sub_category,
+        is_default,
+        gallery_ability_group_index: None,
+    };
+    let v4_skills = vec![
+        v4_skill(1, Hunter, Common, false),
+        v4_skill(2, Hunter, Common, true),
+        v4_skill(3, Hunter, Common, false),
+        v4_skill(4, Hunter, Skill1, true),
+        v4_skill(5, Hunter, Skill2, false),
+        v4_skill(6, Hunter, Skill2, true),
+        v4_skill(7, Hunter, Skill2, false),
+        v4_skill(8, Prey, Common, true),
+        v4_skill(9, Prey, Common, false),
+        v4_skill(10, Prey, Skill1, true),
+        v4_skill(11, Prey, Skill2, true),
+    ];
+
     HideAndSeekTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
         skills: ResourceTable::from_rows("skills", skills).unwrap(),
         basics: ResourceTable::from_rows("basics", vec![basic]).unwrap(),
+        v4_skills: ResourceTable::from_rows("v4 skills", v4_skills).unwrap(),
     }
 }
 

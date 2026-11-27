@@ -5644,14 +5644,17 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   `GetHideAndSeekPlayGalleryId`).
   - plan: 062
   - partial: the 7.2 `hide_and_seek_v4_info` under play type 16 with the v4 stage types 36 to 39
-    (the hide shown as the seek), the avatar pick (29019, 8658) and the ready flow (9876, 27576,
-    the last ready cutting the pick to 5 s) / the skill pick (20612) and the skills' ability
-    groups; the avatar and ready requests are not answered
+    (the hide shown as the seek), the 3.4 info for a session named another version, the avatar
+    pick (29019, 8658), the ready flow (9876, 27576, the last ready cutting the pick to 5 s) and
+    the skill pick on the v4 table (20612, 2876), requests routed through the world owner's
+    activity, the co-op team a pick replaced given back at the end / the skills' ability groups
+    and the end transfer; the avatar and ready requests are not answered
   - blocked: client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2
     command ids)
-  - blocked: human decision (which skill table the 7.2 pick page's `HideAndSeekSelectSkillReq`
-    ids belong to: it draws them from the v4 activity's table, whose ids overlap 3.4's)
+  - blocked: human decision (orchestrator assumptions q207, the pick page's skill ids are the v4
+    table's, and q208, the 3.4 info to clients other than 7.2, banked for review)
   - blocked: server data (079 "Hide and seek skill gallery indexes")
+  - blocked: server data (079 "Hide and seek end transfer positions")
   - unit-tested: world-play `start_refuses_an_unknown_map_too_few_players_or_a_hunter_outside_them`,
     `a_start_takes_born_order_and_opens_the_prepare_stage_moving_each_player_in_the_world`,
     `the_info_carries_each_players_battle_info_and_an_empty_one_off_the_scene`,
@@ -5661,7 +5664,6 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `the_hide_stage_ends_the_play_when_too_few_players_entered`,
     `a_removed_group_s_play_is_dropped_at_once_leaving_the_group`,
     `a_new_play_on_a_removed_group_s_map_is_left_alone`,
-    `an_entered_player_entering_again_sends_the_scene_the_info`,
     `a_late_entry_during_the_seek_is_not_counted`, `each_own_stage_shows_as_a_7_2_v4_stage_type`,
     `the_v4_codes_match_the_7_2_client_codes`,
     `a_ready_player_is_told_to_the_scene_once_and_shown_ready`,
@@ -5669,7 +5671,17 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `the_last_ready_cuts_the_stage_to_five_seconds_from_now`,
     `a_ready_cut_never_lengthens_the_stage`, `an_avatar_is_picked_only_in_the_pick_stage`,
     `a_set_avatar_tells_the_scene_the_uid_avatar_and_costume`,
-    `a_player_s_play_is_the_hide_and_seek_play_holding_its_uid`; proto-v72
+    `a_skill_pick_fills_each_camps_slots_and_answers_held_or_default`,
+    `a_skill_pick_keeps_slots_it_does_not_name`,
+    `an_unknown_skill_or_a_second_skill_for_a_slot_is_refused`,
+    `a_skill_pick_from_outside_the_play_is_refused`,
+    `a_skill_pick_shows_in_the_v4_battle_info_and_tells_the_scene`,
+    `an_older_client_reads_the_3_4_info_and_a_7_2_client_the_v4_info`,
+    `an_entered_player_entering_again_sends_each_scene_player_the_info`; resources
+    `the_v4_skill_rows_read_their_7_2_shapes`,
+    `a_v4_default_skill_is_the_tables_first_default_by_camp_and_slot`; player-core
+    `a_restored_co_op_team_replaces_whatever_was_set_since`,
+    `restoring_outside_co_op_changes_nothing`; proto-v72
     `v72_hide_and_seek_v4_info_is_1726_with_its_battle_info`; script-world-play
     `the_play_reads_answer_0_and_empty_without_a_play`, `the_play_reads_follow_the_started_play`,
     `the_prey_list_holds_entered_players_but_the_hunter`,
@@ -5679,7 +5691,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `the_hunter_has_the_most_plays_as_a_hider_and_the_lowest_uid_breaks_a_tie`,
     `a_hider_entry_counts_up_and_a_hunter_entry_starts_the_count_over`,
     `the_count_reads_0_without_an_opening_activity`; game
-    `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`
+    `a_start_takes_the_player_with_the_most_plays_as_a_hider_as_hunter`,
+    `a_guest_s_request_goes_through_the_world_owner_s_activity`
   - blocked: bug L4-3, bug H26-1, bug H26-2, bug H26-3
   - see also: FEA-275
   - [ ] **In-game:** run
@@ -5726,6 +5739,15 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** (L18-2) during the pick, both players press ready; each page marks the other
     ready as it is pressed, and once both are, the pick ends 5 s later (the next stage info's
     `duration` is the seconds elapsed plus 5) instead of after its 70 s.
+  - [ ] **In-game:** during the pick, the guest picks a hider skill other than its slot's default
+    on the page; the gate trace shows `HideAndSeekSelectSkillReq` (20612) answered by
+    `HideAndSeekSelectSkillRsp` (2876) with retcode 0 and that skill in its list, and both pages
+    show it in the guest's battle info (the next `MultistagePlayInfoNotify`).
+  - [ ] **In-game:** with each player fielding a full team, the guest picks another avatar during
+    the pick (its field holds only that avatar); once the play ends after the settle, the guest's
+    team bar shows its full co-op team again, as does the owner's.
+  - [ ] **In-game:** a guest's avatar pick and ready during the pick act as the owner's do (the
+    server log shows no "refused" or "outside a play" line for the guest).
 - [x] **WLD-385** The owner's `hideandseek end` is refused while the play settles.
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
