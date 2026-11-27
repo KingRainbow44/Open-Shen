@@ -12,7 +12,7 @@ use tracing::warn;
 
 use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
 use crate::area::{on_enter_world_area, resend_unlock_facts};
-use crate::authority::refresh_authority;
+use crate::authority::{STALE_CHECK_PERIOD, refresh_authority, refresh_stale_holders};
 use crate::climate::start_climate_timer;
 use crate::config::WorldSceneConfig;
 use crate::cutscene::on_cut_scene_finish;
@@ -129,6 +129,7 @@ fn init(world: &mut World, init: &WorldInit) {
     for (period, callback) in [
         (LOCATION_PERIOD, broadcast_locations as TimerFn),
         (RTT_PERIOD, broadcast_rtt),
+        (STALE_CHECK_PERIOD, refresh_stale_holders),
         (TIME_SYNC_PERIOD, sync_game_time),
         (WEATHER_CHECK_PERIOD, check_weather),
     ] {

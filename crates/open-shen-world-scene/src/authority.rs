@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AuthorityChange, EntityAuthorityChangeNotify};
-use open_shen_types::{EntityId, PeerId, Uid};
+use open_shen_types::{EntityId, PeerId, Uid, UnixMillis};
 
 use crate::aoi::{PlayerView, ViewState};
 use crate::enter::ScenePresence;
@@ -11,7 +12,8 @@ use crate::ids::InScene;
 use crate::info::build_entity_info;
 use crate::location::PlayerLocation;
 use crate::peer::{Peer, host_peer, peer_of, uid_of_peer};
-use crate::scene::SceneRoot;
+use crate::scene::{SceneRoot, players_in_scene};
+use crate::world::{WorldMode, WorldState};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Authority(pub PeerId);
@@ -44,9 +46,19 @@ pub struct AuthorityLocked;
 /// Official `Scene::onTimer` keeps a player valid for authority up to this ping age.
 const VALID_PING_SECS: u64 = 2;
 
+/// Official `Scene::onTimer`: `playerEnter` starts the scene's `UnixTimer` at 1 s.
+pub(crate) const STALE_CHECK_PERIOD: Duration = Duration::from_secs(1);
+
+/// Official `last_force_refresh_authority_time_map_`: a stale player's re-pick waits over this.
+const FORCED_REFRESH_GAP_MS: u64 = 3_000;
+
 /// A script-forced `Viewer` holder, kept while in the scene until it first sees the entity.
 #[derive(Component, Clone, Copy, Debug)]
 struct ForcedAuthority;
+
+/// On a scene: when each stale player's holdings were last re-picked there.
+#[derive(Component, Clone, Debug, Default)]
+struct ForcedRefreshes(BTreeMap<Uid, UnixMillis>);
 
 /// The authority a new entity starts with, or None while no player holds a peer.
 pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId> {
@@ -196,6 +208,91 @@ pub fn refresh_authority(world: &mut World) {
         changes.push((in_scene.id, entity, announced));
     }
     announce(world, &players, changes);
+}
+
+/// Wall timer, official `Scene::onTimer` in co-op: a stale player's holdings go to the best viewer.
+pub(crate) fn refresh_stale_holders(world: &mut World, _: Fired) {
+    if world.resource::<WorldState>().mode != WorldMode::Multi {
+        return;
+    }
+
+    let mut scenes = world.query_filtered::<Entity, With<SceneRoot>>();
+    let scenes: Vec<Entity> = scenes.iter(world).collect();
+    for scene in scenes {
+        for uid in due_for_refresh(world, scene) {
+            refresh_held_by(world, scene, uid);
+        }
+    }
+}
+
+/// The players in `scene` with a stale ping and no re-pick there in the last 3 s, stamped now.
+fn due_for_refresh(world: &mut World, scene: Entity) -> Vec<Uid> {
+    let now = world.resource::<WallClock>().now();
+    let index = world.resource::<PlayerIndex>();
+    let stale: Vec<Uid> = players_in_scene(world, scene)
+        .into_iter()
+        .filter(|uid| {
+            index
+                .get(*uid)
+                .is_some_and(|player| !pinged_lately(world, player))
+        })
+        .collect();
+    if stale.is_empty() {
+        return stale;
+    }
+
+    let mut stamps = world
+        .get::<ForcedRefreshes>(scene)
+        .cloned()
+        .unwrap_or_default();
+    // Wrapping like official's u64, so a stamp left ahead by a clock rewind is due at once.
+    let due: Vec<Uid> = stale
+        .into_iter()
+        .filter(|uid| {
+            let last = stamps.0.get(uid).map_or(0, |at| at.0);
+            now.0.wrapping_sub(last) > FORCED_REFRESH_GAP_MS
+        })
+        .collect();
+    for uid in &due {
+        stamps.0.insert(*uid, now);
+    }
+    world.entity_mut(scene).insert(stamps);
+
+    due
+}
+
+/// Official `refreshAuthorityByPeerId`: every unlocked `Viewer` entity `uid` holds in `scene`.
+fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
+    let Some(peer) = peer_of(world, uid) else {
+        return;
+    };
+
+    let mut ruled = world
+        .query_filtered::<(Entity, &AuthorityRule, &Authority, &InScene), Without<AuthorityLocked>>(
+        );
+    let held: Vec<(Entity, EntityId)> = ruled
+        .iter(world)
+        .filter(|(_, rule, held, in_scene)| {
+            **rule == AuthorityRule::Viewer && held.0 == peer && in_scene.scene == scene
+        })
+        .map(|(entity, _, _, in_scene)| (entity, in_scene.id))
+        .collect();
+
+    let players = Players::read(world);
+    let mut changed = Vec::new();
+    for (entity, id) in held {
+        let viewers = players.viewers_of(world, entity);
+        // No candidate keeps it: official's peer 0 would be claimed straight back next tick.
+        let Some(next) = successor(world, &players, entity, &viewers) else {
+            continue;
+        };
+        if next != peer {
+            world.entity_mut(entity).remove::<ForcedAuthority>();
+            hand_over(world, entity, id, next, &mut changed);
+        }
+    }
+
+    announce(world, &players, changed);
 }
 
 /// Every player in peer order, read once: a query per ruled entity outweighed the whole tick.
@@ -477,6 +574,7 @@ mod tests {
     use crate::info::InfoHooks;
     use crate::peer::release_peer;
     use crate::testing;
+    use crate::world::set_mode;
 
     /// What world-gadget's monster hook writes into `SceneMonsterInfo`.
     fn monster_authority(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
@@ -887,6 +985,71 @@ mod tests {
         assert_eq!(pinged(3_000, 0, 50, 120), [3, 3]);
         assert_eq!(pinged(0, 3_000, 120, 50), [1, 1]);
         assert_eq!(pinged(0, 2_000, 120, 50), [3, 3]);
+    }
+
+    fn advance(world: &mut World, ms: u64) {
+        let now = world.resource::<WallClock>().now().0;
+        world.resource_mut::<WallClock>().set(UnixMillis(now + ms));
+        fire_due(world, &mut |_| {});
+    }
+
+    fn holders(harness: &testing::Harness, monsters: [Entity; 2]) -> [u32; 2] {
+        monsters.map(|monster| harness.world.get::<Authority>(monster).unwrap().0.0)
+    }
+
+    /// `three_viewers` in co-op, guest 20's last ping 3 s old and the others measured.
+    fn stale_guest(owner_rtt: u32, third_rtt: u32) -> (testing::Harness, [Entity; 2]) {
+        let (mut harness, guest, plain, closest) = three_viewers();
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let owner = harness.owner;
+        set_rtt(&mut harness, owner, owner_rtt);
+        set_rtt(&mut harness, Uid(30), third_rtt);
+        let now = harness.world.resource::<WallClock>().now().0;
+        harness
+            .world
+            .entity_mut(guest)
+            .insert(LastPing(UnixMillis(now - 3_000)));
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        (harness, [plain, closest])
+    }
+
+    #[test]
+    fn a_holder_whose_ping_goes_stale_hands_its_entities_on_within_a_second() {
+        let (mut harness, monsters) = stale_guest(50, 120);
+
+        advance(&mut harness.world, 1_000);
+
+        assert_eq!(holders(&harness, monsters), [1, 3]);
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        let told: Vec<(Recipient, usize)> = sent
+            .iter()
+            .map(|(to, notify)| (to.clone(), notify.authority_change_list.len()))
+            .collect();
+        let each = |uid| (Recipient::Player(uid), 2);
+        assert_eq!(told, [each(harness.owner), each(Uid(20)), each(Uid(30))]);
+    }
+
+    #[test]
+    fn a_stale_holder_is_re_picked_only_in_co_op_and_at_most_every_three_seconds() {
+        let (mut harness, monsters) = stale_guest(50, 120);
+        set_mode(&mut harness.world, WorldMode::Single);
+        advance(&mut harness.world, 1_000);
+        assert_eq!(holders(&harness, monsters), [2, 2]);
+
+        set_mode(&mut harness.world, WorldMode::Multi);
+        advance(&mut harness.world, 1_000);
+        assert_eq!(holders(&harness, monsters), [1, 3]);
+
+        for monster in monsters {
+            assert!(force_authority(&mut harness.world, monster, PeerId(2)));
+        }
+        for _ in 0..3 {
+            advance(&mut harness.world, 1_000);
+            assert_eq!(holders(&harness, monsters), [2, 2]);
+        }
+        advance(&mut harness.world, 1_000);
+        assert_eq!(holders(&harness, monsters), [1, 3]);
     }
 
     #[test]
