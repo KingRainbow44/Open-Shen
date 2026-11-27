@@ -712,7 +712,13 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
-    let level = "warn,open_shen_game::login::enter=debug,open_shen_game::save=debug".to_owned();
+    let level = [
+        "warn",
+        "open_shen_game::login::enter=debug",
+        "open_shen_game::save=debug",
+        "open_shen_ecs::plugin=debug",
+    ]
+    .join(",");
     let logging = LoggingConfig {
         level,
         format: LogFormat::Text,
