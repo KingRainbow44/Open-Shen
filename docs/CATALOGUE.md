@@ -4488,7 +4488,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in co-op, the host casts Dehya's elemental skill, then a guest joins the
     world; the guest sees the field, and the log has no "ability FieldEntityCountChangeMixin not
     implemented" line.
-  - [ ] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
+  - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action.
