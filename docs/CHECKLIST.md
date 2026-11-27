@@ -271,6 +271,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the new avatar's ATK rises: the stayers' client `TeamResonance_Fire_Lv2` add carries AttackRatio
   0, the new avatar's 0.25. The stayers' `AbilityChangeNotify` now goes out before the
   `SceneTeamUpdateNotify` holding the new resonance list. Tests: ACC-190.
+- [ ] **L19-2** (fixed for rerun) A guest leaving and rejoining three times added 9 slow inputs to
+  the host world and one 491 ms call to its own. The join's settle rechecked the activity conds for
+  every `QuestStateChanged` and the quest login redid each main's startability per accept; both now
+  run once. The check reads the `world stats` counter, as the throttled warning cannot show it
+  (030, 11-27 entry). Tests: ACC-42.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
