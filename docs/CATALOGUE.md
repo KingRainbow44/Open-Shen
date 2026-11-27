@@ -2063,9 +2063,18 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [ ] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
     sails it past the host and away; the host sees the boat move smoothly with the guest seated,
     and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
+    - FAIL 2026-11-27 L21-3: the trace half passes, but the host never draws the guest's boat or
+      the seated guest, even from 7 m.
+      Fixed for rerun: the 7.2 client reads `cur_vehicle_info`'s `enter_pos` and `enter_rot`
+      without a null check, so every appear of the seated guest threw on the host; the avatar
+      now carries both, with the boat's gadget id and vehicle type.
   - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
     `EntityAuthorityChangeNotify` moves the boat to peer 1, and the host can board it.
+    - FAIL 2026-11-27 L21-3: the trace half passes, but the host's client still draws no boat
+      after the guest got off (no board prompt either), so the board half could not be done.
+      Fixed for rerun: same cause as the first check's L21-3; if the empty boat still does not
+      draw once the seated guest stops throwing, a second cause is left (048, 11-27 09:40).
 - [x] **WLD-72** Combat invocations (`CombatInvocationsNotify`) are forwarded per official's forward
   table: only from the entity's authority unless the entry is a hit, the sender left out except for
   `cur`, local and server-only entries reaching nobody.
@@ -2374,8 +2383,8 @@ Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039
     `the_owners_spawn_drops_a_saved_clock_lock_its_prop_no_longer_holds`,
     `the_owners_client_lock_stops_the_world_clock`
   - see also: PRO-42
-  - [ ] **In-game:** past Act I's 357 (game time unlocked), with quest 7014117 in progress, start
-    talk 7014198 (NPC 1005) and leave it open for a minute; the gate trace shows
+  - [x] **In-game:** start a talk whose row sets `lockGameTime` (7014198 of quest 7014117 past
+    Act I's 357, or 4010104 of main 40101) and leave it open for a minute; the gate trace shows
     `PlayerPropNotify` with `IS_GAME_TIME_LOCKED` (10008) at 1 as it opens, the 10 s
     `PlayerGameTimeNotify` syncs repeating one game time while it is open, then the prop at 0 as it
     ends, followed by a `PlayerGameTimeNotify` and the game time moving again.
@@ -4970,6 +4979,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
       its single-to-co-op re-entry (`onDisappearInCurScene` keeps a rider the goto moves less
       than the transfer distance), is off the team update while it re-enters, and names the seat
       only on its on-scene avatar. Needs a client probe of the guest (see 048, 11-27 13:46).
+      Fixed for rerun: the 7.2 client reads `cur_vehicle_info`'s `enter_pos` and `enter_rot`
+      without a null check, so the seated host's avatar threw in the guest's team update and
+      appears; the avatar now carries both, with the boat's gadget id and vehicle type.
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
     the new one stays.
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
@@ -4991,6 +5003,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_refused_interact_answers_only_its_sender`,
     `a_taken_seat_is_refused_and_a_rider_switching_vehicles_leaves_the_first`,
     `a_riders_avatar_names_its_vehicle_and_seat`,
+    `a_riders_vehicle_info_carries_the_enter_pose_on_the_wire_even_at_zero`,
     `a_riders_avatar_off_the_scene_names_no_vehicle`
   - see also: QST-171
   - [x] **In-game:** on an account without achievement 81075, sail a Waverider for over three
@@ -8980,7 +8993,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - see also: MP-53
   - [x] **In-game:** with A and B friends and B offline, A sends B two lines; after B logs in, the
     recent chat list shows A's last line unread and opening it pulls both.
-  - [ ] **In-game:** open the server contact's chat twice; the gate trace shows one
+  - [x] **In-game:** open the server contact's chat twice; the gate trace shows one
     `ReadPrivateChatReq` and `ReadPrivateChatRsp` pair per open and no resends.
 - [x] **FEA-95** The server contact (uid 99, the `[game.console]` nickname, head icon and name card): lines sent to it run as console commands and its replies arrive as chat lines after the echo and the response; it keeps its last 100 lines in memory.
   - unit-tested: feature-social `a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call`, `contact_replies_follow_the_echo_and_the_response`, `the_contact_uid_is_below_the_first_player_uid`, `a_reply_comes_from_the_contact_at_the_world_time`, `contact_history_keeps_the_last_100_lines`
@@ -13350,7 +13363,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - unit-tested: proto-v72 `v72_scene_entity_info_carries_the_int_motion_at_25_with_its_named_fields`; world-scene `a_monster_appear_carries_its_int_motion_under_its_entity_id`, `int_motion_carries_position_and_rotation_in_thousandths`, `avatars_monsters_npcs_vehicles_and_items_carry_the_int_motion`
   - Read in the 7.2 client (009 Progress, 11-26-2026): the scale and meaning hold (each axis over 1000, `rot` in Euler degrees), but its avatar, monster and gadget appear paths place the entity from `motion_info` 4 and never read 25, so the fill is a hint only and not the fix for L3-4 or L10-5; the NPC appear branch has no native body to check.
 - [x] **PRO-192** Entity movement, authority and life state decode on their 7.2 ids: `SceneEntityMoveNotify` (1647), `SceneEntityDisappearNotify` (1530), `EntityAuthorityChangeNotify` (3518), `EntityForceSyncRsp` (20971), `AvatarFollowRouteNotify` (7558), `EntityPropNotify` (27039), `LifeStateChangeNotify` (7450). Behaviour: WLD-59, WLD-50, QST-79, WLD-69, WLD-102, WLD-215.
-  - [ ] **In-game:** in co-op, let the guest walk near the host's monsters and kill one; the gate trace shows `SceneEntityMoveNotify` (1647), `EntityAuthorityChangeNotify` (3518), `LifeStateChangeNotify` (7450) and `SceneEntityDisappearNotify` (1530), none undecodable, and both clients see the monster move and die.
+  - [x] **In-game:** in co-op, let the guest walk near the host's monsters and kill one; the gate trace shows `SceneEntityMoveNotify` (1647), `EntityAuthorityChangeNotify` (3518), `LifeStateChangeNotify` (7450) and `SceneEntityDisappearNotify` (1530), none undecodable, and both clients see the monster move and die.
 - [x] **PRO-193** The pathfinding replies decode on their 7.2 ids: `PathfindingEnterSceneRsp` (2340), `QueryPathRsp` (2377), `ToTheMoonEnterSceneRsp` (6179), `ToTheMoonQueryPathRsp` (6156). Behaviour: WLD-104, WLD-105.
   - [ ] **In-game:** stand near ground and flying monsters until they move; the gate trace shows `PathfindingEnterSceneRsp` (2340), `ToTheMoonEnterSceneRsp` (6179), `QueryPathRsp` (2377) and `ToTheMoonQueryPathRsp` (6156) sent, and the monsters path around obstacles.
 - [x] **PRO-194** Gadget state, worktops and gadget rewards decode on their 7.2 ids: `GadgetStateNotify` (4303), `GadgetTalkChangeNotify` (3850), `WorktopOptionNotify` (5287), `SelectWorktopOptionReq` (23200), `SelectWorktopOptionRsp` (25915), `GadgetInteractRsp` (20297), `GadgetGeneralRewardInfoNotify` (23495), `EvtDestroyGadgetNotify` (23557), `EvtLocalGadgetOwnerLeaveSceneNotify` (9176), `TriggerCreateGadgetToEquipPartNotify` (23663), `ExecuteGadgetLuaReq` (23979), `ExecuteGadgetLuaRsp` (26984), `GadgetChainLevelChangeNotify` (21874), `GadgetChainLevelUpdateNotify` (26386). Behaviour: WLD-212, WLD-214, FEA-264, WLD-280, WLD-242, WLD-258.
@@ -13385,8 +13398,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - [ ] **In-game:** once 009 q6 is settled, enter a group whose script shows a reminder and then stops it; the reminder closes when the server sends `StopReminderNotify` on 4838.
 - [x] **PRO-198** The game clock requests, replies and notifies decode on their 7.2 ids: `ClientSetGameTimeReq` (792) answered by `ClientSetGameTimeRsp` (3517), `ChangeGameTimeRsp` (4965), `PlayerGameTimeNotify` (2518), `PlayerGameTimeByLuaNotify` (25690). Behaviour: WLD-89, WLD-94, WLD-177.
   - [ ] **In-game:** change the time from the Paimon menu clock; the gate trace shows `ClientSetGameTimeReq` (792) answered by `ClientSetGameTimeRsp` (3517) and `PlayerGameTimeNotify` (2518), none undecodable, and the sky follows the new hour.
-  - [ ] **In-game:** change the time from the Paimon menu clock; the gate trace shows `ChangeGameTimeReq` (9625) answered by `ChangeGameTimeRsp` (4965).
-    - blocked: prerequisite (the 7.2 Paimon menu clock sends `ClientSetGameTimeReq`, never `ChangeGameTimeReq`)
+  - [x] **In-game:** start a talk that sets the hour (talk 4010104 of main 40101); the gate trace shows `ChangeGameTimeReq` (9625) answered by `ChangeGameTimeRsp` (4965).
 - [x] **PRO-199** Cutscenes and scene locks decode on their 7.2 ids: `CutSceneBeginNotify` (21974), `CutSceneEndNotify` (29046), `CutSceneFinishNotify` (25299), `SceneForceLockNotify` (8403), `SceneForceUnlockNotify` (20389). Behaviour: WLD-100, WLD-78, WLD-5.
   - [ ] **In-game:** start a quest step that plays a cutscene; the gate trace shows `CutSceneBeginNotify` (21974), `CutSceneFinishNotify` (25299) and `CutSceneEndNotify` (29046), none undecodable, and control returns after the cutscene.
 - [x] **PRO-200** Script-driven client tips, guides, sounds and effects decode on their 7.2 ids: `ShowCommonTipsNotify` (9157), `CloseCommonTipsNotify` (5764), `ShowClientGuideNotify` (23660), `ShowClientTutorialNotify` (21174), `ScenePlayerSoundNotify` (22378), `LuaEnvironmentEffectNotify` (25685), `PerformOperationNotify` (7546), `LuaSetOptionNotify` (24883), `NormalUidOpNotify` (8577), `DungeonShowReminderNotify` (20868). Behaviour: WLD-171, WLD-173, WLD-169.

@@ -1640,7 +1640,8 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
 - Appear: `SceneGadgetInfo.vehicle_info { owner_uid, cur_stamina, member_list }`, each member its
   slot and avatar guid without a uid, as official `toClient`. 039's `InfoHooks::entity` gives an
   in-scene avatar of a rider `SceneAvatarInfo.cur_vehicle_info { entity_id, pos }` (official
-  `fillVehicleInfo`).
+  `fillVehicleInfo`), plus `gadget_id`, `vehicle_type` and the vehicle's current pose as
+  `enter_pos` and `enter_rot`, which the 7.2 client reads without a null check.
 - `CreateVehicleReq` is the seam's (032, `seam/scene.rs`), since the point record is player-core's:
   the sender in a scene (-1), the point unlocked on the world owner's record
   (`VEHICLE_POINT_NOT_UNLOCK`), then `vehicle_id` echoed, the point's config in that scene (-1),
@@ -3965,3 +3966,21 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   unbuilt: their `CONST_VALUE_VEHICLE_CONFIG` slots are still unrecovered
   (`079#vehicle-const-slot-order`). Ability-made gadgets still skip the config's init tags, which
   official `initByConfigWithParam` also sets.
+- [11-27-2026] (09:40:57) In-game failures L20-5 and L21-3 (WLD-291 l1's co-op guest, WLD-405 l1
+  and l2's screen halves) on `fix/world-gadget-cur-vehicle-enter-pose`:
+  - Client recovery (7.2): the avatar data object's vehicle update copies `CurVehicleInfo`'s
+    `entity_id`, `pos`, `gadget_id` and `vehicle_type`, then dereferences `enter_pos` (4) and
+    `enter_rot` (6) with no null check; the parser allocates a `Vector` only when the field is
+    on the wire. The remote avatar appear, the own avatar appear and the team update loop all
+    call it before the avatar is built, so a seated avatar's `cur_vehicle_info` without the
+    vectors threw on every 7.2 client: the guest's team update stopped at the host's seated
+    avatar (L20-5's "?" slots) and the seated guest was never built on the host (L21-3).
+  - The deviation: official 3.4 `fillVehicleInfo` sends only `entity_id` and `pos`, since its
+    client had no vector fields. `avatar_vehicle_info` now always sends both vectors (the
+    vehicle's current position and rotation, since the boarding pose is not kept), the gadget id
+    and `VehicleType::code`. Tested: `a_riders_avatar_names_its_vehicle_and_seat`,
+    `a_riders_vehicle_info_carries_the_enter_pose_on_the_wire_even_at_zero`, both seen failing
+    first.
+  - Open: whether the host's empty boat after the guest got off (L21-3's board half) draws once
+    the seated guest stops throwing; if not, it has a second cause. All three checks stay
+    unticked, not run.
