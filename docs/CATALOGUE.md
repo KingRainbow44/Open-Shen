@@ -8778,6 +8778,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     - FAIL 2026-11-26 L16-8: with the list open ~6 min after the kick, the 7.2 client sent no `GetPlayerFriendListReq` and B stayed Online; its 2 s `GetBeyondPlayerInfoReq` poll was answered with no player info (fixed for rerun: the reply now carries each uid's state).
     - FAIL 2026-11-27 L19-12: after the kick every 2 s `GetBeyondPlayerInfoRsp` listed B without `online_state` (0), but B's row still read Online 6 and 12 s later. Not a server bug: the 7.2 reply handler copies field 2 as sent (0 is Offline, nothing skipped), but the open list does not redraw its rows on the reply; check reworded (066, 11-27 entry).
     - FAIL 2026-11-26 L18-1: the poll reply now carries B offline from 2 s after the kick, but the open list kept B "Online" (35 s); reopening it showed "Today"/Offline. With the list open the other way round, B logging back in left the row Offline: the 7.2 list does not take a row's online state from the poll.
+    - FAIL 2026-11-27 L19-12: rerun of the reworded check: B's row still read "Online" after switching to Recent Co-Op Players and back (every 22697 had B's `online_state` 0); only closing and reopening the page, which sends `GetPlayerFriendListReq`, showed B offline ("Today").
   - [ ] **In-game:** log a friend out, then open the list the next day; the friend shows offline for
     one day (`param`).
   - [ ] **In-game:** with `[game.daily] timezone = "Etc/GMT+5"`, log friend B out in the afternoon
