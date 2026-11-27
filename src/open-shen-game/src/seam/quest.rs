@@ -591,7 +591,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_resources::{AvatarSkillDepotRow, Table, TriggerRow};
-    use open_shen_types::SkillDepotId;
+    use open_shen_types::{QuestId, SkillDepotId};
     use open_shen_world_scene::scene::{DummyPoint, SceneDummyPoints};
 
     use super::*;
@@ -731,16 +731,33 @@ mod tests {
         );
     }
 
-    /// Main 375 left on 37503 in Mondstadt: the login's rollback enters room 1005 at `PlayerPos`.
-    #[test]
-    fn the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot() {
+    /// A live rewind step whose share config holds an avatar point at `pos` in `scene_id`.
+    struct Rewind {
+        main: MainQuestId,
+        step: QuestId,
+        scene_id: SceneId,
+        pos: Vec3,
+    }
+
+    const ROOM_1005_PLAYER_POS: Vec3 = Vec3::new(-4.254, -0.4, 46.142);
+
+    fn main_375_in_room_1005() -> Rewind {
+        Rewind {
+            main: MainQuestId(375),
+            step: QuestId(37503),
+            scene_id: SceneId(1005),
+            pos: ROOM_1005_PLAYER_POS,
+        }
+    }
+
+    /// Logs the owner in, saved in Mondstadt with every step live; where the login entry heads.
+    fn login_entry_with(rewinds: &[Rewind]) -> (SceneId, Vec3) {
         use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldRole};
         use open_shen_player_quest::scripts::{
             AvatarScript, ParentQuestScript, Placement, QuestScript, ScriptPoint,
         };
         use open_shen_player_quest::{Gate, QuestScripts, force_accept};
         use open_shen_resources::{MainQuestRow, QuestTables, SceneRow, SubQuestRow};
-        use open_shen_types::QuestId;
         use open_shen_world_scene::enter::{
             Entering, LoginEnter, LoginEnterKind, begin_login_enter,
         };
@@ -748,11 +765,6 @@ mod tests {
         use crate::coop::testing::{self, HOST};
         use crate::runtime::testing::{LEVEL, fixture_pack};
 
-        let (main, step) = (MainQuestId(375), QuestId(37503));
-        let player_pos = Placement {
-            pos: Vec3::new(-4.254, -0.4, 46.142),
-            rot: Vec3::ZERO,
-        };
         let mondstadt = Vec3::new(2010.0, 203.7, -880.0);
 
         let mut registrar = Registrar::new();
@@ -769,47 +781,57 @@ mod tests {
             ..SceneRow::default()
         };
         let scenes = vec![row(3, SceneType::World), row(1005, SceneType::Room)];
-        let sub = SubQuestRow {
-            id: step,
-            main,
-            order: 3,
+        let subs = rewinds.iter().map(|rewind| SubQuestRow {
+            id: rewind.step,
+            main: rewind.main,
             is_rewind: true,
             ..SubQuestRow::default()
-        };
-        let main_row = MainQuestRow {
-            id: main,
+        });
+        let mains = rewinds.iter().map(|rewind| MainQuestRow {
+            id: rewind.main,
             ..MainQuestRow::default()
-        };
+        });
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
         pack.set_quest(QuestTables::new(
-            Table::from_rows("mains", vec![main_row]).unwrap(),
-            Table::from_rows("subs", vec![sub]).unwrap(),
+            Table::from_rows("mains", mains.collect()).unwrap(),
+            Table::from_rows("subs", subs.collect()).unwrap(),
             Table::default(),
             Table::default(),
         ));
 
-        let point = ScriptPoint {
-            scene_id: SceneId(1005),
-            name: "PlayerPos".into(),
-            placed: None,
-        };
-        let avatar = AvatarScript {
-            point,
-            offline_dungeon_id: DungeonId(0),
-        };
-        let rewind = QuestScript {
-            avatar: Some(avatar),
-            ..QuestScript::default()
-        };
-        let parent = ParentQuestScript {
-            rewind: [(step, rewind)].into(),
-            ..ParentQuestScript::default()
-        };
-        let (scripts, _) = QuestScripts::resolve([(main, parent)].into(), |_, _| Some(player_pos));
+        let parents = rewinds.iter().map(|rewind| {
+            let point = ScriptPoint {
+                scene_id: rewind.scene_id,
+                name: rewind.step.to_string().into(),
+                placed: None,
+            };
+            let avatar = AvatarScript {
+                point,
+                offline_dungeon_id: DungeonId(0),
+            };
+            let script = QuestScript {
+                avatar: Some(avatar),
+                ..QuestScript::default()
+            };
+            let parent = ParentQuestScript {
+                rewind: [(rewind.step, script)].into(),
+                ..ParentQuestScript::default()
+            };
+            (rewind.main, parent)
+        });
+        let (scripts, _) = QuestScripts::resolve(parents.collect(), |scene_id, name| {
+            let rewind = rewinds
+                .iter()
+                .find(|rewind| rewind.scene_id == scene_id && rewind.step.to_string() == name)?;
+            Some(Placement {
+                pos: rewind.pos,
+                rot: Vec3::ZERO,
+            })
+        });
 
         let mut world = testing::world(&registry, HOST);
         world.resource_mut::<GameData>().0 = Arc::new(pack);
@@ -819,7 +841,9 @@ mod tests {
         let host = registry
             .restore_player(&mut world, HOST, &envelope, WorldRole::Owner)
             .unwrap();
-        force_accept(&mut world, host, step, Gate::Skip).unwrap();
+        for rewind in rewinds {
+            force_accept(&mut world, host, rewind.step, Gate::Skip).unwrap();
+        }
 
         let logged_out = SavedPresence {
             cur_scene: Some(SceneId(3)),
@@ -842,7 +866,30 @@ mod tests {
         begin_login_enter(&mut world, host, login).unwrap();
 
         let dest = world.get::<Entering>(host).unwrap().dest;
-        assert_eq!((dest.scene_id, dest.pos), (SceneId(1005), player_pos.pos));
+        (dest.scene_id, dest.pos)
+    }
+
+    #[test]
+    fn the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot() {
+        let entry = login_entry_with(&[main_375_in_room_1005()]);
+
+        assert_eq!(entry, (SceneId(1005), ROOM_1005_PLAYER_POS));
+    }
+
+    /// Official `tryRollbackAllParentQuest` walks mains in id order; the first move is kept.
+    #[test]
+    fn a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point() {
+        let rewind_351 = Vec3::new(2739.658, 194.6, -1711.08);
+        let main_351 = Rewind {
+            main: MainQuestId(351),
+            step: QuestId(35100),
+            scene_id: SceneId(3),
+            pos: rewind_351,
+        };
+
+        let entry = login_entry_with(&[main_375_in_room_1005(), main_351]);
+
+        assert_eq!(entry, (SceneId(3), rewind_351));
     }
 
     #[test]
