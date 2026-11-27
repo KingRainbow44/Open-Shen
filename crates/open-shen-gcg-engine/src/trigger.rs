@@ -9,7 +9,8 @@ use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::phase::Phase;
 use crate::resolve::Action;
 use crate::script::{
-    CardMark, CardTag, Condition, Count, EventValue, Parity, Side, Trigger, TriggerPoint, Value,
+    CardMark, CardTag, Condition, Count, EventValue, Modifier, Parity, Side, Trigger, TriggerPoint,
+    Value,
 };
 use crate::state::{Duel, Life, Zone};
 
@@ -517,7 +518,7 @@ impl Duel {
                     state.id == *card && state.owner == side && self.in_play(state.guid)
                 })
             }
-            Condition::TargetExists { target } => !self.targets(ctx, *target).is_empty(),
+            Condition::TargetExists { target } => !self.targets(catalog, ctx, *target).is_empty(),
             Condition::CurCharacterActive => self
                 .cur_character(ctx.this)
                 .is_some_and(|character| self.active(self.owner(character)) == Some(character)),
@@ -563,7 +564,7 @@ impl Duel {
                 .and_then(|event| event.amount)
                 .is_some_and(|dice| cmp.holds(number(dice), self.value(catalog, ctx, *value))),
             Condition::HasAura { target, element } => self
-                .targets(ctx, *target)
+                .targets(catalog, ctx, *target)
                 .first()
                 .and_then(|guid| self.character(*guid))
                 .is_some_and(|state| state.aura.elements().contains(element)),
@@ -685,9 +686,9 @@ impl Duel {
                 holder.is_some() && event.and_then(|event| event.character) == holder
             }
             Condition::Shielded { target } => self
-                .targets(ctx, *target)
+                .targets(catalog, ctx, *target)
                 .first()
-                .is_some_and(|character| self.shielded(*character)),
+                .is_some_and(|character| self.shielded(catalog, *character)),
             Condition::EventCharacterHasTag { tag } => event
                 .and_then(|event| event.character)
                 .and_then(|character| catalog.character(self.cards[&character].id))
@@ -720,7 +721,7 @@ impl Duel {
                 cmp.holds(number(tagged), self.value(catalog, ctx, *value))
             }
             Condition::TargetHoldsTag { target, tag } => self
-                .targets(ctx, *target)
+                .targets(catalog, ctx, *target)
                 .first()
                 .and_then(|character| self.character(*character))
                 .is_some_and(|state| {
@@ -730,7 +731,7 @@ impl Duel {
                         .any(|card| card_has(catalog, self.cards[card].id, tag))
                 }),
             Condition::CharacterIs { target, card } => self
-                .targets(ctx, *target)
+                .targets(catalog, ctx, *target)
                 .first()
                 .is_some_and(|character| self.cards[character].id == *card),
             Condition::AnyCharacterHp { cmp, value } => {
@@ -856,7 +857,7 @@ impl Duel {
             }
             Condition::CharacterHp { target, cmp, value } => {
                 let hp = self
-                    .living(ctx, *target)
+                    .living(catalog, ctx, *target)
                     .first()
                     .and_then(|guid| self.character(*guid))
                     .map(|state| state.hp);
@@ -877,16 +878,16 @@ impl Duel {
                 .and_then(|event| event.character)
                 .is_some_and(|character| self.cards[&character].zone == Zone::Summon),
             Condition::Active { target } => self
-                .living(ctx, *target)
+                .living(catalog, ctx, *target)
                 .first()
                 .is_some_and(|character| self.active(self.owner(*character)) == Some(*character)),
             Condition::Hurt { target } => self
-                .targets(ctx, *target)
+                .targets(catalog, ctx, *target)
                 .first()
                 .and_then(|guid| self.character(*guid))
                 .is_some_and(|state| state.hp < state.max_hp),
             Condition::TargetHolds { target, card } => {
-                let holder = self.targets(ctx, *target).into_iter().next();
+                let holder = self.targets(catalog, ctx, *target).into_iter().next();
                 holder
                     .and_then(|holder| self.character(holder))
                     .is_some_and(|state| {
@@ -960,7 +961,7 @@ impl Duel {
     }
 
     /// Whether a hit on `character` meets shield points first, as `Duel::deal` absorbs them.
-    fn shielded(&self, character: CardGuid) -> bool {
+    fn shielded(&self, catalog: &CardCatalog, character: CardGuid) -> bool {
         let Some(state) = self.character(character) else {
             return false;
         };
@@ -975,13 +976,25 @@ impl Duel {
             .attachments
             .iter()
             .chain(combat)
-            .any(|card| self.shield_points(*card) > 0)
+            .any(|card| self.holds_shield(catalog, *card))
     }
 
-    pub(crate) fn shield_points(&self, card: CardGuid) -> i32 {
+    /// `card` holds an `AddShield` with points and no per-hit limit; a limited one is a reduction.
+    pub(crate) fn holds_shield(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
         let tokens = &self.cards[&card].tokens;
-
-        tokens.get(&TokenKey::SHIELD).copied().unwrap_or(0)
+        let has_points = |token: &TokenKey| tokens.get(token).is_some_and(|points| *points > 0);
+        self.scripted_skills(catalog, card)
+            .into_iter()
+            .filter_map(|skill| catalog.script(skill))
+            .flat_map(|script| &script.modifiers)
+            .any(|modifier| match modifier {
+                Modifier::AddShield {
+                    token,
+                    limit_one_times: 0,
+                    ..
+                } => has_points(token),
+                _ => false,
+            })
     }
 
     fn cur_state(&self, card: CardGuid) -> Option<&crate::state::CharacterState> {
@@ -1034,7 +1047,7 @@ impl Duel {
                 token,
                 target,
             } => {
-                let holder = self.targets(ctx, target).into_iter().next();
+                let holder = self.targets(catalog, ctx, target).into_iter().next();
                 let attachment =
                     holder
                         .and_then(|holder| self.character(holder))
@@ -1050,7 +1063,7 @@ impl Duel {
                     .unwrap_or(0)
             }
             Value::Card { card, token } => self
-                .targets(ctx, card)
+                .targets(catalog, ctx, card)
                 .first()
                 .and_then(|guid| self.cards[guid].tokens.get(&token).copied())
                 .unwrap_or(0),
@@ -3088,21 +3101,27 @@ mod tests {
     }
 
     #[test]
-    fn shielded_reads_attached_shield_points_and_the_active_ones_combat_statuses() {
-        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+    fn shielded_reads_shield_points_in_any_token_but_not_a_reduction_of_one_a_hit() {
+        let shield = r#""modifiers": [{"type": "AddShield", "token": 8, "points": 1}]"#;
+        let reduction = r#""usage": {"count": 2},
+            "modifiers": [{"type": "AddShield", "token": 8, "limit_one_times": 1}]"#;
+        let catalog = with_card(CardCatalog::for_tests(), CARD, GcgCardType::OnStage, shield);
+        let catalog = with_card(catalog, OTHER, GcgCardType::OnStage, reduction).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let reduced = create(&mut duel, &catalog, Controller::A, OTHER, COMBAT);
+        let ctx = ScriptCtx::new(reduced, SkillId(0));
         let active = r#"{"type": "Shielded", "target": "Active"}"#;
         let standby = r#"{"type": "Shielded", "target": "Standby"}"#;
+
+        let by_reduction = holds_on(&duel, &catalog, &ctx, active);
         let attached = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
-        let tokens = &mut duel.cards.get_mut(&attached).unwrap().tokens;
-        tokens.insert(TokenKey::SHIELD, 1);
         let by_status = holds_on(&duel, &catalog, &ctx, active);
-
         let tokens = &mut duel.cards.get_mut(&attached).unwrap().tokens;
-        tokens.insert(TokenKey::SHIELD, 0);
+        tokens.insert(TokenKey::LIFE, 0);
         let emptied = holds_on(&duel, &catalog, &ctx, active);
-        let tokens = &mut duel.cards.get_mut(&ctx.this).unwrap().tokens;
-        tokens.insert(TokenKey::SHIELD, 2);
+        create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
 
+        assert!(!by_reduction);
         assert!(by_status && !emptied);
         assert!(holds_on(&duel, &catalog, &ctx, active));
         assert!(!holds_on(&duel, &catalog, &ctx, standby));
