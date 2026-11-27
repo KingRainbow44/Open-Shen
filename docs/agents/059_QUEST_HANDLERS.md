@@ -2506,3 +2506,122 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `_GREATER` and `_LESS` keep ignoring param 2, as official 3.4 does. The real-pack tests pin the
   global var expectation to the pack's 0 defaults and run talk 60114's `STATE_INTERVAL` (60101,
   60115) through a start, a second start and a finish. The new unit tests were seen failing first.
+- [11-27-2026] (12:34:13) QST-59 on `feat/player-quest-post-34-content-kinds`, client pass and
+  design. The 26 post-3.4 contents with no handler, by 7.2 steps: `SCENERY_STATE_EQUAL` 50,
+  `LEAVE_VEHICLE` 19, `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` 18, `PARENT_QUEST_STATE_EQUAL` 16,
+  `QUEST_GLOBAL_VAR_NOT_EQUAL` 16, `ABYSS_WAR_LEVEL_STATE_EQUAL` 14, `TIME_VAR_PASS_REFRESH_POLICY`
+  10, `FINISH_ANY_FOOD_COOK` 7, `EVENTS_ITEM_STATUS` 6, `LEAVE_FEATURE_TAG_VEHICLE` 5,
+  `QUEST_CHECK_EQUAL` 5, `SHOP_SELL_OUT` 5, `UNLOCK_ANY_TRANS_POINT` 5,
+  `ENTER_FEATURE_TAG_VEHICLE` 4, `EXHIBITION_ACCUMULATE_GT_EQ` 4, `ACTIVITY_END` 3,
+  `AVATAR_CAPTURE_ANIMAL` 3, `PLACE_NOT_OCCUPIED` 3, `PLACE_OCCUPIED` 3,
+  `CALL_PLAYER_TRAIN_IN_RANGE` 2, `GCG_GUIDE_PROGRESS` 2, `ACHIEVEMENT_ISACHIEVED` 1,
+  `ACHIEVEMENT_STATE_EQUAL` 1, `MISC_RENAME_COMPLETE` 1, `QUEST_VAR_NOT_EQUAL` 1,
+  `SPECIFIC_WIDGET_ATTACHED` 1.
+  - Client: the 7.2 content config class keeps the type at offset `0x20`; no compiled code
+    compares it with 171, 172, 182, 186 or 190 (the one inline content type compare found is
+    `GAME_TIME_TICK`'s, in the quest trace UI), and `AddQuestContentProgressReq` stays the plot
+    pair's. So the client neither runs nor reports these; each is the server's, as 3.4's
+    contents are. The client fixes one meaning the data leaves open: `QuestSceneryState` in the
+    maintainer-supplied 7.2 version dump is `NONE` 0, `PAUSING` 1, `RUNNING` 2, `FINISH` 3, the
+    values `SCENERY_STATE_EQUAL` carries in `param_str` after a scenery id in `params[0]`.
+  - Design, each `Recovered`:
+    - `LEAVE_VEHICLE` (`content/scene.rs`): `ENTER_VEHICLE`'s params (`params[0]` the vehicle's
+      gadget id, 0 for any; every listed id is a `Vehicle` gadget), `Add(1)` on
+      `QuestTrigger::LeaveVehicle { gadget_id }`, no refresh. Event only, as the data fixes:
+      7508307 finishes on leaving 45003011 and fails on leaving 45003021, so a state read would
+      settle both at once on foot. World-gadget's `VehicleExited` gains `gadget_id`, and the
+      seam's quest routes add an exit hook (run inline beside the watcher's) that raises the
+      trigger to the rider.
+    - `QUEST_GLOBAL_VAR_NOT_EQUAL` (`content/quest.rs`): `QUEST_GLOBAL_VAR_EQUAL` with `!=`, its
+      sibling's update on `GlobalVar` (set 1 while it holds) and refresh (1 while it holds). The
+      data reads it so: main 14034's branch steps 1403404 to 1403411 each finish on
+      `QUEST_GLOBAL_VAR_EQUAL` 1403201 X and fail on `_NOT_EQUAL` 1403201 X. They do not start
+      together: the seeded accept rows chain them, each waiting for the one before it Finished.
+      A single fail content step (1403404, 1403405, 1403408, 1403409) fails at its start unless
+      the var names its branch. 1403406, 1403407, 1403410 and 1403411 fail on two `_NOT_EQUAL`s
+      (1403201 and 1403203) with no comb in the 7.2 data or the seed, so under AND they fail only
+      when both vars leave the branch (Progress, 11-27 review fixes).
+    - `ACTIVITY_END` (`content/activity.rs`, `Needs::Plugin(ACTIVITY)`): the official 3.4 cond of
+      the same name as a state content, `params[0]` a schedule (all three uses: 2045001, 2052001,
+      5328001); refresh 1 once `activity_schedule_ended`, and `Set(1)` on the
+      `QuestTrigger::ActivityEnded` the activity settle raises, which now also queues a content
+      update after its accept checks.
+    - `QUEST_VAR_NOT_EQUAL` (`content/quest.rs`): `QUEST_VAR_EQUAL` with `!=`, on the parent's
+      own `QuestVar` event only and with no refresh, as its sibling; joins the `QuestVar`
+      event's `content_kinds`.
+  - Not built, meaning unproven or nothing to raise it: `SCENERY_STATE_EQUAL` (no scenery state
+    exists: the `ACTIVATE_SCENERY` exec and `QuestSceneryInfoUpdateNotify` are unbuilt and which
+    step pauses or finishes a scenery is server data, 079 "Post-3.4 quest, talk and watcher
+    server types" 11-27), `PARENT_QUEST_STATE_EQUAL` (as the 11-20
+    entry: a never accepted parent may or may not read as state 0), the `ABYSS_WAR_*` pair (no
+    Abyss war state), `TIME_VAR_PASS_REFRESH_POLICY` (its `param_str` ids 990210, 200004 and
+    200005 are in no 7.2 refresh table), `FINISH_ANY_FOOD_COOK` (a group and config, then food
+    lists: cooking at a quest pot is not modelled), the `*_FEATURE_TAG_VEHICLE` pair (the tags,
+    30011 to 30015, are saurian ones no vehicle gadget config names), `UNLOCK_ANY_TRANS_POINT`
+    (7509702 and 7509703 share a list, so a count the 7.2 export dropped decides it), and the
+    one to five use types with no system or sibling (`EVENTS_ITEM_STATUS`, `QUEST_CHECK_EQUAL`,
+    `SHOP_SELL_OUT`, `EXHIBITION_ACCUMULATE_GT_EQ`, `AVATAR_CAPTURE_ANIMAL`, the `PLACE_*` pair,
+    `CALL_PLAYER_TRAIN_IN_RANGE`, `GCG_GUIDE_PROGRESS`, the `ACHIEVEMENT_*` pair,
+    `MISC_RENAME_COMPLETE`, `SPECIFIC_WIDGET_ATTACHED`).
+  - Tests: one per kind in its file (the param shape, the event, the refresh), world-gadget's
+    exit event carrying the gadget, and a real-pack test moving a shipped step of each built
+    kind. In-game, by a forced accept since neither main has accept data: `LEAVE_VEHICLE` on
+    7508310 (any vehicle, so a Waverider does) and `QUEST_GLOBAL_VAR_NOT_EQUAL` on 14034's
+    branch steps 1403404 and 1403405.
+- [11-27-2026] (13:02:47) QST-59 built as designed above, each entry `Recovered`; every new test
+  was seen failing on a `todo!()` stub first (world-gadget's exit event on a placeholder gadget
+  id). `LEAVE_VEHICLE`, `QUEST_GLOBAL_VAR_NOT_EQUAL` and `QUEST_VAR_NOT_EQUAL` are `Needs::Core`,
+  `ACTIVITY_END` `Needs::Plugin(ACTIVITY)`. The seam's `register_gadget` (with world-gadget) adds
+  the quest exit hook. Real-pack tests: 7508307 finishes on getting off 45003011, 7551201 on the
+  activity settle once schedule 5328001 has ended, 80062 on a quest var write leaving vars 0 to 2
+  off 1, and 80060 waits while global var 10002 is 1 and finishes when it turns 2. The mains
+  checked with `startability` still wait: 14034, 16019, 75083 and 75512 lack accept data, and
+  75083 also needs the feature tag vehicle contents and the vehicle execs. In-game checks under
+  QST-59, by forced accepts, not run.
+- [11-27-2026] (14:10:00) QST-59 review fixes, design. The handlers stand; the data under them
+  does not. Steps whose finish or fail list holds one of the four kinds beside other contents,
+  in the 7.2.0 pack, none with a comb in the 7.2 data or the seed:
+  - Fail lists given `LOGIC_OR` as `Inferred` rows (resource pack branch
+    `fix/quest-post34-content-combs`): 14 `LEAVE_VEHICLE` lists that sit beside the other ways
+    of abandoning a ride (`LEAVE_SCENE`, `LEAVE_SCENE_RANGE`, `ANY_MANUAL_TRANSPORT`,
+    `TEAM_DEAD`, `LUA_NOTIFY`): 1504005, 1504009, 1504706, 1504707, 4020606, 7501806, 7507114,
+    7521004 to 7521006, 7521410, 7521411, 7521419 and 7526703. Official 3.4 gives `LOGIC_OR` to
+    68 of its 73 fail lists built only from those five kinds (the other 5 carry no comb), and
+    to 623 of its 640 fail lists of two or more contents. And 14034's 1403406, 1403407, 1403410
+    and 1403411, whose two `QUEST_GLOBAL_VAR_NOT_EQUAL`s negate the two `_EQUAL`s of the finish
+    list: the step is the branch where 1403201 is 2 and 1403203 is 0 (or 1), so it must fail once
+    either var leaves it. Under AND, 1403406 with 1403201 at 2 and 1403203 at 1 neither finishes
+    nor fails.
+  - Left out. Main 4015's 401558, 401560, 401561, 401562, 401564 and 401565 finish on
+    `_NOT_EQUAL` X 2 beside `_EQUAL` X 2 on the same var, so AND never holds, but two combs fit:
+    `LOGIC_A_OR_ETCAND` (X is not 2, or all the rest) and `LOGIC_A_AND_B_OR_ETCAND` (X is not 2
+    and Y is 1, or X is 2 with Y and the others; the list repeats Y's cond at 2 and 4, as that
+    form would). They differ while X is not 2 and Y is not yet 1, no official 3.4 list has the
+    shape, and the steps carry no exec that tells, so they keep AND and wait on accept data
+    (079 "Quest accept data"). 1601906 finishes on its talk and `_NOT_EQUAL` 1601904 0, which
+    reads as AND as well as OR. 4023401 (finish, `ACTIVITY_END` 2045001 beside a quest state)
+    and 703902 (fail, `ACTIVITY_END` 2052001 beside `QUEST_STATE_NOT_EQUAL`) have no accept
+    row, and a comb-only row would accept them at login. Test main 800's 80060 and 80062 keep
+    AND, which they test.
+  - `ACTIVITY_END` with a schedule the calendar lacks: official 3.4 `checkCond` reads a schedule
+    id with no `NewActivityExcelConfig` row as not ended, and one with a row as ended once now
+    passes its end time. Open Shen's operator calendar stands in for that table, and the human
+    answer of 11-22 (062) reads a schedule missing from it as ended once a calendar has loaded,
+    since official's table never lacked a row. That stays: 7551201 finishes on accept when the
+    loaded calendar lacks 5328001, which is the human's choice, not official's literal read. The
+    11-22 design line above ("a schedule the calendar lacks reads not ended") is superseded.
+  - Tests. Unit, on fixture steps with a `LOGIC_OR` and an AND fail comb: a 14034-shaped branch
+    step fails once its second var leaves the branch, the AND one stays; a ride step fails on
+    getting off its vehicle, the AND one stays. Real pack: main 800's 80060 finishes on accept
+    when every var already differs (fails if `QUEST_GLOBAL_VAR_NOT_EQUAL` had no refresh),
+    7508307 fails on getting off 45003021, and on a pack built with the rows the listed steps
+    read `LOGIC_OR`, a forced 1403406 fails with 1403201 at 2 and 1403203 at 1 while 1403407
+    stays, and a forced 7526703 fails on getting off 45003053.
+- [11-27-2026] (15:05:00) QST-59 review fixes built. Resource pack branch
+  `fix/quest-post34-content-combs` at `b5ebce8`: 18 `Inferred` rows, `failCondComb` `LOGIC_OR`,
+  each its seed row otherwise. Tests: the two unit tests hold their AND controls unmoved; the
+  main 800 refresh test fails with `QUEST_GLOBAL_VAR_NOT_EQUAL`'s refresh set to `None`; on the
+  7.2.0-wave43 pack the three tests of the new rows fail (`None` comb, 1403406 and 7526703 left
+  `Unfinished`) and pass on that pack with the 18 rows applied, as does the rest of player-quest.
+  A forced 1403406 needs adventure rank 40, chapter 2050's `needPlayerLevel`, or it stays
+  `Unstarted`. In-game check added under QST-59 (a forced 1403406 failing at once), not run.

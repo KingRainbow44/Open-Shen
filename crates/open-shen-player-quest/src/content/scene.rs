@@ -69,6 +69,18 @@ pub(super) fn enter_vehicle_now(cx: &ContentCx, content: &QuestContent) -> Optio
     is_vehicle(content, gadget_id).then_some(1)
 }
 
+/// Recovered: `ENTER_VEHICLE`'s params on getting off; no refresh, a step starts on foot.
+pub(super) fn leave_vehicle(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::LeaveVehicle { gadget_id }) = *event else {
+        return None;
+    };
+    is_vehicle(content, gadget_id).then_some(Step::Add(1))
+}
+
 fn is_vehicle(content: &QuestContent, gadget_id: GadgetId) -> bool {
     let Some(&wanted) = content.params.first() else {
         return false;
@@ -322,7 +334,12 @@ mod tests {
     use open_shen_types::QuestId;
 
     use super::*;
-    use crate::testing::{Harness, MAIN, QUEST, content};
+    use crate::api::state;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::state::QuestState;
+    use crate::testing::{Harness, MAIN, QUEST, RIDE_AND_QUEST, RIDE_QUEST, RIDE_VEHICLE, content};
+    use crate::trigger::trigger;
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
         ContentCx {
@@ -669,6 +686,62 @@ mod tests {
         assert_eq!(now(&any), Some(1));
         assert_eq!(now(&sorush), None);
         assert_eq!(now(&no_params), None);
+    }
+
+    #[test]
+    fn leave_vehicle_counts_getting_off_its_vehicle_or_any_and_never_refreshes() {
+        let mut harness = Harness::new();
+        let drillhead = content(QuestContentType::LeaveVehicle, &[45003011, 0]);
+        let any = content(QuestContentType::LeaveVehicle, &[0, 0]);
+        let no_params = content(QuestContentType::LeaveVehicle, &[]);
+        let left = |gadget| {
+            ContentEvent::World(QuestTrigger::LeaveVehicle {
+                gadget_id: GadgetId(gadget),
+            })
+        };
+        let boarded = ContentEvent::World(QuestTrigger::EnterVehicle {
+            gadget_id: GadgetId(45003011),
+        });
+        harness.world.insert_resource(WorldReads {
+            cur_vehicle: |_, _| None,
+            ..WorldReads::default()
+        });
+
+        let got = |content, event: &ContentEvent| leave_vehicle(&cx(&harness), content, event);
+        assert_eq!(got(&drillhead, &left(45003011)), Some(Step::Add(1)));
+        assert_eq!(got(&drillhead, &left(45003021)), None);
+        assert_eq!(got(&any, &left(45003021)), Some(Step::Add(1)));
+        assert_eq!(got(&no_params, &left(45003011)), None);
+        assert_eq!(got(&drillhead, &boarded), None);
+        let handler = crate::content::content_handler(QuestContentType::LeaveVehicle);
+        assert!(handler.unwrap().refresh.is_none());
+    }
+
+    #[test]
+    fn an_or_ride_step_fails_on_getting_off_its_vehicle_and_an_and_one_stays() {
+        let mut harness = Harness::new();
+        for quest in [RIDE_QUEST, RIDE_AND_QUEST] {
+            harness.push(QuestOp::Accept {
+                quest,
+                source: AcceptSource::Gm,
+                gate: Gate::Skip,
+            });
+        }
+
+        let left = |gadget| QuestTrigger::LeaveVehicle {
+            gadget_id: GadgetId(gadget),
+        };
+
+        trigger(&mut harness.world, harness.player, left(45003011));
+        harness.settle();
+        let after_another = state(&harness.world, harness.player, RIDE_QUEST);
+        trigger(&mut harness.world, harness.player, left(RIDE_VEHICLE));
+        harness.settle();
+
+        assert_eq!(after_another, QuestState::Unfinished);
+        let now = |quest| state(&harness.world, harness.player, quest);
+        assert_eq!(now(RIDE_QUEST), QuestState::Failed);
+        assert_eq!(now(RIDE_AND_QUEST), QuestState::Unfinished);
     }
 
     #[test]

@@ -271,6 +271,21 @@ pub(crate) const COMMISSION_END: QuestId = QuestId(96301);
 pub(crate) const COMMISSION_SIBLING: QuestId = QuestId(96302);
 /// A global var no login accept writes, unlike 9001.
 pub(crate) const REFRESH_VAR: u32 = 9005;
+/// Shaped like 14034's 1403406: fails once `BRANCH_VAR` leaves 2 or `SIDE_VAR` leaves 0.
+pub(crate) const BRANCH_QUEST: QuestId = QuestId(96401);
+const BRANCH_MAIN: MainQuestId = MainQuestId(964);
+/// The same step with the fail comb the 7.2 data leaves out, AND.
+pub(crate) const BRANCH_AND_QUEST: QuestId = QuestId(96501);
+const BRANCH_AND_MAIN: MainQuestId = MainQuestId(965);
+pub(crate) const BRANCH_VAR: u32 = 9006;
+pub(crate) const SIDE_VAR: u32 = 9007;
+/// Shaped like 7526703: fails on getting off `RIDE_VEHICLE`, a team wipe or a teleport.
+pub(crate) const RIDE_QUEST: QuestId = QuestId(96601);
+const RIDE_MAIN: MainQuestId = MainQuestId(966);
+/// The same step with the fail comb the 7.2 data leaves out, AND.
+pub(crate) const RIDE_AND_QUEST: QuestId = QuestId(96701);
+const RIDE_AND_MAIN: MainQuestId = MainQuestId(967);
+pub(crate) const RIDE_VEHICLE: u32 = 45003053;
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -679,6 +694,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(glider_subs(&state));
     subs.extend(cricket_subs(&state));
     subs.extend(refresh_subs(&state));
+    subs.extend(multi_fail_subs(&state));
     let mut commission_end = sub(COMMISSION_END, COMMISSION_MAIN, 1, level());
     commission_end.finish_parent = true;
     let after_end = state(COMMISSION_END, QuestState::Finished);
@@ -749,6 +765,10 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(CRICKET_OR_MAIN, PlayMode::Single),
         main_row(HELD_REFRESH_MAIN, PlayMode::Single),
         main_row(FREE_REFRESH_MAIN, PlayMode::Single),
+        main_row(BRANCH_MAIN, PlayMode::All),
+        main_row(BRANCH_AND_MAIN, PlayMode::All),
+        main_row(RIDE_MAIN, PlayMode::All),
+        main_row(RIDE_AND_MAIN, PlayMode::All),
         commission,
         MainQuestRow {
             series: 94,
@@ -777,6 +797,14 @@ pub(crate) fn test_tables() -> QuestTables {
         QuestGlobalVarRow {
             id: 9002,
             default_value: 1,
+        },
+        QuestGlobalVarRow {
+            id: BRANCH_VAR,
+            default_value: 0,
+        },
+        QuestGlobalVarRow {
+            id: SIDE_VAR,
+            default_value: 0,
         },
     ];
     let mut tables = QuestTables::new(
@@ -1713,6 +1741,54 @@ fn refresh_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
     vec![
         var_step(HELD_REFRESH_QUEST, HELD_REFRESH_MAIN, true),
         var_step(FREE_REFRESH_QUEST, FREE_REFRESH_MAIN, false),
+    ]
+}
+
+fn multi_fail_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let failing_on = |id, main, fail_cond, fail_cond_comb| {
+        let gm_only = state(QuestId(4242), QuestState::Finished);
+
+        SubQuestRow {
+            fail_cond,
+            fail_cond_comb,
+            ..sub(id, main, 1, gm_only)
+        }
+    };
+    let left_branch = || {
+        let differs = |key: u32, value| {
+            content(
+                QuestContentType::QuestGlobalVarNotEqual,
+                &[i64::from(key), value],
+            )
+        };
+        vec![differs(BRANCH_VAR, 2), differs(SIDE_VAR, 0)]
+    };
+    let gave_up_the_ride = || {
+        vec![
+            content(QuestContentType::TeamDead, &[0, 0]),
+            content(QuestContentType::AnyManualTransport, &[0, 0]),
+            content(
+                QuestContentType::LeaveVehicle,
+                &[i64::from(RIDE_VEHICLE), 0],
+            ),
+        ]
+    };
+
+    vec![
+        failing_on(BRANCH_QUEST, BRANCH_MAIN, left_branch(), LogicType::Or),
+        failing_on(
+            BRANCH_AND_QUEST,
+            BRANCH_AND_MAIN,
+            left_branch(),
+            LogicType::None,
+        ),
+        failing_on(RIDE_QUEST, RIDE_MAIN, gave_up_the_ride(), LogicType::Or),
+        failing_on(
+            RIDE_AND_QUEST,
+            RIDE_AND_MAIN,
+            gave_up_the_ride(),
+            LogicType::None,
+        ),
     ]
 }
 

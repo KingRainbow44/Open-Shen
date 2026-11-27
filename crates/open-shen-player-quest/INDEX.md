@@ -35,5 +35,8 @@ deduction pages, the quest notifies and the quest save part.
   74014 and 74246 report `FailPastRowless` and `FailOnCoAccepted`; `QUEST_STATE_NOT_EQUAL`,
   `QUEST_GLOBAL_VAR_NOT_EQUAL` and `STATE_INTERVAL` read every talk begin cond of their kinds on
   a fresh player as the 7.2 client does.
+  74014 and 74246 report `FailPastRowless` and `FailOnCoAccepted`; a shipped step of each
+  recovered post-3.4 content moves, and on a pack with the post-3.4 fail combs those steps read
+  `LOGIC_OR` and fail on one content.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.

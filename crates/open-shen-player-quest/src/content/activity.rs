@@ -37,6 +37,32 @@ pub(super) fn activity_trigger_failed(
     first_is(content, activity_id).then_some(Step::Set(1))
 }
 
+/// Recovered: official cond `ACTIVITY_END` as a state, `params[0]` a schedule past its end.
+pub(super) fn activity_end(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::ActivityEnded) = event else {
+        return None;
+    };
+    schedule_ended(cx, content).then_some(Step::Set(1))
+}
+
+pub(super) fn activity_end_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    schedule_ended(cx, content).then_some(1)
+}
+
+fn schedule_ended(cx: &ContentCx, content: &QuestContent) -> bool {
+    let Some(&schedule) = content.params.first() else {
+        return false;
+    };
+    let Ok(schedule) = u32::try_from(schedule) else {
+        return false;
+    };
+    (WorldReads::of(cx.world).activity_schedule_ended)(cx.world, schedule)
+}
+
 pub(super) fn irodori_finish_flower_combination(
     _: &ContentCx,
     content: &QuestContent,
@@ -186,6 +212,29 @@ mod tests {
             }
             assert_eq!(step(updated(2, 0)), None, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn activity_end_sets_once_its_schedule_has_ended() {
+        let mut harness = Harness::new();
+        let ended = content(QuestContentType::ActivityEnd, &[5328001, 0]);
+        let running = content(QuestContentType::ActivityEnd, &[2045001, 0]);
+        let bare = content(QuestContentType::ActivityEnd, &[]);
+        let settled = ContentEvent::World(QuestTrigger::ActivityEnded);
+        assert_eq!(activity_end_now(&cx(&harness), &ended), None);
+
+        harness.world.insert_resource(WorldReads {
+            activity_schedule_ended: |_, schedule| schedule == 5328001,
+            ..WorldReads::default()
+        });
+        let cx = cx(&harness);
+
+        assert_eq!(activity_end_now(&cx, &ended), Some(1));
+        assert_eq!(activity_end_now(&cx, &running), None);
+        assert_eq!(activity_end_now(&cx, &bare), None);
+        assert_eq!(activity_end(&cx, &ended, &settled), Some(Step::Set(1)));
+        assert_eq!(activity_end(&cx, &running, &settled), None);
+        assert_eq!(activity_end(&cx, &ended, &updated(5328, 0)), None);
     }
 
     #[test]

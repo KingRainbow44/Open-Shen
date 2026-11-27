@@ -14,8 +14,10 @@ use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
+use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
-    Gate, PLUGIN, QUEST_BOOK, Startability, force_accept, force_finish, startability,
+    Gate, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads, force_accept, force_finish,
+    set_global_var, startability, state, trigger,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -24,7 +26,7 @@ use open_shen_resources::{
     TypeName,
 };
 use open_shen_types::{
-    AvatarId, EntityId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
+    AvatarId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
 };
 
 const UID: Uid = Uid(10001);
@@ -135,6 +137,194 @@ fn main_388_is_startable() {
     let found = startability(data.quest(), MainQuestId(388), &[]);
 
     assert_eq!(found, Startability::Startable);
+}
+
+/// Finishes on getting off the drillhead saurian, fails on getting off the hookwalker.
+const LEAVE_DRILLHEAD: QuestId = QuestId(7508307);
+const DRILLHEAD: GadgetId = GadgetId(45003011);
+/// Finishes once schedule 5328001 has ended.
+const AFTER_SCHEDULE: QuestId = QuestId(7551201);
+/// Test main 800's step finishing once quest vars 0 to 2 all differ from 1.
+const VARS_NOT_ONE: QuestId = QuestId(80062);
+/// The same main's step finishing once global vars 10001 to 10003 all differ from 1.
+const GLOBALS_NOT_ONE: QuestId = QuestId(80060);
+const SECOND_GLOBAL: u32 = 10002;
+
+#[test]
+fn a_shipped_step_of_each_recovered_post_3_4_content_moves() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    world.insert_resource(WorldReads::default());
+
+    for quest in [LEAVE_DRILLHEAD, AFTER_SCHEDULE, VARS_NOT_ONE] {
+        force_accept(&mut world, player, quest, Gate::Skip).unwrap();
+    }
+    settled(&mut world, &registry, &mut react);
+    let left = QuestTrigger::LeaveVehicle {
+        gadget_id: DRILLHEAD,
+    };
+    trigger(&mut world, player, left);
+    world.insert_resource(WorldReads {
+        activity_schedule_ended: |_, schedule| schedule == 5328001,
+        ..WorldReads::default()
+    });
+    trigger(&mut world, player, QuestTrigger::ActivityEnded);
+    let two = VarWrite {
+        index: 0,
+        value: 2,
+        op: VarOp::Set,
+    };
+    write_quest_vars(&mut world, player, MainQuestId(800), &[two]).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let now = |quest| state(&world, player, quest);
+    assert_eq!(now(LEAVE_DRILLHEAD), QuestState::Finished);
+    assert_eq!(now(AFTER_SCHEDULE), QuestState::Finished);
+    assert_eq!(now(VARS_NOT_ONE), QuestState::Finished);
+}
+
+#[test]
+fn main_800_s_global_var_step_waits_until_every_var_differs_from_1() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_global_var(&mut world, player, SECOND_GLOBAL, 1);
+
+    force_accept(&mut world, player, GLOBALS_NOT_ONE, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    let held_back = state(&world, player, GLOBALS_NOT_ONE);
+    set_global_var(&mut world, player, SECOND_GLOBAL, 2);
+    settled(&mut world, &registry, &mut react);
+
+    assert_eq!(held_back, QuestState::Unfinished);
+    let finished = state(&world, player, GLOBALS_NOT_ONE);
+    assert_eq!(finished, QuestState::Finished);
+}
+
+#[test]
+fn main_800_s_global_var_step_finishes_on_accept_when_every_var_already_differs() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, GLOBALS_NOT_ONE, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let finished = state(&world, player, GLOBALS_NOT_ONE);
+    assert_eq!(finished, QuestState::Finished);
+}
+
+const HOOKWALKER: GadgetId = GadgetId(45003021);
+
+#[test]
+fn getting_off_the_hookwalker_fails_7508307() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, LEAVE_DRILLHEAD, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    let left = QuestTrigger::LeaveVehicle {
+        gadget_id: HOOKWALKER,
+    };
+    trigger(&mut world, player, left);
+    settled(&mut world, &registry, &mut react);
+
+    assert_eq!(state(&world, player, LEAVE_DRILLHEAD), QuestState::Failed);
+}
+
+/// The `Inferred` `LOGIC_OR` fail combs of the resource pack's `fix/quest-post34-content-combs`.
+const POST_3_4_OR_FAIL_STEPS: [u32; 18] = [
+    1403406, 1403407, 1403410, 1403411, 1504005, 1504009, 1504706, 1504707, 4020606, 7501806,
+    7507114, 7521004, 7521005, 7521006, 7521410, 7521411, 7521419, 7526703,
+];
+/// 14034's branch where global var 1403201 is 2 and 1403203 is 0; 1403407 is the one at 1.
+const BRANCH_AT_0: QuestId = QuestId(1403406);
+const BRANCH_AT_1: QuestId = QuestId(1403407);
+const BRANCH_VAR: u32 = 1403201;
+const SIDE_VAR: u32 = 1403203;
+/// Chapter 2050's `needPlayerLevel`, which holds main 14034.
+const BRANCH_CHAPTER_LEVEL: i64 = 40;
+/// Fails on a team wipe, a teleport or getting off the staff saurian 45003053.
+const STAFF_RIDE: QuestId = QuestId(7526703);
+const STAFF_SAURIAN: GadgetId = GadgetId(45003053);
+
+#[test]
+fn the_post_3_4_multi_content_fail_lists_read_logic_or() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let subs = &data.quest().subs;
+    for step in POST_3_4_OR_FAIL_STEPS.map(QuestId) {
+        let comb = subs.get(step).map(|sub| sub.fail_cond_comb);
+        assert_eq!(comb, Some(LogicType::Or), "{step}");
+    }
+}
+
+#[test]
+fn a_forced_1403406_fails_off_its_branch_while_1403407_on_it_stays() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        BRANCH_CHAPTER_LEVEL,
+    );
+    set_global_var(&mut world, player, BRANCH_VAR, 2);
+    set_global_var(&mut world, player, SIDE_VAR, 1);
+
+    for quest in [BRANCH_AT_0, BRANCH_AT_1] {
+        force_accept(&mut world, player, quest, Gate::Skip).unwrap();
+    }
+    settled(&mut world, &registry, &mut react);
+
+    assert_eq!(state(&world, player, BRANCH_AT_0), QuestState::Failed);
+    assert_eq!(state(&world, player, BRANCH_AT_1), QuestState::Unfinished);
+}
+
+#[test]
+fn getting_off_the_staff_saurian_alone_fails_7526703() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+
+    force_accept(&mut world, player, STAFF_RIDE, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    let left = QuestTrigger::LeaveVehicle {
+        gadget_id: STAFF_SAURIAN,
+    };
+    trigger(&mut world, player, left);
+    settled(&mut world, &registry, &mut react);
+
+    assert_eq!(state(&world, player, STAFF_RIDE), QuestState::Failed);
 }
 
 /// Main 1013, three bargains whose steps fail on `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`.

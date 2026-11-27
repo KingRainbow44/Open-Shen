@@ -1031,6 +1031,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     the avatar and team packets above at entry, then the same at the unlock step and on leaving.
     Packets at entry mean the dungeon lends the team (the `MIIDLGLEBDP` `SYNC` column, 059);
     repeat on a plot dungeon, 1321 through 7005 (700513), for the non-mirror case.
+- [11-27-2026] `SCENERY_STATE_EQUAL` and `ACTIVATE_SCENERY` (059,
+  `feat/player-quest-post-34-content-kinds`): the content reads a scenery's state
+  (`QuestSceneryState`: `NONE` 0, `PAUSING` 1, `RUNNING` 2, `FINISH` 3) by scenery id, 101001 or
+  101002, and the exec activates a sub scenery (10100102 to 10100204), but which steps pause or
+  finish one is server-held. Record, through mains 40222 to 40246, 71139 and 71162, every
+  `QuestSceneryInfoUpdateNotify` (down, 7226 in the maintainer-supplied 7.2 version dump; each
+  entry a scenery id, sub scenery id and state) with the step start, finish or fail it follows,
+  and the scenery list the login burst carries. The step or exec before each state change gives
+  the state machine; three runs that leave a scenery in a different state tell pausing from
+  finishing.
 
 ### Random tasks and encounter quests
 

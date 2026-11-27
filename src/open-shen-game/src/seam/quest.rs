@@ -22,7 +22,7 @@ use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
 use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
-use open_shen_world_gadget::vehicle::{VehicleEntered, riding};
+use open_shen_world_gadget::vehicle::{VehicleEntered, VehicleExitHooks, VehicleExited, riding};
 use open_shen_world_gadget::{Gadget, GadgetDied};
 use open_shen_world_group::api::{find_active_group, find_group, member};
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
@@ -83,6 +83,13 @@ pub(super) fn register(r: &mut Registrar) {
 #[cfg(feature = "world-play")]
 pub(super) fn register_play(r: &mut Registrar) {
     r.on_event(seal_battle_ended);
+}
+
+pub(super) fn register_gadget(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let mut hooks = world.resource_mut::<VehicleExitHooks>();
+        hooks.0.push(vehicle_left);
+    });
 }
 
 /// The card game's exp overflow accepts and the level read their cond takes.
@@ -431,6 +438,12 @@ fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
 fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
     let gadget_id = event.gadget_id;
     to_player(world, event.uid, QuestTrigger::EnterVehicle { gadget_id });
+}
+
+/// World-gadget's exit hook; it runs inside `exit`, before a leaving rider's save.
+fn vehicle_left(world: &mut World, event: &VehicleExited) {
+    let gadget_id = event.gadget_id;
+    to_player(world, event.uid, QuestTrigger::LeaveVehicle { gadget_id });
 }
 
 /// Official `PlayerDailyTaskComp`'s scene hooks: the scene owner's commissions count.

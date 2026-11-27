@@ -325,11 +325,15 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 4] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 8] = [
         QuestContentType::ItemNumEqual,
         QuestContentType::ItemNumGreater,
         QuestContentType::ItemNumLess,
+        QuestContentType::QuestVarNotEqual,
+        QuestContentType::QuestGlobalVarNotEqual,
         QuestContentType::PresentAtSpecificScene,
+        QuestContentType::LeaveVehicle,
+        QuestContentType::ActivityEnd,
     ];
 
     /// Post-3.4 rows recovered from the 7.2 client's talk cond evaluator.

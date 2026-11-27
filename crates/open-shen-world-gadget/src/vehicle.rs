@@ -90,6 +90,7 @@ impl Event for VehicleEntered {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleExited {
     pub uid: Uid,
+    pub gadget_id: GadgetId,
     pub vehicle_type: VehicleType,
     pub seated_s: u32,
 }
@@ -642,9 +643,10 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
     };
     send(world, to, rsp);
 
-    if let Some((_, config)) = vehicle_config(world, vehicle) {
+    if let Some((gadget_id, config)) = vehicle_config(world, vehicle) {
         let exited = VehicleExited {
             uid,
+            gadget_id,
             vehicle_type: config.vehicle_type,
             seated_s: now_s(world).saturating_sub(rider.entered_s),
         };
@@ -1005,6 +1007,7 @@ mod tests {
     fn skiff_exit() -> VehicleExited {
         VehicleExited {
             uid: OWNER,
+            gadget_id: SKIFF,
             vehicle_type: VehicleType::Skiff,
             seated_s: 0,
         }
@@ -1247,6 +1250,7 @@ mod tests {
         assert_eq!(harness.events::<VehicleEntered>(), [entered]);
         let exited = VehicleExited {
             uid: OWNER,
+            gadget_id: SKIFF,
             vehicle_type: VehicleType::Skiff,
             seated_s: 181,
         };

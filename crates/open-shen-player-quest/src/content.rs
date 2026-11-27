@@ -150,6 +150,7 @@ impl ContentEvent {
             QuestContentType::QuestVarEqual,
             QuestContentType::QuestVarGreater,
             QuestContentType::QuestVarLess,
+            QuestContentType::QuestVarNotEqual,
         ];
         match self {
             Self::QuestState { .. } => Some(STATE),
@@ -522,10 +523,28 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(items::item_num_less_now),
     ),
     recovered(
+        QuestContentType::QuestVarNotEqual,
+        quest::quest_var_not_equal,
+        None,
+    ),
+    recovered(
+        QuestContentType::QuestGlobalVarNotEqual,
+        quest::global_var_not_equal,
+        Some(quest::global_var_not_equal_now),
+    ),
+    recovered(
         QuestContentType::PresentAtSpecificScene,
         scene::present_at_specific_scene,
         Some(scene::present_at_specific_scene_now),
     ),
+    recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
+    ContentHandler {
+        kind: QuestContentType::ActivityEnd,
+        needs: Needs::Plugin(ACTIVITY),
+        provenance: Provenance::Recovered,
+        update: activity::activity_end,
+        refresh: Some(activity::activity_end_now),
+    },
 ];
 
 pub fn content_handler(kind: QuestContentType) -> Option<&'static ContentHandler> {

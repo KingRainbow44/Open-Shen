@@ -144,6 +144,9 @@ fn build(r: &mut Registrar) {
                 quest_entity::register(r);
             }
         }
+        if r.has(open_shen_world_gadget::PLUGIN.name) {
+            quest::register_gadget(r);
+        }
     }
     if r.has(open_shen_player_watcher::PLUGIN.name) {
         if r.has(open_shen_player_quest::PLUGIN.name) {

@@ -374,8 +374,8 @@ monster weapons and the monster death pipeline.
   `leaving` and `despawning` hooks that unseat riders of a vehicle or scene going away,
   `SceneGadgetInfo.vehicle_info` and the rider avatar's `cur_vehicle_info`, and the rider's
   `VehicleEntered` and `VehicleExited` (official `EnterVehicleEvent` and `ExitVehicleEvent`, with
-  the seconds seated from each `Rider`'s wall clock entry; `VehicleExited` goes through
-  `VehicleExitHooks`, inline), the block's team buff while seated, vehicle stamina
+  the seconds seated from each `Rider`'s wall clock entry; `VehicleExited` names the gadget and
+  goes through `VehicleExitHooks`, inline), the block's team buff while seated, vehicle stamina
   (`change_stamina`, `proc_stamina`, `set_motion`; world-combat's `VehicleStaminaHooks` and an
   `ENTITY_MOVE` route), `VehicleKilled` (official `VehicleKilledEvent`) and the
   `ScenePlayerLocationNotify` `vehicle_loc_list`. No distance or cooldown check: the

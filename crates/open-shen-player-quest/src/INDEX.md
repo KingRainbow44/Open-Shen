@@ -60,8 +60,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `event_quest_map_`) and `refresh_quest` (official `refreshProgress`, on start and at login).
 - `content/activity.rs`: Through `WorldReads`, each needing feature-activity:
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
-  it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built) and
-  the three `IRODORI_*` contents (set to 1 on their own event's theme id).
+  it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built),
+  the three `IRODORI_*` contents (set to 1 on their own event's theme id) and the recovered
+  `ACTIVITY_END` (the schedule `params[0]` has ended, at the refresh or on an activity settle).
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
@@ -93,7 +94,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_TRANS_POINT_WITH_TYPE` (a plain waypoint of scene 3 by 3.4 point type code and city,
   refreshed to the city's unlocked points of the type).
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
-  `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
+  `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id), and the
+  recovered `QUEST_VAR_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL` (the `_EQUAL` sibling with `!=`).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never
@@ -102,8 +104,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
   never resets it), `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
-  entered in the player's own home), and `ENTER_VEHICLE` (boarding the gadget `params[0]` names,
-  any when 0, or riding it at the refresh; getting off never resets it).
+  entered in the player's own home), `ENTER_VEHICLE` (boarding the gadget `params[0]` names,
+  any when 0, or riding it at the refresh; getting off never resets it), and the recovered
+  `LEAVE_VEHICLE` (getting off that gadget, any when 0; no refresh).
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters with
   their points, seen endings and taken rewards, viewed, current point, the running `MainCoop`
   with its save points, confidence and vars), opening chapters by begin time, the coop conds and
@@ -330,7 +333,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   before its three producers, one accepted after them), stand-in feature-activity and
   feature-exploration plugins for the gate, the world intents and gadget giving changes it logs,
   main 356's glider shape (a middle step setting the glider flag, a last step ending the parent),
-  and `run_exec`.
+  14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the

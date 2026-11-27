@@ -390,7 +390,8 @@ and info hooks, and the moderation callout.
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `VehicleEntered`
-  (`EnterVehicle` to the rider), `GadgetStateChanged`, `GroupMonstersCleared`,
+  (`EnterVehicle` to the rider), with world-gadget a `VehicleExitHooks` entry (`LeaveVehicle`
+  to the rider), `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), a cleared pattern
   group of scene 3 as `PatternGroupCleared` and `ChestOpened` (the chest group's block entry
   area) to the owner, and with world-play
