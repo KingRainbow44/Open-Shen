@@ -953,6 +953,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   15046, 15050, 16003, 16004 and 16010 (an entrance with no row as the anchor, a step with
   several anchors, or a talk needing a later step finished), 13021 (7.2 reworked it), and every
   `ParallelTalk` group of the LQ mains official 3.4 does not hold. Recoverable per main as for B3.
+- [11-27-2026] plan 080 B5: 110 `Inferred` rows over 35 post-3.4 IQ and EQ mains from rules R1
+  to R4. Left for a recording: mains 24007 to 24010, 24012, 24018, 24022, 25018, 25019, 25021,
+  25025, 25026, 25030, 40097, 40099, 40109, 40113, 40132, 40140, 40190, 40192 and 40197 (an
+  anchor with no row, a step with several anchors, two steps anchoring each other, a talk needing
+  a later step finished, or a new hint), 21034 and 21036 (7.2 reworked them), and every
+  `ParallelTalk` group of the IQ and EQ mains official 3.4 does not hold. Recoverable per main as
+  for B3; an EQ main whose event has closed on official can no longer be recorded.
 
 ### Post-3.4 quest, talk and watcher server types
 

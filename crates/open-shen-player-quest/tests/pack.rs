@@ -885,6 +885,41 @@ fn each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
+/// Plan 080 B5: the post-3.4 IQ and EQ mains whose `Inferred` rows apply rules R1 to R4.
+const B5_MAINS: [u32; 35] = [
+    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25032, 25033,
+    40100, 40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195,
+    40196, 40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
+];
+
+#[test]
+fn the_b5_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let left: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| B5_MAINS.contains(&finding.main.0))
+        .filter(|finding| finding.kind.strength() == Strength::Derived)
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mains = B5_MAINS.map(MainQuestId).into_iter();
+
+    let open = left_open_after_forced_play(&data, mains);
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
 /// Mains whose parent never finishes when each live step is forced through in data order.
 fn left_open_after_forced_play(
     data: &Arc<ResourcePack>,
