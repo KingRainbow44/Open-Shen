@@ -13316,7 +13316,8 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - [ ] **In-game:** walk up to a monster whose group script set it a point array route; it walks the route from its first appear, which needs `SceneEntityAiInfo.monster_route` read at 9.
 - [x] **PRO-37** `MonsterAlertChangeNotify` (1568) carries the monster list, `is_alert` and the avatar's entity id.
   - unit-tested: proto-v72 `v72_monster_alert_change_notify_takes_the_client_numbering`
-  - [ ] **In-game:** walk up to a hilichurl until it notices the avatar; the gate trace shows `MonsterAlertChangeNotify` on 1568 with the hilichurl in `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
+  - [ ] **In-game:** walk up to a hilichurl until it notices the avatar; the client sends `MonsterAlertChangeNotify` (1568, client to server as official 3.4's handler takes it) with the hilichurl in `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
+    - blocked: client recovery (when the 7.2 client still sends `MonsterAlertChangeNotify`: hilichurls noticing the avatar sent none on 2026-11-27, and no server log since 11-24 holds one)
 - [x] **PRO-38** `EvtCreateGadgetNotify` (3100) carries a client-fired gadget's entity id at 7, its owners at 2 and 3 and its config at 9.
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`
   - [x] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
