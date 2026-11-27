@@ -15,8 +15,7 @@ use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::{
-    Gate, PLUGIN, QUEST_BOOK, Startability, force_accept, force_finish, quest_global_var,
-    startability,
+    Gate, PLUGIN, QUEST_BOOK, Startability, force_accept, force_finish, startability,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -648,11 +647,8 @@ fn the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_clien
             };
             let expected = match kind {
                 QuestCondType::QuestStateNotEqual => talk_cond.number(1) != Some(0),
-                QuestCondType::QuestGlobalVarNotEqual => {
-                    let key = u32::try_from(talk_cond.number(0).unwrap()).unwrap();
-                    let value = quest_global_var(&world, player, key);
-                    talk_cond.number(1) != Some(i64::from(value))
-                }
+                // Every global var these talks name defaults to 0.
+                QuestCondType::QuestGlobalVarNotEqual => talk_cond.number(1) != Some(0),
                 QuestCondType::StateInterval => false,
                 _ => continue,
             };
@@ -677,6 +673,51 @@ fn the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_clien
     }
 
     assert_eq!(checked.len(), 3, "{checked:?}");
+}
+
+/// Talk 60114's begin cond: `STATE_INTERVAL` over 60101 and 60115.
+#[test]
+fn state_interval_holds_from_its_first_quest_s_start_until_its_second_finishes() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        ANY_CHAPTER_LEVEL,
+    );
+    let interval = QuestCond {
+        kind: TypeName::Known(QuestCondType::StateInterval),
+        params: vec![60101, 60115],
+        ..QuestCond::default()
+    };
+    let holds = |world: &World| {
+        let cx = CondCx {
+            world,
+            player,
+            quest: QuestId(0),
+            main: MainQuestId(601),
+        };
+        (cond_handler(QuestCondType::StateInterval).unwrap().eval)(&cx, &interval)
+    };
+    assert!(!holds(&world));
+
+    force_accept(&mut world, player, QuestId(60101), Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert!(holds(&world));
+
+    force_accept(&mut world, player, QuestId(60115), Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert!(holds(&world));
+
+    force_finish(&mut world, player, QuestId(60115)).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert!(!holds(&world));
 }
 
 /// Finishes each live step in data order, a shared talk right after its plot step:
