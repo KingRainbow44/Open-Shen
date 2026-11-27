@@ -3067,3 +3067,25 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     uint32); `FleurFairMusicGameStartReq`; `EquipRoguelikeRuneReq` and
     `TriggerRoguelikeRuneReq`; `JourneyInvitePickGameReq`, `GCGPickDetailReq`,
     `GCGPickGiveUpReq` and `GCGPVEStartGameRsp`.
+- [11-26-2026] (20:01:02) `feat/world-play-hide-and-seek-v4-info`, the hide and seek v4 info
+  (051, "Hide and seek v4 info and the pick page"), read statically from the 7.2 client.
+  - Base gains `HideAndSeekV4StageInfo` and `HideAndSeekV4PlayerBattleInfo` as 7.2-only
+    messages and `MultistagePlayInfo.hide_and_seek_v4_info` 18, mapped by `names.toml` onto the
+    dump's `CNPAHIHGBIC` (7.2 field 1726) and `NLHDIADDHID`, whose field names the dump already
+    gives and Starlight-Protocol's 6.5 to 7.0 dumps agree with: `battle_info_map` 3,
+    `hider_uid_list` 5, `is_record_score` 13, `hunter_uid` 8, `map_id` 12; `skill_list` 15,
+    `avatar_id` 8, `is_ready` 2, `costume_id` 1. Golden test seen failing before the mapping.
+  - Meaning: the client's hide and seek helpers (read by its Lua) test the oneof for 1726 under
+    play type 16, read the uint32 at 8 as the hunter uid ("am I the hunter" compares it with the
+    local uid), return the hider list, and test `MultistagePlayInfo.stage_type` for 36, 37, 38
+    and 39. The client's multistage stage type enum names those
+    `MULTISTAGE_STAGE_HIDE_AND_SEEK_V4_PREPARE`, `_PICK`, `_SEEK` and `_SETTLE`, and its play type
+    enum 16 `HideAndSeekV4`; both are now in `v72/client_codes.toml`. The v4 play has no hide
+    stage (the v4 maps carry four durations).
+  - The pick page reads the info in its setup and item renderers (each player's battle info by
+    uid, `TryGetValue` on the map), lists avatars for 29019, and draws its skills from the
+    player's activity of type 4603 (`NEW_ACTIVITY_HIDE_AND_SEEK_V4`) and the v4 skill table.
+  - The avatar and ready replies stay unmapped. The multistage dispatcher holds three
+    `avatar_id` plus `retcode` replies (23009, 3599, 4006) and three `retcode`-only ones (27487,
+    20053, 7735) whose handlers only show a non-zero retcode, so nothing tells them apart; the
+    29019 and 9876 senders send without waiting for a reply.

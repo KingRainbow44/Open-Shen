@@ -229,7 +229,7 @@ fn may_enter_scene(world: &World, player: Entity, scene_id: SceneId) -> bool {
 }
 
 /// Live life where world-combat has it, else the saved one an off-field avatar keeps.
-fn dead_avatars(world: &mut World) -> Vec<Entity> {
+pub(super) fn dead_avatars(world: &mut World) -> Vec<Entity> {
     let avatars: Vec<Entity> = world
         .query_filtered::<Entity, With<Avatar>>()
         .iter(world)
