@@ -487,7 +487,8 @@ Each item: intent, who pushes it, what the executor calls.
   `pay` for the smaller of `count` and the held count, nothing at 0, with
   `ACTION_REASON_ABILITY` (official `useItemHandler`'s `subItem`); a refusal only logs.
 - `EnterDungeon { uid, dungeon_id, point_id }`: 074 (the duel table) and quest; 050
-  `check_enter`, `enter`. `TransferPlayer` has no dungeon destination; a dungeon is entered only
+  `check_enter_led`, `enter_led`, led by `EntryLead::AnyPlayer` for a `DUNGEON_GCG` row (a co-op
+  guest's duel seat, official `createAndEnterGCGDungeon`), else `EntryLead::Owner`. `TransferPlayer` has no dungeon destination; a dungeon is entered only
   through this intent. A dungeon match never pushes it: matched players enter through 050's
   candidate team at the entrance (071).
 - `SelectTowerBuff { uid, buff }` (070, `tower.rs`): `tower::add_buff`, lasting unless the buff
