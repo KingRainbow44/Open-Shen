@@ -21,7 +21,10 @@ use open_shen_proto::game::{
 use open_shen_resources::{AbilityState, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
-use open_shen_world_combat::{CreatureDamaged, FightProps, HpRatioChanged, Life, LifeStateChanged};
+use open_shen_world_combat::{
+    CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, KillHooks, Life,
+    LifeStateChanged,
+};
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::InScene;
@@ -39,6 +42,9 @@ use crate::group::{FromGroup, Group, GroupIndex, GroupKey, GroupViewers, MemberK
 
 /// Official `GAME_TIMER_INTERVAL`: every condition's `onTimer` runs this often.
 const TIMER_INTERVAL: Duration = Duration::from_millis(200);
+
+/// Official `findTopOwner` gives up past this many gadget owners.
+const MAX_OWNER_HOPS: usize = 10;
 
 /// The script's challenge index, unique in its group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -535,6 +541,40 @@ pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) 
     for_conds(world, from.group, &indices, |cond, _| {
         cond.on_creature_hurt(damaged.amount)
     });
+}
+
+/// Official `metaHandleUpdateElementReaction`: to the reacting monster's own group only.
+pub(crate) fn on_element_reaction(world: &mut World, triggered: &ElementReactionTriggered) {
+    let Some(from) = world.get::<FromGroup>(triggered.target).copied() else {
+        return;
+    };
+    let top = top_owner_or_self(world, triggered.source);
+    let by_avatar = world.get::<EntityKind>(top) == Some(&EntityKind(EntityCategory::Avatar));
+    let reaction = triggered.reaction;
+
+    let indices = all_indices(world, from.group);
+    for_conds(world, from.group, &indices, |cond, now| {
+        cond.on_element_reaction(reaction, by_avatar, now)
+    });
+}
+
+/// Official `findTopOwnerOrSelf`: up the gadget owners, at most 10 of them.
+fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
+    let Some(owner_of) = world
+        .get_resource::<KillHooks>()
+        .and_then(|hooks| hooks.gadget_owner)
+    else {
+        return entity;
+    };
+    let mut top = entity;
+    for _ in 0..MAX_OWNER_HOPS {
+        match owner_of(world, top) {
+            Some(owner) => top = owner,
+            None => break,
+        }
+    }
+
+    top
 }
 
 pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
@@ -1260,6 +1300,7 @@ mod tests {
     };
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
+    use open_shen_world_combat::ReactionType;
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
     use super::mark::{ChallengeMarked, EventMark};
@@ -1351,6 +1392,17 @@ function action_tagged(context, evt) return 0 end
                 ability: None,
             };
             emit(&mut self.harness.world, damaged);
+            self.harness.settle();
+        }
+
+        fn react(&mut self, target: Entity, source: Entity, reaction: ReactionType) {
+            let triggered = ElementReactionTriggered {
+                target,
+                source,
+                reaction,
+                source_uid: None,
+            };
+            emit(&mut self.harness.world, triggered);
             self.harness.settle();
         }
 
@@ -1748,6 +1800,85 @@ function action_tagged(context, evt) return 0 end
         world.hurt(monster, world.avatar, 40.0);
         assert_eq!(world.data(), [(1, 100)]);
         assert_eq!(world.harness.log(), ["7 won 8 8 0"]);
+    }
+
+    #[test]
+    fn an_avatar_reaction_on_a_group_monster_counts_toward_its_reaction_challenge() {
+        let mut world = world();
+        world.begin(17, 17, &[8, 2]).unwrap();
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(begun[0].1.param_list, [2]);
+        assert_eq!(world.data(), [(1, 0)]);
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let monster = monster.unwrap();
+
+        world.react(monster, world.avatar, ReactionType::FREEZE);
+        assert_eq!(world.data(), [(1, 1)]);
+        world.react(monster, world.avatar, ReactionType::MELT);
+        assert!(world.data().is_empty());
+        world.react(monster, world.avatar, ReactionType::FREEZE);
+        assert_eq!(world.data(), [(1, 2)]);
+        assert_eq!(world.harness.log(), ["7 won 17 17 0"]);
+    }
+
+    #[test]
+    fn reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any() {
+        let setup = Setup {
+            groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SPOT);
+        let avatar = harness.avatar(OWNER, scene, SPOT);
+        harness.tick();
+        let (own, other) = (
+            harness.group(scene, 7).unwrap(),
+            harness.group(scene, 8).unwrap(),
+        );
+        for (index, params) in [(17, vec![8, 5]), (20, vec![1, 0, 0, 0, 5])] {
+            let (index, id) = (ChallengeIndex(index), ChallengeId(index));
+            begin(&mut harness.world, own, index, id, params).unwrap();
+        }
+        harness.settle();
+        harness.sent::<ChallengeDataNotify>();
+        let mut world = World7 {
+            harness,
+            scene,
+            group: own,
+            avatar,
+        };
+        let mine = world.harness.member(own, MemberKind::Monster, 1).unwrap();
+        let theirs = world.harness.member(other, MemberKind::Monster, 1).unwrap();
+
+        world.react(mine, theirs, ReactionType::FREEZE);
+        world.react(theirs, avatar, ReactionType::FREEZE);
+        world.react(theirs, avatar, ReactionType::SWIRL_FIRE);
+        assert!(world.data().is_empty());
+
+        world.react(mine, theirs, ReactionType::SWIRL_FIRE);
+        assert_eq!(world.data(), [(1, 1)]);
+    }
+
+    #[test]
+    fn freezes_spread_past_the_window_do_not_win_the_freeze_challenge() {
+        let mut world = world();
+        world.begin(18, 18, &[2, 2]).unwrap();
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert!(begun[0].1.param_list.is_empty());
+        assert!(world.data().is_empty());
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let monster = monster.unwrap();
+
+        world.react(monster, world.avatar, ReactionType::FREEZE);
+        world.harness.advance(Duration::from_secs(3));
+        world.react(monster, world.avatar, ReactionType::FREEZE);
+        assert!(world.running(18));
+        world.harness.advance(Duration::from_secs(1));
+        world.react(monster, world.avatar, ReactionType::FREEZE);
+        assert!(!world.running(18));
+        assert!(world.data().is_empty());
+        assert_eq!(world.harness.log(), ["7 won 18 18 0"]);
     }
 
     #[test]
