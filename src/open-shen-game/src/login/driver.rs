@@ -478,7 +478,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_data::SealedBlob;
-    use open_shen_ecs::prelude::{PlayerIndex, SaveEnvelope};
+    use open_shen_ecs::prelude::{LastPing, PlayerIndex, SaveEnvelope};
     use open_shen_transport::TraceId;
     use open_shen_transport::proto::{
         AccountInfo, BlockData, LoadPlayerRsp, LoginCommitRsp, TunnelSessionOpen,
@@ -488,7 +488,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::login::ping::{LastPing, PingClock};
+    use crate::login::ping::PingClock;
     use crate::proto::{PartData, PlayerData};
     use crate::runtime::testing::{Harness, LEVEL, Sent, login_registry, until};
     use crate::runtime::{Route, WorldCx};

@@ -2005,7 +2005,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_departed_owners_entity_loses_authority_instead_of_passing_to_the_next_peer`,
     `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`,
     `authority_changes_of_one_call_go_out_as_one_notify`
-  - [x] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
+  - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
     and the guest away; the monsters keep fighting without freezing or snapping back.
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
   in co-op appears to every viewer already held by the nearest viewer's client.
@@ -2021,6 +2021,51 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   stays in the scene until it first sees it.
   - unit-tested: world-scene `forcing_moves_a_viewer_entity_once_and_never_an_owned_one`,
     `a_forced_holder_keeps_the_entity_unseen_until_it_has_seen_it`
+- [x] **WLD-403** A monster or gadget whose config sets `isForceRefreshAuthotiryToHost` goes to
+  the scene owner when the owner comes into its view, and starts on the owner when the owner sees
+  it at spawn. Only the players already viewing it hear the change; the owner's appear carries it.
+  Ability-made gadgets read the flags too.
+  - crates: world-scene (`authority.rs`, `aoi/system.rs`), world-gadget, resources
+  - unit-tested: world-scene
+    `a_force_to_host_entity_goes_to_the_owner_in_view_and_only_prior_viewers_hear_it`,
+    `a_force_to_host_entity_spawned_in_the_owners_view_starts_on_the_owner`; world-gadget
+    `create_gadget_takes_its_configs_authority_flags`; resources
+    `a_config_reads_its_authority_flags_and_one_without_reads_false`
+  - [ ] **In-game:** in co-op with the gate trace on and the host over 100 m away, the guest runs
+    `spawn gadget 70220133 1 @<guest uid>` and `spawn monster 21010101 1 @<guest uid>`, then the
+    host walks up to both; as the host comes into view an `EntityAuthorityChangeNotify` giving
+    the crystal to peer 1 goes to the guest alone, the host's appear of the crystal already
+    carries peer 1, and the hilichurl stays on the guest's peer.
+- [x] **WLD-404** When the holder leaves an entity's view, the remaining viewer with the lowest
+  ping takes it (one never measured last, ties in peer order), or the closest one when the config
+  sets `isRefreshAuthWhenAuthOutSight`. A disconnected viewer is skipped, and one whose last ping
+  is over 2 s old ranks after every other.
+  - crates: world-scene (`authority.rs`), world-gadget, resources, ecs (`seam.rs`), game
+  - unit-tested: world-scene
+    `a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged`,
+    `a_viewer_with_no_rtt_yet_ranks_after_a_measured_one_and_ties_keep_peer_order`,
+    `a_re_pick_skips_a_disconnected_viewer_however_close_or_quick`,
+    `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last`
+  - [ ] **In-game:** with three clients in co-op and the gate trace on, the guest nearest a
+    hilichurl holds it while the others stand in view, the farther of them with the lower ping;
+    the holder walks away, and the trace's `EntityAuthorityChangeNotify` names the lower-ping
+    peer, not the nearer one. Both clients left in view need a measured RTT first: the gate
+    stamps it only on `PingReq` and `SceneInitFinishReq` and skips 0, so check the trace shows
+    a nonzero RTT for each before the holder walks away.
+    - blocked: prerequisite (a third 7.2 client)
+- [x] **WLD-405** A vehicle's authority stays with its driver while the driver seat is filled:
+  no view change, script call or force-to-host rule moves it until the driver gets off.
+  - crates: world-scene (`authority.rs`), world-gadget (`vehicle.rs`)
+  Getting off drops the driver's forced hold too, so the boat is re-picked like any viewer's.
+  - unit-tested: world-scene `a_locked_entity_keeps_its_holder_against_every_move_until_unlocked`,
+    `unlocking_drops_a_forced_holder_that_no_longer_sees_the_entity`; world-gadget
+    `the_filled_driver_seat_locks_the_vehicles_authority_on_the_driver`
+  - [ ] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
+    sails it past the host and away; the host sees the boat move smoothly with the guest seated,
+    and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
+  - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
+    host, gets off and swims out of the boat's view while the host stays by it; the trace's
+    `EntityAuthorityChangeNotify` moves the boat to peer 1, and the host can board it.
 - [x] **WLD-72** Combat invocations (`CombatInvocationsNotify`) are forwarded per official's forward
   table: only from the entity's authority unless the entry is a hit, the sender left out except for
   `cur`, local and server-only entries reaching nobody.

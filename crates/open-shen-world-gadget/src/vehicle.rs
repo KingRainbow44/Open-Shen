@@ -20,7 +20,9 @@ use open_shen_world_combat::{
     adjust_monster_level, del_team_buff_id, init_gadget_props, kill,
 };
 use open_shen_world_scene::aoi::Visibility;
-use open_shen_world_scene::authority::{AuthorityRule, force_authority};
+use open_shen_world_scene::authority::{
+    AuthorityLocked, AuthorityRule, force_authority, unlock_authority,
+};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
     BornPos, EntityKind, SpawnId, SpawnSpec, Transform, spawn_entities,
@@ -382,10 +384,11 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     Ok(())
 }
 
-/// Official slot 0: the driver takes the vehicle's authority and hears its stamina.
+/// Official slot 0: the driver takes the authority, locked while seated, and hears the stamina.
 fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
     if let Some(peer) = peer_of(world, uid) {
         force_authority(world, vehicle, peer);
+        world.entity_mut(vehicle).insert(AuthorityLocked);
     }
 
     let now = scene_now_ms(world, vehicle).unwrap_or(0);
@@ -623,6 +626,9 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
         .ok_or(Retcode::GADGET_NOT_VEHICLE)?
         .leave(uid)
         .ok_or(Retcode::NOT_IN_VEHICLE)?;
+    if slot == DRIVER_SEAT {
+        unlock_authority(world, vehicle);
+    }
     take_team_buff(world, vehicle, uid);
     let in_scene = world
         .get::<InScene>(vehicle)
@@ -875,6 +881,7 @@ mod tests {
     use open_shen_types::{AvatarId, PeerId};
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
+    use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
@@ -1178,6 +1185,25 @@ mod tests {
             except: None,
         };
         assert_eq!(harness.sent::<VehicleInteractRsp>(), [(to, entered)]);
+    }
+
+    #[test]
+    fn the_filled_driver_seat_locks_the_vehicles_authority_on_the_driver() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let player = harness.player(OWNER);
+
+        enter(&mut harness.world, skiff, player, DRIVER_SEAT).unwrap();
+        assert_eq!(
+            harness.world.get::<Authority>(skiff),
+            Some(&Authority(PeerId(1)))
+        );
+        assert!(harness.world.get::<AuthorityLocked>(skiff).is_some());
+
+        exit(&mut harness.world, skiff, OWNER).unwrap();
+        assert!(harness.world.get::<AuthorityLocked>(skiff).is_none());
     }
 
     #[test]

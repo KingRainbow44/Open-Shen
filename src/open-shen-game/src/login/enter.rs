@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, PlayerUid, ProtocolVersion,
-    Recipient, Registry, SaveEnvelope, WallClock, World, WorldKind, WorldRole,
+    Component, Entity, HandlerCtx, LastPing, Outbox, PlayerIndex, PlayerPhase, PlayerUid,
+    ProtocolVersion, Recipient, Registry, SaveEnvelope, WallClock, World, WorldKind, WorldRole,
 };
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::time::TickPivot;
@@ -28,7 +28,7 @@ use super::born::{AwaitingBornData, auto_born};
 use super::driver::LoginError;
 use super::hotfix::with_versions;
 use super::language::{ClientLanguage, PlayerCreatedAt};
-use super::ping::{LastPing, PingClock};
+use super::ping::PingClock;
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::coop::{self, Target};
 use crate::multi::mp;

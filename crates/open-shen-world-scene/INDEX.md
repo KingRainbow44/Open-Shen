@@ -51,7 +51,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `force_authority` (a `Viewer` entity and its followers to a given peer, for script calls, kept
   while that player is in the scene until it first sees it),
   `claim_authority` (official `beforeEnterPlayerView`: an unheld entity's holder, set before its
-  first appear so the appear carries it).
+  first appear so the appear carries it), `AuthorityPrefs`, `AuthorityLocked` and
+  `unlock_authority` (which also drops a forced hold).
 - `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
   `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
   each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus

@@ -578,6 +578,17 @@ pub fn refresh_authority(world: &mut World);
 
 /// Gives a `Viewer` entity to `peer` at once; false for any other rule (053's authority calls).
 pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool;
+
+/// Official config `common` flags, inserted by 048 and 049 from the gadget or monster config.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AuthorityPrefs { pub to_scene_owner: bool, pub closest: bool }
+
+/// Official `canChangeAuthority` false: nothing moves the holder (048's seated driver).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct AuthorityLocked;
+
+/// Lifts `AuthorityLocked` and any forced hold (048's driver getting off).
+pub fn unlock_authority(world: &mut World, entity: Entity);
 ```
 
 - `Owner(uid)`: the owner's peer, never moves (avatars, team entities, client gadgets).
@@ -588,6 +599,23 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool;
   entity while another player sees it; distance alone never moves it (agent: the client running a
   monster's AI must not change every few metres). This is the official model: one client
   simulates each entity, and the server only chooses which.
+- A re-pick (official `refreshAuthority` after the holder's `onExitPlayerView`) ranks the
+  remaining viewers by the lowest `PlayerRtt` (none measured counts as official's `-1`, last;
+  ties keep peer order), or by distance when the config sets `isRefreshAuthWhenAuthOutSight`
+  (`AuthorityPrefs::closest`). Before either, disconnected viewers (the seam's `Disconnected`,
+  official `isConnected`) are skipped, and a viewer whose `LastPing` is more than 2 whole seconds
+  old ranks after every fresh one (official `getIsValidForAuthority`, which `Scene::onTimer`
+  sets); one that never pinged counts as fresh. The game crate writes both seam components. Not
+  built: official `Scene::onTimer` also re-picks everything a stale player holds, at most every
+  3 s (`refreshAuthorityByPeerId`).
+- A config setting `isForceRefreshAuthotiryToHost` (`AuthorityPrefs::to_scene_owner`, official
+  `beforeEnterPlayerView`): when the scene owner comes into view of such an entity held by another
+  peer, the owner takes it; one the owner sees at spawn starts on the owner. The change goes only
+  to the players already viewing the entity (official `validateAndGetViewingPlayers`), one notify
+  each; the owner reads the new holder from its own appear, which follows.
+- `AuthorityLocked` (official `Gadget::canChangeAuthority` through `GadgetVehicleComp`): while
+  set, no refresh, view change or `force_authority` moves the holder. `unlock_authority` lifts it
+  together with any `ForcedAuthority`, so the next refresh treats the entity as any `Viewer`'s.
 - `refresh_authority` runs in the tick after AOI (040 passes the view changes) and in 041's leave
   path. Changes of one call go out as one `EntityAuthorityChangeNotify { authority_change_list }`
   to every player in the scene; `entity_authority_info` is filled through `InfoHooks::entity`.
@@ -1624,7 +1652,15 @@ Unit tests:
   `authority_moves_only_when_the_holder_stops_seeing_the_entity`,
   `authority_changes_of_one_call_go_out_as_one_notify`,
   `a_departed_owners_entity_loses_authority_instead_of_passing_to_the_next_peer`,
-  `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`.
+  `a_viewer_entity_never_falls_back_to_a_host_in_another_scene`,
+  `a_force_to_host_entity_goes_to_the_owner_in_view_and_only_prior_viewers_hear_it`,
+  `a_force_to_host_entity_spawned_in_the_owners_view_starts_on_the_owner`,
+  `a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged`,
+  `a_viewer_with_no_rtt_yet_ranks_after_a_measured_one_and_ties_keep_peer_order`,
+  `a_locked_entity_keeps_its_holder_against_every_move_until_unlocked`,
+  `unlocking_drops_a_forced_holder_that_no_longer_sees_the_entity`,
+  `a_re_pick_skips_a_disconnected_viewer_however_close_or_quick`,
+  `a_re_pick_ranks_a_viewer_whose_last_ping_is_over_two_seconds_old_last`.
 - `invoke.rs`: `plan_forwards_excludes_the_sender_for_all_except_cur`,
   `plan_forwards_groups_receivers_with_identical_entries`,
   `local_and_only_server_entries_reach_nobody`, `to_host_and_to_all_guest_entries_reach_nobody`,
@@ -2584,3 +2620,15 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   request the world's quest lock now mirrors the owner's prop like the weather lock does
   (`game_time_lock.rs`), so a prop write unlocks the clock. Tests seen failing on `todo!()` stubs
   first. WLD-402's check is unticked, not run.
+- [11-27-2026] (07:27:53) Three official 3.4 authority rules (Authority): force-to-host configs go
+  to the scene owner on coming into view (`AuthorityPrefs::to_scene_owner`, also preferred at
+  spawn), a holder leaving view passes to the lowest-RTT viewer or the closest when the config
+  asks (`AuthorityPrefs::closest`), and `AuthorityLocked` freezes a seated vehicle's holder (048).
+  Tests seen failing on stubs first. WLD-403 to WLD-405 added with unticked checks; WLD-69's check
+  unticked since the re-pick changed. The stale-ping and disconnected filters are not built.
+- [11-27-2026] (08:00:28) Review fixes on the authority rules: the owner taking a force-to-host
+  entity in view is told only to players already viewing it; a re-pick skips disconnected viewers
+  and ranks a ping older than 2 s last (the seam now carries `LastPing` and `Disconnected`);
+  `unlock_authority` drops the forced hold with the lock. Tests seen failing first. WLD-403 and
+  WLD-404 reworded, WLD-405 gained a check; all unticked, not run. `RefreshEntityAuthNotify`
+  (official `onRefreshEntityAuthNotify`) not built: the 7.2 client's command id is not mapped.
