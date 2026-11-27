@@ -23,6 +23,8 @@ pub struct GachaReload {
     /// `resources.path`, read again on each reload.
     pack: PathBuf,
     latest: Arc<Mutex<Option<Arc<GachaTables>>>>,
+    /// Held across a whole reload; apart from `latest`, which a world starting mid-reload reads.
+    running: Arc<Mutex<()>>,
 }
 
 impl GachaReload {
@@ -30,6 +32,7 @@ impl GachaReload {
         Self {
             pack,
             latest: Arc::default(),
+            running: Arc::default(),
         }
     }
 
@@ -39,8 +42,14 @@ impl GachaReload {
     }
 }
 
-/// Blocking: checks the gacha area read again, then swaps it into every world; rows and worlds.
+/// Blocking, one at a time: checks the gacha area read again, then swaps it in; rows and worlds.
 pub(crate) fn reload(env: &RuntimeEnv) -> Result<(usize, usize), String> {
+    let _running = env
+        .gacha
+        .running
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+
     let config = ResourcesConfig {
         path: env.gacha.pack.clone(),
     };
