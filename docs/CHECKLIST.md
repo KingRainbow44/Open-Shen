@@ -22,22 +22,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **L18-4** The L17-6 rerun: the realm's own `HomeBasicInfoNotify` still carries no
-  `djinn_pos`/`djinn_rot` (the copy sent in Teyvat does), and no merchant appeared at the Friday
-  opening; a relog inside the realm sends no `HomeBasicInfoNotify` at all. Tests: HOM-60.
+- [ ] **L19-11** The realm merchant still never appears: every in-realm `HomeBasicInfoNotify`
+  now carries `djinn_pos`, `djinn_rot` and the open times, and a relog inside the realm no longer
+  stalls, but past the Friday open no merchant stands at the pose and the realm map shows none.
+  Tests: HOM-60.
   `PLAYER_CANCEL`. Tests: FEA-212.
-- [ ] **L17-6** (fixed for rerun) The realm merchant never showed in the realm: its
-  `HomeBasicInfoNotify` carried no `djinn_pos`/`djinn_rot`, as the in-realm shop info sent the
-  spot only while the shop was open. The 7.2 client builds the merchant itself from that pose and
-  the shop times, so a realm entered before the opening never got one. Official 3.4 always sends
-  the realm's spot; ours now does too. Tests: HOM-60.
-- [ ] **L18-4** (fixed for rerun) The L17-6 rerun: the realm's `HomeBasicInfoNotify` still had no
-  `djinn_pos`/`djinn_rot`, no merchant came at the Friday open, and a relog inside the realm sent
-  no `HomeBasicInfoNotify` and stalled before `PostEnterSceneReq`. Cause: the spot was rolled
-  among the saved layout's `weekend_djinn` spots, which that account's save lacks, so no spot and
-  no pose; official 3.4 `randomDjinnPos` reads the scene config, as ours now does. The login burst
-  in a home now sends that home's basic and comfort info, as official `notifyAllData`, and the
-  server's own merchant gadget is gone, as official spawns none (052, 11-26 entry). Tests: HOM-60.
 - [ ] **L17-5** (fixed for rerun) After the last fruit of tree crop 130001 is picked, the tree
   base gets a DIE disappear but the 7.2 client keeps drawing it until the realm is re-entered.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
