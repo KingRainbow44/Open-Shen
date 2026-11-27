@@ -7,7 +7,8 @@ use open_shen_types::{QuestId, Retcode};
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
 use crate::gate::Gate;
-use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
+use crate::reads::WorldReads;
 use crate::state::QuestBook;
 use crate::tables;
 use crate::trigger::update;
@@ -24,14 +25,21 @@ pub(super) fn add_quest_progress(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     Ok(())
 }
 
-/// Official only defers the rollback move while the avatar is dead; no rollback here moves.
+/// Official defers the rewind move while the current avatar is dead.
 pub(super) fn rollback_quest(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let to = QuestId(ExecParams::of(exec).u32(0)?);
+    let dead = (WorldReads::of(cx.world).cur_avatar_dead)(cx.world, cx.player);
+    let mode = if dead {
+        RewindMove::Deferred
+    } else {
+        RewindMove::Instant
+    };
 
+    let main = cx.main;
     push(
         cx.world,
         cx.player,
-        QuestOp::RollbackParent { main: cx.main, to },
+        QuestOp::RollbackParent { main, to, mode },
     );
     Ok(())
 }
@@ -190,13 +198,15 @@ mod tests {
     use crate::gate::Gate;
     use crate::handler::Handlers;
     use crate::ops::{AcceptSource, QuestOp};
+    use crate::rewind::PendingRewindMove;
+    use crate::scripts::{AvatarScript, QuestScript, ScriptPoint};
     use crate::state::{QUEST_VAR_COUNT, QuestBook, QuestState};
     use crate::testing::{
         COUNTER, COUNTER_GATE, COUNTER_LATE, COUNTER_NEXT, COUNTER_PRODUCERS, Harness, MAIN, NEXT,
         PROGRESS_MAIN, PROGRESS_QUEST, QUEST, REWIND, REWIND_MAIN, REWIND_NEXT, of, run_exec,
     };
     use crate::vars::{quest_global_var, quest_var};
-    use open_shen_types::MainQuestId;
+    use open_shen_types::{DungeonId, MainQuestId, SceneId};
 
     fn accept(harness: &mut Harness, quest: open_shen_types::QuestId) {
         harness.push(QuestOp::Accept {
@@ -430,6 +440,46 @@ mod tests {
         let book = harness.book();
         assert!(book.quest(REWIND_NEXT).is_none());
         assert_eq!(book.quest(REWIND).unwrap().state, QuestState::Unfinished);
+    }
+
+    #[test]
+    fn rollback_quest_defers_the_move_while_the_avatar_is_dead() {
+        let mut harness = Harness::new();
+        let point = ScriptPoint {
+            scene_id: SceneId(3),
+            name: "Q905Player".into(),
+            placed: None,
+        };
+        let avatar = AvatarScript {
+            point,
+            offline_dungeon_id: DungeonId(0),
+        };
+        let script = QuestScript {
+            avatar: Some(avatar),
+            ..QuestScript::default()
+        };
+        harness.rewind_script(REWIND_MAIN, REWIND, script);
+        harness.world.insert_resource(WorldReads {
+            cur_avatar_dead: |_, _| true,
+            ..WorldReads::default()
+        });
+        accept(&mut harness, REWIND);
+        harness.push(QuestOp::Finish { quest: REWIND });
+        harness.clear_events();
+
+        let rollback = &[&*REWIND.0.to_string()];
+        run_exec(
+            &mut harness,
+            REWIND_NEXT,
+            REWIND_MAIN,
+            rollback_quest,
+            rollback,
+        )
+        .unwrap();
+
+        let pending = harness.world.get::<PendingRewindMove>(harness.player);
+        assert_eq!(pending.map(|pending| pending.scene_id), Some(SceneId(3)));
+        assert!(harness.intents().is_empty());
     }
 
     #[test]

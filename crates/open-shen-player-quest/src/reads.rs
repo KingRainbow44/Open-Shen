@@ -21,6 +21,8 @@ pub struct WorldReads {
     pub group_pos: fn(&World, GroupId) -> Option<Vec3>,
     /// Official `isCurAvatarOnScene`; answers yes until the seam installs the world's.
     pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
+    /// A current avatar not `LIFE_ALIVE`; no avatar, or no seam, reads no.
+    pub cur_avatar_dead: fn(&World, Entity) -> bool,
     /// Found or loaded now in a scene the player's group execs reach; yes until installed.
     pub reaches_group: fn(&mut World, Uid, SceneId, GroupId) -> bool,
     /// Official `getCurDungeonId`: the dungeon the player stands in, if any.
@@ -67,6 +69,7 @@ impl Default for WorldReads {
             group_scene: |_, _| None,
             group_pos: |_, _| None,
             cur_avatar_on_scene: |_, _| true,
+            cur_avatar_dead: |_, _| false,
             reaches_group: |_, _, _, _| true,
             cur_dungeon: |_, _| None,
             dummy_point: |_, _, _| None,

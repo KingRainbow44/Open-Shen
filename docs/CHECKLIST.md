@@ -431,7 +431,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (4 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (16 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-17
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (18 tests): QST-3, QST-201, QST-203, QST-4, QST-5, QST-6, QST-7, QST-8, QST-206, QST-10, QST-13, QST-17, QST-18
 - [ ] **QST 9.2** The quest log, variables and quest notifies (3 tests): QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (11 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
@@ -674,7 +674,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (046 open question 3, off by default until each group's suite is settled): WLD-118
 - [ ] human decision (053 open question on the reference-only names): WLD-161, WLD-366, WLD-367, WLD-368
 - [ ] human decision (054 open question 1): ACC-75
-- [ ] human decision (058 open question "Quest scripts"): QST-18
 - [ ] human decision (058 open question "Random parent quests": official creates them only from scene encounters): QST-16
 - [ ] human decision (058 progress 11-26-2026, "Quest fail counts on 7.2"): PRO-92, QST-209
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71

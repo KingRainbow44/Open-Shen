@@ -96,7 +96,7 @@ impl TableReader {
     }
 
     /// `{ ["06Walk01"] = {..}, Q10101 = {..} }` with its keys; a number key fails the read.
-    pub(crate) fn named(&self, key: &str) -> Result<Vec<(String, TableReader)>, LuaError> {
+    pub fn named(&self, key: &str) -> Result<Vec<(String, TableReader)>, LuaError> {
         let mut named = Vec::new();
         for (key, entry) in self.keyed(key)? {
             let MemberKey::Name(name) = key else {
@@ -153,7 +153,7 @@ impl TableReader {
     }
 
     /// Array part, in order; absent is empty.
-    pub(crate) fn array<T: FromLua>(&self, key: &str) -> Result<Vec<T>, LuaError> {
+    pub fn array<T: FromLua>(&self, key: &str) -> Result<Vec<T>, LuaError> {
         let Some(array) = self.child(key)? else {
             return Ok(Vec::new());
         };

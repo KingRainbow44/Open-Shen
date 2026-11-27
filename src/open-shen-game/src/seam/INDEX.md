@@ -357,10 +357,11 @@ and info hooks, and the moderation callout.
   answered, once official's type and destination checks pass, with a straight line from the
   source to the first destination (`079#scene-nav-data`); the 7.2 `ToTheMoonQueryPathReq`
   option `FIRST_CAN_GO` goes to the first of `destination_pos_list`.
-- `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
+- `quest.rs`: Quest routes when player-quest is registered: the `Login` hook setting a pending
+  big-world rewind move as the return location, `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group (`group_scene`, shared with the exploration seam), the position its
-  scene block lists for a group, the current avatar on scene, a group in reach, the current dungeon, a
+  scene block lists for a group, the current avatar on scene, the current avatar dead, a group in reach, the current dungeon, a
   scene dummy point's position, the gadget id of the vehicle ridden, the group and config of a
   gadget of the player's scene by entity id), `EnteredScene` (a dungeon scene's also as `EnterDungeon`; the
   owner's own home world scene as `Entered::MyHomeWorld`),

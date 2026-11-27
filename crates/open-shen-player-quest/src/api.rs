@@ -10,7 +10,7 @@ use crate::exec::run_execs;
 use crate::gate::{Gate, Startability, startability_with};
 use crate::handler::Handlers;
 use crate::lifecycle::{accept_by_cond, check_accept, children_of};
-use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{notify, plugins, tables};
 
@@ -168,7 +168,8 @@ pub fn rollback_parent(
     if parent_state(world, player, main) != Some(ParentQuestState::None) {
         return Err(Retcode::QUEST_NOT_EXIST);
     }
-    push(world, player, QuestOp::RollbackParent { main, to });
+    let mode = RewindMove::Instant;
+    push(world, player, QuestOp::RollbackParent { main, to, mode });
     Ok(())
 }
 

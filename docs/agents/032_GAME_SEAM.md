@@ -2152,3 +2152,9 @@ None.
   `initEnterSceneAvatar` skip `changeCurAvatar`); the char amusement switch, the recalls and
   fishing keep `set_scene_team`. The test runtime records the event (`record_avatar_changes`,
   `avatar_changes`, `first_team`). Tests in 057's progress; no in-game check.
+- [11-26-2026] (19:17:59) From 058's quest scripts (`feat/player-quest-share-config-scripts`): the preset
+  inserts `QuestScripts`, read in `group_scripts` after the dummy points; `seam/quest.rs` installs
+  `WorldReads::cur_avatar_dead` (the current avatar not `LIFE_ALIVE`) and a `Login` hook, after
+  quest's, that takes player-quest's `PendingRewindMove` and, in the owner's big world, sets it as
+  world-scene's return location (official `notifyPlayerData`). Test
+  `a_login_resumes_at_a_pending_big_world_rewind_point`; in-game checks on QST-18.

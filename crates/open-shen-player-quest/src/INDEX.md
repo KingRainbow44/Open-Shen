@@ -274,7 +274,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `updateRewardNum`, reset by the daily boundary), `reward` (the drop and the count under a cap,
   `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  group position, current avatar on scene, group reach, current dungeon, dummy point, own world, city level,
+  group position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,
   learned recipe, current vehicle, Invokation exp overflow, group region and talked-to gadget
   reads the seam installs.
@@ -289,6 +289,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.
+- `rewind.rs`: What a rollback restores from the share config: `restore_vars` (official
+  `rollbackQuestVar`), `move_player` (official `movePosAfterRollbackQuest`, at once or kept as
+  `PendingRewindMove`) and `take_rewind_move`, which the seam's login entry calls.
+- `scripts.rs`: `QuestScripts` (official `ParentQuestScriptConfig` per main: `rewind_data` and
+  `quest_data` with avatar, NPC and transmit points, monsters, items, gadgets and quest vars),
+  `resolve` (official `rewriteQuestScript`), `rewind_vars`, `rewind_avatar`.
 - `shape.rs`: 080's accept shape check over `QuestTables`: `finished_before` (followed within a
   main), `shape` with `ShapeFinding`, `ShapeKind` and its `Strength`, `render_text` and
   `render_json` for `quest-report --shape`.

@@ -1,0 +1,271 @@
+//! The share configs (`Q<main>ShareConfig.lua`) as official `ParentQuestScriptConfig`.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{
+    DungeonId, GadgetId, ItemId, MainQuestId, MonsterId, NpcId, PointId, QuestId, SceneId, Vec3,
+};
+
+use crate::content::scene::placed_point;
+
+/// Official `parent_quest_script_config_map`; filled once by the game, shared by every world.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct QuestScripts(Arc<HashMap<MainQuestId, ParentQuestScript>>);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ParentQuestScript {
+    /// `rewind_data`, by sub quest.
+    pub rewind: BTreeMap<QuestId, QuestScript>,
+    /// `quest_data`, by sub quest.
+    pub quest: BTreeMap<QuestId, QuestScript>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QuestScript {
+    pub avatar: Option<AvatarScript>,
+    pub npcs: Vec<NpcScript>,
+    pub monsters: Vec<MonsterId>,
+    pub items: Vec<ItemId>,
+    pub gadgets: Vec<GadgetScript>,
+    pub quest_var: Vec<i32>,
+    pub transmit_points: Vec<TransmitPointScript>,
+}
+
+/// A dummy point name of its scene; `placed` stays `None` until resolved, or when it never is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptPoint {
+    pub scene_id: SceneId,
+    pub name: Arc<str>,
+    pub placed: Option<Placement>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Placement {
+    pub pos: Vec3,
+    pub rot: Vec3,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AvatarScript {
+    pub point: ScriptPoint,
+    /// Zero for none; a point outside a player scene is reached only inside this dungeon.
+    pub offline_dungeon_id: DungeonId,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NpcScript {
+    pub id: NpcId,
+    pub room_id: u32,
+    pub point: ScriptPoint,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GadgetScript {
+    pub id: GadgetId,
+    pub chest_drop_id: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TransmitPointScript {
+    pub point_id: PointId,
+    pub point: ScriptPoint,
+}
+
+impl QuestScripts {
+    /// Official `rewriteQuestScript`; returns the scripts and how many points stayed unplaced.
+    pub fn resolve(
+        mut parents: HashMap<MainQuestId, ParentQuestScript>,
+        dummy_point: impl Fn(SceneId, &str) -> Option<Placement>,
+    ) -> (Self, usize) {
+        let mut unplaced = 0;
+        for parent in parents.values_mut() {
+            let scripts = parent.rewind.values_mut().chain(parent.quest.values_mut());
+            for point in scripts.flat_map(QuestScript::points_mut) {
+                point.placed = place(point, &dummy_point);
+                unplaced += usize::from(point.placed.is_none());
+            }
+        }
+
+        (Self(Arc::new(parents)), unplaced)
+    }
+
+    pub fn parents(&self) -> &HashMap<MainQuestId, ParentQuestScript> {
+        &self.0
+    }
+
+    /// Official `findQuestVar`: `rewind_data` only, empty when the quest has no entry.
+    pub fn rewind_vars(&self, main: MainQuestId, quest: QuestId) -> &[i32] {
+        self.rewind(main, quest)
+            .map_or(&[], |script| script.quest_var.as_slice())
+    }
+
+    /// Official `findAvatarConfig`: `rewind_data` only, and only once its point is placed.
+    pub fn rewind_avatar(&self, main: MainQuestId, quest: QuestId) -> Option<&AvatarScript> {
+        let avatar = self.rewind(main, quest)?.avatar.as_ref()?;
+        avatar.point.placed.is_some().then_some(avatar)
+    }
+
+    fn rewind(&self, main: MainQuestId, quest: QuestId) -> Option<&QuestScript> {
+        self.0.get(&main)?.rewind.get(&quest)
+    }
+}
+
+impl QuestScript {
+    fn points_mut(&mut self) -> Vec<&mut ScriptPoint> {
+        let avatar = self.avatar.iter_mut().map(|avatar| &mut avatar.point);
+        let npcs = self.npcs.iter_mut().map(|npc| &mut npc.point);
+        let transmit = self
+            .transmit_points
+            .iter_mut()
+            .map(|point| &mut point.point);
+        avatar.chain(npcs).chain(transmit).collect()
+    }
+}
+
+/// A placed name carries its own pose; official only checks it against the numbered point.
+fn place(
+    point: &ScriptPoint,
+    dummy_point: impl Fn(SceneId, &str) -> Option<Placement>,
+) -> Option<Placement> {
+    let Some(placed) = point.name.trim().strip_prefix('[') else {
+        return dummy_point(point.scene_id, &point.name);
+    };
+    let (pos, rot) = placed_point(placed)?;
+    Some(Placement {
+        pos,
+        rot: rot.unwrap_or(Vec3::ZERO),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MAIN: MainQuestId = MainQuestId(381);
+    const STEP: QuestId = QuestId(38101);
+
+    fn point(scene_id: u32, name: &str) -> ScriptPoint {
+        ScriptPoint {
+            scene_id: SceneId(scene_id),
+            name: name.into(),
+            placed: None,
+        }
+    }
+
+    fn avatar(name: &str) -> AvatarScript {
+        AvatarScript {
+            point: point(3, name),
+            offline_dungeon_id: DungeonId(0),
+        }
+    }
+
+    fn known(scene_id: SceneId, name: &str) -> Option<Placement> {
+        let placement = Placement {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        (scene_id == SceneId(3) && name == "Q381Player").then_some(placement)
+    }
+
+    fn one_parent(
+        rewind: QuestScript,
+        quest: QuestScript,
+    ) -> HashMap<MainQuestId, ParentQuestScript> {
+        let parent = ParentQuestScript {
+            rewind: BTreeMap::from([(STEP, rewind)]),
+            quest: BTreeMap::from([(STEP, quest)]),
+        };
+        HashMap::from([(MAIN, parent)])
+    }
+
+    #[test]
+    fn a_point_resolves_by_name_in_its_scene_or_from_its_placed_form() {
+        let rewind = QuestScript {
+            avatar: Some(avatar("Q381Player")),
+            transmit_points: vec![TransmitPointScript {
+                point_id: PointId(1),
+                point: point(3, "[3_7940:-379.5,241.5,2698.5,0.000,181.0,0.000]"),
+            }],
+            npcs: vec![NpcScript {
+                id: NpcId(1009),
+                room_id: 0,
+                point: point(3, "[3_13649:2191.5,211.5,-875.5]"),
+            }],
+            ..QuestScript::default()
+        };
+
+        let (scripts, unplaced) =
+            QuestScripts::resolve(one_parent(rewind, QuestScript::default()), known);
+
+        assert_eq!(unplaced, 0);
+        let script = &scripts.parents()[&MAIN].rewind[&STEP];
+        let avatar = script.avatar.as_ref().unwrap();
+        assert_eq!(avatar.point.placed, known(SceneId(3), "Q381Player"));
+        let placed = Placement {
+            pos: Vec3::new(-379.5, 241.5, 2698.5),
+            rot: Vec3::new(0.0, 181.0, 0.0),
+        };
+        assert_eq!(script.transmit_points[0].point.placed, Some(placed));
+        let bare = Placement {
+            pos: Vec3::new(2191.5, 211.5, -875.5),
+            rot: Vec3::ZERO,
+        };
+        assert_eq!(script.npcs[0].point.placed, Some(bare));
+    }
+
+    #[test]
+    fn an_unresolved_point_stays_unplaced() {
+        let rewind = QuestScript {
+            avatar: Some(avatar("Q381Elsewhere")),
+            ..QuestScript::default()
+        };
+        let quest = QuestScript {
+            npcs: vec![NpcScript {
+                id: NpcId(1009),
+                room_id: 0,
+                point: point(1006, "Q381Player"),
+            }],
+            ..QuestScript::default()
+        };
+
+        let (scripts, unplaced) = QuestScripts::resolve(one_parent(rewind, quest), known);
+
+        assert_eq!(unplaced, 2);
+        let parent = &scripts.parents()[&MAIN];
+        assert_eq!(
+            parent.rewind[&STEP].avatar.as_ref().unwrap().point.placed,
+            None
+        );
+        assert_eq!(parent.quest[&STEP].npcs[0].point.placed, None);
+        assert_eq!(scripts.rewind_avatar(MAIN, STEP), None);
+    }
+
+    #[test]
+    fn rewind_lookups_read_rewind_data_only() {
+        let rewind = QuestScript {
+            quest_var: vec![2, -1],
+            ..QuestScript::default()
+        };
+        let quest = QuestScript {
+            avatar: Some(avatar("Q381Player")),
+            quest_var: vec![7],
+            ..QuestScript::default()
+        };
+        let (scripts, _) = QuestScripts::resolve(one_parent(rewind, quest), known);
+
+        assert_eq!(scripts.rewind_vars(MAIN, STEP), [2, -1]);
+        assert_eq!(scripts.rewind_avatar(MAIN, STEP), None);
+        assert!(scripts.rewind_vars(MAIN, QuestId(38102)).is_empty());
+        assert!(scripts.rewind_vars(MainQuestId(382), STEP).is_empty());
+
+        let rewind = QuestScript {
+            avatar: Some(avatar("Q381Player")),
+            ..QuestScript::default()
+        };
+        let (scripts, _) = QuestScripts::resolve(one_parent(rewind, QuestScript::default()), known);
+        let found = scripts.rewind_avatar(MAIN, STEP).unwrap();
+        assert_eq!(found.point.placed, known(SceneId(3), "Q381Player"));
+    }
+}

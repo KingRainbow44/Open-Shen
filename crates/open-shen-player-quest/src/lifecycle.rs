@@ -26,11 +26,11 @@ use crate::gate::{Gate, Startability, startability_with};
 use crate::handler::Handlers;
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
-use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::trigger::{quest_var_changed, update};
-use crate::{inference, reward};
+use crate::{inference, reward, rewind};
 use crate::{plugins, tables};
 
 /// What official `Quest::checkAndUpdateState` does once the counters moved.
@@ -61,7 +61,9 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
         QuestOp::CancelParent { main } => {
             drop_parent(world, player, main, ParentQuestState::Canceled)
         }
-        QuestOp::RollbackParent { main, to } => rollback_parent(world, player, main, to),
+        QuestOp::RollbackParent { main, to, mode } => {
+            rollback_parent(world, player, main, to, mode)
+        }
         QuestOp::CondMeet => {
             crate::cond_meet::flush(world, player);
             Ok(())
@@ -600,6 +602,7 @@ fn rollback_parent(
     player: Entity,
     main: MainQuestId,
     to: QuestId,
+    mode: RewindMove,
 ) -> Result<(), QuestError> {
     let data = tables(world);
     let quests = data.quest();
@@ -654,6 +657,9 @@ fn rollback_parent(
         },
     ];
     push_all(world, player, again);
+
+    rewind::restore_vars(world, player, main, to);
+    rewind::move_player(world, player, main, to, mode);
     Ok(())
 }
 
@@ -750,7 +756,8 @@ fn rollback_all(world: &mut World, player: Entity) {
             .get::<QuestBook>(player)
             .and_then(|book| last_live_rewind(data.quest(), book, main));
         if let Some(to) = to {
-            push(world, player, QuestOp::RollbackParent { main, to });
+            let mode = RewindMove::Deferred;
+            push(world, player, QuestOp::RollbackParent { main, to, mode });
         }
     }
 }
@@ -873,18 +880,21 @@ fn players(world: &World, player: Entity) -> u32 {
 mod tests {
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+    use open_shen_player_core::intent::{TransferDest, TransferPlayer, TransferReason};
     use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game as wire;
-    use open_shen_types::{ItemCount, Retcode};
+    use open_shen_types::{DungeonId, ItemCount, Retcode, SceneId, Vec3};
 
     use super::*;
+    use crate::rewind::{PendingRewindMove, take_rewind_move};
+    use crate::scripts::{AvatarScript, QuestScript, ScriptPoint};
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
         GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL,
-        MIDDLE, NEXT, PARALLEL, QUEST, RANGE_QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
-        ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST, SINGLE,
-        SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
+        MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN,
+        REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
+        SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -1363,6 +1373,7 @@ mod tests {
         harness.push(QuestOp::RollbackParent {
             main: REWIND_MAIN,
             to: REWIND,
+            mode: RewindMove::Instant,
         });
 
         let book = harness.book();
@@ -1390,6 +1401,7 @@ mod tests {
         harness.push(QuestOp::RollbackParent {
             main: REWIND_MAIN,
             to: REWIND,
+            mode: RewindMove::Instant,
         });
 
         assert!(harness.cleared_ranges().contains(&REWIND_NEXT));
@@ -1417,6 +1429,7 @@ mod tests {
         harness.push(QuestOp::RollbackParent {
             main: REWIND_MAIN,
             to: REWIND,
+            mode: RewindMove::Instant,
         });
 
         let book = harness.book();
@@ -1435,6 +1448,7 @@ mod tests {
         harness.push(QuestOp::RollbackParent {
             main: MAIN,
             to: QUEST,
+            mode: RewindMove::Instant,
         });
 
         let book = harness.book();
@@ -1659,6 +1673,7 @@ mod tests {
         harness.push(QuestOp::RollbackParent {
             main: MAIN,
             to: NEXT,
+            mode: RewindMove::Instant,
         });
 
         assert!(harness.sent().is_empty());
@@ -1676,6 +1691,7 @@ mod tests {
         harness.push(QuestOp::RollbackParent {
             main: REWIND_MAIN,
             to: REWIND,
+            mode: RewindMove::Instant,
         });
 
         let book = harness.book();
@@ -1695,10 +1711,189 @@ mod tests {
         harness.push(QuestOp::RollbackParent {
             main: SINGLE,
             to: SINGLE_QUEST,
+            mode: RewindMove::Instant,
         });
 
         assert!(harness.sent().is_empty());
         assert!(harness.quest_states().is_empty());
+    }
+
+    /// `REWIND` finished, so `REWIND_NEXT` is live; packets and events dropped.
+    fn rewind_ready(harness: &mut Harness) {
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        harness.sent();
+        harness.clear_events();
+    }
+
+    fn rollback_to_rewind(harness: &mut Harness, mode: RewindMove) {
+        harness.push(QuestOp::RollbackParent {
+            main: REWIND_MAIN,
+            to: REWIND,
+            mode,
+        });
+    }
+
+    fn rewind_avatar(scene_id: u32, offline_dungeon_id: u32) -> QuestScript {
+        let point = ScriptPoint {
+            scene_id: SceneId(scene_id),
+            name: "Q905Player".into(),
+            placed: None,
+        };
+        let avatar = AvatarScript {
+            point,
+            offline_dungeon_id: DungeonId(offline_dungeon_id),
+        };
+
+        QuestScript {
+            avatar: Some(avatar),
+            ..QuestScript::default()
+        }
+    }
+
+    fn rewind_transfer(scene_id: u32) -> String {
+        let transfer = TransferPlayer {
+            uid: UID,
+            dest: TransferDest::Position {
+                scene_id: SceneId(scene_id),
+                pos: PLACED.pos,
+                rot: PLACED.rot,
+            },
+            reason: TransferReason::Quest,
+        };
+        format!("{transfer:?}")
+    }
+
+    fn pending(harness: &Harness) -> Option<PendingRewindMove> {
+        harness
+            .world
+            .get::<PendingRewindMove>(harness.player)
+            .copied()
+    }
+
+    #[test]
+    fn rollback_restores_the_rewind_vars_keeping_the_negative_ones() {
+        let mut harness = Harness::new();
+        let vars = QuestScript {
+            quest_var: vec![2, -1, 4],
+            ..QuestScript::default()
+        };
+        harness.rewind_script(REWIND_MAIN, REWIND, vars);
+        rewind_ready(&mut harness);
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        let parent = book.parents.get_mut(&REWIND_MAIN).unwrap();
+        parent.quest_vars[..3].copy_from_slice(&[5, 6, 7]);
+        let seq = parent.quest_var_seq;
+
+        rollback_to_rewind(&mut harness, RewindMove::Instant);
+
+        let parent = harness.book().parent(REWIND_MAIN).unwrap();
+        assert_eq!(parent.quest_vars[..4], [2, 6, 4, 0]);
+        assert_eq!(parent.quest_var_seq, seq + 1);
+        let sent = kinds(&harness.sent());
+        assert_eq!(sent[0], MessageKind::QuestUpdateQuestVarNotify);
+        assert_eq!(sent[1], MessageKind::QuestDelNotify);
+    }
+
+    #[test]
+    fn rollback_without_rewind_vars_moves_no_sequence() {
+        let mut harness = Harness::new();
+        rewind_ready(&mut harness);
+        let seq = harness.book().parent(REWIND_MAIN).unwrap().quest_var_seq;
+
+        rollback_to_rewind(&mut harness, RewindMove::Instant);
+
+        assert_eq!(
+            harness.book().parent(REWIND_MAIN).unwrap().quest_var_seq,
+            seq
+        );
+        let sent = kinds(&harness.sent());
+        assert!(!sent.contains(&MessageKind::QuestUpdateQuestVarNotify));
+        assert!(harness.intents().is_empty());
+    }
+
+    #[test]
+    fn an_instant_rollback_moves_the_player_to_the_rewind_avatar_point() {
+        let mut harness = Harness::new();
+        harness.rewind_script(REWIND_MAIN, REWIND, rewind_avatar(3, 0));
+        rewind_ready(&mut harness);
+
+        rollback_to_rewind(&mut harness, RewindMove::Instant);
+
+        assert_eq!(harness.intents(), [rewind_transfer(3)]);
+        assert_eq!(pending(&harness), None);
+    }
+
+    #[test]
+    fn a_deferred_rollback_keeps_the_first_pending_move() {
+        let mut harness = Harness::new();
+        harness.rewind_script(REWIND_MAIN, REWIND, rewind_avatar(3, 0));
+        rewind_ready(&mut harness);
+
+        rollback_to_rewind(&mut harness, RewindMove::Deferred);
+        harness.rewind_script(REWIND_MAIN, REWIND, rewind_avatar(1080, 0));
+        rollback_to_rewind(&mut harness, RewindMove::Deferred);
+
+        let first = PendingRewindMove {
+            scene_id: SceneId(3),
+            pos: PLACED.pos,
+            rot: PLACED.rot,
+        };
+        assert_eq!(pending(&harness), Some(first));
+        assert!(harness.intents().is_empty());
+        assert_eq!(
+            take_rewind_move(&mut harness.world, harness.player),
+            Some(first)
+        );
+        assert_eq!(pending(&harness), None);
+    }
+
+    #[test]
+    fn a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon() {
+        let mut harness = Harness::new();
+        harness.rewind_script(REWIND_MAIN, REWIND, rewind_avatar(20299, 0));
+        rewind_ready(&mut harness);
+        rollback_to_rewind(&mut harness, RewindMove::Instant);
+        assert!(harness.intents().is_empty());
+
+        harness.rewind_script(REWIND_MAIN, REWIND, rewind_avatar(20299, 7));
+        rollback_to_rewind(&mut harness, RewindMove::Instant);
+        assert!(harness.intents().is_empty());
+
+        harness.world.insert_resource(WorldReads {
+            cur_dungeon: |_, _| Some(DungeonId(7)),
+            location: |_, _| Some((SceneId(20299), Vec3::ZERO)),
+            ..WorldReads::default()
+        });
+        rollback_to_rewind(&mut harness, RewindMove::Instant);
+        assert_eq!(harness.intents(), [rewind_transfer(20299)]);
+    }
+
+    #[test]
+    fn a_rollback_to_an_unstarted_target_restores_nothing() {
+        let mut harness = Harness::new();
+        let mut script = rewind_avatar(3, 0);
+        script.quest_var = vec![2];
+        harness.rewind_script(REWIND_MAIN, REWIND, script);
+        harness.handlers(TestHandlers::Refuse);
+        harness.push(accept_op(REWIND_NEXT, AcceptSource::Gm));
+        assert!(harness.book().quest(REWIND).is_none());
+        harness.sent();
+        harness.clear_events();
+        let seq = harness.book().parent(REWIND_MAIN).unwrap().quest_var_seq;
+
+        rollback_to_rewind(&mut harness, RewindMove::Instant);
+
+        assert_eq!(
+            harness.book().parent(REWIND_MAIN).unwrap().quest_var_seq,
+            seq
+        );
+        assert_eq!(
+            harness.book().parent(REWIND_MAIN).unwrap().quest_var_seq,
+            seq
+        );
+        assert!(harness.intents().is_empty());
+        assert_eq!(pending(&harness), None);
     }
 
     #[test]

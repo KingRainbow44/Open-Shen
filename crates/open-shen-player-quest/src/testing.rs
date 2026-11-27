@@ -8,6 +8,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::trial::TrialId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::intent::TransferPlayer;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
@@ -50,12 +51,13 @@ use crate::intent::{
     UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
+use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
     BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, TalkExec, TalkExecType, TalkRow,
     TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
-use open_shen_types::{DropId, EntityId, GroupId, TalkId};
+use open_shen_types::{DropId, EntityId, GroupId, TalkId, Vec3};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -1804,6 +1806,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<ReviveTeam>);
         registrar.on_intent(log_intent::<TransferToScenePoint>);
+        registrar.on_intent(log_intent::<TransferPlayer>);
         registrar.on_intent(log_intent::<SetGadgetTalkState>);
         registrar.on_intent(log_intent::<RegisterQuestSceneRange>);
     },
@@ -2009,7 +2012,24 @@ impl Harness {
     pub fn coop_vars(&self) -> Vec<MainCoopVarSet> {
         self.world.resource::<StateLog>().coop_vars.clone()
     }
+
+    /// `script` as the `rewind_data` of `quest`, every point placed at `placed`.
+    pub fn rewind_script(&mut self, main: MainQuestId, quest: QuestId, script: QuestScript) {
+        let parent = ParentQuestScript {
+            rewind: BTreeMap::from([(quest, script)]),
+            ..ParentQuestScript::default()
+        };
+        let (scripts, _) =
+            QuestScripts::resolve(HashMap::from([(main, parent)]), |_, _| Some(PLACED));
+        self.world.insert_resource(scripts);
+    }
 }
+
+/// Where `Harness::rewind_script` places every point.
+pub(crate) const PLACED: Placement = Placement {
+    pos: Vec3::new(10.0, 20.0, 30.0),
+    rot: Vec3::new(0.0, 90.0, 0.0),
+};
 
 /// Runs one exec handler as `quest` of `main` would, then settles what it pushed.
 pub(crate) fn run_exec(
