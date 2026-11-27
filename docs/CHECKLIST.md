@@ -141,12 +141,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the
   page's first tick reset it; the end time is now the run's scene ms plus the limit in ms (050,
   11-26 14:00 entry). Tests: DUN-89.
-- [ ] **L14-1** (fixed for rerun) F on the talk gadget "Strange Traces" (group 133107249, config
-  249005) sent `GadgetInteractReq` START, answered 802, and talk 1101925 never started. The 802 is
-  official 3.4 (`Gadget::interactCheck` refuses a gadget whose script sets `is_enable_interact =
-  false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
-  cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
-  first (060, 11-26 entry). Tests: QST-227.
 - [ ] **L15-7** (fixed for rerun) A Serenitea Pot visit request the owner answered 10.1 s after
   the notify (the 7.2 owner client's own decline as its popup ran out) got
   `PlayerApplyEnterHomeResultRsp` -1, and the visitor's card stayed "Pending Approval". The
