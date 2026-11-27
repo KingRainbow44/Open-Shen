@@ -252,8 +252,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `video_key_text`, the key as the decimal text 7.2 reads.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
-  `afterQuestOpProcessed`), `push_next` (ahead of every waiting op: a parent fail or cancel's
-  removes), `guarded`, `is_queued`, `is_accept_queued`, `is_remove_queued`, the
+  `afterQuestOpProcessed`), `guarded`, `is_queued`, `is_accept_queued`, `is_remove_queued`, the
   official `QuestOperator` queue and guard, with a 2000 op drain cap (official's is 1,000,000).
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars and
   the last dungeon settles (a
