@@ -18,8 +18,9 @@ use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::formula::drop;
 use open_shen_resources::{
     DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
-    DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond, DailyTaskType,
-    MainQuestType, QuestCond, QuestCondType, QuestExec, ResourcePack, Table, TalkExec,
+    DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond,
+    DailyTaskTables, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
+    ResourcePack, Table, TalkExec,
 };
 use open_shen_types::{
     ConfigId, DropId, GadgetId, GroupId, ItemCount, MonsterId, PointId, QuestId, Retcode, RewardId,
@@ -180,8 +181,7 @@ fn split_ids(slot: &str) -> Vec<u32> {
 
 /// Official `tryRefresh`: `false` when a refresh already ran today.
 pub(crate) fn try_refresh(world: &mut World, player: Entity, tell: Tell) -> bool {
-    // A guest's commissions belong to their own world, not to this one.
-    if uid(world, player) != Some(world.resource::<WorldOwner>().uid) {
+    if !is_owner(world, player) {
         return false;
     }
     let Some(last) = world
@@ -223,6 +223,21 @@ fn do_refresh(world: &mut World, player: Entity, now: UnixMillis, tell: Tell) {
     if tell == Tell::Client {
         broadcast(world, player);
     }
+}
+
+/// A fresh `DailyTaskInfo`: no progress, the reward of the player's level band.
+fn issued(daily: &DailyTaskTables, id: u32, player_level: u32) -> DailyTask {
+    let reward = daily.task_reward(id, player_level).unwrap_or_default();
+    DailyTask {
+        drop_id: reward.drop_id,
+        preview_reward_id: reward.preview_reward_id,
+        ..DailyTask::default()
+    }
+}
+
+/// A guest's commissions belong to their own world, not to this one.
+fn is_owner(world: &World, player: Entity) -> bool {
+    uid(world, player) == Some(world.resource::<WorldOwner>().uid)
 }
 
 /// Official `clear`: scene groups go, quest tasks' parents are cancelled, vars stay.
@@ -316,13 +331,7 @@ fn generate_tasks(world: &mut World, player: Entity) -> bool {
         return false;
     };
     for id in &generated.tasks {
-        let reward = daily.task_reward(*id, player_level).unwrap_or_default();
-        let task = DailyTask {
-            drop_id: reward.drop_id,
-            preview_reward_id: reward.preview_reward_id,
-            ..DailyTask::default()
-        };
-        held.tasks.insert(*id, task);
+        held.tasks.insert(*id, issued(daily, *id, player_level));
     }
     held.random_city = generated.random_city;
     held.sure_pool = generated.sure_kept;
