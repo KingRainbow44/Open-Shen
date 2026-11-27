@@ -4046,14 +4046,15 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - [ ] **In-game:** open a free reward chest of a blossom-type event (no resin cost); it opens at
     once with no resin dialog and the Condensed Resin option is not offered.
 - [x] **WLD-237** In co-op each qualified player claims a blossom once and the chest stays 10 s
-  after the first claim (`BlossomChestInfoNotify`); a guest below the host's world level is refused.
+  after the first claim (`BlossomChestInfoNotify`), or goes at once when every qualified player
+  has claimed; a guest below the host's world level is refused.
   - unit-tested: world-gadget `a_coop_claim_keeps_the_chest_for_ten_seconds_then_it_goes`,
     `a_guest_below_the_hosts_world_level_is_refused`,
     `a_blossom_chest_records_its_reward_point_until_it_goes`
   - see also: FEA-132
   - [ ] **In-game:** in co-op, with the guest at the host's world level, clear the ley line blossom
-    of group 133001375 (scene 3); each player opens the chest once, and 10 s after the first claim
-    the chest fades for both.
+    of group 133001375 (scene 3); with only one claim the chest fades for both 10 s after it, and
+    once both players have claimed it goes at once.
 - [x] **WLD-238** A blossom chest comes back with its claims and life timer after its group reloads,
   also after the clock was set back during its life (`BlossomChestInfoNotify` resent).
   - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
