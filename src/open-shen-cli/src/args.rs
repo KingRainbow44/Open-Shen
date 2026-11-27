@@ -235,16 +235,22 @@ pub enum PlayerCommand {
 }
 
 #[derive(Debug, Args)]
-#[group(required = true, multiple = false)]
 pub struct FindArgs {
+    #[command(flatten)]
+    pub key: FindKey,
+    #[arg(long, default_value_t = 0)]
+    pub limit: u32,
+}
+
+#[derive(Debug, Args)]
+#[group(required = true, multiple = false)]
+pub struct FindKey {
     #[arg(long)]
     pub uid: Option<u32>,
     #[arg(long)]
     pub account: Option<u32>,
     #[arg(long)]
     pub nickname: Option<String>,
-    #[arg(long, default_value_t = 0)]
-    pub limit: u32,
 }
 
 #[derive(Debug, Subcommand)]
@@ -1148,5 +1154,27 @@ mod tests {
         assert_eq!(list(&cursor), (100, Some(7), Some(4)));
         assert!(Cli::try_parse_from(over.iter().chain(&["--limit", "101"])).is_err());
         assert!(Cli::try_parse_from(over.iter().chain(&half)).is_err());
+    }
+
+    #[test]
+    fn find_takes_exactly_one_key_and_a_limit_beside_it() {
+        let find = |args: &[&str]| {
+            let full = ["open-shen-cli", "--token", "t", "player", "find"];
+            Cli::try_parse_from(full.iter().chain(args))
+        };
+
+        let Ok(Cli {
+            command: Command::Player(PlayerCommand::Find(found)),
+            ..
+        }) = find(&["--nickname", "second2", "--limit", "5"])
+        else {
+            panic!("a nickname with a limit does not parse");
+        };
+        assert_eq!(found.key.nickname.as_deref(), Some("second2"));
+        assert_eq!(found.limit, 5);
+
+        assert!(find(&["--limit", "5"]).is_err());
+        assert!(find(&[]).is_err());
+        assert!(find(&["--uid", "1", "--nickname", "second2"]).is_err());
     }
 }
