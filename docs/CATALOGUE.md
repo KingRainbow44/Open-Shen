@@ -742,7 +742,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - [x] **In-game:** finish the born screen and open the traveler's attributes page; the ATK shown includes the Dull Blade's 23 base ATK.
   - [x] **In-game:** equip two artifacts of one set; the set's two-piece bonus shows as active and its prop is on the attributes page.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats match the new level and the worn equipment.
-  - [ ] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins, which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed value, as official.
+  - [x] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins, which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed value, as official.
 - [x] **ACC-143** Talents, passives and each skill's proud skill feed the talent source in official `foreachMyTalent` order: `addProps`, ability hashes and open configs with params; the current depot's ability group feeds the skill depot source.
   - unit-tested: player-core `talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last`, `a_talent_s_extra_levels_pick_the_raised_level_proud_skill`, `a_promotion_grants_the_ability_of_the_passive_it_opens`, `depot_abilities_are_the_depot_group_s_targets_in_order`, `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`
 - [x] **ACC-144** Max energy is the energy skill's cost under its element; special energy bursts (Mavuika, Skirk) get their gauge size and burst cost (ACC-225's `energy` check shows both gauges).
