@@ -1129,7 +1129,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
   - [x] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
 - [x] **ACC-220** `mail <title> <text> [item:count...]` sends a mail to the target.
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`
-  - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
+  - [x] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
 - [x] **ACC-221** `openstate <id> [value]` sets one open state (value 0 closes it), `openstate all` sends every stored state in one update without flooding the gate.
   - unit-tested: player-core `set_many_sends_one_update_notify_of_every_stored_state`, `set_many_compares_against_the_value_before_the_call`
   - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run `openstate all`; the session stays open, gate logs no `over the rate limit` line and its inbound log no burst of cmd id 6949, and the Paimon menu, chat and the menu's other buttons show at once and stay after a relog.
