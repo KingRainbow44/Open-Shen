@@ -742,6 +742,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    14), sent from a page's two record fields unless a saved check on the pair already passes. No
    earlier client names it, so it stays unmapped. Answered (human, 11-24-2026): recover it from
    the 7.2 client statically first; an unmatched 7.2 counterpart counts as refactored (11-21).
+   Settled from the 7.2 client (11-27-2026 progress entry): 9800, answered on 25449; base gains
+   commands 1866 and 1867 for the pair.
 5. The co-op requests no server handler takes are not recovered: `PSPlayerApplyEnterMpReq`,
    `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq`. Map
    each when a plan handles it? `PlayerApplyEnterHomeResultReq` was mapped in batch 7 (7623,
@@ -3448,3 +3450,35 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     (`DeathZoneInfo`, `Uint32Pair`, `HomeExchangeWoodInfo`'s three uint32s,
     `OneoffGatherPointDetectorData`, `VehicleLocationInfo`); the 40 of the 11-26-2026 (16:10:00)
     list stay as they were.
+- [11-27-2026] (13:00:25) `feat/proto-v72-recovered-command-ids`, the section 4 command id blockers
+  again, static analysis of the 7.2 client. A class is found from its cmd id getter through the
+  clone method in its method table to its type info, whose references are its builders. Each
+  mapping is an `overrides.json` entry with a golden test seen failing first.
+  - `SaveCoopDialogReq` 9800 (`main_coop_id` 13, `dialog_id` 14) and `SaveCoopDialogRsp` 25449
+    (`main_coop_id` 3, `dialog_id` 11, `retcode` 6), base commands 1866 and 1867 (open question
+    4). The coop module's sender (0x14EA51BB0) sends nothing when the coop data module's saved
+    dialog list for the key already holds the dialog; the coop dispatcher's 25449 handler
+    (0x14EA53390) adds the dialog to that list on retcode 0. The key carries the obfuscated name
+    `CancelCoopTaskRsp` gives `chapter_id`, so 7.2 keys the saved dialogs by it; base keeps
+    `main_coop_id`, and official 3.4 echoes both and saves nothing.
+  - `ActivityBannerClearReq` 26842 (`schedule_id` 3, `activity_id` 10): the banner page's close
+    (0x1504D8630) sends it with the page's pair and raises client event 722; the
+    `ActivityBannerNotify` handler queues the page through event 721 with the same pair. Of the
+    two unmapped commands holding only those two names, 6746 has five senders elsewhere.
+  - `RefreshEntityAuthNotify` 21859 (`entity_id_list` 8), for 039's gap. Both 21859 and 6733 hold
+    one repeated uint32 under the same obfuscated name and both come only from the single-file
+    export. 21859's sender (0x1517CC780), an entity manager method, warns when the list holds
+    more than 20 ids, the cap official `onRefreshEntityAuthNotify` enforces; 6733's sender
+    (0x14CE0F930) is fed by a periodic entity scan (0x153E4E650) with no cap and stays unmapped.
+  - Still unknown: `ActivityPlayOpenAnimNotify` (six unmapped commands hold `activity_id` alone:
+    35729, 34534, 5010, 7388, 1920, 29681; their senders were not traced);
+    `GCGPVEStartGameRsp` (the 330 sender, 0x14ED4DF20, an activity module method, keeps no
+    pending state, so no retcode-only reply of the activity dispatcher is tied to it);
+    `SeaLampTakePhaseRewardReq` (34102's one sender, 0x153BE6210, sends the page's activity id
+    and a config row's value, nothing names the activity kind; its reply 37682 has no handler
+    found); `FurnitureMakeHelpReq` (5161's sender needs the object at the home manager's 0xF0,
+    which the 314 reply clears on success, so the two look like one pair over that object; 7994
+    is an automatic send per craft page open; neither is shown to fit a guest's help button). The
+    other section 4 ids were not reached this pass.
+  - GCG-102's line saying the schedule and history commands have no 7.2 id was stale (17:46:49
+    mapped them) and is dropped.

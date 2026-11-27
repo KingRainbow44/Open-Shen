@@ -7904,7 +7904,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`
   - blocked: server data (079 "Coop point ends and quest coop points")
 - [ ] **QST-135** Hangout dialogue saves (`SaveCoopDialogReq`).
-  - blocked: client recovery (no 7.2 command id; 060 open question 1)
+  - partial: the 7.2 commands exist (PRO-89: 9800, answered on 25449) / no handler answers the request
   - see also: PRO-89
 
 ### 9.17 Story quests and story keys
@@ -10109,7 +10109,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     - blocked: prerequisite (a kind that raises an activity score)
 - [x] **FEA-235** `ActivityBannerClearReq` clears the banner once and `ActivityPlayOpenAnimNotify` marks the opening animation played.
   - unit-tested: feature-activity `a_banner_clears_once`, `the_open_animation_counts_as_played_once_the_client_says_so`
-  - blocked: client recovery (`ActivityBannerClearReq` and `ActivityPlayOpenAnimNotify` have no 7.2 type)
+  - blocked: client recovery (`ActivityPlayOpenAnimNotify` has no 7.2 type; `ActivityBannerClearReq` is 26842, PRO-131)
 - [x] **FEA-339** `ActivitySelectAvatarCardReq` (4473) stores the chosen character card reward on an open activity's record (closed: `ACTIVITY_CLOSE`); granting it is the kind's.
   - [ ] **In-game:** on an open activity whose page offers a character card choice, pick one; the gate trace shows `ActivitySelectAvatarCardRsp` with retcode 0 and the chosen reward id.
 - [x] **FEA-236** Push tips: `TryRecordActivityPushTips` records an opening activity's tip once and lists every recorded tip as `START` in its info.
@@ -11322,7 +11322,6 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
 - [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
   - partial: designed (074 "Activity duels from the 7.2 client"; set deck, start and cancel have 7.2 ids) / not built
-  - blocked: client recovery (`GCGGetArenaScheduleInfoReq`/`Rsp`, `GCGArenaScheduleBriefInfoNotify` and the arena history requests have no 7.2 command id)
   - partial: the schedule, history and honor commands have 7.2 ids (`GCGGetArenaScheduleInfoReq` 26854 / `Rsp` 27786, `GCGArenaScheduleBriefInfoNotify` 545, `GCGGetArenaHistoryInfoReq` 25428 / `Rsp` 26385, `GCGGetArenaHistoryDeckDetailInfoReq` 7104 / `Rsp` 25844, `GCGGetArenaHonorCharacterInfoReq` 20245 / `Rsp` 422, `GCGDeckHonorCharacterInfoNotify` 4172) / five `GCGArenaScheduleDetailInfo` counts stay unmapped
   - blocked: client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`)
   - blocked: client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers)
@@ -13668,8 +13667,8 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [x] **In-game:** open a hangout chapter not viewed before; the gate trace shows `SetCoopChapterViewedReq` on 29066 with the chapter id at 13, not undecodable.
   - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
-- [ ] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
-  - blocked: client recovery (`SaveCoopDialogReq` 7.2 command id; 9800 is the only candidate)
+- [x] **PRO-89** `SaveCoopDialogReq` and its `Rsp` have 7.2 commands, so a hangout dialog choice is saved. Behaviour: QST-135.
+  - unit-tested: proto-v72 `v72_save_coop_dialog_req_is_9800_with_the_main_coop_at_13`, `v72_save_coop_dialog_rsp_is_25449_with_the_dialog_at_11`
   - [ ] **In-game:** in Noelle's hangout (Act I, chapter 1), pick a dialogue option that branches the story, leave the hangout and resume it; the gate trace shows `SaveCoopDialogReq` decoded, and the hangout resumes after that choice.
 - [x] **PRO-90** `AddAranaraCollectionNotify` (870) carries the old state at 8 and the new at 12.
   - unit-tested: proto-v72 `v72_add_aranara_collection_notify_carries_from_state_at_8_and_target_state_at_12`
@@ -14032,7 +14031,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - partial: `GalleryStopNotify.reason` is unmapped, so a timeout reads like an interrupt
   - [x] **In-game:** quit a single-player gallery from its exit button; the gate trace shows `InterruptGalleryReq` on 29535 with the gallery at 13, and after login `GetAllSceneGalleryInfoReq` on 346 is decoded, not undecodable.
 - [ ] **PRO-131** The activity page requests have 7.2 commands: `ActivityBannerClearReq` (its `ActivityBannerClearRsp` is 28239) and `ActivityPlayOpenAnimNotify`.
-  - blocked: client recovery (`ActivityBannerClearReq`, `ActivityPlayOpenAnimNotify` cmd ids)
+  - partial: `ActivityBannerClearReq` is 26842 (`schedule_id` 3, `activity_id` 10) / `ActivityPlayOpenAnimNotify` is unmapped
+  - unit-tested: proto-v72 `v72_activity_banner_clear_req_is_26842_with_the_activity_at_10`
+  - blocked: client recovery (`ActivityPlayOpenAnimNotify` cmd id: six unmapped commands hold `activity_id` alone, 009 11-27)
   - [ ] **In-game:** with a new activity scheduled, open the Events menu and dismiss the activity's banner; the gate trace shows `ActivityBannerClearReq` decoded, never undecodable, and the banner stays dismissed after a relog.
 - [ ] **PRO-159** Entering an activity dungeon has 7.2 commands: `StartEffigyChallengeReq`, `EffigyChallengeV2EnterDungeonReq`, `EnterTrialAvatarActivityDungeonReq` (its `Rsp` is 29493), `CrystalLinkEnterDungeonReq`, `EnterChessDungeonReq`, `StartArenaChallengeLevelReq`, `StartBuoyantCombatGalleryReq`, `ElectroherculesBattleSelectDifficultyReq` and `SelectAsterMidDifficultyReq`.
   - partial: `EnterTrialAvatarActivityDungeonReq` is 20741 (`trial_avatar_index_id` 3, `activity_id` 7, `enter_point_id` 10)
