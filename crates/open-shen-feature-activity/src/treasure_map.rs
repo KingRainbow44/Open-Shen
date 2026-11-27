@@ -411,7 +411,7 @@ fn cond(
     Some(got)
 }
 
-/// Official `toClient`, without the fields the 7.2 dump leaves unnamed.
+/// Official `toClient`; the mp spot fields stay unset, as 7.2 rows have no mp groups.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
@@ -426,6 +426,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         region_info_list.push(TreasureMapRegionInfo {
             region_center_pos: Some(to_vector(row.center())),
             region_radius: row.region_radius,
+            current_progress: bin.current_progress,
+            goal_points: row.token_num,
             start_time: days.begin_of(row.unlock_day),
             region_id: row.id,
             ..TreasureMapRegionInfo::default()
@@ -439,6 +441,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::TreasureMapInfo(TreasureMapActivityDetailInfo {
         region_info_list,
         bonus_challenge_list,
+        currency_num: detail.currency_num,
+        active_region_index: detail.active_region_index,
         treasure_close_time: days.begin_of(map.treasure_days.saturating_add(1)),
         preview_reward_id: map.preview_reward_id,
         min_open_player_level: min_open_level(world, player, activity),
@@ -1412,6 +1416,26 @@ mod tests {
         );
         assert_eq!(info.bonus_challenge_list[0].solution_id, 1);
         assert_eq!(info.treasure_close_time, day_begin(11));
+    }
+
+    #[test]
+    fn the_detail_reports_region_progress_the_currency_and_the_active_region() {
+        let mut harness = opened();
+        let activity = ActivityId(TREASURE_MAP);
+        finish_region_one(&mut harness);
+
+        let Some(Detail::TreasureMapInfo(info)) = detail(&harness.world, harness.player, activity)
+        else {
+            panic!("no treasure map detail");
+        };
+
+        let saved = saved(&harness);
+        let first = &info.region_info_list[0];
+        assert_eq!(first.current_progress, TREASURE_SPOT_TOKENS);
+        assert_eq!(first.goal_points, TREASURE_SPOT_TOKENS);
+        assert_eq!(info.active_region_index, 1);
+        assert_ne!(saved.currency_num, 0);
+        assert_eq!(info.currency_num, saved.currency_num);
     }
 
     #[test]
