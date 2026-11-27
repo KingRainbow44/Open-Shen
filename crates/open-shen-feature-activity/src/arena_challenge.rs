@@ -1,10 +1,14 @@
-//! Official `ArenaChallengeActivity::startArenaChallengeLevel`'s checks the activity owns.
+//! Official `ArenaChallengeActivity`'s level start checks and level finish match.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
-use open_shen_player_watcher::{WatcherId, WatcherKind, WatcherStatus, progress};
-use open_shen_resources::{ArenaChallengeRow, NewActivityType, Table};
-use open_shen_types::Retcode;
+use open_shen_player_watcher::table::id_set;
+use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind, WatcherStatus, progress};
+use open_shen_resources::{
+    ActivityWatcherRow, ArenaChallengeRow, NewActivityType, ResourcePack, Table, TypeName,
+    WatcherTriggerType,
+};
+use open_shen_types::{GroupId, Retcode, SceneId};
 
 use crate::dungeon_context::opening_of_type;
 use crate::ids::{ActivityId, ActivityScheduleId};
@@ -17,12 +21,28 @@ pub struct ArenaLevel {
     pub arena_challenge_level: u32,
 }
 
+/// Official `related_challenge_map_`'s key: where a level's challenge runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArenaChallengeKey {
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub index: u32,
+}
+
 /// Official `findOpenningActivity<ArenaChallengeActivity>`, else `ACTIVITY_CLOSE`.
 pub fn opening_arena(
     world: &World,
     player: Entity,
 ) -> Result<(ActivityId, ActivityScheduleId), Retcode> {
     opening_of_type(world, player, NewActivityType::ArenaChallenge).ok_or(Retcode::ACTIVITY_CLOSE)
+}
+
+/// Whether `activity` is an `ARENA_CHALLENGE`, whose settle drops the arena gallery.
+pub fn is_arena(world: &World, activity: ActivityId) -> bool {
+    let rows = &world.resource::<GameData>().0.activity().activities;
+    let arena = TypeName::Known(NewActivityType::ArenaChallenge);
+    rows.get(activity.0)
+        .is_some_and(|row| row.activity_type == arena)
 }
 
 /// The level's gallery, after official's row, open day and extra level checks.
@@ -54,6 +74,52 @@ pub fn level_gallery(
     }
 
     Ok(row.gallery_id)
+}
+
+/// Official `findLevelByChallengeIndex`, through each level watcher's `TRIGGER_FINISH_CHALLENGE`.
+pub fn level_of_challenge(
+    data: &ResourcePack,
+    key: ArenaChallengeKey,
+) -> Option<(ActivityScheduleId, ArenaLevel)> {
+    let tables = data.activity();
+    let row = tables.arena_challenges.iter().find(|row| {
+        let watcher = tables.watchers.get(row.watcher_id);
+        watcher.and_then(finished_challenge) == Some(key)
+    })?;
+    let level = ArenaLevel {
+        arena_challenge_id: row.arena_challenge_id,
+        arena_challenge_level: row.arena_challenge_level,
+    };
+
+    Some((ActivityScheduleId(row.schedule_id), level))
+}
+
+/// Official `onChallengeFinishEvent`'s match: the challenge is a level of the opening arena.
+pub fn ends_opening_level(world: &World, player: Entity, key: ArenaChallengeKey) -> bool {
+    let Ok((_, schedule)) = opening_arena(world, player) else {
+        return false;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    level_of_challenge(&data, key).is_some_and(|(level_schedule, _)| level_schedule == schedule)
+}
+
+/// Official's config check keeps only an outdoor finish: no dungeon and no challenge id.
+fn finished_challenge(watcher: &ActivityWatcherRow) -> Option<ArenaChallengeKey> {
+    let finish = TypeName::Known(WatcherTriggerType::FinishChallenge);
+    if watcher.trigger_config.trigger != finish {
+        return None;
+    }
+
+    let config = WatcherConfig::new(&watcher.trigger_config, watcher.progress);
+    let [0, group_id, 0] = id_set(&config, 0)[..] else {
+        return None;
+    };
+
+    Some(ArenaChallengeKey {
+        scene_id: SceneId(config.param(1)?),
+        group_id: GroupId(group_id),
+        index: config.param(2)?,
+    })
 }
 
 /// Official `getLevelOpenTime`: the schedule's begin by open day, the arena id being the day.
@@ -181,6 +247,53 @@ mod tests {
         finish(&mut harness.world, harness.player, second);
 
         assert_eq!(gallery_of(&harness, extra), Ok(ARENA_EXTRA_GALLERY));
+    }
+
+    fn arena_key(group_id: GroupId, index: u32) -> ArenaChallengeKey {
+        ArenaChallengeKey {
+            scene_id: SceneId(3),
+            group_id,
+            index,
+        }
+    }
+
+    #[test]
+    fn a_challenge_maps_to_the_level_whose_watcher_finishes_it() {
+        let harness = Harness::new();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let level_of = |key| level_of_challenge(&data, key);
+
+        let second = level_of(arena_key(ARENA_GROUP, ARENA_INDEXES[1]));
+        let other_schedule = level_of(arena_key(ARENA_GROUP, ARENA_OTHER_SCHEDULE_INDEX));
+
+        assert_eq!(second, Some((ActivityScheduleId(1), level(1, 2))));
+        let third = level(1, ARENA_OTHER_SCHEDULE_LEVEL);
+        assert_eq!(other_schedule, Some((ActivityScheduleId(2), third)));
+        let elsewhere = ArenaChallengeKey {
+            scene_id: SceneId(5),
+            ..arena_key(ARENA_GROUP, ARENA_INDEXES[0])
+        };
+        assert_eq!(level_of(elsewhere), None);
+        assert_eq!(level_of(arena_key(GroupId(1), ARENA_INDEXES[0])), None);
+        assert_eq!(level_of(arena_key(ARENA_GROUP, 999)), None);
+    }
+
+    #[test]
+    fn only_a_level_of_the_opening_arenas_schedule_ends_it() {
+        let closed = Harness::new();
+        let open = Harness::open(ARENA);
+        let ends = |harness: &Harness, index| {
+            ends_opening_level(
+                &harness.world,
+                harness.player,
+                arena_key(ARENA_GROUP, index),
+            )
+        };
+
+        assert!(!ends(&closed, ARENA_INDEXES[0]));
+        assert!(ends(&open, ARENA_INDEXES[0]));
+        assert!(!ends(&open, ARENA_OTHER_SCHEDULE_INDEX));
+        assert!(!ends(&open, 999));
     }
 
     #[test]

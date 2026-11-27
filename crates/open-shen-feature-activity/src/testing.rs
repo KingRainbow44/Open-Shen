@@ -303,6 +303,11 @@ pub(crate) const ARENA_OTHER_SCHEDULE_LEVEL: u32 = 3;
 pub(crate) const ARENA_NO_GALLERY_LEVEL: u32 = 5;
 /// The watchers of arena 1's normal levels 1 and 2.
 pub(crate) const ARENA_NORMAL_WATCHERS: [u32; 2] = [1_503_401, 1_503_402];
+/// Scene 3's group whose challenges at these indexes finish arena 1's levels 1 and 2.
+pub(crate) const ARENA_GROUP: GroupId = GroupId(133_209_011);
+pub(crate) const ARENA_INDEXES: [u32; 2] = [111, 112];
+/// Finishes arena 1's level 3 of schedule 2.
+pub(crate) const ARENA_OTHER_SCHEDULE_INDEX: u32 = 113;
 /// An `IRODORI`, with flower themes 1 to 4.
 pub(crate) const IRODORI: u32 = 2012;
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
@@ -454,6 +459,27 @@ fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow 
         reward_id: WATCHER_REWARD,
         is_disuse: false,
         is_auto_grant,
+    }
+}
+
+/// Finishes `ARENA_GROUP`'s challenge at `index` in scene 3.
+fn arena_watcher(id: u32, index: u32) -> ActivityWatcherRow {
+    let place = [
+        format!("0,{},0", ARENA_GROUP.0),
+        "3".to_owned(),
+        index.to_string(),
+    ];
+    let mut params: [Box<str>; 5] = Default::default();
+    for (slot, param) in params.iter_mut().zip(place) {
+        *slot = param.into();
+    }
+
+    ActivityWatcherRow {
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FinishChallenge),
+            params,
+        },
+        ..watcher_row(id, "", false)
     }
 }
 
@@ -711,8 +737,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
-        watcher_row(ARENA_NORMAL_WATCHERS[0], "", false),
-        watcher_row(ARENA_NORMAL_WATCHERS[1], "", false),
+        arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
+        arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
+        arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
