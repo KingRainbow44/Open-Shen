@@ -5,7 +5,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::player_match_agreed_result_notify::Reason;
 use open_shen_proto::game::{
-    GCGMatchInfo, GeneralMatchInfo, MatchPlayerInfo, PlayerGCGMatchConfirmNotify,
+    GCGMatchInfo, GeneralMatchInfo, MatchPlayerInfo, MatchReason, PlayerGCGMatchConfirmNotify,
     PlayerGCGMatchDismissNotify, PlayerGeneralMatchConfirmNotify, PlayerGeneralMatchDismissNotify,
     PlayerMatchAgreedResultNotify, PlayerMatchSuccNotify,
 };
@@ -301,7 +301,23 @@ fn send_confirm(world: &mut World, uid: Uid, target: MatchTarget, member: Uid, i
     }
 }
 
-/// Official `onTeamDismiss`.
+/// Who said no: a timeout, a sync loss or a cancel dismisses without an answer.
+fn refusers(reason: RemoveReason, uids: &[Uid]) -> &[Uid] {
+    match reason {
+        RemoveReason::Refused => uids,
+        _ => &[],
+    }
+}
+
+/// Official `onTeamDismiss` reads a refusal as `PLAYER_CANCEL`; a stop keeps `PLAYER_CONFIRM`.
+fn dismiss_reason(reason: RemoveReason) -> MatchReason {
+    match reason {
+        RemoveReason::Refused => MatchReason::PLAYER_CANCEL,
+        _ => reason.match_reason(),
+    }
+}
+
+/// Official `onTeamDismiss`, after the refusers' confirm notifies.
 fn dismiss(
     world: &mut World,
     player: Entity,
@@ -311,9 +327,13 @@ fn dismiss(
     uids: &[Uid],
     requeued: bool,
 ) {
+    for &member in refusers(reason, uids) {
+        send_confirm(world, uid, confirming.target, member, false);
+    }
+
     let match_id = confirming.target.match_id();
     let uid_list = uids.iter().map(|uid| uid.0).collect();
-    let match_reason = reason.match_reason();
+    let match_reason = dismiss_reason(reason);
     if let MatchTarget::General { .. } = confirming.target {
         let notify = PlayerGeneralMatchDismissNotify {
             uid_list,
@@ -382,7 +402,7 @@ fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, memb
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{MatchReason, MatchType, MpSettingType, PlayerMatchStopNotify};
+    use open_shen_proto::game::{MatchType, MpSettingType, PlayerMatchStopNotify};
 
     use super::*;
     use crate::join::{PreApproveGuests, SYNC_PERIOD, SetWorldMpMode};
@@ -705,10 +725,62 @@ mod tests {
         on_match_event(&mut harness.world, HOST, dismissed);
         harness.settle();
 
-        let dismiss = harness.sent_of::<PlayerGCGMatchDismissNotify>();
-        assert_eq!(dismiss[0].uid_list, [OTHER.0]);
-        assert_eq!(dismiss[0].reason, MatchReason::PLAYER_CONFIRM);
+        let sent = harness.sent();
+        let refusal = PlayerGCGMatchConfirmNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!((refusal.uid, refusal.is_agree), (OTHER.0, false));
+        let dismiss = PlayerGCGMatchDismissNotify::try_from(sent[1].clone()).unwrap();
+        assert_eq!(dismiss.uid_list, [OTHER.0]);
+        assert_eq!(dismiss.reason, MatchReason::PLAYER_CANCEL);
         assert!(matches!(harness.state(), MatchState::Queued { .. }));
+    }
+
+    #[test]
+    fn a_general_refusal_tells_the_team_who_said_no_before_the_dismiss() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(general()));
+        on_match_event(&mut harness.world, HOST, team_confirm());
+        harness.settle();
+        harness.sent();
+
+        let dismissed = MatchEvent::Dismissed {
+            reason: RemoveReason::Refused,
+            uids: vec![OTHER],
+            requeued: true,
+        };
+        on_match_event(&mut harness.world, HOST, dismissed);
+        harness.settle();
+
+        let sent = harness.sent();
+        let refusal = PlayerGeneralMatchConfirmNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(refusal.uid, OTHER.0);
+        assert!(!refusal.is_agree);
+        assert_eq!(refusal.match_id, GENERAL);
+        let dismiss = PlayerGeneralMatchDismissNotify::try_from(sent[1].clone()).unwrap();
+        assert_eq!(dismiss.reason, MatchReason::PLAYER_CANCEL);
+    }
+
+    #[test]
+    fn only_a_refusal_names_who_said_no() {
+        assert_eq!(refusers(RemoveReason::Refused, &[OTHER]), [OTHER]);
+        for reason in [
+            RemoveReason::ConfirmTimeout,
+            RemoveReason::Cancelled,
+            RemoveReason::Failed,
+        ] {
+            assert!(refusers(reason, &[OTHER]).is_empty(), "{reason:?}");
+        }
+    }
+
+    #[test]
+    fn a_team_refusal_is_dismissed_as_a_player_cancel() {
+        assert_eq!(
+            dismiss_reason(RemoveReason::Refused),
+            MatchReason::PLAYER_CANCEL
+        );
+        assert_eq!(
+            dismiss_reason(RemoveReason::ConfirmTimeout),
+            MatchReason::CONFIRM_TIMEOUT
+        );
     }
 
     #[test]
