@@ -1816,14 +1816,11 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - unit-tested: world-scene `an_over_limit_move_drags_back_with_enforcement_on`,
     `a_drag_back_request_moves_the_avatar_to_its_server_position_in_place`,
     `a_drag_back_request_needs_enforcement_and_an_earlier_drag`
-  - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
-    - FAIL 2026-11-26 L16-3: at limit 1 the drag-back is sent (walking, 9.8 m/s) but the 7.2 client
-      ignores it and keeps moving.
+  - [x] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
 - [x] **WLD-359** The drag-back carries the 7.2 timing fields of `ForceDragAvatarNotify`.
     limits are 1, sprint straight on for 20 s; once the avatar is more than 20 m from where it
     started, about 10 s later the client sends `ForceDragBackTransferNotify` (29057) and the avatar
     is put back where it started after a short same-scene load.
-    - FAIL 2026-11-26 L16-3: same cause as WLD-53's: no snap back. Fixed for rerun: see WLD-53.
   - unit-tested: proto-v72
     `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
   - see also: WLD-53, PRO-162
@@ -1837,18 +1834,11 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - unit-tested: resources `speed_limits_take_the_window_first_then_one_limit_per_move_type`,
     `speed_limits_read_the_window_then_five_limits`; world-scene
     `each_move_type_reads_its_own_limit_and_the_skiff_types_read_the_first`
-  - [ ] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose
-    - FAIL 2026-11-26 L16-3: at limit 1 the server warns and sends ForceDragAvatarNotify back to the
-      start, but the 7.2 client keeps walking (10 m on, no snap); the normal row walks clean.
+  - [x] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose
     `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` is `1000, 1, 100, 100, 100, 100`, walk straight on for
     20 s; once the avatar is more than 20 m from where it started, about 10 s later it is put back
     there after a short same-scene load (the client's `CONST_VALUE_FORCE_DRAG_BACK_PARAM`
     `10, 20`). With the row back at `1000, 40, 40, 40, 40, 40`, walking is accepted.
-    - FAIL 2026-11-26 L16-3: 11 `ForceDragAvatarNotify` over 2.5 s of walking, 10 m on; the
-      client kept walking and never snapped back. Fixed for rerun: the 7.2 notify now carries
-      `delta_time_ms` (8) and `is_first_valid` (11), which the client sums before it asks, and the
-      server answers its `ForceDragBackTransferNotify` (29057) with the in-place transfer; the
-      client asks only after about 10 s more than 20 m off, so the check walks 20 s.
 - [x] **WLD-54** Leaving a quest's scene range emits once and drops the range, for the quest that
   watches it.
   - unit-tested: world-scene `leaving_a_quest_scene_range_emits_once_and_drops_it`
@@ -3640,11 +3630,9 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     `entity_zero_places_the_monsters_in_front_of_the_owners_current_avatar`,
     `create_monster_face_avatar_answers_official_codes`
   - blocked: server data (079 "Scene environment zones")
-  - [ ] **In-game:** walk into region 145004 of group 133001145 (scene 3, near x 1729, y 214, z
+  - [x] **In-game:** walk into region 145004 of group 133001145 (scene 3, near x 1729, y 214, z
     -1356); `CreateMonsterFaceAvatar` spawns slimes 145001, 145002 and 145003 5 to 10 m in front of
     the avatar, within 7.5 degrees of its facing, turned towards it.
-    - FAIL 2026-11-24 T2-8: the region action ran but refused with no zone: the owner's current area
-      read 0 after a console `tp`, so no slime spawned (fix on main, rerun pending)
 - [x] **WLD-206** Monster counts and getters (`GetGroupMonsterCount`,
   `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`, `GetMonsterAffixListByConfigId`,
   `GetMonsterConfigId`, `GetMonsterIdByEntityId`) drop a killed monster before its die triggers
@@ -3652,7 +3640,7 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
   - unit-tested: script-world-gadget
     `monster_counts_drop_a_killed_monster_before_its_die_triggers_run`,
     `monster_getters_read_the_monster_behind_an_id`
-  - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252, z
+  - [x] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252, z
     -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0 and
     the locked chest 21001 unlocks.
 - [x] **WLD-207** `SetMonsterBattleByGroup` turns a group's listed monsters to fight at once
@@ -13077,11 +13065,11 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
 - [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
   - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
-  - [ ] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` limits are 1, walk for a few seconds; the gate trace shows `ForceDragAvatarNotify` on 27804 with `delta_time_ms` near 500 at 8, and once a move is accepted again one with only `is_first_valid` set at 11.
+  - [x] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` limits are 1, walk for a few seconds; the gate trace shows `ForceDragAvatarNotify` on 27804 with `delta_time_ms` near 500 at 8, and once a move is accepted again one with only `is_first_valid` set at 11.
 - [x] **PRO-305** The client's drag-back request `ForceDragBackTransferNotify` decodes on 29057. Behaviour: WLD-357.
   - unit-tested: proto-v72 `v72_force_drag_back_transfer_notify_is_29057`
-  - [ ] **In-game:** run WLD-53's strict-row walk; about 10 s after the avatar is more than 20 m from where it started, the gate trace shows `ForceDragBackTransferNotify` decoded on 29057, never an undecodable command.
 - [x] **PRO-163** `EntityMoveRoomNotify` has a 7.2 command (8527: `entity_id` 3, `dest_room_id` 5), so house room moves are decoded. Behaviour: WLD-65.
+  - [x] **In-game:** run WLD-53's strict-row walk; about 10 s after the avatar is more than 20 m from where it started, the gate trace shows `ForceDragBackTransferNotify` decoded on 29057, never an undecodable command.
   - [ ] **In-game:** in a Floating Abode realm, walk into the mansion and from room to room; the gate trace shows each `EntityMoveRoomNotify` decoded, never an undecodable command.
 - [x] **PRO-188** Scene entry replies and the scene and world state notifies decode on their 7.2 ids: `EnterSceneReadyRsp` (9948), `SceneInitFinishRsp` (21392), `EnterSceneDoneRsp` (298), `PostEnterSceneRsp` (26760), `EnterScenePeerNotify` (28392), `GuestPostEnterSceneNotify` (3660), `SceneDataNotify` (3377), `ScenePlayerInfoNotify` (29039), `SceneTimeNotify` (2094), `LevelTagDataNotify` (25174), `ScenePlayerBackgroundAvatarRefreshNotify` (9170), `SyncScenePlayTeamEntityNotify` (25445), `WorldDataNotify` (7828), `WorldPlayerInfoNotify` (20401), `PlayerWorldSceneInfoListNotify` (29592), `HostPlayerNotify` (3672), `SyncTeamEntityNotify` (28486), `DelTeamEntityNotify` (22143). Behaviour: DUN-89, WLD-23, WLD-27, WLD-96, WLD-24, WLD-89.
   - [x] **In-game:** log in and teleport to another scene; the gate trace shows the four enter-scene replies, `SceneDataNotify`, `ScenePlayerInfoNotify`, `SceneTimeNotify`, `WorldDataNotify`, `WorldPlayerInfoNotify`, `HostPlayerNotify` and `SyncTeamEntityNotify` on their ids, none undecodable, and the world loads.
