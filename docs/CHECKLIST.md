@@ -191,6 +191,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   reached only from the `ChangeTag` action (spawn's init tags add without a notify), nothing
   clears tags at death, and the field's ability only adds its tag. Check reworded to official
   (045, 11-26 entry). Tests: CMB-110.
+- [ ] **L18-8** ACC-93's check cannot reach the Mora cap: `give` takes at most 1000000 per
+  call, so `give 202 4294967295` is refused as a bad count. The check needs a route that leaves
+  Mora near `u32::MAX` first, or a reworded trigger. Tests: ACC-93.
 ## 2. Unbuilt work
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
@@ -247,7 +250,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.11** Player time, pause and the daily reset (1 test): ACC-86
-- [ ] **ACC 1.12** The bag: granting items (4 tests): ACC-88, ACC-91, ACC-92, ACC-93
+- [ ] **ACC 1.12** The bag: granting items (3 tests): ACC-88, ACC-91, ACC-93
 - [ ] **ACC 1.13** Bag limits and overflow (4 tests): ACC-95, ACC-97, ACC-99, ACC-100
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104, ACC-105
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106

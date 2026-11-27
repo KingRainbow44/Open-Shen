@@ -478,10 +478,11 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [ ] **In-game:** Book item (use on gain): with feature-achievement's books codex merged, grant book item 100178 through a command; the Archive's books page lists entry 50001001 with the new-entry dot, the bag holds no 100178, and the entry stays after a relog.
 - [x] **ACC-92** Genesis Crystals and home exp cannot be granted as items (official `addVirtualItem`); Genesis comes only from recharge (`add_mcoin`), which repays any debt first.
   - unit-tested: player-core `genesis_crystals_and_home_exp_are_refused_as_official_add_virtual_item_does`, `check_grant_refuses_genesis_and_home_exp_so_a_reward_with_them_is_mailed`, `add_mcoin_repays_the_debt_before_adding_crystals`
-  - [ ] **In-game:** send the server contact `give 203 1`; the reply refuses the grant and the Genesis Crystal counter is unchanged.
+  - [x] **In-game:** send the server contact `give 203 1`; the reply refuses the grant and the Genesis Crystal counter is unchanged.
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
   - [ ] **In-game:** holding some Mora, send the server contact `give 202 4294967295`; the reply refuses with the Mora cap retcode and the Mora counter is unchanged.
+    - FAIL 2026-11-27 L18-8: with `command.give` granted the reply is "error: count must be in 1..=1000000; usage: give <item_id> [count]", so the command refuses before the Mora cap; Mora unchanged, cap retcode never reached.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
