@@ -14061,7 +14061,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-170** The realm limited shop decodes: `HomeLimitedShopGoodsListReq` (8208, empty) answered on 2917.
   - unit-tested: proto-v72 `v72_home_limited_shop_goods_list_req_is_the_empty_class_at_8208`, `v72_home_limited_shop_goods_carry_the_goods_id_at_13_disable_type_at_3_and_buy_limit_at_8`
   - unblocked: `HomeLimitedShopGoods`' `goods_id` (13), `disable_type` (3) and `buy_limit` (8) recovered, nothing left to build
-  - [ ] **In-game:** open the realm's limited shop (shop 1049); the gate trace shows `HomeLimitedShopGoodsListReq` on 8208, answered on 2917, and the goods list.
+  - [x] **In-game:** open the realm's limited shop (shop 1049); the gate trace shows `HomeLimitedShopGoodsListReq` on 8208, answered on 2917, and the goods list.
 - [x] **PRO-171** Realm blueprints decode: `HomeSearchBlueprintReq` (1311, code 15), `HomePreviewBlueprintReq` (21622, code 7, slot 15) and `HomeSaveBlueprintToSlotReq` (2900, code 1).
   - unit-tested: proto-v72 `v72_home_blueprint_requests_carry_the_share_code_at_7_15_and_1`
   - [ ] **In-game:** in the realm's blueprint page, search a share code, preview it and save it to a slot; the gate trace shows `HomeSearchBlueprintReq` on 1311 (code at 15), `HomePreviewBlueprintReq` on 21622 (code at 7, slot at 15) and `HomeSaveBlueprintToSlotReq` on 2900 (code at 1), each decoded with no unknown field.
@@ -14119,7 +14119,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-283** The rest of the field messages decode on their 7.2 ids: `HomePlantFieldNotify` (6600), `HomePlantWeedReq` (25383), `HomePlantWeedRsp` (26934). Behaviour: HOM-46, HOM-47, HOM-50.
   - [x] **In-game:** pull weeds from a realm field; the gate trace shows `HomePlantWeedReq` (25383) answered on 26934 and `HomePlantFieldNotify` (6600), none undecodable.
 - [x] **PRO-284** Buying from the realm limited shop decodes on their 7.2 ids: `HomeLimitedShopBuyGoodsReq` (9309), `HomeLimitedShopBuyGoodsRsp` (20349), `HomeLimitedShopInfoChangeNotify` (1122).
-  - [ ] **In-game:** buy a good from the realm limited shop (shop 1049); the gate trace shows `HomeLimitedShopBuyGoodsReq` (9309) answered on 20349, never undecodable.
+  - [x] **In-game:** buy a good from the realm limited shop (shop 1049); the gate trace shows `HomeLimitedShopBuyGoodsReq` (9309) answered on 20349, never undecodable.
 
 ### 15.21 Genius Invokation TCG
 Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: M8.
