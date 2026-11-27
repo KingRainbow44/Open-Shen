@@ -742,7 +742,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - [x] **In-game:** finish the born screen and open the traveler's attributes page; the ATK shown includes the Dull Blade's 23 base ATK.
   - [x] **In-game:** equip two artifacts of one set; the set's two-piece bonus shows as active and its prop is on the attributes page.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats match the new level and the worn equipment.
-  - [ ] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins, which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed value, as official.
+  - [x] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins, which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed value, as official.
 - [x] **ACC-143** Talents, passives and each skill's proud skill feed the talent source in official `foreachMyTalent` order: `addProps`, ability hashes and open configs with params; the current depot's ability group feeds the skill depot source.
   - unit-tested: player-core `talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last`, `a_talent_s_extra_levels_pick_the_raised_level_proud_skill`, `a_promotion_grants_the_ability_of_the_passive_it_opens`, `depot_abilities_are_the_depot_group_s_targets_in_order`, `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`
 - [x] **ACC-144** Max energy is the energy skill's cost under its element; special energy bursts (Mavuika, Skirk) get their gauge size and burst cost (ACC-225's `energy` check shows both gauges).
@@ -1020,7 +1020,7 @@ Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (
 - [x] **ACC-290** Map pins on a scene whose row sets `isDeleteMapMarkPoint` (7.2 scenes 4, 7, 9 and 74 others), as official 3.4: adding, moving or removing one is refused (`MARK_INVALID_SCENE_ID`, 552), and a login clears every pin saved there.
   - unit-tested: player-core `a_scene_whose_row_deletes_marks_refuses_every_op_on_them`, `login_clears_the_marks_saved_on_a_scene_that_deletes_them`; resources `a_scene_row_reads_whether_it_deletes_map_marks`, `the_real_pack_deletes_map_marks_on_scenes_4_7_and_9`
   - see also: ACC-197
-  - [ ] **In-game:** `tp -220 121 -501 9` (scene 9, the Golden Apple islands) and try to place a custom pin on its map; the pin is refused (`MarkMapRsp` retcode 552 in the trace) and no pin shows.
+  - [x] **In-game:** `tp -220 121 -501 9` (scene 9, the Golden Apple islands) and try to place a custom pin on its map; the pin is refused (`MarkMapRsp` retcode 552 in the trace) and no pin shows.
   - [ ] **In-game:** with a save holding a pin on scene 9 (placed before this change, or written into the save), log out and back in; the pin is gone from the scene's map and from `AllMarkPointNotify`, while pins in scene 3 stay.
 - [x] **ACC-198** Map areas (`GetMapAreaReq`): the world owner's states, `MistOpen` rows open from the start, a changed area kept over its row and saved (`MapAreaChangeNotify`); `open_all` opens every row with one notify.
   - unit-tested: player-core `only_mist_open_map_areas_start_open`, `a_changed_map_area_keeps_its_state_over_its_row_and_tells_the_world`, `open_all_opens_every_row_with_one_notify`, `changed_map_areas_round_trip`
@@ -4908,6 +4908,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
       stamina, fight props) but no boat was drawn and no board prompt showed, on both clients
     - FAIL 2026-11-26 L16-4: boarded and drawn now, but about 200 m out the server sends the rider
       `SceneEntityDisappearNotify` MISS for his own boat; boat and avatar vanish mid-sail.
+    - FAIL 2026-11-27 L20-4: the kept boat at the 1003 summon spot is drawn, but no Board prompt shows from any side and a new summon answers "No space to summon".
   - [x] **In-game:** on an account at world level 0 (the boat appears at level 30), summon a
   - [x] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
   - [ ] **In-game:** on an account at world level 0 (the boat appears at level 30), stand facing
@@ -6732,7 +6733,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the entry is refused with the co-op notice and nothing loads.
 - [x] **DUN-82** A guest cannot enter a dungeon from the host's world alone (`MP_IN_MP_MODE` while the host has a team).
   - unit-tested: world-dungeon `a_guest_cannot_enter_from_the_host_world`; game `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`
-  - [ ] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon 5008 @<guest uid>`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
+  - [x] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon 5008 @<guest uid>`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
 - [x] **DUN-83** A single-player dungeon takes no second player, and a run only one player joined counts as single-player.
   - unit-tested: world-dungeon `a_single_player_dungeon_takes_no_second_player`, `a_run_only_one_player_joined_is_single_player`
 - [x] **DUN-84** `[game.dungeon] single_only_in_co_op` (off by default) refuses single-player dungeons in co-op.
@@ -9776,7 +9777,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
     - blocked: prerequisite (a 7.2 matched play that opens; none does)
 - [x] **FEA-329** Matching is refused for a guest in another world, a player in a dungeon, a closed multiplayer open state and a second start.
   - unit-tested: feature-match `a_guest_in_another_world_cannot_start_a_match`, `a_player_in_a_dungeon_cannot_start_a_match`, `a_closed_multiplayer_open_state_refuses_the_start`, `starting_twice_is_refused_as_already_in_match`
-  - [ ] **In-game:** as a guest in another player's world, stand at Domain 5008's entrance (`tp 1699 257 -666 3`); no F prompt shows, so the domain page and its co-op matching never open, and the gate trace shows no `PlayerStartMatchReq` from the guest. The 7.2 client offers a domain entrance in co-op only to the scene owner, so it never reaches this refusal.
+  - [x] **In-game:** as a guest in another player's world, stand at Domain 5008's entrance (`tp 1699 257 -666 3`); no F prompt shows, so the domain page and its co-op matching never open, and the gate trace shows no `PlayerStartMatchReq` from the guest. The 7.2 client offers a domain entrance in co-op only to the scene owner, so it never reaches this refusal.
 - [x] **FEA-208** While co-op matching the co-op setting shows "enter freely"; every match end sets "enter after apply"; a card game match leaves it.
   - unit-tested: feature-match `a_dungeon_start_sets_enter_freely_and_a_card_game_start_leaves_the_setting`, `every_match_end_sets_enter_after_apply`, `a_stop_tells_the_world_and_sets_enter_after_apply`
   - [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
