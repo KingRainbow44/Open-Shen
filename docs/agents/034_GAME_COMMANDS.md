@@ -1549,3 +1549,9 @@ None.
   or `cultivate row <id> refused: <retcode>`; `fungus capture <fungus_id>` is unchanged. The parser
   returns `FungusAction`; `fungus_parses_capture_and_cultivate_and_refuses_a_bad_line` covers both
   forms. In-game checks under FEA-254, FEA-266 and QST-273, not run.
+- [11-26-2026] (21:34:34) L18-9 on `fix/node-cli-stock-commands-and-player-find` (PLT-206): `reported` now sends
+  node every spec, not only the custom ones, with `CommandInfo.stock` set for any kind but
+  `Custom` (028's entry of the same time), so a `RunCommandReq` for `give`, `heal` or `help`
+  reaches a game. Node keeps stock rows out of `commands.list`, so `RemoteCommands` is unchanged.
+  Test: `every_spec_is_reported_and_only_a_custom_one_is_not_stock`. In-game reruns under PLT-206,
+  not run.
