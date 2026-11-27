@@ -8,14 +8,13 @@ use open_shen_proto::game::{
     HomeLimitedShopGoods, HomeLimitedShopInfo, HomeLimitedShopInfoChangeNotify, ItemParam, Vector,
 };
 use open_shen_resources::{HomeLeastShopRow, HomeLimitShopRow, HomeTables};
-use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec3};
+use open_shen_types::{ItemId, Retcode, SceneId, TimeZone, Uid, UnixMillis, Vec3};
 use tracing::warn;
 
-use crate::arrangement::{Pose, SceneArrangement};
+use crate::arrangement::Pose;
 use crate::events::HomeShopRefreshed;
 use crate::module::{HomeModules, ModuleState, current_module};
 use crate::root::{HomeLevel, home_root};
-use crate::scenes::respawn_live;
 use crate::visitors::{HomeRole, role};
 
 const WEEKEND_DJINN_PARAM: &str = "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM";
@@ -423,17 +422,11 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
             .map(|(module, spot)| (*module, *spot))
             .collect(),
     };
-    let spot_moved = modules
-        .current
-        .is_some_and(|module| shop.djinn.get(&module) != before.djinn.get(&module));
     world.entity_mut(root).insert(shop);
     emit(world, event);
-    if spot_moved {
-        respawn_live(world);
-    }
 }
 
-/// A wall timer at the next open or close: the merchant comes or goes and the goods may roll.
+/// A wall timer at the next open or close, where the goods may roll.
 pub(crate) fn start_timer(world: &mut World) {
     let Some(root) = home_root(world) else {
         return;
@@ -463,7 +456,6 @@ pub(crate) fn start_timer(world: &mut World) {
 fn on_timer(world: &mut World, _: Fired) {
     let now = world.resource::<WallClock>().now();
     check_refresh(world, now);
-    respawn_live(world);
     start_timer(world);
 }
 
@@ -553,28 +545,9 @@ pub(crate) fn check_spot(
     Some(spots[rng.below(spots.len() as u32) as usize])
 }
 
-/// Where the merchant stands in `arrangement` while the shop is open, if its spot is there.
-pub(crate) fn merchant_pose(world: &World, arrangement: &SceneArrangement) -> Option<Pose> {
-    let owner = world.resource::<WorldOwner>().uid;
-    let now = world.resource::<WallClock>().now();
-    check_open(world, owner, now).ok()?;
-    let modules = world.get::<HomeModules>(home_root(world)?)?;
-    let spot = shop(world)?.djinn.get(&modules.current?)?;
-    if spot.scene_id != arrangement.scene_id {
-        return None;
-    }
-    let block = arrangement.blocks.get(&spot.block)?;
-    block.weekend_djinn.get(spot.index as usize).copied()
-}
-
 /// A newer period opened; a `last` in a later period (a rewound clock) holds through it.
 fn refresh_due(last: UnixMillis, period: UnixMillis) -> bool {
     period > last
-}
-
-/// `CONST_VALUE_HOME_WEEKEND_DJINN_PARAM[0]`.
-pub(crate) fn merchant_gadget(world: &World) -> GadgetId {
-    GadgetId(params(world).first().copied().unwrap_or_default())
 }
 
 fn params(world: &World) -> Vec<u32> {
@@ -1044,19 +1017,20 @@ mod tests {
         world
             .resource_mut::<WallClock>()
             .set(at(5 * DAY_MS + 5 * HOUR_MS));
-        let merchant = |world: &World, scene: SceneId| {
-            let arrangement = &current_module(world).unwrap().scenes[&scene];
-            merchant_pose(world, arrangement)
+        let merchant = |world: &World, module: u32| {
+            let spot = shop(world).and_then(|shop| shop.djinn.get(&module).copied());
+            let pose = shop_info(world).djinn_pos;
+            spot.zip(pose).map(|(spot, _)| spot.scene_id)
         };
 
         choose_first_module(&mut world, 1).unwrap();
-        assert!(merchant(&world, EXTERIOR).is_some());
+        assert_eq!(merchant(&world, 1), Some(EXTERIOR));
 
         let root = home_root(&world).unwrap();
         let mut unlocks = world.get_mut::<HomeUnlocks>(root).unwrap();
         unlocks.modules.insert(2);
         change_module(&mut world, OWNER, 2).unwrap();
-        assert!(merchant(&world, SECOND_EXTERIOR).is_some());
+        assert_eq!(merchant(&world, 2), Some(SECOND_EXTERIOR));
     }
 
     #[test]

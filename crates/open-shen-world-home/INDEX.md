@@ -108,7 +108,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `roll_outside_spot` among the realm's unlocked blocks and handed back as `OwnerSpotRoll`); both
   rolls seeded by `spot_seed` (owner, realm, week), so they agree.
 - `src/spawn.rs`: `HomeSpawned`, `respawn` (the scene's home groups, companions, animals, pond
-  and scene point fish, teapot spirit, merchant, then the scene's crops).
+  and scene point fish, teapot spirit, then the scene's crops; no merchant, the client builds it).
 - `src/summon.rs`: `HomeSummons`, `SummonEvent`, `summon_row` (official `isEventCanSummon`),
   `summon` and `finish` (`HomeAvatarSummonEventReq`, `HomeAvatarSummonFinishReq`, the running
   list to everyone in the home), `clear_all` (after a save or realm change), `notify_after_init`.
