@@ -1,7 +1,7 @@
 # Index of `open-shen-feature-match/`
 
 Matchmaking, player side (plan 071): the match state and its packets, the calls to multi and its
-pushes, general match bans, drafts and the mp play and scene play records.
+pushes, general match bans, drafts, the mp play and scene play records and the mp play invites.
 
 ## Notes
 
@@ -34,6 +34,11 @@ pushes, general match bans, drafts and the mp play and scene play records.
   rank `RANK_SCENE_PLAY` pinned to the game's table.
 - `src/match_state.rs`: `MatchState`, `MatchTarget`, `MatchReply`, `RemoveReason`, the info and
   stop notifies, the co-op setting, `on_member_joined`, `on_member_left`, `on_team_started`.
+- `src/mp_play.rs`: `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq` and
+  `MpPlayGuestReplyInviteReq` (official `checkInviteFlowCond`, `checkSkipMatchAvailability`, a
+  lone owner's match or `StartMatchedPlay`, a start with guests refused until the server-only
+  invite countdown is recovered), `MpPlayInvite` and its reply counting, the reply and result
+  notifies.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records.
 - `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayPhase`, `PlayKind`, `on_play_opened`,
   `on_play_closed`, the login burst's `ScenePlayInfoListNotify` (`notify_scene_plays`, sent even
@@ -42,7 +47,7 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
   `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (answered empty while hide and seek
   is stub-only).
-- `src/request.rs`: `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`),
+- `src/request.rs`: `check_availability` (official `checkMatchAvailability`), `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`),
   `MatchRefusal` (retcode and `punish_end_time`), `PlayerStartMatchReq` (answered before multi
   is called), `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and

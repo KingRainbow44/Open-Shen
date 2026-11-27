@@ -3173,3 +3173,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     (9706 or 20949, two adjacent settings toggles with telemetry types 3 and 5);
     `HomeUpdateFishFarmingInfoRsp` (314, 23189 or 28284 in the home dispatcher);
     `FurnitureMakeHelpReq` (5161 or 7994, unchanged).
+
+- [11-26-2026] (23:34:33) On `feat/feature-match-mp-play-owner-invite` (071's FEA-215), from the
+  7.2 version dump: `MpPlayInviteResultNotify.all_agree` is the dump's `all_argee` at 2 (official
+  3.4's own spelling, so the generator never paired it); an override and the line in `v72/proto`,
+  with a golden test seen failing first. `MpPlayGuestReplyInviteReq` (21206, `is_agree` 11,
+  `mp_play_id` 12) and every other mp play invite message were complete; a golden test now pins
+  the request.

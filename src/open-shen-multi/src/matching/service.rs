@@ -489,6 +489,7 @@ mod tests {
             id: 1,
             min_players: 2,
             max_players: 3,
+            ..MpPlayMatchRow::default()
         };
         let tables = DungeonTables {
             matches: Table::from_rows("matches", vec![general]).unwrap(),

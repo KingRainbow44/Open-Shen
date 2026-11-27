@@ -336,7 +336,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
-  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count,
+  `MpPlayMatchRow` (`minPlayers`, `maxPlayers`, `isMatchNecessary` under its guessed 7.2 key),
+  `MatchPunishRow` keyed by force quit count,
   `MatchNewRuleRow` (a dungeon sub type's new player rule, the 3.4 names with the 7.2 keys as
   aliases), and `DraftRow`
   with `execSubType`, the twice confirm flag under its guessed 7.2 key and its `DraftPosition`s
