@@ -51,11 +51,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Official 3.4 kills each crop gadget (`LifeStateChangeNotify`, dead) before its disappear, base
   first; ours sent the disappear alone. Every crop clear now does the same, so the sprout swap and
   weeding checks are unticked for a rerun too. Tests: HOM-48, HOM-47, HOM-50.
-- [ ] **L17-4** (fixed for rerun) Gathering the point a detector hint marks sent an empty
-  `OneoffGatherPointDetectorDataNotify` and the map and minimap kept the circle. Official 3.4
-  sends the cleared detector back with `is_hint_valid` false; the notify now does too (072,
-  11-26 entry). The three `GadgetInteractRsp` (ok, 504, 504) answer three Reqs the client sent
-  together, as official. Tests: FEA-196.
+- [ ] **L18-7** The Waverider Repair Toolbox still repairs nothing: its buff 600202 now reaches
+  the team and the cooldown starts, but the seated boat's HP does not rise and the buff is gone
+  3 s later. Tests: FEA-187.
 - [ ] **L17-3** (fixed for rerun) A buff toy whose buff is a team buff (220028, buff 600202) is paid
   but adds nothing: the widget effect only adds avatar buffs. The buff's type now picks the avatar
   or the team. Tests: FEA-187.
@@ -85,7 +83,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   field is created alive; a client gadget now does too (048, 11-26 entry). The appear still lacks
   official's `ClientGadgetInfo` camp and peer fields, which the 7.2 create carries unmapped at 5,
   14 and 914; if the rerun still fails, map those next. Tests: WLD-261.
-- [ ] **R01-6** (fixed for rerun) The 7.2 client leaves fishing on the first cast. On a swap to
   the traveler the server attached the fishing ability groups before the traveler was fielded, so
   they rode in its first `SceneTeamUpdateNotify`; the client added them while the traveler was
   still off stage and dropped their start trigger, the cast became a normal attack that moved the
@@ -127,10 +124,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the pick page that lists them before the hide is L18-2's. Tests: WLD-347.
 - [ ] **T2-8** A face-the-avatar region spawn refuses with no zone after a console `tp` (fix on
   main, rerun). Tests: WLD-205.
-- [ ] **B-9** (fixed for rerun) The gather point detector finds the point but no hint circle
-  shows. The 7.2 client files the hint's map mark under the detector data's `scene_id` (4), which
-  went out as 0; the hint now keeps the scene it was found in and sends it. A hint saved before
-  the fix has no scene, so gather its point before the rerun. Tests: FEA-196, PRO-152.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **L15-5** (reworded for rerun) World quest 21023's reward at rank 60 shows only the
@@ -196,12 +189,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   showed the 7.2 widget reads key 1 as a level-time deadline in ms, so 480 was already past and the
   page's first tick reset it; the end time is now the run's scene ms plus the limit in ms (050,
   11-26 14:00 entry). Tests: DUN-89.
-- [ ] **L14-1** (fixed for rerun) F on the talk gadget "Strange Traces" (group 133107249, config
-  249005) sent `GadgetInteractReq` START, answered 802, and talk 1101925 never started. The 802 is
-  official 3.4 (`Gadget::interactCheck` refuses a gadget whose script sets `is_enable_interact =
-  false`, and nothing enables this one); the run lacked quest 1101923, which talk 1101925's begin
-  cond needs running, so no talk was offered. The check now accepts 1101929, 1101925 and 1101923
-  first (060, 11-26 entry). Tests: QST-227.
 - [ ] **L15-7** (fixed for rerun) A Serenitea Pot visit request the owner answered 10.1 s after
   the notify (the 7.2 owner client's own decline as its popup ran out) got
   `PlayerApplyEnterHomeResultRsp` -1, and the visitor's card stayed "Pending Approval". The
@@ -234,12 +221,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
-- [ ] **L16-5** (fixed for rerun) `dungeon 2110` dropped the party into the abyss of scene 50055
-  in a loop. Official 3.4 enters it at the same born pos; 2110 is a test-state row whose test level
-  the 7.2 client draws no floor for, so ACC-233 now uses daily domain 4200. The `Retcode(170)` 14 s
-  after a `tp` came before the client's `PostEnterSceneReq` (041's rule). Found on the way: a
-  dungeon now lands at its script's first born point, as official (DUN-112, 050 11-26 entry).
-  Tests: ACC-233, DUN-112.
 - [ ] **L16-6** (fixed for rerun) Co-op Pyro resonance (Amber host, Mavuika guest) reached both
   lists, but no attributes page showed the 25% bonus. The guest's scene team resend went out
   before its new resonance embryos were granted, so its client never added the ability to its own
@@ -305,7 +286,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (36 tests): ACC-241, WLD-242, FEA-10, FEA-29, FEA-41, FEA-354, FEA-225, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PLT-213, PLT-305, PRO-302, QST-58, FEA-357, FEA-271, FEA-272, FEA-343, FEA-344, FEA-263, QST-273, PRO-185
 - [ ] **Batch 6** Serenitea Pot (own realm) (69 tests): WLD-115, WLD-333, DUN-22, QST-213, FEA-188, HOM-1, HOM-2, HOM-7, HOM-8, HOM-9, HOM-16, HOM-19, HOM-25, HOM-101, HOM-102, HOM-26, HOM-28, HOM-30, HOM-32, HOM-34, HOM-37, HOM-95, HOM-46, HOM-47, HOM-48, HOM-49, HOM-55, HOM-58, HOM-59, HOM-98, HOM-61, HOM-64, HOM-65, HOM-66, HOM-67, HOM-73, HOM-83, HOM-84, HOM-85, PRO-133, PRO-135, PRO-289, PRO-136, PRO-138, PRO-171, PRO-139, PRO-157, PRO-282, PRO-283, PRO-284, PRO-291, HOM-39, PRO-155, PRO-156, HOM-105, PRO-295, PRO-296, HOM-106, HOM-77
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-27, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
-- [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, FEA-179, FEA-180, PLT-187, PRO-151, PRO-119, PRO-267, QST-191, QST-244
+- [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (6 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (23 tests): WLD-185, QST-156, QST-158, QST-167, QST-172, QST-175, QST-190, FEA-123, FEA-124, FEA-125, FEA-131, FEA-142, FEA-143, FEA-144, FEA-148, FEA-152, FEA-154, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (42 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-163, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-170, QST-270

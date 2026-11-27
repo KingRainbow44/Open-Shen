@@ -1736,7 +1736,7 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     `monsters_npcs_and_gadgets_are_born_where_they_spawn_and_client_gadgets_are_not`; world-combat
     `a_stored_skill_anchor_appears_in_the_authority_info`
   - see also: WLD-291 (L3-4)
-  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
+  - [x] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
     Waverider; the boat is drawn on the water and offers the board prompt.
   - [x] **In-game:** with the gate trace on, walk up to a monster camp, an NPC and a chest; each
     `SceneEntityAppearNotify` entity carries `entity_authority_info.ai_info` with `is_ai_open`
@@ -4926,7 +4926,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`; world-gadget
     `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`
   - see also: WLD-291, WLD-295
-  - [ ] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
+  - [x] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
     sail (and dash) more than 400 m away from the boarding point; boat and seated avatar stay
     drawn the whole way, with no `SceneEntityDisappearNotify` for the boat in the log, and on
     getting off the avatar stands where the boat is.
@@ -4964,7 +4964,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `a_saved_vehicle_stays_in_the_save_until_its_scene_spawns`,
     `a_guests_vehicle_stays_out_of_the_owners_save`
   - see also: WLD-291
-  - [ ] **In-game:** summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), sail it about
+  - [x] **In-game:** summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), sail it about
     30 m off the summon spot, get off and log out from the menu; log in again; the boat is drawn
     where it was left, and a new summon at the waypoint makes a new boat and the old one goes.
 
@@ -7509,8 +7509,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
-  - [ ] **In-game:** `quest accept 1101929 --force` (main 11019; it registers the `dynamic_load` group 133107249), `quest accept 1101925 --force`, then `quest accept 1101923 --force` (talk 1101925 begins only while 1101923 runs), `tp -789 231 231 3`, then talk to the fight traces (group 133107249, config 249005) and finish talk 1101925; `GadgetTalkChangeNotify` carries talk state 24900501 and the group's `GADGETTALK_DONE_249015` trigger removes the traces.
-    - FAIL 2026-11-26 L14-1: with only 1101925 and 1101929 accepted, F on the traces sent `GadgetInteractReq` START, answered 802 (`is_enable_interact = false`, as official 3.4), and no talk started.
+  - [x] **In-game:** `quest accept 1101929 --force` (main 11019; it registers the `dynamic_load` group 133107249), `quest accept 1101925 --force`, then `quest accept 1101923 --force` (talk 1101925 begins only while 1101923 runs), `tp -789 231 231 3`, then talk to the fight traces (group 133107249, config 249005) and finish talk 1101925; `GadgetTalkChangeNotify` carries talk state 24900501 and the group's `GADGETTALK_DONE_249015` trigger removes the traces.
 - [x] **QST-257** The post-3.4 talk exec `CHANGE_OPENSTATE` (2 7.2 talks, open state 6328 to 0 or 1) sets the open state to its 0 or 1 like the quest exec `SET_OPEN_STATE`, recovered: talk 6716705 is offered only while 6328 is 0 and leads into 6716708, which sets it to 1.
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
@@ -8091,11 +8090,11 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
   - see also: QST-244
-  - [ ] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
+  - [x] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
 - [x] **QST-244** A caught fish unlocks its Living Beings entry through the fish row's `monsterId` (official `onFishingSucc`), and a capture widget catch unlocks the captured animal's when the widget's `isEnterCodex` is set (official `onCaptureSuccEvent`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. The fish and capture counts are QST-241.
   - unit-tested: resources `a_capture_widget_reads_its_capture_tags`
   - see also: QST-191, QST-241, FEA-194, FEA-320
-  - [ ] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
+  - [x] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
   - [ ] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
 - [x] **QST-268** Catching a monster env animal by hand (a lizard, a crab) unlocks its Living Beings entry (official `PlayerCodexComp::onCatchEnvAnimal`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. A gadget env animal (a butterfly) names no monster and unlocks nothing, as official.
   - see also: WLD-285, QST-235, QST-244
@@ -9429,7 +9428,7 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [x] **In-game:** cast with a second rod, relog and enter fishing again; that rod is preselected.
 - [x] **FEA-180** A catch talent for the pool's city adds its count to every reward line (the largest rolled count wins), falling back to the plain reward when the bag check fails.
   - unit-tested: feature-exploration `a_talent_for_the_pool_city_adds_its_count_to_every_line`, `the_largest_rolled_count_wins_and_only_in_its_cities`
-  - [ ] **In-game:** fish in Inazuma with the talent's avatar owned; some catches pay one extra
+  - [x] **In-game:** fish in Inazuma with the talent's avatar owned; some catches pay one extra
     fish.
 ### 10.16 Gadgets (widgets)
 Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/widget/capture.rs`, `seam/widget/detect.rs`), world-gadget. Plans: 072, 053, 059, 061, 034. Milestone: M8.
@@ -9478,6 +9477,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     monster's hits), then while seated use the Waverider Repair Toolbox from the gadget bag; the
     Waverider's HP bar rises and the toolbox's cooldown starts.
       Fixed for rerun: the buff's type picks the target, so 600202 goes to the team.
+    - FAIL 2026-11-27 L18-7: the toolbox's buff 600202 reached all four team avatars and the 90 s cooldown started, but the boat stayed at 26394 / 26763 HP (no fight prop update for it) and the buff was removed 3 s later.
 - [x] **FEA-188** The Serenitea Pot teapot (gadget creator): Place stands it in front of the avatar and pressing F opens the realm.
   - unit-tested: feature-widget `the_7_2_teapot_is_a_gadget_creator_with_its_gadget_config`
   - [ ] **In-game:** on uid 100000005 at `tp -529 249 442 3`, open the bag (B), Gadget tab,
@@ -9566,11 +9566,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     appears, and collecting the point clears it.
   - [x] **In-game:** `give 220002 2`, slot the detector near Liyue Harbor and use it; a hint circle
     appears on the map. Use it again after the cooldown; it is refused and the same circle stays.
-    - FAIL 2026-11-24 B-9: the detector finds the point and the hint notify follows every scene entry, but no hint circle shows on the map or the minimap
-  - [ ] **In-game:** gather the point the hint circle marks; the circle clears.
-    - FAIL 2026-11-26 L17-4: the gather sends `OneoffGatherPointDetectorDataNotify` with an empty list
-      and the circle stays on the map and the minimap.
-    - FAIL 2026-11-26 L17-4: gathering the hinted point sends an empty OneoffGatherPointDetectorDataNotify and the map and minimap keep the circle; one GadgetInteractReq got three GadgetInteractRsp (ok, 504, 504). Fixed for rerun: the cleared hint goes back in the notify with `is_hint_valid` false and its centre, group and config, as official 3.4; the trace held three `GadgetInteractReq` in one millisecond, so the two 504s (entity gone) are official answers to the extra Reqs.
+  - [x] **In-game:** gather the point the hint circle marks; the circle clears.
   - [x] **In-game:** with a Geoculus Resonance Stone hint up, teleport to a waypoint; the gate trace shows `OneoffGatherPointDetectorDataNotify` carrying the hint after the scene entry.
   - [x] **In-game:** use the Geoculus Resonance Stone; a hint circle appears on the map and minimap around the nearest uncollected Geoculus.
   - [ ] **In-game:** with a Geoculus Resonance Stone hint shown, enter another scene; the gate trace shows the client's `WidgetReportReq` (5815) for 220002 decoded with `is_clear_hint` and no unknown field, and the server acts on it: the hint is cleared, or `WIDGET_DETECTOR_NO_HINT_TO_CLEAR` answers when none is held.
@@ -13578,7 +13574,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - [ ] **In-game:** place a Crystalfly Trap and let it collect a crystalfly; the gate trace shows `WidgetReportReq` on 5815 with `is_client_collect` set, and the trap's count rises.
 - [x] **PRO-152** The one-off gather point detector reaches the map: `OneoffGatherPointDetectorDataNotify` (3178, list at 7) and the detector list in `AllWidgetDataNotify` carry each `OneoffGatherPointDetectorData` with the scene at 4, the map layer at 7, the hint centre at 12 and radius at 11; the 7.2 client files the circle's map mark under the scene at 4. Behaviour: FEA-196.
   - unit-tested: proto-v72 `v72_gather_detector_data_reads_the_scene_at_4_and_the_map_layer_at_7`
-  - [ ] **In-game:** `give 220002 2`, slot the Geoculus Resonance Stone near Liyue Harbor and use it; the map and minimap draw the hint circle, from `OneoffGatherPointDetectorDataNotify` on 3178 with the scene at 4 and the map layer at 7, and after a relog the circle is still drawn.
+  - [x] **In-game:** `give 220002 2`, slot the Geoculus Resonance Stone near Liyue Harbor and use it; the map and minimap draw the hint circle, from `OneoffGatherPointDetectorDataNotify` on 3178 with the scene at 4 and the map layer at 7, and after a relog the circle is still drawn.
 - [x] **PRO-251** Gadget slots and quick use decode on their 7.2 ids: `GetWidgetSlotRsp` (8352), `SetWidgetSlotReq` (9432), `SetWidgetSlotRsp` (29458), `WidgetSlotChangeNotify` (3081), `WidgetDoBagReq` (8050), `WidgetDoBagRsp` (5379), `QuickUseWidgetRsp` (27638), `WidgetCoolDownNotify` (6894), `WidgetUpdateExtraCDReq` (23717), `WidgetUpdateExtraCDRsp` (2955), `WidgetReportRsp` (5758), `WidgetUseAttachAbilityGroupChangeNotify` (3683), `SkyCrystalDetectorDataUpdateNotify` (7152). Behaviour: ACC-42, FEA-183, FEA-186, FEA-194, FEA-193.
   - [x] **In-game:** slot a gadget in the gadget wheel, use it and wait out its cooldown; the gate trace shows `SetWidgetSlotReq` (9432) answered on 29458, `WidgetDoBagReq` (8050) answered on 5379, `QuickUseWidgetRsp` (27638) and `WidgetCoolDownNotify` (6894), none undecodable.
 - [x] **PRO-252** Placed gadgets decode on their 7.2 ids: `UseWidgetCreateGadgetReq` (361), `UseWidgetCreateGadgetRsp` (8019), `WidgetGadgetAllDataNotify` (6583), `WidgetGadgetDataNotify` (22808), `WidgetGadgetDestroyNotify` (4046), `ClientCollectorDataNotify` (1432), `SetUpLunchBoxWidgetReq` (670), `SetUpLunchBoxWidgetRsp` (8439). Behaviour: FEA-189, FEA-202.
@@ -13677,7 +13673,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
 - [x] **PRO-119** Fishing decodes: `StartFishingReq` (28310, rod 7, pool 13), `FishCastRodReq` (1654, bait 3, rod 6, rod entity 4), `FishBattleEndRsp` (2697, drops 6, talent items 2) and `ExitFishingReq` (27833, empty) with `Rsp` (24435).
   - unit-tested: proto-v72 `v72_start_fishing_req_is_28310_with_the_rod_at_7_and_the_pool_at_13`, `v72_fish_cast_rod_req_takes_the_bait_at_3_the_rod_at_6_and_the_rod_entity_at_4`, `v72_fish_battle_end_rsp_lists_the_drops_at_6_and_the_talent_items_at_2`, `v72_exit_fishing_req_is_the_empty_class_at_27833`
   - [x] **In-game:** at a fishing spot, pick a bait and cast; the gate trace shows `StartFishingReq` on 28310 with the pool at 13 and `FishCastRodReq` on 1654 with the bait at 3, the rod at 6 and the rod entity at 4, the cast is answered with retcode 0 and the bait lands in the water.
-  - [ ] **In-game:** land a fish with an Inazuma talent avatar owned; `FishBattleEndRsp` on 2697 shows the catch, the drops from 6 and the talent's extra fish from 2 marked as extra.
+  - [x] **In-game:** land a fish with an Inazuma talent avatar owned; `FishBattleEndRsp` on 2697 shows the catch, the drops from 6 and the talent's extra fish from 2 marked as extra.
   - [x] **In-game:** leave the fishing spot with the exit button; the gate trace shows `ExitFishingReq` on 27833, answered by `ExitFishingRsp` on 24435, and the team comes back.
 - [x] **PRO-263** The rest of the forge messages decode on their 7.2 ids: `ForgeDataNotify` (27588), `ForgeFormulaDataNotify` (25150), `ForgeGetQueueDataRsp` (3970), `ForgeQueueDataNotify` (24138), `ForgeQueueManipulateReq` (2494), `ForgeQueueManipulateRsp` (3772), `ForgeStartRsp` (1759). Behaviour: FEA-113, FEA-98, FEA-114.
   - [ ] **In-game:** start a forge, then cancel it from the queue; the gate trace shows `ForgeStartRsp` (1759), `ForgeQueueDataNotify` (24138) and `ForgeQueueManipulateReq` (2494) answered on 3772, none undecodable, and the materials come back.
@@ -13689,7 +13685,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.
   - [x] **In-game:** start processing at a cooking pot; the gate trace shows `PlayerCompoundMaterialReq` (22579) answered on 1895, `GetCompoundDataRsp` (23550) and `CompoundDataNotify` (23233), none undecodable.
 - [x] **PRO-267** The fishing records decode on their 7.2 ids: `PlayerFishingDataNotify` (4851). Behaviour: FEA-179.
-  - [ ] **In-game:** log in after catching a fish; the gate trace shows `PlayerFishingDataNotify` (4851), never undecodable, and the fishing handbook lists the catch.
+  - [x] **In-game:** log in after catching a fish; the gate trace shows `PlayerFishingDataNotify` (4851), never undecodable, and the fishing handbook lists the catch.
 
 ### 15.17 Shops, wishes, battle pass and top-up
 Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
