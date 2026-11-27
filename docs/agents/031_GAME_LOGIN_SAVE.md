@@ -479,7 +479,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 100 | Basic | `basic::notify_all`: `PlayerDataNotify`, `PlayerNicknameAuditDataNotify`, `PlayerLevelRewardUpdateNotify`, `OpenStateUpdateNotify`, `PlayerSignatureAuditDataNotify` | 054 |
 | 400 | Item | `StoreWeightLimitNotify`, `PlayerStoreNotify` | 055 |
 | 500 | Avatar | `AvatarDataNotify`, `AvatarWeaponSkinDataNotify`, `AvatarExpeditionDataNotify` | 056 |
-| 600 | Scene | `AllMarkPointNotify` (no team notify: 7.2's custom teams are the backup teams, which ride in `AvatarDataNotify`) | 057 |
+| 600 | Scene | `GadgetChainLevelUpdateNotify` (`AllMarkPointNotify` goes at scene init instead, on every entry as official `playerEnterScene` does; no team notify: 7.2's custom teams are the backup teams, which ride in `AvatarDataNotify`) | 057 |
 | 700 | Quest | `FinishedParentQuestNotify`, `QuestListNotify`, `QuestGlobalVarNotify` | 058 |
 | 1200 | Mp | `PlayerPropNotify` of `IS_MP_MODE_AVAILABLE` | 033 |
 | 1300 | Cook | `CookDataNotify` | 068 |
