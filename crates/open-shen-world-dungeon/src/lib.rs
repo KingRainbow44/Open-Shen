@@ -32,7 +32,8 @@ pub use config::DungeonConfig;
 pub use data::relax_time;
 pub use def::DungeonDef;
 pub use enter::{
-    EnterPlan, QuitReason, RestartReason, ReturnPoint, check_enter, enter, quit, restart,
+    EnterPlan, EntryLead, QuitReason, RestartReason, ReturnPoint, check_enter, check_enter_led,
+    enter, enter_led, quit, restart,
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};

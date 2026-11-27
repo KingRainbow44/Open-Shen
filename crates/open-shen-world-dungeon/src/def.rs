@@ -102,6 +102,11 @@ impl DungeonKind {
         }
     }
 
+    /// `DUNGEON_GCG`, the duel table official `createAndEnterGCGDungeon` seats each player in.
+    pub fn is_card_game(&self) -> bool {
+        matches!(self, Self::Other(name) if name == "DUNGEON_GCG")
+    }
+
     /// Official's candidate create and invite run the activity check only for these kinds.
     pub fn runs_candidate_activity_check(&self) -> bool {
         match self {
@@ -359,6 +364,20 @@ mod tests {
         assert_eq!(def.countdowns.success, Duration::from_secs(60));
         assert_eq!(def.countdowns.fail, Duration::ZERO);
         assert_eq!(def.countdowns.quit, Duration::from_secs(3));
+    }
+
+    #[test]
+    fn only_the_duel_table_type_is_a_card_game_dungeon() {
+        let kinds = [
+            "DUNGEON_GCG",
+            "DUNGEON_GCG_REPLAY",
+            "DUNGEON_FIGHT",
+            "DUNGEON_PLOT",
+        ];
+
+        let card_game = kinds.map(|name| DungeonKind::from_name(name).is_card_game());
+
+        assert_eq!(card_game, [true, false, false, false]);
     }
 
     #[test]
