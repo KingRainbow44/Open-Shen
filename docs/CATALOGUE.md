@@ -776,7 +776,7 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
 
 - [x] **ACC-148** A quest that changes the traveler's element moves the current avatar to the depot whose energy skill costs that element, opens its state, rebuilds its stats and abilities, tells the scene (`AvatarSkillDepotChangeNotify`) and the watchers; every depot used stays listed with its levels. As official `changeSkillDepotId`'s `clearSkill`, every skill cooldown and spent charge is dropped, and `AvatarSkillInfoNotify` goes to the owner when the new depot lists a skill (official `notifySkillInfo`).
   - unit-tested: player-core `the_wind_depot_is_the_candidate_whose_energy_skill_costs_wind`, `changing_to_wind_moves_the_current_avatar_and_tells_the_client`, `changing_element_tells_the_watchers_the_old_and_new_element`, `the_unlocked_depot_list_names_every_depot_the_avatar_has_used`, `a_depot_change_swaps_the_skill_depot_source`, `a_round_trip_keeps_every_depot_of_a_traveler`, `a_depot_change_clears_every_skill_cooldown_and_sends_no_empty_skill_info`, `a_depot_change_resends_the_skill_info_of_the_new_depot`
-  - [ ] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
+  - [x] **In-game:** on a fresh account reach the quest step that makes the traveler Anemo; the talents page shows the Anemo skills and the elemental skill on the field is Anemo.
 - [x] **ACC-149** Resonating with another element at a Statue of The Seven (`AvatarChangeElementTypeReq`, official `onAvatarChangeElementTypeReq`): in the world scene the player stands in, an area the world owner unlocked (`AREA_LOCKED` otherwise) whose level 1 row names an element, for the traveler only; the energy is zeroed and the depot changes as ACC-148.
   - crates: player-core (`avatar/depot.rs`), resources (`excel/scene.rs`), game seam `avatar.rs`
   - unit-tested: player-core `a_statue_area_moves_the_traveler_to_its_element`, `the_area_must_be_an_unlocked_level_one_area_of_the_world_scene_the_player_is_in`, `a_guest_resonates_with_the_areas_the_world_owner_unlocked`, `only_the_traveler_resonates_at_a_statue`; resources `a_level_one_area_reads_its_statue_element`
@@ -4647,7 +4647,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_created_equip_weapon_starts_on_the_monsters_holder_and_outlives_its_leaving`,
     `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
-  - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
+  - [x] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
     and walk up at once; the guest sees the Mitachurl without its shield until the Mitachurl grows
     a new one (its own skill, `TriggerCreateGadgetToEquipPartNotify` with gadget 50004012), which
     both players then see.
@@ -4699,7 +4699,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `forcing_a_leader_takes_its_followers_along`; world-gadget
     `a_spawned_monster_weapon_follows_its_monster_to_another_holder`,
     `a_dropped_weapon_stops_following_its_monster`
-  - [ ] **In-game:** in co-op, let the guest pull a mitachurl away from the host; the mitachurl's
+  - [x] **In-game:** in co-op, let the guest pull a mitachurl away from the host; the mitachurl's
     club swings in step with its arm on both screens.
 
 ### 4.7 Platforms, routes and seelies
@@ -5390,7 +5390,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - unit-tested: world-gadget
     `every_non_disappear_death_emits_boss_killed_by_hate_with_the_engaged_players`,
     `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`
-  - [ ] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
+  - [x] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
 - [x] **WLD-317** Summons alive by their owner die with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
@@ -11587,9 +11587,10 @@ Crates: feature-gcg (`invite.rs`, `matching.rs`), multi (`matching/`), game (`mu
 
 - [x] **GCG-44** Inviting a co-op guest to a duel (`GCGInviteGuestBattleReq` 8032): the checks in official order (invite bans included) and the guest's prompt with its countdown; the guest's answer (`GCGApplyInviteBattleReq` 26351, official `inviteApply`): the invite checked and cleared, the host told by `GCGApplyInviteBattleNotify`, and an accept creating one PvP duel (game 10) for both.
   - unit-tested: feature-gcg `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`, `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`, `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`, `a_banned_host_or_guest_cannot_be_part_of_an_invite`, `accepting_an_invite_creates_one_pvp_duel_for_both_and_tells_the_host`, `declining_an_invite_tells_the_host_and_clears_it`, `an_answer_without_a_matching_invite_is_not_allowed`, `an_expired_invite_cannot_be_accepted`, `a_banned_guest_cannot_answer_and_learns_the_ban_end`, `a_guest_who_cannot_enter_a_duel_is_refused_and_the_host_hears_nothing`, `a_host_who_cannot_enter_a_duel_is_named_to_both`, `an_invite_duel_is_active_as_pvp`, `a_failed_invite_duel_drops_the_creating_link`; game `an_invite_create_seats_the_host_then_the_guest_as_pvp`
-  - [ ] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host sends the guest a card game duel invite (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only); the guest gets the duel prompt with a 30 s countdown and the host sees no error toast.
   - [x] **In-game:** in co-op, the guest declines one duel invite and accepts the next (invites sent (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only)); the gate trace shows `GCGApplyInviteBattleReq` (26351) decoded each time, `is_agree` false then true, never undecodable.
+  - [x] **In-game:** in co-op, both players past open state 3303 with a valid deck, the host sends the guest a card game duel invite (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only); the guest gets the duel prompt with a 30 s countdown and the host sees no error toast.
   - [ ] **In-game:** in co-op, the guest declines a duel invite, then accepts the next (invites sent (the host, in the Cat's Tail: F at the Match Invitation Board, "Co-Op Match", "Invite Teammate"; 7.2 sends the invite only from there, host only)); the host is told of the decline, and after the accept both clients load onto the duel table and see each other's deck characters.
+    - FAIL 2026-11-27 L22-1: after the accept only the host loads onto the duel table; the guest's entry into the duel dungeon is refused with `MP_IN_MP_MODE` and it stays in the tavern until its prompt times out.
 - [x] **GCG-45** Random card game matching: `check_can_match` (3302, ban, row, punishment, no duel, a valid current deck), two units pair and confirm in multi's card game pool, and the formed team gets one duel (game 10) pushed to both games; a unit past its AI time is paired with an AI seat.
   - unit-tested: feature-gcg `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`, `a_match_needs_a_valid_current_deck_and_no_duel`, `a_formed_match_duel_is_active_and_briefs_the_client`; multi `two_card_game_units_pair_and_form_after_both_agree`, `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`, `a_card_game_unit_past_its_ai_time_is_paired_with_an_ai_seat`
   - see also: FEA-212
