@@ -7088,6 +7088,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`, `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`
   - see also: QST-115
   - [ ] **In-game:** on a pack with the entrance row of Fontaine commission 43060 (main 24015), on a day whose commissions include it, play it to the end through talk step 2401504; the commission shows completed and no new 24015 step appears in the quest log, also after a relog.
+    - blocked: server data (079 "Server group, block and scene Lua": first step 2401508 waits on dynamic groups 133403169, 133403279 and 133403174, which the pack lacks)
 - [x] **QST-206** Clearing a main (official GM `QUEST CLEAR FATHER`, console `quest clear`, see ACC-234) removes its steps and accepts its entrance again, with no live parent needed.
   - unit-tested: player-quest `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`, `clearing_a_main_needs_only_its_row_not_a_live_parent`, `clearing_a_finished_parent_tells_the_client_its_child_states_are_gone`
   - [ ] **In-game:** with main 354 past 35402, `quest clear 354`; its steps leave the quest log and 35401 is accepted again, also after a relog.
