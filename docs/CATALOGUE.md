@@ -6733,7 +6733,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [ ] **In-game:** in co-op, the host presses F at a plot domain door (Amber's door with quest 30602 running); the entry is refused with the co-op notice and nothing loads.
 - [x] **DUN-82** A guest cannot enter a dungeon from the host's world alone (`MP_IN_MP_MODE` while the host has a team).
   - unit-tested: world-dungeon `a_guest_cannot_enter_from_the_host_world`; game `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`
-  - [ ] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon 5008 @<guest uid>`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
+  - [x] **In-game:** in co-op, the guest stands at Domain 5008's entrance in the host's world (`tp 1699 257 -666 3`); no F prompt shows, since the 7.2 client offers a domain entrance in co-op only to the scene owner. Then type `dungeon 5008 @<guest uid>`; the console answers `cannot enter dungeon 5008: Retcode(1202)` (`MP_IN_MP_MODE`) and nothing loads.
 - [x] **DUN-83** A single-player dungeon takes no second player, and a run only one player joined counts as single-player.
   - unit-tested: world-dungeon `a_single_player_dungeon_takes_no_second_player`, `a_run_only_one_player_joined_is_single_player`
 - [x] **DUN-84** `[game.dungeon] single_only_in_co_op` (off by default) refuses single-player dungeons in co-op.
@@ -9777,7 +9777,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
     - blocked: prerequisite (a 7.2 matched play that opens; none does)
 - [x] **FEA-329** Matching is refused for a guest in another world, a player in a dungeon, a closed multiplayer open state and a second start.
   - unit-tested: feature-match `a_guest_in_another_world_cannot_start_a_match`, `a_player_in_a_dungeon_cannot_start_a_match`, `a_closed_multiplayer_open_state_refuses_the_start`, `starting_twice_is_refused_as_already_in_match`
-  - [ ] **In-game:** as a guest in another player's world, stand at Domain 5008's entrance (`tp 1699 257 -666 3`); no F prompt shows, so the domain page and its co-op matching never open, and the gate trace shows no `PlayerStartMatchReq` from the guest. The 7.2 client offers a domain entrance in co-op only to the scene owner, so it never reaches this refusal.
+  - [x] **In-game:** as a guest in another player's world, stand at Domain 5008's entrance (`tp 1699 257 -666 3`); no F prompt shows, so the domain page and its co-op matching never open, and the gate trace shows no `PlayerStartMatchReq` from the guest. The 7.2 client offers a domain entrance in co-op only to the scene owner, so it never reaches this refusal.
 - [x] **FEA-208** While co-op matching the co-op setting shows "enter freely"; every match end sets "enter after apply"; a card game match leaves it.
   - unit-tested: feature-match `a_dungeon_start_sets_enter_freely_and_a_card_game_start_leaves_the_setting`, `every_match_end_sets_enter_after_apply`, `a_stop_tells_the_world_and_sets_enter_after_apply`
   - [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
