@@ -554,11 +554,11 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
 - [x] **ACC-110** Stamina dishes restore stamina once and start their cooldown; energy dishes give their element's avatar the full amount and the others less.
   - unit-tested: player-core `a_stamina_dish_gives_its_stamina_once_then_waits_out_its_cooldown`, `an_energy_dish_names_its_element_and_both_amounts`
   - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034); the wheel rises by 40 and the dish shows a five minute cooldown.
-  - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
+  - [x] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
 - [x] **ACC-111** Team buff dishes add their server buff to the team with their own duration.
   - unit-tested: player-core `a_team_dish_adds_a_team_buff_with_its_own_time`
   - [ ] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); every team member's attributes page shows the ATK bonus once, and it ends after the dish's time.
-  - [ ] **In-game:** eat an attack dish with no target picked; the buff icon shows and the dish count drops by one.
+  - [x] **In-game:** eat an attack dish with no target picked; the buff icon shows and the dish count drops by one.
 - [x] **ACC-112** Fragile Resin adds its resin per use unless resin is full; chest materials roll their drop once per use.
   - unit-tested: player-core `fragile_resin_adds_its_resin_times_the_count_unless_resin_is_full`, `a_chest_material_rolls_its_drop_once_per_use`
   - [x] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
@@ -729,7 +729,7 @@ Crates: player-core (`equip/mod.rs`), game (seam `equip.rs`). Plans: 056, 032. M
   - [x] **In-game:** equip an artifact, then take it off; its main and sub stats show on the attributes page while worn and leave with it.
 - [x] **ACC-141** Worn weapons and artifacts stay linked to their avatar in their slots across a relog.
   - unit-tested: player-core `worn_artifacts_round_trip_in_their_slots_with_their_props`, `equipment_links_survive_a_load_in_either_tag_order`
-  - [ ] **In-game:** equip a weapon and two artifacts on an avatar, log out, wait for the save, log in; the character screen shows the same weapon and artifacts worn.
+  - [x] **In-game:** equip a weapon and two artifacts on an avatar, log out, wait for the save, log in; the character screen shows the same weapon and artifacts worn.
 
 ### 1.24 Character stats and the character screen
 Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), game (seam `avatar.rs`), world-combat. Plans: 056, 042. Milestones: M1, M4.
@@ -796,7 +796,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [x] **In-game:** use Barbara's elemental skill, then change her outfit while it cools; the skill button still shows the cooldown running after the change.
 - [x] **ACC-153** An outfit change on an avatar off the field reaches the client (`AvatarChangeCostumeNotify` to the world, whatever the avatar's place).
   - unit-tested: world-scene `an_off_field_costume_change_sends_one_notify_too`
-  - [ ] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
+  - [x] **In-game:** open the outfit page of an avatar not in the field team and wear an owned outfit; the dressing room does not hang, the preview model changes, and after putting the avatar in the team the field model wears it.
 - [x] **ACC-154** Wind gliders: a glider item gains its glider (`AvatarGainFlycloakNotify`), the default 140001 is owned from the start, the owned list rides in the login data and the save, and `AvatarWearFlycloakReq` puts an owned glider on each avatar of the 7.2 guid list (all or none), telling the world once per avatar whose glider changed (`AvatarFlycloakChangeNotify`).
   - unit-tested: player-core `unlocking_a_flycloak_owns_it_and_notifies_once`, `a_flycloak_goes_only_on_found_avatars_from_the_owned_ones`, `wearing_a_flycloak_shows_in_the_info_and_the_scene_and_tells_the_world_once`, `a_flycloak_request_without_a_list_reads_the_single_guid`, `owned_and_worn_flycloaks_round_trip`, `a_flycloak_item_unlocks_its_glider_on_gain_and_is_not_stored`; proto-v72 `v72_flycloak_messages_carry_the_avatar_guid_list`
   - [x] **In-game:** grant the Starlit glider item 140002 by command; the glider unlock popup shows and the glider page lists it as owned, also after a relog.
@@ -13318,7 +13318,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [x] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `CombatInvocationsNotify` entries `EVT_BEING_HIT` and `FACE_TO_DIR` decoded as typed payloads, never `Raw`, and any `EvtDoSkillSuccNotify` (21893) decodes.
   - [ ] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `EvtBulletMoveNotify` (2475), `EvtBeingHitsCombineNotify` (8440) and `EvtFaceToDirNotify` (20780), none undecodable.
     - blocked: prerequisite (the 7.2 client never sends `EvtBulletMoveNotify`, `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries)
-  - [ ] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); the gate trace shows `ServerBuffChangeNotify` (714) sent to the team, none undecodable (the dish's server buff is ACC-111's).
+  - [x] **In-game:** eat an ATK dish (Delicious Sauteed Matsutake, 108054); the gate trace shows `ServerBuffChangeNotify` (714) sent to the team, none undecodable (the dish's server buff is ACC-111's).
 - [x] **PRO-301** The 7.2-only client packets decode: `EvtAnimatorParameterListNotify` (26877, pairs at 3, entity at 7), `SetEquipLockStateBatchReq` (26018, guids at 13, lock at 1) with `SetEquipLockStateBatchRsp` (26917, retcode 14, lock 4), and `AvatarPriorityListNotify` (27330, lists at 1 and 8). Behaviour: CMB-163, ACC-288, ACC-287.
   - unit-tested: proto-v72 `v72_animator_parameter_list_takes_26877_with_the_pairs_at_3_and_the_entity_at_7`, `v72_set_equip_lock_state_batch_takes_26018_and_answers_on_26917`, `v72_avatar_priority_list_takes_27330_with_its_lists_at_1_and_8`
   - [x] **In-game:** fight a hilichurl in water for a minute, then refine a weapon with a locked duplicate through Auto Add; the gate trace shows no undecodable 26877 or 26018.
