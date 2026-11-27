@@ -143,6 +143,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         ClientToken(input.req.client_token),
         input.protocol_version.clone(),
         LastSave(now),
+        LastPing(now),
     ));
     mp::begin_session(cx.world, player, input.epoch);
     if input.is_new {
@@ -220,11 +221,12 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         kind: LoginKind::Relogin,
         is_new: false,
     };
-    // The old session's ping times would time the new one out or fail its timescale check.
+    let now = cx.world.resource::<WallClock>().now();
+    // Restamped as official `Player::login` does; the old `PingClock` fails the timescale check.
     cx.world
         .entity_mut(player)
-        .insert((info, token, input.protocol_version.clone()))
-        .remove::<(LastPing, PingClock)>();
+        .insert((info, token, input.protocol_version.clone(), LastPing(now)))
+        .remove::<PingClock>();
     let online = OnlineEntry {
         world: input.world.clone(),
         session: Some(input.session.clone()),
@@ -866,6 +868,25 @@ mod tests {
             Some(ClientLanguage(LanguageType(2))),
         );
         assert_eq!(carried, expected);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fresh_login_stamps_the_last_ping_at_the_login_time() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(7, UID).await;
+
+        let stamps = harness
+            .world(UID)
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                let last_ping = cx.world.get::<LastPing>(player).map(|last| last.0);
+                let last_save = cx.world.get::<LastSave>(player).map(|last| last.0);
+                (last_ping, last_save)
+            })
+            .await
+            .unwrap();
+        assert!(stamps.0.is_some() && stamps.0 == stamps.1, "{stamps:?}");
         harness.shutdown().await;
     }
 

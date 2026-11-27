@@ -606,8 +606,9 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   official `isConnected`) are skipped, and a viewer whose `LastPing` is more than 2 whole seconds
   old ranks after every fresh one (official `getIsValidForAuthority`, which `Scene::onTimer`
   sets); one that never pinged counts as fresh. The game crate writes both seam components.
-  `LastPing` is official `last_recv_ping_time_`: the game's dispatch stamps it on every client
-  packet in a world (030), so a client that is still talking stays fresh between its pings.
+  `LastPing` is official `last_recv_ping_time_`: the game stamps it at login and on a rebind
+  (031) and its dispatch on every client packet in a world (030), so a client that is still
+  talking stays fresh between its pings.
 - In co-op (`WorldMode::Multi`, official `Scene::isInMpMode`), a 1 s wall timer (official
   `Scene::onTimer`, the scene's 1 s `UnixTimer`) finds each player in a scene whose `LastPing` is
   over 2 whole seconds old and re-picks every unlocked `Viewer` entity it holds there, followers

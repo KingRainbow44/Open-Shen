@@ -86,6 +86,18 @@ mod tests {
         world.run(|cx| check(cx, UID)).await.unwrap();
     }
 
+    /// The client talking, which dispatch stamps on any packet.
+    async fn pinged(world: &WorldHandle) {
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(UID).unwrap();
+                let now = cx.world.resource::<WallClock>().now();
+                cx.world.entity_mut(player).insert(LastPing(now));
+            })
+            .await
+            .unwrap();
+    }
+
     async fn saved(harness: &mut Harness) -> bool {
         let next = harness.dbgate.next_save();
         let Ok(request) = tokio::time::timeout(Duration::from_millis(100), next).await else {
@@ -126,6 +138,7 @@ mod tests {
             saved(&mut harness).await,
             "a new player has never been saved"
         );
+        pinged(&world).await;
         tokio::time::sleep(Duration::from_secs(61)).await;
         checked(&world).await;
         assert!(!saved(&mut harness).await);
@@ -147,6 +160,7 @@ mod tests {
             .unwrap();
         checked(&world).await;
         assert!(!saved(&mut harness).await, "the last save is too recent");
+        pinged(&world).await;
         tokio::time::sleep(Duration::from_secs(61)).await;
         checked(&world).await;
         assert!(saved(&mut harness).await);
@@ -182,14 +196,6 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout() {
         let (mut harness, world) = logged_in().await;
-        world
-            .run(|cx| {
-                let player = cx.world.resource::<PlayerIndex>().get(UID).unwrap();
-                let now = cx.world.resource::<WallClock>().now();
-                cx.world.entity_mut(player).insert(LastPing(now));
-            })
-            .await
-            .unwrap();
         tokio::time::sleep(Duration::from_secs(121)).await;
         checked(&world).await;
         assert_eq!(harness.gate.closed(7).await, CloseReason::PingTimeout);
@@ -202,8 +208,15 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_player_that_never_pinged_is_not_closed() {
+    async fn a_player_without_a_last_ping_is_not_closed() {
         let (mut harness, world) = logged_in().await;
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(UID).unwrap();
+                cx.world.entity_mut(player).remove::<LastPing>();
+            })
+            .await
+            .unwrap();
         tokio::time::sleep(Duration::from_secs(600)).await;
         checked(&world).await;
         saved(&mut harness).await;
