@@ -225,6 +225,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (07:50:38) A dated line under the post-3.4 quest, talk and watcher server types
   entry: the recordings that decide `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`
   and `UNLOCK_AVATAR_TEAM_V2` (059, `feat/player-quest-post34-execs`).
+- [11-28-2026] (09:05:32) A dated line under the post-3.4 quest, talk and watcher server types
+  entry: `SET_MAP_LAYER_UNLOCK_STATE`'s scene is client data, so its recording only confirms
+  (059, `feat/proto-v72-map-layer-and-time-lock`).
 
 ## Entries
 
@@ -1194,6 +1197,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     and, while held, run a V2 unlock (14008's 1400807 finish); `AvatarTeamUpdateNotify` (down,
     29481) and `SceneTeamUpdateNotify` (down, 1144) there mean it releases any quest lock, none
     that it releases only a V2 one.
+- [11-28-2026] `SET_MAP_LAYER_UNLOCK_STATE` is built (059,
+  `feat/proto-v72-map-layer-and-time-lock`): the 7.2 client places each layer in a scene itself,
+  so the scene is not server data. Its recording above now checks the build: the layer in scene
+  3's `unlock_map_layer_list`, and whether `unlock_map_layer_group_list` (never sent) moves.
 
 ### Random tasks and encounter quests
 

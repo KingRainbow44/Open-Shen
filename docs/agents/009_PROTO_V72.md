@@ -285,6 +285,9 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
 - `fix/proto-v72-gcg-home-ids`, owned by 074 and recovered from the 7.2 client: the 23 GCG deck
   system, duel and growth reward messages base held as plain messages (`GCGAskDuelReq`,
   `GCGStartChallengeReq`, `GCGDSDeleteDeckReq`, ...) become commands 1741 to 1763 in name order.
+- `feat/proto-v72-map-layer-and-time-lock`, owned by 059 and recovered from the 7.2 client:
+  `MapLayerInfo` (layers and groups) at `SceneDataNotify` 3 and `PlayerWorldSceneInfo` 4, and
+  `GetGameTimeLockedQuestListReq` becomes command 1893.
 
 ### Entity ids
 
@@ -5480,3 +5483,29 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - PRO-148's partial line no longer says `AbilityAppliedModifier` 16, `AbilityAttachedModifier`
     6, `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 stay bools: protocol main types all
     four as `ModifierSource` (`fix/proto-v72-modifier-source-rest`, in the batch 21 entry).
+- [11-28-2026] (09:05:32) `feat/proto-v72-map-layer-and-time-lock` (059): `MapLayerInfo` and the
+  game time locked quest pair, by static analysis of the 7.2 client.
+  - Base: `MapLayerInfo` (`unlock_map_layer_group_list` 1, `unlock_map_layer_list` 2), carried as
+    `SceneDataNotify.map_layer_info` 3 and `PlayerWorldSceneInfo.map_layer_info` 4;
+    `GetGameTimeLockedQuestListReq` gets the stable command 1893. Lock blessed.
+  - `MapLayerInfo` is `ABJMLEPLFJG`. Its parser (0x14BCFF4D0) reads tag 8/10 into the list at
+    0x18 and tag 56/58 into the one at 0x28; the group apply (0x152914190) checks group ids
+    against 0x28 and layer ids against 0x18, so layers are 1 and groups 7, the reverse of AstaPS.
+    Field 6 (0x20) is never read and stays unmapped. `SceneDataNotify` (3377) carries it at 6
+    (`KFIJNBDGBAH`, parser 0x14B2AB640, tag 50), applied by 0x14AA4F680 to the current scene;
+    `PlayerWorldSceneInfo` at 9 (same name), applied by 0x153A4ED90 to each info's scene. Both go
+    through the map layer manager's apply (0x14FCE3DE0), which skips a missing info.
+    `PlayerEnterSceneNotify` also carries one (1964), left unmapped: no server fill.
+  - `GetGameTimeLockedQuestListReq` is 23169 (`ALEIHCNCHNL`, cmd id getter 0x148CC2100, no
+    fields), sent by 0x1507FCC70 from the Paimon menu clock entry (0x148F49210) when a client
+    switch is on. `GetGameTimeLockedQuestListRsp` is 24836 (`FGEMCOAKAHJ`, getter 0x14B0A4720):
+    its parser (0x14B0A4550) reads tag 32 into the retcode (4) and tag 56/58 into the list (7).
+    The player module's handler (0x1507EE550) raises the event the menu listener (0x148F3DFF0)
+    reads: an empty list opens the clock page.
+  - `names.toml` names the message and fields, `overrides.json` holds the two cmd ids and the
+    response's two fields (`source` client). Golden tests, each seen failing first:
+    `v72_player_world_scene_info_carries_the_map_layer_info_at_9`,
+    `v72_scene_data_notify_carries_the_map_layer_info_at_6`,
+    `v72_get_game_time_locked_quest_list_req_takes_23169`,
+    `v72_get_game_time_locked_quest_list_rsp_takes_24836_with_the_list_at_7`. Generator `--check`
+    clean. In-game: PRO-311 and QST-217, not run.
