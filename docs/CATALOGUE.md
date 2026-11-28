@@ -5543,8 +5543,9 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`; world-group
     `pool_candidates_leave_the_pool_rows_guest_ban_off`; game
     `a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop`
-  - [ ] **In-game:** in co-op, both players go to group 133003082 (scene 3, near x 1824,
-    z -1538) and run `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
+  - [x] **In-game:** in co-op, both players go to group 133003082 (scene 3, near x 1824,
+    z -1538) and run `dynamicgroup reg 133003082` (it is `dynamic_load`), then
+    `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
     (`guest_ban_drop` 63) without ever being noticed while the guest pulls and kills it; the
     guest gets no drop, the host does. 82001 is one-off: one run per host world.
 
