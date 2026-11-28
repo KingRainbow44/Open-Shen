@@ -143,6 +143,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   as after most relogs to a held player, so every pass found no zone and spawned nothing silently.
   Official 3.4 also clears the area on leaving a scene and waits for the client's report, so
   keeping it is a human decision. Likely CAT-3's silent return too. Tests: WLD-288.
+- [ ] **L23-4** (fixed for rerun) After `irodori flowerfinish 1` finished 7268702, 7268703 was
+  refused and main 72687 ended. The check was wrong: 7268702 finishes its parent in official 3.4
+  and the 7.2 data, and 7268703 accepts only on the never-existing quest 99902, so official never
+  starts it either. The check now expects the main to finish. Tests: QST-58.
 
 ## 2. Unbuilt work
 
