@@ -5271,8 +5271,21 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `GameplayRecommendationElementReliquaryResponse` 9 and 13,
     `GameplayRecommendationReliquaryMainPropData` 4, 5, 6 and 14 and
     `GameplayRecommendationWeaponData` 11, 13 and 15.
-  - Seen outside the batch: `AbilityAppliedModifier` 16, `AbilityAttachedModifier` 6,
-    `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 carry the same enum and stay bools in
-    base, so a `SERVER` there still reads as true and is re-encoded as 1.
+  - Seen outside the batch, then fixed on `fix/proto-v72-modifier-source-rest`:
+    `AbilityAppliedModifier` 16, `AbilityAttachedModifier` 6, `AbilityMixinRecoverInfo` 10 and
+    `AbilityIdentifier` 1 carry the same enum; their 7.2 parsers (0x1503F77B0, 0x1473DE940,
+    0x150152930 and 0x1506782F0) read each through the enum reader into a full int, where their
+    bools are cut to a byte. Base types each as `ModifierSource` at a new number (14, 6, 8 and 7)
+    with the bool's (13, 4, 5 and 3) reserved, and the enum moves to `define_base.proto`, which
+    `cmd_ability.proto` imports. v65, v66 and v70 type their three `define_base` fields as the enum
+    at their own numbers, since the version build refuses a field whose type differs from base.
+    A `SERVER` there went out as 1 and now goes out as 2. World-ability reads every source but
+    `NORMAL` as the server buff space and writes `SERVER_BUFF` for a server buff modifier (044's
+    11-28 entry). Golden tests
+    `v72_applied_modifier_forwards_the_server_modifier_source_at_16_unchanged`,
+    `v72_attached_modifier_forwards_the_server_modifier_source_at_6_unchanged`,
+    `v72_mixin_recover_info_forwards_the_server_modifier_source_at_10_unchanged` and
+    `v72_ability_identifier_forwards_the_server_modifier_source_at_1_unchanged`; with the base
+    types changed and v72 not yet regenerated, the v72 build refused the four bools.
   - Next pass: none of the never-logged list is left; the less-sent messages and the groups
     PRO-148's partial line names stay paired by name only.
