@@ -10,14 +10,14 @@ use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, AcceptData, AvatarTables, GivingMethod, GivingRow, GivingType, ItemTables,
-    LogicType, MainQuestRow, OverlaySource, QuestContent, QuestContentType, QuestTables,
-    ResourcePack, SceneRow, SceneTables, SubQuestRow, Table as ResourceTable, TypeName,
-    WeaponTables,
+    AbilityTables, AcceptData, AvatarTables, GivingMethod, GivingRow, GivingType, GroupVarEvent,
+    GroupVarOp, GroupVarWriterRow, ItemTables, LogicType, MainQuestRow, MultiTable, OverlaySource,
+    QuestContent, QuestContentType, QuestTables, ResourcePack, SceneRow, SceneTables, SubQuestRow,
+    Table as ResourceTable, TypeName, WeaponTables,
 };
 use open_shen_types::{
-    EntityCategory, EntityId, GroupId, Guid, MainQuestId, QuestId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    ConfigId, EntityCategory, EntityId, GroupId, Guid, MainQuestId, QuestId, SceneId, SceneType,
+    Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -43,6 +43,8 @@ pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const QUEST: QuestId = QuestId(90101);
 /// A gadget giving of one material, taken back.
 pub(crate) const GIVING: u32 = 9304;
+/// The global var group 7's `group_load` row adds 5 to.
+pub(crate) const WRITTEN_ON_LOAD: u32 = 104;
 const MAIN: MainQuestId = MainQuestId(901);
 const GROUP: u32 = 7;
 const BIG_WORLD: SceneId = SceneId(3);
@@ -163,6 +165,50 @@ fn quests() -> QuestTables {
     )
 }
 
+/// Group 7's var writes: gadget 5 at state 201 and gadget 701 at 202, monster 9, the load.
+fn writers() -> MultiTable<GroupVarWriterRow> {
+    let row = |event, config_id, param, var_id, op, value| GroupVarWriterRow {
+        group_id: GroupId(GROUP),
+        event,
+        config_id: ConfigId(config_id),
+        param,
+        var_id,
+        op,
+        value,
+    };
+    let rows = vec![
+        row(
+            GroupVarEvent::GadgetState,
+            5,
+            201,
+            7006702,
+            GroupVarOp::Set,
+            1,
+        ),
+        row(GroupVarEvent::MonsterDie, 9, 0, 7609101, GroupVarOp::Set, 1),
+        row(
+            GroupVarEvent::GadgetState,
+            701,
+            202,
+            90700002,
+            GroupVarOp::Add,
+            1,
+        ),
+        row(GroupVarEvent::GadgetDie, 5, 0, 101, GroupVarOp::Set, 2),
+        row(GroupVarEvent::MonsterLive, 9, 0, 102, GroupVarOp::Set, 3),
+        row(GroupVarEvent::GadgetCreate, 701, 0, 103, GroupVarOp::Add, 4),
+        row(
+            GroupVarEvent::GroupLoad,
+            0,
+            0,
+            WRITTEN_ON_LOAD,
+            GroupVarOp::Add,
+            5,
+        ),
+    ];
+    MultiTable::from_rows("Server/GroupQuestVarWriter.json", rows)
+}
+
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
@@ -180,6 +226,7 @@ fn pack() -> ResourcePack {
         ..GivingRow::default()
     };
     quests.giving.givings = ResourceTable::from_rows("givings", vec![giving]).unwrap();
+    quests.group_var_writers = writers();
     pack.set_quest(quests);
     let scenes = [BIG_WORLD, OTHER_WORLD].map(|id| SceneRow {
         id,
@@ -290,7 +337,12 @@ impl Harness {
     }
 
     pub fn call_with(&mut self, evt: ScriptEvent) -> Vec<String> {
-        let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
+        self.raise(EventType::LuaNotify, evt)
+    }
+
+    /// Raises `kind` on group 7 and returns what it recorded.
+    pub fn raise(&mut self, kind: EventType, evt: ScriptEvent) -> Vec<String> {
+        let event = GroupEvent::new(kind, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
 
         self.log()

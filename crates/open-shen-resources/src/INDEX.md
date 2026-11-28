@@ -492,7 +492,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (official `event_quest_map_`: steps by content kind and first param), the inference tables, and
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
-  `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`).
+  `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
+  and `group_var_writers`.
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and
@@ -552,6 +553,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
   (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
   lacks, or one listed twice, fails the load.
+- `server/group_var_writer.rs`: `GroupVarWriterRow`, `GroupVarEvent` and `GroupVarOp`, the
+  optional `Server/GroupQuestVarWriter.json` (a server resource holding group var writes) read as
+  `QuestTables::group_var_writers` by group; a stray `param` or `configId` fails the load.
 - `server/home_auto_gen.rs`: `HomeBlockCenter`, official `ConfigHomeBlockAutoGen` (`centerPos`,
   `centerRot`) by scene and block, from the optional `Server/HomeworldSceneAutoGen/<scene>.json`;
   an unknown key fails the load.

@@ -343,6 +343,7 @@ pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_card_limit::GcgCardLimitRow;
 pub use server::gcg_pve_intention::GcgPveIntentionRow;
+pub use server::group_var_writer::{GroupVarEvent, GroupVarOp, GroupVarWriterRow};
 pub use server::home_auto_gen::HomeBlockCenter;
 pub use server::home_group::HomeGroupConfig;
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};

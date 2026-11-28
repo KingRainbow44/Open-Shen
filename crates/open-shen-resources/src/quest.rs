@@ -28,6 +28,7 @@ use crate::pack::PackDir;
 use crate::server::daily_attendance::{DailyAttendanceConfig, read_attendance};
 use crate::server::daily_task_finish_exec::read_finish_execs;
 use crate::server::daily_task_pool::read_pool;
+use crate::server::group_var_writer::{GroupVarWriterRow, group_var_writers};
 use crate::server::quest_accept::{GainItem, QuestAcceptRow};
 use crate::server::video_key::attach_video_keys;
 use crate::table::{MultiTable, Row, Table};
@@ -63,6 +64,7 @@ const RANDOM_ELEM_EXCEL: &str = "ExcelBinOutput/RandomQuestElemPoolExcelConfigDa
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
+const GROUP_VAR_WRITER_OVERLAY: &str = "Server/GroupQuestVarWriter.json";
 
 /// The quest area: rows plus the lookups the official `QuestExcelConfigMgr` builds at load.
 #[derive(Debug, Default)]
@@ -87,6 +89,8 @@ pub struct QuestTables {
     pub random_subs: Table<RandomQuestRow>,
     pub random_templates: Table<RandomTemplateRow>,
     pub random_elems: Table<RandomElemRow>,
+    /// Keyed by group, in file order; optional.
+    pub group_var_writers: MultiTable<GroupVarWriterRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -394,6 +398,12 @@ impl QuestTables {
         let random_subs = read_table(pack, RANDOM_QUEST_EXCEL, &mut errors);
         let random_templates = read_table(pack, RANDOM_TEMPLATE_EXCEL, &mut errors);
         let random_elems = read_table(pack, RANDOM_ELEM_EXCEL, &mut errors);
+        let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
+            .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                MultiTable::default()
+            });
 
         let mut subs = Vec::new();
         match read_dir::<QuestFile>(pack, QUEST_DIR) {
@@ -429,6 +439,7 @@ impl QuestTables {
                 random_templates,
                 random_elems,
                 tribal_chapters,
+                group_var_writers,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -467,6 +478,7 @@ impl QuestTables {
             self.random_subs.len(),
             self.random_templates.len(),
             self.random_elems.len(),
+            self.group_var_writers.len(),
         ]
     }
 }

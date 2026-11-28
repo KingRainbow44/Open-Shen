@@ -819,6 +819,40 @@ item giving a recording shows opening as the step before finishes (the way 10 of
 - No 7.2.0 pack row carries `finishExec` yet; the resource pack adds the field with a
   `format_minor` bump when it first writes one.
 
+### Group var writers
+
+The global vars of "Static chain check", class Group, are written by their groups' Lua, which
+the pack lacks (079, `#server-group-block-and-scene-lua`). `Server/GroupQuestVarWriter.json` is
+a server resource holding those group var writes, one row per write:
+
+```json
+{"groupId": 610301006, "event": "gadget_state", "configId": 6001, "param": 201,
+ "varId": 7006702, "op": "set", "value": 1}
+```
+
+- `event` names the group event: `gadget_state` (`EVENT_GADGET_STATE_CHANGE`, gadget `configId`
+  entering state `param`), `monster_die` (`EVENT_ANY_MONSTER_DIE`), `gadget_die`
+  (`EVENT_ANY_GADGET_DIE`), `monster_live` (`EVENT_ANY_MONSTER_LIVE`) and `gadget_create`
+  (`EVENT_GADGET_CREATE`), each on member `configId`, and `group_load` (`EVENT_GROUP_LOAD`).
+  `op` `set` writes `value`; `add` adds it, wrapping, as `QUEST_EXEC_ADD_QUEST_GLOBAL_VAR` does.
+- Loader (017, `server/group_var_writer.rs`): optional, absent is empty, `deny_unknown_fields`,
+  `QuestTables::group_var_writers`, a `MultiTable` keyed by group in file order. **Agent pick:** a
+  non-zero `param` on any event but `gadget_state`, or a non-zero `configId` on `group_load`,
+  fails the load, since the row shape gives both as 0.
+- Runtime: world-group's `dispatch` runs `GroupEventHooks` with the group's id after the group
+  has handled an event (its triggers evaluated), for every event it handles, trigger or not.
+  script-player-quest's hook writes each matching row through player-quest's `set_global_var`,
+  so `QuestGlobalVarNotify`, the global var accepts and the contents run as for an exec write.
+  A group with no script never loads, so its rows wait on one.
+- **Scene owner only.** Official 3.4's ScriptLib has no global var setter; its quest writes from
+  group Lua (`AddQuestProgress`, `ActiveGadgetItemGiving`) go to the scene owner
+  (`Scene::getOwnPlayer`), so in co-op a group event writes the world owner's var, never a
+  guest's.
+- Tests: resources (the three sample rows, an unknown field, the param checks; the file absent,
+  read and refused in `tests/load.rs`); script-player-quest (each event kind, a row on another
+  member or state writing nothing, `set` against `add`, a guest's var untouched). In-game:
+  QST-288, on a pack with a row and a script for its group (the 7.2.0 pack has neither).
+
 ## Persistence
 
 None.
@@ -1000,6 +1034,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **T4.** Group-written global vars in the static chain check (Design, "Static chain
   check", class Group): a read global var only group Lua writes is a server-data touchpoint, not
   a stall (Progress, 11-28).
+- [x] **T5.** Group var writers (Design, "Group var writers"): `Server/GroupQuestVarWriter.json`,
+  its loader and the runtime that writes the world owner's global var on the row's group event
+  (Progress, 11-28). QST-288.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.

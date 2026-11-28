@@ -40,7 +40,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   camps, its open, section order, chest and revise level rows; no copied game
   data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
-  of broken copies, the daily task pool, the activity cond group table and the Theater act table absent or with an unknown column, the ability area, home group configs, day execs, fleur fair sections and the
+  of broken copies, the daily task pool, the activity cond group table, the Theater act table and the group var writers absent or with an unknown column, the ability area, home group configs, day execs, fleur fair sections and the
   encounter point config from written files, and the real pack tests (load, 7.2
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
   scene (weather and climate areas
