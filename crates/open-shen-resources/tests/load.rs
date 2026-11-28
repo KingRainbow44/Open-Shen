@@ -240,6 +240,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_achievement_rows(resources);
     assert_fixture_gcg_rows(resources);
     assert_fixture_tower_rows(resources);
+    assert_fixture_role_combat_rows(resources);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
@@ -1374,6 +1375,17 @@ fn assert_fixture_achievement_rows(resources: &ResourcePack) {
     assert!(tables.books_codex.get(902).unwrap().is_disuse);
     let set = tables.reliquary_codex.get(901).unwrap();
     assert_eq!((set.suit_id, set.level), (90001, 1));
+}
+
+fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
+    let role_combat = resources.role_combat();
+    let schedule = role_combat.schedules.get(1).unwrap();
+    let begin = LocalTime::parse("2030-01-01 04:00:00").unwrap();
+    let end = LocalTime::parse("2030-02-01 03:59:59").unwrap();
+    assert_eq!((schedule.begin_time, schedule.end_time), (begin, end));
+    assert_eq!(schedule.difficulty_ids, [1, 2]);
+    assert_eq!(schedule.avatar_config_id, 1);
+    assert_eq!(role_combat.avatar_configs.get(1).unwrap().trial_ids, [1001]);
 }
 
 fn assert_fixture_tower_rows(resources: &ResourcePack) {
@@ -3713,6 +3725,30 @@ fn the_real_pack_tower_rows_match_the_7_2_data() {
     let reward = tower.rewards.get((15, 9)).unwrap();
     assert_eq!(reward.reward_id_9_stars, RewardId(610053));
     assert_eq!(reward.reward_id_room.len(), 3);
+}
+
+#[test]
+fn the_real_pack_role_combat_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::RoleCombat]).unwrap();
+
+    let role_combat = resources.role_combat();
+    let counts = (
+        role_combat.schedules.len(),
+        role_combat.avatar_configs.len(),
+    );
+    assert_eq!(counts, (33, 31));
+    let schedule = role_combat.schedules.get(31).unwrap();
+    let begin = LocalTime::parse("2026-11-01 04:00:00").unwrap();
+    let end = LocalTime::parse("2026-12-01 03:59:59").unwrap();
+    assert_eq!((schedule.begin_time, schedule.end_time), (begin, end));
+    assert_eq!(schedule.difficulty_ids, [125, 126, 127, 128, 129]);
+    assert_eq!(schedule.avatar_config_id, 29);
+    let config = role_combat.avatar_configs.get(101).unwrap();
+    assert_eq!(config.trial_ids, [6062, 6076, 6006, 6008, 6079, 6004]);
 }
 
 #[test]

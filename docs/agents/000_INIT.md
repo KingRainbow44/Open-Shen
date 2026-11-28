@@ -115,3 +115,4 @@ A plan's "Open questions" are for the human. Do not answer them by guessing; ask
 | `080_QUEST_ACCEPT_AUDIT.md` | `open-shen-player-quest`, the resource pack overlay | Wrong-shape accept chains: measurements, offline rules, `Curated` rows, capture moments, the shape check |
 | `081_MESSAGE_CATALOGUE.md` | nothing | Every client message the server uses, per component: 7.2 id, fields, state, recovery method, gaps |
 | `082_FEATURE_ROLE_COMBAT.md` | `open-shen-feature-role-combat` (not built) | Imaginarium Theater: the 7.2 messages, client tables and run state recovered, the design |
+| `083_FEATURE_LEY_LINE.md` | `open-shen-feature-activity` (not built) | Stygian Onslaught: the 7.2 messages, client tables and settle recovered, the design |

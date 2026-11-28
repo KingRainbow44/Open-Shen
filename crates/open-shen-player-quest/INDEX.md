@@ -33,13 +33,15 @@ deduction pages, the quest notifies and the quest save part.
   accepting 101604, and 2009's parent finishes from 200912, each shared talk right after its plot
   step; a GM finish of 35604, or of 35606 past it, leaves the player flyable; every line from 1
   to 29 has a step waiting on its unlock, also on each global var official 3.4 gates it on, and
-  unlocking line 9 spends the key and accepts 1104001; 080's B2 to B6 mains keep no derived
-  shape finding, and each B3 to B6 main ends once its steps finish in data order, any step with
-  no row forced, but for those whose rollbacks loop or whose end forcing cannot reach; B6's
+  unlocking line 9 spends the key and accepts 1104001; 080's B2 to B6, B9 and B10 mains keep no
+  derived shape finding, and each B3 to B6, B9 and B10 main ends once its steps finish in data
+  order, any step with no row forced, but for those whose rollbacks loop or whose end forcing
+  cannot reach; a forced rowless anchor accepts the step waiting on it live; B6's
   74014 and 74246 report `FailPastRowless` and `FailOnCoAccepted`; `QUEST_STATE_NOT_EQUAL`,
   `QUEST_GLOBAL_VAR_NOT_EQUAL` and `STATE_INTERVAL` read every talk begin cond of their kinds on
   a fresh player as the 7.2 client does.
-  74014 and 74246 report `FailPastRowless` and `FailOnCoAccepted`; a shipped step of each
+  74014 and 74246 report `FailPastRowless` and `FailOnCoAccepted`; no step with an accept row
+  reports `VarBranchAnd`, and each widened B7 step finishes on one talk; a shipped step of each
   recovered post-3.4 content moves, and on a pack with the post-3.4 fail combs those steps read
   `LOGIC_OR` and fail on one content.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the

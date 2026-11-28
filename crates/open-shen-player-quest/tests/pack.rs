@@ -1515,6 +1515,131 @@ fn each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone() {
     assert!(open.is_empty(), "steps left open: {open:?}");
 }
 
+/// Plan 080 B7 widened: talks that clash only under an `ETCOR` begin comb or over several vars.
+const B7_WIDENED_STEPS: [u32; 13] = [
+    1600406, 2400802, 2400806, 2400807, 2400811, 2400812, 2400816, 2400901, 7402506, 7402507,
+    7608502, 7609308, 7609309,
+];
+
+#[test]
+fn no_step_with_an_accept_row_reads_and_over_talks_no_var_state_begins_together() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let left: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| finding.kind == ShapeKind::VarBranchAnd)
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_widened_b7_step_finishes_on_the_last_talk_of_its_list_alone() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mut open = Vec::new();
+    for step in B7_WIDENED_STEPS.map(QuestId) {
+        let sub = data.quest().subs.get(step).unwrap();
+        let last = sub.finish_cond.last().unwrap();
+        let talk = TalkId(u32::try_from(last.params[0]).unwrap());
+
+        if !finished_by_talk(&data, step, talk) {
+            open.push(step);
+        }
+    }
+
+    assert!(open.is_empty(), "steps left open: {open:?}");
+}
+
+/// Plan 080 B9: mains whose finding step has several anchors the rows chain, co-accepted (R7).
+const B9_MAINS: [u32; 25] = [
+    6000, 6015, 13031, 14045, 15000, 15024, 24009, 24010, 24012, 40132, 40190, 74008, 74010, 74044,
+    74195, 75010, 75017, 75111, 75212, 75213, 75233, 75247, 76003, 76059, 77209,
+];
+
+#[test]
+fn the_b9_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B9_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b9_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let open = left_open_after_forced_play(&data, B9_MAINS.map(MainQuestId).into_iter());
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+/// Plan 080 B10: mains whose anchor has no row, its steps waiting on it live (R8; 77128 R7 too).
+const B10_MAINS: [u32; 18] = [
+    4005, 11035, 13032, 15032, 16801, 71107, 71111, 71115, 71134, 73337, 74091, 74098, 75009,
+    75103, 76031, 76131, 77128, 79065,
+];
+
+/// Main 74091's entrance; it has no accept row.
+const ROWLESS_ANCHOR: QuestId = QuestId(7409101);
+
+/// Fails once 7409101 finishes, so it has to be live alongside it.
+const LIVE_WITH_ROWLESS_ANCHOR: QuestId = QuestId(7409112);
+
+#[test]
+fn the_b10_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B10_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b10_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let open = left_open_after_forced_play(&data, B10_MAINS.map(MainQuestId).into_iter());
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
+#[test]
+fn a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        ANY_CHAPTER_LEVEL,
+    );
+
+    force_accept(&mut world, player, ROWLESS_ANCHOR, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let state = book
+        .quest(LIVE_WITH_ROWLESS_ANCHOR)
+        .map(|quest| quest.state);
+    assert_eq!(state, Some(QuestState::Unfinished));
+}
+
 /// `step`, forced past every chapter's level, finishes on `talk` alone, or ends its main with it.
 fn finished_by_talk(data: &Arc<ResourcePack>, step: QuestId, talk: TalkId) -> bool {
     let (registry, mut world, mut react) = server(data.clone());

@@ -67,7 +67,7 @@ pub fn plan(
     };
     let (cost, drop_count) = match cost_type {
         ResinCostType::NORMAL => (ClaimCost::Items(original), times),
-        // The seam asks `op_activity_drop_count` for the rolls once the cost checks out.
+        // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
         ResinCostType::OP_ACTIVITY => (ClaimCost::Items(original), 0),
         _ => match stand_in_cost(world, cost_type, Some(original)) {
             Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
@@ -84,20 +84,6 @@ pub fn plan(
         drop: statue.drop,
         drop_count,
     })
-}
-
-/// Official `tryGetMaxDropCountInDungeon`, run after the cost check; no op activity ever opens.
-pub fn op_activity_drop_count(world: &World, dungeon_id: DungeonId) -> Result<u32, Retcode> {
-    let data = &world.resource::<GameData>().0;
-    let bonuses = &data.activity().op_activity_bonuses;
-    if !bonuses
-        .iter()
-        .any(|row| row.dungeons().contains(&dungeon_id))
-    {
-        return Err(Retcode::FAIL);
-    }
-
-    Err(Retcode::OP_ACTIVITY_NOT_OPEN)
 }
 
 /// Official `interact` after the items: the claim, `EVENT_DUNGEON_REWARD_GET`, the claim event.
@@ -286,17 +272,6 @@ mod tests {
             count: 20,
         };
         assert_eq!(plan.cost, ClaimCost::Items(cost));
-    }
-
-    #[test]
-    fn the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one() {
-        let harness = Harness::new();
-
-        let bare = op_activity_drop_count(&harness.world, DAILY);
-        let covered = op_activity_drop_count(&harness.world, FIGHT);
-
-        assert_eq!(bare, Err(Retcode::FAIL));
-        assert_eq!(covered, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
     }
 
     #[test]
