@@ -518,6 +518,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
 - [ ] client recovery (the client ack has no 7.2 command): FEA-151
 - [ ] client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client): FEA-330
+- [ ] client recovery (the overridden area level's untraced readers, 045): CMB-33
 - [ ] client recovery (the readers of `GCGMsgSkillResult`'s seq, source and HP fields, `GCGLimitsInfo` and the 7.2 `Discover` bools): PRO-143
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
@@ -582,6 +583,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-65
+- [ ] prerequisite (CMB-109's `SetSystemValueToOverrideMap`): CMB-33
 - [ ] prerequisite (CMB-32's server-side shield absorb): DUN-79
 - [ ] prerequisite (CMB-98): CMB-97 (test)
 - [ ] prerequisite (QST-16): QST-216 (test), QST-222 (test)

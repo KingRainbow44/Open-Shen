@@ -1625,8 +1625,10 @@ side) under the feature each proves:
   version's codec, which 001 rules out ("the game server never sees a client version").
   Answered (human, 11-21-2026): it stays unread until a recorded 7.2 session shows one.
 - Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
-  Answered (static, Progress 11-28-2026): only the reaction level coefficients read it; the
-  level suppression the server recomputes does not, so a team holding it changes nothing here.
+  Partly recovered (Progress, 11-27-2026 and 11-28-2026 16:55:00): the reaction level
+  coefficients read it, and so does `SetSystemValueToOverrideMap` (`ElementLevelCo`, level -1),
+  whose values the attack damage of 860 7.2 abilities reads; its other readers are not traced.
+  Until answered, a hit whose actor's team entity holds it keeps the client's damage number.
 - `SwitchHealToHPDebtsMixin`'s invoke payload: the 7.2 dump has no message for it, and the
   layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
   layout, and does the client send this invoke on top of the `HealHP` the server already
@@ -2915,3 +2917,29 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     object's class methods during the heal to see whether any of them builds an invoke entry. No
     entry means the build is final; an entry with a body gives its 7.2 layout.
   - No code changed.
+- [11-28-2026] (16:55:00) CMB-33 and CMB-109 corrected on the same branch, static reads of the
+  7.2 client. The 16:35 entry is wrong: the override reaches ordinary hits.
+  - `GEGLFFDMGIJ`'s run method (0x1507024C0) calls the action body 0x14A5F9170, not a shared
+    runner. It evaluates the `DynamicFloat` at 0x68 (`KKFCNNHEPEL`) as a level and branches on
+    `type` (0x70). `ElementLevelCo` (1) with a level below 0 calls 0x14D654830 with no entity,
+    which calls the level getter 0x14D646260 with no entity, which outside its dungeon case
+    returns 0x14D625FF0: the scene's area level, taken from the last entry of the override list
+    (+0x118, its value at +0x34), which is `AreaLevelOverrideMixin`'s level. A level of 0 or
+    more is used as given (0x14D6577D0). The player level types (2 to 4) with a level below 0
+    take the entity's own level. The result is written under `key` (0x60) into the override
+    map. So -1 means "use the area level", as official `setSystemValueToOverrideMapHandler`
+    (`Scene::getAreaLevel`) does, and the 16:40 entry's "what -1 means is not recovered" is
+    settled.
+  - Pack 7.2.0-wave54: 933 uses in 860 abilities, 931 `ElementLevelCo` and 2
+    `PlayerShieldLevelCo`, `KKFCNNHEPEL` -1 on 932. Their keys (`DamageSystemValue` 467,
+    `ElementLevelCo` 152, `LevelEntity_AvatarDot_SystemValue` 120, ...) feed attack
+    `damageExtra`, and none of the 860 is a level element ability, so the overridden level
+    reaches non-reaction damage.
+  - Not traced: 0x14D625FF0's other callers (0x148A44820 and the refresh 0x14D625E90, whose
+    level change event listeners were not followed), and four callers of 0x14D654830
+    (0x14E925280, 0x14D658A10, 0x153C0C300, 0x14B0CB870). Each of these functions has a patch
+    redirect flag, so a shipped client patch can add readers.
+  - Built: c64cfa9cc reverted, so a hit whose team holds `AreaLevelOverrideMixin` keeps the
+    client's number again (`a_team_area_level_override_keeps_the_client_damage`). CMB-33 reopened,
+    blocked on CMB-109 and the untraced readers; CMB-109's only client blocker left is the scene
+    level layout areas the pack lacks.
