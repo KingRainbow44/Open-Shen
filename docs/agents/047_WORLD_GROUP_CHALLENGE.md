@@ -642,48 +642,14 @@ Unit tests (as built):
 - Not built: the plan's unload, effigy and 050 timing tests, whose code official does not have
   or 050 owns.
 
-In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (8, the DUN challenge features) under the feature
+each proves:
 
-- `mod.rs`:
-  - [ ] **In-game:** start an open-world "defeat all opponents in time" challenge (a challenge
-    marker in Mondstadt); the timer banner appears, the kill counter rises with each kill and the
-    success banner shows after the last one.
-  - [ ] **In-game:** start the same challenge and let the timer run out; the fail banner shows and
-    the group's challenge gadget resets.
-  - [ ] **In-game:** start a challenge and teleport away; the challenge fails and the banner goes.
-  - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out
-    of range; the guest's banner goes while the host's challenge keeps counting.
-  - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group;
-    the guest's banner appears with the current kill count and time, and goes again on leaving.
-  - [ ] **In-game:** at scene 3 x -3822, z -3096 (`tp -3822 335 -3096 3`), run
-    `quest accept 7215906 --force` and `quest finish 7215906`, which refresh group 133213151 to
-    suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill
-    in 120 s), and killing it shows the success banner, not the fail banner.
-  - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let
-    the monsters hit it below the limit; the challenge fails.
-  - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge and hit the group's
-    monsters; the damage total rises with each hit by the active avatar, not with hits between
-    monsters, and the success banner shows once it reaches the target.
-  - [ ] **In-game:** sandworm group 133314102, full team wipe inside the 30 seconds with fewer
-    than 5 sandworm hits (lower HP first with `prop`): father 2012004 fails through
-    `fail_on_wipe`, its children go without their own fail, no chest. Then leave and return so
-    the group reloads and option 177 comes back before the next item.
-  - [ ] **In-game:** the same sandworm challenge survived with fewer than 5 hits: child 2012003
-    ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears, and
-    the still running dodge child 2012002 sends a success finish (the best guess).
-  - [ ] **In-game:** scene 40021, option 186 on worktop 9001 of group 240021009 starts group
-    240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
-  - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
-    `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254)): the first death raises the
-    counter to 1, the second fails the child. Needs schedule 5019001 on the operator calendar,
-    which loads groups 133001575 and 133001576. Blocked: the server does not raise
-    `EVENT_SELECT_DIFFICULTY` until `StartArenaChallengeLevelReq` has a 7.2 command id.
-  - [ ] **In-game:** group 133004441 with suite 1 added by hand, option on gadget 441004 starts
-    `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze raises the counter, the third fails it.
-    Blocked until a suite can be added (no command adds one).
-- `record.rs`:
-  - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish
-    shows a new record.
+- `mod.rs`: DUN-1 (the timed kill banner and the Kairagi challenge 180), DUN-2 (time out),
+  DUN-4 (teleport away and the co-op view exits and joins), DUN-9 (`CHALLENGE_GUARD_HP`),
+  DUN-10 (`CHALLENGE_MONSTER_DAMAGE_COUNT`), DUN-14 (the sandworm father and children), DUN-7
+  (`CHALLENGE_SURVIVE`, `CHALLENGE_KILL_COUNT_FROZEN_LESS`), DUN-8 (`CHALLENGE_DIE_LESS_IN_TIME`).
+- `record.rs`: DUN-16.
 
 ## References
 
@@ -728,10 +694,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   `crates/open-shen-world-group/src/challenge/mod.rs` takes world-combat's `LifeStateChanged`,
   `HpRatioChanged` and `CreatureDamaged`; the types still refused wait on recovery, not on 043.
 - [x] `INDEX.md` with the in-game items.
-- [ ] Full gate green. `open-shen-world-ability`'s
-  `a_7_2_added_ability_is_relayed_and_its_id_fails_nothing` fails: the protocol pointer here
-  includes another branch's `AbilityMetaAddAbility.ability` mapping, so this branch merges after
-  `feat/world-ability-actions`, which updates that test.
 - [x] The 16 Challenge `ScriptLib` functions in `open-shen-script` (`fns/challenge.rs`).
 - [x] v72 `ChallengeRecord.challenge_record_type` (7) and `best_value` (12) recovered.
 - [x] `DungeonInterruptChallengeReq` (`challenge/interrupt.rs`, DUN-5).
@@ -1159,3 +1121,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   the official 7.2 server counts them stays unknown. The include params have no wind slot for
   `StarSwirlWind` either. `ELEMENT_REACTION_COUNT` already takes any code, so a 7.2 row naming
   one of them counts it.
+- [11-28-2026] (09:05:00) Coverage sweep of the open items against main
+  (`docs/plan-sweep-049-047-039-027-024-059`). No GAP, so no code changed.
+  - STALE, the 14 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under DUN-1, DUN-2, DUN-4, DUN-7, DUN-8, DUN-9, DUN-10, DUN-14 and DUN-16, where their
+    state lives (DUN-4's are ticked there; none was run here). The list now names the catalogue
+    features per file.
+  - STALE, removed: "Full gate green". The world-ability test it waited on is gone from main
+    (`a_7_2_added_ability_is_relayed_and_its_id_fails_nothing` no longer exists), and every later
+    branch of this plan ran the gate before its merge.
