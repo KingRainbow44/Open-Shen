@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
 use open_shen_world_dungeon::entry::{
-    daily_entrances, dungeon_exists, dungeons_at, quest_dungeons, recommend,
+    Progress, daily_entrances, dungeon_exists, dungeons_at, quest_dungeons, recommend,
 };
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
@@ -17,6 +17,15 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
 
 fn closed(_: u32) -> BTreeSet<DungeonId> {
     BTreeSet::new()
+}
+
+const NOTHING_PASSED: &BTreeSet<DungeonId> = &BTreeSet::new();
+
+fn fresh(level: u32) -> Progress<'static> {
+    Progress {
+        level,
+        passed: NOTHING_PASSED,
+    }
 }
 
 /// Roster 1's first weekly pool, standing in for player-core's `roster_dungeons`.
@@ -60,7 +69,8 @@ fn the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level() {
         return;
     };
 
-    let listed = daily_entrances(&data, SceneId(3), 1, 40, |_| true, |_| false, closed).unwrap();
+    let listed =
+        daily_entrances(&data, SceneId(3), 1, fresh(40), |_| true, |_| false, closed).unwrap();
 
     assert_eq!(listed.len(), 51);
     let daily_domain = listed.iter().find(|daily| daily.config_id == 11).unwrap();
@@ -74,12 +84,20 @@ fn every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_o
         return;
     };
     let explorable = |level| {
-        daily_entrances(&data, SceneId(3), 1, level, |_| true, |_| false, closed)
-            .unwrap()
-            .iter()
-            .filter(|daily| daily.explorable)
-            .map(|daily| daily.config_id)
-            .collect::<Vec<_>>()
+        daily_entrances(
+            &data,
+            SceneId(3),
+            1,
+            fresh(level),
+            |_| true,
+            |_| false,
+            closed,
+        )
+        .unwrap()
+        .iter()
+        .filter(|daily| daily.explorable)
+        .map(|daily| daily.config_id)
+        .collect::<Vec<_>>()
     };
 
     assert_eq!(explorable(10).len(), 51);
