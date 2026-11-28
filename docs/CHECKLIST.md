@@ -231,7 +231,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
-- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180, PLT-282 (the recovered glider pair into `names/excel/`, a change in the resources repository)
+- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180, PLT-282 (merging the glider pair's `names/excel/` entry from the resources repository's `feat/resources-glider-names-and-link-defaults`)
 
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285
@@ -249,7 +249,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (18 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17
 - [ ] **Batch 3** Needs a pack edit (43 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21
 - [ ] **Batch 4** Needs time shift / reset (36 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (48 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (49 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, PLT-175
 - [ ] **Batch 6** Serenitea Pot (own realm) (28 tests): WLD-333, HOM-7, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (9 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177
@@ -720,7 +720,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gate per-command frequency limits"): PLT-77
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-203, WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
-- [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284, PLT-175
+- [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
 - [ ] server data (079 "Hide and seek reply command ids"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347

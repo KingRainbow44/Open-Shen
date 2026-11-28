@@ -2359,6 +2359,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] Official 3.4 data sets `isDefaultActivate` on 153 of the 209 bundles it shares
   with 7.2 (017's entry of that date), which can seed the overlay for those; the post-3.4
   bundles still need a recording.
+- [11-28-2026] Seeded: pack format 2.21's `Server/GroupLinksBundleDefault.json` carries
+  official 3.4's rows for those 209 bundles (153 `true`, 56 `false`), so a 3.4 bundle registers
+  in its official state. The 355 post-3.4 bundles have no row and still start deactivated until
+  a recording fills them; the drops and the photo variable are unchanged.
 
 ### Expedition content duration
 
