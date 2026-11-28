@@ -36,6 +36,8 @@ pub struct DungeonRow {
     pub limit_level: u32,
     pub forbidden_restart: bool,
     pub pass_jump_dungeon: DungeonId,
+    /// Server-only: no 7.2 or official 3.4 row sets it, so absent is 0, listed without a pass.
+    pub prev_dungeon_id: DungeonId,
     /// `SETTLE_SHOW_TIME_COST` and the other official names, padded with `SETTLE_SHOW_NONE`.
     pub settle_shows: Vec<String>,
     pub is_dynamic_level: bool,
@@ -348,7 +350,16 @@ mod tests {
         assert_eq!(row.statue_cost_id, ItemId(106));
         assert_eq!(row.statue_drop, DropId(3001));
         assert_eq!(row.pass_jump_dungeon, DungeonId(0));
+        assert_eq!(row.prev_dungeon_id, DungeonId(0));
         assert!(!row.is_dynamic_level);
+    }
+
+    #[test]
+    fn a_dungeon_row_reads_its_previous_dungeon() {
+        let rows: Vec<DungeonRow> =
+            serde_json::from_str(r#"[{"id": 5009, "prevDungeonId": 5008}]"#).unwrap();
+
+        assert_eq!(rows[0].prev_dungeon_id, DungeonId(5008));
     }
 
     #[test]
