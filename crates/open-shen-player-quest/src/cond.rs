@@ -406,7 +406,11 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
+    const RECOVERED_EXECS: [QuestExecType; 3] = [
+        QuestExecType::BatchSetQuestVar,
+        QuestExecType::SetOpenStateV2,
+        QuestExecType::BatchSetOpenState,
+    ];
 
     const TALK_EXECS: [QuestExecType; 4] = [
         QuestExecType::ActiveItemGiving,
