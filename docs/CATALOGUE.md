@@ -6963,7 +6963,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light the Pyro monument, let the whole team die and pick the replay option; the wind currents are gone after the restart, and lighting the monument again brings them back and moves the quest on.
 - [x] **DUN-87** A restart is refused for a daily run before its success, while a member is in transfer, or under `[game.dungeon] forbid_restart` (off by default).
   - unit-tested: world-dungeon `a_daily_restart_before_success_is_refused`, `a_restart_with_a_member_in_transfer_changes_nothing`, `forbidden_restart_is_refused_only_with_the_switch`
-  - [ ] **In-game:** with `[game.dungeon] forbid_restart = true`, clear a daily domain alone, claim and press Continue challenge; no fresh run starts.
+  - [ ] **In-game:** with `[game.dungeon] forbid_restart = true` and a pack edit setting `forbiddenRestart` on daily domain 4200's row (no 7.2 daily row sets it; the refusal needs the row flag and the switch), clear 4200 alone, claim and press Continue challenge; no fresh run starts.
 - [x] **DUN-88** The die prompt's replay is refused while a co-op run still has revives left.
   - unit-tested: world-dungeon `replay_is_refused_while_a_co_op_run_has_revives_left`
 - [x] **DUN-29** A co-op restart asks every player (official `startRestartInviteFlow`, the owner agreed), tells each answer to the others, ends on a no or a player leaving, and restarts once all agreed.
