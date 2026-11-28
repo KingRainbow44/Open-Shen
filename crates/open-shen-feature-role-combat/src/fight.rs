@@ -85,6 +85,17 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_whose_trial_row_is_missing_fills_no_slot() {
+        let ids = [GUEST_AVATAR.0, GUEST.0, 0];
+
+        for id in ids {
+            let checked = check_fight_team(&run(), &[id], &|_| None);
+
+            assert_eq!(checked, Err(Retcode::CAN_NOT_FIND_AVATAR), "{id}");
+        }
+    }
+
+    #[test]
     fn an_empty_team_a_repeated_avatar_or_a_fifth_slot_is_refused() {
         let five = [FURINA, BENNETT, XIANGLING, SUCROSE, GUEST_AVATAR];
 
