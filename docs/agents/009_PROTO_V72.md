@@ -5546,3 +5546,26 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`,
     `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
     In-game: PRO-313, not run.
+- [11-28-2026] (15:51:18) `feat/feature-home-coop-client-recovery`, section 4 client recovery for
+  home and co-op items, from static analysis of the 7.2 client and the 7.0 and 7.1 clients' dumps:
+  - Base: `PlayerApplyCreateBlueprintResultNotify` gains command 1901. Lock blessed.
+  - Placed: `PlayerApplyCreateBlueprintResultNotify` 1537 (`target_uid` 1, `is_agreed` 3,
+    `reason` 7, `target_nickname` 10; HOM-77). The dump's `EFNFFDPJNEP` is the only unmapped
+    command of the apply result shape, and its `Reason` has `PLAYER_OFFLINE` (9), which the enter
+    home result's lacks. The home module dispatcher (0x151B7F310) routes 1537 to 0x151B74D90,
+    which ends the wait the create sender (0x151B72100) starts in another player's realm and
+    toasts the reason when the bool at 0x24 is clear (075 "Client recovery").
+  - Placed: `HomeBlueprintSlotInfo.is_save_from_other` at 4 (HOM-76), the slot's only unmapped
+    field against base's only unmapped field; the slot reader (0x14EBE37B0) turns it into share
+    state 2, which the slot row (0x1511220D0) shows without a share code or copy button. The 7.0
+    tree of Starlight-Protocol names it `is_copy_need_approval`, unbacked by any client string.
+  - Still open, `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` (WLD-347): the 7.0 and
+    7.1 clients name both replies, and both only toast there too (7.0 0x1521CAF70 and
+    0x1521C5970), as all eight 7.2 candidates do. Neither the handler order nor the patch slots
+    of the 7.0 and 7.1 multistage class carry to 7.2's dispatcher (0x153A07420), which handles a
+    smaller set, so nothing in the client tells the candidates apart (051).
+  - Still open, `FurnitureMakeHelpReq` (HOM-42, PRO-158): a live trace is written into 075.
+  - Golden tests, each seen failing first:
+    `v72_player_apply_create_blueprint_result_notify_takes_1537_with_the_uid_at_1`,
+    `v72_home_blueprint_slot_info_takes_is_save_from_other_at_4`. Generator `--check` clean.
+    In-game: PRO-314, PRO-315, not run (both wait on a prerequisite).

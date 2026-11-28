@@ -11482,7 +11482,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [x] **In-game:** open the creation queue, take a finished craft and cancel a running one, then relog and open it again; the slot unlock effect plays at most once, and the gate trace shows no `FurnitureMakeSlotUnlockReq` (3084) after the first.
 - [ ] **HOM-42** A friend helps a running craft (`FurnitureMakeHelpReq`), applied for an offline owner at the next login.
   - partial: the `FurnitureMakeHelp` offline op and its handler are built / nothing sends the help yet
-  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27; they are the only empty requests from 5161 up the home module sends, and 5161 pairs with 314 while the help reply is 2044, 009 11-27 third pass; 5161 is sent from the realm building page and the quick get page and 7994 on the building page's open, and the home module sends no other unmapped empty request, 009 11-28)
+  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27; they are the only empty requests from 5161 up the home module sends, and 5161 pairs with 314 while the help reply is 2044, 009 11-27 third pass; 5161 is sent from the realm building page and the quick get page and 7994 on the building page's open, and the home module sends no other unmapped empty request, 009 11-28; live trace wanted, 075 "Client recovery")
   - unit-tested: feature-home `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running craft while the owner is offline; after the owner logs in the craft is sped up once, and the craft screen lists the friend's help at the time it was given.
 
@@ -11673,13 +11673,13 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
   - blocked: human decision (075 open question 1: which empty slot a save takes, and whether a saved slot holds the searched code or a new publish of its layout; the 7.2 client takes any empty listed slot the reply names and answers a full set with 9816)
-  - blocked: client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped)
+  - partial: `HomeBlueprintSlotInfo.is_save_from_other` is mapped at 7.2 field 4 (PRO-315); the slot row then hides the copy button and the share code / nothing sets it, as official 3.4
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
   - blocked: server data (079 "Home blueprint cooldown slots")
   - partial: `PlayerApplyCreateBlueprintNotify` is 7.2 9827 (`src_player_info` 3, `src_app_id` 8; 009 11-28) / nothing sends it yet
   - blocked: prerequisite (a friend's create in a home allowing copies: `check_create` refuses every create outside the own home and reads the requester's snapshot, 075)
-  - blocked: client recovery (how the 7.2 visitor learns the owner's answer: `PlayerApplyCreateBlueprintResultNotify` has no base or 7.2 command, and whether `HomeCreateBlueprintRsp` waits for it with 9817 or 9819 is not read)
+  - partial: the visitor learns the owner's answer from `PlayerApplyCreateBlueprintResultNotify`, 7.2 1537 (PRO-314): the 7.2 create sender waits in another player's realm until it, and the create reply has no waiting path, so an agreed copy still answers the create with its slot (075 "Client recovery") / nothing sends it yet; whether a refusal also answers the create with 9817 or 9819 the client does not show
   - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`
   - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
   - [ ] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
@@ -14798,6 +14798,14 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-172** A realm visit answer decodes: `PlayerApplyEnterHomeResultReq` (7623, asker 3, answer 10).
   - unit-tested: proto-v72 `v72_player_apply_enter_home_result_req_is_7623_with_the_uid_at_3_and_the_answer_at_10`
   - [x] **In-game:** with a second account, ask to visit a realm whose owner needs to confirm and let the owner's prompt run out; the gate trace shows `PlayerApplyEnterHomeResultReq` on 7623 from the owner with the asker's uid at 3 and the answer at 10.
+- [x] **PRO-314** The owner's answer to a friend's blueprint copy reaches the visitor on its 7.2 id: `PlayerApplyCreateBlueprintResultNotify` (1537, uid 1, agreed 3, reason 7, nickname 10; base command 1901). Behaviour: HOM-77.
+  - unit-tested: proto-v72 `v72_player_apply_create_blueprint_result_notify_takes_1537_with_the_uid_at_1`
+  - [ ] **In-game:** with owner confirmation on, a friend creates a blueprint in the owner's realm and the owner refuses; the friend's waiting page closes with the refusal toast, and the gate trace shows `PlayerApplyCreateBlueprintResultNotify` on 1537.
+    - blocked: prerequisite (a friend's create in a home allowing copies and the owner-confirm apply, HOM-77)
+- [x] **PRO-315** A realm blueprint slot saved from another player's code carries `is_save_from_other` at 7.2 field 4. Behaviour: HOM-76.
+  - unit-tested: proto-v72 `v72_home_blueprint_slot_info_takes_is_save_from_other_at_4`
+  - [ ] **In-game:** save a searched blueprint into an own slot and open the slot list; the gate trace shows the slot in `HomeGetBlueprintSlotInfoRsp` (9551) with field 4 set, and the slot shows no share code or copy button.
+    - blocked: prerequisite (the save handler, HOM-76)
 - [x] **PRO-139** Realm wood exchange decodes: `GetHomeExchangeWoodInfoRsp` (25452) lists each `HomeExchangeWoodInfo` with the wood at 13, the weekly limit at 14, the exchanged count at 2 and the refresh time at 10, and `HomeExchangeWoodReq` (25790, wood 2, materials 13) is answered by `HomeExchangeWoodRsp` (5942, wood 8, count 15, exchanged 7, retcode 13). Behaviour: HOM-78, HOM-91.
   - unit-tested: proto-v72 `v72_home_wood_info_and_exchange_rsp_carry_the_wood_and_its_counts`, `v72_single_field_requests_read_their_recovered_numbers`
   - [ ] **In-game:** close a read push tip and exchange wood at the realm depot; the gate trace shows `PushTipsReadFinishReq` on 23199 with the tip at 3 and `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13.
@@ -14815,7 +14823,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     and the realm plays the new track.
 - [ ] **PRO-158** Helping a friend's furniture craft has a 7.2 command: `FurnitureMakeHelpReq` and `Rsp`.
   - partial: the help is applied through the offline `FurnitureMakeHelp` op / the request has no 7.2 or base cmd id
-  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id: neither 5161 nor 7994 fits, see HOM-42)
+  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id: neither 5161 nor 7994 fits, see HOM-42; live trace wanted, 075 "Client recovery")
   - [ ] **In-game:** with a friend's furniture craft running, visit their realm and press Help on Tubby's craft page; the gate trace shows `FurnitureMakeHelpReq` decoded, never undecodable, and the friend's craft time drops.
   - [ ] **In-game:** ask a friend for furnishing help from the creation page; the gate trace shows
     the request with no unknown command (its 7.2 id is not recovered yet, so this fails until it
