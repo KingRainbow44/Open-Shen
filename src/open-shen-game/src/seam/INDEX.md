@@ -541,8 +541,9 @@ and info hooks, and the moderation callout.
   `ReceivedTrialAvatarActivityRewardReq` through feature-activity's `receive_reward` with the
   world's owner. With world-dungeon too, on joining a scene whose context is `TrialAvatar`, the
   index's battle trial avatars lent through player-core's reason 2
-  `TrialGrant::TrialAvatarActivity` as the entry team (all taken back when one fails), recalled
-  on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's creator into
+  `TrialGrant::TrialAvatarActivity` as the entry team (one already lent is reused; when one
+  fails all are taken back and the scene loses its trial context, so a win marks nothing),
+  recalled on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's creator into
   `DungeonSettleNotify`.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.

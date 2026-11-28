@@ -205,6 +205,26 @@ pub fn grant(
     Ok(Some(guid))
 }
 
+/// Official `addTrialAvatar` refuses an avatar another trial holds; this lending's own is reused.
+pub fn taken_by_another(
+    world: &World,
+    player: Entity,
+    trial_id: TrialId,
+    grant: TrialGrant,
+) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.avatar().trials.get(trial_id.0) else {
+        return false;
+    };
+    let avatar_id = row.avatar_id();
+    let lent = TrialAvatar { trial_id, grant };
+
+    trial_avatars(world, player).iter().any(|(_, avatar)| {
+        world.get::<TrialAvatar>(*avatar) != Some(&lent)
+            && avatar_id_of(world, *avatar) == Some(avatar_id)
+    })
+}
+
 /// A formal avatar of the id stays when it is fielded and the trial does not outweigh it.
 fn formal_outweighs(world: &World, player: Entity, trial: Entity, avatar_id: AvatarId) -> bool {
     let Some(formal) = super::by_id(world, player, avatar_id) else {
@@ -992,6 +1012,29 @@ mod tests {
 
         assert_eq!(lead, Some(traveler));
         assert_eq!(Some(led), by_guid(&harness.world, player, second));
+    }
+
+    #[test]
+    fn an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        granted(&mut harness);
+        let player = harness.player;
+        let lent = grant(
+            &mut harness.world,
+            player,
+            LUMINE_TRIAL,
+            LENT,
+            GrantMode::Force,
+        );
+        lent.unwrap().unwrap();
+
+        let world = &harness.world;
+        assert!(taken_by_another(world, player, TRIAL, LENT));
+        assert!(!taken_by_another(world, player, LUMINE_TRIAL, LENT));
+        assert!(taken_by_another(world, player, LUMINE_TRIAL, GRANT));
+        assert!(!taken_by_another(world, player, AETHER_TRIAL, LENT));
+        assert!(!taken_by_another(world, player, TrialId(42), LENT));
     }
 
     #[test]

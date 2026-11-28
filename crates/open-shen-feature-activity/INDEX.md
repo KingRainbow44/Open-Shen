@@ -264,7 +264,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   daily refresh, all unregistered at settle. Coins, chests, orbs and the detail are not built.
 - `src/trial_avatar.rs`: The `TRIAL_AVATAR` kind (official `TrialAvatarActivity`): the detail
   lists each index of the schedule row with its reward and passed and received flags;
-  `start_trial_avatar` (the enter request's checks, for the game seam), `first_pass` (a won trial
+  `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`
+  activity, a readable lent team and no lent avatar held by another trial), `first_pass` (a won trial
   dungeon marks its index once, for the settle notify), `receive_reward` (a passed index's
   reward once) and `lent_trials` (the index's battle trial ids, its `trialAvatarId` first).
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage

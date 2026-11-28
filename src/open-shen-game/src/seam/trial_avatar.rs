@@ -58,26 +58,28 @@ fn received_trial_avatar_activity_reward(
 
 /// Registered after player-core's `specified::enter_scene`, which drops the scene team.
 fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
-    let scene = scene_entity(world, scene_id);
-    let context = scene.and_then(|scene| world.get::<ActivityDungeon>(scene));
-    let Some(ActivityDungeon::TrialAvatar { index }) = context.cloned() else {
+    if let Some(scene) = scene_entity(world, scene_id) {
+        lend_on_entry(world, player, scene);
+    }
+}
+
+/// Official `resetDungeonAndRecallTrialAvatars` on a failed lending: no first pass is marked.
+fn lend_on_entry(world: &mut World, player: Entity, scene: Entity) {
+    let context = world.get::<ActivityDungeon>(scene).cloned();
+    let Some(ActivityDungeon::TrialAvatar { index }) = context else {
         return;
     };
-
-    let held = lent_guids(world, player);
-    if !held.is_empty() {
-        set_entry_team(world, player, &held);
-        return;
+    if !lend(world, player, index) {
+        world.entity_mut(scene).remove::<ActivityDungeon>();
     }
-    lend(world, player, index);
 }
 
 /// Official `initEnterSceneAvatar`: one trial that cannot be lent takes the others back.
-fn lend(world: &mut World, player: Entity, index: u32) {
+fn lend(world: &mut World, player: Entity, index: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(trials) = lent_trials(&data, index) else {
         warn!("trial avatar index {index} has no readable team; the player keeps its own");
-        return;
+        return false;
     };
 
     let mut guids = Vec::with_capacity(trials.len());
@@ -88,15 +90,28 @@ fn lend(world: &mut World, player: Entity, index: u32) {
                 trial_id.0
             );
             recall(world, player);
-            return;
+            return false;
         };
         guids.push(guid);
     }
 
     set_entry_team(world, player, &guids);
+    true
 }
 
+/// Official `getOrCreateTrialAvatar`: this activity's own trial of the id is reused.
 fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
+    let lent = TrialAvatar {
+        trial_id,
+        grant: GRANT,
+    };
+    let held = trial::trial_avatars(world, player)
+        .into_iter()
+        .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
+    if let Some((guid, _)) = held {
+        return Some(guid);
+    }
+
     trial::grant(world, player, trial_id, GRANT, GrantMode::Force).ok()?
 }
 
@@ -111,18 +126,6 @@ fn recall(world: &mut World, player: Entity) {
     if trial::remove_by_grant(world, player, GRANT, DelNotify::Send) > 0 {
         set_scene_team(world, player, &[]);
     }
-}
-
-fn lent_guids(world: &World, player: Entity) -> Vec<Guid> {
-    let lent = |(guid, avatar): (Guid, Entity)| {
-        let held = world.get::<TrialAvatar>(avatar)?;
-        (held.grant == GRANT).then_some(guid)
-    };
-
-    trial::trial_avatars(world, player)
-        .into_iter()
-        .filter_map(lent)
-        .collect()
 }
 
 /// Official's settle callback: a won trial dungeon's first pass, for its creator.
@@ -147,6 +150,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use open_shen_feature_activity::ActivityId;
+    use open_shen_feature_activity::trial_avatar::start_trial_avatar;
     use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
     use open_shen_player_core::team::specified::is_specified;
     use open_shen_proto::game::TrialAvatarFirstPassDungeonNotify;
@@ -155,7 +160,7 @@ mod tests {
         Table, TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
         TypeName,
     };
-    use open_shen_types::{DungeonId, RewardId, Uid, UnixMillis};
+    use open_shen_types::{DungeonId, MainQuestId, QuestId, Retcode, RewardId, Uid, UnixMillis};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene, FailReason, SettleResult};
 
     use super::*;
@@ -269,6 +274,21 @@ mod tests {
             .id()
     }
 
+    fn quest_trial(fixture: &mut Fixture) {
+        let quest = TrialGrant::Quest {
+            main: MainQuestId(306),
+            quest: QuestId(30602),
+        };
+        let granted = trial::grant(
+            &mut fixture.world,
+            fixture.player,
+            TRIAL,
+            quest,
+            GrantMode::Force,
+        );
+        granted.unwrap().unwrap();
+    }
+
     fn lent(fixture: &Fixture) -> Vec<Guid> {
         let world = &fixture.world;
         let lent = |(guid, avatar): (Guid, Entity)| {
@@ -331,5 +351,40 @@ mod tests {
         };
         assert_eq!(lost, None);
         assert_eq!(won, Some(Detail::TrialAvatarFirstPassDungeonNotify(notify)));
+    }
+
+    #[test]
+    fn a_quest_trial_of_a_lent_avatar_refuses_the_start() {
+        let mut fixture = fixture();
+        let start = |fixture: &Fixture| {
+            let activity = ActivityId(ACTIVITY);
+            start_trial_avatar(&fixture.world, fixture.player, OWNER, activity, INDEX)
+        };
+
+        let free = start(&fixture);
+        quest_trial(&mut fixture);
+        let held = start(&fixture);
+
+        assert!(free.is_ok());
+        assert_eq!(held, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing() {
+        let mut fixture = fixture();
+        quest_trial(&mut fixture);
+
+        lend_on_entry(&mut fixture.world, fixture.player, fixture.scene);
+        let won = settled(&fixture, DungeonOutcome::Success);
+        let won = settle_detail(&mut fixture.world, &won);
+
+        assert!(lent(&fixture).is_empty());
+        assert!(
+            fixture
+                .world
+                .get::<ActivityDungeon>(fixture.scene)
+                .is_none()
+        );
+        assert_eq!(won, None);
     }
 }

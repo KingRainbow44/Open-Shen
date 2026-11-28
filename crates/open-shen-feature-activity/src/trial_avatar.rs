@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::TrialId;
+use open_shen_player_core::avatar::trial::{TrialGrant, taken_by_another};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
@@ -17,6 +18,8 @@ use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::kind::ActivityKind;
 use crate::proto::TrialAvatarDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
+
+const GRANT: TrialGrant = TrialGrant::TrialAvatarActivity;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
@@ -42,7 +45,12 @@ pub fn start_trial_avatar(
     let tables = &data.activity().trial_avatar;
     tables.reward(schedule.0, index).ok_or(Retcode::FAIL)?;
     let trial = tables.trials.get(index).ok_or(Retcode::FAIL)?;
-    lent_trials(&data, index).ok_or(Retcode::FAIL)?;
+    let lent = lent_trials(&data, index).ok_or(Retcode::FAIL)?;
+    // Official's scene entry fails when another trial, a quest's, holds a lent avatar.
+    let taken = |trial_id: &TrialId| taken_by_another(world, player, *trial_id, GRANT);
+    if lent.iter().any(taken) {
+        return Err(Retcode::FAIL);
+    }
 
     Ok(DungeonStart {
         dungeon_id: trial.dungeon_id,
