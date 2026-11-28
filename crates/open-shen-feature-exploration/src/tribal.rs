@@ -224,7 +224,7 @@ pub(crate) fn is_entrance_open(
     })
 }
 
-/// As official `takeLevelReward`; the 7.2 request carrying it is not recovered yet.
+/// As official `takeLevelReward`; `on_take_level_reward` calls it for the 7.2 request.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,
