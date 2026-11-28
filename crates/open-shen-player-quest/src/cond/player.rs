@@ -21,6 +21,11 @@ pub(super) fn player_level_equal_greater(cx: &CondCx, cond: &QuestCond) -> bool 
     level <= i64::from(props::level(cx.world, cx.player))
 }
 
+/// Official `checkCond` has no case for it, so its `default:` holds at any hour.
+pub(super) fn is_daytime(_: &CondCx, _: &QuestCond) -> bool {
+    true
+}
+
 /// Official `isStateOpen`: a state the pack has no row for reads open.
 pub(super) fn open_state_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     let [id, value, ..] = cond.params[..] else {
@@ -185,6 +190,16 @@ mod tests {
             main: MAIN,
         };
         eval(&cx, cond)
+    }
+
+    #[test]
+    fn is_daytime_holds_whatever_its_param() {
+        let harness = Harness::new();
+
+        for params in [&[1][..], &[0], &[]] {
+            let daytime = cond(QuestCondType::IsDaytime, params);
+            assert!(holds(&harness, is_daytime, &daytime), "{params:?}");
+        }
     }
 
     #[test]
