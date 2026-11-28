@@ -467,7 +467,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags): PLT-92
-- [ ] client recovery (7.2 `Summon` keys for `hasDrop` and `isElite`): WLD-265
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
 - [ ] client recovery (Imaginarium Theater request-reply pairs, the act flow and the run fields left unmapped, 082 open questions): FUT-11
@@ -763,6 +762,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Subfield drops"): WLD-250
 - [ ] server data (079 "Summer time float signal order"): FEA-268
 - [ ] server data (079 "Summer time sprint boat race groups"): FEA-342
+- [ ] server data (079 "Summon drop and elite flags"): WLD-265
 - [ ] server data (079 "Tower defense controller scripts"): WLD-348, WLD-387, WLD-388, WLD-389, FEA-345
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150, CMB-99
 - [ ] server data (079 "Trial avatar combat force"): ACC-147

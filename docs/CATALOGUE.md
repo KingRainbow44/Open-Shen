@@ -4679,9 +4679,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
     `affixList` joining the summoned monster's affixes built / the summon's `isElite` not built
-  - blocked: client recovery (the 7.2 `Summon` keys for `hasDrop` and `isElite`: two of the
-    class's twelve bools, which the class's own 7.2 methods never read; until then a 7.2 summon
-    drops no HP drops)
+  - blocked: server data (079 "Summon drop and elite flags": the 7.2 client never reads
+    `hasDrop` or `isElite`, so only official spawns name their keys; until then a 7.2 summon
+    drops no HP drops and is not elite, as every official 3.4 summon row has it)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,

@@ -2326,8 +2326,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   (11-26-2026 progress). `MoveStateMixin` needs nothing: official has no hook for it.
 - [x] `Summon`'s 7.2 `affixList` and `levelDelta` keys, and `affixList` applied at the spawn
   (11-27-2026 progress).
-- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `hasDrop` and `isElite`, then apply
-  `isElite` at the spawn.
+- [ ] `Summon`'s 7.2 keys: the obfuscated `hasDrop` and `isElite`, then apply `isElite` at the
+  spawn. Server data, not client recovery (`079#summon-drop-and-elite-flags`, 11-28-2026).
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
 - [x] `persist.rs` and `proto/save.proto`.
@@ -3952,3 +3952,13 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
     listed under their names on main
     (`weapons_and_artifacts_drop_one_line_per_piece_and_other_lines_stay_whole`,
     `vehicle_types_carry_their_client_codes_and_unknown_ones_none`).
+- [11-28-2026] (16:45:00) WLD-265 on `feat/world-ability-client-recovery`, static only. The 7.2
+  `Summon` class (`FIGPPIJKNCE`) defaults three of its twelve bools to true in its constructor
+  (0x80, 0x88, 0x91), none of which any 7.2 row sets, and no 7.2 `Summon` row writes a false
+  bool; its own methods read none of them. On the 38 7.2 summons whose monsters official 3.4 also summons,
+  `ODMJLJOHHCN` is always true and `EPHJMNGALHH` and `KKIEMHEJMHG` never, while every 3.4 row
+  writes `hasDrop` false and none sets `isElite`; so none of those three is `hasDrop`, and only
+  `KKIEMHEJMHG` (17 post-3.4 summons) or a bool no row sets can be either flag. Only an official
+  spawn tells, so the gap moves to `079#summon-drop-and-elite-flags`. Behaviour unchanged: no 7.2
+  summon drops or is elite, which every paired row agrees with.
+
