@@ -135,6 +135,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   first pass after each teleport showed no crab, so one admit may count without a visible crab.
   Next: rerun WLD-288's +1d crab check and grep server.log for "env animal zone 260" from the
   teleport on. Tests: WLD-288.
+- [ ] **V9-1** (MAIN78) No env animal zone line after `time reset`, a relog and the return to
+  crab zone 260. Not a timer stall: the reset's wake moved every wall timer back with the clock,
+  and the pass and the group unload pass kept firing on the moved phase. The relog's scene entry
+  dropped the player's level 1 area, and the 7.2 client sent no `EnterWorldAreaReq` after it,
+  as after most relogs to a held player, so every pass found no zone and spawned nothing silently.
+  Official 3.4 also clears the area on leaving a scene and waits for the client's report, so
+  keeping it is a human decision. Likely CAT-3's silent return too. Tests: WLD-288.
 
 ## 2. Unbuilt work
 
