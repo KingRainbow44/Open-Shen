@@ -3616,3 +3616,48 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     page shows for state 2 was not reached. Official 3.4's `HomeBlueprintSlotData::toClient`
     never sets `is_save_from_other`, and neither does the server, so nothing on the wire waits
     on it.
+- [11-27-2026] (19:35:17) `fix/proto-v72-absent-commands-census`, the remaining unmapped commands
+  of section 4 against the cmd id getter census (15:18:19 entry: one getter per `CmdId` of the
+  single-file export, so an export class without a `CmdId` has no command in 7.2). Each message's
+  3.4 shape was looked up in the export by its field names, and every class holding those names
+  was checked for a `CmdId`. A field's obfuscated name is the same in every class, so a command
+  that never holds a name cannot carry the field.
+  - Absent from 7.2 (PRO-181, PRO-179, PRO-180):
+    - `AkaFesRhythmFinishPlayReq` and `Rsp`: the export's only classes of their shapes (`level_id`
+      1, `score` 2, `is_success` 3; and the same with `retcode` and `is_new_record`) have no
+      `CmdId`. The one command holding `score`, `is_success` and `level_id` together is
+      `FungusFighterTrainingGallerySettleNotify` (28314); 29306 holds `is_succ`, another name.
+    - `GachaActivityTakeRewardReq` and `Rsp`: the classes holding only the robot map, and the map
+      with `retcode`, have no `CmdId`; the map's obfuscated name is also the robot map of
+      `GachaActivityDetailInfo`, and no command holds it.
+    - `SpiceActivityFinishMakeSpiceReq`: its class (`stage_id`, `is_success`, the turn count and
+      the material list) has no `CmdId`, nor has the named `SpiceActivityFinishMakeSpiceRsp`; no
+      command holds the list's or the count's obfuscated name.
+    - `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `Rsp`, `CoinCollectChooseSkillReq`
+      and `Rsp`: named in the export without a `CmdId`; no command holds `activity_id` with
+      `stage_id`, `challenge_type` or `choose_skill_no`.
+    - `BlessingAcceptGivePicReq`: the export's two classes holding only `uid` and `index` have no
+      `CmdId`, nor has the named `BlessingAcceptGivePicRsp`; no command holds the pair.
+    - `GravenInnocencePhotoFinishReq` and `Rsp`: only `GravenInnocencePhotoObjectInfo` holds
+      `object_id`, so no command can carry it.
+    - `FleurFairMusicGameStartReq` and `Rsp`: the export has no class of their shape. Their one
+      field's obfuscated name is fixed by the music game start classes, which hold it beside
+      `import_from_ugc_guid` and a bool (3.4's `MusicGameStartReq` shape); every class holding
+      it lacks a `CmdId`.
+    - `GearActivityFinishPlayPictureReq`: as the 15:18:19 entry found, no command has its shape
+      and its reply has no `CmdId`; PRO-181 listed it as an open id.
+  - Not settled by the census: their 3.4 shapes (empty, a retcode, one id) fit commands that do
+    have a `CmdId`, so each stays narrowed as the earlier passes left it.
+    `FurnitureMakeHelpReq` (5161 or 7994), `PlayerGetForceQuitBanInfoReq` (375),
+    `HomeUpdateFishFarmingInfoRsp` (28284), `HideAndSeekSelectAvatarRsp` (3599, 4006, 23009,
+    26801) and `HideAndSeekSetReadyRsp` (3978, 7735, 20053, 27487), `BackRebornGalleryReq`
+    (2858, 24472) and `GCGPVEStartGameRsp`. Official 3.4 answers `FurnitureMakeHelpReq` through
+    `FurnitureMake::onHelpHomeOwner`: the visitor helps the owner of the realm they stand in,
+    with no field naming the owner.
+  - `JourneyInvitePickGameReq`: the export holds `JourneyStartPickGameReq`'s shape (`id`,
+    `level_id`, a repeated uint32) without a `CmdId`, as the prerequisite says, and four classes
+    holding only `id` at 1, and one holding `retcode` at 1 and `id` at 2, also without one. Three
+    unmapped commands hold `id` alone: 23771, 8851 and 87. 23771's one sender (0x14C6AC2E0) is a
+    confirm dialog callback that sends the id at its object's 0x250; whose dialog it is was not
+    reached, so nothing is mapped (GCG-104).
+  - Nothing mapped, no protocol change, no golden test.
