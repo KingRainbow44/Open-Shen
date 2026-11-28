@@ -1,5 +1,6 @@
 //! The home gallery kinds (official `BaseHomeGallery`'s three), recording into the home group.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
@@ -375,7 +376,7 @@ fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
         return;
     }
 
-    scores.sort_by(|a, b| b.score.cmp(&a.score));
+    scores.sort_by_key(|score| Reverse(score.score));
     let round = SeekRound {
         timestamp_s: now_s(world),
         scores,
