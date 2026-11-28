@@ -196,10 +196,9 @@ curated data and need a converter for every inspection. A binary format can come
   `defaultTeamAbilities`, whose values are `TeamAbility_*` names; `ECKEKIALKKH`, `DGMMHCBBEJK`)
   lives here (agent). `ECKEKIALKKH` (1 entry) is `nonHumanoidMoveAbilities` (row below); both
   are in `names/binout/7.2.0/Common/ConfigGlobalCombat.json`, and 017 reads them by name with no
-  alias. `LevelEntity` has no table yet: its keys need 7.2 client evidence. 044 identifies whether
-  `DGMMHCBBEJK` (12), the only `dungeonAbilities` candidate, is the dungeon ability list from the
-  7.2 data and client; if so it is added here as `dungeonAbilities`, the 3.4 name. If not, the
-  table gets no such entry and 044 runs on the 3.4 behaviour. The 7.2
+  alias. `LevelEntity` has no table yet: its keys need 7.2 client evidence. `DGMMHCBBEJK` (12) is
+  `evaluateGlobalValueAbilities` (row below), not the dungeon list: 3.4's `dungeonAbilities` is
+  empty and 7.2 drops empty lists, so the table has no `dungeonAbilities` entry. The 7.2
   `Ability` table names `LimitHpDebtsByTagMixin`'s `LEKFLPFPKLC` `maxHpDebtRatio` and
   `GLMIOJMEJMA` `hpDebtTags`, and the heal tag predicate `EKFEGIIACOL` `ByHealTag`, which is a
   `$type` value, not a key, so that entry renames the value of `$type` only (043, 045; agent). A
@@ -230,7 +229,7 @@ entry exists its consumer runs on its configured fallback.
 | `Common/ConfigGlobalCombat.json` | `defaultAbilities.IJAKKGBINDD` | `defaultTeamAbilities` | added, located (`TeamAbility_*` values) | 044 |
 | `Common/ConfigGlobalCombat.json` | `defaultAbilities.ECKEKIALKKH` | `nonHumanoidMoveAbilities` | added, located (the one list holding only `Unique_AbilityCrash`, an `onCrash` ability; AstaPS maps the same list to this name by its content); 017's alias is dropped | 044 |
 | `Ability` | `LEKFLPFPKLC`, `GLMIOJMEJMA`; `$type` value `EKFEGIIACOL` | `maxHpDebtRatio`, `hpDebtTags`; `ByHealTag` | added, located (the one `LimitHpDebtsByTagMixin`'s dynamic float key and string list; the 7.2 client's heal tag check, Starlight's name) | 043, 045 |
-| `Common/ConfigGlobalCombat.json` | `DGMMHCBBEJK`, if it is | `dungeonAbilities` | added once 044 identifies it (`ECKEKIALKKH` is `nonHumanoidMoveAbilities`) | 044, 045, 050 |
+| `Common/ConfigGlobalCombat.json` | `defaultAbilities.DGMMHCBBEJK` | `evaluateGlobalValueAbilities` | added on pack branch `feat/resources-global-value-abilities`, located (its 12 entries open with the four OverGrow abilities of the official 3.4 list); 017 also reads the key by alias, so no rebuild | 043 |
 | `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
 | `ProfilePictureExcelConfigData` | `FBFBNKHLFAO` | `unlockType` | added, located (`PROFILE_PICTURE_UNLOCK_BY_*` values; post-3.4, so no 3.4 name); 017 keeps its alias for older packs | 054 |
 | `RandomQuestEntranceExcelConfigData` | `filterList[].NJEPLOJHBCE`, `DIDEGDKGONM`, `NEBMMPNGPJG` | `filterType`, `filterFactor`, `filterParamList` | added, located by type against the 3.4 `RandomQuestFilterConfig` (hk4e-sources): the one `RQ_FILTER_*` enum, the one placeholder string, the one number list | 058 |
@@ -1345,3 +1344,7 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   - GAP, not built: `gcg-text` (PLT-179), medium: the extraction is still undesigned (which
     description fields, how placeholders resolve) and the command lives in the pack repository.
     The 1,000-odd card scripts 076 authored since were written without it.
+- [11-28-2026] (10:05:30) Pack branch `feat/resources-global-value-abilities` (not merged): the
+  7.2 `ConfigGlobalCombat` table names `defaultAbilities.DGMMHCBBEJK` `evaluateGlobalValueAbilities`
+  (entries table above), with its `names/SOURCES.md` row. No pack is rebuilt: 017 reads the
+  obfuscated key by alias, and the next build carries the name.

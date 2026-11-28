@@ -1971,6 +1971,11 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(defaults.default_avatar_abilities.len(), 13);
     assert_eq!(defaults.default_mp_level_abilities.len(), 3);
     assert_eq!(defaults.level_element_abilities.len(), 49);
+    assert_eq!(defaults.evaluate_global_value_abilities.len(), 12);
+    assert_eq!(
+        defaults.evaluate_global_value_abilities[0],
+        "ElementAbility_OverGrow_Mushroom"
+    );
     assert_eq!(defaults.level_default_abilities.len(), 10);
     assert_eq!(defaults.level_item_abilities.len(), 3);
     assert_eq!(defaults.level_sbuff_abilities.len(), 57);

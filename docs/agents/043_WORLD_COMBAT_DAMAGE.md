@@ -1813,3 +1813,20 @@ None.
     none was run in this task). The list now names the catalogue features per file.
   - BLOCKED, kept open: the golden hits for `server_damage_matches_captured_hits` (CMB-31), which
     need a captured 7.2 session of hits with the client's numbers.
+- [11-28-2026] (10:05:30) On `fix/world-ability-global-value-abilities` (044's plan sweep
+  follow-up): official `isLevelElementAbility` counts `evaluateGlobalValueAbilities` as well as
+  `levelElementAbilities` (`JsonConfigMgr::isGlobalCombatLevelElementAbility`). Design: 017's
+  `DefaultAbilities::is_level_element_ability` holds that rule, and `exec/damage.rs`'s attack site
+  asks it in place of the level element list alone, so an attack of a global value ability (the
+  Bloom and Hyperbloom cores, quick-time combat waves, rogue balls) keeps the client's number as a
+  level element one does. Unit tests only; the in-game check is CMB-165's. Official's two other
+  readers of the flag are not modelled here for either list: `getAttackerPropertyDynimacFloat`
+  (the attack floats read the modifier owner's global values) and the modifier's
+  `elementDurability` in `addModifierOnIndex` (evaluated on the holder). Test
+  `a_level_element_or_global_value_ability_attack_keeps_the_client_damage`, seen failing first.
+- [11-28-2026] (10:25:17) Review fixes on the same branch: CMB-165's in-game check also turns on
+  `open_shen_world_ability=debug` and expects the "a level element ability" keep line naming the
+  OverGrow core and bullet abilities, since a reaction attack tag already kept the client number
+  before this change; its text no longer says official keeps the client number (official
+  recomputes on the modifier owner's global values, keeping is the stand-in above). PLT-172 is
+  closed: 7.2 ships no `dungeonAbilities` key and `LevelEntity` reads by alias (018).

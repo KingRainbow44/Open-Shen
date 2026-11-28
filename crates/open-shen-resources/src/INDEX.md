@@ -90,7 +90,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
   names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
-  while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables;
+  while the pack lacks it; `evaluateGlobalValueAbilities` also by its 7.2 key) and official's
+  level element check; `ElementReactions`, its attack tag reaction and amplify tables;
   `EliteShieldTable`, the shield cost ratios per shield type and hit element.
 - `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities`,
   `abilities` and `teamAbilities` (7.2's obfuscated keys by alias).

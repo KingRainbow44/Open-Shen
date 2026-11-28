@@ -264,9 +264,11 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   `$type` is an obfuscated 11-letter name, and `Common/ConfigGlobalCombat.json` `defaultAbilities`
   carries three obfuscated lists (`IJAKKGBINDD` holds the `TeamAbility_*` names). The per-version
   rename table for these keys lives in the resource pack (018, agent) and is applied when the pack
-  is built, so serde here only sees plain names: 018's 7.2 table names `IJAKKGBINDD`
-  `defaultTeamAbilities` and `ECKEKIALKKH` `nonHumanoidMoveAbilities`, both read by name with no
-  alias, and leaves `DGMMHCBBEJK` unnamed. `LevelEntity` is unreadable until its table exists.
+  is built, so serde here reads plain names, with a serde alias only for a key a pack can still
+  carry hidden: 018's 7.2 table names `IJAKKGBINDD` `defaultTeamAbilities` and `ECKEKIALKKH`
+  `nonHumanoidMoveAbilities`, both read by name with no alias, and `DGMMHCBBEJK`
+  `evaluateGlobalValueAbilities`, read by name and by alias for packs built before that row.
+  `LevelEntity` has no table; its three ability lists read by alias (`level_entity.rs`).
   Starlight (kitkat-multiverse)'s per-field 7.0 fallback names show the same need; they do not
   occur in 7.2. One plain key is
   misspelt in the client data and is read as spelt: `defaultAbilities.monterEliteAbilityName` (value
@@ -1782,3 +1784,10 @@ character's stats at level 1 and after a level and ascension).
     standing rule that never closes, and "Rows and fields other plans declare" already states it.
   - BLOCKED, kept open: which `GroupLinksBundle` column is `isDefaultShowMark` (client recovery
     from the 7.2 binary, 069's owner).
+- [11-28-2026] (10:05:30) On `fix/world-ability-global-value-abilities` (043's 11-28 entry):
+  `DefaultAbilities` gains `evaluate_global_value_abilities`, read as `evaluateGlobalValueAbilities`
+  and by alias as the 7.2 key `DGMMHCBBEJK`, so the live pack needs no rebuild, and
+  `is_level_element_ability`, official `isGlobalCombatLevelElementAbility`: in the level element
+  list or that one. Tests `the_global_value_list_reads_under_its_name_or_its_7_2_key` and
+  `a_global_value_ability_counts_as_a_level_element_ability`, seen failing first, and the 12-entry
+  list in `the_real_pack_ability_tables_match_the_7_2_data`.
