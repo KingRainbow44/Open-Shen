@@ -15,27 +15,23 @@ still has to see; the JSON the command writes lists them per step.
 
 | Era | Mains | Reach the end | Stall | Touchpoints |
 |-----|-------|---------------|-------|-------------|
-| later | 2511 | 1977 | 534 | 13724 |
 | 3.4 | 1996 | 1836 | 160 | 12893 |
-| later | 2511 | 1978 | 533 | 13679 |
+| later | 2511 | 1990 | 521 | 13823 |
 
 ## Stalls by reason
 
 | Reason | 3.4 | Later |
 |--------|-----|-------|
 | AcceptNeverHolds | 4 | 4 |
-| ContentNeverHolds | 15 | 41 |
-| ContentNeverHolds | 15 | 43 |
+| ContentNeverHolds | 15 | 42 |
 | Cycle | 66 | 56 |
-| ExclusiveTalks | 0 | 30 |
+| ExclusiveTalks | 0 | 31 |
+| GlobalVarNeverSet | 0 | 11 |
 | NoAcceptRow | 0 | 146 |
+| NoFinishParent | 29 | 83 |
 | Spent | 26 | 65 |
 | TalkMissing | 3 | 15 |
-| TalkNeverBegins | 17 | 69 |
-| ExclusiveTalks | 0 | 33 |
-| GlobalVarNeverSet | 0 | 11 |
-| NoFinishParent | 29 | 83 |
-| TalkNeverBegins | 17 | 74 |
+| TalkNeverBegins | 17 | 68 |
 
 ## Client touchpoints by kind
 
@@ -43,9 +39,7 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 
 | Kind | 3.4 | Later |
 |------|-----|-------|
-| Lua notify | 2065 | 2361 |
-| Lua notify | 2064 | 2361 |
-| Lua notify | 2065 | 2362 |
+| Lua notify | 2064 | 2380 |
 | QUEST_COND_ACTIVITY_COND | 29 | 1 |
 | QUEST_COND_ACTIVITY_END | 2 | 0 |
 | QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 15 | 0 |
@@ -72,8 +66,7 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_CITY_LEVEL_UP | 1 | 0 |
 | QUEST_CONTENT_CLEAR_GROUP_MONSTER | 18 | 17 |
 | QUEST_CONTENT_DESTROY_GADGET | 0 | 3 |
-| QUEST_CONTENT_ENTER_DUNGEON | 74 | 162 |
-| QUEST_CONTENT_ENTER_DUNGEON | 74 | 157 |
+| QUEST_CONTENT_ENTER_DUNGEON | 74 | 163 |
 | QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_HOME_WORLD | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_WORLD | 34 | 38 |
@@ -89,9 +82,7 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_FINISH_ITEM_GIVING | 319 | 108 |
 | QUEST_CONTENT_FISHING_SUCC | 2 | 1 |
 | QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 393 |
-| QUEST_CONTENT_GAME_TIME_TICK | 324 | 331 |
-| QUEST_CONTENT_GAME_TIME_TICK | 323 | 331 |
-| QUEST_CONTENT_GAME_TIME_TICK | 324 | 330 |
+| QUEST_CONTENT_GAME_TIME_TICK | 323 | 332 |
 | QUEST_CONTENT_GCG_GUIDE_PROGRESS | 0 | 4 |
 | QUEST_CONTENT_GCG_LEVEL_WIN | 10 | 7 |
 | QUEST_CONTENT_INTERACT_GADGET | 141 | 22 |
@@ -101,8 +92,8 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_ITEM_NUM_EQUAL | 0 | 11 |
 | QUEST_CONTENT_ITEM_NUM_GREATER | 0 | 2 |
 | QUEST_CONTENT_LEAVE_FEATURE_TAG_VEHICLE | 0 | 1 |
-| QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 61 |
 | QUEST_CONTENT_LEAVE_SCENE | 24 | 63 |
+| QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 61 |
 | QUEST_CONTENT_LEAVE_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 21 | 0 |
 | QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 340 | 138 |
@@ -127,12 +118,13 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT | 0 | 4 |
 | QUEST_CONTENT_UNLOCK_TRANS_POINT | 28 | 23 |
 | QUEST_CONTENT_USE_ITEM | 3 | 2 |
-| plot | 1895 | 2880 |
-| talk | 5434 | 6436 |
-| plot | 1895 | 2899 |
-| talk | 5434 | 6389 |
+| plot | 1895 | 2918 |
+| talk | 5434 | 6472 |
+
 ## Global vars group Lua writes
+
 No exec writes these; the 7.2 client's `QuestGlobalVarConfigData` names the groups, whose scripts the server needs (`docs/agents/079_SERVER_DATA.md`). The walk counts each set once.
+
 | Main | Era | Step | Var |
 |------|-----|------|-----|
 | 6034 | later | 603415 | global var 603402 of group 220343047 |
