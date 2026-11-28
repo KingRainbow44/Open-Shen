@@ -8,8 +8,8 @@ use tracing::error;
 use crate::content::ContentEvent;
 use crate::gate::Gate;
 
-/// Ops one drain may run before the queue is dropped, as the settle cap does for events.
-pub(crate) const DRAIN_CAP: usize = 2000;
+/// Official `QuestOperator::process` asserts past this many; we clear the queue and log instead.
+pub(crate) const DRAIN_CAP: usize = 1_000_000;
 
 /// Why a quest is being accepted; `Gm` and `Coop` (official `is_force`) skip the accept conds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,6 +308,17 @@ mod tests {
             forever,
         );
         assert_eq!(world.resource::<Ran>().0.len(), DRAIN_CAP + 1);
+    }
+
+    #[test]
+    fn a_daily_task_start_burst_of_2143_accepts_runs_whole() {
+        let (mut world, player) = world();
+        let burst = (10..10 + 2143).map(finish);
+
+        push_with(&mut world, player, burst, nest);
+
+        assert_eq!(world.resource::<Ran>().0.len(), 2143);
+        assert!(world.get::<QuestOps>(player).unwrap().queue.is_empty());
     }
 
     #[test]
