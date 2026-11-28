@@ -168,13 +168,14 @@ pub(crate) fn pool_candidates(
             continue;
         };
         let point = free.remove(at);
-        // Official builds a fresh `MonsterParam`, so the pool row's drop never carries over.
+        // Official's fresh `MonsterParam` leaves out the pool row's drop and guest ban.
         let mut candidate = MonsterScript {
             config_id: point.config_id,
             pos: point.pos,
             rot: point.rot,
             drop_id: None,
             drop_tag: None,
+            guest_ban_drop: 0,
             ..monster.clone()
         };
         if !spec.affix.is_empty() {
