@@ -10,7 +10,7 @@ use open_shen_transport::proto::{
     AccountChange, AccountChangedNotify, ServerChange, ServerChangedNotify,
 };
 use open_shen_transport::{ServerId, ServiceKind, Subscription};
-use open_shen_types::{AccountId, ClientSeq, CloseReason};
+use open_shen_types::{AccountId, ClientSeq, CloseReason, UnixMillis};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
@@ -110,7 +110,7 @@ pub(crate) async fn watch_account_changes(
             return;
         };
         let _span = change.context.span().entered();
-        let Some(account) = closed_account(&change.message) else {
+        let Some(account) = closed_account(&change.message, UnixMillis::now()) else {
             continue;
         };
         let info = change.message.account.as_ref();
@@ -145,16 +145,18 @@ fn kick_account(
     }
 }
 
-/// A session of `account` whose token check did not read a newer row than the change.
+/// A session of `account` whose token check did not read a newer row; 0 is an unstamped sdk's.
 fn closes(handle: &SessionHandle, account: AccountId, updated_at: u64) -> bool {
     let checked = handle.account_updated_at.load(Ordering::Relaxed);
-    handle.account.get() == Some(&account) && checked <= updated_at
+    handle.account.get() == Some(&account) && (updated_at == 0 || checked <= updated_at)
 }
 
-/// The account a `BANNED` or `DELETED` change names.
-fn closed_account(change: &AccountChangedNotify) -> Option<AccountId> {
-    let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change);
+/// The account a `BANNED` or `DELETED` names, or any change whose row is banned or deleted.
+fn closed_account(change: &AccountChangedNotify, now: UnixMillis) -> Option<AccountId> {
     let account = change.account.as_ref()?;
+    let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change)
+        || account.deleted_at_ms != 0
+        || account.banned_until_ms > now.0;
     closes.then_some(AccountId(account.account_id))
 }
 
@@ -452,12 +454,17 @@ mod tests {
         }
 
         async fn publish_at(&self, account: u32, change: AccountChange, updated_at_ms: u64) {
+            let info = AccountInfo {
+                account_id: account,
+                updated_at_ms,
+                ..AccountInfo::default()
+            };
+            self.publish_info(info, change).await;
+        }
+
+        async fn publish_info(&self, account: AccountInfo, change: AccountChange) {
             let notify = AccountChangedNotify {
-                account: Some(AccountInfo {
-                    account_id: account,
-                    updated_at_ms,
-                    ..AccountInfo::default()
-                }),
+                account: Some(account),
                 change,
                 ..AccountChangedNotify::default()
             };
@@ -505,6 +512,51 @@ mod tests {
         watch.publish_at(7, AccountChange::BANNED, 20).await;
 
         account_kicked(&mut later).await;
+        watch.stop().await;
+    }
+
+    #[tokio::test]
+    async fn an_unstamped_ban_kicks_a_session_whose_token_check_read_a_stamp() {
+        let bus = InProcessBus::new();
+        let watch = AccountWatch::start(&bus).await;
+        let (checked, mut banned) = account_session(&watch.table, 7);
+        checked.account_updated_at.store(20, Ordering::Relaxed);
+
+        watch.publish_at(7, AccountChange::BANNED, 0).await;
+
+        account_kicked(&mut banned).await;
+        watch.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_permissions_change_whose_row_is_banned_or_deleted_kicks() {
+        let bus = InProcessBus::new();
+        let watch = AccountWatch::start(&bus).await;
+        let (_banned, mut banned) = account_session(&watch.table, 7);
+        let (_deleted, mut deleted) = account_session(&watch.table, 8);
+        let (checked, mut newer) = account_session(&watch.table, 9);
+        checked.account_updated_at.store(20, Ordering::Relaxed);
+        let row = |account_id, banned_until_ms, deleted_at_ms| AccountInfo {
+            account_id,
+            banned_until_ms,
+            deleted_at_ms,
+            updated_at_ms: 10,
+            ..AccountInfo::default()
+        };
+
+        watch
+            .publish_info(row(9, u64::MAX, 0), AccountChange::PERMISSIONS)
+            .await;
+        watch
+            .publish_info(row(7, u64::MAX, 0), AccountChange::PERMISSIONS)
+            .await;
+        watch
+            .publish_info(row(8, 0, 5), AccountChange::PERMISSIONS)
+            .await;
+
+        account_kicked(&mut banned).await;
+        account_kicked(&mut deleted).await;
+        assert!(newer.try_recv().is_err());
         watch.stop().await;
     }
 
