@@ -669,6 +669,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   above. Surround drops wait on it.
 - `[11-20-2026]` 049: subfield drops stand in every player in the creature's scene for
   `getDropSurroundPlayers`, a superset of the unrecovered range; none in the scene drops nothing.
+- `[11-28-2026]` 049 recheck: still unrecovered. The 3.4 decompile lacks `loadConfig`, where the
+  getter's member is filled. Every 3.4 const row has a name, and the only one naming a kill drop
+  is `CONST_VALUE_KILL_DROP_EXP_CONFIG` (63), one value of 100 in 3.4 and in 7.2; nothing
+  decompiled reads it by name, so it is a candidate only. Official uses the one surround list for
+  every drop, banned or not: `Monster::dropDie` (script and excel drops, `owner_player_vec` taken
+  from it), `dropChangeHp`, `Gadget::dropDie` and the subfield drop. When the scene owner is in
+  simulation (`Player::getIsInSimulation`) the list is his current avatar alone, range unread.
+  Our stand-ins (killer and engaged players, killer else world owner, every scene player) stay
+  until the range lands. The recording above settles the candidate: a co-op sharer past 100 or a
+  non-sharer inside it rules it out.
 
 ### Item output limits
 
