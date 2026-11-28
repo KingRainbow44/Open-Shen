@@ -17,6 +17,7 @@ still has to see; the JSON the command writes lists them per step.
 |-----|-------|---------------|-------|-------------|
 | later | 2511 | 1977 | 534 | 13724 |
 | 3.4 | 1996 | 1836 | 160 | 12893 |
+| later | 2511 | 1978 | 533 | 13679 |
 
 ## Stalls by reason
 
@@ -24,14 +25,17 @@ still has to see; the JSON the command writes lists them per step.
 |--------|-----|-------|
 | AcceptNeverHolds | 4 | 4 |
 | ContentNeverHolds | 15 | 41 |
+| ContentNeverHolds | 15 | 43 |
 | Cycle | 66 | 56 |
 | ExclusiveTalks | 0 | 30 |
-| GlobalVarNeverSet | 0 | 27 |
 | NoAcceptRow | 0 | 146 |
-| NoFinishParent | 29 | 81 |
 | Spent | 26 | 65 |
 | TalkMissing | 3 | 15 |
 | TalkNeverBegins | 17 | 69 |
+| ExclusiveTalks | 0 | 33 |
+| GlobalVarNeverSet | 0 | 11 |
+| NoFinishParent | 29 | 83 |
+| TalkNeverBegins | 17 | 74 |
 
 ## Client touchpoints by kind
 
@@ -41,6 +45,7 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 |------|-----|-------|
 | Lua notify | 2065 | 2361 |
 | Lua notify | 2064 | 2361 |
+| Lua notify | 2065 | 2362 |
 | QUEST_COND_ACTIVITY_COND | 29 | 1 |
 | QUEST_COND_ACTIVITY_END | 2 | 0 |
 | QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 15 | 0 |
@@ -68,9 +73,10 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_CLEAR_GROUP_MONSTER | 18 | 17 |
 | QUEST_CONTENT_DESTROY_GADGET | 0 | 3 |
 | QUEST_CONTENT_ENTER_DUNGEON | 74 | 162 |
+| QUEST_CONTENT_ENTER_DUNGEON | 74 | 157 |
 | QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_HOME_WORLD | 0 | 2 |
-| QUEST_CONTENT_ENTER_MY_WORLD | 34 | 37 |
+| QUEST_CONTENT_ENTER_MY_WORLD | 34 | 38 |
 | QUEST_CONTENT_ENTER_MY_WORLD_SCENE | 6 | 10 |
 | QUEST_CONTENT_ENTER_ROGUE_DUNGEON | 3 | 0 |
 | QUEST_CONTENT_ENTER_ROOM | 31 | 33 |
@@ -80,11 +86,12 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_FAIL_DUNGEON | 0 | 3 |
 | QUEST_CONTENT_FINISH_ANY_FOOD_COOK | 0 | 7 |
 | QUEST_CONTENT_FINISH_DUNGEON | 13 | 7 |
-| QUEST_CONTENT_FINISH_ITEM_GIVING | 319 | 107 |
+| QUEST_CONTENT_FINISH_ITEM_GIVING | 319 | 108 |
 | QUEST_CONTENT_FISHING_SUCC | 2 | 1 |
 | QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 393 |
 | QUEST_CONTENT_GAME_TIME_TICK | 324 | 331 |
 | QUEST_CONTENT_GAME_TIME_TICK | 323 | 331 |
+| QUEST_CONTENT_GAME_TIME_TICK | 324 | 330 |
 | QUEST_CONTENT_GCG_GUIDE_PROGRESS | 0 | 4 |
 | QUEST_CONTENT_GCG_LEVEL_WIN | 10 | 7 |
 | QUEST_CONTENT_INTERACT_GADGET | 141 | 22 |
@@ -94,13 +101,13 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_ITEM_NUM_EQUAL | 0 | 11 |
 | QUEST_CONTENT_ITEM_NUM_GREATER | 0 | 2 |
 | QUEST_CONTENT_LEAVE_FEATURE_TAG_VEHICLE | 0 | 1 |
-| QUEST_CONTENT_LEAVE_SCENE | 24 | 62 |
 | QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 61 |
+| QUEST_CONTENT_LEAVE_SCENE | 24 | 63 |
 | QUEST_CONTENT_LEAVE_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 21 | 0 |
 | QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 340 | 138 |
 | QUEST_CONTENT_MONSTER_DIE | 3 | 3 |
-| QUEST_CONTENT_OBTAIN_ITEM | 271 | 57 |
+| QUEST_CONTENT_OBTAIN_ITEM | 271 | 58 |
 | QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE | 1 | 0 |
 | QUEST_CONTENT_OBTAIN_VARIOUS_ITEM | 1 | 1 |
 | QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL | 0 | 16 |
@@ -122,6 +129,46 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_USE_ITEM | 3 | 2 |
 | plot | 1895 | 2880 |
 | talk | 5434 | 6436 |
+| plot | 1895 | 2899 |
+| talk | 5434 | 6389 |
+## Global vars group Lua writes
+No exec writes these; the 7.2 client's `QuestGlobalVarConfigData` names the groups, whose scripts the server needs (`docs/agents/079_SERVER_DATA.md`). The walk counts each set once.
+| Main | Era | Step | Var |
+|------|-----|------|-----|
+| 6034 | later | 603415 | global var 603402 of group 220343047 |
+| 6034 | later | 603416 | global var 603403 of group 220343047 |
+| 6034 | later | 603421 | global var 603404 of group 220343073 |
+| 7012 | later | 701213 | global var 90700002 of group 251327003 |
+| 7012 | later | 701224 | global var 90700003 of group 251327003 |
+| 7012 | later | 701230 | global var 90700004 of group 251327002 |
+| 7012 | later | 701231 | global var 90700005 of group 251327005, 251327006 |
+| 7012 | later | 701245 | global var 90700006 of group 251327008 |
+| 7012 | later | 701237 | global var 90700007 of group 251327012 |
+| 7012 | later | 701244 | global var 90700008 of group 251327015 |
+| 7012 | later | 701239 | global var 90700009 of group 251327014 |
+| 7012 | later | 701228 | global var 90700010 of group 251327019 |
+| 70067 | later | 7006731 | global var 7006702 of group 610301006 |
+| 70072 | later | 7007201 | global var 7007201 of group 133709198 |
+| 70072 | later | 7007202 | global var 7007201 of group 133709198 |
+| 70116 | later | 7011601 | global var 7011601 of group 133709185 |
+| 70117 | later | 7011702 | global var 7011701 of group 133708011 |
+| 70119 | later | 7011902 | global var 7011901 of group 133709164 |
+| 70806 | later | 7080601 | global var 7080601 of group 133009058 |
+| 70806 | later | 7080602 | global var 7080601 of group 133009058 |
+| 70806 | later | 7080603 | global var 7080601 of group 133009058 |
+| 75188 | later | 7518803 | global var 7518802 of group 133517034 |
+| 75212 | later | 7521210 | global var 7521203 of group 133520096 |
+| 75224 | later | 7522401 | global var 7522401 of group 610101160 |
+| 76091 | later | 7609102 | global var 7609101 of group 133604092 |
+| 76091 | later | 7609103 | global var 7609102 of group 133604092 |
+| 76091 | later | 7609104 | global var 7609103 of group 133604092 |
+| 76091 | later | 7609105 | global var 7609104 of group 133604092 |
+| 76195 | later | 7619504 | global var 7619501 of group 133611645 |
+| 76213 | later | 7621302 | global var 7621302 of group 610305065 |
+| 76213 | later | 7621303 | global var 7621302 of group 610305065 |
+| 76679 | later | 7667902 | global var 90603002 of group 133611222 |
+| 76679 | later | 7667904 | global var 90603003 of group 133611514 |
+| 77191 | later | 7719111 | global var 7719105 of group 133709189 |
 
 ## 3.4 stalls
 

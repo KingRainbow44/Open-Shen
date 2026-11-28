@@ -309,6 +309,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GroupSuiteNotify` (down, 22857) and `SceneEntityAppearNotify` (down, 4469) of group 610301006
   around it, gives the value and the player action that sets it; the `QuestListUpdateNotify`
   (down, 24303) finishing 7006731 shows whether it waits on both contents or one.
+- [11-28-2026] 080: 30 global vars quest steps read have no exec writer, and the 7.2 client's
+  `QuestGlobalVarConfigData` lists groups against each (key `HHPODGKCNCF`, read as `groups`):
+  26 groups, 603402 to 603404 on 220343047 and 220343073, 7006702 on 610301006, 90700002 to
+  90700010 on 251327002 to 251327019 among them. Their Lua is the writer, so the static chain
+  check counts each var set once and lists it with its groups (the chain check page, "Global vars
+  group Lua writes"). The pack holds a spawn-only script for 14 of the 26 (no trigger, no var
+  write) and none for the other 12. Per var, the `QuestGlobalVarNotify` (down, 2810) carrying it
+  while the step reading it runs, with the `GroupSuiteNotify` (down, 22857) and
+  `SceneEntityAppearNotify` (down, 4469) of its group around it, gives the value and the player
+  action that sets it.
 
 ### Common Lua module bodies
 

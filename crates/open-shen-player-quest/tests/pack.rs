@@ -8,7 +8,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
-use open_shen_player_quest::chain::{ChainCheck, Era, Outcome, Stall};
+use open_shen_player_quest::chain::{ChainCheck, Era, Outcome, Stall, Touch, Touchpoint};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
@@ -131,6 +131,36 @@ fn the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end() {
     );
     assert_eq!(reports.len(), mains.len());
     assert!(ended > 0);
+}
+
+/// The 7.2 client lists group 610301006 against global var 7006702, which no exec writes.
+#[test]
+fn main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let check = ChainCheck::new(data);
+
+    let report = check.walk(MainQuestId(70067));
+
+    let written = Touchpoint {
+        quest: QuestId(7006731),
+        touch: Touch::GroupVar {
+            var: 7006702,
+            groups: [610301006].into(),
+        },
+    };
+    assert!(
+        report.server_data.contains(&written),
+        "{:?}",
+        report.server_data
+    );
+    let never_set = Stall::GlobalVarNeverSet(7006702);
+    assert!(
+        !matches!(&report.outcome, Outcome::Stalls { stall, .. } if *stall == never_set),
+        "{:?}",
+        report.outcome
+    );
 }
 
 /// 3.4 steps whose `Official` accept cond leaves a param blank, which official reads as 0.

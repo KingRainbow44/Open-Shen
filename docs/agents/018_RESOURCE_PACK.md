@@ -274,6 +274,7 @@ entry exists its consumer runs on its configured fallback.
 | `HomeWorldRaiseFishExcelConfigData` | `HKBEDFHPPID`, `BHGPIELAGNI` | pond special type, the fish special types it takes | located by value (`Fishpond`, `Fishtank`, `LavaFishpond`; `["Fish"]`, `["LavaFish"]`); post-3.4 table, no 3.4 name, not in the map, 017 reads the keys | 052 |
 | `Coop` | 36 keys and `$type` values (the pack's `names/SOURCES.md`) | the 3.4 `ConfigCoop` names, `isEnd` among them | added, located by shape and value against hk4e-sources `ConfigCoop.cpp`; the three top-level bools and the select option's two cond groups stay unnamed | 060, 061 |
 | `NewActivityCondExcelConfigData` | `cond[].BGLJBDDGCPF` | `param` | added, located (the 3.4 cond's one field besides `type`; AstaPS-Resource's `param` agrees on all 3,022 shared rows); 017 keeps its alias | 062 |
+| `QuestGlobalVarConfigData` | `HHPODGKCNCF` | the groups whose Lua writes the var | located by value: a list of scene group ids on 101 of the 1,510 7.2 rows (220343047 on 603402, 610301006 on 7006702), on 30 of the read vars no exec writes; post-3.4 (official 3.4's row holds only `id` and `defaultValue`), no source names it, so it is not in the map and 017 reads the key as `groups`; already in the pack as the client has it, no rebuild | 080 |
 
 ### Path index
 

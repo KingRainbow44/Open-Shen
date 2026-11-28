@@ -108,6 +108,7 @@ still has to see; the JSON the command writes lists them per step.
     summary(&mut text, reports);
     stall_reasons(&mut text, reports);
     touchpoints(&mut text, reports);
+    group_vars(&mut text, reports);
     official_stalls(&mut text, data, reports);
     exec_findings(&mut text, reports, execs);
 
@@ -165,6 +166,26 @@ fn touchpoints(text: &mut String, reports: &[ChainReport]) {
     );
     for (kind, [official, later]) in counts {
         let _ = writeln!(text, "| {kind} | {official} | {later} |");
+    }
+}
+
+fn group_vars(text: &mut String, reports: &[ChainReport]) {
+    text.push_str(
+        "\n## Global vars group Lua writes\n\nNo exec writes these; the 7.2 client's \
+         `QuestGlobalVarConfigData` names the groups, whose scripts the server needs \
+         (`docs/agents/079_SERVER_DATA.md`). The walk counts each set once.\n\n\
+         | Main | Era | Step | Var |\n|------|-----|------|-----|\n",
+    );
+    for report in reports {
+        let (_, label) = ERAS[era_column(report.era)];
+        for touchpoint in &report.server_data {
+            let main = report.main.0;
+            let _ = writeln!(
+                text,
+                "| {main} | {label} | {} | {} |",
+                touchpoint.quest, touchpoint.touch
+            );
+        }
     }
 }
 

@@ -569,8 +569,16 @@ check only.
   `FINISH_PLOT`, Lua notifies a group raises, region enters, gadget, trigger, monster and room
   events, dungeons, item givings, co-op save points, game time, client requests, items no step
   grants, and quest vars no exec writes (the 7.2 client's quest Lua writes those through
-  `QuestUpdateQuestVarReq`; group Lua has no var setter, and global vars have no client
-  writer). Each one is a **touchpoint** of its step.
+  `QuestUpdateQuestVarReq`; official 3.4's group Lua has no var setter, 7.2's sets global vars
+  (Group, below), and global vars have no client writer). Each one is a **touchpoint** of its
+  step.
+- **Group**: a global var no exec or talk exec writes whose 7.2 `QuestGlobalVarConfigData` row
+  lists groups (7.2 key `HHPODGKCNCF`, read as `groups`; 017): server group Lua writes it, as
+  official 3.4's group var writes go, so it needs those groups' scripts (079,
+  `#server-group-block-and-scene-lua`). An assumption, the orchestrator's decision (2026-11-28):
+  the walk counts it true once, like a Client event, and records a **server-data** touchpoint
+  naming the groups, kept apart from the client touchpoints. A read global var with neither a
+  writer nor a group stays Server and stalls `GlobalVarNeverSet`.
 
 **What it simulates.** A fresh player at level 60 (past every chapter's level gate) in a real
 world built from the crate's plugin, per main:
@@ -607,7 +615,8 @@ conds clash), `ContentNeverHolds`, `Failed` (a step failed on a Server content),
 an accept cycle, was live again after a rollback, or the settle guard tripped). Talk begin conds
 are classed against the walked main, so a talk of another main gated on that main's steps counts
 them External. Every reason names the cond or content kind. Also per main: its touchpoints per step, its External
-assumptions, the talks whose finish exec the server refused (no quest hears those), and its
+assumptions, its server-data touchpoints (Group), the talks whose finish exec the server
+refused (no quest hears those), and its
 broken execs: a `ROLLBACK_QUEST` to a quest with no row, or a group exec
 (`REFRESH_GROUP_SUITE`, `REGISTER_DYNAMIC_GROUP`, `REGISTER_DYNAMIC_GROUP_ONLY`,
 `UNREGISTER_DYNAMIC_GROUP`, `REFRESH_GROUP_MONSTER`, `NOTIFY_GROUP_LUA`) naming a group the pack
@@ -618,8 +627,9 @@ step carries an `Official` accept row (Evidence, class 2), else **later**.
 
 ```rust
 pub enum Era { Official, Later }
-pub enum Class { Server, External, Client }
-pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>) }
+pub enum Class { Server, External, Client, Group }
+pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>),
+    GroupVar { var: u32, groups: Box<[u32]> } }
 pub struct Touchpoint { pub quest: QuestId, pub touch: Touch }
 pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32),
     TalkMissing(TalkId), TalkNeverBegins(TalkId), ExclusiveTalks(TalkId), Spent(Touch), ContentNeverHolds(Box<str>), Failed, NoFinishParent, Cycle }
@@ -628,7 +638,8 @@ pub enum Missing { Quest(QuestId), Group(u32) }
 pub struct ExecFinding { pub main: MainQuestId, pub quest: QuestId, pub kind: QuestExecType,
     pub missing: Missing }
 pub struct ChainReport { pub main: MainQuestId, pub era: Era, pub outcome: Outcome,
-    pub touchpoints: Vec<Touchpoint>, pub external: Vec<Touchpoint>, pub waits: u32,
+    pub touchpoints: Vec<Touchpoint>, pub external: Vec<Touchpoint>,
+    pub server_data: Vec<Touchpoint>, pub waits: u32,
     pub refused_talks: Vec<TalkId> }
 pub struct ChainCheck { .. }
 impl ChainCheck {
@@ -642,8 +653,9 @@ pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String;
 
 The `quest_chain_check` example walks every main, writes
 `docs/wiki/missing-resources/quest-chain-check.md` (the regenerate command on its first lines; the
-counts, the 3.4 stalls one per line, the later stalls by reason, the touchpoint totals by kind)
-and the full per-main, per-step JSON to a path given on its command line.
+counts, the 3.4 stalls one per line, the later stalls by reason, the touchpoint totals by kind,
+the global vars group Lua writes, one per line with their groups and steps) and the full
+per-main, per-step JSON to a path given on its command line.
 
 Kinds are excel names (`QUEST_CONTENT_GADGET_STATE_CHANGE`), so an unknown type reads too; a
 kind this build does not know is Server, and its step stalls on it, as the server would.
@@ -653,8 +665,12 @@ plots that reaches its end, a step waiting on a global var no exec sets, a quest
 writes counted the client's touchpoint, a talk-finished step whose talk
 exec sets the var the next step waits on (the talk listed as its touchpoint), an AND over two
 talks whose begin conds clash, and the broken exec parse (a rollback to a rowless quest, a
-refresh naming a group with no script). Real pack, in `tests/pack.rs`: the check walks every main of
-`OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end. No in-game check for the check itself;
+refresh naming a group with no script); Group: a step waiting on a global var only group Lua
+writes is a server-data touchpoint naming the group, and one whose accept cond reads such a var
+is accepted on it. Real pack, in `tests/pack.rs`: the check walks every main of
+`OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end, and 70067's 7006731 is a server-data
+touchpoint on global var 7006702 of group 610301006, not a `GlobalVarNeverSet` stall. No in-game
+check for the check itself;
 its in-game follow-up is the touchpoint list (QST-279).
 
 ### Accept conds from quest text
@@ -981,6 +997,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **T4.** The client touchpoint pass: each touchpoint kind of the chain check traced from its
   7.2 message to the server handler and checked against official 3.4's param mapping, one
   in-game check per kind (Progress, 11-28). QST-286.
+- [x] **T4.** Group-written global vars in the static chain check (Design, "Static chain
+  check", class Group): a read global var only group Lua writes is a server-data touchpoint, not
+  a stall (Progress, 11-28).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1688,3 +1707,35 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   rule (an unsupported accept cond is false, official's `default:` true) stays as 059 records; no
   other 3.4 cond kind without a handler is in the 7.2 accept rows. The wiki page is regenerated
   from 7.2.0-wave52 and points at this table. In-game: QST-286's 82 checks, one per kind, not run.
+- [11-28-2026] (06:09:31) Group-written global vars in the static chain check (Design, "Static
+  chain check", class Group) on `feat/player-quest-chain-check-group-vars`, unit tests seen
+  failing first. `QuestGlobalVarRow` reads `groups` from the 7.2 key `HHPODGKCNCF` (017, 018's
+  entries table); the pack already carries the key, so no rebuild. A read global var no exec
+  writes whose row lists groups is now a server-data touchpoint naming them, not a
+  `GlobalVarNeverSet` stall (079, `#server-group-block-and-scene-lua`). Run on the 7.2.0-wave51
+  pack: later mains reaching their end 1,965 to 1,978 (546 to 533 stall), `GlobalVarNeverSet` 27
+  to 11, 3.4 mains unchanged; 34 server-data touchpoints over 16 mains on 30 vars and 26 groups,
+  13 of the 16 mains (70067 among them) now reach their end, 70116, 76091 and 77191 stall further
+  on (`NoFinishParent`, `ExclusiveTalks` on talk 7609107, `ContentNeverHolds`). Tests:
+  `a_step_waiting_on_a_global_var_only_group_lua_writes_is_a_server_data_touchpoint`,
+  `a_step_accepted_on_a_global_var_only_group_lua_writes_names_the_group`, real pack
+  `main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var`. No in-game
+  check. The wiki page is regenerated from wave51. Global vars read by a quest step with neither
+  an exec writer nor a group, to investigate (the step that reads each, and the cond):
+  - 703901: 703902, 7013902, 7013903, 7014037, 7014901, 7731201, finish `EQUAL 1`; stalls 70149
+    and 77312.
+  - 1601904: 1601906, finish `NOT_EQUAL 0`; stalls 16019.
+  - 402802: 402803, finish `EQUAL 1`; stalls 4028.
+  - 501901: 501902, finish `EQUAL 1`; stalls 5019.
+  - 7015301: 7015301, fail `EQUAL 1`; a fail that never fires, no stall.
+  - 7419001: 7419018, finish `EQUAL 6`; stalls 74190.
+  - 7500002: 7506001, finish `EQUAL 0`; holds at its default, no stall.
+  - 7615501: 7615501, 7615503, 7615505 and 7615507, finish `EQUAL 0`; holds at its default.
+  - 7610103: 7615601, finish `EQUAL 0`; holds at its default.
+  - 7667402: 7667902 to 7667904, fail `EQUAL 1`; a fail that never fires, no stall.
+  - 1003: 80321, finish `GREATER 2` and `LESS 8`.
+  - Found by the same scan: 701204 (7015001, 7015002, 7712912, 7724201, finish `EQUAL 1`;
+    stalls 70150, 77129 and 77242) and 7710001 to 7710003 (7716017, 7715904, 7720301 and
+    7011801 to 7011815, finish `EQUAL 1`, 7011801 `EQUAL 0`; stalls 77160 and 77203). Those five
+    stalls and the six above make wave51's 11 `GlobalVarNeverSet` stalls.
+
