@@ -1076,7 +1076,7 @@ achievements) under the feature each proves:
   `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` leaves (Progress, 11-26 16:25).
   Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
   their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10). Blocked on those
-  producers (QST-146); none landed by 11-28 (Progress, 11-28 08:20).
+  producers (QST-146); none landed by 11-28 (Progress, 11-28 08:20 and 15:14).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -2656,3 +2656,22 @@ achievements) under the feature each proves:
     their producers (QST-146) and the 51 battle pass activity kinds (QST-181). The commits merged
     since 08:20 (the Theater, mist trial, tower and dungeon settle fixes, the home galleries) add
     no producer for a kind still without an entry or route.
+- [11-28-2026] (15:14:00) QST-146 sweep 4 (`feat/game-watcher-remaining-routes`), with QST-181.
+  Every trigger type on a 7.2 achievement, battle pass, investigation, global or world watcher
+  row against `HANDLERS` and main, as sweep 3 (11-27 21:10). 191 types have no entry: the 132
+  post-3.4 types (recovery, QST-145) and 59 3.4 types, sweep 3's 62 less the arena,
+  `CHESS_REACH_LEVEL` and `TREASURE_SEELIE_DONE_REGION`. Every `Server` entry's `WatcherEvent`
+  has a producer (the player event translation or a crate outside this one) and every `Leaf`
+  entry a reporter outside tests. No route is built, as none of the 59 has its official event's
+  source on main:
+  - Not battle pass: `CAPTURE_ANIMAL` (FEA-195, 072 Q1), `GCG_OBTAIN_COIN` (3.4 never raises
+    it) and the two miracle ring kinds (the widget is still stub-only).
+  - Battle pass, outside QST-181: `MP_PLAY_BATTLE_WIN` and `REACH_MP_PLAY_SCORE` (feature-match
+    still settles no scene play battle) and `FINISH_CUSTOM_DUNGEON_OFFICIAL` (073 answers the
+    starred and team requests only).
+  - QST-181: `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` needs no entry; the other 51
+    wait as 11-28 00:02 lists them. Since then feature-activity gained only the Stygian
+    Onslaught kind and the activity watcher finish fixes, world-play the gallery revive,
+    world-home the home galleries and world-group `GroupEventHooks`; mechanicus still refuses
+    its build and kill stages, so `MECHANICUS_KILL_MONSTER` and `MECHANICUS_DIFFICULT_EQ` stay.
+  - `ACTIVITY_SCORE_EXCEED_VALUE`: `add_score` still has no caller (062 Progress 11-27 22:13).
