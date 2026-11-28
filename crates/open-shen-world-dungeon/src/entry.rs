@@ -37,9 +37,8 @@ pub struct Progress<'a> {
 impl Progress<'_> {
     /// Official skips a dungeon whose row names a `prevDungeonId` not yet passed.
     fn has_unlocked(&self, data: &ResourcePack, dungeon: DungeonId) -> bool {
-        let Some(row) = data.dungeon().dungeons.get(dungeon) else {
-            return true;
-        };
+        let row = data.dungeon().dungeons.get(dungeon);
+        let row = row.expect("point_dungeons keeps only dungeons with a row");
         row.prev_dungeon_id == DungeonId(0) || self.passed.contains(&row.prev_dungeon_id)
     }
 }
