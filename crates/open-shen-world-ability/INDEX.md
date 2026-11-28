@@ -139,8 +139,8 @@ authorities read.
   `CombatSet::Recalc` and world-scene's `ResonanceResend`) and the `InfoHooks` it registers.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
   properties, `duration` and `elementDurability` evaluated on the parent instance, the last two
-  with the holder's global values first under a level element or global value ability, as
-  official `addModifierOnIndex`; an applied one with a
+  with the holder's global values after the override map, ahead of the specials, under a level
+  element or global value ability, as official `addModifierOnIndex`; an applied one with a
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and
   every applied one passes `reaction_source.rs`), lose
   HP, special float argument, override params, global values, add and remove ability (the

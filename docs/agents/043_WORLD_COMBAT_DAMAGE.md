@@ -1853,3 +1853,7 @@ None.
     official's only test, so their modifiers evaluate on the caster like any other ability, and
     no code singles them out. Every modifier of the four has a constant `elementDurability` and
     `duration` in 7.2, so the source changes no number for them today.
+  - Review fixes: tests `the_override_map_beats_the_holder_s_global_values` and
+    `a_key_the_holder_lacks_falls_through_to_the_specials_then_the_caster` (written after the
+    code, so not seen failing), and the caster now holds a `BuffRatio`, so the ordinary
+    modifier's test proves the specials come before the caster.
