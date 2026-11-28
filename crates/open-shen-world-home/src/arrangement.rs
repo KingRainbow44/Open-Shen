@@ -607,6 +607,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         block.unlocked = before.is_some_and(|before| before.unlocked);
         block.weekend_djinn = before.map_or_else(Vec::new, |before| before.weekend_djinn.clone());
     }
+    let moved = crate::groups::moved_groups(&tables.furniture_groups, current, &proposed);
     let new_house = proposed
         .main_house
         .map(|house| house.furniture_id)
@@ -644,6 +645,9 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     let mut entity = world.entity_mut(root);
     if let Some(mut state) = entity.get_mut::<EditState>() {
         state.last_update = Some(now);
+    }
+    if let Some(mut records) = entity.get_mut::<crate::records::HomeGroupRecords>() {
+        records.0.retain(|group, _| !moved.contains(group));
     }
     let mut custom_change = CustomChange::default();
     for arrangement in &synced {
@@ -944,6 +948,40 @@ mod tests {
         assert_eq!(stored.unlocked_blocks(), current.unlocked_blocks());
         assert_eq!(stored.tmp_version, 9);
         assert!(!world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn applying_drops_the_record_of_a_group_whose_root_piece_changed_guid() {
+        use crate::records::{GroupRecord, HomeGroupRecords};
+        use crate::testing::{EXTERIOR, RACING_GROUP, STAKE_GROUP, piece};
+
+        let mut world = crate::testing::world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        let mut placed = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
+        let block = placed.blocks.values_mut().next().unwrap();
+        block.deployed.push(piece(GROUP_PIECE, 50));
+        block.groups = vec![FurnitureGroup {
+            group_furniture_index: (block.deployed.len() - 1) as u32,
+            virtual_furniture: Vec::new(),
+        }];
+        apply(&mut world, placed.clone()).unwrap();
+        let root = crate::root::home_root(&world).unwrap();
+        let kept = [
+            (RACING_GROUP, GroupRecord::Racing(Vec::new())),
+            (STAKE_GROUP, GroupRecord::Stake(Default::default())),
+        ];
+        world.entity_mut(root).insert(HomeGroupRecords(kept.into()));
+        let mut regrown = placed.clone();
+        let block = regrown.blocks.values_mut().next().unwrap();
+        block.deployed.last_mut().unwrap().guid = 51;
+
+        apply(&mut world, placed).unwrap();
+        let unchanged = world.get::<HomeGroupRecords>(root).unwrap().0.len();
+        apply(&mut world, regrown).unwrap();
+
+        let records = world.get::<HomeGroupRecords>(root).unwrap();
+        assert_eq!(unchanged, 2);
+        assert_eq!(records.0.keys().copied().collect::<Vec<_>>(), [STAKE_GROUP]);
     }
 
     #[test]

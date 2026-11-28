@@ -42,27 +42,66 @@ pub fn home_groups(
     centers: Option<&BTreeMap<u32, HomeBlockCenter>>,
     arrangement: &SceneArrangement,
 ) -> BTreeMap<GroupId, GroupOverride> {
-    let mut groups = BTreeMap::new();
-    for block in arrangement.blocks.values() {
-        let center = centers.and_then(|centers| centers.get(&block.block_id));
-        for group in &block.groups {
-            let index = usize::try_from(group.group_furniture_index).ok();
-            let Some(root) = index.and_then(|index| block.deployed.get(index)) else {
-                continue;
-            };
-            let Some(config) = configs.get(&root.furniture_id) else {
-                continue;
-            };
-            let Some(group_id) = config.scene_groups.get(&arrangement.scene_id) else {
-                continue;
-            };
+    let pose = |named: NamedGroup| {
+        let center = centers.and_then(|centers| centers.get(&named.block_id));
+        let over = group_override(named.config, center, named.root, named.units);
+        (named.id, over)
+    };
 
-            let over = group_override(config, center, root, &group.virtual_furniture);
-            groups.insert(*group_id, over);
-        }
-    }
+    named_groups(configs, arrangement).map(pose).collect()
+}
 
-    groups
+/// Official record clear on a save: the groups whose root piece left or changed guid.
+pub fn moved_groups(
+    configs: &HashMap<ItemId, HomeGroupConfig>,
+    before: &SceneArrangement,
+    after: &SceneArrangement,
+) -> Vec<GroupId> {
+    let after = group_guids(configs, after);
+    let before = group_guids(configs, before).into_iter();
+    let moved = before.filter(|(group, guid)| after.get(group) != Some(guid));
+
+    moved.map(|(group, _)| group).collect()
+}
+
+/// A group a placed group piece names in the arrangement's scene.
+struct NamedGroup<'a> {
+    id: GroupId,
+    config: &'a HomeGroupConfig,
+    block_id: u32,
+    root: &'a Furniture,
+    units: &'a [Furniture],
+}
+
+/// Official `group_furniture_map_`'s groups, a later block's winning a repeat.
+fn named_groups<'a>(
+    configs: &'a HashMap<ItemId, HomeGroupConfig>,
+    arrangement: &'a SceneArrangement,
+) -> impl Iterator<Item = NamedGroup<'a>> {
+    arrangement.blocks.values().flat_map(move |block| {
+        block.groups.iter().filter_map(move |group| {
+            let index = usize::try_from(group.group_furniture_index).ok()?;
+            let root = block.deployed.get(index)?;
+            let config = configs.get(&root.furniture_id)?;
+            let id = *config.scene_groups.get(&arrangement.scene_id)?;
+
+            Some(NamedGroup {
+                id,
+                config,
+                block_id: block.block_id,
+                root,
+                units: &group.virtual_furniture,
+            })
+        })
+    })
+}
+
+fn group_guids(
+    configs: &HashMap<ItemId, HomeGroupConfig>,
+    arrangement: &SceneArrangement,
+) -> BTreeMap<GroupId, u32> {
+    let guid = |named: NamedGroup| (named.id, named.root.guid);
+    named_groups(configs, arrangement).map(guid).collect()
 }
 
 fn group_override(
@@ -261,6 +300,22 @@ mod tests {
         let (board_pos, board_rot) = group.members[&ConfigId(6001)];
         assert!(close(board_pos, Vec3::new(137.5, 318.0, -860.0)));
         assert_eq!(board_rot, Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_group_moves_when_its_root_piece_leaves_or_changes_guid() {
+        let before = arrangement(EXTERIOR, 1);
+        let mut regrown = before.clone();
+        regrown.blocks.get_mut(&1).unwrap().deployed[1].guid = 9;
+        let mut shifted = before.clone();
+        shifted.blocks.get_mut(&1).unwrap().deployed[1].pose = pose(1.0, 1.0, 0.0);
+
+        let gone = moved_groups(&configs(), &before, &arrangement(EXTERIOR, 0));
+        let new_guid = moved_groups(&configs(), &before, &regrown);
+        let same_guid = moved_groups(&configs(), &before, &shifted);
+
+        assert_eq!((gone, new_guid), (vec![GROUP], vec![GROUP]));
+        assert!(same_guid.is_empty());
     }
 
     #[test]

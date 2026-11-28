@@ -15,7 +15,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
   `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), `drop_unmatched_groups` and
-  `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
+  `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, the records of moved groups dropped, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
 - `src/bgm.rs`: The realm music: `check_bgm` (official `checkHomeBgmUsable`: a music box piece in
@@ -68,7 +68,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   group piece's scene group from 017's `furniture_groups`, centred on the root, its virtual pieces
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
   `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
-  `record_type` (official `getRecordTypeByGroupId`).
+  `record_type` (official `getRecordTypeByGroupId`), `moved_groups` (the groups whose root piece
+  left or changed guid in a save).
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
   transfer, kick, weed, picture frame and companion summon requests, the group record get and clear (no record kept yet; the get
   answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
