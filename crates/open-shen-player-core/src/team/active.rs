@@ -474,8 +474,8 @@ mod tests {
     use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{self, AddNotify, by_id, obtain};
     use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL, UID};
-    use crate::team::set_up_team;
     use crate::team::tests::born;
+    use crate::team::{LastAvatarChange, set_up_team};
 
     fn changed_active_team(world: &World, player: Entity) -> bool {
         world
@@ -948,6 +948,71 @@ mod tests {
         assert_eq!(active.current, lumine_entity);
         let teams = harness.world.get::<Teams>(player).unwrap();
         assert_eq!(teams.presets[&TeamId::FIRST].last_current, Some(lumine));
+    }
+
+    #[test]
+    fn a_relock_in_co_op_still_brings_back_the_share_from_before_the_first_lock() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let world = &mut harness.world;
+        set_mp_team(world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        lock::lock_guids(world, player, &[traveler]).unwrap();
+        lock::lock_guids(world, player, &[traveler, other]).unwrap();
+        set_mp_team(world, player, &[other], other, 1, |_| true).unwrap();
+
+        lock::unlock_without_sync(world, player);
+
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [lumine]);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [lumine_entity]);
+    }
+
+    #[test]
+    fn unlocking_without_sync_after_co_op_ends_puts_no_co_op_team_back() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
+        let alone = WorldFacts::default();
+        harness.world.entity_mut(player).insert(alone);
+        harness.settle();
+
+        lock::unlock_without_sync(&mut harness.world, player);
+
+        assert!(harness.world.get::<MpTeam>(player).is_none());
+        assert_eq!(
+            mode(&harness.world, player),
+            TeamMode::Preset(TeamId::FIRST)
+        );
+        assert_eq!(active_avatars(&harness.world, player).len(), 3);
+    }
+
+    #[test]
+    fn unlocking_in_co_op_with_no_avatar_free_to_lead_keeps_the_lock_as_the_share() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
+        let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
+        first.avatars = vec![traveler];
+        first.last_current = Some(traveler);
+        co_op(&mut harness);
+        lock::lock_guids(&mut harness.world, player, &[lumine]).unwrap();
+        let cooling = LastAvatarChange(harness.world.resource::<WallClock>().now());
+        harness.world.entity_mut(player).insert(cooling);
+
+        lock::unlock(&mut harness.world, player);
+
+        assert!(!lock::is_locked(&harness.world, player));
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [lumine]);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [lumine_entity]);
     }
 
     #[test]
