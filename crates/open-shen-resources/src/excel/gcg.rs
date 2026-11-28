@@ -40,6 +40,7 @@ const PROFICIENCY_REWARD_EXCEL: &str = "ExcelBinOutput/GCGProficiencyRewardExcel
 const MATCH_EXCEL: &str = "ExcelBinOutput/GCGMatchExcelConfigData.json";
 const ARENA_SCHEDULE_EXCEL: &str = "ExcelBinOutput/GCGArenaScheduleExcelConfigData.json";
 const ARENA_VALUE_EXCEL: &str = "ExcelBinOutput/GCGArenaValueExcelConfigData.json";
+const PVE_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEExcelConfigData.json";
 const WEEK_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWeekLevelExcelConfigData.json";
 const WEEK_REFRESH_EXCEL: &str = "ExcelBinOutput/GCGWeekRefreshExcelConfigData.json";
 const SCENE_DISTRIBUTION_EXCEL: &str = "ExcelBinOutput/GCGSceneDistributionExcelConfigData.json";
@@ -755,6 +756,33 @@ impl Row for GcgArenaValueRow {
     }
 }
 
+/// `ActivityGCGPVEExcelConfigData`: one PvE activity challenge of three levels (7.2 only).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPveChallengeRow {
+    pub id: u32,
+    pub schedule_id: u32,
+    pub level_list: Vec<GcgPveLevel>,
+    /// The challenge affixes, then the skill affixes; the start picks one of each or 0.
+    #[serde(rename = "DBHGLFOFDIE", default)]
+    pub affix_lists: Vec<Vec<u32>>,
+}
+
+impl Row for GcgPveChallengeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A PvE challenge's level; `id` is a game id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPveLevel {
+    pub id: u32,
+}
+
 /// Anything but a character guest is official's normal guest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgWeekNpcType {
@@ -962,6 +990,7 @@ pub struct GcgTables {
     pub matches: Table<GcgMatchRow>,
     pub arena_schedules: Table<GcgArenaScheduleRow>,
     pub arena_values: Table<GcgArenaValueRow>,
+    pub pve_challenges: Table<GcgPveChallengeRow>,
     pub week_levels: Table<GcgWeekLevelRow>,
     /// Keyed by the lowest Invokation level each applies from.
     pub week_refreshes: Table<GcgWeekRefreshRow>,
@@ -1011,6 +1040,7 @@ impl GcgTables {
             matches: load.table(MATCH_EXCEL),
             arena_schedules: load.optional_table(ARENA_SCHEDULE_EXCEL),
             arena_values: load.optional_table(ARENA_VALUE_EXCEL),
+            pve_challenges: load.optional_table(PVE_CHALLENGE_EXCEL),
             week_levels: load.table(WEEK_LEVEL_EXCEL),
             week_refreshes: load.table(WEEK_REFRESH_EXCEL),
             scene_distributions: load.table(SCENE_DISTRIBUTION_EXCEL),
@@ -1057,6 +1087,7 @@ impl GcgTables {
             self.matches.len(),
             self.arena_schedules.len(),
             self.arena_values.len(),
+            self.pve_challenges.len(),
             self.week_levels.len(),
             self.week_refreshes.len(),
             self.scene_distributions.len(),
@@ -1230,6 +1261,26 @@ mod tests {
         assert_eq!(
             (value.match_id, value.fail_limit, value.win_limit),
             (201, 3, 5)
+        );
+    }
+
+    #[test]
+    fn a_pve_challenge_row_reads_its_levels_and_its_obfuscated_affix_lists() {
+        let json = r#"{"DBHGLFOFDIE": [[101, 102, 103], [100121, 100122, 100123]],
+            "DOICHHPEMIP": "UI_Gcg_CardFace_Char_Enemy_BruteRockShield", "id": 1001,
+            "levelList": [{"baseScore": 1000, "id": 60111, "type": "GCG_PVE_TYPE_SIMPLE"},
+                {"baseScore": 2000, "id": 60112, "type": "GCG_PVE_TYPE_NORMAL"}],
+            "nameTextMapHash": 3180630703, "scheduleId": 5143001}"#;
+
+        let row: GcgPveChallengeRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 1001);
+        assert_eq!(row.schedule_id, 5_143_001);
+        let levels: Vec<u32> = row.level_list.iter().map(|level| level.id).collect();
+        assert_eq!(levels, [60111, 60112]);
+        assert_eq!(
+            row.affix_lists,
+            [vec![101, 102, 103], vec![100_121, 100_122, 100_123]]
         );
     }
 

@@ -204,10 +204,10 @@ pub use excel::gcg::{
     GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
     GcgElement, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, GcgLevelLockRow,
     GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPointMotionType,
-    GcgProficiencyReward, GcgProficiencyRewardRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
-    GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
-    GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
-    GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveChallengeRow, GcgPveLevel,
+    GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
+    GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
+    GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};

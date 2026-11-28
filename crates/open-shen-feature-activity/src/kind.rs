@@ -180,12 +180,13 @@ mod tests {
     }
 
     #[test]
-    fn a_post_3_4_kind_type_carries_the_code_the_7_2_client_recovery_gives() {
+    fn a_post_3_4_type_carries_the_code_the_7_2_client_recovery_gives() {
         let codes = open_shen_proto::client_codes(CLIENT_VERSION);
-        let ley_line = NewActivityType::LeyLineChallenge;
-        let name = TypeName::Unknown(ley_line.excel_name().into());
+        for later in [NewActivityType::LeyLineChallenge, NewActivityType::GcgPve] {
+            let name = TypeName::Unknown(later.excel_name().into());
 
-        assert_eq!(client_code(&name, codes), Some(ley_line.code()));
+            assert_eq!(client_code(&name, codes), Some(later.code()), "{later:?}");
+        }
     }
 
     #[test]
