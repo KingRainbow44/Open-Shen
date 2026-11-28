@@ -258,8 +258,12 @@ pub fn use_op_bonus(world: &mut World, player: Entity, bonus: OpBonus) {
     record.bonus_drops = record.bonus_drops.saturating_add(extra);
     let record = *record;
 
+    // Official `notifyScheduleUpdate` sends nothing when the info can't be filled.
+    let Some(info) = op_activity_info(&data.activity().op, schedule_id, &record) else {
+        return;
+    };
     let notify = OpActivityUpdateNotify {
-        op_activity_info: op_activity_info(&data.activity().op, schedule_id, &record),
+        op_activity_info: Some(info),
         ..OpActivityUpdateNotify::default()
     };
     send_to(world, player, notify);
