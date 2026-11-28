@@ -992,27 +992,16 @@ Unit tests:
   `an_attach_ability_group_row_reads_its_second_group_and_shared_group`.
 - Game `console/frontend.rs`: `help_lists_the_other_nodes_the_caller_holds`.
 
-In-game checks, recorded in the crate's `INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feature each proves:
 
-- [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
-  shows it after a relog.
-- [ ] **In-game:** place a portable waypoint, walk away, teleport to it from the map; the
-  waypoint gadget stands where the character stood and the teleport lands there.
-- [ ] **In-game:** use a gadget with a cooldown twice in a row; the second use is refused and the
-  cooldown ring counts down.
-- [ ] **In-game:** (stage 2) use an ore or crystal detector near a one-off gather point; the hint
-  circle appears; collecting the point clears it.
-- [ ] **In-game:** `give 220002 2`, slot 220002 in quick use near Liyue Harbor and use it; a
-  hint circle appears on the map; use it again after the cooldown; it is refused and the same
-  circle stays.
-- [ ] **In-game:** once the camera's kind is recovered, scan a scannable gadget with 220036; the
-  scan quest step completes.
-- [ ] **In-game:** (stage 2) with a wind-catcher style collector, collect points in the field;
-  the point count rises to its maximum.
-- [ ] **In-game:** (stage 3) toggle a background widget; its effect appears on the active
-  character and survives a character switch.
-- [ ] **In-game:** once the seam runs `ApplyWidgetEffect`, equip a seelie into the attach-avatar
-  slot; it follows the active character, and unequipping it removes it.
+- `slot.rs`: FEA-183.
+- `cooldown.rs`: FEA-184.
+- `anchor.rs`: FEA-191.
+- `attach_group.rs` (the seelie in the attach-avatar slot): FEA-192.
+- `detect.rs`, `report.rs`: FEA-196 (one-off gather point detectors), FEA-199 (collectors), FEA-205
+  (the treasure map detector).
+- The camera scan: FEA-198. Background widgets: FEA-201 (blocked there on client recovery of their
+  kind).
 
 ## References
 
@@ -1037,6 +1026,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `open-shen-resources` (`binout/widget.rs`) with the fallback kind map and tests.
 - [ ] Recover every `ConfigWidgetNew` `$type` name from the 7.2 client, record how each was
   obtained, and hand them to 018's name map (report to 018's owner); list what stays unresolved.
+  Blocked (client recovery, FEA-182).
   - [x] 25 of 45 recovered (Progress 11-24-2026 06:30:00), read through `kind.rs`'s
     `RECOVERED_TYPES` until 018's map names them; the 20 left need the client's type registry
     read at runtime.
@@ -1075,9 +1065,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
   answer (`client_detector_result`).
 - [ ] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): waits on regional play's light
   stone level and energy values (the regional play vars are not built) and on reading the light
-  stone row's level, energy and open-level fields.
-- [ ] The treasure map detector's detection (`detectTreasureSpot`, its play team entity and
-  timer): waits on a treasure map activity.
+  stone row's level, energy and open-level fields. Blocked: the light stone play and its vars are
+  server data (079 "Death zone and regional play configs", FEA-204).
+- [x] The treasure map detector's detection (`detectTreasureSpot`): 062's `treasure_map::detect`,
+  asked by the seam's `widget/detect.rs` (FEA-205).
+  - [ ] Its play team entity and timer (official `WidgetTreasureMapDetector::onQuickUse`,
+    `onClearActionPanel`, `killTreasureDetectorEntity`): not built (Progress, 11-28 09:03).
 - [x] Stage 1: the attach-avatar slot adds and removes an `AbilityGroupGenerator`'s group.
 - [x] Stage 1: re-add a slotted `AbilityGroupGenerator`'s group at login (official `onLogin`).
 - [x] Anchor points: drop expired ones on a timer at the next end time (official
@@ -1093,8 +1086,11 @@ In-game checks, recorded in the crate's `INDEX.md`:
   (`on_treasure_spots`) and the collector's own quick use.
   - [x] Capture (official `doCapture`, `onDoCapture`) in the seam with `capture.rs`'s checks and
     loot, its quest contents (059), and the collector's quick use; tests first.
-  - [ ] The treasure spot answer: waits on a treasure map activity.
-  - [ ] 061's `CAPTURE_ANIMAL` watcher: waits on its param layout (Open questions).
+  - [x] The treasure spot answer: the detection answers inside the quick use
+    (`TreasureMapDetectorDataNotify` to the world, FEA-205), so no `on_treasure_spots` or
+    `WidgetTreasureSpots` event exists.
+  - [ ] 061's `CAPTURE_ANIMAL` watcher: waits on its param layout (Open questions). Blocked:
+    human decision (FEA-195).
 - [x] Stage 3: background toggle, `fireworks.rs` with its own tag (state, notifies), remote widget
   view event (`WidgetSlotsChanged`).
 - [x] Stage 3: the attach ability group, attach ability trigger, feather and weather wizard uses,
@@ -1506,3 +1502,27 @@ In-game checks, recorded in the crate's `INDEX.md`:
   server leaves it unread (Open questions). The ToyCrystal (220049) extends the same trigger in
   official 3.4 and still does not carry its ability group (not in this task). Tests seen failing
   first; FEA-360's and PRO-306's in-game checks not run.
+- [11-28-2026] (09:03:18) Coverage sweep of the 15 open items against main
+  (`docs/plan-sweep-077-070-009-072-066-050`). No small GAP, so no code changed.
+  - DONE, the treasure map detector's detection: `treasure_map::detect` in feature-activity,
+    called from the seam's `widget/detect.rs` (`search_treasure`), with tests
+    `the_detector_finds_a_spot_in_range_and_marks_the_region`,
+    `the_detector_answers_far_away_not_found_and_finished_today` and
+    `the_treasure_detector_is_refused_in_official_order` (FEA-205).
+  - STALE, the treasure spot answer: the detection answers inside the quick use, so the
+    `on_treasure_spots` call and the `WidgetTreasureSpots` event of the design are not meant any
+    more; ticked as covered by FEA-205.
+  - GAP, not built (large): the detector's play team entity and timer. On a find official adds a
+    play team entity for the player (`Scene::addPlayTeamEntity`, `notifyPlayTeamEntity`), arms a
+    timer from a detector config field the decompile shows only as struct offset 84 (likely
+    `gadgetDuration`, 1800 on 7.2's 220013 and 220037), and kills the entity on the timer,
+    `onClearActionPanel`, logout and the next quick use. Not built: Open Shen has no play team
+    entity yet (the burst's `SyncScenePlayTeamEntityNotify` goes out empty), so this needs that
+    entity kind in world-scene first, and it shows only against a real client.
+  - BLOCKED, kept open: the `$type` recovery (client recovery, FEA-182), `FindSkyCrystal` (079
+    "Death zone and regional play configs", FEA-204), the `CAPTURE_ANIMAL` watcher (Open
+    questions, FEA-195).
+  - STALE, the 9 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-183 to FEA-201, where their state lives (FEA-183, FEA-184, FEA-191, FEA-192
+    and FEA-196 have ticked ones there; none was run in this task). The list now names the
+    catalogue features per file.

@@ -702,51 +702,16 @@ Nothing in `win/` gets a unit test (testing.md: wiring and behaviour only visibl
 client). Offline check, a task step rather than a test: the `scan` example against the 7.2 client
 executable reports every Required site `ok`; its output goes into the crate's `INDEX.md`.
 
-In-game checks, recorded on `src/open-shen-client/src/INDEX.md` under the file named:
+In-game checks live in `docs/CATALOGUE.md` (14.1, the client patch) under the feature each proves:
 
-- [ ] **In-game:** (`win/mod.rs`) deploy the DLL with no `config.toml` and no server running and
-  start the client; `open-shen-patch.log` appears in the game folder, names the embedded keys with
-  fingerprint `c2fa85c0e7092238`, lists every Required site as installed, and the client shows a
-  network error instead of reaching an official server.
-- [ ] **In-game:** (`win/http.rs`) start the all-in-one on `http://localhost:8080`, then the
-  patched client; sdk's log shows `/starlight/patchConfig`, the SDK and `/query_region_list`
-  requests arriving, the patch log names the fetched keys, and the login screen offers the Open
-  Shen region.
-- [ ] **In-game:** (`win/security.rs`) log in with an account and its password; sdk decrypts the
-  password with the committed `password.der`, `GetPlayerTokenRsp` is accepted and the avatar
-  spawns.
-- [ ] **In-game:** (`win/fetch.rs`) run the servers with a `crypto.keys_dir` holding a freshly
-  generated RSA-2048 key set and the same unmodified DLL; the patch log names the fetched keys and
-  login works.
-- [ ] **In-game:** (`win/mod.rs`) start the client with `--ps-addr 127.0.0.2 --ps-port 8081` and a
-  server listening there; the log shows that origin and login works.
-- [ ] **In-game:** (`win/winhttp.rs`) on the login screen use the account login dialog; the log
-  shows `WinHttpConnect` redirected to the origin with the secure flag stripped, and sdk answers it.
-- [ ] **In-game:** (`win/http.rs`) open an in-game web page (announcements); the log shows the
-  `BrowserLoadUrl` redirect and the page request reaches the origin.
-- [ ] **In-game:** (`win/winhttp.rs`) with the compose proxy serving HTTPS on a domain and
-  `config.toml` set to that address with `https = true` and port 443, log in; the secure flag is
-  kept and login succeeds.
-- [ ] **In-game:** (`win/mod.rs`) move `AstrolabeOrig.dll` back to `Plugins/Astrolabe.dll`; the
-  client starts as before the patch.
-- [ ] **In-game:** (`proxy.rs`) deploy as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside
-  the executable and a
-  listener on the origin; the client reaches its login screen, and the patch log shows
-  `patched: 9 hooks` before the listener receives the first `GET /query_region_list`.
-- [x] **In-game:** (`win/fetch.rs`) with `https = true` and a plain HTTP listener on the port, the
-  listener receives no plain `GET /starlight/patchConfig` and the patch log names the embedded keys.
-- [ ] **In-game:** (`win/fetch.rs`) with a listener that accepts the connection and never answers,
-  the patch log shows `no answer within 3s` about 3 s after its first line, then the embedded keys.
-- [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys = true` and no server running, the
-  message box names the failed key fetch, the game window does not advance behind it, and closing
-  it ends the process; the log names no installed hook.
-- [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys = true` and no server running, leave
-  the message box open for 10 s; it stays on screen until closed, so the watchdog saw it activate
-  and stood down.
-- [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys` left out and no server running, the
-  log names the embedded keys and the client starts as before.
-- [ ] **In-game:** (`win/memprotect.rs`) on native Windows, start the patched client; the log shows
-  `NtProtectVirtualMemory` left alone or rebuilt and `patched: 9 hooks`.
+- `win/mod.rs`: PLT-1 (the restored original), PLT-3, PLT-4, PLT-5, PLT-6.
+- `win/fetch.rs`: PLT-5.
+- `win/http.rs`: PLT-8.
+- `win/security.rs`: PLT-7.
+- `win/winhttp.rs`: PLT-9.
+- `win/dns.rs`: PLT-10.
+- `win/memprotect.rs`: PLT-11.
+- `proxy.rs`: PLT-1, PLT-238 (native Windows).
 
 ## References
 
@@ -793,8 +758,8 @@ README-level description only.
 - [x] `win/fetch.rs`: the key fetch uses the configured scheme only.
 - [x] `win/`: `log`, `fetch`, `memprotect`, `il2cpp`, `hooks`, `dns`,
   `security` with the register stub, `http`, `winhttp`, then `mod.rs`; Windows clippy gate clean.
-- [ ] Record the in-game checks in `docs/CATALOGUE.md`; run them where the local instructions allow,
-  tick only what a screenshot showed.
+- [x] Record the in-game checks in `docs/CATALOGUE.md` (PLT-1 to PLT-11, PLT-238); their runs are
+  tracked there, ticked only for what a screenshot showed.
 - [x] Full gate plus the Windows clippy gate.
 - [x] `require_fetched_keys` in `config.toml`, default off: test, then implementation; on, a failed
   fetch is the failure path.
@@ -907,3 +872,9 @@ README-level description only.
   deploy steps and `DEV_SETUP.md` say so. Both proxy tests were seen failing on the old name
   first. The Proton deploy check is unticked for a rerun with the new layout; native Windows
   (PLT-238) stays unchecked.
+- [11-28-2026] (08:55:41) Coverage sweep of the 16 open items against main
+  (`docs/plan-sweep-077-070-009-072-066-050`). No GAP, so no code changed.
+  - DONE, the record task: every check of the Tests list is in `docs/CATALOGUE.md` under PLT-1 to
+    PLT-11 and PLT-238, where their runs are ticked (PLT-5's two and PLT-7's, PLT-8's first).
+  - STALE, the 15 `**In-game:**` items of the Tests list: copies of those catalogue checks, which
+    hold their state; the list now names the features per file. None was run in this task.

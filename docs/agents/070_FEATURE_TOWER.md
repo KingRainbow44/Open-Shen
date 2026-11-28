@@ -649,45 +649,13 @@ Unit tests:
   `a_retry_after_a_fail_starts_from_the_level_start_values`,
   `the_last_level_drops_the_carried_values`.
 
-In-game checks, recorded in the crate's `INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (8.14 to 8.17, the Spiral Abyss) under the feature
+each proves:
 
-- [ ] **In-game:** open the Spiral Abyss menu at the teleporter; the current period, its end date
-  and the floors 9 to 12 lineup show, matching the 7.2 schedule for today.
-- [ ] **In-game:** pick two teams for floor 1 and enter; the chamber loads with the first team.
-  Picking the same character in both teams is refused by the client or the server.
-- [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear reward
-  and the floor shows three stars afterwards. Clear it again; no second first-clear reward.
-- [x] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
-  and the chest shows claimed after a relog.
-- [ ] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog; the
-  3-star chest shows claimed, the 6-star chest is claimable, and claiming it grants only the
-  6-star reward.
-- [ ] **In-game:** on an account with no Abyss stars, clear floor 1 chamber 1 with three stars;
-  achievement 82051 (72 corridor stars) shows 3 of 72, and still after a relog.
-- [ ] **In-game:** clear floors 1 to 3, then chamber 3 of floor 4; achievement 82044 completes.
-- [ ] **In-game:** surrender inside a chamber; the 7.2 client skips the failure dialog and
-  reopens the chamber's team page, and the chamber can be entered again.
-- [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
-  floor 9 stays locked. Pass chamber 3; floor 9 opens.
-- [ ] **In-game:** enter a chamber whose level lists buffs; record whether the client shows a
-  buff choice, and if it does, pick one and see it applied in the chamber.
-- [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick the
-  teams again, relog and enter chamber 1 again; the same blessings show. After the daily reset
-  (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer (it may repeat).
-- [ ] **In-game:** log out inside a chamber and log back in; the chamber is abandoned, no stars
-  are recorded and the teams stay chosen.
-- [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
-  rollover; floors 9 to 12 are empty and floors 1 to 8 keep their stars.
-- [ ] **In-game:** pick teams for floor 10 and leave before the rollover (admin-set clock), then
-  log in after it; the Abyss menu shows no run in progress. Do the same on floor 5; its picked
-  teams are still there.
-- [ ] **In-game:** hurt the team in the overworld, pick it for a floor and enter chamber 1; every
-  avatar starts at full HP and full energy.
-- [ ] **In-game:** take damage in chamber 1 and pass it, then continue to chamber 2; the HP and
-  energy left at the end of chamber 1 carry over. Fail chamber 2 and retry; it starts again from
-  those values.
-- [ ] **In-game:** leave the Abyss after a chamber; the overworld team shows the HP and energy it
-  had before entering.
+- `schedule.rs`, `record.rs`, `persist.rs`: DUN-52, DUN-53, DUN-54, DUN-56, DUN-102.
+- `team.rs`, `progress.rs`: DUN-57, DUN-58, DUN-59, DUN-60.
+- `mirror.rs`: DUN-66.
+- `settle.rs`, `reward.rs`, `watchers.rs`: DUN-68, DUN-71, DUN-72.
 
 ## References
 
@@ -917,3 +885,13 @@ None.
   `tower::settled_outcome`. Official 3.4 settles inside `playerLeave` with the scene intact, so a
   quit by teleport sends `DungeonSettleNotify` result 3 with `onDungeonSettle`'s cancel notify;
   this matches it. DUN-68 gains an unticked in-game check.
+- [11-28-2026] (08:58:12) Coverage sweep of the 16 open items against main
+  (`docs/plan-sweep-077-070-009-072-066-050`). Every open item was an `**In-game:**` copy, so no
+  code changed.
+  - STALE, the 16 `**In-game:**` items of the Tests list: copies of the checks
+    `docs/CATALOGUE.md` holds under DUN-52 to DUN-72 and DUN-102, where their state lives (DUN-58,
+    DUN-68, DUN-71, DUN-72 and DUN-66 have ticked ones there; none was run in this task). The list
+    now names the catalogue features per file.
+  - STALE, the buff choice item ("record whether the client shows a buff choice"): answered by
+    DUN-58's ticked check, where the blessing choice shows the offered blessings; applying a pick
+    is DUN-59's open check.
