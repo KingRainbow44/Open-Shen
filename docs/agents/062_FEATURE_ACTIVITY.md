@@ -2885,9 +2885,12 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   `received_reward` from the record. 7.2 numbers neither bool, nor the post-3.4
   `is_can_take_reward`, so the 7.2 wire carries only the index and the reward (PRO-308).
 - `start_trial_avatar`, official order: no opening record of `activity` is `ACTIVITY_CLOSE`; a
-  player who is not `owner` is `NOT_IN_SELF_SCENE`; a schedule with no reward row for the index,
-  or an index with no data row, is `FAIL`. The start is the data row's dungeon, no revise level.
-  Official also refuses in scene 0, which a player in a world never is.
+  player who is not `owner` is `NOT_IN_SELF_SCENE`; an activity of another type (official's
+  schedule reward map holds trial schedules only), a schedule with no reward row for the index,
+  an index with no data row or with a battle list that does not parse is `FAIL`. So is a lent
+  trial whose avatar another trial, such as a quest's, holds (player-core `taken_by_another`):
+  official `addTrialAvatar` refuses it and the scene entry fails. The start is the data row's dungeon, no
+  revise level. Official also refuses in scene 0, which a player in a world never is.
 - `first_pass`, official's settle callback: `None` without an opening `TRIAL_AVATAR` record; else
   a notify, its index set only when the dungeon (a `DUNGEON_ACTIVITY` row of play type
   `DUNGEON_PLAY_TYPE_TRIAL_AVATAR`) maps to an index of the schedule not yet passed, which is
@@ -2901,14 +2904,24 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   `start_trial_avatar` with `WorldState.owner`, then `enter_activity_dungeon` at
   `enter_point_id`, answering `activity_id` and `trial_avatar_index_id` whatever the retcode. On
   joining a scene whose context is `TrialAvatar` (after 057's `specified::enter_scene`), official
-  `initEnterSceneAvatar`: the lent avatars again when any are held, else each trial id through
-  player-core's `trial::grant` with the new `TrialGrant::TrialAvatarActivity` (reason 2, never
-  saved) and `GrantMode::Force`, then `set_entry_team`; one that cannot be lent takes the others
-  back and leaves the player's team. `lent_trials` moves the row's `trialAvatarId` to the front, so
+  `initEnterSceneAvatar`: each trial id is this activity's own lent trial of the id when held
+  (official `getOrCreateTrialAvatar`), else lent through player-core's `trial::grant` with the new
+  `TrialGrant::TrialAvatarActivity` (reason 2, never saved) and `GrantMode::Force`, then
+  `set_entry_team`; one that cannot be lent takes the others back, leaves the player's team and
+  drops the scene's `TrialAvatar` context, so the win marks no first pass (official
+  `resetDungeonAndRecallTrialAvatars`). After the entry, a dungeon that is no trial dungeon
+  (`is_trial_dungeon`) answers `FAIL` and drops the context too, official's check after
+  `enterDungeon`; the 7.2 rows all name trial dungeons. Switching to a lent trial in the dungeon
+  leaves the preset's `last_current` alone (official's temp set holds quest trials only), so the
+  recall gives the lead from before the entry back (057, 11-27). `lent_trials` moves the row's
+  `trialAvatarId` to the front, so
   the lead is official's appearing avatar. Leaving the scene takes every reason 2 trial avatar back and drops
   the scene team (official `onLeaveScene`'s `recallTrialAvatars`). A won dungeon with the context
   puts `first_pass` for its creator into `DungeonSettleNotify.trial_avatar_first_pass_dungeon_notify`
-  (7.2 963). The reward request (`seam/trial_avatar.rs`) calls `receive_reward` with the owner.
+  (7.2 963). The reward request (`seam/trial_avatar.rs`) calls `receive_reward` with the owner;
+  it is registered with feature-activity alone, no dungeon plugin needed. The settle keys the
+  index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
+  rows give each index its own dungeon, so both agree.
 - Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (no 7.2 command,
   PRO-308); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
   rows' own `triggerConfig` watchers, which no 7.2 activity lists; the post-3.4 training steps.
@@ -2918,11 +2931,21 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`,
   `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`,
   `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`,
-  `the_lent_team_leads_with_the_rows_trial_avatar`; resources
+  `the_lent_team_leads_with_the_rows_trial_avatar`,
+  `a_start_refuses_an_index_whose_lent_team_cannot_be_read`,
+  `a_start_refuses_an_opening_activity_of_another_type`; resources
   `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`,
   `a_trial_row_reads_its_dungeon_and_battle_avatars`,
-  `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`. The lending,
-  recall and settle detail are in-game checks (FEA-362).
+  `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`,
+  `a_saved_trial_avatar_activity_grant_is_dropped_on_load`,
+  `an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not`,
+  `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`; game
+  (`seam/trial_avatar.rs`) `the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back`,
+  `a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing`,
+  `a_quest_trial_of_a_lent_avatar_refuses_the_start`,
+  `a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing`,
+  `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`. The client side of the
+  lending, recall and settle are in-game checks (FEA-362).
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
@@ -4397,3 +4420,12 @@ entry, set through admin):
   the wrong index, the dungeon win marking its index); in-game checks under FEA-362, not run. The
   7.2 detail lacks the passed, received and can-take flags' numbers and the in-dungeon index
   notify, client recovery under PRO-308.
+- [11-27-2026] (21:40:00) FEA-362 review fixes on `feat/feature-activity-trial-avatar`, official
+  3.4: the start refuses another activity type, an unreadable battle list and a lent avatar
+  another trial holds (official `addTrialAvatar` fails the entry; official
+  `getOrCreateTrialAvatar` reuses only this activity's own trial, not a quest's); a failed lending
+  drops the trial context so no first pass is marked; the post-entry trial dungeon check; the
+  reward request without the dungeon plugin; the lead from before the entry comes back on the
+  recall (057's `set_lead`, mist trial too). The settle keeps official's dungeon to index map.
+  Tests seen failing first, except the lending, settle and reason 2 load coverage, which pins
+  built behaviour; in-game checks under FEA-362 and FEA-250, not run.

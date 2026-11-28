@@ -105,8 +105,8 @@ and info hooks, and the moderation callout.
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns; with world-play too, a char
-  amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns; with world-play
+  too, a char amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass; no settle shows). With player-quest, a finished sub
@@ -545,8 +545,8 @@ and info hooks, and the moderation callout.
   index's battle trial avatars lent through player-core's reason 2
   `TrialGrant::TrialAvatarActivity` as the entry team (one already lent is reused; when one
   fails all are taken back and the scene loses its trial context, so a win marks nothing),
-  recalled on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's creator into
-  `DungeonSettleNotify`.
+  recalled on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's
+  creator into `DungeonSettleNotify`.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into

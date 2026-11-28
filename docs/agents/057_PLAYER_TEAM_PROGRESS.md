@@ -1422,3 +1422,10 @@ None.
   phase notify with the active team's Hexenzirkel avatar count. Test
   `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, seen failing first;
   in-game check under ACC-191, not run.
+- [11-27-2026] (21:40:00) FEA-362 on `feat/feature-activity-trial-avatar`: `set_lead` writes the
+  preset's `last_current` for a trial only when a quest lent it. Official `changeCurAvatar` checks
+  `temp_avatar_guid_set_`, which only `setUpTrialAvatarInTeam` fills; a dungeon's lent trial
+  (`addTrialAvatar`) is never in it, so official's recall leads with the lead from before the
+  entry. Shared by the mist trial and the trial avatar activity. Test
+  `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`, seen failing first;
+  in-game checks under FEA-250 and FEA-362, not run.
