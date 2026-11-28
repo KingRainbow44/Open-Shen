@@ -2,5 +2,6 @@
   {"subId": 90101, "acceptCond": [{"type": "QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER", "param": [1]}],
    "source": "FanSeed"},
   {"subId": 90102, "acceptCond": [{"type": "QUEST_COND_STATE_EQUAL", "param": [90101, 3]}],
+   "finishExec": [{"type": "QUEST_EXEC_SET_QUEST_GLOBAL_VAR", "param": ["9001", "2"]}],
    "source": "FanSeed"}
 ]

@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 
 use open_shen_types::{ChapterId, DungeonId, MainQuestId, PointId, QuestId, SceneId};
 use serde::de::DeserializeOwned;
@@ -14,7 +15,7 @@ use crate::excel::giving::GivingTables;
 use crate::excel::inference::InferenceTables;
 use crate::excel::personal_line::PersonalLineRow;
 use crate::excel::quest::{
-    ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow, TribalChapterRow,
+    ChapterRow, LogicType, MainQuestRow, QuestExec, QuestGlobalVarRow, TribalChapterRow,
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::excel::rand_task::{RandTaskLevelRow, RandTaskTables};
@@ -516,10 +517,11 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
 
     let mut seen = BTreeSet::new();
     let mut orphans = 0;
-    for (row, accept) in rows.into_iter().enumerate() {
+    for (row, mut accept) in rows.into_iter().enumerate() {
         let (finish_comb, fail_comb) = (accept.finish_cond_comb, accept.fail_cond_comb);
         let refresh_single_mode_only = accept.is_refresh_single_mode_only;
         let gain_items = accept.gain_items.iter().map(GainItem::to_count).collect();
+        let finish_exec = mem::take(&mut accept.finish_exec);
         let (id, data) = accept.into_data();
         if !seen.insert(id) {
             return Err(PackError::DuplicateKey {
@@ -541,11 +543,22 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
         }
         fill_comb(&mut sub.finish_cond_comb, finish_comb);
         fill_comb(&mut sub.fail_cond_comb, fail_comb);
+        append_finish_execs(&mut sub.finish_exec, finish_exec);
     }
     if orphans > 0 {
         warn!("{ACCEPT_OVERLAY}: {orphans} rows name sub quests the binout lacks");
     }
     Ok(())
+}
+
+/// After the binout's own, minus any it holds already, so a restated list never runs twice.
+fn append_finish_execs(own: &mut Vec<QuestExec>, overlay: Vec<QuestExec>) {
+    let binout = own.len();
+    for exec in overlay {
+        if !own[..binout].contains(&exec) {
+            own.push(exec);
+        }
+    }
 }
 
 /// A cond whose first param is a quest it waits on the state of.
@@ -571,7 +584,7 @@ mod tests {
     use serde::de::IgnoredAny;
 
     use super::*;
-    use crate::excel::quest::{QuestCond, QuestContent, QuestExec};
+    use crate::excel::quest::{QuestCond, QuestContent};
     use crate::excel::quest_type::TypeName;
     use crate::server::quest_accept::{AcceptData, OverlaySource};
 
@@ -868,6 +881,7 @@ mod tests {
             accept_cond_comb: Default::default(),
             accept_cond: vec![cond(QuestCondType::StateEqual, &[1, 3])],
             begin_exec: Vec::new(),
+            finish_exec: Vec::new(),
             finish_cond_comb: Default::default(),
             fail_cond_comb: Default::default(),
             gain_items: vec![GainItem {
@@ -911,6 +925,7 @@ mod tests {
             accept_cond_comb: Default::default(),
             accept_cond: Vec::new(),
             begin_exec: Vec::new(),
+            finish_exec: Vec::new(),
             finish_cond_comb: Default::default(),
             fail_cond_comb: Default::default(),
             gain_items: vec![GainItem {
@@ -939,6 +954,7 @@ mod tests {
             accept_cond_comb: Default::default(),
             accept_cond: Vec::new(),
             begin_exec: Vec::new(),
+            finish_exec: Vec::new(),
             finish_cond_comb: LogicType::Or,
             fail_cond_comb: LogicType::Or,
             gain_items: Vec::new(),
@@ -965,6 +981,7 @@ mod tests {
             accept_cond_comb: Default::default(),
             accept_cond: Vec::new(),
             begin_exec: Vec::new(),
+            finish_exec: Vec::new(),
             finish_cond_comb: Default::default(),
             fail_cond_comb: Default::default(),
             gain_items: Vec::new(),
@@ -982,5 +999,36 @@ mod tests {
 
         assert!(subs[0].is_refresh_single_mode_only);
         assert!(!subs[1].is_refresh_single_mode_only);
+    }
+
+    #[test]
+    fn an_accept_row_s_finish_execs_follow_the_binout_s_own_and_skip_its_repeats() {
+        let set = |var: &str| QuestExec {
+            kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
+            params: vec![var.into(), "1".into()],
+        };
+        let row = QuestAcceptRow {
+            sub_id: QuestId(2),
+            accept_cond_comb: Default::default(),
+            accept_cond: Vec::new(),
+            begin_exec: Vec::new(),
+            finish_exec: vec![set("9001"), set("9002"), set("9003"), set("9003")],
+            finish_cond_comb: Default::default(),
+            fail_cond_comb: Default::default(),
+            gain_items: Vec::new(),
+            is_refresh_single_mode_only: false,
+            source: OverlaySource::Inferred,
+            _seeded_from: IgnoredAny,
+        };
+        let mut subs = vec![SubQuestRow {
+            id: QuestId(2),
+            finish_exec: vec![set("9002"), set("9001")],
+            ..SubQuestRow::default()
+        }];
+
+        attach_accept(&mut subs, vec![row]).unwrap();
+
+        let expected = [set("9002"), set("9001"), set("9003"), set("9003")];
+        assert_eq!(subs[0].finish_exec, expected);
     }
 }

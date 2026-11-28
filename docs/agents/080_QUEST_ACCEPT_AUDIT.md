@@ -741,6 +741,33 @@ Batch B12: 110 `Inferred` rows over 72 mains, 101 new (FanSeed rows restated) an
 the hand-in are already built and tested (059, QST-106, QST-107); the real pack tests run on the
 pack built with them. In-game: QST-281.
 
+### Finish execs in the accept rows
+
+Official 3.4 keeps one finish exec list per step (`QuestExcelConfig::finish_exec`) and runs it in
+`Quest::finish` after the `quest_item_id_list` grant, before the step's notify (hk4e-sources
+`quest.cpp`). The 7.2 client's steps carry a `finishExec` list too, which the server already runs
+in that place (`lifecycle.rs`, `end`). For the steps older client data holds, it is the whole
+list: AstaPS-Resource's `BinOutput/Quest/` and the 7.2 binout name the same finish exec types on
+33,211 of the 33,214 steps both hold. A finish exec a later step's client list lacks, such as an
+item giving a recording shows opening as the step before finishes (the way 10 of official 3.4's
+442 giving steps are opened), had no row to land in: `QuestAcceptRow` refused the key.
+
+- A `Server/QuestAccept.json` row may carry `finishExec`, shaped as `beginExec` is:
+  `[{"type": "QUEST_EXEC_ACTIVE_ITEM_GIVING", "param": ["2402102"]}]`, typeless padding dropped.
+  Optional; a row without it changes nothing.
+- `attach_accept` appends the row's finish execs to the step's own `finish_exec`, so every reader
+  of that list sees them: the finish itself (after the gain items, before the list update, as
+  official), the gate, the shape and chain checks, `locks_point`. The begin execs need no merge,
+  since the 7.2 client carries none; the row's list is the step's.
+- **Agent pick: after the client's own.** Official runs one list in data order, and where a
+  server-only exec sat in it is not recorded. Appending keeps the client's order untouched; a
+  recording that shows an exec running earlier moves it.
+- **Agent pick: an exec the client list already holds is dropped**, so a row restating the
+  client's list never runs an exec twice (`QUEST_EXEC_ADD_QUEST_PROGRESS` counts each run).
+  Repeats inside the row itself are kept.
+- No 7.2.0 pack row carries `finishExec` yet; the resource pack adds the field with a
+  `format_minor` bump when it first writes one.
+
 ## Persistence
 
 None.
@@ -816,6 +843,13 @@ B9's and B10's: `the_b9_mains_keep_no_derived_finding`,
 `the_b10_mains_keep_no_derived_finding`,
 `each_b10_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` and
 `a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live` (74091's 7409112 on 7409101).
+
+T3's (Design, "Finish execs in the accept rows"), written against `todo!()` stubs first: in
+`open-shen-resources`, `an_accept_row_reads_finish_execs_and_drops_their_padding`,
+`an_accept_row_s_finish_execs_follow_the_binout_s_own_and_skip_its_repeats`, and the fixture
+pack's 90102 in `the_minimal_fixture_pack_loads_every_area`; in `open-shen-player-quest`'s
+`quest_flow.rs`, `an_accept_row_s_finish_exec_runs_after_the_step_s_own_as_it_finishes` on that
+fixture pack (the binout sets global var 9001 to 1, the row's exec to 2). In-game: QST-283.
 
 In-game checks, per batch, unticked under the batch's feature in `docs/CATALOGUE.md` (QST-88 to
 QST-94, QST-224, QST-225, QST-276 and QST-278): play each fixed main from its entrance on a fresh
@@ -894,6 +928,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **B12.** Giving activation (R9; Design, "Item giving activation"): 110 `Inferred` rows over
   72 post-3.4 mains give a step the begin exec that opens the item giving it finishes on; 30
   steps with no accept row go to C1 (Progress, 11-28).
+- [x] **T3.** Finish execs in the accept rows (Design, "Finish execs in the accept rows"):
+  `QuestAcceptRow` reads `finishExec`, and the loader appends it to the step's own finish execs
+  (Progress, 11-28). QST-283.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1402,3 +1439,13 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   wave50: 4,656 findings either way, the report unchanged, so the wiki page stays. Real pack tests
   on wave50: player-quest 61 passed, resources load 100 passed. In-game: QST-281's two checks
   (24018 at 2401805, 25022 at 2502202), not run.
+- [11-28-2026] (04:21:13) T3, finish execs in the accept rows (Design, "Finish execs in the
+  accept rows"), on `feat/player-quest-accept-finish-exec`. hk4e-sources runs one finish exec
+  list per step in `Quest::finish`, after the gain items; the server already ran the 7.2 client's
+  `finishExec` there, but `QuestAcceptRow` refused the key, so a server-only finish exec had no
+  row. The row now reads `finishExec` as it reads `beginExec`, and `attach_accept` appends it to
+  the step's own list, leaving out execs the client list holds. Unit tests seen failing first (a
+  `serde(skip)` field and a `todo!()` merge), then green: resources lib 795, load 100 (fixture
+  pack), player-quest 635 lib and the two `quest_flow` tests. Real pack tests on 7.2.0-wave50
+  (no row carries `finishExec`, so nothing moves): player-quest `pack` 63 passed, resources
+  `load` 100 passed. In-game: QST-283, not run (needs a pack edit).

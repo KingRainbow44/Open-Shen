@@ -1055,6 +1055,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   22665, `is_deactive` false) that opens the giving and the `QuestListUpdateNotify` (down, 24303)
   in the same burst name the step whose accept or finish opened it; `GivingRecordNotify` (down,
   27680) at login lists the open givings.
+- [11-28-2026] plan 080 T3: a row may now carry `finishExec`, the finish execs official runs that
+  the 7.2 client's step lacks; the server runs them after the client's own as the step finishes
+  (080, "Finish execs in the accept rows"). No pack row carries one yet. Recoverable per step: a
+  burst with a `QuestListUpdateNotify` (down, 24303) finishing that step and starting none,
+  followed by an effect no client finish exec of the step explains (a `GivingRecordChangeNotify`,
+  down, 22665, `is_deactive` false, for a giving).
 
 ### Post-3.4 quest, talk and watcher server types
 
