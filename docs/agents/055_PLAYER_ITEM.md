@@ -779,9 +779,9 @@ unknown recipe `NOT_FOUND_CONFIG`; a zero `target_count`, a guid count other tha
 `needReliquaryCount` times it, or a guid named twice `FAIL`; then each guid in list order, one
 not an artifact in the bag `ITEM_NOT_EXIST`, one below `needReliquaryRankLevel`
 `RELIQUARY_DECOMPOSE_PARAM_ERROR`; then `check_equipment_cost` (official `checkSubItemBatch`: a
-locked or worn artifact). The recipe's `dropId` rolls `target_count` times; a failed roll (a
-recipe without a drop id included), a rolled item that is not an artifact, or as many pieces
-rolled as taken is `FAIL`. Only then are the artifacts paid and the rolled ones granted unchecked
+locked artifact `EQUIP_IS_LOCKED`, a worn one `FAIL`, not its `EQUIP_HAS_BEEN_WEARED`). The
+recipe's `dropId` rolls `target_count` times; a failed roll (a recipe without a drop id
+included), a rolled item that is not an artifact, or as many pieces rolled as taken is `FAIL`. Only then are the artifacts paid and the rolled ones granted unchecked
 (official `addItemBatch`, reason `RELIQUARY_DECOMPOSE`); `guid_list` holds the new artifacts'
 guids in guid order. Every refusal takes nothing. The drop id is 017's
 `ReliquaryDecomposeRow.drop_id`, the pack's 3.4-seeded column: recipes 1 to 14 carry it, the
@@ -1925,3 +1925,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   to 14 (018, pack `7.2.0-wave55`); 15 to 40 answer `FAIL` at the drop step
   (`079#strongbox-output-pools`). Thirteen tests, each seen failing on `todo!()` first; the
   in-game check under ACC-264 is reworded for recipe 1 and a 7.2-only recipe, not run.
+- [11-28-2026] (10:19:31) The strongbox's review fixes: a worn artifact answers `FAIL` as official
+  `checkSubItemBatch` (a locked one keeps `EQUIP_IS_LOCKED`), refusals log at debug, and the
+  real-pack strongbox test skips a pack without the seeded `dropId`. Two tests added
+  (`a_worn_artifact_fails_as_official_check_sub_item_batch`, seen failing on 652 first, and
+  `a_weapon_guid_answers_item_not_exist`, which pins the existing 601 path).
