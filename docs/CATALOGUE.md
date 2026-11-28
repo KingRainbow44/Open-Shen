@@ -7051,7 +7051,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host presses Continue challenge; the guest sees the invite with a countdown, accepts, and both load into a fresh run.
   - [x] **In-game:** as above, the guest declines; both see the restart refused and stay on the result screen, and the quit countdown still takes them out.
   - [x] **In-game:** as above, the guest's client disconnects while the invite is open (7.2's invite panel is modal, so a guest cannot leave through the UI); the host sees the restart refused and no run starts.
-  - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
+  - [x] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
 
 ### 8.8 Dungeon instances, levels and pass rules
 Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon. Plans: 050, 053. Milestones: M7.
@@ -14338,7 +14338,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-99** `GadgetInteractReq` (1891) carries `claim_times` at 1 and `resin_cost_type` at 6 with the fragile, transient (7) and primogem (8) cost types.
   - unit-tested: proto-v72 `v72_gadget_interact_req_carries_the_claim_times_at_1`, `v72_gadget_interact_req_reads_the_fragile_transient_and_primogem_cost_types`
   - [x] **In-game:** claim a ley line chest with "Use 40 Original Resin to claim 2 times"; the gate trace shows `GadgetInteractReq` on 1891 with `claim_times` 2 at 1 and no unknown field.
-  - [ ] **In-game:** at a cleared domain's reward tree, claim with Transient Resin, then with Primogems; the gate trace shows `GadgetInteractReq` on 1891 with `resin_cost_type` `TIMING` (7), then `HCOIN` (8), at 6.
+  - [x] **In-game:** at a cleared domain's reward tree, claim with Transient Resin, then with Primogems; the gate trace shows `GadgetInteractReq` on 1891 with `resin_cost_type` `TIMING` (7), then `HCOIN` (8), at 6.
 - [x] **PRO-100** Commissions decode: `DailyTaskFilterCityReq` (4468, city 14) with `Rsp` (27919), `DailyTaskDataNotify` with the finished uid tasks at 12, `DailyAttendanceDataNotify` (7297, max 10, points 12, stages 7), `DailyAttendanceTakeRewardReq` (27764, empty) with `Rsp` (4259, retcode 10, items 4) and `TakeDailyTaskScoreRewardReq` (20001, attendance flag 2) with `Rsp` (7357, items 12, flag 6).
   - unit-tested: proto-v72 `v72_daily_task_filter_city_req_reads_the_city_at_14`, `v72_daily_task_data_notify_reads_the_finished_uid_tasks_at_12`, `v72_daily_attendance_data_notify_is_7297_with_the_client_numbering`, `v72_daily_attendance_take_reward_req_is_the_empty_class_at_27764`, `v72_daily_attendance_take_reward_rsp_is_4259_with_the_retcode_at_10_and_items_at_4`, `v72_take_daily_task_score_reward_req_is_20001_with_the_attendance_flag_at_2`, `v72_take_daily_task_score_reward_rsp_is_7357_with_the_client_numbering`
   - see also: QST-119
