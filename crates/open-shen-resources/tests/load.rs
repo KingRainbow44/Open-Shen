@@ -829,6 +829,17 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert!(weather.areas[&9].holds_height(400.0));
     assert!(!weather.areas[&9].holds_height(99.0));
     assert_eq!(scene.climate_areas[&SceneId(3)].areas, [(2, 1)].into());
+    assert_eq!(
+        (scene.climate.length, scene.climate.threshold_ratio),
+        (50.0, 0.5)
+    );
+    assert_eq!(
+        (scene.climate.damping_ms, scene.climate.fade_speed),
+        (2000, 4.0)
+    );
+    assert_eq!(scene.climate.speeds, [(1, 2.0)].into());
+    assert_eq!(scene.climate.debuffs, [(1, vec![1001, 1002])].into());
+    assert_eq!(scene.climate.area_buffs, [(1, vec![1003])].into());
     let zones = &scene.environment_zones[&SceneId(3)];
     let ambush = zones.find(4, Vec3::new(100.0, 0.0, 150.0), ZONE_AMBUSH_MONSTER);
     assert_eq!(ambush.map(|zone| zone.zone_bits), Some(ZONE_AMBUSH_MONSTER));
@@ -2655,6 +2666,18 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(scene.climate_areas.len(), 23);
     assert_eq!(scene.climate_areas[&SceneId(20114)].areas, [(1, 3)].into());
     assert_eq!(scene.climate_areas[&SceneId(3)].areas.len(), 15);
+    assert_eq!(
+        (scene.climate.length, scene.climate.threshold_ratio),
+        (100.0, 1.0)
+    );
+    assert_eq!(
+        (scene.climate.damping_ms, scene.climate.fade_speed),
+        (1000, 5.0)
+    );
+    assert_eq!(scene.climate.speeds.len(), 11);
+    assert_eq!(scene.climate.speeds[&9], 25.0);
+    assert_eq!(scene.climate.debuffs.len(), 6);
+    assert_eq!(scene.climate.area_buffs[&13], [300017]);
     let teyvat_zones = &scene.environment_zones[&SceneId(3)];
     let ambush = teyvat_zones
         .zones

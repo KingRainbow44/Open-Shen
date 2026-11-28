@@ -17,6 +17,7 @@ use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
 use crate::climate_area::ClimateAreaTypes;
+use crate::climate_config::{ClimateConfig, read_climate};
 use crate::common_polygon::CommonPolygons;
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
@@ -740,6 +741,8 @@ pub struct SceneTables {
     pub environment_zones: HashMap<SceneId, EnvironmentZones>,
     /// Empty when the pack has no `Scripts/Scene`.
     pub climate_areas: HashMap<SceneId, ClimateAreaTypes>,
+    /// Empty when the pack has no `Server/ConfigClimate.json`.
+    pub climate: ClimateConfig,
     /// Empty when the pack has no `Scripts/Scene`.
     pub common_polygons: HashMap<SceneId, CommonPolygons>,
     pub team_resonances: Table<TeamResonanceRow>,
@@ -1759,6 +1762,10 @@ impl SceneTables {
         }
         let climate_areas = scene_files(&mut load, CLIMATE_AREA_SUFFIX);
         let common_polygons = scene_files(&mut load, COMMON_POLYGON_SUFFIX);
+        let climate = read_climate(pack).unwrap_or_else(|error| {
+            load.errors.push(error);
+            ClimateConfig::default()
+        });
         load.finish(Self {
             scenes,
             points,
@@ -1784,6 +1791,7 @@ impl SceneTables {
             weather_areas,
             environment_zones,
             climate_areas,
+            climate,
             common_polygons,
             team_resonances,
             hexenzirkel_topics,

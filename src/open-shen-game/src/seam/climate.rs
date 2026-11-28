@@ -173,7 +173,7 @@ fn climate_buffs_on_entered_scene(world: &mut World, event: &EnteredScene) {
 
 /// Official `refreshCurrentClimateServerBuffs`: drop the held deleted ones, add the missing ones.
 fn refresh_buffs(world: &mut World, player: Entity, meter: &ClimateMeter) {
-    let buffs = meter.server_buffs(rates());
+    let buffs = meter.server_buffs(rates(world));
 
     for id in buffs.del {
         if holds(world, player, id) {

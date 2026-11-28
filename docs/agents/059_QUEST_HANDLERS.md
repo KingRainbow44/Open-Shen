@@ -2948,3 +2948,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     scene gets an info now) and "Not sent: `unlock_map_layer_group_list`" (sent).
   - In-game: QST-290 (7719213, layer 3701 and its group 37 shown; moved off QST-217), ACC-293
     (walking into a locked group, and a guest going home), PRO-312 (the two ids), none run.
+- [11-28-2026] (11:03:28) On `feat/world-scene-climate-from-pack`: `FINISH_DAILY_DUNGEON` and
+  `FINISH_WEEKLY_DUNGEON` read the dungeon row through 017's `ResourcePack::try_dungeon`, so a
+  pack loaded without the dungeon tables counts nothing instead of panicking. Test
+  `a_pack_without_dungeon_tables_counts_no_daily_or_weekly_finish` seen failing (the panic) first.

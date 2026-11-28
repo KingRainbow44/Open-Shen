@@ -121,7 +121,7 @@ crates/open-shen-world-scene/
   src/weather.rs      PlayerWeather, WeatherAreas, open and close, weather_area_at, climate_at,
                       lock_weather, weather notify
   src/climate.rs      climate area types and lookup, ClimateMeter, its 1 s timer, ClimateChanged
-  src/climate_rates.rs  ClimateRates: the 7.2 client's ConfigClimate values, the one place to swap
+  src/climate_rates.rs  JsonClimateType, the climate meter's type codes
   src/time.rs         scene clocks, GameClock, ChangeGameTimeReq, game-hour timer
   src/tags.rs         active_scene_tags, set_scene_tag, change_level_tag, terrain reload
   src/cutscene.rs     CutSceneWait, play_cut_scene, CutSceneFinishNotify, the wait timer
@@ -1270,28 +1270,36 @@ pub struct ClimateChanged { pub player: Entity }
 impl ClimateMeter {
     pub fn restored(climate_type: u32, meter_prop: i64, area_id: u32, area_type: u32) -> Self;
     pub fn meter_prop(&self) -> i64;
-    pub(crate) fn update_by_area(&mut self, rates: &ClimateRates, inherit: f32) -> bool;
-    pub fn server_buffs(&self, rates: &ClimateRates) -> ClimateBuffs;
+    pub(crate) fn update_by_area(&mut self, rates: &ClimateConfig, inherit: f32) -> bool;
+    pub fn server_buffs(&self, rates: &ClimateConfig) -> ClimateBuffs;
 }
 pub fn climate_area_at(world: &World, scene: SceneId, pos: Vec3, prev_type: u32) -> u32;
 pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCause);
 
-/// Official `ConfigClimate`'s server half.
-pub struct ClimateRates {
+/// 017's `SceneTables::climate` (open-shen-resources): official `ConfigClimate`'s server half.
+pub struct ClimateConfig {
     pub length: f32, pub threshold_ratio: f32, pub damping_ms: u64, pub fade_speed: f32,
     pub speeds: BTreeMap<u32, f32>,          // per type with a template; absent is no rise
     pub debuffs: BTreeMap<u32, Vec<u32>>,    // team buff ids, [level 1, level 2]
     pub area_buffs: BTreeMap<u32, Vec<u32>>,
 }
-pub fn climate_rates() -> ClimateRates;
+pub fn rates(world: &World) -> &ClimateConfig;
 ```
 
-- The rates are the 7.2 client's `BinOutput/Climate/ConfigClimate.json` (`common.length` 100,
-  `thresholdRatio` 1, `miscs` damping 1 s and fade 5 per tick, `debuffs`, `areaBuffs`, and each
-  template's `climateType` with `temperatureOptions.speed`), written out in `climate_rates()`,
-  the one place to replace them. These copied client values stand instead of placeholder rates.
-  That file is client data, not 079: the pack does not carry `BinOutput/Climate` yet (Tasks), and
-  once it does 017 reads it and `climate_rates()` goes.
+- The rates are the 7.2 client's `ConfigClimate`, which the pack carries as
+  `Server/ConfigClimate.json` (`common.length` 100, `thresholdRatio` 1, `miscs` damping 1 s and
+  fade 5 per tick, `debuffs`, `areaBuffs`, and each template's `climateType` with
+  `temperatureOptions.speed`). 017 reads it into `SceneTables::climate`: the damping in whole
+  milliseconds (official `damping_time * 1000 + 0.5`), and a type two templates name or an
+  unknown type name fails the load (official `loadClimateConfig`'s "same climate_type not
+  supported yet"). A template without `climateType` reads as `Normal`, as official
+  `ConfigClimateInfo`'s default. An absent file loads empty, as the other optional `Server/`
+  files do, so no meter rises and a trans meter never fills (official fails the load instead).
+  As official `updateClimateMeter`, a meter is checked for full only on a tick that changed it.
+  Not ported: official `checkClimateConfig`'s check that each debuff id is in the buff table
+  (needs 017's buff table here; a bad id shows only as the team buff warning), and its keeping
+  only templates whose `$type` is `ConfigClimateInfo` (every 7.2 template is one). That file is
+  client data, not 079.
 - The shapes are 017's climate areas: an xz polygon (the file's `y` is world z) with `bottom`
   and `top`. `climate_area_at` is official `getClimateAreaIdByPos`: first an open area whose
   type is `prev_type`, then any open area of another type, each needing `pos.y` from `bottom` to
@@ -1931,11 +1939,9 @@ the feature each proves:
 - [x] Climate meter as designed under "Climate meter": 017's climate area shapes, the tests
   first against `todo!()` stubs, then `ClimateMeter`, `climate_area_at`, the timer and
   `ClimateChanged`, 022's `climate_meter` switch, 032's props, buffs and login restore.
-- [ ] Client recovery: the pack carries `BinOutput/Climate/ConfigClimate.json` (resource pack
-  builder, 018), 017 reads its `common` and each template's type and speed, and
-  `climate_rates()` is removed. The pack half is done: the 7.2.0-wave46 and wave52 packs carry
-  it as `Server/ConfigClimate.json`, with the values `climate_rates()` copies. The read and the
-  removal are left (Progress, 11-28 sweep).
+- [x] Client recovery: the pack carries the client's `ConfigClimate` as
+  `Server/ConfigClimate.json` (7.2.0-wave46 and wave52), 017 reads its `common` and each
+  template's type and speed, and `climate_rates()` is removed.
 - [x] A full `TransClimate` meter moves the player to the area's nearest `transPoints` entry
   (official `checkTransferPlayerOnTransClimateFull`); 017 reads `transPoints` first.
 - [x] 059's `SetClimateArea` carries the exec's scene id so its executor can call
@@ -2807,3 +2813,19 @@ the feature each proves:
     harness config), but it changes the code behind WLD-83's, WLD-85's, WLD-362's and WLD-363's
     ticked in-game checks for the same numbers, which would untick all four; best built when a
     client run can tick them again in the same change.
+- [11-28-2026] (11:03:28) On `feat/world-scene-climate-from-pack`: the climate config's client
+  recovery is built. 017's `climate_config.rs` reads `Server/ConfigClimate.json` into
+  `SceneTables::climate` (`ClimateConfig`, the former `ClimateRates`; absent loads empty), and
+  `rates(world)` reads it, so `climate_rates()` is gone. The pack adds `HeroCourse` and `SeaMist`
+  at speed 0, which hold the meter as an absent type did. An empty meter is never full, so a pack
+  without the file cannot move a player out of a trans area every tick. Tests seen failing first;
+  WLD-83's, WLD-85's, WLD-362's and WLD-363's in-game checks are unticked for a rerun (checklist
+  WLD 2.15), not run.
+- [11-28-2026] (12:33:52) Review fixes on `feat/world-scene-climate-from-pack`: a meter
+  restored above 0 on a pack without the config no longer counts as full, since
+  `take_trans_full` needs a non-zero `length` and `update_climate` checks for full only on a
+  tick that changed the meter, as official `updateClimateMeter`. A template without
+  `climateType` reads as `Normal`. The absent file loading empty, the missing buff id check and
+  the unapplied `$type` filter stay, noted under "Climate meter". QST-175's Sheer Cold check,
+  which rides on the same rates, is unticked and joins the rerun, now checklist WLD 2.15. Tests
+  seen failing first; in-game checks not run.

@@ -76,7 +76,7 @@ fn finished_of_type(cx: &ContentCx, event: &ContentEvent, dungeon_type: &str) ->
         return None;
     };
     let data = tables(cx.world);
-    let row = data.dungeon().dungeons.get(dungeon_id)?;
+    let row = data.try_dungeon()?.dungeons.get(dungeon_id)?;
 
     (row.dungeon_type == dungeon_type).then_some(Step::Add(1))
 }
@@ -127,7 +127,10 @@ fn settled_now(cx: &ContentCx, content: &QuestContent, settle: DungeonSettle) ->
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::QuestContentType;
+    use std::sync::Arc;
+
+    use open_shen_ecs::prelude::GameData;
+    use open_shen_resources::{QuestContentType, ResourcePack};
 
     use open_shen_types::{QuestId, SceneId};
 
@@ -291,6 +294,22 @@ mod tests {
         assert_eq!(daily_step(&daily, failed), None);
         assert_eq!(weekly_step(finished(WEEKLY_DUNGEON)), counted);
         assert_eq!(weekly_step(finished(DAILY_DUNGEON)), None);
+    }
+
+    #[test]
+    fn a_pack_without_dungeon_tables_counts_no_daily_or_weekly_finish() {
+        let mut harness = Harness::new();
+        let bare = ResourcePack::for_tests("7.2.0");
+        harness.world.insert_resource(GameData(Arc::new(bare)));
+        let daily = content(QuestContentType::FinishDailyDungeon, &[0, 0]);
+        let weekly = content(QuestContentType::FinishWeeklyDungeon, &[0, 0]);
+        let finished = |dungeon_id| world(QuestTrigger::FinishDungeon { dungeon_id });
+
+        let cx = cx(&harness);
+        let daily_finished = finished(DAILY_DUNGEON);
+        let weekly_finished = finished(WEEKLY_DUNGEON);
+        assert_eq!(finish_daily_dungeon(&cx, &daily, &daily_finished), None);
+        assert_eq!(finish_weekly_dungeon(&cx, &weekly, &weekly_finished), None);
     }
 
     #[test]

@@ -139,6 +139,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   each area's official `JsonClimateType` code by `area_id` and its `ClimateAreaShape` (polygon,
   heights and `transPoints` in file order), `json_climate_type_code`; an unknown name or an id
   twice fails.
+- `climate_config.rs`: `ClimateConfig` from the optional `Server/ConfigClimate.json` (the 7.2
+  client's `ConfigClimate`): meter length, threshold, damping, fade, per-type speeds, debuffs and
+  area buffs by `JsonClimateType` code, read into `SceneTables::climate`; absent loads empty.
 - `common_polygon.rs`: `CommonPolygons` from `Scripts/Scene/<N>/scene<N>_common_polygons.json`
   (official `ConfigCommonPolygon`: `CommonPolygon` with `PolygonKind` and its height border, and
   `contains`), read into `SceneTables::common_polygons`.

@@ -1,0 +1,25 @@
+{
+  "common": {
+    "length": 50,
+    "thresholdRatio": 0.5,
+    "debuffs": {
+      "Cold": [1001, 1002]
+    },
+    "areaBuffs": {
+      "Cold": [1003]
+    },
+    "miscs": {
+      "dampingTime": 2,
+      "fadeSpeed": 4
+    }
+  },
+  "templates": {
+    "Cold_Test": {
+      "$type": "ConfigClimateInfo",
+      "climateType": "Cold",
+      "temperatureOptions": {
+        "speed": 2.0
+      }
+    }
+  }
+}

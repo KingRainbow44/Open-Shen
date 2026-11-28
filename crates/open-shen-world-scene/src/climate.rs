@@ -1,13 +1,12 @@
 use std::collections::BTreeSet;
-use std::sync::LazyLock;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ClimateSourceType, ClimateTrendType};
+use open_shen_resources::{ClimateConfig, ClimateSourceType, ClimateTrendType};
 use open_shen_types::{PointId, SceneId, Vec3};
 use tracing::warn;
 
-use crate::climate_rates::{ClimateRates, JsonClimateType, climate_rates};
+use crate::climate_rates::JsonClimateType;
 use crate::config::WorldSceneConfig;
 use crate::enter::{Entering, ScenePresence, TransferReason};
 use crate::error::SceneError;
@@ -21,8 +20,6 @@ const CLIMATE_TICK: Duration = Duration::from_secs(1);
 
 /// What official's damping counts down by, one tick's worth.
 const TICK_MS: u64 = 1000;
-
-static RATES: LazyLock<ClimateRates> = LazyLock::new(climate_rates);
 
 /// Official `PlayerBasicComp`'s climate fields; a player without one reads as fresh.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -101,7 +98,7 @@ impl ClimateMeter {
     /// Official `updateClimateMeterByCurAreaClimate`, `ratio` its resist sum; true on a change.
     pub(crate) fn update_by_area(
         &mut self,
-        rates: &ClimateRates,
+        rates: &ClimateConfig,
         inherit: f32,
         ratio: impl Fn(u32, ClimateTrendType) -> f32,
     ) -> bool {
@@ -129,7 +126,7 @@ impl ClimateMeter {
     /// An empty meter drops its type; a filled one waits out the damping, then fades.
     fn settle_outside(
         &mut self,
-        rates: &ClimateRates,
+        rates: &ClimateConfig,
         ratio: impl Fn(u32, ClimateTrendType) -> f32,
     ) -> bool {
         let normal = JsonClimateType::Normal.code();
@@ -155,7 +152,7 @@ impl ClimateMeter {
         }
     }
 
-    fn add(&mut self, delta: f32, rates: &ClimateRates) -> bool {
+    fn add(&mut self, delta: f32, rates: &ClimateConfig) -> bool {
         let old = self.meter;
         self.meter = (self.meter + delta).min(rates.length).max(0.0);
 
@@ -168,7 +165,7 @@ impl ClimateMeter {
         climate_type: u32,
         delta: f32,
         ratio: f32,
-        rates: &ClimateRates,
+        rates: &ClimateConfig,
     ) -> bool {
         if ratio == 0.0 {
             return false;
@@ -188,10 +185,11 @@ impl ClimateMeter {
     }
 
     /// Official `checkTransferPlayerOnTransClimateFull`'s `resetCurClimateMeter`; true when full.
-    fn take_trans_full(&mut self, rates: &ClimateRates) -> bool {
+    fn take_trans_full(&mut self, rates: &ClimateConfig) -> bool {
         let trans = JsonClimateType::is_trans(self.climate_type)
             && JsonClimateType::is_trans(self.area_type);
-        if self.meter < rates.length || !trans {
+        // A pack without the config (length 0) fills no meter, a restored one included.
+        if rates.length <= 0.0 || self.meter < rates.length || !trans {
             return false;
         }
 
@@ -200,7 +198,7 @@ impl ClimateMeter {
         true
     }
 
-    pub fn server_buffs(&self, rates: &ClimateRates) -> ClimateBuffs {
+    pub fn server_buffs(&self, rates: &ClimateConfig) -> ClimateBuffs {
         let listed = rates.debuffs.values().chain(rates.area_buffs.values());
         let mut del: BTreeSet<u32> = listed.flatten().copied().collect();
         let mut add = BTreeSet::new();
@@ -253,9 +251,9 @@ pub fn trans_climate_reason(area_type: u32) -> TransferReason {
     }
 }
 
-/// The rates every meter runs on.
-pub fn rates() -> &'static ClimateRates {
-    &RATES
+/// The pack's `ConfigClimate`, the rates every meter runs on.
+pub fn rates(world: &World) -> &ClimateConfig {
+    &world.resource::<GameData>().0.scene().climate
 }
 
 /// Official `getClimateTypeByClimateAreaId`: 0 for area 0, a closed area or one with no config.
@@ -347,8 +345,8 @@ pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32
         .get::<ClimateMeter>(player)
         .cloned()
         .unwrap_or_default();
-    let changed = meter.change(climate_type, delta, ratio, rates());
-    let full = changed && meter.take_trans_full(rates());
+    let changed = meter.change(climate_type, delta, ratio, rates(world));
+    let full = changed && meter.take_trans_full(rates(world));
 
     store_meter(world, player, scene, meter, changed, full);
 }
@@ -444,11 +442,10 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
             };
             resist_ratio(world, player, query)
         };
-        changed |= meter.update_by_area(rates(), inherit.unwrap_or(0.0), ratio);
+        changed |= meter.update_by_area(rates(world), inherit.unwrap_or(0.0), ratio);
     }
 
-    let full = meter.take_trans_full(rates());
-    changed |= full;
+    let full = changed && meter.take_trans_full(rates(world));
 
     let entered = meter.area_type != prev_type && meter.area_type != 0;
     let climate_type = meter.area_type;
@@ -507,8 +504,8 @@ mod tests {
     const COLD: u32 = 1;
     const HOT_MONSTER: u32 = 4;
 
-    fn test_rates() -> ClimateRates {
-        ClimateRates {
+    fn test_rates() -> ClimateConfig {
+        ClimateConfig {
             length: 100.0,
             threshold_ratio: 0.5,
             damping_ms: 2000,
@@ -787,7 +784,7 @@ mod tests {
         stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
         let nearly_full = ClimateMeter {
             area_id: testing::CLIMATE_AREA,
-            ..meter(TRANS, TRANS, rates().length - 1.0)
+            ..meter(TRANS, TRANS, rates(&harness.world).length - 1.0)
         };
         harness.world.entity_mut(owner).insert(nearly_full);
 
@@ -808,13 +805,55 @@ mod tests {
     }
 
     #[test]
+    fn a_trans_meter_is_never_full_without_a_climate_config() {
+        let trans = JsonClimateType::TransClimate.code();
+        let empty = meter(trans, trans, 0.0);
+        let restored = meter(trans, trans, 30.0);
+
+        for mut standing in [empty, restored] {
+            let held = standing.clone();
+            assert!(!standing.take_trans_full(&ClimateConfig::default()));
+            assert_eq!(standing, held);
+        }
+    }
+
+    #[test]
+    fn a_full_trans_meter_that_did_not_change_this_tick_moves_nobody() {
+        const TRANS: u32 = 9;
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        modify_climate_area(
+            &mut harness.world,
+            SCENE_3,
+            testing::CLIMATE_AREA,
+            TRANS,
+            0.0,
+        )
+        .unwrap();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+        let full = ClimateMeter {
+            area_id: testing::CLIMATE_AREA,
+            ..meter(TRANS, TRANS, rates(&harness.world).length)
+        };
+        harness.world.entity_mut(owner).insert(full);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        let held = harness.world.get::<ClimateMeter>(owner).unwrap();
+        assert_eq!(held.meter, rates(&harness.world).length);
+        assert!(harness.events::<ClimateMeterFull>().is_empty());
+        assert!(harness.events::<ClimateChanged>().is_empty());
+    }
+
+    #[test]
     fn a_full_meter_of_another_type_moves_nobody() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
         let full = ClimateMeter {
             area_id: testing::CLIMATE_AREA,
-            ..meter(COLD, COLD, rates().length)
+            ..meter(COLD, COLD, rates(&harness.world).length)
         };
         harness.world.entity_mut(owner).insert(full);
 
@@ -823,7 +862,7 @@ mod tests {
 
         assert_eq!(
             harness.world.get::<ClimateMeter>(owner).unwrap().meter,
-            rates().length
+            rates(&harness.world).length
         );
         assert!(harness.events::<ClimateMeterFull>().is_empty());
     }
@@ -849,7 +888,7 @@ mod tests {
             (testing::CLIMATE_AREA, COLD)
         );
         assert_eq!(held.climate_type, COLD);
-        assert_eq!(held.meter, rates().speeds[&COLD]);
+        assert_eq!(held.meter, rates(&harness.world).speeds[&COLD]);
         let changes = harness.events::<ClimateChanged>();
         assert_eq!(changes, [ClimateChanged { uid: harness.owner }; 2]);
     }
@@ -1042,8 +1081,9 @@ mod tests {
             ..meter(TRANS, TRANS, 10.0)
         };
         harness.world.entity_mut(owner).insert(standing);
+        let full = rates(&harness.world).length;
 
-        change_climate_meter(&mut harness.world, owner, TRANS, rates().length);
+        change_climate_meter(&mut harness.world, owner, TRANS, full);
         harness.settle();
 
         let held = harness.world.get::<ClimateMeter>(owner).unwrap();

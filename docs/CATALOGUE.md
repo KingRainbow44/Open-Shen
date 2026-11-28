@@ -2353,7 +2353,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - unit-tested: world-scene `entering_a_weather_area_needs_it_open_and_ignores_position`
 - [x] **WLD-83** With `[game.world] climate_meter` on (on by default; off stops the meter), standing
   in a cold or other climate area fills the climate meter each second, with the area buffs and the
-  type's debuffs.
+  type's debuffs, at the rates of the pack's `Server/ConfigClimate.json` (none rise without it).
   - unit-tested: world-scene `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
     `entering_another_type_scales_the_meter_and_takes_the_type`,
     `a_type_without_a_speed_holds_its_meter`,
@@ -2365,17 +2365,19 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `walking_into_an_area_takes_its_id_and_type_and_emits_a_change`,
     `only_a_new_area_id_emits_an_area_change`,
     `the_area_at_a_position_prefers_the_previous_type_then_any_other`
-  - partial: meter rates and buffs copied once from the 7.2 client's `ConfigClimate` / not read
-    from the pack's `Server/ConfigClimate.json`, which carries the same values (039 task)
-  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
+  - unit-tested: resources `the_common_block_and_each_template_speed_read_by_type_code`,
+    `a_fractional_damping_time_rounds_to_the_millisecond`,
+    `a_type_two_templates_name_or_an_unknown_type_fails_the_read`,
+    `a_template_without_a_climate_type_reads_as_normal`
+  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
     the cold debuff shows, then the second debuff once full.
 - [x] **WLD-362** Outside every climate area the meter waits out the damping second, then drains and
   the debuffs drop.
-  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
+  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
     meter drains and the debuffs drop.
 - [x] **WLD-363** The meter rides in the player props (10035 to 10038) and resumes from its saved
   value after a relog.
-  - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
 - [x] **WLD-84** Climate resistance (world-ability's resist sum) scales the meter's rise and fade,
@@ -2397,8 +2399,10 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `the_trans_climate_types_and_their_enter_reasons_follow_official`,
     `a_full_trans_climate_meter_resets_and_asks_for_the_areas_transfer`,
     `a_full_meter_of_another_type_moves_nobody`,
-    `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`
-  - [x] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
+    `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`,
+    `a_trans_meter_is_never_full_without_a_climate_config`,
+    `a_full_trans_meter_that_did_not_change_this_tick_moves_nobody`
+  - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
     (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills the
     player is moved to the nearest unlocked trans point of that area with enter reason 73 (75 in
     area 7), and the meter starts again from empty.
@@ -8621,7 +8625,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     to about 1.2 s). Delivery watchers send the client no notify, as official; read the saved
     watcher progress, or see the check on feature-activity's `delivery.rs`.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a thunderstorm until lightning strikes the current avatar; 81045 completes.
-  - [x] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
+  - [ ] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
   - [x] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021) rises and stamina drains while gliding.
   - [ ] **In-game:** with activity 5006's delivery watchers live, get the current avatar hit by
     Pyro, Hydro, Cryo and Electro ten times each; the matching watcher progresses within about a
