@@ -15,7 +15,7 @@ use crate::aoi::group_vision::{GroupVisionType, GroupVisionTypes, clear_group_vi
 use crate::aoi::sight::{Eye, SceneSight, SpawnRoom};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
-use crate::authority::{Authority, claim_authority, owner_comes_into_view};
+use crate::authority::{Authority, claim_authority, claim_on_entering, owner_comes_into_view};
 use crate::enter::ScenePresence;
 use crate::entity::{Transform, VisionContext};
 use crate::ids::{InScene, entity_by_id};
@@ -151,6 +151,7 @@ fn apply_diff(
     }
     push_disappear(world, uid, &diff.disappear, disappear);
     let appearing: Vec<Entity> = ids.into_iter().map(|(entity, _)| entity).collect();
+    claim_on_entering(world, uid, &appearing);
     owner_comes_into_view(world, uid, &appearing);
     push_appear(world, uid, &appearing, appear);
 }
