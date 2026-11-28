@@ -484,8 +484,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`): PRO-182
-- [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
-- [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
+- [ ] client recovery (`FurnitureMakeHelpReq` cmd id; live trace 11-28 not settled): PRO-158
+- [ ] client recovery (`FurnitureMakeHelpReq` command id; live trace 11-28: the visitor is offered no help page): HOM-42
 - [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 

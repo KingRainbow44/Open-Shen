@@ -11495,7 +11495,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [x] **In-game:** open the creation queue, take a finished craft and cancel a running one, then relog and open it again; the slot unlock effect plays at most once, and the gate trace shows no `FurnitureMakeSlotUnlockReq` (3084) after the first.
 - [ ] **HOM-42** A friend helps a running craft (`FurnitureMakeHelpReq`), applied for an offline owner at the next login.
   - partial: the `FurnitureMakeHelp` offline op and its handler are built / nothing sends the help yet
-  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27; they are the only empty requests from 5161 up the home module sends, and 5161 pairs with 314 while the help reply is 2044, 009 11-27 third pass; 5161 is sent from the realm building page and the quick get page and 7994 on the building page's open, and the home module sends no other unmapped empty request, 009 11-28; live trace wanted, 075 "Client recovery")
+  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27; they are the only empty requests from 5161 up the home module sends, and 5161 pairs with 314 while the help reply is 2044, 009 11-27 third pass; 5161 is sent from the realm building page and the quick get page and 7994 on the building page's open, and the home module sends no other unmapped empty request, 009 11-28; live trace 11-28: the visitor's Tubby option sends only its talks and opens no page, neither sender fires on visitor or owner, not settled, 075)
   - unit-tested: feature-home `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running craft while the owner is offline; after the owner logs in the craft is sped up once, and the craft screen lists the friend's help at the time it was given.
 
@@ -14837,7 +14837,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     and the realm plays the new track.
 - [ ] **PRO-158** Helping a friend's furniture craft has a 7.2 command: `FurnitureMakeHelpReq` and `Rsp`.
   - partial: the help is applied through the offline `FurnitureMakeHelp` op / the request has no 7.2 or base cmd id
-  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id: neither 5161 nor 7994 fits, see HOM-42; live trace wanted, 075 "Client recovery")
+  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id: neither 5161 nor 7994 fits, see HOM-42; live trace 11-28 not settled, 075)
   - [ ] **In-game:** with a friend's furniture craft running, visit their realm and press Help on Tubby's craft page; the gate trace shows `FurnitureMakeHelpReq` decoded, never undecodable, and the friend's craft time drops.
   - [ ] **In-game:** ask a friend for furnishing help from the creation page; the gate trace shows
     the request with no unknown command (its 7.2 id is not recovered yet, so this fails until it
