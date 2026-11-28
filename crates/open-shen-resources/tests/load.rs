@@ -2300,8 +2300,8 @@ fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
     assert_eq!(first.source, OverlaySource::FanSeed);
     let native = &accept(35101).unwrap().conds[0];
     assert_eq!(native.kind, TypeName::Known(QuestCondType::StateEqual));
-    assert_eq!(native.params, [35100, 3, 0]);
-    assert_eq!(accept(37003).unwrap().conds[0].params, [37005, 2]);
+    assert_eq!(native.params, [35100, 3, 0, 0, 0]);
+    assert_eq!(accept(37003).unwrap().conds[0].params, [37005, 2, 0, 0, 0]);
     assert_eq!(accept(35102).unwrap().cond_comb, LogicType::Or);
     assert!(accept(7722201).is_none());
 
@@ -2329,7 +2329,7 @@ fn assert_the_hand_written_statue_rows(quest: &QuestTables) {
             panic!("step {step}: {:?}", accept.conds);
         };
         assert_eq!(cond.kind, TypeName::Known(QuestCondType::StateEqual));
-        assert_eq!(cond.params, [35205, 3], "step {step}");
+        assert_eq!(cond.params, [35205, 3, 0, 0, 0], "step {step}");
     }
 }
 

@@ -113,7 +113,7 @@ mod tests {
             data.conds[0].kind,
             TypeName::Known(QuestCondType::StateEqual)
         );
-        assert_eq!(data.conds[0].params, [0, 3]);
+        assert_eq!(data.conds[0].params, [0, 3, 0, 0, 0]);
         assert!(data.begin_exec.is_empty());
         assert_eq!(data.source, OverlaySource::FanSeed);
     }
