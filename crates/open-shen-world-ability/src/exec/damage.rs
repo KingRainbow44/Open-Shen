@@ -19,7 +19,7 @@ use crate::exec::mixins::{
     MixinSlot, MixinState, MixinStates, hook_ctx, hook_eval, mixin_slots, set_state, slot_config,
     slot_ctx,
 };
-use crate::exec::predicates::{GadgetEntityType, PredicateCtx, run_predicates, team_of};
+use crate::exec::predicates::{GadgetEntityType, PredicateCtx, run_predicates};
 use crate::exec::{ExecCtx, prop};
 use crate::grant::MonsterConfigId;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
@@ -51,9 +51,6 @@ const ATTACKER_7_2: [&str; 4] = [
     "ModifyNewElementReactionDamageMixin",
     "StarSuperconductorAddHurtDeltaMixin",
 ];
-
-/// 7.2 only: the 7.2 client swaps its area level for this mixin's; its damage use is unrecovered.
-const AREA_LEVEL_OVERRIDE: &str = "AreaLevelOverrideMixin";
 
 /// The excel `type` of official `EntityType` 3, the only attacker `bulletWane` applies to.
 const BULLET_TYPE: &str = "Bullet";
@@ -344,10 +341,6 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
     if !recompute_on(world) {
         return;
     }
-    let sided = matches!(hook, MixinHook::HittingOther | MixinHook::BeingHit);
-    if sided && team_overrides_area_level(world, actor) {
-        calc.unresolved = Some("the team's area level override is not modelled");
-    }
     let ori_damage = calc.damage;
     for slot in mixin_slots(world, actor) {
         let Some(config) = slot_config(world, actor, slot) else {
@@ -440,20 +433,6 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
             _ => {}
         }
     }
-}
-
-/// Walks the player's team entity, as official `AbilityGlobalSubShieldMixin::onBeingHit` does.
-fn team_overrides_area_level(world: &World, actor: Entity) -> bool {
-    let Some(team) = team_of(world, actor) else {
-        return false;
-    };
-    mixin_slots(world, team).into_iter().any(|slot| {
-        let config = slot_config(world, team, slot);
-        let site = config
-            .as_ref()
-            .and_then(|config| config.sites.get(slot.local_id));
-        matches!(site, Some(Site::Mixin(mixin)) if &*mixin.type_name.0 == AREA_LEVEL_OVERRIDE)
-    })
 }
 
 /// Official `ModifyDamageMixin::checkConditionAndPredicates`, predicates on `target`.
@@ -1558,16 +1537,13 @@ mod tests {
     }
 
     #[test]
-    fn a_team_area_level_override_keeps_the_client_damage() {
-        let mut stage = stage();
-        let ability = abilities(&mut stage, Vec::new(), Vec::new());
-        team_holding(&mut stage, "AreaLevelOverrideMixin");
-        assert_eq!(recompute(&mut stage, ability), None);
-
-        let mut stage = self::stage();
-        let ability = abilities(&mut stage, Vec::new(), Vec::new());
-        team_holding(&mut stage, "AttachToStateIDMixin");
-        assert_eq!(recompute(&mut stage, ability), Some(100.0));
+    fn a_team_area_level_override_leaves_the_server_damage_to_the_formula() {
+        for name in ["AreaLevelOverrideMixin", "AttachToStateIDMixin"] {
+            let mut stage = stage();
+            let ability = abilities(&mut stage, Vec::new(), Vec::new());
+            team_holding(&mut stage, name);
+            assert_eq!(recompute(&mut stage, ability), Some(100.0), "{name}");
+        }
     }
 
     #[test]
