@@ -4390,3 +4390,23 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     notifies, the match notifies and replies, the game time by Lua and death zone notifies, the
     dungeon entry, cook, compound and chat replies, the home apply result reply and notify, and on
     through the rest of the alphabet.
+- [11-27-2026] (22:32:05) `fix/player-core-refine-auto-add-refill`, L12-6 (ACC-288), from static
+  analysis of the 7.2 client; corrects the 11-26 (00:18:12) entry:
+  - The refine page's listener (0x14AEAE6E0) is not a 1719 listener. The page's event switch
+    (0x14AD72CB0) calls it on client event 2381, and the only raiser found is the 8244 handler
+    (0x153CC0550): it shows a nonzero `retcode` (the `int32` at 0x18) and raises 2381 with
+    `retcode == 0` and the `bool` at 0x1C, the pair the listener reads before it adds the
+    pending materials (list 0x398) to the selection (0x300) and refreshes. The 26917 handler
+    (0x153CC0390) raises 1719, which only the two toast listeners take, so a 26917 reply never
+    refills the slots.
+  - The item module's reply switch (0x153CB4130) routes 26917 and 8244 to those two handlers. The
+    refine page sends 26018 (0x153CCD980, whose only caller is the prompt callback) and waits on
+    8244's event, so 26018's reply is 8244, not 26917. The request 26917 answers is not
+    recovered.
+  - `SetEquipLockStateBatchRsp` moves to 8244: the class's cmd id getter (0x14A2DB6C0) returns
+    8244 and its parser (0x14A2DB420) reads tag 72 (9) into the `retcode` at 0x18 and tag 48 (6)
+    into the `bool` at 0x1C. 26917 is left unmapped. Override entries and golden test changed,
+    the test seen failing first; the server handler is unchanged (L12-6 fixed for rerun).
+  - Events 336 and 337 on the page carry `SetEquipLockStateRsp` (28792) and a second lock reply
+    with a guid, a `bool` and a `retcode`; on the refine tab a `retcode` 0 lock of a selected guid
+    takes it out of the selection. An unlock never does, so they play no part in L12-6.

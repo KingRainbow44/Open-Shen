@@ -1891,3 +1891,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   type 2013, such as 133001807 at 1875 -1280, picked on 11-19), and the server sent none in that
   sight. The nearest gather points were group 133009440's gadget 70510004 (item 100055), which the
   avatar came no closer than 2.3 m to. The check now names group 133001807; still not run.
+- [11-27-2026] (22:32:05) `fix/player-core-refine-auto-add-refill`, L12-6 (ACC-288): the 11-26
+  trace was wrong. The 7.2 refine page refills its slots on the reply to 26018 it waits for, 8244,
+  not on 26917, whose handler only shows a toast (009, 11-27 entry). The protocol now maps
+  `SetEquipLockStateBatchRsp` to 8244; `set_locks` and the handler are unchanged. In-game check
+  added under ACC-288, not run.

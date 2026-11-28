@@ -347,7 +347,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `PlayerDeathZoneNotify` | S->C | 22687 | cur_death_zone_id | mapped | id and fields: dump name | src/seam/exploration.rs `check_polygon` |
 | `RemoveRandTaskInfoNotify` | S->C | 29932 | rand_task_id, is_succ, reason | mapped | id and fields: dump name | src/seam/rand_task.rs `notify_removed` |
 | `SetEquipLockStateBatchReq` | C->S | 26018 | is_locked, equip_guid_list | mapped | id: logged packets; fields: writer tags, dump name (is_locked); dump name, logged packets (equip_guid_list) | src/seam/item.rs `set_equip_lock_state_batch` |
-| `SetEquipLockStateBatchRsp` | S->C | 26917 | retcode, is_locked | mapped | id: field shape; fields: dump name | src/seam/item.rs `set_equip_lock_state_batch` |
+| `SetEquipLockStateBatchRsp` | S->C | 8244 | retcode, is_locked | mapped | id: cmd id getter; fields: parser tags | src/seam/item.rs `set_equip_lock_state_batch` |
 | `StartFishingRsp` | S->C | 5015 | fish_pool_id, retcode | mapped | id and fields: dump name | src/seam/fishing.rs `start_fishing` |
 | `ToTheMoonLeaveSceneReq` | C->S | 6151 | none | mapped | id: field shape | src/seam/pathfinding.rs `to_the_moon_leave_scene` |
 | `ToTheMoonLeaveSceneRsp` | S->C | 6112 | retcode | mapped | id: field shape; fields: dump name | src/seam/pathfinding.rs `to_the_moon_leave_scene` |
