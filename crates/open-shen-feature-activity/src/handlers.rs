@@ -195,7 +195,7 @@ pub(crate) fn on_take_all_score_reward(
         .get::<Activities>(ctx.player)
         .and_then(|activities| activities.get(activity));
     let reward_config_list = record
-        .map(|record| record.taken_score_rewards.iter().copied().collect())
+        .map(|record| record.taken_score_rewards.clone())
         .unwrap_or_default();
 
     ActivityTakeAllScoreRewardRsp {
@@ -539,12 +539,12 @@ mod tests {
     }
 
     #[test]
-    fn take_all_answers_every_taken_row_and_pays_the_reached_ones() {
+    fn take_all_answers_every_taken_row_in_claim_order_and_pays_the_reached_ones() {
         let mut harness = Harness::open(BANNER);
         let (world, player) = (&mut harness.world, harness.player);
         set_score_limit(world, player, ActivityId(BANNER), SCORE_LIMIT_300);
         add_score(world, player, ActivityId(BANNER), 250);
-        take_score_reward(world, player, ActivityId(BANNER), SCORE_100).unwrap();
+        take_score_reward(world, player, ActivityId(BANNER), SCORE_200).unwrap();
         let req = ActivityTakeAllScoreRewardReq {
             activity_id: BANNER,
             ..ActivityTakeAllScoreRewardReq::default()
@@ -553,7 +553,7 @@ mod tests {
         let rsp: ActivityTakeAllScoreRewardRsp = harness.request(req.into());
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
-        assert_eq!(rsp.reward_config_list, [SCORE_100, SCORE_200]);
+        assert_eq!(rsp.reward_config_list, [SCORE_200, SCORE_100]);
         assert_eq!(harness.count(GEM), 15);
     }
 

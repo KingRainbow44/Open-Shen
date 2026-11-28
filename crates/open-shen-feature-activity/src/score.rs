@@ -153,7 +153,7 @@ fn grant(world: &mut World, player: Entity, activity: ActivityId, ids: &[u32]) {
         if let Some(mut activities) = world.get_mut::<Activities>(player)
             && let Some(record) = activities.records.get_mut(&activity)
         {
-            record.taken_score_rewards.insert(id);
+            record.taken_score_rewards.push(id);
         }
     }
     update_conds(world, player);

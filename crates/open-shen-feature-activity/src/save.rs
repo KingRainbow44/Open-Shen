@@ -75,7 +75,7 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
         taken_watchers: record.taken_watchers.iter().copied().collect(),
         finished_watchers: record.finished_watchers.iter().copied().collect(),
         score: record.score,
-        taken_score_rewards: record.taken_score_rewards.iter().copied().collect(),
+        taken_score_rewards: record.taken_score_rewards.clone(),
         open_anim_played: record.open_anim == OpenAnim::Played,
         banner_cleared: record.banner == BannerState::Cleared,
         start_world_level: record.start_world_level,
@@ -139,7 +139,7 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
         finished_watchers: bin.finished_watchers.into_iter().collect(),
         score: bin.score,
         score_limit: bin.score_limit,
-        taken_score_rewards: bin.taken_score_rewards.into_iter().collect(),
+        taken_score_rewards: bin.taken_score_rewards,
         open_anim: if bin.open_anim_played {
             OpenAnim::Played
         } else {
@@ -197,7 +197,7 @@ mod tests {
             finished_watchers: BTreeSet::from([15_001, 15_003]),
             score: 7,
             score_limit: 1_200,
-            taken_score_rewards: BTreeSet::from([5_001]),
+            taken_score_rewards: vec![5_001],
             open_anim: OpenAnim::Played,
             banner: BannerState::Cleared,
             start_world_level: 8,
