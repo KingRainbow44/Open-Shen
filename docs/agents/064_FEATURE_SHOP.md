@@ -589,8 +589,8 @@ pub(crate) fn buy(world: &mut World, player: Entity, play_type: ProductPlayType)
 - `grant_product(Mcoin)` is official `takeMcoinProduct`: `mcoinNum` crystals plus `mcoinFirst`
   when the config id's `mcoin_bought` is 0, `mcoinNonFirst` otherwise, through 055's
   `add_mcoin` (official `addMcoin`, whose reason only logs); the count goes up by one, then
-  `OrderFinishNotify` carries the product id, the crystals added (`add_mcoin`, which 7.2 maps to
-  no field) and the Welkin card's days left. An unknown config id
+  `OrderFinishNotify` carries the product id, the crystals added (`add_mcoin`, 7.2's 8, from
+  009's batch 12) and the Welkin card's days left. An unknown config id
   is `FAIL`. The base and first-purchase amounts sit under the scrambled keys `JOFJIBOPADH` and
   `LLGFGIFNACC`, equal on all six 7.2 rows (60, 300, 980, 1980, 3280, 6480), so 017 reads one into
   each by alias and which is which does not matter.
