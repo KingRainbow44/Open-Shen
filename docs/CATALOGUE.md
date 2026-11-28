@@ -12501,8 +12501,8 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
   - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join your world" as A starts loading and "<A> has entered the world" only once A's avatar shows in B's world, after B's reload on a first join; B's party list and co-op screen show A.
   - [x] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients shows A's join line.
 - [x] **MP-16** The host's HUD co-op button shows the 1P marker once a guest has joined: the 7.2 marker is the host's place in `WorldPlayerInfoNotify.player_uid_list` while the world is multiplayer (033 Q3), and the list names the host first.
-  - unit-tested: game `every_world_enter_tells_everyone_who_is_here_and_the_guest_its_enter_line`
-  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the 1P marker (033 open question 3 lists what may drive it).
+  - unit-tested: world-scene `the_owner_gets_peer_one_and_guests_the_lowest_free`, `world_player_info_lists_players_in_peer_order`; game `every_world_enter_tells_everyone_who_is_here_and_the_guest_its_enter_line`
+  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the 1P marker (033 open question 3: the host's place in `WorldPlayerInfoNotify.player_uid_list`).
 - [x] **MP-17** A guest that never finishes loading into the host's world is timed out by the official 300 s slot timer: the others get the TIMEOUT, no "has joined" or leave line, and the guest is sent to its own world.
   - unit-tested: game `a_guest_gone_before_its_world_enter_raises_no_leave_and_times_out_after_300_s`, `a_guest_still_unentered_after_300_s_times_out_and_leaves_without_a_leave_line`, `a_guest_arriving_again_gets_a_fresh_300_s_slot`
   - [ ] **In-game:** with two 7.2 clients, B accepts A and A's client stays connected on the loading screen into B's world for five minutes without finishing it (its `SceneInitFinishReq` held back); B's "trying to join" notice ends then, B gets no "has joined" line, and A is moved to A's own world.
