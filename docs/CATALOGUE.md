@@ -3336,7 +3336,7 @@ Crates: script (`fns/region.rs`, `fns/entity.rs`, `fns/authority.rs`). Plans: 05
     `reallocate_is_0_unchanged_for_a_player_without_the_authority`,
     `reallocate_is_minus_one_on_a_miss_or_with_nobody_else_in_the_region`,
     `reallocate_is_minus_one_for_a_creature_that_cannot_change`
-  - [ ] **In-game:** in co-op, both players enter the Andrius arena of group 133002259 (scene 3,
+  - [x] **In-game:** in co-op, both players enter the Andrius arena of group 133002259 (scene 3,
     near x 1990, z -262) and the host picks option 2902 to start the fight (a guest cannot); the
     guest then walks out of region 259008 while the host stays, and the fight carries on for the
     host without the arena freezing.
@@ -5049,6 +5049,9 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     coming out (the cap is five, and a draw can be spent on no crab; note how many came), walk
     more than 40 m from them for 12 s, then `time reset`, relog and return; no new crab comes out
     (the zone keeps its count, stamped a day ahead).
+    - FAIL 2026-11-28 V9-1: no crab came back, but only because no env animal pass ran at all
+      after `time reset` (no zone line for any zone in 2 minutes back at zone 260, where the
+      same `tp` drew its first crab within 15 s before the reset); the count was never consulted.
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -7348,7 +7351,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
 
 - [x] **QST-19** The quest login burst (rank 700) sends `FinishedParentQuestNotify`, `QuestListNotify` (each step with its progress, accept and start times), `QuestGlobalVarNotify`, the unsent chapters and the tribal chapter list, so the quest log shows every accepted quest with its current step.
   - unit-tested: player-quest `a_quest_reaches_the_client_with_its_progress_and_times`, `a_parent_carries_its_accept_time_to_the_client`, `the_burst_rank_matches_the_game_s_quest_rank`
-  - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest with its current step, and still does after a relog.
+  - [x] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest with its current step, and still does after a relog.
 - [x] **QST-20** Live quest changes reach the client: `QuestListUpdateNotify`, `QuestDelNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify` and `QuestProgressUpdateNotify` (progress before the finish).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`, `a_matched_content_notifies_even_when_its_counter_keeps_its_value`
   - [ ] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
@@ -9857,7 +9860,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - see also: PRO-103
   - [x] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon shows
     it after a relog.
-  - [ ] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
+  - [x] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
     each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
 - [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
   - unit-tested: feature-widget `a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it`, `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
