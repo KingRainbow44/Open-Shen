@@ -118,3 +118,32 @@ message GcgActiveDuelCompBin {
   uint32 game_id = 4;
   repeated uint32 custom_params = 5;
 }
+
+// The `feature-gcg/arena` part; official 3.4 has no card game arena.
+message GcgArenaCompBin {
+  uint32 schedule_id = 1;
+  GcgArenaDeckBin deck = 2;
+  bool is_in_challenge = 3;
+  uint32 win_count = 4;
+  uint32 fail_count = 5;
+  uint32 best_win_count = 6;
+  repeated GcgArenaRunBin runs = 7;
+  repeated GcgArenaHistoryBin history = 8;
+}
+
+message GcgArenaDeckBin {
+  string name = 1;
+  repeated uint32 character_cards = 2;
+  repeated uint32 cards = 3;
+}
+
+message GcgArenaRunBin {
+  GcgArenaDeckBin deck = 1;
+  uint32 win_count = 2;
+}
+
+message GcgArenaHistoryBin {
+  uint32 schedule_id = 1;
+  uint32 best_win_count = 2;
+  repeated GcgArenaRunBin runs = 3;
+}

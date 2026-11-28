@@ -170,6 +170,44 @@ impl WeekGuest {
     }
 }
 
+/// The arena of one schedule; official 3.4 has none, built from the 7.2 client.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct GcgArena {
+    /// A `GCGArenaScheduleExcelConfigData` id; 0 while none is open or before the first roll over.
+    pub schedule_id: u32,
+    pub deck: Option<ArenaDeck>,
+    pub in_challenge: bool,
+    /// The current or last run's counts, zeroed by the next start.
+    pub wins: u32,
+    pub fails: u32,
+    pub best_wins: u32,
+    /// This schedule's finished runs, oldest first.
+    pub runs: Vec<ArenaRun>,
+    /// Past schedules that held a run, oldest first.
+    pub history: Vec<ArenaHistory>,
+}
+
+/// A copy of a saved deck, so later edits of that deck leave the arena alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ArenaDeck {
+    pub name: String,
+    pub characters: Vec<GcgCardId>,
+    pub cards: Vec<GcgCardId>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ArenaRun {
+    pub deck: ArenaDeck,
+    pub wins: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ArenaHistory {
+    pub schedule_id: u32,
+    pub best_wins: u32,
+    pub runs: Vec<ArenaRun>,
+}
+
 /// Saved, so a player who relogs mid-duel is told about it.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GcgActiveDuel {
@@ -265,7 +303,7 @@ pub enum LinkState {
     Settling,
 }
 
-/// `GCGGameBusinessType` without `Gm` and the activity kinds, which are not offered.
+/// `GCGGameBusinessType` without `Gm`, `ActivityJourney` and `PveActivity`, which are not offered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BusinessType {
     Match,
@@ -279,6 +317,7 @@ pub enum BusinessType {
     Quest,
     GuideGroup,
     Other,
+    Arena,
 }
 
 impl BusinessType {
@@ -295,12 +334,13 @@ impl BusinessType {
             Self::Quest => GCGGameBusinessType::QUEST,
             Self::GuideGroup => GCGGameBusinessType::GUIDE_GROUP,
             Self::Other => GCGGameBusinessType::OTHER,
+            Self::Arena => GCGGameBusinessType::ARENA,
         }
     }
 
-    /// `None` for `Gm`, the activity kinds and anything unknown.
+    /// `None` for `Gm`, `ActivityJourney`, `PveActivity` and anything unknown.
     pub fn from_wire(wire: u32) -> Option<Self> {
-        const ALL: [BusinessType; 11] = [
+        const ALL: [BusinessType; 12] = [
             BusinessType::Match,
             BusinessType::Pvp,
             BusinessType::TavernChallenge,
@@ -312,6 +352,7 @@ impl BusinessType {
             BusinessType::Quest,
             BusinessType::GuideGroup,
             BusinessType::Other,
+            BusinessType::Arena,
         ];
         ALL.into_iter()
             .find(|business| u32::try_from(business.wire().0).ok() == Some(wire))
@@ -365,6 +406,7 @@ mod tests {
             Some(BusinessType::BossChallenge)
         );
         assert_eq!(BusinessType::from_wire(1), None);
-        assert_eq!(BusinessType::from_wire(15), None);
+        assert_eq!(BusinessType::from_wire(14), None);
+        assert_eq!(BusinessType::from_wire(15), Some(BusinessType::Arena));
     }
 }

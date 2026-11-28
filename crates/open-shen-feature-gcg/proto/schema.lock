@@ -5,6 +5,26 @@ message GcgActiveDuelCompBin
   field 3 business_type uint32 implicit
   field 4 game_id uint32 implicit
   field 5 custom_params uint32 repeated
+message GcgArenaCompBin
+  field 1 schedule_id uint32 implicit
+  field 2 deck GcgArenaDeckBin implicit
+  field 3 is_in_challenge bool implicit
+  field 4 win_count uint32 implicit
+  field 5 fail_count uint32 implicit
+  field 6 best_win_count uint32 implicit
+  field 7 runs GcgArenaRunBin repeated
+  field 8 history GcgArenaHistoryBin repeated
+message GcgArenaDeckBin
+  field 1 name string implicit
+  field 2 character_cards uint32 repeated
+  field 3 cards uint32 repeated
+message GcgArenaHistoryBin
+  field 1 schedule_id uint32 implicit
+  field 2 best_win_count uint32 implicit
+  field 3 runs GcgArenaRunBin repeated
+message GcgArenaRunBin
+  field 1 deck GcgArenaDeckBin implicit
+  field 2 win_count uint32 implicit
 message GcgBossBin
   field 1 boss_id uint32 implicit
   field 2 unlocked_levels uint32 repeated
