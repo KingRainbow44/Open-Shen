@@ -791,9 +791,9 @@ Recovery order (agent; a work list, not a ruling on meaning):
   (`ACTIVATE_PERSISTENT_DUNGEON_SCENE`, `CLEAR_PERSISTENT_DUNGEON_SCENE`,
   `MODIFY_DUNGEON_EXIT_POINT`,
   the `DEFERRED_DUNGEON_*` execs) with 050; `FINISH_ANY_FOOD_COOK` with 068.
-- Everything else, by client analysis. Map layers (`SET_MAP_LAYER_UNLOCK_STATE`,
-  `SHOW_MAP_LAYER_GROUP`) have no owning plan; their state goes beside 057's scene progress once
-  recovered.
+- Everything else, by client analysis. Map layers have no owning plan: `SET_MAP_LAYER_UNLOCK_STATE`
+  and the client's group unlock keep their state beside 057's scene progress (Progress 11-28
+  09:05:32, 10:39:35); `SHOW_MAP_LAYER_GROUP` is not recovered.
 
 Conditions (97):
 
@@ -1115,9 +1115,11 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
     11-23 on `feat/world-gadget-vehicle-feeds`).
   - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
-  - [ ] Execs `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE` and
-    `UNLOCK_AVATAR_TEAM_V2`: ambiguous, none recovered (Progress 11-28 07:50:38;
-    `079#post-34-quest-talk-and-watcher-server-types` records what decides them).
+  - [ ] Execs `SET_IS_GAME_TIME_LOCKED_V2` and `UNLOCK_AVATAR_TEAM_V2`: ambiguous, neither
+    recovered (Progress 11-28 07:50:38; `079#post-34-quest-talk-and-watcher-server-types` records
+    what decides them).
+  - [x] Exec `SET_MAP_LAYER_UNLOCK_STATE` and the 7.2 `GetGameTimeLockedQuestListReq` (Progress
+    11-28 09:05:32).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [x] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
@@ -1170,6 +1172,13 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   gate's exec check an off-by-default switch (001 principle 3) would unblock 396 of the
   7.2.0-wave52 pack's mains, whose only blocks are post-3.4 execs, `UNLOCK_MIRROR_AVATAR_TEAM`
   the most (183 mains); each would then run without that effect. Until answered the gate blocks.
+
+- A quest that relocks a layer the 7.2 client unlocks by default (15 layers are only ever
+  relocked, for example 2401 in main 7013 and 4301 in 77318) cannot hide it through
+  `MapLayerInfo`, which only adds to the client's default set. How does the official server
+  relock one? Until answered the relock is kept on the server (a no-op when the layer was never
+  quest-unlocked) and nothing is sent for it (Progress 11-28 10:39:35; the recording that decides
+  it is in `079#post-34-quest-talk-and-watcher-server-types`).
 
 ## Progress
 
@@ -2867,3 +2876,75 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   5001 (daily fight) and 5002 (weekly fight). Both new tests were seen failing on their `todo!()`
   stubs first. Two unticked in-game checks under the new QST-289 (a pack edit, CHECKLIST batch
   3); not run.
+- [11-28-2026] (09:05:32) `SET_MAP_LAYER_UNLOCK_STATE` recovered and the 7.2
+  `GetGameTimeLockedQuestListReq` answered, on `feat/proto-v72-map-layer-and-time-lock`, after
+  009's mapping of `MapLayerInfo` and the two messages (009 Progress, same date). Every new test
+  was seen failing first (a `todo!()` stub, or the missing field or registration).
+  - Client recovery, the owning scene: the 7.2 client's map layer manager builds its scene map
+    from `MapLayerGroupExcelConfigData`: a group's first area id (the list column the 07:50:38
+    entry read as 11, 20, 27, 58, 1000) is a `WorldAreaConfigData` `LEVEL_1` `areaID1`, and that
+    row's `sceneID` owns the group; a layer reaches its group through its
+    `MapLayerFloorExcelConfigData` row. On the 7.2.0-wave53 pack all 458 layers land in one
+    scene (3 for 385, then 103, 102, 11, 101, 100); 3701 and 2901 in 3. Resources'
+    `SceneTables::map_layer_scene` reads that chain, so no 079 entry is needed for it.
+  - Client recovery, the carrier: the client applies `PlayerWorldSceneInfo.map_layer_info` (7.2
+    field 9) to each info's own scene and `SceneDataNotify.map_layer_info` (6) to the current
+    scene only, each replacing that scene's state and skipped when absent. A group counts as
+    unlocked when listed in `unlock_map_layer_group_list` (7), a layer in
+    `unlock_map_layer_list` (1); the third list (6) is never read. So the server sends the layers
+    through `PlayerWorldSceneInfoListNotify`, which the login already carries.
+  - Built: player-core's `MapLayers` (the unlocked ids, saved as `SceneProgressCompBin`
+    `unlocked_map_layers`), `set_map_layers` (a layer the pack places in no scene refuses the
+    whole list, nothing written; `MapLayersChanged` once per set that moved a layer) and
+    `map_layer_scenes`. The seam writes them into world-scene's `SceneUnlockFacts.map_layers`,
+    and `world_scene_info_list` gives every layer scene a `MapLayerInfo` with its unlocked layers
+    (an empty one relocks the last), but only once a layer was set, so an untouched save sends
+    none. A change resends the list as a scene unlock does. The exec, `Recovered` and
+    `Needs::Core` in `exec/player.rs`: `params[0]` a layer or a `;` list, `params[1]` 1 or 0
+    (official `strToNum<bool>`), a refusal `FAIL`.
+  - Not sent: `unlock_map_layer_group_list`. No exec or data names an unlocked group and the
+    client's default for one is unread; whether a layer shows while its group is unlisted is
+    QST-217's in-game check. `SHOW_MAP_LAYER_GROUP` stays unrecovered. In co-op the guests get the
+    owner's layers, as they get the owner's scene locks.
+  - `GetGameTimeLockedQuestListReq`: official 3.4 has neither message. The handler answers an
+    empty `game_time_locked_quest_list` with retcode 0, which the client's listener reads as
+    "open the clock page"; a listed id would show a hint naming that main instead. No exec keeps
+    a per-main lock (`SET_IS_GAME_TIME_LOCKED_V2` is still unrecovered), so empty is the only
+    answer the server can give today.
+  - In-game: QST-217 (7719213 unlocking 3701), PRO-311 (the Paimon menu clock), both not run.
+- [11-28-2026] (10:39:35) Review fixes to the 09:05:32 map layer entry, on the same branch; it is
+  wrong in two places and superseded here. Every new or changed test was seen failing first.
+  - Client recovery, the layers: a layer's unlocked flag is "the server's
+    `unlock_map_layer_list` holds it, or the client's own per-scene default set does". The group
+    apply (0x152914190) falls back to that set (0x152914620) for every layer the list leaves out,
+    and the manager's init (0x14FCE3EE0, through 0x152913AA0) seeds the flags from it alone. The
+    set is a scene-keyed client table (loader 0x15251DEC0, a list of layer ids per scene) that the
+    7.2 data dump lacks. So the list only adds: leaving a layer out never hides a default one, and
+    no default needs seeding. It also means a quest relock of a default layer cannot reach the
+    client this way (open question below).
+  - Client recovery, the groups: in a world scene a group shows only when listed in
+    `unlock_map_layer_group_list`; there is no default. The client asks for one itself: every 2 s
+    it finds the layer the avatar stands in (0x14FCE5810), and on a change sends
+    `UnlockMapLayerGroupReq` (7.2 cmd 27899, the group at 2) when that layer's group is locked,
+    then `EnterMapLayerReq`. It shows a non-zero retcode of `UnlockMapLayerGroupRsp` (5200)
+    and nothing else; the group can only come back through a `MapLayerInfo`. 009 maps both (009
+    Progress, same date).
+  - Built: player-core's `MapLayers` holds the quest-unlocked layers and the asked-for groups
+    (saved as `SceneProgressCompBin` `unlocked_map_layers` 6 and `unlocked_map_layer_groups` 7).
+    `unlock_map_layer_group` and its handler keep a group the pack places in a scene (else
+    `FAIL`); the handler answers retcode 0 and `MapLayersChanged` resends the list. A set or
+    unlock that moves nothing writes nothing and raises nothing, so an empty `MapLayers` and none
+    save, load and send alike. `map_layer_scenes` and the new `map_layer_group_scenes` now list
+    every layer scene (the scene of each group row) always, the groups being the asked-for ones
+    plus each unlocked layer's; world-scene sends every layer scene a `MapLayerInfo`, an empty
+    one included, which equals the client's default.
+  - Co-op: the info a guest's client keeps is the last world's, so the always-sent info fixes the
+    stale host layers after a guest goes home. A guest's own change in another world (a quest
+    exec or a group it walks into, kept on the guest) is treated as a scene unlock is: the owner's
+    list carries only the owner's state, and the guest's client sees its change on its next
+    return home. The guest's client asks again for that group on each layer change there.
+  - Superseded from 09:05:32: "each replacing that scene's state" (layers add to the defaults,
+    groups replace), "only once a layer was set, so an untouched save sends none" (every layer
+    scene gets an info now) and "Not sent: `unlock_map_layer_group_list`" (sent).
+  - In-game: QST-290 (7719213, layer 3701 and its group 37 shown; moved off QST-217), ACC-293
+    (walking into a locked group, and a guest going home), PRO-312 (the two ids), none run.

@@ -277,9 +277,9 @@ pub use excel::routine::{
 pub use excel::salvage::{SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables};
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
-    MapAreaState, RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
-    TeamResonanceCond, TeamResonanceRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow,
-    WorldAreaType, WorldLevelRow,
+    MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, RefreshType,
+    SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
+    TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::shop::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,

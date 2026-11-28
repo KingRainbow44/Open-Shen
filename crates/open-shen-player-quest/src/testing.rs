@@ -21,13 +21,14 @@ use open_shen_resources::{
     DungeonTables, GadgetTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
     InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
     MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
-    MaterialRow, MaterialType, MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode,
-    ProfilePictureRow, ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent,
-    QuestContentType, QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables,
-    RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem,
-    RandomQuestRow, RandomTemplateRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow,
-    TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
+    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
+    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
+    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
+    RandomTemplateRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables,
+    WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -1903,6 +1904,12 @@ pub(crate) const SCENE_POINT: PointId = PointId(10);
 pub(crate) const CITY: u32 = 1;
 pub(crate) const CITY_AREA: u32 = 301;
 
+/// Two map layers of one floor, whose group lies in `CITY_AREA`, so on scene 3.
+pub(crate) const MAP_LAYER: u32 = 3701;
+pub(crate) const SUB_MAP_LAYER: u32 = 3702;
+const MAP_LAYER_FLOOR: u32 = 3701;
+const MAP_LAYER_GROUP: u32 = 37;
+
 /// Scene 3 points of `CITY_AREA`: a statue, a waypoint and a virtual statue.
 pub(crate) const CITY_STATUE: PointId = PointId(20);
 pub(crate) const CITY_WAYPOINT: PointId = PointId(21);
@@ -1970,7 +1977,32 @@ fn scene_tables() -> SceneTables {
         map_areas: Table::from_rows("map areas", vec![map_area]).unwrap(),
         world_areas: Table::from_rows("world areas", vec![city_area]).unwrap(),
         cities: Table::from_rows("cities", vec![city]).unwrap(),
+        map_layers: Table::from_rows("map layers", map_layer_rows()).unwrap(),
+        map_layer_floors: Table::from_rows("floors", vec![map_layer_floor()]).unwrap(),
+        map_layer_groups: Table::from_rows("groups", vec![map_layer_group()]).unwrap(),
         ..SceneTables::default()
+    }
+}
+
+fn map_layer_rows() -> Vec<MapLayerRow> {
+    let layer = |id| MapLayerRow {
+        id,
+        floor_id: MAP_LAYER_FLOOR,
+    };
+    vec![layer(MAP_LAYER), layer(SUB_MAP_LAYER)]
+}
+
+fn map_layer_floor() -> MapLayerFloorRow {
+    MapLayerFloorRow {
+        id: MAP_LAYER_FLOOR,
+        group_id: MAP_LAYER_GROUP,
+    }
+}
+
+fn map_layer_group() -> MapLayerGroupRow {
+    MapLayerGroupRow {
+        id: MAP_LAYER_GROUP,
+        area_id_list: vec![CITY_AREA],
     }
 }
 
