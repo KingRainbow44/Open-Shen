@@ -551,7 +551,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
-- [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
 
 - [ ] human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance): PLT-35
 - [ ] human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable): PLT-244
