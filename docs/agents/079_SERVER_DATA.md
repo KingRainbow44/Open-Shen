@@ -3682,20 +3682,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Imaginarium Theater acts and scenes
 
-- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, not built).
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, round 1 built).
 - **Missing:** what an Imaginarium Theater act runs on the server: the block and group scripts of
   scenes 48001 to 48003 (dungeons 149 to 151; the pack holds only `scene4800N.lua`), which
   `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, the coin
   a run opens with and each act and card pays, and the reward items each round, medal and one-off
-  row actually grants. Nothing of the Theater is built, so nothing runs today.
+  row actually grants. Round 1 starts a run on a cast pick with 0 coin; no act runs yet.
 - **Why server-side:** official 3.4 has no Theater; the 7.2 client holds the tables (schedule,
   difficulty, pools, rewards) but never the scene scripts or the server's rolls and payouts, which
   reach it only as results.
 - **Packets** (7.2 cmd ids verified against the 7.2 client; the types are unnamed, so their 7.2
   type names stand in):
-  - The data notify (down, 312, `AHIBKDBKPHJ`) at login and on opening the Theater page, and the
+  - The data notify (down, 312, `RoleCombatDataNotify`) at login and on opening the Theater page, and the
     replies carrying the whole run (down, 7303 and 28867): the run state, level list, coin.
-  - The cast pick (up, 5537: `difficulty_id` at 8, picks at 12) and the replies right after it
+  - The cast pick (up, 5537, `RoleCombatSelectAvatarReq`: `difficulty_id` at 8, picks at 12) and the replies right after it
     (down, 20120 and 7303 are the candidates): the levels the server rolled for the run.
   - `SceneEntityAppearNotify` (down) in each act's dungeon scene: the monsters, levels and gadgets
     the act spawned, and the group ids they carry.

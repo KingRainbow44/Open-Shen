@@ -37,7 +37,9 @@ and senders, two decompiled functions), the 7.2 client tables in the pack, the m
 field numbers 009 says are verified from the client before use. Official 3.4 has no Theater, so
 nothing here has an official reference.
 
-Nothing is built and nothing is mapped in v72 yet (see "Protocol mapping").
+Round 1 is built: the season, the 4700 gate, the cast pick starting a saved run, the data notify
+and the coin prop (see "Progress"). Acts, the settle, coin changes and rewards are later
+rounds.
 
 ## The client module
 
@@ -234,7 +236,10 @@ Every table below is in the 7.2 pack. Most columns are obfuscated; the reading i
 
 `crates/open-shen-feature-role-combat`, a leaf like feature-tower (020, 021 contracts). 017 adds
 `Area::RoleCombat` with the schedule, avatar config, difficulty, level and reward tables above,
-loaded by obfuscated column where the pack keeps it, each column pinned by a loader test.
+loaded by obfuscated column where the pack keeps it, each column pinned by a loader test. Round 1
+loads `RoleCombatScheduleRow` (`scheduleId`, `beginTimeStr`, the end time `LDIDGKJFPFA`, the
+difficulty ids `OAAHLKHCGIO`, `avatarConfigId`) and `RoleCombatAvatarConfigRow` (the guests'
+trial ids `ENHOLEPEJOE`, each a trial of the matching `OMCLHELACMN` avatar in every 7.2 row).
 
 ### Types
 
@@ -285,35 +290,50 @@ pub struct Run {
 }
 ```
 
+Round 1 builds the subset it needs: `CastSource` without `Rented` (no rental exists yet),
+`RoleCombat { run }` only, and `Run` with its `schedule` beside the difficulty, state, cast and
+coin. The rest joins with the round that uses it.
+
 ### Behaviour
 
 ```rust
 /// The row whose window holds `now`; the far-future test rows (2099) never match.
-pub(crate) fn current_schedule(rows: &[ScheduleRow], now: UnixMillis) -> Option<&ScheduleRow>;
+pub(crate) fn current_schedule<'a>(
+    rows: impl IntoIterator<Item = &'a RoleCombatScheduleRow>,
+    zone: TimeZone,
+    now: UnixMillis,
+) -> Option<&'a RoleCombatScheduleRow>;
 
 /// Checks a 5537 pick against the season's cast config and the player's roster.
 pub(crate) fn validate_cast(
-    picks: &[CastPick],
-    config: &AvatarConfigRow,
+    picks: &[RoleCombatAvatarPick],
+    config: &RoleCombatAvatarConfigRow,
     owned: &impl Fn(AvatarId) -> bool,
 ) -> Result<Vec<CastSource>, Retcode>;
 
 impl Run {
-    pub(crate) fn start(difficulty: DifficultyId, cast: Vec<CastSource>, start_coin: u32) -> Self;
+    /// Round 1: the opening coin is server-only (079), so a run starts at 0.
+    pub(crate) fn start(schedule: ScheduleId, difficulty: DifficultyId, cast: Vec<CastSource>) -> Self;
     pub(crate) fn change_coin(&mut self, delta: i64, reason: CoinReason) -> Result<u32, Retcode>;
     pub(crate) fn finish_act(&mut self, outcome: ActOutcome) -> RunState;
 }
 ```
 
-- **Login.** Send 312 with the current run, or an empty `DEOJOFKEACJ` (state `None`) when there
-  is none. Whether official sends it at login or on the page's first request is open question 3;
-  sending it at login costs nothing since the client accepts an empty one.
+- **Login.** Send 312 (`RoleCombatDataNotify`, burst rank 7000) with the current run, or an
+  empty `RoleCombatData` (state `None`) when there is none; 312 also goes out after every run
+  change (orchestrator assumption, q264). `RoleCombatCoin` (10053) mirrors the run's coin and is
+  0 outside a run (q265), set at login and on every run change.
 - **Season change.** At the schedule boundary the run ends (`AllFinish` kept for the record) and
-  the next 312 carries the new season's state.
-- **Cast pick.** 5537: refuse unless the open state is on, the season's schedule is current and
-  the difficulty is one of the row's; `validate_cast` checks each pick (own avatar owned, trial id
-  in the row's cast config, rented avatar in a live rental). On success the run starts in
-  `ReadySelectCard` or `ReadyEnterFight` (open question 6) and the reply carries the run.
+  the next 312 carries the new season's state. Round 1, with no record yet: a run whose schedule
+  is not current is dropped at login.
+- **Cast pick.** 5537: refuse unless the open state is on, the season's schedule is current, the
+  difficulty is one of the row's and no run is going; `validate_cast` checks each pick (own
+  avatar owned, trial id among the row's guests, no pick twice, at least one; a rented avatar is
+  refused with `ROLE_COMBAT_RENT_AVATAR_NOT_FOUND` while no rental exists). On success the run
+  starts in `ReadyEnterFight` (agent pick for open question 6, below) and 312 carries it. The
+  client's sender waits on no reply and the reply is not settled (open question 2), so round 1
+  answers 5537 with nothing; a refusal is only logged. The difficulty open states 5017 and 6021
+  and a cast size per difficulty are not checked yet: the size column is unconfirmed.
 - **Act.** Entering an act enters the act's dungeon (149 to 151) through 050, with mirror avatars
   as in the tower. `on_dungeon_settled` fills field 677 from the run and advances it.
 - **Coin.** Every change sends 7853 with its reason; `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` and
@@ -326,18 +346,37 @@ impl Run {
 ### Tests
 
 - Unit: `current_schedule` (inside, outside, the 2099 rows, the boundary second), `validate_cast`
-  (each source, a duplicate, an unowned avatar, a trial id outside the row, too many picks),
+  (each source, a duplicate, an unowned avatar, a trial id outside the row, a rental, an empty
+  cast; too many picks waits on the cast size column),
   `Run` state transitions and coin bounds, and each table loader against a fixture row.
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
 ## Protocol mapping
 
-Nothing is mapped this round. The 7.2 dump names only `RoleCombatSettleInfo` (and three of its
-fields: `avatar_guid_list` 11, `use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677;
-every other Theater message is unnamed, so mapping needs base names first (open question 1), and
-every field number from the obfuscated layouts is verified from the client before use (009). The
-cmd ids above are already verified against the 7.2 cmd id getters.
+The 7.2 dump names only `RoleCombatSettleInfo` (and three of its fields: `avatar_guid_list` 11,
+`use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677; every other Theater message is
+unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with the client
+reading that backs it. Every field number is read from the 7.2 client's own parser or writer, not
+from the obfuscated layouts (009). Base commands 1880 and 1881; v72 goldens in
+`v72/tests/golden.rs`.
+
+| Base | 7.2 | Fields mapped (7.2 number) | Read from |
+|---|---|---|---|
+| `RoleCombatDataNotify` | 312 `AHIBKDBKPHJ` | `data` 13 | parser 0x1505349B0 (tag 106) |
+| `RoleCombatData` | `DEOJOFKEACJ` | `level_id` 2, `coin` 3, `avatar_list` 4, `state` 5 | parser 0x149825840 |
+| `RoleCombatAvatar` | `DEECMIMOJKH` | `avatar_type` 1, `costume_id` 5, `avatar_level` 6, `avatar_id` 10 | parser 0x1543DAD00 |
+| `RoleCombatSelectAvatarReq` | 5537 `NBDPFMMKDJG` | `pick_list` 12, `difficulty_id` 8 | writer 0x151A5AD40, codec tag 98 |
+| `RoleCombatAvatarPick` | `PBKHIJDDBKM` | oneof `detail`: `trial_config_id` 2, `avatar_id` 5, `rent_avatar_id` 11 | writer 0x15283D560 |
+| `RoleCombatState`, `RoleCombatAvatarType` | `EJADLDCFKHO`, `JOCFDGNABEJ` | values 0 to 5, 0 to 3 | the 7.2 enums |
+
+Left unmapped, since nothing round 1 sends needs them: the run's fields 1, 6 to 15, 446 and 555,
+the cast entry's uint32 at 9 and the pick's bool at 4. The parser of `DEOJOFKEACJ` confirms every
+field number of the layout table above.
+
+The run's field 1 is not the season: the apply checks a larger value with a lookup (0x152163B70)
+that asks whether it is one of the current schedule's difficulty ids, so field 1 is a difficulty
+(the highest reached is the likely reading; open question 4).
 
 ## Server-only data
 
@@ -346,22 +385,30 @@ rewards actually paid are only on the official server: `079#imaginarium-theater-
 
 ## In-game checks
 
-Recorded unticked under FUT-11 in `docs/CATALOGUE.md`: the page opening with an empty run, the
-cast pick starting a run, and an act settling with the Theater's result screen.
+Recorded unticked under FUT-11 in `docs/CATALOGUE.md`: the page opening on the current season
+with the empty run of the login burst, the cast pick starting a run that 312 carries, and an act
+settling with the Theater's result screen (a later round).
 
 ## Open questions
 
-1. Base names for the 100 unnamed messages (and their nested types): who names them, and on what
-   evidence beyond the client module's handler and sender method names (also obfuscated).
+1. Answered (orchestrator assumption, q263): Open Shen names chosen from the client module's
+   handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 44 requests and 57 handlers do not pair by cmd id, and
    the client's send path takes no reply type. Needs the reply handlers' callers or a capture.
-3. When official sends 312: at login, on opening the page, or both.
-4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555 (schedule id, round and
-   difficulty are the candidates for 1 and 7).
-5. How the in-run coin relates to `RoleCombatCoin` (prop 10053), which 7.2 sends as a player prop.
+3. Assumed (q264): at login and on every run change. Whether official also sends it on opening
+   the page is still open.
+4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 is a difficulty id of
+   the current schedule (see "Protocol mapping"); whether it is the run's or the highest reached
+   is open.
+5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
-   `ReadyEnterFight`.
-7. The crate: a new feature crate (this plan's pick) or a module of feature-tower.
+   `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
+   `DungeonSettleNotify` handler (0x149D70290) treats `READY_ENTER_FIGHT` as the state a fight
+   runs in; the in-game cast pick check confirms or refutes it.
+7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
+8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
+   the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
+   client, so round 1 bounds a pick only by its sources.
 
 ## Progress
 
@@ -369,3 +416,10 @@ cast pick starting a run, and an act settling with the Theater's result screen.
   through the 7.2 client module and every cmd id checked against the 7.2 getters; the data notify
   apply and the cast pick sender read; 27 client tables summarised; design, open questions and
   the 079 entry written. Nothing built or mapped.
+- [11-28-2026] (01:06:25) Round 1 on `feat/feature-role-combat-round-1`: base and v72 mapping of
+  312, 5537, the run and its cast entry from the 7.2 parsers and writers (goldens, `names.toml`);
+  `Area::RoleCombat` (schedule and cast config); the crate with `current_schedule`, the 4700 gate,
+  `validate_cast`, `Run::start`, the `feature-role-combat/run` save part, 312 at login (rank 7000)
+  and after the pick, and the coin prop. Not built: the 5537 reply (open question 2), acts and
+  their dungeons, the settle, coin changes, rewards, rentals, cards, settings, the handbook, the
+  difficulty open states 5017 and 6021, and the cast size (open question 8); later rounds.
