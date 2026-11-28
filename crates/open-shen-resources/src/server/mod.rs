@@ -14,6 +14,7 @@ pub(crate) mod gadget_controller;
 pub(crate) mod gcg_card_limit;
 pub(crate) mod gcg_pve_intention;
 pub(crate) mod group_link_default;
+pub(crate) mod group_var_writer;
 pub(crate) mod home_auto_gen;
 pub(crate) mod home_group;
 pub(crate) mod home_wood;

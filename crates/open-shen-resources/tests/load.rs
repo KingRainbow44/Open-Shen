@@ -11,16 +11,17 @@ use open_shen_resources::{
     BuffStackType, CombatProperty, CombineUnlockMethod, ConfigPredicate, CookFoodType, CountRange,
     DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType, DestroyRule, DropEntry,
     DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, ExpireRule, ForgeUnlockMethod,
-    GivingMethod, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemUseOp,
-    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
-    MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind, NameMatch,
-    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
-    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
-    QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType,
-    RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType, ScenePointKind,
-    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, VintageTraderDemand, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    GivingMethod, GroupVarOp, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
+    HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
+    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind,
+    NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
+    PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType,
+    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, VintageTraderDemand, WatcherPredicateType,
+    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
+    monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -1140,6 +1141,54 @@ fn a_pack_without_the_daily_task_pool_loads_it_empty() {
     let resources = pack.load_areas(&[Area::Quest]).unwrap();
 
     assert!(resources.quest().daily.pool.is_empty());
+}
+
+#[test]
+fn a_pack_without_group_var_writers_loads_them_empty() {
+    let pack = TempPack::new("no-group-var-writer", &[]);
+
+    let resources = pack.load_areas(&[Area::Quest]).unwrap();
+
+    assert!(resources.quest().group_var_writers.is_empty());
+}
+
+#[test]
+fn group_var_writers_load_by_group() {
+    let rows = r#"[
+        {"groupId": 610301006, "event": "gadget_state", "configId": 6001, "param": 201,
+         "varId": 7006702, "op": "set", "value": 1},
+        {"groupId": 133604092, "event": "monster_die", "configId": 92001, "param": 0,
+         "varId": 7609101, "op": "set", "value": 1},
+        {"groupId": 251327003, "event": "gadget_state", "configId": 3021, "param": 201,
+         "varId": 90700002, "op": "add", "value": 1}
+    ]"#;
+    let changes = [("Server/GroupQuestVarWriter.json", Some(rows))];
+    let pack = TempPack::new("group-var-writer", &changes);
+
+    let resources = pack.load_areas(&[Area::Quest]).unwrap();
+
+    let writers = &resources.quest().group_var_writers;
+    assert_eq!(writers.len(), 3);
+    let added = &writers.get(GroupId(251327003))[0];
+    assert_eq!((added.var_id, added.op), (90700002, GroupVarOp::Add));
+    assert_eq!(writers.get(GroupId(133604092))[0].var_id, 7609101);
+}
+
+#[test]
+fn a_group_var_writer_with_an_unknown_field_fails_the_load() {
+    let rows = r#"[{"groupId": 1, "event": "group_load", "configId": 0, "param": 0,
+        "varId": 2, "op": "set", "value": 1, "suite": 1}]"#;
+    let changes = [("Server/GroupQuestVarWriter.json", Some(rows))];
+    let pack = TempPack::new("group-var-writer-typo", &changes);
+
+    let errors = pack.load_areas(&[Area::Quest]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(&errors[0], PackError::Json { path, .. } if path == "Server/GroupQuestVarWriter.json"),
+        "{:?}",
+        errors[0]
+    );
 }
 
 #[test]
