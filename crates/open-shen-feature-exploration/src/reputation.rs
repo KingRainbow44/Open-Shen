@@ -23,6 +23,7 @@ use open_shen_types::{ItemCount, ItemId, MainQuestId, QuestId, Retcode};
 
 use crate::request::{self, RequestSlot};
 use crate::reward::{self, RewardPlan};
+use crate::tribal::{self, TribeId};
 use crate::{CityId, conds, daily, explore, hunting, open_state as names, send_to, watchers};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -241,7 +242,7 @@ fn city_parent_quests(tables: &ExplorationTables, city: CityId) -> Vec<MainQuest
 
 /// Official `hasReward`'s four checks; 7.2's map reply lists each one apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum RewardKind {
+pub(crate) enum RewardKind {
     Level,
     Quest,
     Explore,
@@ -300,25 +301,40 @@ fn waiting_rewards(
     waiting
 }
 
-/// One entry per kind some city waits on, cities in id order; 3.4 has no tribes to list.
+/// One entry per kind some city or Natlan tribe waits on, each list in id order.
 fn reward_info_list(
-    waiting: &BTreeMap<CityId, BTreeSet<RewardKind>>,
+    cities: &BTreeMap<CityId, BTreeSet<RewardKind>>,
+    tribes: &BTreeMap<TribeId, BTreeSet<RewardKind>>,
 ) -> Vec<CityReputationRewardInfo> {
-    let mut cities_by_kind: BTreeMap<RewardKind, Vec<u32>> = BTreeMap::new();
-    for (city, kinds) in waiting {
-        for kind in kinds {
-            cities_by_kind.entry(*kind).or_default().push(city.0);
+    let mut entries = BTreeMap::new();
+    for (city, kinds) in cities {
+        for &kind in kinds {
+            reward_entry(&mut entries, kind)
+                .reward_city_list
+                .push(city.0);
+        }
+    }
+    for (tribe, kinds) in tribes {
+        for &kind in kinds {
+            reward_entry(&mut entries, kind)
+                .reward_tribe_list
+                .push(tribe.0);
         }
     }
 
-    cities_by_kind
-        .into_iter()
-        .map(|(kind, cities)| CityReputationRewardInfo {
+    entries.into_values().collect()
+}
+
+fn reward_entry(
+    entries: &mut BTreeMap<RewardKind, CityReputationRewardInfo>,
+    kind: RewardKind,
+) -> &mut CityReputationRewardInfo {
+    entries
+        .entry(kind)
+        .or_insert_with(|| CityReputationRewardInfo {
             r#type: kind.proto(),
-            reward_city_list: cities,
             ..CityReputationRewardInfo::default()
         })
-        .collect()
 }
 
 pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
@@ -465,7 +481,8 @@ pub(crate) fn on_get_map_info(
     }
     rsp.is_new_request = open_boards > 0 && new_boards == open_boards;
     rsp.is_new_hunting = !rsp.unlock_hunting_city_list.is_empty() && hunting::is_new(world, player);
-    rsp.reward_info_list = reward_info_list(&waiting);
+    let tribes = tribal::waiting_by_tribe(world, player);
+    rsp.reward_info_list = reward_info_list(&waiting, &tribes);
 
     rsp
 }
@@ -938,7 +955,7 @@ mod tests {
             ),
         ]);
 
-        let entries: Vec<_> = reward_info_list(&waiting)
+        let entries: Vec<_> = reward_info_list(&waiting, &BTreeMap::new())
             .into_iter()
             .map(|entry| {
                 (
@@ -960,8 +977,39 @@ mod tests {
     }
 
     #[test]
-    fn reward_info_list_is_empty_when_no_city_waits() {
-        assert!(reward_info_list(&BTreeMap::new()).is_empty());
+    fn reward_info_list_lists_tribes_beside_cities_under_each_kind() {
+        let cities = BTreeMap::from([(CityId(1), BTreeSet::from([RewardKind::Level]))]);
+        let tribes = BTreeMap::from([
+            (
+                TribeId(3),
+                BTreeSet::from([RewardKind::Quest, RewardKind::Level]),
+            ),
+            (TribeId(1), BTreeSet::from([RewardKind::Level])),
+        ]);
+
+        let entries: Vec<_> = reward_info_list(&cities, &tribes)
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.r#type,
+                    entry.reward_city_list,
+                    entry.reward_tribe_list,
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            entries,
+            [
+                (CityReputationRewardType::LEVEL, vec![1], vec![1, 3]),
+                (CityReputationRewardType::QUEST, vec![], vec![3]),
+            ]
+        );
+    }
+
+    #[test]
+    fn reward_info_list_is_empty_when_no_city_or_tribe_waits() {
+        assert!(reward_info_list(&BTreeMap::new(), &BTreeMap::new()).is_empty());
     }
 
     #[test]
@@ -975,6 +1023,20 @@ mod tests {
         let entry = &rsp.reward_info_list[0];
         assert_eq!(entry.r#type, CityReputationRewardType::LEVEL);
         assert_eq!(entry.reward_city_list, [CITY]);
+    }
+
+    #[test]
+    fn the_map_info_lists_a_tribe_s_unclaimed_level_reward_in_the_tribe_list() {
+        let mut harness = Harness::new();
+        tribal::add_exp(&mut harness.world, harness.player, TribeId(TRIBE), 100);
+
+        let rsp = harness.call(on_get_map_info, Default::default());
+
+        assert_eq!(rsp.reward_info_list.len(), 1);
+        let entry = &rsp.reward_info_list[0];
+        assert_eq!(entry.r#type, CityReputationRewardType::LEVEL);
+        assert!(entry.reward_city_list.is_empty());
+        assert_eq!(entry.reward_tribe_list, [TRIBE]);
     }
 
     #[test]

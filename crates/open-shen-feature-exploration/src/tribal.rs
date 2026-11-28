@@ -21,7 +21,7 @@ use open_shen_types::{ItemCount, ItemId, MainQuestId, Retcode};
 use tracing::warn;
 
 use crate::explore::{self, AreaExplore};
-use crate::reputation::{self, in_own_world};
+use crate::reputation::{self, RewardKind, in_own_world};
 use crate::reward::{self, RewardPlan};
 use crate::{CityId, conds, open_state as names, send_to};
 
@@ -330,6 +330,74 @@ fn claim(
     store(world, player, tribe, record);
     reward::pay(world, player, &plan);
     plan.shown
+}
+
+/// Official `hasReward`'s level, quest and explore checks; a tribe has no bounty reward.
+fn waiting_rewards(
+    world: &World,
+    player: Entity,
+    tribe: TribeId,
+    record: &TribeReputation,
+) -> BTreeSet<RewardKind> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.exploration();
+    let mut waiting = BTreeSet::new();
+
+    if (1..=record.level).any(|level| !record.level_rewards.contains(&level)) {
+        waiting.insert(RewardKind::Level);
+    }
+
+    let quest_waiting = tribe_parent_quests(tables, tribe).iter().any(|main| {
+        conds::parent_quest_finished(world, player, *main)
+            && !record.parent_quest_rewards.contains(main)
+    });
+    if quest_waiting {
+        waiting.insert(RewardKind::Quest);
+    }
+
+    let percent = explore_percent(world, player, tables, tribe);
+    let explore_waiting = tables.tribe_explores.iter().any(|row| {
+        row.tribe_id == tribe.0
+            && percent >= row.explore_progress
+            && !record.explore_rewards.contains(&row.explore_id)
+    });
+    if explore_waiting {
+        waiting.insert(RewardKind::Explore);
+    }
+
+    waiting
+}
+
+fn explore_percent(
+    world: &World,
+    player: Entity,
+    tables: &ExplorationTables,
+    tribe: TribeId,
+) -> u32 {
+    let Some(row) = tables.tribes.get(tribe.0) else {
+        return 0;
+    };
+    let empty = AreaExplore::default();
+    let explored = world.get::<AreaExplore>(player).unwrap_or(&empty);
+
+    explore::percent(tables, explored, &row.explore_area_vec)
+}
+
+/// Each open tribe with a reward waiting; past official 3.4, which has no tribes.
+pub(crate) fn waiting_by_tribe(
+    world: &World,
+    player: Entity,
+) -> BTreeMap<TribeId, BTreeSet<RewardKind>> {
+    let Some(tribes) = world.get::<Tribes>(player) else {
+        return BTreeMap::new();
+    };
+    tribes
+        .0
+        .iter()
+        .filter(|(tribe, _)| check_open(world, player, **tribe).is_ok())
+        .map(|(&tribe, record)| (tribe, waiting_rewards(world, player, tribe, record)))
+        .filter(|(_, kinds)| !kinds.is_empty())
+        .collect()
 }
 
 pub(crate) fn on_get_info(
@@ -662,6 +730,59 @@ mod tests {
         );
         assert!(harness.cond_holds(CondKind::TribalReputationFinishNum, [TRIBE_CITY, 1]));
         assert!(!harness.cond_holds(CondKind::TribalReputationFinishNum, [TRIBE_CITY, 2]));
+    }
+
+    #[test]
+    fn waiting_rewards_names_each_kind_a_tribe_has_waiting() {
+        let mut harness = Harness::new();
+        let waiting = |harness: &Harness| {
+            let record = record(harness);
+            waiting_rewards(&harness.world, harness.player, tribe(), &record)
+        };
+
+        let at_level_0 = waiting(&harness);
+        add_exp(&mut harness.world, harness.player, tribe(), 100);
+        let level = waiting(&harness);
+        take_level_reward(&mut harness.world, harness.player, tribe(), 1).unwrap();
+        explore::add_points(&mut harness.world, harness.player, AREA_2, 5);
+        let explore = waiting(&harness);
+        take_explore_reward(
+            &mut harness.world,
+            harness.player,
+            tribe(),
+            TRIBE_EXPLORE_20,
+        )
+        .unwrap();
+        harness.finish_parent_quest(TRIBE_PARENT_QUEST);
+        let quest = waiting(&harness);
+
+        assert!(at_level_0.is_empty());
+        assert_eq!(level, BTreeSet::from([RewardKind::Level]));
+        assert_eq!(explore, BTreeSet::from([RewardKind::Explore]));
+        assert_eq!(quest, BTreeSet::from([RewardKind::Quest]));
+    }
+
+    #[test]
+    fn waiting_by_tribe_leaves_out_closed_tribes_and_tribes_with_nothing_waiting() {
+        let mut harness = Harness::new();
+        let reached = TribeReputation {
+            level: 1,
+            ..TribeReputation::default()
+        };
+        store(
+            &mut harness.world,
+            harness.player,
+            TribeId(TRIBE_CLOSED),
+            reached,
+        );
+
+        let nothing = waiting_by_tribe(&harness.world, harness.player);
+        add_exp(&mut harness.world, harness.player, tribe(), 100);
+        let waiting = waiting_by_tribe(&harness.world, harness.player);
+
+        assert!(nothing.is_empty());
+        let level = BTreeSet::from([RewardKind::Level]);
+        assert_eq!(waiting, BTreeMap::from([(tribe(), level)]));
     }
 
     fn info_req(tribe: u32) -> GetTribalReputationInfoReq {
