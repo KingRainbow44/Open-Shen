@@ -428,8 +428,10 @@ pub(crate) enum TunnelInput {
 - Client quits or times out (`KcpEvent::Closed`, 005): `on_closed` sends, in `Routed`,
   `session_close(session, reason)` on the tunnel; in `Opening`, `LoginAbortNotify`; then the
   session task ends and its lease drop removes the table entry. A session closing while node is
-  still being asked (`LoggingIn`, `Transferring`) awaits the in-flight `login.begin` (bounded by
-  the broker request timeout) and aborts a grant it returns (human, open question 3). A transfer
+  still being asked (`LoggingIn`, `Transferring`) hands the in-flight `login.begin` to a task on
+  `RoutingDeps::late_aborts`, which awaits it (bounded by the broker request timeout) and aborts
+  a grant it returns (human, open question 3); the session ends at once, so a slow node cannot
+  hold the shutdown drain (agent). A transfer
   between retries asks node no more: `begin_transfer` watches the session's `closing` token,
   which `on_closed` cancels first, and gives up in its retry sleep.
 - Gate limit (rate, bad frames, deadline; 026): as above, then KCP `Close` with the reason, at
@@ -534,8 +536,8 @@ cross-server" asks for.
 - Drain on shutdown: 026's drain stops new connects and closes every session with
   `ServerShutdown`, each awaiting `on_closed`, which sends `session_close` to its game; the
   presence report moves to `Draining`. 026's drain hook, run after the session tasks end and
-  before the udp task stops, sends `go_away` on every tunnel and calls `Presence::stop`, all
-  within the same 5 s deadline.
+  before the udp task stops, sends `go_away` on every tunnel, calls `Presence::stop`, then waits
+  for the late aborts still in flight, all within the same 5 s deadline.
 
 ### When a game or tunnel dies
 
@@ -658,6 +660,7 @@ Unit tests:
   `failed_tunnel_aborts_the_login_at_node`,
   `client_leaving_while_opening_sends_login_abort`,
   `client_leaving_while_logging_in_aborts_the_late_grant`,
+  `a_close_while_logging_in_waits_for_no_answer_and_aborts_the_grant_after`,
   `an_account_ban_while_opening_aborts_the_grant_at_node`,
   `login_deadline_closes_with_login_unfinished`
   (paused time, through the session task), `a_malformed_grant_is_refused_and_aborted_at_node`,
@@ -785,7 +788,8 @@ proves:
    in-flight `login.begin` (bounded by the broker request timeout) and aborts a grant it returns.
    Alternative: leave it to node's `pending_login_ttl` expiry (60 s), during which a relogin of
    that uid lands on the same game. Answered (human, 11-28-2026): "Await and abort it
-   (recommended)". Built as recommended (Closing and kicks, above).
+   (recommended)". Built as recommended, the wait on a task off the session's (Closing and
+   kicks, above).
 
 ## Progress
 

@@ -983,10 +983,11 @@ On the process token (022):
 2. New logins: attempts not yet committed are aborted with node abort and `ServerShutdown`.
 3. Every world gets `WorldInput::Shutdown`; `Stopping` calls `leave_stopping_world(Shutdown)` for
    each present player, so every player lands in the save-wait cache or is reported lost.
-4. `SaveQueue::drained(now + save_drain_timeout)` (60 s, human), cutting save backoffs every
-   second so a dbgate back mid-drain still gets every save. Leftovers, refused saves and players
-   reported lost by a stopping world are logged at `error!` by uid: that is progress lost, and
-   the operator must know.
+4. `SaveQueue::drained` until one `save_drain_timeout` (60 s, human) past the start of step 3's
+   wait for the worlds (030), so a wedged world shortens the drain instead of adding to it,
+   cutting save backoffs every second so a dbgate back mid-drain still gets every save.
+   Leftovers, refused saves and players reported lost by a stopping world are logged at `error!`
+   by uid: that is progress lost, and the operator must know.
 5. Publish the remaining `Offline` statuses, close the broker.
 
 This is `logoutAllOnlinePlayerAndMoveToSaveWait` followed by the official shutdown save check.
@@ -1281,7 +1282,8 @@ Unit tests:
 - `save/cadence.rs`: `a_clean_player_is_not_saved`, `a_dirty_player_waits_for_the_save_interval`,
   `request_save_ignores_the_interval`, `a_home_root_waits_for_the_home_save_interval`.
 - `save/shutdown.rs`: `shutdown_moves_every_present_player_to_save_wait`,
-  `shutdown_reports_aggregates_still_unsaved_at_the_deadline`.
+  `shutdown_reports_aggregates_still_unsaved_at_the_deadline`,
+  `a_wedged_world_and_the_save_flush_share_one_drain_timeout`.
 
 In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the feature each proves:
 

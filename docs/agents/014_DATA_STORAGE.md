@@ -551,13 +551,16 @@ impl Store {
     pub async fn account_by_id(&self, id: AccountId) -> Result<Option<AccountRow>, DataError>;
     pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError>;
     pub async fn account_by_email(&self, email: &str) -> Result<Option<AccountRow>, DataError>;
+    /// Every account write stores `updated_at = GREATEST(updated_at + 1, now)` (023's stamp).
     pub async fn update_account(&self, row: &AccountRow, now: UnixMillis) -> Result<(), DataError>;
     /// `None` lifts the ban; `Some(BAN_PERMANENT)` never expires.
     pub async fn set_account_ban(&self, account: AccountId, until: Option<UnixMillis>,
-        reason: &str) -> Result<(), DataError>;
+        reason: &str, now: UnixMillis) -> Result<(), DataError>;
+    /// `now` is `deleted_at`; `stamp` goes to `updated_at`.
     pub async fn mark_account_deleted(&self, account: AccountId, now: UnixMillis,
-        purge_after: UnixMillis) -> Result<(), DataError>;
-    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError>;
+        purge_after: UnixMillis, stamp: UnixMillis) -> Result<(), DataError>;
+    pub async fn reactivate_account(&self, account: AccountId, now: UnixMillis)
+        -> Result<bool, DataError>;
     /// Removes accounts whose `purge_after` has passed, oldest first, and their tokens.
     pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError>;
     pub async fn insert_token(&self, row: &TokenRow) -> Result<(), DataError>;
@@ -643,8 +646,9 @@ plan (one statement each, `now` passed in, the `data_version` guard).
 
 The settings and audit methods are 023's semantics on 023's `0007` tables, both in sdk's
 database (the runtime settings 025 reads, the audit rows 035 writes):
-`replace_account_permissions` is one `UPDATE account SET permissions = $to, updated_at = $now
-WHERE permissions = $from RETURNING *` (rule 1: one statement, no transaction; the MySQL backend
+`replace_account_permissions` is one `UPDATE account SET permissions = $to, updated_at =
+GREATEST(updated_at + 1, $now) WHERE permissions = $from RETURNING *` (SQLite and Postgres share a
+`CASE` for it, as neither has the other's two-argument form; MongoDB uses `$max`) (rule 1: one statement, no transaction; the MySQL backend
 selects the matching ids, then updates each guarded by `permissions = $from`). `put_setting` is
 an upsert on `key`. `list_audit` and `delete_audit_before` use `admin_audit_at`. Like every table,
 `setting` and `admin_audit` exist in dbgate's databases too and stay empty there.

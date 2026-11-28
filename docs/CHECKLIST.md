@@ -554,6 +554,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
+- [ ] human decision (028 open question 4: restore a pending relogin's previous entry when its target game is purged; asked again): PLT-103
 - [ ] human decision (029 open question 3: cap or tie `lanes` to the pool size): PLT-114
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
 

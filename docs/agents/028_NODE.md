@@ -1033,7 +1033,7 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
    over an entry still online or in save-wait on another game is refused
    (`transfer_during_a_relogin_over_unsaved_data_elsewhere_is_refused`), so the purged game is
    the previous entry's too, and restoring it would list the player on a game that is down. The
-   case the question describes cannot arise; asked again in the report.
+   case the question describes cannot arise; asked again, and open until that answer.
 5. Should a re-announced player the announcer holds at a lower epoch than node's entry on that
    same game be reported as a conflict? Node skips it silently today, while a refused one is
    reported. Recommended: keep skipping; node's newer epoch on the same game is a relogin the

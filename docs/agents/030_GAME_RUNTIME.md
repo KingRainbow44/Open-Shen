@@ -349,8 +349,14 @@ The M1 slice loads the pack and skips the script preload: its only consumer is 0
 On `shutdown`, or when the listener ends on its own, it drains the listener, cancels the worlds'
 token (`RuntimeEnv::shutdown`, which every world task watches), waits for the directory's
 `TaskTracker` for at most 031's `save_drain_timeout_ms` (60 s; `WorldDirectory::wait` returns
-the listed worlds still running past it, each logged at `error!` and left behind, human, open
-question 2), then cancels the readers' token and joins the readers. Both tokens are `run`'s own,
+the listed worlds still running past it, and one `error!` names them, an empty list included,
+before they are left behind, human, open question 2), then cancels the readers' token and joins
+the readers. The save flush shares that deadline: `save::shutdown::drain` waits for the worlds,
+then for dbgate's acks, within one `save_drain_timeout` (agent), so the all-in-one's world
+reserve of one drain plus 10 s holds. A world wedged in a synchronous loop keeps its worker thread
+forever, and dropping a runtime joins every worker, so bootstrap's `block_on_and_stop` (every
+server binary and the all-in-one) stops the runtime with a 5 s `shutdown_timeout` and the
+process exits without it. Both tokens are `run`'s own,
 not children of the process token, so a signal cannot stop a world before the drain or a reader
 before the worlds have queued their `ServerShutdown` kicks. A reader whose token is cancelled
 calls `TunnelTx::close` and keeps reading until `Lost`: dropping its `TunnelRx` would end the
@@ -578,8 +584,11 @@ pub fn defer(world: &mut World, f: impl FnOnce(&mut WorldCx) + Send + 'static);
 flush; a deferred closure that defers again runs in the same drain, and the drain stops once the
 world is `Stopping` (a deferred call reaching the panic limit). One drain runs at most
 `max_signals` calls (human, open question 5); the rest wait for the loop's last `select!` arm,
-which yields once and drains again, so inputs, timers and ticks still get their turn. A world
-that stops with calls left drops them, as it drops a panicking wake's. Handlers use it to leave the
+which yields once and drains again, so inputs, timers and ticks still get their turn, and a
+leftover call can run after the next inbox input where it used to run before it. A world that
+stops with calls left drops them, as it drops a panicking wake's: at shutdown the stopping drain
+runs at most `max_signals` calls and `stop` drains none, so calls past the cap are dropped where
+all of them used to run. Handlers use it to leave the
 world (logout, 031) or to start async work, which the closure spawns through its owner (036's
 `ServerCalls`, 033's transfer driver) and which comes back with `WorldHandle::run`.
 
@@ -1044,7 +1053,7 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
    running at `error!`, then stop the readers anyway. Alternative: a `[game.runtime]` key of its
    own now, or leave it to the orchestrator's kill (038's `stop_grace_period`).
    Answered (human, 11-28-2026): "Bound by save drain timeout (recommended)". Built as
-   recommended (The game server, above); the save flush that follows keeps its own 60 s.
+   recommended (The game server, above); the save flush that follows shares the same deadline.
 3. Rebuilding both schedules after a panic (Panic isolation, step 4) also resets every system's
    `Local` state and its change ticks, so the first run after it sees every component as
    `Added` and `Changed`. Keep the rebuild and accept that resync burst? Recommended: keep it;

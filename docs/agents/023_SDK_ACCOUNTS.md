@@ -898,14 +898,19 @@ row it committed, and unban and reactivate take the same lock, so one sdk instan
 changes in commit order. A `BANNED` or `DELETED` is queued only while its row still shows the ban
 or the deletion, since gate and game kick on the kind alone. Instances do not order their
 publishes against each other, so `AccountInfo.updated_at_ms` orders them for the receivers
-(human, open question 2): it is the row's `updated_at`, which every account write stamps with its
-`now` (014's `set_account_ban` and `reactivate_account` take one; `mark_account_deleted` stamps
-the delete's). A receiver keeps the stamp of what it last applied for each player and drops an
-older notify: the gate per session, from `VerifyTokenRsp.account` (027), kicking only sessions
-whose verified stamp is not newer; the game per login attempt and online player, from
-`GetAccountRsp` at login and from each notify it applies, for the permission cache (034) and the
-ban and delete kicks (031). An equal stamp is applied, since two instances can write in one
-millisecond and synced clocks are required (028). 025 subscribes to no account notify.
+(human, open question 2): it is the row's `updated_at`. Every account write, `set_country` and
+014's `update_account` included, stores `GREATEST(updated_at + 1, now)` (MongoDB: `$max`), so
+the stamp never moves back on a row, whatever clock or lock order wrote it (agent); the writes
+that hold the write lock take their stamp from the clock once they hold it (014's
+`set_account_ban`, `mark_account_deleted` and `reactivate_account` take one). A receiver keeps
+the stamp of what it last applied for each player and drops an older notify: the gate per
+session, from `VerifyTokenRsp.account` (027), kicking only sessions whose verified stamp is not
+newer; the game per login attempt and online player, from `GetAccountRsp` at login and from each
+notify it applies, for the permission cache (034) and the ban and delete kicks (031). An equal
+stamp is applied, and a 0 stamp is an sdk from before the field, so it is always applied. Any
+notify a receiver applies whose row is banned or deleted kicks too, whatever its kind, so a ban
+whose own notify lost the race to a later permissions change still closes the player (agent).
+025 subscribes to no account notify.
 
 ### Runtime settings (`settings.rs`)
 
