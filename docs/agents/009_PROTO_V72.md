@@ -5752,3 +5752,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     override cites, not on the export.
   - Not settled by the audit: two same-typed fields at swapped numbers pass it, so the same-typed
     groups PRO-148's partial line names stay open, as do the 128 messages above.
+- [11-28-2026] (17:10:00) `AbilityMetaModifierDurabilityChange` (argument 16) on
+  `feat/world-ability-client-recovery`: `reduce_durability` at 5 and `remain_durability` at 9,
+  read from about 48,000 logged 7.2 invokes (9 falls tick by tick beside a fixed 5; 045's entry
+  of the same date). The dump's bool at 4 has no base field and stays unmapped.
+  `overrides.json` holds both fields with `source` client. Golden test, seen failing first:
+  `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`.
+  Generator `--check` clean. In-game: PRO-314, not run.

@@ -1110,7 +1110,7 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
 - `AvatarCostumeExcelConfigData` (`skinId`, `characterId`, `itemId`, `isDefault`,
   `isDefaultUnlock`);
   `AvatarFlycloakExcelConfigData` has its id under two obfuscated keys equal on every row; 017
-  reads `FBBOPPGICOK` as 3.4's `flycloakId` (`AvatarFlycloakRow`).
+  reads `FLEHHGDBLBH` as 3.4's `flycloakId` (`AvatarFlycloakRow`, 017's 11-28-2026 entry).
 - `AvatarFettersLevelExcelConfigData`, `FetterCharacterCardExcelConfigData`, and the five entry
   files `FettersExcelConfigData`, `FetterStoryExcelConfigData`, `FetterInfoExcelConfigData`,
   `PhotographExpressionExcelConfigData`, `PhotographPosenameExcelConfigData`.
@@ -2282,3 +2282,17 @@ feature each proves:
     affixes") and gliders (079 "Platform exclusive gliders", ACC-285); `mirror.rs`'s first caller
     (059's unrecovered `LOCK_MIRROR_AVATAR_TEAM`, 079 "Post-3.4 quest, talk and watcher server
     types"); the rename audit and resets (079 "Avatar rename mails").
+- [11-28-2026] (17:05:00) ACC-156 and ACC-158 on `feat/world-ability-client-recovery`, static
+  only, nothing built.
+  - ACC-158: the 7.2 `AvatarFetterInfo` (`AEKPCHHKBPF`) and `FetterData` (`OJPJBJECJJF`) keep
+    3.4's six and three fields with no addition, and no 7.2 message name mentions a pose or a
+    photograph, so no pose-only notify was found. The 212 `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`
+    rows each name their own `fetterId` as the param, and each pose item (`useOnGain`) names one
+    of them, which fits the fetter list carrying the unlock as any other fetter's state.
+    Unproven: the pose page's reader of that state was not found (its rows have no dump token,
+    and the 7.2 shop's `ShopGoodsDisablePhotographPoseUnlocked` reason comes from the server).
+    Live trace wanted: on a test account, send `AvatarFetterDataNotify` with fetter 10304
+    (Amber's `Photo01` pose) in `FETTER_STATE_FINISH`, then open Amber's photo mode pose list;
+    if the pose shows unlocked, the fetter list is the whole notify and the human answer's build
+    can go ahead.
+  - ACC-156: no further trace beyond the 11-27 entry.

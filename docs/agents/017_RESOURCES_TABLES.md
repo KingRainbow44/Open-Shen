@@ -966,11 +966,12 @@ character's stats at level 1 and after a level and ascension).
   from AstaPS `data/ChestDrop.json` (AstaPS-Resource's `GadgetMapping.json` holds no drop tag),
   tests first.
 - [x] Count drop table cycles in 016's validation for `validate --strict`.
-- [ ] Recovery (069's owner): confirm from the 7.2 client binary which `GroupLinksBundle` column
-  is `isDefaultShowMark`. The 7.2 export names four flags `isDefaultShowMark` (469 rows),
-  `trackShowMarkOnly` (49), `showAreaOnMap` (18) and `alwaysShowArea` (18); AstaPS-Resource names
-  the same columns, row for row, `showAreaOnMap`, `isDefaultShowMark`, `alwaysShowArea` and an
-  obfuscated key. Official 3.4 reads by column position, so it does not settle the names. The
+- [x] Recovery (069's owner): confirm from the 7.2 client binary which `GroupLinksBundle` column
+  is `isDefaultShowMark`. Settled by official 3.4 data instead (Progress, 11-28-2026). The 7.2
+  export names four flags `isDefaultShowMark` (469 rows), `trackShowMarkOnly` (49),
+  `showAreaOnMap` (18) and `alwaysShowArea` (18); AstaPS-Resource names the same columns, row for
+  row, `showAreaOnMap`, `isDefaultShowMark`, `alwaysShowArea` and an obfuscated key. Official 3.4
+  code reads by column position, so only its own bundle table, which names them, settles it. The
   7.2 names are kept: the 7.2 `isDefaultShowMark` rows are the ones with a mark `icon` (466 of
   469), and official 3.4 code shows a hidden mark only for Lantern Rite and Graven Innocence
   (the one 7.2 script call is commented out), so the AstaPS-Resource reading would leave about
@@ -1805,3 +1806,19 @@ character's stats at level 1 and after a level and ascension).
   template without `climateType` reads as `Normal` (official's default); an absent file loads
   empty. `ResourcePack::try_dungeon`, like `try_gadget`, for 059's typed
   dungeon contents on a test pack without dungeon tables. Tests seen failing first.
+- [11-28-2026] (16:50:00) `GroupLinksBundle` columns on `feat/world-ability-client-recovery`:
+  official 3.4's own bundle table names its columns, and its default mark column agrees with the
+  7.2 `isDefaultShowMark` on every one of the 209 bundles both carry (167 set, 42 not); its two
+  yellow circle columns agree with `showAreaOnMap` (6 rows) and `alwaysShowArea` (3), and its
+  auto track after activate column is set on none. So the 7.2 names stand and AstaPS-Resource's
+  `isDefaultShowMark` is a column off; `trackShowMarkOnly` and `guestShow` are post-3.4. No code
+  changed. The same table holds 3.4's `isDefaultActivate` (set on 153 of the 209), which is
+  `079#group-link-bundle-server-fields`'s gap for those bundles.
+- [11-28-2026] (16:50:00) `AvatarFlycloakExcelConfigData`'s id pair (018's row): the 7.2
+  client's table loader (`MJGEEEJMICM.CNLIBMNOALB`, 0x15252BC30) keys its dictionary by the uint
+  at 0x28 of each row (`MFJCOLFGMKK`), whose dump name `FLEHHGDBLBH` is the pack's key, and the
+  table's lookup `DIELFCLGHPF(uint)` takes that id. So `FLEHHGDBLBH` is `flycloakId`;
+  `FBBOPPGICOK` (0x38) is `materialId` by 3.4's field order, not read from code.
+  `AvatarFlycloakRow::flycloak_id` now reads `flycloakId`, with `FLEHHGDBLBH` as its alias (the
+  name map's key once the glider pair lands in `names/excel/`); test
+  `a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by`, seen failing first. The 7.2 values are equal on every row, so nothing changes on the 7.2 pack.

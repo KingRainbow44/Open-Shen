@@ -2997,3 +2997,20 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     seen failing with it removed).
   - The burst test is renamed to what it proves, `the_cap_holds_a_burst_of_2143_ops`.
   - QST-14's FAIL line is back (CAT-5, CAT-4 was taken by 080) and stays until the check passes.
+- [11-28-2026] (17:00:00) QST-261 on `feat/world-ability-client-recovery`: no recovery is needed.
+  `IS_DAYTIME` is a 3.4 cond, and official `checkCond` has no case for it, so its `default:` holds
+  at any hour; the `Official` entry `is_daytime` already does that (080's audit, tests
+  `is_daytime_holds_whatever_its_param` and
+  `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`). A daytime window would be
+  stricter than official, so the 7.2 client's hours were not looked for. The catalogue entry was
+  stale and is now built, with an in-game check.
+- [11-28-2026] (17:02:00) QST-39 on the same branch, static only: the per-avatar table may be in
+  the pack after all. `AvatarExcelConfigData` carries `featureTagGroupID`, and
+  `FeatureTagGroupExcelConfigData` lists each group's `tagIDs`: tag 1011 is in groups 10000005 and
+  10000007 (the two travelers), 10000134, 10000135 and the 11000001 to 11000077 groups; tag 2201
+  in 10000119 and 10000125. Two candidates for what the avatar conds read stay: that excel pair
+  (045 reads the same pair for `ByHasFeatureTag`), or a config table keyed by avatar that the pack
+  lacks, as the 11-22 entry found. The talk cond evaluator's cases 156 to 160
+  (`PLAYER_HAVE_AVATAR` to `PLAYER_TEAM_NOT_CONTAINS_AVATAR`, in `0x1485F5340`, 10 KiB) were not
+  decompiled in this batch. Static trace wanted: those five cases, and which table the lookup
+  under param 1 walks. Nothing built.

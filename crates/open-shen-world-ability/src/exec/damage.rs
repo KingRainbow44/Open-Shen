@@ -52,7 +52,7 @@ const ATTACKER_7_2: [&str; 4] = [
     "StarSuperconductorAddHurtDeltaMixin",
 ];
 
-/// 7.2 only: the 7.2 client swaps its area level for this mixin's; its damage use is unrecovered.
+/// 7.2 only: sets the area level the 7.2 client's override map values read.
 const AREA_LEVEL_OVERRIDE: &str = "AreaLevelOverrideMixin";
 
 /// The excel `type` of official `EntityType` 3, the only attacker `bulletWane` applies to.

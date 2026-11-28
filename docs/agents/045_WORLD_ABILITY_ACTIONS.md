@@ -1625,14 +1625,19 @@ side) under the feature each proves:
   version's codec, which 001 rules out ("the game server never sees a client version").
   Answered (human, 11-21-2026): it stays unread until a recorded 7.2 session shows one.
 - Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
-  Partly recovered (Progress, 11-27-2026): the reaction level coefficient does; the rest of the
-  formula is not traced. Until answered, a hit whose actor's team entity holds it keeps the
-  client's damage number.
+  Partly recovered (Progress, 11-27-2026 and 11-28-2026 16:55:00): the reaction level
+  coefficients read it, and so does `SetSystemValueToOverrideMap` (`ElementLevelCo`, level -1),
+  whose values the attack damage of 860 7.2 abilities reads; its other readers are not traced.
+  Until answered, a hit whose actor's team entity holds it keeps the client's damage number.
 - `SwitchHealToHPDebtsMixin`'s invoke payload: the 7.2 dump has no message for it, and the
   layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
   layout, and does the client send this invoke on top of the `HealHP` the server already
   converts (which would add the debt twice)? Until answered, a switch holding a heal tag check
-  ignores its invoke and converts only through `HealHP`.
+  ignores its invoke and converts only through `HealHP`. Answered (human, 11-28-2026): "Static
+  client recovery or client trace. Investigate which is proper behavior". Static result
+  (Progress, 11-28-2026 17:20:00): the 7.2 invoke argument enum has no entry for this mixin, so
+  no typed 7.2 payload exists; the conversion through `HealHP` stays the only path, and whether
+  the client sends an untyped entry for it is left to the live trace written there.
 
 - Special energy: does the 7.2 client draw Skirk's and Mavuika's gauge from its own
   `ReviveSpecialEnergy` deltas, or from the server's `CUR_SPECIAL_ENERGY` after its
@@ -1653,7 +1658,8 @@ side) under the feature each proves:
   ratio, tags)`, `clear_hp_debt_limit(world, avatar)` and `heal_paying_debts(world, avatar, amount,
   mute) -> DebtHeal`, with no heal tag or modifier id.
 - `AbilityMetaModifierDurabilityChange` in 7.2 has two float fields, 5 and 9: which is
-  `remain_durability` and which `reduce_durability`?
+  `remain_durability` and which `reduce_durability`? Answered (recorded 7.2 sessions, Progress
+  11-28-2026): 5 is `reduce_durability`, 9 `remain_durability`.
 - `AbilityMetaSpecialFloatArgument`: no 7.2 payload candidate was found in the dump; does it stay
   unmapped?
 - The 018 rename of `ConfigGlobalCombat`'s `IJAKKGBINDD` to `defaultTeamAbilities` lives in the
@@ -2855,3 +2861,85 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - CMB-54: every `GenerateElemBall` invoke in the recorded logs carried the typed argument,
     and no `ABILITY_NONE` invoke carried a body. Per the human answer above, a raw body stays
     unread.
+- [11-28-2026] (16:30:00) Durability change on `feat/world-ability-client-recovery`, from the
+  recorded 7.2 server logs: the logged 7.2 argument 16 invokes (about 48,000, `ONLY_SERVER`) carry
+  floats at 5 and 9 only: 9 starts at 50 or 100 and falls tick by tick (9.979, 9.938, 9.917, 9.896
+  on one modifier) beside a 5 that stays fixed (1.25), and 5 is absent while a modifier does not
+  decay. So 5 is `reduce_durability` and 9 `remain_durability`, the order of the 3.4 message (6
+  and 15 there), which official `metaHandleModifierDurabilityChange` stores as the modifier's
+  reduce ratio and remaining durability. The 7.2 bool at 4 never appeared and has no base field.
+  The protocol maps both (009, PRO-314); `meta.rs` needed no change, and the empty change rule
+  (both 0 keeps the stored durability) stays for a change that names neither.
+- [11-28-2026] (16:35:00) CMB-33 on the same branch, static reads of the 7.2 client: the
+  overridden level getter (0x14D646260) has four code callers: the reaction coefficient readers
+  0x14D654830 and 0x14D658000 (the 11-27 entry), a third one, 0x14D658300 (reaction types 6, 36
+  and 37, the same player and monster coefficient columns), and a public wrapper (0x14D646B70)
+  that only the method table references. No attack, defense or level suppression path calls it, so
+  the 7.2 client reads the override only for reaction level coefficients, which the recompute
+  never models (an overdose or reaction tag hit keeps the client number already). Built:
+  `run_mixins` no longer keeps the client number for a team holding `AreaLevelOverrideMixin`,
+  which official 3.4 lacks; test
+  `a_team_area_level_override_leaves_the_server_damage_to_the_formula`, seen failing first.
+  In-game check on CMB-133, unticked (the pack still grants the mixin to no team entity).
+- [11-28-2026] (16:40:00) CMB-109 and CMB-32 on the same branch, static only.
+  - CMB-109: `SetSystemValueToOverrideMap` is the 7.2 class `GEGLFFDMGIJ`: 3.4's `key` and
+    `type` plus a new `DynamicFloat` at 0x68 (`KKFCNNHEPEL`), -1.0 on all 932 7.2 uses, which no
+    3.4 field matches; its run method (0x1507024C0) only hands off to the shared action runner,
+    so what -1 means is not recovered. Official `setSystemValueToOverrideMapHandler` takes the
+    area level from `Scene::getAreaLevel`, which walks the scene level layout's blocks for the
+    area holding the position (`JsonConfigMgr::findLevelAreaConfig`); the 7.2 pack carries no
+    level layout, which is client data the pack lacks, not server data. Still blocked on both.
+    Live trace wanted: hook `GEGLFFDMGIJ`'s `LIPEDAFGEIB` (0x1507024C0) while a Spiral Abyss or
+    arena challenge ability runs it (`ConfigAbility_Activity_ArenaChallengeV4_0`), and read the
+    `DynamicFloat` at +0x68 and the value it writes under `key`, once at a known area level.
+  - CMB-32: the hidden fields of the 7.2 damage mixins were not reached in this batch; the
+    global sub shield, heal by absorb and `ShieldAbsorbed` are server work, not recovery.
+- [11-28-2026] (17:20:00) CMB-71, `SwitchHealToHPDebtsMixin`'s invoke, on
+  `feat/world-ability-client-recovery` (human answer quoted under Open questions), static only.
+  - The 7.2 config class is `ABOINDEIMHC`: three `DynamicFloat`s (0x30, 0x40 `CNJHPKGJDFF`,
+    0x48) and the predicate array (0x38); 3.4 has no such mixin. Its runtime mixin comes from a
+    generic factory (`OINIDOLDLHI`, 0x15381ECB0, into 0x1545901C0 with a method data pointer the
+    dump does not resolve), so the runtime class and any invoke writer are not reachable from
+    the dump.
+  - The 7.2 `AbilityInvokeArgument` enum (129 values, the maintainer-supplied 7.2 version dump)
+    names no heal, debt or switch mixin argument, and no 7.2 message has the float and string
+    pair Starlight decodes (its own handler marks the layout as missing from its dump). The
+    recorded 7.2 server logs with Arlecchino in the team hold no logged unknown invoke field
+    carrying either heal tag. So the 7.2 client sends no typed invoke for this mixin, and the
+    proper behaviour on what is known is the built one: `HealHP` runs the switch server-side and
+    a switch holding a heal tag check ignores any invoke routed to it, so no debt is added twice.
+  - Live trace wanted (to settle an untyped entry): with Arlecchino in the team and Bond of Life
+    on her, use her burst so `Arlecchino_ElementalBurst_Heal` heals her, with the gate trace on;
+    list every `AbilityInvocationsNotify` and `ClientAbilityChangeNotify` entry whose head names
+    the modifier holding the switch (`modifierMixins` of her burst modifier) or whose argument
+    is `ABILITY_NONE` in the same frame, and dump their raw bodies. On the client, hook
+    `ABOINDEIMHC.OINIDOLDLHI` (0x15381ECB0) to get the runtime mixin object, then trace that
+    object's class methods during the heal to see whether any of them builds an invoke entry. No
+    entry means the build is final; an entry with a body gives its 7.2 layout.
+  - No code changed.
+- [11-28-2026] (16:55:00) CMB-33 and CMB-109 corrected on the same branch, static reads of the
+  7.2 client. The 16:35 entry is wrong: the override reaches ordinary hits.
+  - `GEGLFFDMGIJ`'s run method (0x1507024C0) calls the action body 0x14A5F9170, not a shared
+    runner. It evaluates the `DynamicFloat` at 0x68 (`KKFCNNHEPEL`) as a level and branches on
+    `type` (0x70). `ElementLevelCo` (1) with a level below 0 calls 0x14D654830 with no entity,
+    which calls the level getter 0x14D646260 with no entity, which outside its dungeon case
+    returns 0x14D625FF0: the scene's area level, taken from the last entry of the override list
+    (+0x118, its value at +0x34), which is `AreaLevelOverrideMixin`'s level. A level of 0 or
+    more is used as given (0x14D6577D0). The player level types (2 to 4) with a level below 0
+    take the entity's own level. The result is written under `key` (0x60) into the override
+    map. So -1 means "use the area level", as official `setSystemValueToOverrideMapHandler`
+    (`Scene::getAreaLevel`) does, and the 16:40 entry's "what -1 means is not recovered" is
+    settled.
+  - Pack 7.2.0-wave54: 933 uses in 860 abilities, 931 `ElementLevelCo` and 2
+    `PlayerShieldLevelCo`, `KKFCNNHEPEL` -1 on 932. Their keys (`DamageSystemValue` 467,
+    `ElementLevelCo` 152, `LevelEntity_AvatarDot_SystemValue` 120, ...) feed attack
+    `damageExtra`, and none of the 860 is a level element ability, so the overridden level
+    reaches non-reaction damage.
+  - Not traced: 0x14D625FF0's other callers (0x148A44820 and the refresh 0x14D625E90, whose
+    level change event listeners were not followed), and four callers of 0x14D654830
+    (0x14E925280, 0x14D658A10, 0x153C0C300, 0x14B0CB870). Each of these functions has a patch
+    redirect flag, so a shipped client patch can add readers.
+  - Built: c64cfa9cc reverted, so a hit whose team holds `AreaLevelOverrideMixin` keeps the
+    client's number again (`a_team_area_level_override_keeps_the_client_damage`). CMB-33 reopened,
+    blocked on CMB-109 and the untraced readers; CMB-109's only client blocker left is the scene
+    level layout areas the pack lacks.

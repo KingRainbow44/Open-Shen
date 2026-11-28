@@ -1742,3 +1742,10 @@ feature each proves:
   owner check. Official feeds every one of those, banned or not, from the same list of players
   whose current avatar is within the range. One candidate row, unconfirmed (Open question 5);
   details and the owner-in-simulation shortcut under 079#drop-landing-and-spread-constants.
+- [11-28-2026] (17:05:00) WLD-300 (open question 4) on `feat/world-ability-client-recovery`:
+  not reached statically in this batch; the name and title rows are real-named in the pack, so no
+  dump token leads to the HUD code that reads them. Live trace wanted: with both Eye of the Storm
+  monsters spawned (group 133002114's, which shows its name, and 133001112's, which does not),
+  find each monster's entity object by its entity id from the appear, snapshot both and diff
+  their components; a field that differs beyond ids, position and HP is the bar's trigger. Then
+  trace the readers of that field to the server value that sets it.

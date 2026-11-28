@@ -731,6 +731,7 @@ each proves:
   decoded data, not the binary), and the row's users (`AFHGCLFGNOM`, a challenge UI class,
   `CHGOOIEBJNI`, and the static table behind `DIELFCLGHPF`) were not traced to a byte. Settle with
   a capture of a father ending over a running flagged child, or by tracing those users.
+  Live trace wanted (11-28-2026, Progress): the byte is a runtime read of five loaded rows.
 
 ## Progress
 
@@ -1130,3 +1131,19 @@ each proves:
   - STALE, removed: "Full gate green". The world-ability test it waited on is gone from main
     (`a_7_2_added_ability_is_relayed_and_its_id_fails_nothing` no longer exists), and every later
     branch of this plan ran the gate before its merge.
+- [11-28-2026] (16:40:00) DUN-15 on `feat/world-ability-client-recovery`, static only. The row
+  reader (`CIKKHCBLBDC.CNLIBMNOALB`, 0x14A2D4CD0) reads its presence mask as the stored word
+  plus a constant, so the bit order says nothing about the field order, and the stream order is
+  not the pack's (sorted) key order either: no static read ties a pack name to a byte. The pack
+  also carries a ninth flag, `isSettleWhenAllRelatedPlayerExitSightAsChild` (true on 2 rows,
+  written false on the other 961). Nothing changed; the best guess stays.
+  Live trace wanted: read the bytes 0x3C to 0x3F and 0x58 to 0x5B of the loaded `CIKKHCBLBDC`
+  rows 236, 2018, 4005019, 6000011 and 10003002 (find them through the static table's lookup
+  `DIELFCLGHPF` by id). Those five rows set the nine flags in nine different patterns (236
+  `noFailHint` and `isSettleWhenAllRelatedPlayerExitSightAsChild`; 2018 `isForwardTiming`,
+  `noFailHint`, `noSuccessHint`; 4005019 `isBlockTopTimer`, `isSuccessWhenNotSettled`,
+  `noSuccessHint`; 6000011 `isBlockTopTimer`, `isTransBackWhenInterrupt`, `noBeginHint`,
+  `noSuccessHint`; 10003002 `isTransBackWhenInterrupt`, `noPauseHint`), so the set bytes name
+  each flag's byte. Then hook the readers of `isSuccessWhenNotSettled`'s byte in `AFHGCLFGNOM`
+  and `CHGOOIEBJNI` while a father ends over its running flagged child (the sandworm's 2012002
+  or 2012003) to see what the client shows for it.

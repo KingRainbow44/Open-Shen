@@ -233,6 +233,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/proto-v72-map-layer-and-time-lock`).
 - [11-28-2026] (16:53:41) The hide and seek reply command ids entry (051,
   `feat/feature-home-coop-client-recovery`): the 7.2 client handles all eight candidates alike.
+- [11-28-2026] (16:45:00) The summon drop and elite flags entry (048,
+  `feat/world-ability-client-recovery`): the 7.2 client never reads either flag.
 
 ## Entries
 
@@ -2354,6 +2356,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`[{"bundleId": 50910102, "isDefaultActivate": false}]`, one row per bundle), written onto the
   bundle rows at load (017 `server/group_link_default.rs`). A bundle the excel lacks, or one listed
   twice, fails the load. The drops and the photo variable still have none.
+- [11-28-2026] Official 3.4 data sets `isDefaultActivate` on 153 of the 209 bundles it shares
+  with 7.2 (017's entry of that date), which can seed the overlay for those; the post-3.4
+  bundles still need a recording.
 
 ### Expedition content duration
 
@@ -4005,3 +4010,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and a ready settles both; a refused pick confirms the retcode field.
 - **Recoverable:** full.
 - **Recorded:** `[11-28-2026]` plan 051, `feat/feature-home-coop-client-recovery`.
+
+### Summon drop and elite flags
+
+- **Plans:** `048_WORLD_GADGET.md` (world-gadget `monster/summon.rs`), `017_RESOURCES_TABLES.md`
+  (`SummonParams`).
+- **Missing:** which of the 7.2 `Summon` action's unnamed bools are 3.4's `hasDrop` and
+  `isElite`. Today every 7.2 summon is banned from drops and spawns not elite, which is what
+  every official 3.4 `Summon` row gives (all 38 write `hasDrop` false, none sets `isElite`).
+- **Why server-side:** official `summonHandler` alone reads both (the drop ban, the monster's
+  elite flag); the 7.2 client's `Summon` class carries them but none of its methods reads them,
+  so no client code names them. Of its twelve bools the 7.2 pack sets only five, all true:
+  `PJEGBFJJDOB` (`aliveByOwner`), `sightGroupWithOwner`, `ODMJLJOHHCN` (155 rows), `EPHJMNGALHH`
+  (133) and `KKIEMHEJMHG` (17: the moon slimes' and the gecko's summons). On the 38 summons whose
+  monsters 3.4 already summoned, `ODMJLJOHHCN` is true on all and the other two never, so none
+  of the three is `hasDrop`; `KKIEMHEJMHG`, on post-3.4 summons only, is the one candidate left
+  for either flag, beside the bools no row sets.
+- **Packets:**
+  - `SceneEntityAppearNotify` (down) for each summoned monster (its `SceneMonsterInfo`
+    `owner_entity_id` and `summoned_tag` set): `is_elite`. Record a moon slime summon
+    (`ConfigAbility_Monster_Slime_Moon`, monster 20010102 and its siblings), the gecko's
+    (26302103) and one 3.4-era summon (a Fatui cryo mage's cicin, 20011801) as the control.
+  - After killing each of those summons: the drop `SceneEntityAppearNotify`s (down) that follow
+    its `LifeStateChangeNotify` (down), and any HP drop as its HP falls.
+- **Derivation:** a summon of a `KKIEMHEJMHG` row appearing elite, or dropping, names that key
+  as `isElite` or `hasDrop`; the control row must show neither. One recording per summon kind.
+- **Recoverable:** full for the rows recorded; a flag no 7.2 row sets stays unnamed, which
+  changes nothing.
+- **Recorded:** `[11-28-2026]` plan 048, `feat/world-ability-client-recovery`.

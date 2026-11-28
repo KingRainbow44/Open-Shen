@@ -258,8 +258,8 @@ pub struct AvatarCostumeRow {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct AvatarFlycloakRow {
-    /// 3.4's `flycloakId`; 7.2's other scrambled key equals it on every row.
-    #[serde(rename = "FBBOPPGICOK")]
+    /// Packs built before 018's name map carry the 7.2 dump's scrambled key.
+    #[serde(rename = "flycloakId", alias = "FLEHHGDBLBH")]
     pub flycloak_id: u32,
 }
 
@@ -862,6 +862,16 @@ mod tests {
                 (350001, ItemId(341501), WeaponType::Bow),
             ]
         );
+    }
+
+    #[test]
+    fn a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by() {
+        let scrambled: AvatarFlycloakRow =
+            serde_json::from_str(r#"{"FLEHHGDBLBH": 140001, "FBBOPPGICOK": 999999}"#).unwrap();
+        let named: AvatarFlycloakRow = serde_json::from_str(r#"{"flycloakId": 140002}"#).unwrap();
+
+        assert_eq!(scrambled.flycloak_id, 140001);
+        assert_eq!(named.flycloak_id, 140002);
     }
 
     #[test]

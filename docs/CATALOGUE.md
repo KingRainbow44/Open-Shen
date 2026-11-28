@@ -4682,9 +4682,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
     `affixList` joining the summoned monster's affixes built / the summon's `isElite` not built
-  - blocked: client recovery (the 7.2 `Summon` keys for `hasDrop` and `isElite`: two of the
-    class's twelve bools, which the class's own 7.2 methods never read; until then a 7.2 summon
-    drops no HP drops)
+  - blocked: server data (079 "Summon drop and elite flags": the 7.2 client never reads
+    `hasDrop` or `isElite`, so only official spawns name their keys; until then a 7.2 summon
+    drops no HP drops and is not elite, as every official 3.4 summon row has it)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
@@ -6392,9 +6392,10 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
 - [ ] **CMB-32** The S4 damage side left: the resistance actions, the global sub shield, the shield that heals by absorbed damage and `ShieldAbsorbed` (the shield's server-side absorbed amount), and the damage mixins 7.2 still hides a field of (the `elementTypeModifier` ones are read, CMB-128).
   - partial: element, elite and global main shields built / global sub shield, heal-by-absorb, `ShieldAbsorbed`, resistance actions not built
   - blocked: client recovery (the 7.2 fields of those mixins)
-- [ ] **CMB-33** Decide whether the 7.2 client's damage formula reads the area level `AreaLevelOverrideMixin` overrides; until then a hit whose team holds it keeps the client's number.
-  - partial: the reaction level coefficient reads the overridden level / the rest of the formula not traced
-  - blocked: client recovery (045 open question: area level override, the non-reaction part)
+- [ ] **CMB-33** Model the area level `AreaLevelOverrideMixin` overrides; until then a hit whose team holds it keeps the client's number (CMB-133).
+  - partial: the 7.2 client reads the overridden level for reaction level coefficients and for `SetSystemValueToOverrideMap`'s `ElementLevelCo` values, which the attack damage of 860 7.2 abilities reads (045, 11-28-2026) / its other readers not traced
+  - blocked: client recovery (the overridden area level's untraced readers, 045 11-28-2026)
+  - blocked: prerequisite (CMB-109's `SetSystemValueToOverrideMap`)
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
@@ -6575,7 +6576,8 @@ Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/m
   - unblocked: both keys are named in the resource pack's `Ability` binout name map (018, `LEKFLPFPKLC` and `GLMIOJMEJMA`), nothing left to build; a pack built from that name map is needed
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the bond stops at the cap while the modifier lasts.
 - [ ] **CMB-71** Confirm `SwitchHealToHPDebtsMixin`'s 7.2 invoke layout and whether the client sends it on top of the server's `HealHP` conversion (built: a switch holding a heal tag check ignores its invoke).
-  - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload)
+  - partial: no 7.2 invoke argument names the mixin, so no typed payload exists and `HealHP` converts alone (045, 11-28-2026) / an untyped entry is not ruled out
+  - blocked: client recovery (the live trace 045 writes for Arlecchino's burst heal)
 - [x] **CMB-72** `EntityFightPropChangeReasonNotify` carries `change_hp_debts` on 7.2, at 11, the reason the 7.2 client's HP debt branch reads.
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
   - [ ] **In-game:** with an HP-debt avatar in the team, take Bond of Life with its skill, then heal it off; the gate trace shows each debt change's `EntityFightPropChangeReasonNotify` (2257) with field 11 set (51 or 41 while it moves, 2 when paid off), and the bond bar fills and drains with no stale bar left.
@@ -6816,7 +6818,8 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
 - [x] **CMB-161** `CopyGlobalValue` copies the applier's reaction damage into the server map, only under its switch and its one rule.
   - unit-tested: world-ability `copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`, `copy_global_value_copies_nothing_off_the_switch_or_its_one_rule`
 - [ ] **CMB-109** The stage 1 value actions left: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and `SetOvergrowDamgeToGlobalValue`.
-  - blocked: client recovery (their 7.2 inputs, see 045's progress)
+  - blocked: client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; `SetSystemValueToOverrideMap`'s 7.2-only `KKFCNNHEPEL`, -1 on every use, means "use the area level", 045 11-28-2026)
+  - blocked: prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`)
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
   - [x] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).
@@ -6968,7 +6971,7 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
   - see also: DUN-14, PLT-309
   - [ ] **In-game:** on a pack of format 2.14, in co-op at the temari ball of group 133220185 (`tp -3040 204 -4232 3`), the host starts the hide ball round (child challenge 236) with the guest standing near, then walks out of the group's range while the guest stays; the round fails at once (its banner goes, `DungeonChallengeFinishNotify` 5786 in the trace) though the guest still sees the group.
 - [ ] **DUN-15** Settle which 7.2 row byte is `isSuccessWhenNotSettled` and what the client does with a father ending over a running flagged child, to confirm or replace the best guess.
-  - blocked: client recovery (the row reader's byte for the flag)
+  - blocked: client recovery (the row byte for the flag, a runtime read of five loaded rows that 047 names, 11-28-2026)
 
 ### 8.4 Challenge records
 Crates: world-group (`challenge/record.rs`). Plans: 047. Milestones: M2.
@@ -7532,14 +7535,15 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
 - [ ] **QST-39** The post-3.4 conds the 7.2 data uses (54 types in the 7.2.0 pack, all in talk begin conds the 7.2 client checks; no accept row names one, so none blocks a main today). Recovered from the 7.2 client's talk cond evaluator and built as accept conds: `QUEST_STATE_NOT_EQUAL`, `QUEST_GLOBAL_VAR_NOT_EQUAL`, `STATE_INTERVAL`, `ITEM_NUM_GREATER`, `ITEM_NUM_LESS`, `ITEM_NUM_EQUAL`, `QUEST_VAR_NOT_EQUAL` and `PRESENT_AT_SPECIFIC_SCENE` (negated by a second param of 1); a global var write, an item count change and a state change of the first named quest re-run their accept checks. `IN_VEHICLE_BY_FEATURETAG`, `PACK_HAVE_ANY_ITEM`, the `PLAYER_*_AVATAR` kinds, `GROUP_GADGET_STATE_EQUALS` and the rest have no handler.
   - partial: 8 recovered and built / the avatar kinds (a feature tag per avatar config), `PACK_HAVE_ANY_ITEM`, `PACK_HAVE_ITEM_WITH_ID`, `WORLD_LEVEL_REACH` (no world level limit change event) and the vehicle, gadget, story and activity kinds
   - unit-tested: player-quest `state_interval_holds_from_the_first_quest_s_start_until_the_second_ends`, `quest_var_conds_read_the_parent_of_the_accepting_quest`, `global_var_conds_compare_signed_against_the_row_default`, `item_num_conds_compare_the_held_count_strictly`, `present_at_specific_scene_with_a_second_param_of_one_holds_outside_its_scene`, `an_item_count_change_either_way_accepts_quests_waiting_on_that_count`, `a_global_var_write_accepts_quests_waiting_on_it_leaving_a_value`, `starting_a_quest_accepts_quests_waiting_on_its_state_interval`, `every_recovered_entry_is_marked_recovered`, `the_recovered_state_conds_read_every_pack_talk_cond_as_a_fresh_player_s_client_would` (real pack); resources `post_quest_index_and_entrances_read_the_post_3_4_state_conds`
-  - blocked: client recovery (the avatar config table behind the `PLAYER_*_AVATAR` feature tags)
+  - blocked: client recovery (the table behind the `PLAYER_*_AVATAR` feature tags: the pack's avatar feature tag groups or a config table it lacks, 059 11-28-2026)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** on a pack whose accept row gives a step `QUEST_STATE_NOT_EQUAL` [q, 0], accept quest q (a talk or `quest accept`); the step shows in `QuestListUpdateNotify` right after q, with no relog.
     - blocked: prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does)
   - [ ] **In-game:** on a pack whose accept row gives a step `QUEST_GLOBAL_VAR_NOT_EQUAL` [k, the key's default], finish the step whose exec sets global var k; the waiting step is accepted in the same `QuestListUpdateNotify` burst.
     - blocked: prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does)
-- [ ] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742): the 3.4 data names it, but the 3.4 server has no handler for it, so it is unbuilt and blocks 20742.
-  - blocked: client recovery (which game hours count as daytime, by the recovery rule of 059)
+- [x] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742) holds at any hour: the 3.4 data names it, and official `checkCond` has no case for it, so its `default:` holds.
+  - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`
+  - [ ] **In-game:** with main 20742's parent accepted, set the clock in the Paimon menu to 00:00 and meet the step before 2074201; 2074201 is accepted in the next `QuestListUpdateNotify`, as it is at noon.
 - [ ] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb (the 7.2 data has no `finishCondComb` or `failCondComb` for 103 finish and 17 fail lists, read as AND).
   - partial: read as AND, so none becomes impossible / some read as an OR (16 `ENTER_ROOM` plus `PRESENT_AT_SPECIFIC_SCENE` lists wait for a fresh room entry; 303804 needs all four scenes)
   - blocked: server data (079 "Quest accept data")
@@ -10011,14 +10015,14 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     resets it to 0.
 - [x] **FEA-171** Group link bundles: an open activity registers its bundles (or the `grouplink` console command), each with its map mark and groups; the owner and a joining guest get `GroupLinkAllNotify` (rank 5800, after the owner's first scene init); a settled or removed activity drops its bundles and their marks.
   - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
-  - partial: the mark shown at register reads an unconfirmed `isDefaultShowMark` column; `isDefaultActivate` comes only from the optional `Server/GroupLinksBundleDefault.json` overlay, so other bundles start deactivated
+  - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069); `isDefaultActivate` comes only from the optional `Server/GroupLinksBundleDefault.json` overlay, so other bundles start deactivated
   - blocked: server data (079 "Group link bundle server fields")
   - see also: ACC-241, PLT-175
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016
     @<uid>` (scene 3) and relog again; the Vintage camp mark near `tp 2031 230 -686 3` still shows
-    on the map. The mark shown at register is unverified: it reads the 7.2 `isDefaultShowMark`,
-    which AstaPS-Resource names `showAreaOnMap` (017).
+    on the map. The mark shown at register reads the 7.2 `isDefaultShowMark`, which matches
+    official 3.4's default mark column row for row (017).
   - [x] **In-game:** with bundle 20160112 registered as above, run `open-shen-cli activity calendar
     remove activity 2016001`; the camp mark goes (`GroupLinkDeleteNotify`). Teleport out of the
     camp's range (`tp 1291 300 -1049 3`), then back to `tp 2031 230 -686 3`; group 133001184 no
@@ -13469,7 +13473,6 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - unit-tested: resources `a_row_sets_its_bundle_either_way_and_the_rest_keep_theirs`, `a_bundle_listed_twice_names_file_and_row`, `a_bundle_the_excel_lacks_fails_the_load`, `a_row_without_its_flag_or_with_another_field_is_refused`
   - see also: FEA-171
   - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open activity registers, log in and reach that activity's area; the bundle shows active on the map at once, with no group script activating it first.
-  - blocked: client recovery (which 7.2 `GroupLinksBundle` column is `isDefaultShowMark`)
   - blocked: server data (079 "Group link bundle server fields")
   - plan: 017, 069
 - [x] **PLT-176** The pack build tool turns the extracted 7.2 data into a pack: excel merge, rename and normalisation, binout with real path hashes, name indexes from both text map sets, scripts with a compile check and scene point arrays, placeholder file names recovered, `build --zip`, format 2, and a `validate` command against `open-shen-resources`.
@@ -13487,8 +13490,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - blocked: prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from)
   - plan: 018
 - [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
-  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`), and the special proud skill open keys are located by type (018, 11-27-2026; no source names their params) / the glider id pair is not
-  - blocked: client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout)
+  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`), the special proud skill open keys are located by type (018, 11-27-2026; no source names their params), and the glider pair is recovered (`FLEHHGDBLBH` `flycloakId`, the key the 7.2 client tables its rows by; `FBBOPPGICOK` `materialId`, inferred from 3.4's field order; 018, 11-28-2026) / the glider pair is not yet in `names/excel/`
+  - unit-tested: resources `a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by`
   - plan: 018
 - [x] **PLT-283** The obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys are named (`filterType`, `filterFactor`, `filterParamList`).
   - plan: 018, 058
@@ -14017,6 +14020,11 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - unit-tested: proto-v72 `v72_modifier_change_reads_durability_zero_at_3_and_mute_remote_at_13`
   - partial: the client's fields 2 and 4 are unmapped
   - [ ] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
+- [x] **PRO-314** `AbilityMetaModifierDurabilityChange` (argument 16) carries `reduce_durability` at 5 and `remain_durability` at 9, so the server stores a 7.2 modifier's durability instead of keeping the old one.
+  - unit-tested: proto-v72 `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`
+  - partial: the 7.2 bool at 4 has no base field and stays unmapped
+  - see also: CMB-150
+  - [ ] **In-game:** apply Hydro to a hilichurl and wait for the aura to fade; the gate trace decodes each argument 16 invoke with `remain_durability` falling tick by tick beside a fixed `reduce_durability` and no unknown field.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
   - partial: 778, 897, 547, 550, 636 and other 7.2-only `AttackResult` numbers stay unmapped

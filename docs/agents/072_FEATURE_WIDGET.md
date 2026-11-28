@@ -1526,3 +1526,10 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     holds under FEA-183 to FEA-201, where their state lives (FEA-183, FEA-184, FEA-191, FEA-192
     and FEA-196 have ticked ones there; none was run in this task). The list now names the
     catalogue features per file.
+- [11-28-2026] (17:05:00) FEA-182 on `feat/world-ability-client-recovery`: the 20 unresolved
+  `$type` names are not class names in the 7.2 dump, and the obfuscated widget keys
+  (`ANJPPGKNHOM`, `PBDAPEPEFGL` and the rest) are not dump field names either, unlike the excel
+  and ability action keys, so the dump's class tree cannot match them. Still a runtime read:
+  hook the 7.2 client's config type lookup while `ConfigWidgetNew` loads and log each `$type`
+  string with the class it resolves to, then match those classes' base classes to the 3.4
+  `ConfigWidget*` tree (the resolver was not located in this batch).
