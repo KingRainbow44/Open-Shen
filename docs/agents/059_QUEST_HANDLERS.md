@@ -200,9 +200,15 @@ Superseded in part by the slice A build (see Progress): accept checks run where 
 item, every other kind tries all its candidates.
 
 ```rust
-/// LogicType rules from 058; an unsupported kind is false (gated out unless a GM forced it).
+/// LogicType rules from 058; an unsupported kind holds, as official `checkCond`'s `default:`.
 pub fn eval_conds(cx: &CondCx, comb: LogicType, conds: &[QuestCond]) -> bool;
 ```
+
+The `default:` reading is official; `[game.quest] strict_unsupported_cond` (player-quest's
+`QuestConfig`, off by default) reads an unsupported or unknown kind false instead, stricter than
+official. The gate still blocks a main using one (058), so the default matters for a live parent's
+later steps and forced chains. Contents have no such default: official moves progress only on a
+matching event, so a content kind with no handler never moves.
 
 Accept checks run (official `tryAcceptQuestByCond(type, param)`) when a change named in a cond
 handler's `on` happens: 058 looks up `QuestTables::by_accept_cond[(kind, first param)]` for each
@@ -973,7 +979,9 @@ Unit tests, each in the file of the handler group:
 
 - `cond.rs`: `handler_tables_are_sorted_and_unique`,
   `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`,
-  `an_unsupported_cond_evaluates_false`, `complete_talk_holds_only_while_its_talk_is_raised`,
+  `an_unknown_or_unsupported_cond_holds_as_official_s_default`,
+  `strict_unsupported_cond_reads_an_unknown_or_unsupported_cond_false`,
+  `complete_talk_holds_only_while_its_talk_is_raised`,
   `lua_notify_cond_matches_the_raised_key`.
 - `cond/state.rs`: `state_equal_holds_only_for_the_named_state`,
   `state_not_equal_holds_for_a_quest_that_never_existed`.
@@ -2691,3 +2699,19 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     the current scene is not `params[0]`, so official fails it the same way. The step is meant to
     start inside dungeon 1212 (802101 finishes on `ENTER_DUNGEON`); the forced accept outside it
     is the cause. No change.
+- [11-28-2026] (07:45:00) on `feat/player-quest-official-cond-default`: an unknown or unsupported
+  accept cond holds, as official 3.4's `checkCond` `default:` (the Evaluating conditions design
+  above). `cond::holds` is the one reading, shared by `eval_conds`, the cond meet check and the
+  chain check; it logs each such type once per process at `debug!`. `[game.quest]
+  strict_unsupported_cond` (player-quest's `QuestConfig`, inserted by the game, off by default)
+  reads it false, stricter than official. Contents are unchanged: official moves a content's
+  progress only on a matching event. The startability gate still blocks a main using an
+  unsupported cond kind (058), so the default reaches a live parent's later steps and forced
+  chains only. Tests seen failing on a `todo!()` stub first:
+  `an_unknown_or_unsupported_cond_holds_as_official_s_default`,
+  `strict_unsupported_cond_reads_an_unknown_or_unsupported_cond_false`,
+  `an_unsupported_or_unknown_accept_cond_holds_and_is_no_touchpoint`. The chain check on
+  7.2.0-wave52 is unchanged (080 Progress, 11-28). Also `ENTER_DUNGEON` now counts only an entry
+  of enter type `ENTER_DUNGEON` (`EnteredScene::enter_type`), test
+  `only_an_enter_dungeon_entry_into_a_dungeon_raises_the_dungeon_content`, seen failing first.
+  In-game: QST-287, not run.
