@@ -5224,7 +5224,7 @@ Crates: world-gadget (`view.rs`). Plans: 048, 069. Milestones: M8.
     pans and the marker vanishes.
   - [x] **In-game:** after viewing the Starfell Lake viewpoint (`tp 2495 245 -1413 3`, group
     133003635), log out and back in, then return to it (one-off in its script); the marker is gone.
-  - [ ] **In-game:** on a pack carrying `Server/ViewpointOneoff.json`, `tp 2426 246 4903 3` to the
+  - [x] **In-game:** on a pack carrying `Server/ViewpointOneoff.json`, `tp 2426 246 4903 3` to the
     viewpoint of group 133403728 (config 728001, no `isOneoff` in its script, at 2429 243 4906) and
     view it; log out and back in, walk away until the group unloads and return. The marker stays
     gone and the Archive's Scenery Spots page still lists it.
@@ -8448,7 +8448,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - plan: 061 (task "M8 battle pass activity kinds"), 062 ("Fungus fighter")
   - crates: player-watcher (`table.rs`), feature-activity (`fungus_fighter.rs`), game (`console/commands.rs`)
   - see also: ACC-278, FEA-266, QST-181, QST-272
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`, `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in; in chat `fungus capture 1` and `fungus cultivate 1 9`; the gate trace shows `ActivityUpdateWatcherNotify` with watcher 1201711 at 1 of 1 and none for 1201721 (step limit 7). Then `fungus cultivate 1 7`; 1201721 goes to 1 of 1.
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`, `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in; in chat `fungus capture 1` and `fungus cultivate 1 9`; the gate trace shows `ActivityUpdateWatcherNotify` with watcher 1201711 at 1 of 1 and none for 1201721 (step limit 7). Then `fungus cultivate 1 7`; 1201721 goes to 1 of 1.
   - [ ] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
@@ -10266,7 +10266,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `a_met_cond_plans_its_meet_execs_and_an_expired_one_its_expire_execs`, `a_refresh_replays_only_the_dynamic_group_execs`, `a_meeting_cond_runs_its_meet_execs_once`, `a_relog_loads_the_met_conds_groups_again_and_nothing_else`, `an_expiring_cond_runs_its_expire_execs`, `a_chess_step_cond_meets_from_day_three_once_its_quest_is_finished`, `a_meeting_cond_activates_its_sale_and_lists_it_in_the_cond_notify`, `an_expiring_cond_deactivates_its_sale`, `a_sale_the_pack_lacks_changes_nothing`, `activity_info_lists_the_sales_of_the_opening_records_asked_for`, `the_upgrade_ratio_is_the_largest_opening_sale_of_that_weapon`, `a_meeting_cond_sends_its_notify_mail_with_the_schedule_end`, `the_notify_mail_goes_once_per_schedule`, `a_new_schedule_sends_the_notify_mail_again`, `a_login_re_evaluates_the_conds_of_an_ongoing_record`, `activities_round_trip_through_the_save_part`; resources `the_cond_exec_names_read_as_their_actions`, `a_weapon_upgrade_sale_reads_its_weapon_and_ratio`, `an_unreadable_weapon_upgrade_param_fails_the_load`, `the_real_pack_sale_8_raises_weapon_13419_upgrades_by_half`; player-core `a_sale_multiplies_each_food_and_ore_before_the_sum_and_keeps_the_fraction`, `the_leftover_under_a_sale_is_counted_back_in_unsold_exp`, `a_registered_sale_levels_the_weapon_further_at_the_same_mora`; types `the_wall_clock_text_reads_the_zones_local_time`
   - partial: the base types above run / the notify mail goes without its template's `rewardId` items (the mail path sends no template reward), and cond default edits, scene point hiding, bundle unregistering, game time and business-info groups, transfer point interaction, score limits, banner notifies and every kind's own types are logged and not run
   - see also: FEA-348
-  - [ ] **In-game:** with activity 2016 open and cond 2016020 met (on days 1 to 18, quest 4007813
+  - [x] **In-game:** with activity 2016 open and cond 2016020 met (on days 1 to 18, quest 4007813
     finished), open the upgrade page of weapon 13419; the sale 8 bonus tip shows, the gate trace
     shows `ActivitySaleChangeNotify` for sale 8 and `GetActivityInfoRsp` lists 8 in
     `activated_sale_id_list`, and feeding it one Mystic Enhancement Ore adds 15000 exp for 1000 Mora.
@@ -10595,7 +10595,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`)
   - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id)
   - unit-tested: resources `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
     with `<begin>` three days ago and `<end>` a month later, log in, then
     `quest accept 7368101 --force` and `quest finish 7368101`; the gate trace shows an
     `ActivityInfoNotify` for 2016 whose vintage detail has `booth_data.is_open` set.
@@ -10721,14 +10721,14 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-271** Winter camp (2009): once official's open execs ran, explore and battle stages start by priority on their open day with their bundles registered; snow drifts (`WinterCampSnowDriftInteract`) grant an unused drop of the stage group and the last finishes the stage.
   - unit-tested: feature-activity `the_open_exec_starts_the_first_stages_on_their_open_day`, `a_snow_drift_drop_comes_from_the_stage_group`, `the_last_snow_drift_finishes_the_stage_and_starts_the_next`, `each_started_stage_registers_its_group_link_bundle`, `pick_drop_skips_given_drops_and_answers_none_past_them`; script-feature-activity `the_bundle_ids_follow_the_started_stages`, `the_bundle_ids_are_minus_one_without_the_activity`, `a_snow_drift_records_once_and_the_last_one_finishes_the_stage`, `a_snow_drift_is_refused_without_the_activity_or_the_frames_group`
   - partial: battles, races and the detail are FEA-343; snowmen and gifts are not built
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 2009.
 - [x] **FEA-272** Find hilichurl (5024): `FinishFindHilichurlLevel` finishes the next day's level from its group, its conds and `FINISH_FIND_HILICHURL_LEVEL` watcher move, with `CommonPlayerTipsNotify`.
   - unit-tested: feature-activity `a_finished_level_moves_the_watchers_of_its_day_and_of_any_day`, `a_level_finishes_from_its_group_and_updates_the_conds`, `a_settled_find_hilichurl_refuses_its_levels`; script-feature-activity `a_level_finishes_only_from_its_own_group_in_day_order`, `a_level_is_minus_one_without_the_activity_or_the_frames_group`
   - partial: assignments and the detail are FEA-344
   - blocked: server data (079 "Common Lua module bodies")
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5024.
   - [ ] **In-game:** waits on the `V1_5/HilichurlLevel` common module body
@@ -13171,7 +13171,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
 - [x] **PLT-285** `Server/MaterialDelete.json` ships the official 3.4 server's 98 rows (`Extracted`, pack format 2.13) and `GachaProbRuleConfig`'s character event rule its `radiance` (`Recovered`).
   - unit-tested: resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`, `a_prob_rule_reads_its_item_type_rows_and_radiance_table`
   - see also: ACC-124
-  - [ ] **In-game:** on a pack carrying the seeded `Server/MaterialDelete.json`, `give 101801 1 @100000005` (Asterism Shard, a `DateTime` row whose time has passed); it leaves the bag at once and the bag's expired items dialog lists it.
+  - [x] **In-game:** on a pack carrying the seeded `Server/MaterialDelete.json`, `give 101801 1 @100000005` (Asterism Shard, a `DateTime` row whose time has passed); it leaves the bag at once and the bag's expired items dialog lists it.
   - plan: 018, 055, 063
 - [x] **PLT-309** The pack tool seeds `DungeonChallengeConfigData`'s `isSettleWhenAllRelatedPlayerExitSightAsChild` on every row from the official 3.4 values (`seeds/DungeonChallengeSettleOnExitSight.json`), pack format 2.14.
   - plan: 018, 047
