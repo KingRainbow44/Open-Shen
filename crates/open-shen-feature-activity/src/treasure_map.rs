@@ -419,7 +419,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let (detail, days) = load(world, player, activity)?;
 
     let mut region_info_list = Vec::new();
-    for bin in &detail.regions {
+    let mut active_region_index = 0;
+    for (index, bin) in detail.regions.iter().enumerate() {
         let Some(row) = tables.regions.get(bin.region_id) else {
             continue;
         };
@@ -432,6 +433,9 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             region_id: row.id,
             ..TreasureMapRegionInfo::default()
         });
+        if index < detail.active_region_index as usize {
+            active_region_index += 1;
+        }
     }
     let bonuses = detail.bonuses.iter();
     let bonus_challenge_list = bonuses
@@ -442,7 +446,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         region_info_list,
         bonus_challenge_list,
         currency_num: detail.currency_num,
-        active_region_index: detail.active_region_index,
+        active_region_index,
         treasure_close_time: days.begin_of(map.treasure_days.saturating_add(1)),
         preview_reward_id: map.preview_reward_id,
         min_open_player_level: min_open_level(world, player, activity),
@@ -1419,7 +1423,7 @@ mod tests {
     }
 
     #[test]
-    fn the_detail_reports_region_progress_the_currency_and_the_active_region() {
+    fn the_detail_reports_the_currency_and_the_active_region() {
         let mut harness = opened();
         let activity = ActivityId(TREASURE_MAP);
         finish_region_one(&mut harness);
@@ -1430,12 +1434,44 @@ mod tests {
         };
 
         let saved = saved(&harness);
-        let first = &info.region_info_list[0];
-        assert_eq!(first.current_progress, TREASURE_SPOT_TOKENS);
-        assert_eq!(first.goal_points, TREASURE_SPOT_TOKENS);
         assert_eq!(info.active_region_index, 1);
         assert_ne!(saved.currency_num, 0);
         assert_eq!(info.currency_num, saved.currency_num);
+    }
+
+    #[test]
+    fn the_detail_reports_region_progress_apart_from_its_goal() {
+        let mut harness = opened();
+        let activity = ActivityId(TREASURE_MAP);
+        add_tokens(&mut harness.world, harness.player, 5);
+
+        let Some(Detail::TreasureMapInfo(info)) = detail(&harness.world, harness.player, activity)
+        else {
+            panic!("no treasure map detail");
+        };
+
+        let first = &info.region_info_list[0];
+        assert_eq!(first.current_progress, 5);
+        assert_eq!(first.goal_points, TREASURE_SPOT_TOKENS);
+    }
+
+    #[test]
+    fn the_active_index_counts_only_the_regions_sent() {
+        let mut harness = opened();
+        let activity = ActivityId(TREASURE_MAP);
+        let mut stored = saved(&harness);
+        stored.regions.insert(0, region_bin(99));
+        stored.active_region_index = 2;
+        write_detail(&mut harness.world, harness.player, activity, &stored);
+
+        let Some(Detail::TreasureMapInfo(info)) = detail(&harness.world, harness.player, activity)
+        else {
+            panic!("no treasure map detail");
+        };
+
+        let sent: Vec<u32> = info.region_info_list.iter().map(|r| r.region_id).collect();
+        assert_eq!(sent, [1, 2]);
+        assert_eq!(info.active_region_index, 1);
     }
 
     #[test]

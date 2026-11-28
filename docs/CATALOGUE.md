@@ -987,6 +987,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
   - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
   - [ ] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
+  - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own team only.
 
 ### 1.35 Waypoints, areas, world scenes and forces
 Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
@@ -4599,7 +4600,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     drops no HP drops)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
-    `a_summon_takes_its_actions_affixes`,
+    `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
     `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
     `a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner`,
     `a_summon_takes_its_summoners_group_vision_type`,
@@ -4616,7 +4617,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
     `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
     `a_gadget_item_reads_its_make_gadget_op`,
-    `a_7_2_summon_reads_its_affix_list_and_level_delta_keys`; player-core
+    `a_7_2_summon_reads_its_affix_list_and_level_delta_keys`,
+    `a_summon_level_delta_that_is_not_an_integer_stays_a_summon`,
+    `a_summon_affix_list_skips_null_and_negative_entries`; player-core
     `a_gadget_item_makes_its_gadget`
   - [ ] **In-game:** `spawn monster 20012301` (`Slime_Moon_01`) and fight it until it summons its
     small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
@@ -10634,7 +10637,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     no events page for 5024, R12-1).
 - [x] **FEA-273** The treasure map kind past its reduced state: regions and their unlock, the detector, fragments, the mp groups, the bonus challenge, tokens as currency, quests and the detail.
   - plan: 062 (task "The treasure map, winter camp and find hilichurl kinds past their reduced state")
-  - unit-tested: feature-activity `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`, `fragments_split_evenly_with_the_remainder_drawn`, `the_active_region_is_the_indexed_one_inside_its_days`, `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`, `tokens_fill_the_active_region_and_the_currency`, `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`, `taking_a_spot_records_it_done_and_unregisters_it`, `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`, `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`, `taking_a_bonus_reward_opens_its_challenge`, `a_won_bonus_challenge_pays_once_and_unregisters_its_group`, `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`, `the_detail_lists_regions_bonuses_and_the_close_time`, `the_detail_reports_region_progress_the_currency_and_the_active_region`, `the_fragment_cond_reads_the_bonus_fragments`; resources `a_bonus_region_reads_the_scrambled_unlock_region`; player-core `classify` knows item 114
+  - unit-tested: feature-activity `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`, `fragments_split_evenly_with_the_remainder_drawn`, `the_active_region_is_the_indexed_one_inside_its_days`, `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`, `tokens_fill_the_active_region_and_the_currency`, `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`, `taking_a_spot_records_it_done_and_unregisters_it`, `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`, `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`, `taking_a_bonus_reward_opens_its_challenge`, `a_won_bonus_challenge_pays_once_and_unregisters_its_group`, `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`, `the_detail_lists_regions_bonuses_and_the_close_time`, `the_detail_reports_the_currency_and_the_active_region`, `the_detail_reports_region_progress_apart_from_its_goal`, `the_active_index_counts_only_the_regions_sent`, `the_fragment_cond_reads_the_bonus_fragments`; resources `a_bonus_region_reads_the_scrambled_unlock_region`; player-core `classify` knows item 114
   - partial: regions, tokens as currency, region finish with fragments and its watcher, bonus unlock, challenge and reward, the fragment cond, the detector and the detail with each region's progress and goal, the currency and the active region index / the mp groups (no `mpGroupId` in 7.2 rows, so the mp spot flags and count stay unset), the mid-region fragment draw, the detector's play team entity and removal at the end, the token spend, the currency, region, pre and guide task notifies (no 7.2 command)
   - [ ] **In-game:** with 5011 open (as in FEA-270's check), open the event page; the regions list with their unlock days and the bonus spots with their state.
   - [ ] **In-game:** use the treasure map detector inside the first region; the region circle and the spot marks show on the map, and outside it the detector answers too far away.

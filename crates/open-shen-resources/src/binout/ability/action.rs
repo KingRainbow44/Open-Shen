@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use open_shen_types::{FightProp, GadgetId, ItemId, MonsterId};
 use serde::Deserialize;
+use serde::de::Deserializer;
 use serde_json::Value;
 use tracing::debug;
 
@@ -782,10 +783,31 @@ pub struct SummonParams {
     pub alive_by_owner: bool,
     pub has_drop: bool,
     pub is_elite: bool,
-    #[serde(alias = "PGPKECLLGBH")]
+    #[serde(alias = "PGPKECLLGBH", deserialize_with = "level_delta")]
     pub level_delta: i32,
-    #[serde(alias = "DBHGLFOFDIE")]
+    #[serde(alias = "DBHGLFOFDIE", deserialize_with = "affix_ids")]
     pub affix_list: Vec<u32>,
+}
+
+/// Official `DynamicInt`: a `%key` or any non-number reads 0, as no ability value resolves it here.
+fn level_delta<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+
+    Ok(match DynamicFloat::deserialize(&value) {
+        Ok(DynamicFloat::Const(delta)) => delta as i32,
+        _ => {
+            debug!("Summon levelDelta {value} read as 0");
+            0
+        }
+    })
+}
+
+/// Null and negative entries are dropped, so one bad id cannot invalidate the whole action.
+fn affix_ids<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    let value = Vec::<Value>::deserialize(deserializer)?;
+    let ids = value.iter().filter_map(|id| id.as_u64()?.try_into().ok());
+
+    Ok(ids.collect())
 }
 
 /// `gadgetInfo.configID`, the gadget id of the target's sub creatures to kill.
@@ -2055,6 +2077,38 @@ mod tests {
 
         assert_eq!(params.affix_list, [62405, 62432]);
         assert_eq!(params.level_delta, 2);
+    }
+
+    #[test]
+    fn a_summon_level_delta_that_is_not_an_integer_stays_a_summon() {
+        let parse = |delta: &str| {
+            let json = format!(r#"{{ "monsterID": 30011292, "PGPKECLLGBH": {delta} }}"#);
+            let summon = ActionParams::parse(ActionKind::Summon, &object(&json));
+            let ActionParams::Summon(params) = summon else {
+                panic!("not a summon: {summon:?}");
+            };
+            params.level_delta
+        };
+
+        assert_eq!(parse(r#""%SummonLevel""#), 0);
+        assert_eq!(parse(r#""3""#), 3);
+        assert_eq!(parse("2.5"), 2);
+        assert_eq!(parse("-4"), -4);
+        assert_eq!(parse("null"), 0);
+        assert_eq!(parse("true"), 0);
+    }
+
+    #[test]
+    fn a_summon_affix_list_skips_null_and_negative_entries() {
+        let summon = ActionParams::parse(
+            ActionKind::Summon,
+            &object(r#"{ "monsterID": 30011292, "DBHGLFOFDIE": [62405, null, -1, 62432] }"#),
+        );
+        let ActionParams::Summon(params) = summon else {
+            panic!("not a summon: {summon:?}");
+        };
+
+        assert_eq!(params.affix_list, [62405, 62432]);
     }
 
     #[test]
