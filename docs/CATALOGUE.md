@@ -9785,9 +9785,8 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
 - [ ] **FEA-151** The daily investigation quest notify and its ack flag.
   - blocked: client recovery (the client ack has no 7.2 command)
 - [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved, its scene spawned or not; a group whose scene is neither world nor room is skipped; a group never loaded counts from 0, as official, so an interval policy sends its bare interval) and its policy's refresh interval, and a boss chest's resin with the weekly boss discount.
-  - blocked: client recovery (which of `InvestigationMonsterInfo`'s bools 3 and 4 is `is_area_locked`: the 7.2 Enemies page copies both into its records beside `is_alive`, readers not located, 069 11-28-2026)
-  - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`; game `a_place_lists_its_group_s_refresh_interval`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`, `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, `an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out`, `a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh`; resources `an_interval_or_day_begin_policy_refreshes_every_period`, `a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next`
-  - partial: places, locks, refresh times and intervals (0 for both without a refresh id or policy row, where official sends `u32::MAX`, which the 7.2 client would count down on a dead place as about 694000 hours; 069 11-28-2026) and boss chest resin / the 7.2 `InvestigationMonsterInfo` bools at 3 and 4 (3.4's `is_area_locked`, and one 3.4 lacks that Starlight-Protocol's 7.0 dump calls `is_respawning`) stay unmapped, so the area lock is not sent
+  - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`; game `a_place_lists_its_group_s_refresh_interval`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`, `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, `an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out`, `a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh`; resources `an_interval_or_day_begin_policy_refreshes_every_period`, `a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next`; proto-v72 `v72_investigation_monster_info_carries_the_area_lock_at_3`
+  - partial: places, locks, area locks (`is_area_locked` at 7.2's 3, read by the track button, 009 11-28-2026 15:50:44), refresh times and intervals (0 for both without a refresh id or policy row, where official sends `u32::MAX`, which the 7.2 client would count down on a dead place as about 694000 hours; 069 11-28-2026) and boss chest resin / the 7.2 bool at 4 (one 3.4 lacks, that Starlight-Protocol's 7.0 dump calls `is_respawning`) stays unmapped
   - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, then open its
     Enemies tab entry while its group is still loaded; the respawn countdown counts down each
     second.
@@ -9804,6 +9803,10 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     the account has never loaded; its places show as alive with no respawn line, and the gate
     trace's `GetInvestigationMonsterRsp` gives those groups a `next_refresh_time` counted from 0
     (300, 32400 or 43200), not a timestamp.
+  - [ ] **In-game:** on an account that has not unlocked The Chasm: Underground Mines, open the
+    Enemies tab entry of an enemy that lives only there and press Track; the hint says the rest
+    of the map is still locked, not that the enemy is undiscovered, and the gate trace's
+    `GetInvestigationMonsterRsp` (22631) carries the place's bool 3 set.
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
