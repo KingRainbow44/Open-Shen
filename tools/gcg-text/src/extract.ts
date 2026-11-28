@@ -10,6 +10,8 @@ import type { TextMap } from "./textMap.ts";
 
 export type Kind = "card" | "character" | "skill";
 
+const LEFT_AS_WRITTEN = /\$\[[^\]]*\]|#\{[^}]*\}/g;
+
 export interface WikiEffect {
     title: string;
     effect: string;
@@ -22,6 +24,8 @@ export interface TextEntry {
     description?: string;
     onTable?: string;
     skills?: number[];
+    /** Placeholders and templates left as written: `$[D__KEY__ELEMENT]`, `#{REALNAME[..]}`. */
+    unresolved?: string[];
     wiki?: WikiEffect;
 }
 
@@ -93,14 +97,18 @@ function cardEntry(
     const text = (hash: TextHash | undefined) =>
         rendered(lookup(hash), glossary);
     const skills = row.skillList?.filter((id) => id !== 0) ?? [];
+    const name = text(row.nameTextMapHash);
+    const description = text(row.descTextMapHash);
+    const onTable = text(row.descOnTableTextMapHash);
 
     return {
         kind,
         id: row.id,
-        name: text(row.nameTextMapHash),
-        description: text(row.descTextMapHash),
-        onTable: text(row.descOnTableTextMapHash),
-        skills: skills.length > 0 ? skills : undefined
+        name,
+        description,
+        onTable,
+        skills: skills.length > 0 ? skills : undefined,
+        unresolved: leftAsWritten([name, description, onTable])
     };
 }
 
@@ -113,12 +121,15 @@ function skillEntry(
     const declared = tables.declaredValues.get(row.skillJson ?? "");
     const text = (hash: TextHash | undefined) =>
         rendered(lookup(hash), glossary, declared);
+    const name = text(row.nameTextMapHash);
+    const description = text(row.descTextMapHash);
 
     return {
         kind: "skill",
         id: row.id,
-        name: text(row.nameTextMapHash),
-        description: text(row.descTextMapHash)
+        name,
+        description,
+        unresolved: leftAsWritten([name, description])
     };
 }
 
@@ -130,6 +141,17 @@ function rendered(
     const text =
         raw === undefined ? "" : render(raw, glossary, declared).trim();
     return text === "" ? undefined : text;
+}
+
+function leftAsWritten(texts: (string | undefined)[]): string[] | undefined {
+    const left = new Set<string>();
+    for (const text of texts) {
+        for (const [written] of text?.matchAll(LEFT_AS_WRITTEN) ?? []) {
+            left.add(written);
+        }
+    }
+
+    return left.size > 0 ? [...left] : undefined;
 }
 
 function byKindThenId(left: TextEntry, right: TextEntry): number {

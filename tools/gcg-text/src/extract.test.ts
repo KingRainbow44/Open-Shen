@@ -57,7 +57,8 @@ it("writes only card game rows that carry text, with their skills", () => {
             id: 111012,
             name: "Ice Lotus",
             description: "Decreases DMG taken by 1.",
-            onTable: "Usages: $[G1]"
+            onTable: "Usages: $[G1]",
+            unresolved: ["$[G1]"]
         },
         {
             kind: "card",
@@ -89,5 +90,28 @@ it("sorts entries by kind then id", () => {
         ["card", 331101],
         ["character", 1101],
         ["skill", 11012]
+    ]);
+});
+
+it("lists the placeholders and templates it left as written, once each", () => {
+    const wanderer: GcgTables = {
+        ...tables,
+        cards: [],
+        characters: [{ id: 1506, nameTextMapHash: 9, descTextMapHash: 10 }],
+        skills: []
+    };
+    const named = new Map([
+        ["9", "#{REALNAME[ID(1)|DELAYHANDLE(true)]}"],
+        ["10", "$[C999] and $[C999] stay."]
+    ]);
+
+    expect(extract(wanderer, named)).toEqual([
+        {
+            kind: "character",
+            id: 1506,
+            name: "#{REALNAME[ID(1)|DELAYHANDLE(true)]}",
+            description: "$[C999] and $[C999] stay.",
+            unresolved: ["#{REALNAME[ID(1)|DELAYHANDLE(true)]}", "$[C999]"]
+        }
     ]);
 });
