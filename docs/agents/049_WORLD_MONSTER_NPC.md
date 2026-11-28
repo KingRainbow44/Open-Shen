@@ -1024,6 +1024,9 @@ feature each proves:
    `SceneMonsterInfo` field the 7.2 class carries already matches official 3.4 (see Progress), so
    the switch is client logic: the HUD bar's trigger and the source of its name and title text.
    Needs the 7.2 client.
+5. Does official `getKillDropSightRange` read `CONST_VALUE_KILL_DROP_EXP_CONFIG` (63, 100 in 3.4
+   and 7.2)? It is the only const row naming a kill drop, but the 3.4 decompile lacks the loader
+   that binds it (079#drop-landing-and-spread-constants). A yes builds the surround drops at 100.
 
 ## Progress
 
@@ -1732,3 +1735,10 @@ feature each proves:
   and HP drop tests flip to the owner. New: world-group
   `pool_candidates_leave_the_pool_rows_guest_ban_off`; game
   `a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop`.
+- [11-28-2026] (11:08:36) Drop surround range recheck (`fix/world-gadget-drop-surround-range`):
+  official `getDropSurroundPlayers` still has no recovered range, so nothing is built and the
+  stand-ins stay: `drop_owners` (engaged players and the killer) for death and HP drops, the
+  killer else the world owner for gadget deaths, the scene for subfield drops and the guest ban
+  owner check. Official feeds every one of those, banned or not, from the same list of players
+  whose current avatar is within the range. One candidate row, unconfirmed (Open question 5);
+  details and the owner-in-simulation shortcut under 079#drop-landing-and-spread-constants.
