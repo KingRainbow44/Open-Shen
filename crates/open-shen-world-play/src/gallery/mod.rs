@@ -662,7 +662,8 @@ fn transaction_of(world: &World, gallery: Entity) -> String {
         .unwrap_or_default()
 }
 
-pub(crate) fn scene_s(world: &World, scene: Entity) -> u32 {
+/// The scene clock's seconds, the times `GalleryStage` holds.
+pub fn scene_s(world: &World, scene: Entity) -> u32 {
     let ms = world
         .get::<PausableClock>(scene)
         .map_or(0, PausableClock::now_ms);
