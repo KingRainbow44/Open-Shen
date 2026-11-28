@@ -364,20 +364,13 @@ Unit tests:
   `multi_down_leaves_the_op_queued_and_the_retry_inserts_it_once`,
   `a_full_mailbox_parks_the_op_with_its_retcode`.
 
-In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflow ones on the
-`src/multi/` entry of `src/open-shen-game/INDEX.md`, where their executor lives):
+In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
 
-- [ ] **In-game:** with one first-login mail configured, create a new account; after the first
-  login the mail icon shows a badge and the mail with its items is in the inbox.
-- [ ] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
-  shows as claimed, and the badge count drops.
-- [ ] **In-game:** delete all read mails with the batch delete button; mails with unclaimed items
-  and starred mails stay.
-- [ ] **In-game:** star a mail, relog, open the mailbox; the star is still there.
-- [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
-  overflow mail arrives carrying the weapon.
-- [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
-  within a minute the overflow mail arrives once, carrying the weapon.
+- First-login mails: FEA-75.
+- Claiming attachments: FEA-72.
+- Batch delete: FEA-71.
+- Stars across a relog: FEA-70.
+- Bag overflow mails, with multi up and with multi stopped: FEA-76.
 
 ## References
 
@@ -419,8 +412,8 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
   line on a claim, a delete and a read names which is which.
 - [x] Set `ClientNewMailNotify`'s 7.2 red dot flag in `reply.rs`'s badge while either count is
   nonzero (open question 1), test first.
-- [ ] Show mailed equipment at the levels the grant creates it with (`shown_levels` in the game
-  glue), tests first.
+- [x] Show mailed equipment at the levels the grant creates it with (`shown_levels` in the game
+  glue), tests first. Built: `src/open-shen-game/src/multi/mailbox.rs`.
 
 ## Open questions
 
@@ -524,3 +517,12 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflo
   default message type) before the response; ours already did. The tested build's v72 schema
   dropped the notify's item list (B12-2), which current main maps at 9 and 5. No code change; the
   refusal test now pins the notify before the response. FEA-72's check stays unticked for a rerun.
+- [11-28-2026] (09:32:35) Coverage sweep of the 7 open items against main
+  (`docs/plan-sweep-022-018-065-013-061-030-014-008`). No GAP, so no code changed.
+  - DONE, mailed equipment levels: built on 11-23 in `src/open-shen-game/src/multi/mailbox.rs`,
+    test `mailed_equipment_shows_the_levels_the_grant_creates_it_with` (FEA-73, whose check is
+    ticked).
+  - STALE, the 6 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-70, FEA-71, FEA-72, FEA-75 and FEA-76, where their state lives (the first
+    four are ticked there, FEA-76's two open; none was run in this task). The list now names the
+    catalogue features.

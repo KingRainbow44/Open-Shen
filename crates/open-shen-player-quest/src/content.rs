@@ -298,6 +298,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(player::player_level_up_now),
     ),
     official(
+        QuestContentType::DungeonOpenStatue,
+        dungeon::dungeon_open_statue,
+        None,
+    ),
+    official(
         QuestContentType::UnlockArea,
         player::unlock_area,
         Some(player::unlock_area_now),
@@ -311,6 +316,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::UnlockTransPointWithType,
         player::unlock_trans_point_with_type,
         Some(player::unlock_trans_point_with_type_now),
+    ),
+    official(
+        QuestContentType::FinishDailyDungeon,
+        dungeon::finish_daily_dungeon,
+        None,
+    ),
+    official(
+        QuestContentType::FinishWeeklyDungeon,
+        dungeon::finish_weekly_dungeon,
+        None,
     ),
     official(
         QuestContentType::QuestVarEqual,

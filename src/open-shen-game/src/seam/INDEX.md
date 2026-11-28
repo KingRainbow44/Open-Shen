@@ -395,7 +395,8 @@ and info hooks, and the moderation callout.
   scene dummy point's position, the gadget id of the vehicle ridden, the group and config of a
   gadget of the player's scene by entity id), `EnteredScene` (a dungeon scene's of enter type `ENTER_DUNGEON` also as `EnterDungeon`; the
   owner's own home world scene as `Entered::MyHomeWorld`),
-  `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
+  `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `DungeonStatueClaimed`
+  (`DungeonOpenStatue` to the claimer), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`

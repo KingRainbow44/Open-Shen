@@ -365,11 +365,9 @@ pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: Ser
   `levelItemAbilities` (3), `levelSBuffAbilities` (57), the dungeon list in dungeon scenes, then
   the `abilities` of the scene's level entity configs. The dungeon list is the 3.4
   `defaultAbilities.dungeonAbilities`, added only when the scene is a dungeon scene
-  (`AbilityComp::getAllStaticConfigAbilities`). In 7.2 it comes from 018's 7.2
-  `ConfigGlobalCombat` rename entry for `DGMMHCBBEJK` (12), the only candidate left
-  (`ECKEKIALKKH` is `nonHumanoidMoveAbilities`, read through an alias), if the 7.2 data and the
-  client show it is the dungeon list. If not, this plan runs on the 3.4 behaviour with no 7.2
-  list to add: a dungeon scene gets the level lists alone.
+  (`AbilityComp::getAllStaticConfigAbilities`). 3.4's is empty and 7.2 ships none:
+  `DGMMHCBBEJK` (12) is `evaluateGlobalValueAbilities`, whose four 3.4 entries are its first four,
+  and the 7.2 file drops every empty list. A dungeon scene gets the level lists alone.
 - `ServerEntity::Team`: `defaultTeamAbilities` (6 `TeamAbility_*` names in 7.2), the level entity
   configs' `teamAbilities`, then the player's ability groups (`AbilityGroups`, below) and team
   resonance.
@@ -878,7 +876,7 @@ notifies (032 equip order).
 | `BinOutput/AbilityGroup` | ability groups | present: 69 files |
 | `BinOutput/Talent` (`AvatarTalents`, `EquipTalents`, `RelicTalents`, `TeamTalents`) | talent configs | present: 146 files |
 | `BinOutput/Avatar`, `BinOutput/Monster`, `BinOutput/Gadget` | entity `abilities` lists | present |
-| `BinOutput/Common/ConfigGlobalCombat.json` | `defaultAbilities` | present; `monterEliteAbilityName` read as spelt; `defaultTeamAbilities` (`IJAKKGBINDD`) and two other lists obfuscated, renamed by 018; the dungeon list is one of the two (task) |
+| `BinOutput/Common/ConfigGlobalCombat.json` | `defaultAbilities` | present; `monterEliteAbilityName` read as spelt; `defaultTeamAbilities` (`IJAKKGBINDD`) and two other lists obfuscated, renamed by 018; `DGMMHCBBEJK` is `evaluateGlobalValueAbilities`, and no 7.2 key is the (empty) dungeon list |
 | `BinOutput/LevelEntity`, `SceneExcelConfigData.levelEntityConfig` | level entity `abilities`, `avatarAbilities`, `teamAbilities` | present (66 files), keys obfuscated: blocked until 018's 7.2 rename table |
 | `AbilityPropExcelConfigData` | property clamps | present: 63 rows |
 | `AvatarTalentExcelConfigData`, `ProudSkillExcelConfigData`, `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | `openConfig`, `paramList` | present |
@@ -975,30 +973,13 @@ Unit tests:
   `a_modifier_parented_by_the_scene_syncs_the_scene_entity_id`,
   `entity_info_replays_pose_parameters_in_name_id_order`.
 
-In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 
-- `invoke.rs`:
-  - [ ] **In-game:** log in and use the main character's elemental skill and burst; both play
-    their full effects and the server log shows no `AbilityInvocationFailNotify` reasons for them.
-- `team.rs`:
-  - [ ] **In-game:** enter Teyvat and play for a minute; the server log shows no
-    `AbilityInvocationFailNotify` for the scene, team or mp level entity.
-  - [ ] **In-game:** with two Pyro characters in the party, open the party screen; the Pyro
-    resonance shows active and ATK on the attributes page includes the 25% bonus.
-  - [ ] **In-game:** enter a domain and fight for a minute; the server log shows no
-    `AbilityInvocationFailNotify` for the scene entity, so its ability list matches the client's.
-  - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance
-    applies once: ATK on each player's attributes page includes the 25% bonus a single time.
-- `grant.rs`:
-  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second
-    constellation through admin commands and drop him below 70% HP; Energy Recharge on the
-    attributes page rises by 30%.
-- `sync.rs`:
-  - [ ] **In-game:** in co-op, let the host cast a shield, then have the guest join; the guest sees
-    the shield on the host's avatar without the host recasting it.
-- `modifier.rs`:
-  - [ ] **In-game:** freeze a monster with Cryo and Hydro; it freezes on both co-op clients and the
-    server's element aura for it clears when it thaws.
+- `invoke.rs`: CMB-91.
+- `team.rs`: CMB-90, ACC-190, CMB-152.
+- `grant.rs`: CMB-88.
+- `sync.rs`: CMB-96.
+- `modifier.rs`: CMB-73.
 
 ## References
 
@@ -1046,21 +1027,24 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 ## Tasks
 
 - [ ] Resources: the embryo hash golden test against 003's `AbilityHash::of` (needs one captured
-  `AbilityControlBlock`).
+  `AbilityControlBlock`). Blocked: no captured block is kept as a fixture.
 - [x] Resources: `LocalId` encode and decode tests, then the type. Built:
   `crates/open-shen-resources/src/binout/ability.rs`.
 - [x] Resources: `ConfigAbility`, `ConfigModifier`, site numbering tests on small inline configs,
   then the loader into `AbilityConfigs`; load all of 7.2 in an ignored test and record the counts.
   Built: `crates/open-shen-resources/src/binout/ability.rs` and `ability/site.rs`; the real-pack
   counts are pinned in `tests/load.rs`, run under `OPEN_SHEN_TEST_PACK` rather than ignored.
-- [ ] Resources: transcribe the 3.4 nested list field order (8 action types, 88 mixin types) from
-  the generated `foreachMember` functions into the table in `binout/ability.rs`; recover the field
-  order of the 7.2 types the table lacks from the 7.2 client's config classes and mark each as
-  recovered; list the types that cannot be recovered.
+- [x] Resources: transcribe the 3.4 nested list field order (8 action types, 88 mixin types) from
+  the generated `foreachMember` functions. Built: `ACTION_NESTING` and `MIXIN_NESTING` in
+  `crates/open-shen-resources/src/binout/ability/site.rs`.
+- [ ] Resources: recover the field order of the 7.2 types the table lacks from the 7.2 client's
+  config classes and mark each as recovered; list the types that cannot be recovered. Until then
+  they number in key order. Blocked: client recovery.
 - [ ] Bring-up: compare a captured session's local ids against the numbering and fix the table
-  where they disagree.
-- [ ] Identify the 7.2 dungeon ability list among the obfuscated `defaultAbilities` keys from the
-  7.2 data and client; record the key in 018's rename table.
+  where they disagree. Blocked: no captured session is kept as a fixture.
+- [x] Identify the 7.2 dungeon ability list among the obfuscated `defaultAbilities` keys from the
+  7.2 data and client. None is: `DGMMHCBBEJK` is `evaluateGlobalValueAbilities` (Scene above);
+  018's rename table row is pack-repository work.
 - [x] Create `crates/open-shen-world-ability` (Cargo.toml, `lib.rs`), add to `crates/INDEX.md`.
   Built: `crates/open-shen-world-ability/src/lib.rs`, listed in `crates/INDEX.md`.
 - [x] `values.rs` and `key.rs`: tests, then implementation (with 045's `DynamicFloat`). Built:
@@ -1092,7 +1076,6 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
     `SkillDepot` writer.
 - [x] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on. Done:
   `docs/agents/056_PLAYER_AVATAR.md` follows official `foreachMyTalent` order (11-20).
-- [ ] The in-game items in `docs/CATALOGUE.md`; run the full gate.
 - [x] M8 state first source and start time ("Modifiers" step 2): `StateSources`,
   `StateTimerHooks`, `AbilityStatePassed`, `first_source`, and the `ConductShock` branch; tests on
   `todo!()` stubs seen failing first.
@@ -1945,3 +1928,28 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   true. Tests `a_scope_writes_the_source_its_own_reads_back` and
   `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`, now over all three sources,
   seen failing first.
+- [11-28-2026] (09:16:30) Coverage sweep of the 13 open items against main
+  (`docs/plan-sweep-046-042-026-023-058-053-044`).
+  - STALE, the 8 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under CMB-73, CMB-88, CMB-90, CMB-91, CMB-96, CMB-152 and ACC-190, where their state
+    lives (most are ticked there, none here, as none was run in this task). The list now names
+    the catalogue features per file.
+  - DONE, the 3.4 nested list transcription: `ACTION_NESTING` and `MIXIN_NESTING`
+    (`binout/ability/site.rs`), tests `nested_lists_and_structs_of_a_mixin_take_one_config_each`
+    and `an_unknown_type_numbers_its_action_lists_in_key_order_without_predicates`. The 7.2 half
+    is split into its own task, BLOCKED on client recovery.
+  - DONE, the dungeon list: there is none in 7.2. Official reads eleven `defaultAbilities` keys;
+    7.2 names seven and obfuscates three, `IJAKKGBINDD` and `ECKEKIALKKH` already located.
+    `DGMMHCBBEJK` opens with the four OverGrow abilities 3.4's `evaluateGlobalValueAbilities`
+    holds, 3.4's `dungeonAbilities` is empty, and the 7.2 file holds no empty list anywhere, so
+    the missing eleventh key is the empty dungeon list. `team.rs` already sends none; its two
+    comments are reworded (`fix(world-ability)`).
+  - BLOCKED, kept open: the embryo hash golden test and the local id bring-up, both on a captured
+    session's `AbilityControlBlock` and invokes kept as a fixture, which the repository lacks
+    (the 11-21 entry's 112 matching echoes back the formula but left no fixture).
+  - STALE, removed: "The in-game items in `docs/CATALOGUE.md`; run the full gate": the items are
+    the catalogue's, and every change merged to main runs the gate (AGENTS.md).
+  - Not built, found on the way: official `isLevelElementAbility` also counts
+    `evaluateGlobalValueAbilities`, so their attacks take global values from the modifier owner
+    as level element ones do; `exec/damage.rs` checks `level_element_abilities` alone. Needs
+    the key read (018, 017) and a 043 change; reported, not built here.

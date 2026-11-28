@@ -957,43 +957,14 @@ Unit tests:
   `close_after_flush_reaches_the_kcp_server_with_its_deadline`,
   `a_client_moving_to_a_new_address_updates_the_session_peer`.
 
-In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.rs`,
-`session/detect.rs`, `session/inbound.rs`, `udp.rs` and `proto_ops.rs` (they need 027 and the M1
-game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
+In-game checks live in `docs/CATALOGUE.md` (14.7 Gate sessions, and 14.2 for the region keys)
+under the feature each proves:
 
-- [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the version detected as
-  `V72` (by ticket, by cmd id while the client sends none), the inbound key switch on the
-  client's first session-pad frame, and the avatar spawns.
-- [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded
-  message appears both ways with its direction, union entries marked, in the order the client
-  saw them.
-- [ ] **In-game:** walk, sprint, glide and fight for five minutes; the session stays up, the
-  compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit`
-  line.
-- [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame
-  is dropped as undecodable and no rate-limit close happens.
-- [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines
-  appear for the M1 commands 009 lists, and the largest-message log for the login burst is under
-  half of the KCP limit.
-- [ ] **In-game:** with two clients logged in on the same gate, walk both at once for a minute;
-  each sees the other move and neither disconnects (per-session tasks under load).
-- [ ] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq`
-  after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and the
-  session stays up.
-- [ ] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server shutdown
-  disconnect at once, not a timeout after the idle limit (recorded under `lib.rs`).
-- [ ] **In-game:** log in twice on two gates of one region; both accept the first packet under the
-  region Ec2b dispatch handed out, with no Ec2b in any heartbeat.
-- [ ] **In-game:** while logged in, remap one field of a message the client sends often through
-  the gate's stdin or `R.gate.{id}.proto.remap` to a wrong number, then clear the remaps; the
-  gate logs both commands, the message decodes wrongly while the remap is in place and correctly
-  again after the clear, and the session stays up.
-- [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.remap`
-  moving a field the client sends at login to its own v72 number; the reply is `SUCC` and the
-  client still logs in.
-- [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema`
-  with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and
-  a fresh login still spawns the avatar.
+- `session/cipher.rs` and `session/detect.rs`: PLT-70, PLT-71.
+- `session/inbound.rs`: PLT-73, PLT-74, PLT-75, PLT-76.
+- `udp.rs`: PLT-81.
+- `lib.rs`: PLT-97, and PLT-14 for the region Ec2b two gates share.
+- `proto_ops.rs`: PLT-84.
 
 ## References
 
@@ -1047,13 +1018,15 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   needs `open-shen-proto/runtime-schema`, `Version::load_schema` and 007's `runtime` loader.
 - [x] `lib.rs` `run` and `main.rs` with this plan's own pieces (keys, region pad, socket, udp
   task, session tasks, the 5 s drain) and the metrics in the table above.
-- [ ] `run` wired to 027's pieces (tunnel connector, router, presence, drain), and the session
-  task's `hand_off` to `Routing`.
+- [x] `run` wired to 027's pieces (tunnel connector, router, presence, drain), and the session
+  task's `hand_off` to `Routing`. Built: `src/open-shen-gate/src/lib.rs` and `hand_off` in
+  `session/mod.rs`.
 - [x] Recover from the 7.2 client whether it chunks or compresses its own frames, and record how
   under Compressed and chunked frames: it does neither, so no inbound reassembly is built.
 - [ ] Recover the client's chunk reassembly (what the fixed chunk class carries, how `chunk_id`
   orders the parts and the size that triggers a split), then implement outbound chunking with
   golden tests from captured frames. M1 ships without it (Compressed and chunked frames).
+  Blocked: client recovery of the reassembly, and no captured chunked server frame exists.
 - [x] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions
@@ -1196,3 +1169,14 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   frames and leaves `decompressed_len`, `chunk_id` and `total_chunks_count` at 0, so step 5's
   inbound drop is final and the gate needs no change. The client does read chunked and compressed
   server frames; the chunk reassembly stays open as the outbound chunking task.
+- [11-28-2026] (09:06:10) Coverage sweep of the 14 open items against main
+  (`docs/plan-sweep-046-042-026-023-058-053-044`). No GAP, so no code changed.
+  - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-14, PLT-70, PLT-71, PLT-73 to PLT-76, PLT-81, PLT-84 and PLT-97, where their
+    state lives (none was run in this task). The list now names the catalogue features per file.
+  - DONE, `run` wired to 027: `src/open-shen-gate/src/lib.rs` (tunnel connector, router,
+    presence, `report::drain`), `Routing` behind `hand_off` in `session/mod.rs`; test
+    `the_drain_hook_runs_after_the_sessions_and_before_the_udp_stop`, and every ticked login check
+    under ACC-1 runs through it.
+  - BLOCKED, kept open: outbound chunking, on client recovery of the chunk reassembly (what the
+    chunk class carries, how `chunk_id` orders the parts, the split size).

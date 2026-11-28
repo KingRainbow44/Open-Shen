@@ -709,12 +709,8 @@ In the pack repository, as unit tests of the tool, on small hand-written inputs:
 - `validate_reports_a_bare_watcher_id_shared_by_two_client_mode_rows_of_different_kinds`
 - `validate_ignores_a_watcher_id_shared_with_a_server_mode_row`
 
-In-game check, recorded in Open Shen on the `load.rs` entry of
-`crates/open-shen-resources/src/INDEX.md` because the effect shows there:
-
-- [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point
-  `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue and
-  the nearby teleport waypoint are interactable.
+The in-game check lives in `docs/CATALOGUE.md` (14.16) under PLT-176: a pack built from
+animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypoint work.
 
 ## References
 
@@ -765,7 +761,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [ ] `validate`'s CI job, once the pack repository and the pinned Open Shen revision are
   published.
 - [ ] Build `packs/7.2.0` and run 016's `the_real_pack_loads_without_errors` against it; attach
-  it to a release.
+  it to a release. Built and passing on the live pack (Progress, 11-27 12:24); the release waits
+  for the end of the project, with the CI job above.
 - [x] `build --zip <file>` (step 8), documented in SPEC.md and the README; tests first. Build
   `packs/7.2.0.zip` beside the directory pack.
 - [x] Format 2 (human answer): copy the referenced `_unknown/` files to `BinOutput/_unknown/`,
@@ -775,7 +772,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `names/paths.json` entry whose hash carries its digits; tests first. Name all 26 7.2 files with
   their evidence in `names/SOURCES.md`, rebuild `packs/7.2.0` and its zip.
 - [x] Overlay licence (human: "overlay AGPL-3.0") in the README, `overlay/README.md` and SPEC.md.
-- [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
 - [x] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
   `names/excel/` (058 skips filtered entrances until then).
 - [x] Seed `ReliquaryMainStatWeight` and `ReliquarySubStatWeight` (055, M2) from AstaPS-Resource,
@@ -793,8 +789,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `feat/pack-located-names-and-validate` is merged into the pack repository's `main` and
   `packs/7.2.0` rebuilt from it before Open Shen's `feat/resources-located-pack-names` merges,
   which reads those lists by name only (017).
-- [ ] M3: the 7.2 binout rename table for `LevelEntity` and `dungeonAbilities` (once 044 names its
-  key), from 7.2 client evidence.
 - [x] Generate `Server/ViewpointOneoff.json` in the build (048's every-viewpoint-one-off
   decision; the rule is under the overlay table) and list it in `overlay/README.md`; Open Shen's
   reader is built (017).
@@ -1330,6 +1324,26 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   overlays, keyed by `scheduleId` in the build and SPEC.md's rule 3, seeded empty
   (`overlay/common/SignInSchedule.json` and `OpActivitySchedule.json` are `[]`), listed in
   `overlay/README.md` with their gap. 017 reads them as `ActivityTables::op` (062).
+- [11-28-2026] (09:32:35) Coverage sweep of the 8 open items against Open Shen's main, the pack
+  repository's `main` and the live 7.2.0 pack (`docs/plan-sweep-022-018-065-013-061-030-014-008`).
+  No code changed: every GAP is in the pack repository, which this task could not change.
+  - STALE, the `**In-game:**` item of the Tests list: a copy of PLT-176's check in
+    `docs/CATALOGUE.md`, where its state lives (open; not run in this task). The list now names
+    the feature.
+  - STALE, removed: "Seed `names/excel/` for the M1 and M2 tables": every key a plan reads is
+    named (the 11-26 08:00 and 16:24 entries); the tables' other obfuscated keys have no reader.
+  - STALE, removed: the `LevelEntity` and `dungeonAbilities` rename table. 017 reads the three
+    hidden `LevelEntity` lists through serde aliases
+    (`crates/open-shen-resources/src/binout/level_entity.rs`,
+    `ability_lists_read_under_the_7_2_keys`), and 044 found 7.2 ships no dungeon list, so there
+    is no key left to name.
+  - BLOCKED, kept open: the map data set (the maintainer has not supplied it); the `validate` CI
+    job and the release (both wait for the end of the project; the pack build and
+    `the_real_pack_loads_without_errors` pass on the live pack); the remaining `names/SOURCES.md`
+    entries (client recovery, the 11-26 16:24 and 11-27 14:51 lists).
+  - GAP, not built: `gcg-text` (PLT-179), medium: the extraction is still undesigned (which
+    description fields, how placeholders resolve) and the command lives in the pack repository.
+    The 1,000-odd card scripts 076 authored since were written without it.
 - [11-28-2026] (10:05:30) Pack branch `feat/resources-global-value-abilities` (not merged): the
   7.2 `ConfigGlobalCombat` table names `defaultAbilities.DGMMHCBBEJK` `evaluateGlobalValueAbilities`
   (entries table above), with its `names/SOURCES.md` row. No pack is rebuilt: 017 reads the

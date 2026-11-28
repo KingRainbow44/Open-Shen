@@ -697,50 +697,17 @@ Unit tests:
   `drain_marks_draining_and_closes_every_session_with_server_shutdown` (paused time).
 - `forward.rs`: `raw_invoke_payloads_are_counted_per_argument`.
 
-In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.rs`,
-`routing/login.rs`, `routing/transfer.rs`, `routing/kick.rs` and `routing/router.rs`:
+In-game checks live in `docs/CATALOGUE.md` (14, the PLT gate features) under the feature each
+proves:
 
-- [ ] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
-  node's grant, the session open, and the avatar spawns.
-- [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
-  database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
-  returns to the title screen.
-- [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
-  `FAIL` and the client shows a prompt (record which), and logging in again after starting the
-  game server works.
-- [ ] **In-game:** stop node, then log in; the client shows the prompt for `FAIL` (record which);
-  start node, wait out its recovery window, and logging in works.
-- [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect within
-  20 s, and a new login lands on another running game server.
-- [ ] **In-game:** with host and guest on two different game servers (two game processes), join
-  the host's world from the guest's client; the loading screen clears and the guest appears in the
-  host's world (needs 033).
-- [ ] **In-game:** with the same two clients on one game server, join again; the guest appears in
-  the host's world and the gate log shows the transfer reusing the tunnel.
-- [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick prompt
-  and the gate log shows `ServerDisconnectClientNotify` before the close.
-- [ ] **In-game:** ban the account through the admin CLI with a reason and an end, and log in;
-  the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid
-  prompt with the ban's end date and reason, then stays on the title screen.
-- [ ] **In-game:** ban the account permanently through the admin CLI and log in; the gate's
-  `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
-- [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
-  token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
-  (record which) and stays on the title screen.
-- [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client
-  shows the black-uid prompt with the ban's end date and reason. Ban it permanently and record
-  the date the prompt shows for the end 50 years out.
-- [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on the
-  title screen, the gate log shows the sdk request failing about once a second, and after about
-  29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with sdk
-  started again within that time, the login goes through.
-- [ ] **In-game:** (needs 035's admin CLI) stop node and log in; within the 30 s login deadline
-  of the client's login `FAIL` prompt, ban the account through the admin CLI. The gate log shows
-  the session closing with `ServerKick`, not `LoginUnfinished`, and the client shows a
-  disconnect; if the client drops the connection at its `FAIL` prompt, record that instead.
-- [ ] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client shows
-  the server shutdown prompt, dispatch stops handing out that gate, and logging in again works
-  after it is back.
+- `routing/token.rs`: PLT-85 (a fresh login), PLT-87 (a wrong or expired combo token), PLT-88
+  (sdk down), PLT-255 and PLT-256 (an account ban, with an end and permanent), PLT-257 (a
+  deleted player), PLT-258 (a region ban).
+- `routing/login.rs`: PLT-90 (game server or node down).
+- `routing/transfer.rs`: PLT-93 (a join across two game servers and on one).
+- `routing/kick.rs`: PLT-96 (an admin kick, and a ban during a node outage), PLT-95 (a killed
+  game process).
+- `routing/router.rs`, `report.rs`: PLT-262 (a gate restart with `SIGTERM`).
 
 ## References
 
@@ -1045,3 +1012,9 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does` failed on a `todo!()`
   first; `banned_account_is_refused_with_black_uid_its_end_time_and_reason` now pins uid 0. In-game
   under PLT-258, PLT-301, not run.
+- [11-28-2026] (09:05:00) Coverage sweep of the open items against main
+  (`docs/plan-sweep-049-047-039-027-024-059`). No GAP, so no code changed.
+  - STALE, the 15 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-85, PLT-87, PLT-88, PLT-90, PLT-93, PLT-95, PLT-96, PLT-255 to PLT-258 and
+    PLT-262, where their state lives (PLT-85's and PLT-96's kick are ticked there; none was run
+    here). The list now names the catalogue features per routing file. No task item was open.

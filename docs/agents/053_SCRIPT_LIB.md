@@ -3101,45 +3101,19 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
 
-In-game checks, on the file entries in the owning crate's `INDEX.md` (`crates/open-shen-script/`
-unless a binding crate is named; they exercise 046 and 048 too):
+In-game checks live in `docs/CATALOGUE.md` (3, World: groups and scripts, unless named) under
+the feature each proves:
 
-- `open-shen-script-world-gadget` `gadget.rs`:
-  - [ ] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit
-    and the chest appears when all are lit.
-  - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
-    interaction; the option shows, choosing it starts the mechanism, and the option disappears
-    afterwards.
-- `open-shen-script-world-gadget` `platform.rs`:
-  - [ ] **In-game:** ride a moving platform that a group script starts; it follows its route and
-    stops at the end.
-- `fns/challenge.rs`:
-  - [ ] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
-    challenge UI counts kills and time, success spawns the reward chest.
-- `open-shen-script-player-quest` `quest.rs`:
-  - [ ] **In-game:** a quest step completed by a group script's quest progress (a puzzle inside a
-    quest); the quest advances as soon as the puzzle is solved.
-  - [ ] **In-game:** in co-op, the guest solves a puzzle in the host's world that reports quest
-    progress; only the host's quest advances.
-- `fns/vision.rs`:
-  - [ ] **In-game:** trigger a group script that sets a player eye point (a camera-led puzzle);
-    the view moves to the point and nearby entities load there, and clearing it returns the view
-    to the avatar.
-- `unimplemented.rs`:
-  - [ ] **In-game:** with server logging at `warn`, play through an area for ten minutes; each
-    unimplemented ScriptLib function appears at most once in the log.
-- `open-shen-script-world-dungeon` `dungeon.rs`:
-  - [ ] **In-game:** enter dungeon 1336 (scene 20368, door at scene 3 point 2105,
-    `tp 8543 213 7798 3`) and defeat The Unyielding (monster 1001 of group 220368001); its
-    `CauseDungeonSuccess` settles the dungeon as a success with no result screen (the row's
-    `SETTLE_UI_NEVER_SHOW`), and when its 999 s settle countdown ends the player stands at the
-    door.
-  - [ ] **In-game:** in plot dungeon 1111 (scene 20035), reach group 220035005's second suite;
-    five seconds after gadget 5001 appears its `CauseDungeonFail` brings up the fail screen.
+- `open-shen-script-world-gadget` `gadget.rs`: WLD-190, WLD-192; `platform.rs`: WLD-199.
+- `fns/challenge.rs`: WLD-189.
+- `open-shen-script-player-quest` `quest.rs`: QST-84.
+- `fns/vision.rs`: WLD-66.
+- `unimplemented.rs`: WLD-156.
+- `open-shen-script-world-dungeon` `dungeon.rs`: DUN-32.
 - `open-shen-script-world-play` `gallery.rs` and `seal.rs`, `open-shen-script-feature-exploration`
-  `blossom.rs` and `owner.rs`: one check per family on the crates' `INDEX.md` entries (gallery
-  9001 of group 133217160, the seal of group 133001106, the blossom of group 133001375, the
-  Aranara mailbox of group 133301087, the offering gadget of group 133008191).
+  `blossom.rs` and `owner.rs`: WLD-325 (gallery 9001 of group 133217160), WLD-391 (the seal of
+  group 133001106), WLD-233 (the blossom of group 133001375), FEA-170 (the Aranara mailbox of
+  group 133301087), FEA-140 (the offering gadget of group 133008191).
 
 ## References
 
@@ -3209,10 +3183,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetPlayerItemNum`, `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
   `GetSceneTimeSeconds`, `GetTimeOffsetSec`, and the `KeepRotType` global.
-- [ ] Run the look by position check in `docs/CATALOGUE.md` (009 maps the 7.2
-  `BeginCameraSceneLookNotify` `look_pos` 4, `is_force` 5 and `follow_pos` 3).
-- [ ] Run the scene 1032 `unlock_input` check in `docs/CATALOGUE.md` (050's
-  `revive.rs` raises `EVENT_DUNGEON_REVIVE`).
 - [x] Pass `INVOLVE_ONLY_SINGLE` dungeons in `GetHostQuestState` once 050's dungeon def reaches
   the scene, and flip the `Dungeon` case in
   `get_host_quest_state_reads_the_owner_in_a_player_scene_only` with it.
@@ -3283,7 +3253,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   designed under "Player vision, sub-entity, giving and wave bindings"; tests first.
 - [x] Pack-gated catalogue test (`tests/catalogue.rs`); `crates/open-shen-script/INDEX.md` and
   each binding crate's `INDEX.md`.
-- [ ] Full gate over the workspace, which builds the core alone and every binding crate.
 - [x] `effigy.rs` in `open-shen-script-feature-activity` with the eight names, as designed
   under "M8 effigy and slab bindings", on 062's `dungeon_context.rs`, 048's `GeneralReward` and
   032's entry; tests first.
@@ -4349,3 +4318,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `start_home_gallery_starts_one_gallery_on_the_group_its_piece_names`,
   `start_home_gallery_is_minus_one_outside_a_home_or_for_an_absent_owner`, each seen failing
   first. The catalogue rows keep their fallbacks for a build without the crate.
+- [11-28-2026] (09:12:50) Coverage sweep of the 13 open items against main
+  (`docs/plan-sweep-046-042-026-023-058-053-044`). No GAP, so no code changed.
+  - STALE, the 10 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under WLD-66, WLD-156, WLD-189, WLD-190, WLD-192, WLD-199, QST-84 and DUN-32, where
+    their state lives (none was run in this task). The list now names the catalogue features per
+    file, the gallery, seal, blossom, mailbox and offering families included.
+  - STALE, removed: the two tasks that only ran a catalogue check. The look by position is
+    WLD-172's group 133001045 check and PRO-43's domain 1001 check, both ticked there; scene
+    1032's `unlock_input` is WLD-173's, still open there and not run here.
+  - STALE, removed: the plan-wide "Full gate" task; every change merged to main runs the gate
+    (AGENTS.md), so it marks nothing left to build.

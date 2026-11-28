@@ -1843,48 +1843,17 @@ Unit tests:
   `moving_does_not_dirty_owned_world_but_is_saved`, `presence_round_trips_the_resume_flag`,
   `schema_matches_the_lock_file`.
 
-In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (2, the WLD scene, sight and movement features) under
+the feature each proves:
 
-- `movement.rs`:
-  - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no rubber-banding,
-    and after a relog the avatar stands where it stopped.
-  - [ ] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
-    client with no jumps.
-  - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, sprint, swim, glide and dash a
-    Waverider for two minutes; no drag-back happens and the log shows no over-limit line.
-  - [ ] **In-game:** with `enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`
-    limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards
-    is accepted with no second snap.
-- `info.rs`:
-  - [ ] **In-game:** in co-op, the host changes the on-field avatar's trace effect and then its
-    costume; the guest sees each change on that avatar at once, without a relog.
-- `authority.rs`:
-  - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host
-    in and the guest away; the monsters keep fighting without freezing or snapping back.
-- `time.rs`:
-  - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and the
-    menu shows the new time after reopening it.
-- `tags.rs`:
-  - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
-    scene reloads in night lighting.
-  - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111
-    `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
-    facing the same way, and the changed terrain shows without a relog.
-- `cutscene.rs`:
-  - [ ] **In-game:** at level 25 enter dungeon 2020 (Stormterror, door at scene 3 point 38,
-    `tp 2658 303 123 3`) and walk into the 20 m region of group 220025001 around x 11, z 74;
-    cutscene 200201 plays with its 60 s wait, and when it ends the group spawns Stormterror.
-    (Group 199002050's worktop in scene 9 is `dynamic_load` and nothing in 7.2 registers it.)
-  - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
-    GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
-    reloads in night lighting.
-- `area.rs`:
-  - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing.
-  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
-    Liyue; the banner shows on crossing and the debug log shows no "from outside it" line.
-  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
-    Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from
-    outside it" line.
+- `movement.rs`: WLD-47 (walking and a co-op partner's moves), WLD-52 (`enforce` with the stock
+  limits), WLD-357 and WLD-53 (the drag-back on limits of 1).
+- `info.rs`: WLD-36 (a costume change), WLD-38 (a trace effect change).
+- `authority.rs`: WLD-69.
+- `time.rs`: WLD-91.
+- `tags.rs`: WLD-96 (the loading tag op), WLD-98 (the level tag change, `leveltag`).
+- `cutscene.rs`: WLD-100.
+- `area.rs`: WLD-74, WLD-75 (`area_polygon_check`).
 
 ## References
 
@@ -1964,7 +1933,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `ClimateChanged`, 022's `climate_meter` switch, 032's props, buffs and login restore.
 - [ ] Client recovery: the pack carries `BinOutput/Climate/ConfigClimate.json` (resource pack
   builder, 018), 017 reads its `common` and each template's type and speed, and
-  `climate_rates()` is removed.
+  `climate_rates()` is removed. The pack half is done: the 7.2.0-wave46 and wave52 packs carry
+  it as `Server/ConfigClimate.json`, with the values `climate_rates()` copies. The read and the
+  removal are left (Progress, 11-28 sweep).
 - [x] A full `TransClimate` meter moves the player to the area's nearest `transPoints` entry
   (official `checkTransferPlayerOnTransClimateFull`); 017 reads `transPoints` first.
 - [x] 059's `SetClimateArea` carries the exec's scene id so its executor can call
@@ -2820,3 +2791,19 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   which used to show the nearest viewer's peer and move it with a notify a tick later. `hand_over`
   and `release` read the `Follow` index once per batch, as the claim path does. Tests seen failing
   first; WLD-70 gained two in-game checks, unticked, not run.
+- [11-28-2026] (09:05:00) Coverage sweep of the open items against main
+  (`docs/plan-sweep-049-047-039-027-024-059`). No code changed.
+  - STALE, the 16 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under WLD-36, WLD-38, WLD-47, WLD-52, WLD-53, WLD-69, WLD-74, WLD-75, WLD-91, WLD-96,
+    WLD-98, WLD-100 and WLD-357, where their state lives (several are ticked there; none was run
+    here). The list now names the catalogue features per file; the two level tag items were one
+    check, WLD-98's `leveltag` run.
+  - DONE in part, kept open: the climate config's client recovery. The 7.2.0-wave46 and wave52
+    packs carry the client's `ConfigClimate` as `Server/ConfigClimate.json` (extracted), with
+    the values `climate_rates()` copies (the copy leaves out `HeroCourse` and `SeaMist`, whose
+    speed 0 holds the meter as an absent type does).
+  - GAP, not built: 017 reading that file into `SceneTables` and the meter reading it in place of
+    `climate_rates()`. Small (a reader beside `climate_area.rs`, `rates()` taking the world, the
+    harness config), but it changes the code behind WLD-83's, WLD-85's, WLD-362's and WLD-363's
+    ticked in-game checks for the same numbers, which would untick all four; best built when a
+    client run can tick them again in the same change.

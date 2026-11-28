@@ -759,42 +759,13 @@ Unit tests:
   of two regions ends the background with `DispatchError::Superseded`, after the other region's
   node got `R.node.server.unregister`.
 
-In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_region.rs`,
-`src/gates.rs`, `src/maintenance.rs` and `src/seal.rs`:
+In-game checks live in `docs/CATALOGUE.md` (14.5, the PLT features) under the feature each
+proves:
 
-- [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
-  region title, choosing it reaches the door screen, and the gate log shows the first packet
-  decrypted with the region's derived Ec2b.
-- [ ] **In-game:** with two gates in one region, restart the gate the client is not on, then log
-  in again until a login lands on it; the first packet decrypts there with no dispatch restart.
-- [ ] **In-game:** log in with the signed ticket; the gate log shows the ticket verified and the
-  version taken from it (v72 maps `ticket` as field 965); with a ticket altered in
-  flight, the gate logs the signature failure and falls back to the cmd id.
-- [ ] **In-game:** with no `[[dispatch.hotfix]]` entry, log in; the client starts no resource
-  download and enters the world. If it downloads, record which fields it asked for.
-- [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
-  log in; the client shows the maintenance dialog with the configured message and times. Add your
-  IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the address
-  matched is the one the proxy forwards.
-- [ ] **In-game:** with the default `cur_region_limit_per_minute`, log out and back in five times
-  in a row; every login reaches the door screen.
-- [ ] **In-game:** with no config window, set one through the admin CLI (`035_ADMIN`'s
-  maintenance command) while dispatch runs; the next login shows the maintenance dialog without a
-  dispatch restart. Clear it; login works again.
-- [ ] **In-game:** with sdk and dispatch running and no config window, insert a `maintenance/dev`
-  row covering now into sdk's `setting` table; within 60 s the 7.2 client shows the maintenance
-  prompt at the door screen with the row's message, with no dispatch restart; it is still shown
-  after a dispatch restart; deleting the row lets login through within 60 s.
-- [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required
-  dialog.
-- [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate
-  (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
-- [ ] **In-game:** configure two regions with a gate each; the region list shows both and each
-  login reaches the gate of the region chosen.
-- [ ] **In-game:** with the RSA-sealed `region_custom_config_encrypted`, log in with debug logging
-  in the client tooling and confirm the custom config is applied (for example `showexception`
-  changes the exception popup); if not, send the field empty, record that here, and confirm
-  login still works.
+- Region list and the sealed custom config: PLT-53, PLT-52, PLT-54.
+- Gates and the signed ticket: PLT-59, PLT-55.
+- Hotfix, versions and the region request limit: PLT-56, PLT-57, PLT-60.
+- Maintenance windows: PLT-58, PLT-250.
 
 ## References
 
@@ -830,7 +801,8 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 
 - [x] `ticket.rs` and `settings.rs` in `open-shen-transport`: tests with a `todo!()` body, watch
   them fail, implement (after 004's `sign_server`).
-- [ ] Tell the `026_GATE_SESSION` owner the `GateTicket` API (so far only in the run report).
+- [x] Tell the `026_GATE_SESSION` owner the `GateTicket` API (so far only in the run report).
+  Done: 026 lists `GateTicket::parse` among its inputs and the gate's `session/detect.rs` uses it.
 - [x] `proto/dispatch.proto` with its lock file entries, and the `G.dispatch.gate.heartbeat`
   catalogue constant.
 - [x] `version.rs` and `config.rs` with `load_config` validation, tests first.
@@ -1041,3 +1013,10 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [11-18-2026] (19:59:15) Second review fix: the superseded test reads eu's unregister with a zero
   timeout, so it fails when a first-error abort leaves that unregister to a detached publish
   (seen failing against that regression).
+- [11-28-2026] (09:12:59) Coverage sweep of the 13 open items against main
+  (`docs/plan-sweep-031-025-038-067-060-071-037`). No GAP, so no code changed.
+  - DONE: telling 026 the `GateTicket` API; 026 lists `GateTicket::parse` and the gate's
+    `src/session/detect.rs` verifies tickets with it.
+  - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-52 to PLT-250 (14.5), where their state lives (all open there; none was run in
+    this task). The list now names the catalogue features.

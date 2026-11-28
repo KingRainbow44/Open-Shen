@@ -790,28 +790,12 @@ Unit tests:
   `a_gate_pinned_to_another_certificate_never_sends_its_token` (a TCP listener with a foreign
   identity sees the handshake fail before any frame).
 
-In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` under `connection.rs`,
-`connector.rs`, `endpoint.rs` and `listener.rs`:
+In-game checks live in `docs/CATALOGUE.md` (14.13) under the feature each proves:
 
-- [ ] **In-game:** with gate and game as separate processes (`listen = "tcp:..."`), log in fresh
-  and walk for a minute; the avatar spawns and moves, and the gate log shows one TLS tunnel to the
-  game.
-- [ ] **In-game:** log in two clients on two accounts through the same gate to the same game;
-  both avatars spawn and the gate log still shows one tunnel.
-- [ ] **In-game:** run the all-in-one binary (`listen = "mem"`), log in and walk; the avatar
-  spawns and moves.
-- [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect within
-  20 s, and the prompt is the one the 7.2 client shows for `ServerShutdown` (6); screenshot it and
-  note its text on this item. Start a game server again and log in; the avatar spawns at the last
-  saved position.
-- [ ] **In-game:** while logged in, kill the gate process and restart it; log in again; the
-  avatar spawns at the position it had when the gate died.
-- [ ] **In-game:** with gate and game as separate processes and `listen = "tcp:127.0.0.1:0"` with
-  no `advertise`, log in fresh; the avatar spawns, and node's server list shows the game's
-  `tunnel` endpoint with a port other than 0.
-- [ ] **In-game:** with gate and game as separate processes, `listen = "tcp:127.0.0.1:22301"` and
-  `advertise = "tcp:localhost:22301"`, log in fresh; the avatar spawns, and the gate log shows one
-  TLS tunnel to the game.
+- `connection.rs`, two clients over one tunnel: PLT-140.
+- `endpoint.rs`, a `tcp:` tunnel, the all-in-one's `mem` and an advertised host name: PLT-141.
+- `listener.rs`, a port 0 listen: PLT-142.
+- `connector.rs`, a killed game and a killed gate: PLT-143.
 
 ## References
 
@@ -959,3 +943,9 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   `TunnelEvent::Frame` carry `rtt_ms`, `fits` counts both stamps. Tunnel protocol version 4, so a
   version 3 gate is refused at `tunnel.open`. Golden-byte, rejection and fit tests, seen failing
   first, and a listener test refusing a version 3 gate.
+- [11-28-2026] (09:32:35) Coverage sweep of the 7 open items against main
+  (`docs/plan-sweep-022-018-065-013-061-030-014-008`). No GAP, so no code changed.
+  - STALE, the 7 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-140 to PLT-143, where their state lives (the two-client and `mem` ones are
+    ticked there, the rest open; none was run in this task). The list now names the catalogue
+    features.

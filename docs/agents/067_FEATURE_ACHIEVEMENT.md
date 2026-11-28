@@ -472,33 +472,13 @@ Unit tests:
 - Seam route (032's `seam/achievement.rs`): wiring, no unit test; the co-op kill check and the
   Archdeacon check below cover it in game.
 
-In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (9.26 and 9.27, the QST features) under the feature
+each proves:
 
-- [ ] **In-game:** once player-watcher handles `TRIGGER_UNLOCK_TRANS_POINT` (no 7.2 achievement
-  finishes on a single waypoint), unlock Mondstadt waypoints; achievement 80031 counts each one
-  and pops up as finished at 23.
-- [ ] **In-game:** claim a finished achievement; the primogems arrive and the entry shows the
-  claimed mark; relog and it stays claimed.
-- [ ] **In-game:** kill a monster type never killed before; the Archive's living beings page shows
-  it with a kill count of 1.
-- [ ] **In-game:** in co-op, let one player hit a monster and another land the kill; both players'
-  Archive pages show the kill.
-- [ ] **In-game:** obtain a new weapon; the Archive's weapon page lists it; ascend it and the page
-  shows the higher ascension.
-- [ ] **In-game:** complete every achievement of a small category and claim the category reward;
-  the reward arrives and the category shows claimed.
-- [ ] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as finished
-  and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
-- [ ] **In-game:** after that, log out and back in; no 81056 popup shows again and 81057 still
-  shows 100 towards its 600.
-- [ ] **In-game** (in `docs/CATALOGUE.md`): defeat an Invoker Archdeacon (monster 22100101) for
-  the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
-- [ ] **In-game:** on an account that never held set 10010's one-star artifacts, obtain 60110,
-  60120, 60130 and 60140 (console); the Archive's artifact page does not list the set. Obtain
-  60150; the set's one-star entry appears with the new-entry dot.
-- [ ] **In-game:** once player-core runs `ITEM_USE_UNLOCK_CODEX` on gain, obtain book item 100178
-  (console); the Archive's books page lists entry 50001001 with the new-entry dot and the item is
-  not kept in the bag.
+- Achievements: QST-183 (80031 on Mondstadt waypoints), QST-184 (the 81056 stage chain),
+  QST-185 (claiming), QST-186 (a category reward).
+- The Archive: QST-190 (kills, co-op kills, the Invoker Archdeacon), QST-196 (weapons),
+  QST-197 (book 100178), QST-198 (set 10010).
 
 ## References
 
@@ -717,3 +697,9 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   `PlayerCodexComp::onCatchEnvAnimal`), so a caught lizard or crab unlocks its Living Beings
   entry with its notify and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX`. Wiring only, no unit test (the
   unlock is `AnimalCaptured`'s existing index test). In-game check under QST-268, not run.
+- [11-28-2026] (09:12:59) Coverage sweep of the 11 open items against main
+  (`docs/plan-sweep-031-025-038-067-060-071-037`). No GAP, so no code changed.
+  - STALE, the 11 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under QST-183 to QST-198, where their state lives (all ticked there but QST-186's
+    category reward; the waypoint and book items no longer wait on player-watcher or player-core;
+    none was run in this task). The list now names the catalogue features.

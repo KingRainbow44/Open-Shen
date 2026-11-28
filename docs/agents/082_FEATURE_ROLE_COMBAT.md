@@ -187,6 +187,12 @@ support character): every Theater character is a mirror of a source, like the to
   message, so an empty `DEOJOFKEACJ` is the safe default: state `NONE`, no levels, coin 0.
   Whether the Theater page opens blank without any 312 at all is not settled statically
   (in-game check below).
+- **Act list and current act.** The apply rebuilds the module's act list from field 10 and keeps
+  a copy of field 14 as the current act, cleared when the field is absent. Its new act flag (a
+  larger list than the module held) and every other "new" compare sit behind the run's field 7
+  being non-zero, and Open Shen never sends 7, so none of them fires today. It counts the acts
+  whose bool at 11 is set (not `is_finish` at 15) together with the run's list at 15. The module's getters for both (0x149D7E4F0, 0x149D7D750) are
+  only referenced from the method table, so the page reads them from script, not native code.
 - **Season.** `RoleCombatScheduleExcelConfigData` holds every season's open and close times, its
   difficulties, cast config, reward group and shop goods; the client can show the season from its
   own table. The server picks the row whose window holds the server time, as official does for
@@ -493,7 +499,7 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   entered through 29804 (a console `dungeon 149`), has no act under way, pays nothing and
   attaches nothing. The run state stays `ReadyEnterFight` and nothing ends the run after its
   last act: a 29804 past the last act row answers `FAIL` (open question 9). The client learns
-  the act only from the run's fields 10 and 14, which stay unmapped (follow-up).
+  the act from the run's fields 10 and 14 (see "Follow-up: the act list and the current act").
 - **Round 4 review: the fight.** A 29804 that entered the act marks the run `Entering` that
   dungeon (`begin_act`); the fight is under way only once the player joins that dungeon's scene
   (`arrive_in_act`, from the seam's joining hook), so a quit or a failed load before arriving
@@ -508,6 +514,14 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   29804 then answers `FAIL`, as for any run past `ReadyEnterFight` (official's answer for a
   finished run is not recovered), and a cast pick in the same season starts a fresh run on act 1
   (orchestrator decision, open question 9).
+- **Follow-up: the act list and the current act.** Every 312 (the login burst and every run
+  change) carries the run's acts at 10 and its current act at 14. `level_list` lists each act
+  with a row (`act_row`, from act 1 up to the first act without one), its row's `level_id` and
+  `is_finish` for an act before the run's current one; `cur_level` is the current act's row's
+  `level_id`, absent once the run is finished (its state, whatever the table holds) or without a
+  row. The whole list goes
+  out from the cast pick on (agent pick, open question 24). The act's other fields (5 to 8, 11)
+  and the current act's 5 and its entries at 13 stay unset (open questions 25 and 26).
 - **Round 4: fielding the act team.** On joining a `DUNGEON_ROLE_COMBAT` scene the seam fields
   the run's act team, as the mist trial lends its team: an own avatar as a mirror of it
   (`FORMAL_MIRROR`, 041's `mirror::snapshot` under an Open Shen snapshot tag, since the 7.2
@@ -610,6 +624,9 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   041: a mirror being recalled is not saved. 017: the scrambled column reads into
   `forbid_mp_type` (unit, and the real pack's 149 to 151 and 156). Player-core: a
   `RoleCombat` grant carries reason 0 and is never saved.
+- Unit, follow-up: `level_list` and `cur_level` for a new run, a run on act 3, a finished run (one
+  whose act still has a row too) and rows of another season or difficulty or missing an act; a won act's 312 carries act 1 finished and act 2
+  current. Golden: 312 with the act list at 10 and the current act at 14.
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -626,6 +643,9 @@ from the obfuscated layouts (009). Base commands 1880 to 1888; v72 goldens in
 |---|---|---|---|
 | `RoleCombatDataNotify` | 312 `AHIBKDBKPHJ` | `data` 13 | parser 0x1505349B0 (tag 106) |
 | `RoleCombatData` | `DEOJOFKEACJ` | `level_id` 2, `coin` 3, `avatar_list` 4, `state` 5 | parser 0x149825840 |
+| `RoleCombatData` (follow-up) | `DEOJOFKEACJ` | `level_list` 10, `cur_level` 14 | parser 0x149825840 (tags 82, 114) |
+| `RoleCombatLevel` | `CPDAPFOIFLG` | `level_id` 9, `is_finish` 15 | writer 0x1529A77E0 (tags 72, 120) |
+| `RoleCombatCurLevel` | `KFKIELHJDHN` | `level_id` 15 | writer 0x153C2DF90 (tag 120) |
 | `RoleCombatAvatar` | `DEECMIMOJKH` | `avatar_type` 1, `costume_id` 5, `avatar_level` 6, `avatar_id` 10 | parser 0x1543DAD00 |
 | `RoleCombatSelectAvatarReq` | 5537 `NBDPFMMKDJG` | `pick_list` 12, `difficulty_id` 8 | writer 0x151A5AD40, codec tag 98 |
 | `RoleCombatAvatarPick` | `PBKHIJDDBKM` | oneof `detail`: `trial_config_id` 2, `avatar_id` 5, `rent_avatar_id` 11 (v72 writes them as plain fields, as the generator does) | writer 0x15283D560 |
@@ -638,10 +658,11 @@ from the obfuscated layouts (009). Base commands 1880 to 1888; v72 goldens in
 | `RoleCombatActResult` | `DNEGNBJNIHA` | `difficulty_id` 7 | parser 0x148C370F0 (tag 56) |
 | `RoleCombatState`, `RoleCombatAvatarType` | `EJADLDCFKHO`, `JOCFDGNABEJ` | values 0 to 5, 0 to 3 | the 7.2 enums |
 
-Left unmapped, since nothing rounds 1 and 2 send needs them: the run's fields 1, 6 to 15, 446
-and 555, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's
-3, 4, 5, 9, 11, 13, 14 and 15, and the rest of the act result. The parser of `DEOJOFKEACJ` confirms every
-field number of the layout table above.
+Left unmapped, since nothing built sends them: the run's fields 1, 6 to 9, 11 to 13, 15, 446 and
+555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13, the cast entry's uint32 at
+9, the pick's bool at 4, 7853's field 11, the settle info's 3, 4, 5, 9, 11, 13, 14 and 15, and the
+rest of the act result. The parser of `DEOJOFKEACJ` confirms every field number of the layout table
+above.
 
 The run's field 1 is not the season: the apply checks a larger value with a lookup (0x152163B70)
 that asks whether it is one of the current schedule's difficulty ids, so field 1 is a difficulty
@@ -668,7 +689,8 @@ team back in the lounge, `rolecombat win` paying the act's coin and the next 298
 stage quit back to the lounge) entering act 2, a lost act entered again, and a co-op host refused
 at the lounge with `single_only_in_co_op` on. From the round 4 review: the last act's win
 finishing the run and a new cast pick starting at act 1, `rolecombat reset`, a relog inside an
-act leaving no copy in the character list, and a die retry keeping the copies.
+act leaving no copy in the character list, and a die retry keeping the copies. From the
+follow-up: the Theater page showing act 2 as the current act after winning act 1.
 
 ## Open questions
 
@@ -733,7 +755,9 @@ act leaving no copy in the character list, and a die retry keeping the copies.
 18. Agent pick (round 4): the refusal retcode of a `DUNGEON_FORBID_MP_ACTIVITY` dungeon in co-op
     is `MP_IN_MP_MODE`; the 7.2 client's own retcode for it, if any, is not recovered.
 19. Agent pick (round 4): the grant reason of a Theater guest's trial is 0 and its mirrors carry
-    an Open Shen snapshot tag; the 7.2 values are not recovered.
+    an Open Shen snapshot tag; the 7.2 values are not recovered. Follow-up: 3.4 keeps
+    `AvatarSnapshotType` in its server-only schema and the 7.2 client has no such enum, so the
+    mirror's value cannot be recovered from the client; the tag stays.
 20. Agent pick (round 4 review): with `single_only_in_co_op` on, a `DUNGEON_FORBID_MP_PLOT`
     dungeon in co-op is refused with `DUNGEON_CANNOT_ENTER_PLOT_IN_MP` (1118), the retcode
     official gives plot dungeons; the 7.2 client's own retcode is not recovered.
@@ -747,15 +771,29 @@ act leaving no copy in the character list, and a die retry keeping the copies.
     `PlayerPhase::Leaving` hook and a mirror being removed is not saved, rather than leaving
     the Theater's snapshot tag out of the save, as official mist trial recalls on leaving the
     scene before a logout's save.
+24. Agent pick (follow-up): 312 lists every act of the run with a row from the cast pick on,
+    rather than only the acts reached. Nothing static settles it: the client's new act flag is
+    skipped while the run's field 7 is 0, which Open Shen never sends, so it is no evidence
+    either way. A recording of a run's 312 settles it.
+25. Open (follow-up): the act's bool at 11 is left unset. The apply counts the acts with it set,
+    not those with `is_finish`, into the module's cleared count, so with it unset that count
+    stays 0 however many acts are won. Setting it on a finished act would make that count follow
+    the won acts, if 11 means "cleared"; what it means is not recovered, and a recording of a
+    run's 312 after a won act settles it. The FUT-11 act 2 check is where it shows.
+26. Open (follow-up): the run's `level_id` at 2 stays 0 while the current act at 14 names the
+    act's level. If 2 is the current act's level, a page keyed on it disagrees with 14 today, and
+    setting it to `cur_level`'s `level_id` would fix that; if it is something else, setting it
+    would break that. A recording of a run's 312 settles it.
 
 ## Follow-ups
 
 - Round 4 built the three follow-ups of round 3 (moving past act 1 with the act's coin, the act
   team as mirrors, the co-op refusal).
-- The run's fields 10 (level list) and 14 (current act) are unmapped, so the client is not told
-  which act the run stands on or which are finished; mapping them is a protocol change.
-- The 7.2 snapshot type of a Theater mirror: Open Shen's tag (`u32::MAX`) stands in until it is
-  recovered; it is never saved, so no old save keeps it.
+- The follow-up after round 4 mapped and fills the run's fields 10 (act list) and 14 (current
+  act). Still unset: the run's `level_id` at 2 (open question 26), the act's bool at 11 (open
+  question 25) and the acts' other fields.
+- The 7.2 snapshot type of a Theater mirror is server-only (open question 19): Open Shen's tag
+  (`u32::MAX`) stays; it is never saved, so no old save keeps it.
 - Act 1's win is reachable only through `rolecombat win` until the act scenes' group scripts
   land (079).
 
@@ -831,3 +869,12 @@ act leaving no copy in the character list, and a die retry keeping the copies.
   avatar without a cast slot fields the own team; the co-op forbid MP refusal (activity and
   plot) only behind `single_only_in_co_op` (18, 20); `rolecombat win` refuses when no act is
   under way. Seam tests through a real lounge, act and lounge transfer.
+- [11-28-2026] (08:49:39) Follow-up on `feat/feature-role-combat-run-fields`: the run's act list
+  (10) and current act (14) mapped from the 7.2 parser and writers (base `RoleCombatLevel` and
+  `RoleCombatCurLevel`, goldens, `names.toml`) and filled in every 312 from the act table
+  (`level_list`, `cur_level`; open question 24). The Theater mirror's snapshot type is
+  server-only, so its tag stays (19). Not built: the run's `level_id`, the acts' other fields.
+- [11-28-2026] (09:18:11) Review fixes on `feat/feature-role-combat-run-fields`: `cur_level` is
+  absent for a finished run by its state; the finished-run and other-run tests assert the whole
+  list and cover another difficulty. The new act flag is no evidence for 24 (behind field 7); the
+  act's bool at 11 and the run's `level_id` at 2 are open (25, 26), not filled.

@@ -85,8 +85,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   while none is).
 - `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
   dungeon id; the settle two also read the recorded last settle in the login refresh, outside
-  that dungeon), and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower; no 7.2
-  quest uses it).
+  that dungeon), `DUNGEON_OPEN_STATUE` (a statue claim of its dungeon), `FINISH_DAILY_DUNGEON`
+  and `FINISH_WEEKLY_DUNGEON` (any finished dungeon of the row type, reading the dungeon tables),
+  and `FINISH_TOWER_LEVEL` (floor and level index, from feature-tower); no 7.2 quest uses the
+  last four.
 - `content/gcg.rs`: `GCG_LEVEL_WIN` (exactly the level and 1 for a win or 2 for a loss, from
   feature-gcg's settles), needing feature-gcg.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the

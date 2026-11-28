@@ -1166,27 +1166,14 @@ Unit tests in `open-shen-game` (`builder.rs`, with test plugins):
 - `an_activity_kind_registered_twice_is_a_build_error` (feature-activity)
 - `stock_plugins_put_each_script_binding_after_its_provider_and_the_script_core`
 
-Logging output and signal handling get no unit tests (`testing.md`). In-game checks, recorded on
-`src/open-shen/INDEX.md` under `src/bin/open-shen.rs` and on `crates/open-shen-bootstrap/INDEX.md`:
+Logging output and signal handling get no unit tests (`testing.md`). In-game checks live in
+`docs/CATALOGUE.md` (14.20 and 14.21) under the feature each proves:
 
-- [ ] **In-game:** with no Docker, run `cargo run -p open-shen --bin open-shen -- --config
-  resources/open-shen.example.toml`, point the patched 7.2 client at `http://127.0.0.1:8080` and
-  log in on a new account; the avatar spawns and can walk.
-- [ ] **In-game:** start the all-in-one from a cold cache (a debug build, so the pack load passes
-  5 s) and log in before the game logs `game serving tunnels at`; the startup log shows the
-  game's ping warning, the login is refused with an error, and a login after that line spawns
-  the avatar.
-- [ ] **In-game:** while walking in the all-in-one, press Ctrl-C once; the log shows the stages
-  stopping from `Edge` to `Registry` with none aborted for overrunning `shutdown_timeout_ms`, the
-  process exits 0, and after a restart the avatar spawns where it stood.
-- [ ] **In-game:** start the all-in-one with `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` and log in;
-  the startup log lists `game.runtime.tick_hz` as overridden and walking still works.
-- [ ] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
-  game's online player gauge reads 1 and its input counter rises between two fetches while the
-  avatar walks.
-- [ ] **In-game:** build a custom game binary from the example in this plan with
-  `GameBuilder::stock().without(...)` on a leaf feature, run it in place of the stock game server
-  and log in; the avatar spawns and the left-out feature's menu answers with its closed state.
+- The all-in-one with no Docker: PLT-224.
+- A cold-cache login and a single Ctrl-C: PLT-225.
+- An environment override (`TICK_HZ`): PLT-218.
+- The game's `/metrics` while logged in: PLT-221.
+- A custom game binary from `GameBuilder::stock().without(...)`: PLT-227.
 
 ## References
 
@@ -1235,8 +1222,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [x] `all_in_one/stages.rs`: runner tests on paused time, then `StageRunner`.
 - [x] `all_in_one/mod.rs`, `src/bin/open-shen.rs`, `resources/open-shen.example.toml` (and its
   entry in `resources/INDEX.md`), with `the_example_config_loads_with_every_servers_load_config`.
-- [ ] Record the in-game checks above in `docs/CATALOGUE.md` and run them once M1 exists.
-- [ ] Full gate from `rust.md`.
 
 ## Open questions
 
@@ -1501,3 +1486,12 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `NO_GAME_SERVER`, gate answers `FAIL`, as official 3.4 gate does with no game server.
   `WORLD_READY_TIMEOUT` and its two tests are gone; both new tests were seen failing on a
   `todo!()` first. One new in-game check, unticked.
+- [11-28-2026] (09:32:35) Coverage sweep of the 8 open items against main
+  (`docs/plan-sweep-022-018-065-013-061-030-014-008`). No GAP, so no code changed.
+  - STALE, the 6 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-218, PLT-221, PLT-224, PLT-225 and PLT-227, where their state lives (PLT-221's
+    is ticked there, the rest open; none was run in this task). The list now names the catalogue
+    features.
+  - STALE, removed: "Record the in-game checks in `docs/CATALOGUE.md` and run them" and "Full
+    gate": the checks are recorded under those features, where running them is tracked, and
+    every change merged to main runs the gate.

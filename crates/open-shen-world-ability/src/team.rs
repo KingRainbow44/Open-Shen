@@ -24,7 +24,7 @@ pub(crate) fn server_entity_wanted(
 ) -> Vec<Wanted> {
     let data = world.resource::<GameData>().0.clone();
     let defaults = &data.ability().defaults;
-    // No dungeon list: neither obfuscated 7.2 candidate is identified, so 3.4's goes unsent.
+    // No dungeon list: 7.2 ships none, and 3.4's was empty.
     let names: Vec<&String> = match kind {
         ServerEntity::Scene => defaults
             .level_element_abilities
@@ -53,7 +53,7 @@ pub(crate) fn server_entity_wanted(
     wanted
 }
 
-/// Empty in a dungeon: official's dungeon list goes before these, and 7.2's is still unnamed.
+/// Empty in a dungeon: official's dungeon list goes before these, and 7.2 ships none.
 fn scene_level_wanted(world: &World, scene: Entity, data: &ResourcePack) -> Vec<Wanted> {
     let Some(root) = world.get::<SceneRoot>(scene) else {
         return Vec::new();

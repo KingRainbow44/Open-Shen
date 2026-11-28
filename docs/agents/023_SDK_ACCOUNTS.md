@@ -1234,37 +1234,12 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `start_leaves_healthz_out_and_run_serves_it`
 - `a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdown_alone`
 
-In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod.rs`,
-`src/http/register.rs` and `src/broker.rs`:
+In-game checks live in `docs/CATALOGUE.md` (14, Platform) under the feature each proves:
 
-- [ ] **In-game:** with `sdk.auto_create = true`, log in from the 7.2 client with a new name and
-  password; the client passes the login screen, and the sdk log shows `auto-created account`.
-- [ ] **In-game:** with `sdk.auto_create = false`, log in with a name that does not exist; the
-  client shows a wrong account or password message and stays on the login screen.
-- [ ] **In-game:** log in once, quit, start the client again; it logs in without asking for the
-  password (cached session token accepted).
-- [ ] **In-game:** after entering the world, disconnect the network for a minute and reconnect;
-  the client reconnects without returning to the login screen (the combo token is reused).
-- [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account on
-  `/account/register` in a browser after the Turnstile widget passes, then log in with it from the
-  client; the avatar spawns.
-- [ ] **In-game:** enter a wrong password six times in a row on the client's login screen; the
-  sixth attempt shows the too-many-attempts message, and the right password is refused until 15
-  minutes have passed.
-- [ ] **In-game:** grant an account `command.*` through the admin CLI while it is in the world,
-  then send a permission-gated chat command; it runs without a relog.
-- [ ] **In-game:** ban an account through the admin CLI with a reason, then log in with it; the
-  account login passes, and entering from the door screen gets the gate's `BLACK_UID`, so the
-  client shows its black-uid prompt with the ban's end date and reason.
-- [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen
-  with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid
-  prompt with the ban's end date and reason.
-- [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is
-  disconnected within a second, and the next connection stops at the black-uid prompt.
-- [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it
-  and log in; the avatar spawns where it stood.
-- [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the
-  world, so gate's token verify and game's account lookup pass the caller check.
+- `src/accounts/mod.rs`: PLT-22, PLT-23, PLT-24, PLT-26, PLT-29, PLT-30, PLT-31, PLT-241, and
+  ACC-7 and PLT-255 for a banned account's login.
+- `src/http/register.rs`: PLT-27.
+- `src/broker.rs`: PLT-34.
 
 ## References
 
@@ -1299,8 +1274,8 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [x] `accounts/mod.rs`: write the integration tests above that need neither the broker nor the
   audit table, then `Accounts`, including ban, delete, reactivate and the authkey.
 - [x] `settings.rs` and `audit.rs`: key and value tests first, then the broker tests.
-- [ ] `sweep.rs` with its tests on paused time (token sweep, purge, audit retention, limiter
-  pruning).
+- [x] `sweep.rs` with its tests (token sweep, purge, audit retention, limiter pruning), through
+  `Accounts::sweep(now)` at explicit times rather than on paused time (11-16-2026 entry).
 - [x] `proto/sdk.proto` in `open-shen-transport`, its lock file entries (010), the catalogue
   constants for the `G.sdk.*` lines, `broker.rs` with the broker integration tests.
 - [x] `http/turnstile.rs`: `read_siteverify` tests first, then `verify`.
@@ -1324,7 +1299,6 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   assumed, recommended); tests first.
 - [x] A ban refuses at the gate, not at login (human answer 023#ban-vs-login): logins check only
   a delete, `ban` revokes only authkeys, `combo_refusal` and `BannedUnproven` removed; tests first.
-- [ ] Full gate from `rust.md`.
 
 ## Open questions
 
@@ -1594,3 +1568,16 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   limited to `clock/<its region>` (`may_put`, checked with the caller column), and multi may call
   `setting.list` for the region clock (036). Test in `tests/broker.rs`; failed first and passed the
   gate.
+- [11-28-2026] (09:08:20) Coverage sweep of the 14 open items against main
+  (`docs/plan-sweep-046-042-026-023-058-053-044`). No GAP, so no code changed.
+  - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-22 to PLT-34, PLT-241, PLT-255 and ACC-7, where their state lives (none was
+    run in this task). The list now names the catalogue features per file.
+  - DONE, `sweep.rs`: `src/open-shen-sdk/src/accounts/sweep.rs`, tests
+    `the_sweep_deletes_only_expired_tokens`, `the_purge_removes_accounts_past_the_grace_period`,
+    `the_sweep_prunes_the_login_limiter` (`tests/accounts.rs`) and
+    `the_sweep_deletes_audit_rows_older_than_the_retention` (`tests/audit.rs`). The paused-time
+    wording is dropped: tokio's auto-advance fires sqlx's acquire timeout, so `run_sweep` stays
+    untested wiring.
+  - STALE, removed: the plan-wide "Full gate" task; every change merged to main runs the gate
+    (AGENTS.md), so it marks nothing left to build.
