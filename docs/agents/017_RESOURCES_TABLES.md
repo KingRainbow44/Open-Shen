@@ -881,12 +881,8 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `equip_affix_level_is_affix_id_minus_id_times_ten_plus_one`
 - `monster_weapon_is_the_equip_gadget_named_default_monster_weapon`
 
-In-game checks:
-
-- [ ] **In-game:** log in with a fresh account and open the character screen; the main
-  character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
-- [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
-  the character screen match the values the client shows for that level and ascension.
+In-game checks live in `docs/CATALOGUE.md` (14.16 The resource pack) under PLT-170 (the main
+character's stats at level 1 and after a level and ascension).
 
 ## References
 
@@ -942,8 +938,6 @@ In-game checks:
 - [x] M8 `CoinCollectLevelRow` (`CoinCollectExcelConfigData`: `id`, `galleryId`,
   `totalBalloonsNum`; 5 7.2 rows, optional) in `ActivityTables::coin_collect_levels`, for 051's
   "Coin collect result"; tests first.
-- [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
-  including the rows and fields listed under "Rows and fields other plans declare".
 - [x] M3: read `ConfigGlobalCombat` `defaultAbilities` by the names 018's 7.2 binout rename table
   gives them, the `ECKEKIALKKH` alias dropped. Merge order: `feat/resources-located-pack-names`
   merges only after the pack branch `feat/pack-located-names-and-validate` is merged into the
@@ -1779,3 +1773,12 @@ In-game checks:
   the key, so no rebuild. Tests `a_7_2_global_var_row_reads_its_groups_from_the_scrambled_key`,
   seen failing first, and 7006702's group 610301006 in
   `the_real_pack_quest_rows_match_the_7_2_data`.
+- [11-28-2026] (09:57:37) Coverage sweep of the 4 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 2 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-170, where their state lives (both ticked there; none was run in this task).
+    The list now names the catalogue feature.
+  - STALE, removed: "Each later milestone's rows are added by the plan that consumes them". A
+    standing rule that never closes, and "Rows and fields other plans declare" already states it.
+  - BLOCKED, kept open: which `GroupLinksBundle` column is `isDefaultShowMark` (client recovery
+    from the 7.2 binary, 069's owner).
