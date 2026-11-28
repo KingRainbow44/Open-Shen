@@ -45,7 +45,8 @@ and the world chat channel.
   from a home it quits the home), `leave_home` (`PlayerQuitFromHomeNotify` `BACK_TO_MY_WORLD`,
   then the own world as a `Target::Own` return keeping the move's reason, from the own home
   `ArrivalFrom::OwnHome`, as official `jumpToScene`), `on_drop` for `home.drop` and
-  `on_conflicting_homes`, which match the claim and log that the unload is not built;
+  `on_conflicting_homes`, which match the claim under the owner's lock and unload the home
+  without a save or a release, every player inside leaving as `leave_home` does;
   `on_home_save_event` (the stop save's ack, or any home save meeting a newer row, releases the
   held claim under the owner's lock unless a home world or a later home save of the owner is
   here; a refused save re-dirties the home),

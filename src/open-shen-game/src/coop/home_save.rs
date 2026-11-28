@@ -265,7 +265,7 @@ mod tests {
 
     use open_shen_ecs::persist::{SchemaVersion, StoredBlob};
     use open_shen_ecs::prelude::{Registrar, Registry, spawn_player};
-    use open_shen_transport::proto::ReleaseHomeNotify;
+    use open_shen_transport::proto::{DropHomeNotify, ReleaseHomeNotify};
     use open_shen_types::{ItemId, SceneId, Vec3};
     use open_shen_world_home::arrangement::{BlockArrangement, Furniture, Pose, SceneArrangement};
     use open_shen_world_home::module::{HomeModules, ModuleState};
@@ -274,6 +274,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
+    use crate::coop::home::{on_conflicting_homes, on_drop};
     use crate::coop::home_entry::{home_key, start_home};
     use crate::runtime::RuntimeConfig;
     use crate::runtime::testing::{
@@ -632,6 +633,73 @@ mod tests {
 
         assert_eq!(homes.next_release().await, release());
         assert!(env.homes.claims_held().is_empty());
+    }
+
+    fn dropped() -> DropHomeNotify {
+        DropHomeNotify {
+            owner_uid: OWNER.0,
+            home_epoch: HOME_EPOCH,
+            ..DropHomeNotify::default()
+        }
+    }
+
+    /// A furnished home with a visitor inside, so a stop would have saved it.
+    async fn visited_home(env: &RuntimeEnv) -> WorldHandle {
+        let home = start_home(env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        edit(&home, furnished(), HomeLevel { level: 4, exp: 9 }).await;
+        let visited = home.run(|cx| spawn_player(cx.world, VISITOR).map(|_| ()));
+        visited.await.unwrap().unwrap();
+        home
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dropped_home_with_this_epoch_is_unloaded_without_a_save_or_a_release() {
+        let (env, mut homes) = hosting().await;
+        let home = visited_home(&env).await;
+
+        on_drop(&env, dropped()).await;
+        within(home.finished()).await;
+
+        assert!(
+            homes.no_release().await,
+            "a dropped home released node's claim"
+        );
+        assert_eq!(row_version(&homes), None);
+        assert!(env.homes.claims_held().is_empty());
+        assert!(env.directory.get(home_key(OWNER)).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_lost_in_the_reannounce_reply_is_unloaded_without_a_save() {
+        let (env, mut homes) = hosting().await;
+        let home = visited_home(&env).await;
+
+        on_conflicting_homes(&env, &[OWNER.0]);
+        within(home.finished()).await;
+
+        assert!(
+            homes.no_release().await,
+            "a lost home released node's claim"
+        );
+        assert_eq!(row_version(&homes), None);
+        assert!(env.homes.claims_held().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_drop_naming_another_epoch_leaves_the_home_running() {
+        let (env, _homes) = hosting().await;
+        let home = visited_home(&env).await;
+        let stale = DropHomeNotify {
+            home_epoch: HOME_EPOCH + 1,
+            ..dropped()
+        };
+
+        on_drop(&env, stale).await;
+
+        assert!(claim_of(&home).await.is_some());
+        assert_eq!(env.homes.claims_held(), [(OWNER, HOME_EPOCH)]);
     }
 
     #[tokio::test(start_paused = true)]

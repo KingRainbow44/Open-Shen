@@ -11308,11 +11308,11 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - [x] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat waypoint, wait past ten minutes with nobody in the realm (the server log shows the home world stopped), then use the pot again; the furnishing is still placed.
   - [x] **In-game:** in your realm, place a furnishing and save, stop the game server with Ctrl-C, start it, log in and use the pot; the furnishing is still placed.
   - [x] **In-game:** in your realm, place a furnishing and save, teleport out to a Teyvat waypoint, then within a minute kill the game server process outright (no Ctrl-C); after a restart, log in and use the pot; the furnishing is still placed.
-- [ ] **HOM-14** A home claimed by another game on node's say (`home.drop`, or a lost re-announce) is unloaded and its players moved.
-  - partial: the drop is matched to the home and logged / the unload and where its players go are not built
-  - blocked: human decision (033 Q1), human decision (033 Q2)
-  - unit-tested: game `a_home_drop_naming_another_epoch_is_ignored`, `a_home_lost_in_the_reannounce_reply_is_picked_whatever_its_epoch`
+- [x] **HOM-14** A home claimed by another game on node's say (`home.drop`, or a lost re-announce) is unloaded at once without a save or a release, and every player inside goes back to its own world with its session kept (033 Q1 and Q2, human).
+  - unit-tested: game `a_home_drop_naming_another_epoch_is_ignored`, `a_home_lost_in_the_reannounce_reply_is_picked_whatever_its_epoch`, `a_dropped_home_with_this_epoch_is_unloaded_without_a_save_or_a_release`, `a_home_lost_in_the_reannounce_reply_is_unloaded_without_a_save`, `a_home_drop_naming_another_epoch_leaves_the_home_running`
   - see also: ACC-20
+  - [ ] **In-game:** with two game servers, B in B's realm hosted on game 1 and A visiting it, stop node and start it again, and before game 1 re-announces have game 2 claim B's home (C, B's friend on game 2, visits B's realm); A and B each load into their own world with no relog, and game 1's log shows the home of B unloaded without a save.
+    - blocked: prerequisite (a two-game setup with a node restart race; the local run starts one game server)
 - [x] **HOM-15** The facts of an owner online on a third game (neither the visitor's nor the home's) reach the home it is entered on: the owner's game is found through node and asked over `home.owner_facts`, and the owner counts online.
   - unit-tested: game `the_owners_facts_are_asked_of_the_game_holding_it_never_of_this_one`, `a_facts_request_is_answered_only_for_an_owner_online_here`, `a_home_enter_judges_an_owner_on_another_game_on_its_live_facts`
   - see also: HOM-66, HOM-65

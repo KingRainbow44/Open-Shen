@@ -798,9 +798,12 @@ game's re-announce wins it, and this game's own re-announce reply lists it in
 Either way, a home world whose `HomeClaim` names that owner (and, for the notify, that epoch) is
 unloaded at once rather than after the no-player time; a notify naming another epoch or a home
 not hosted here is ignored at `debug!`. The unload sends no `R.node.home.release`, since node's
-entry now names the winning game. Whether it still saves the home is open question 1 and where
-players inside it go is open question 2; until both are answered the unload is not built, only
-the matching that picks the home.
+entry now names the winning game. Under the owner's home lock, the home world drops its
+`HomeClaim` first, so neither its stop nor an owner's leave saves it (open question 1: the
+winner's copy from dbgate is the one node vouches for, and changes since the loser's last save
+are lost); every player inside quits the home as a `BackMyWorldReq` does (`leave_home`: the quit
+notify `BACK_TO_MY_WORLD`, then `leave_world(Transfer(own))`, open question 2), keeping its
+session; the claim is forgotten in `HomeHosts` without a release, and the world shuts down.
 
 Leaving a home: `BackMyWorldReq` in a home world or a waypoint teleport to a big-world scene is
 `PlayerQuitFromHomeNotify { QUIT_REASON_BACK_TO_MY_WORLD }` then `leave_world(Transfer(own))`.
@@ -1223,9 +1226,8 @@ Unit tests:
   `a_cross_world_transfer_into_the_own_home_takes_the_home_path`,
   `a_cross_world_transfer_into_a_strangers_world_is_refused`,
   `a_home_drop_naming_another_epoch_is_ignored`,
-  `a_dropped_home_with_this_epoch_is_unloaded_without_a_release` and
-  `a_home_lost_in_the_reannounce_reply_is_unloaded` (both blocked by open questions 1 and 2;
-  their save and occupant asserts follow the answers),
+  `a_dropped_home_with_this_epoch_is_unloaded_without_a_save_or_a_release` and
+  `a_home_lost_in_the_reannounce_reply_is_unloaded_without_a_save`,
   `need_confirm_with_a_pending_owner_answers_home_owner_offline`.
 - `home_apply.rs`: `the_owners_answer_counts_for_ten_seconds_and_only_once`,
   `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`,
@@ -1389,7 +1391,7 @@ the feature each proves:
   home's, reaching the home. Built: `home.owner_facts` in `coop/home_entry.rs`.
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
-- [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
+- [x] `home.rs`: unloading a dropped home and its two tests (open questions 1 and 2 answered).
 - [x] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [x] `matchjoin.rs`: the host-side answer of a matched guest (071's report): `mp.match_join`,
@@ -1445,14 +1447,18 @@ the feature each proves:
 
 ## Open questions
 
-1. Does a game that loses a home to node (`DropHomeNotify`, or `conflicting_homes` in its
+1. ~~Does a game that loses a home to node (`DropHomeNotify`, or `conflicting_homes` in its
    re-announce reply) submit the home's save before unloading it? Recommended: no save; the
    winning game loaded the home from dbgate and its copy is the one node vouches for, so the
    changes since the loser's last save are lost. Alternative: submit the save first, and dbgate's
-   data version check keeps whichever save lands first.
-2. Where do players inside a dropped home go? Recommended: to their own worlds as kicked visitors
+   data version check keeps whichever save lands first.~~
+   Answered (human, 11-28-2026): "No save (recommended)". The losing game unloads the home
+   without saving it; see Home world tasks.
+2. ~~Where do players inside a dropped home go? Recommended: to their own worlds as kicked visitors
    do (`leave_world(uid, Transfer(own))`), which keeps each player's session. Alternative: kick
-   them with `CloseReason::ServerRelogin`, as node's displaced players are.
+   them with `CloseReason::ServerRelogin`, as node's displaced players are.~~
+   Answered (human, 11-28-2026): "Back to their own worlds, sessions kept (recommended)". Each
+   player inside goes back to its own world with its session; see Home world tasks.
 3. ~~What makes the 7.2 host's HUD co-op button show its 1P marker? Seen missing in-game while the
    party list and co-op screen were right; it cannot be settled from official 3.4. The host now
    gets what official sends, in its order: `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify`,
@@ -2377,3 +2383,16 @@ the feature each proves:
   a guest who blocked its host after applying or matching, as official's rechecks do (they read
   only the scene, `checkMpModeAvailability` and `isInMpMode`).
   `an_agreed_result_admits_a_guest_who_blocked_the_host_after_applying` seen failing first.
+- [11-28-2026] (17:53:02) On `feat/feature-home-answered-decisions` (HOM-14), open questions 1
+  and 2 answered (human): "No save (recommended)" and "Back to their own worlds, sessions kept
+  (recommended)". A home node drops from this game (`home.drop` naming the held epoch, or
+  `conflicting_homes`) is now unloaded under the owner's home lock: the home world drops its
+  `HomeClaim`, so neither its stop nor an owner's leave saves it, each player inside quits it as
+  `BackMyWorldReq` does (`leave_home`, `BACK_TO_MY_WORLD`, `TransferReason::TeamBack`; agent
+  pick, since official has no drop and its `kickAllPlayer` reasons all name a host or an
+  operator), `HomeHosts` forgets the claim without `node.home.release`, and the world shuts down.
+  Tests `a_dropped_home_with_this_epoch_is_unloaded_without_a_save_or_a_release`,
+  `a_home_lost_in_the_reannounce_reply_is_unloaded_without_a_save` and
+  `a_home_drop_naming_another_epoch_leaves_the_home_running`, seen failing on `todo!()` stubs
+  first. The players' move needs two games and a node restart race: HOM-14's in-game check, not
+  run.

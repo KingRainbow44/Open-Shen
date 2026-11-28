@@ -251,20 +251,44 @@ pub(crate) fn on_conflicting_homes(env: &RuntimeEnv, owners: &[u32]) {
     }
 }
 
+/// No save and no release: node now vouches for the winning game's copy (033).
 async fn drop_home(env: &RuntimeEnv, owner: Uid, epoch: Option<u64>) {
-    let claim = match hosted(env, owner) {
-        Some(world) => world
-            .run(|cx| cx.world.get_resource::<HomeClaim>().copied())
-            .await
-            .ok()
-            .flatten(),
-        None => None,
+    let _last = env.homes.lock(owner).await;
+    let Some(home) = hosted(env, owner) else {
+        return debug!("home drop for {owner} at epoch {epoch:?} ignored: not hosted here");
     };
-    if !drops(claim, owner, epoch) {
-        debug!("home drop for {owner} at epoch {epoch:?} ignored");
-        return;
+
+    match home.run(move |cx| unload_dropped(cx, owner, epoch)).await {
+        Ok(Some(claim)) => {
+            env.homes.released(owner, claim.epoch);
+            home.shutdown().await;
+            warn!("node gave the home of {owner} to another game, unloaded without a save");
+        }
+        Ok(None) => debug!("home drop for {owner} at epoch {epoch:?} ignored"),
+        Err(error) => debug!("home drop for {owner} not run: {error}"),
     }
-    unload_blocked(owner);
+}
+
+/// On the home: a matching claim is taken away and everyone inside goes back to its own world.
+fn unload_dropped(cx: &mut WorldCx<'_>, owner: Uid, epoch: Option<u64>) -> Option<HomeClaim> {
+    let claim = cx.world.get_resource::<HomeClaim>().copied();
+    if !drops(claim, owner, epoch) {
+        return None;
+    }
+    // Without its claim neither the stop nor an owner's leave saves the home.
+    cx.world.remove_resource::<HomeClaim>();
+
+    let present: Vec<Uid> = cx
+        .world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    for uid in present {
+        leave_home(cx, uid, TransferReason::TeamBack);
+    }
+
+    claim
 }
 
 pub(super) fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::WorldHandle> {
@@ -279,11 +303,6 @@ pub(super) fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::Wor
 fn drops(claim: Option<HomeClaim>, owner: Uid, epoch: Option<u64>) -> bool {
     claim
         .is_some_and(|claim| claim.owner == owner && epoch.is_none_or(|epoch| claim.epoch == epoch))
-}
-
-/// Whether the loser saves and where its visitors go is undecided, so nothing unloads.
-fn unload_blocked(owner: Uid) {
-    warn!("node gave the home of {owner} to another game; its unload is not built, it stays");
 }
 
 #[cfg(test)]
