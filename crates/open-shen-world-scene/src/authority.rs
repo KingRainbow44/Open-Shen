@@ -42,6 +42,10 @@ pub struct AuthorityPrefs {
     pub closest: bool,
 }
 
+/// Official `setAuthorityPeerId` before `enterScene`: a `Viewer` spawn starts on this peer.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthoritySeed(pub PeerId);
+
 /// Official `canChangeAuthority` false: no rule, script or view moves the holder.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AuthorityLocked;
@@ -55,7 +59,7 @@ pub(crate) const STALE_CHECK_PERIOD: Duration = Duration::from_secs(1);
 /// Official `last_force_refresh_authority_time_map_`: a stale player's re-pick waits over this.
 const FORCED_REFRESH_GAP_MS: u64 = 3_000;
 
-/// A script-forced `Viewer` holder, kept in the scene until it sees the entity or goes silent.
+/// A forced or seeded `Viewer` holder, kept in the scene until it sees the entity or goes silent.
 #[derive(Component, Clone, Copy, Debug)]
 struct ForcedAuthority;
 
@@ -63,11 +67,24 @@ struct ForcedAuthority;
 #[derive(Component, Clone, Debug, Default)]
 struct ForcedRefreshes(BTreeMap<Uid, UnixMillis>);
 
-/// The authority a new entity starts with, or None while no player holds a peer.
-pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId> {
+/// Each spawn's first holder; a seeded one is held as forced until its player sees it.
+pub(crate) fn seat_spawned(world: &mut World, spawned: &[Entity]) {
     let players = Players::read(world);
-    let viewers = players.viewers_of(world, entity);
-    starting_authority(world, &players, entity, &viewers)
+    for entity in spawned {
+        let viewers = players.viewers_of(world, *entity);
+        let held = starting_authority(world, &players, *entity, &viewers);
+        let seed = world.entity_mut(*entity).take::<AuthoritySeed>();
+        match held {
+            Some(peer) => world.entity_mut(*entity).insert(Authority(peer)),
+            None => world.entity_mut(*entity).remove::<Authority>(),
+        };
+
+        // Official moves a seeded holder only on its `onExitPlayerView`, after a first sight.
+        let seeded = seed.is_some_and(|seed| held == Some(seed.0));
+        if seeded && movable(world, *entity) {
+            world.entity_mut(*entity).insert(ForcedAuthority);
+        }
+    }
 }
 
 /// Official `beforeEnterPlayerView`, unannounced: an unheld entity's viewers and `entering` pick.
@@ -102,7 +119,7 @@ pub(crate) fn claim_on_entering(world: &mut World, entering: &[Entity]) {
     claim_authority(world, &claims);
 }
 
-/// Each leader's `Follow` entities, read once for a batch of claims.
+/// Each leader's `Follow` entities, read once for a batch of claims or moves.
 struct Followers(BTreeMap<Entity, Vec<Entity>>);
 
 impl Followers {
@@ -122,6 +139,14 @@ impl Followers {
     fn of(&self, leader: Entity) -> &[Entity] {
         self.0.get(&leader).map(Vec::as_slice).unwrap_or_default()
     }
+
+    /// The leader's followers still in a scene, with their ids.
+    fn placed(&self, world: &World, leader: Entity) -> Vec<(EntityId, Entity)> {
+        self.of(leader)
+            .iter()
+            .filter_map(|follower| Some((world.get::<InScene>(*follower)?.id, *follower)))
+            .collect()
+    }
 }
 
 fn starting_authority(
@@ -133,9 +158,11 @@ fn starting_authority(
     match *world.get::<AuthorityRule>(entity)? {
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
-        AuthorityRule::Viewer => {
-            group_holder(world, entity).or_else(|| claimant(world, players, entity, viewers))
-        }
+        AuthorityRule::Viewer => world
+            .get::<AuthoritySeed>(entity)
+            .map(|seed| seed.0)
+            .or_else(|| group_holder(world, entity))
+            .or_else(|| claimant(world, players, entity, viewers)),
         AuthorityRule::Follow(leader) => leader_holder(world, leader),
     }
 }
@@ -168,13 +195,14 @@ pub(crate) fn owner_comes_into_view(world: &mut World, uid: Uid, entering: &[Ent
     }
 
     let players = Players::read(world);
+    let followers = Followers::read(world);
     let mut told: BTreeMap<Uid, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
     for entity in taken {
         let Some(in_scene) = world.get::<InScene>(entity).copied() else {
             continue;
         };
         let mut changed = Vec::new();
-        hand_over(world, entity, in_scene.id, peer, &mut changed);
+        hand_over(world, &followers, entity, in_scene.id, peer, &mut changed);
         // The owner's view lists it already; its own appear carries the new holder.
         for viewer in players.viewers_of(world, entity) {
             if viewer != uid {
@@ -213,6 +241,7 @@ fn scene_owner(world: &World, entity: Entity) -> Option<Uid> {
 /// `entity` and its followers to `peer`, each change added to `changed`.
 fn hand_over(
     world: &mut World,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     peer: PeerId,
@@ -220,7 +249,7 @@ fn hand_over(
 ) {
     world.entity_mut(entity).insert(Authority(peer));
     changed.push((id, entity, peer));
-    for (id, follower) in followers(world, entity) {
+    for (id, follower) in followers.placed(world, entity) {
         world.entity_mut(follower).insert(Authority(peer));
         changed.push((id, follower, peer));
     }
@@ -339,6 +368,7 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
     let held = held_in(world, scene, peer);
     let root_of = sight_group_roots(world, scene);
     let players = Players::read(world);
+    let followers = Followers::read(world);
     let mut groups = BTreeSet::new();
     let mut changed = Vec::new();
     for (entity, id) in held {
@@ -348,7 +378,7 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
         }
         let viewers = players.viewers_of(world, entity);
         if unseen(world, entity, &viewers) {
-            re_hold(world, entity, id, None, &mut changed);
+            re_hold(world, &followers, entity, id, None, &mut changed);
             continue;
         }
         // None only with no connected viewer and no host here: the tick would claim peer 0 back.
@@ -356,11 +386,11 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
             continue;
         };
         if next != peer {
-            re_hold(world, entity, id, Some(next), &mut changed);
+            re_hold(world, &followers, entity, id, Some(next), &mut changed);
         }
     }
     for root in groups {
-        refresh_sight_group(world, &players, &root_of, root, &mut changed);
+        refresh_sight_group(world, &players, &followers, &root_of, root, &mut changed);
     }
 
     announce(world, &players, changed);
@@ -400,6 +430,7 @@ fn sight_group_roots(world: &mut World, scene: Entity) -> BTreeMap<Entity, Entit
 fn refresh_sight_group(
     world: &mut World,
     players: &Players,
+    followers: &Followers,
     root_of: &BTreeMap<Entity, Entity>,
     root: Entity,
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
@@ -425,7 +456,7 @@ fn refresh_sight_group(
             continue;
         };
         if movable && world.get::<Authority>(member).map(|held| held.0) != next {
-            re_hold(world, member, in_scene.id, next, changed);
+            re_hold(world, followers, member, in_scene.id, next, changed);
         }
     }
 }
@@ -433,6 +464,7 @@ fn refresh_sight_group(
 /// A re-pick's move, which drops any forced hold; None leaves it and its followers to nobody.
 fn re_hold(
     world: &mut World,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     peer: Option<PeerId>,
@@ -440,21 +472,22 @@ fn re_hold(
 ) {
     world.entity_mut(entity).remove::<ForcedAuthority>();
     match peer {
-        Some(peer) => hand_over(world, entity, id, peer, changed),
-        None => release(world, entity, id, changed),
+        Some(peer) => hand_over(world, followers, entity, id, peer, changed),
+        None => release(world, followers, entity, id, changed),
     }
 }
 
 /// `entity` and its followers to nobody, each change added to `changed` as peer 0.
 fn release(
     world: &mut World,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
 ) {
     world.entity_mut(entity).remove::<Authority>();
     changed.push((id, entity, PeerId(0)));
-    for (id, follower) in followers(world, entity) {
+    for (id, follower) in followers.placed(world, entity) {
         world.entity_mut(follower).remove::<Authority>();
         changed.push((id, follower, PeerId(0)));
     }
@@ -574,8 +607,9 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool 
     }
 
     world.entity_mut(entity).insert(ForcedAuthority);
+    let followers = Followers::read(world);
     let mut changed = Vec::new();
-    hand_over(world, entity, in_scene.id, peer, &mut changed);
+    hand_over(world, &followers, entity, in_scene.id, peer, &mut changed);
     let players = Players::read(world);
     announce(world, &players, changed);
 
@@ -612,7 +646,7 @@ pub(crate) fn on_refresh_entity_auth(
         return;
     }
 
-    let mut read: Option<(BTreeMap<Entity, Entity>, Players)> = None;
+    let mut read: Option<(BTreeMap<Entity, Entity>, Players, Followers)> = None;
     let mut changed = Vec::new();
     for raw in notify.entity_id_list {
         let id = EntityId::from_raw(raw);
@@ -631,17 +665,17 @@ pub(crate) fn on_refresh_entity_auth(
             continue;
         }
 
-        let (root_of, players) = read.get_or_insert_with(|| {
+        let (root_of, players, followers) = read.get_or_insert_with(|| {
             let root_of = sight_group_roots(world, presence.scene);
-            (root_of, Players::read(world))
+            (root_of, Players::read(world), Followers::read(world))
         });
         // Official `refreshAuthority` leaves a sight group member to its group.
         if !root_of.contains_key(&entity) {
-            re_pick(world, players, entity, id, &mut changed);
+            re_pick(world, players, followers, entity, id, &mut changed);
         }
     }
 
-    if let Some((_, players)) = read {
+    if let Some((_, players, _)) = read {
         announce(world, &players, changed);
     }
 }
@@ -656,6 +690,7 @@ fn movable(world: &World, entity: Entity) -> bool {
 fn re_pick(
     world: &mut World,
     players: &Players,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
@@ -673,16 +708,7 @@ fn re_pick(
         return;
     }
 
-    re_hold(world, entity, id, Some(next), changed);
-}
-
-fn followers(world: &mut World, leader: Entity) -> Vec<(EntityId, Entity)> {
-    let mut ruled = world.query::<(Entity, &AuthorityRule, &InScene)>();
-    ruled
-        .iter(world)
-        .filter(|(_, rule, _)| **rule == AuthorityRule::Follow(leader))
-        .map(|(follower, _, in_scene)| (in_scene.id, follower))
-        .collect()
+    re_hold(world, followers, entity, id, Some(next), changed);
 }
 
 fn wanted_authority(
@@ -962,6 +988,24 @@ mod tests {
                 pos,
                 rot: Vec3::ZERO,
             },
+            visibility: Visibility::Range(VisionLevel::Normal),
+            authority: AuthorityRule::Viewer,
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: open_shen_proto::game::VisionType::MEET,
+            param: 0,
+        };
+
+        spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
+    }
+
+    fn spawn_seeded(harness: &mut testing::Harness, scene: Entity, seed: PeerId) -> Entity {
+        let entity = harness.world.spawn(AuthoritySeed(seed)).id();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Monster,
+            transform: Transform::default(),
             visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
@@ -2059,6 +2103,50 @@ mod tests {
         let shown = appeared_authority(&mut harness, summon);
         let each = |uid| (Recipient::Player(uid), 1);
         assert_eq!(shown, [each(harness.owner), each(Uid(20))]);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_seeded_spawn_appears_on_its_seed_unannounced() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_authority);
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        harness.clear_sent();
+
+        let summon = spawn_seeded(&mut harness, scene, PeerId(1));
+        harness.tick();
+
+        let shown = appeared_authority(&mut harness, summon);
+        let each = |uid| (Recipient::Player(uid), 1);
+        assert_eq!(shown, [each(harness.owner), each(Uid(20))]);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+        assert!(harness.world.get::<AuthoritySeed>(summon).is_none());
+    }
+
+    #[test]
+    fn a_seed_that_does_not_see_its_spawn_keeps_it_until_it_has_seen_it() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(500.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        harness.clear_sent();
+
+        let summon = spawn_seeded(&mut harness, scene, PeerId(1));
+        harness.tick();
+
+        assert_eq!(viewers_of(&harness.world, summon), [Uid(20)]);
+        assert_eq!(
+            harness.world.get::<Authority>(summon),
+            Some(&Authority(PeerId(1)))
+        );
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
     }
 

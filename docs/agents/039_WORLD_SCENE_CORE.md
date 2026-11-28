@@ -583,6 +583,10 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AuthorityPrefs { pub to_scene_owner: bool, pub closest: bool }
 
+/// Official `setAuthorityPeerId` before `enterScene`: a `Viewer` spawn starts on this peer.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthoritySeed(pub PeerId);
+
 /// Official `canChangeAuthority` false: nothing moves the holder (048's seated driver).
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AuthorityLocked;
@@ -602,6 +606,13 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   The tick re-picks a member with its root: once the root has settled, an unforced member takes
   the root's holder (official `EntitySightGroup::refreshAuthority`, the group being the unit),
   so a summoner and its summons never split over their own configs.
+  An entity spawned carrying `AuthoritySeed(peer)` starts on that peer before any of the above
+  (official `summonHandler`, `createGadgetHandler` and `createMovingPlatformHandler` call
+  `setAuthorityPeerId` with the summoner's or owner's peer before `enterScene`), so its first
+  appear already names the seed and no notify follows. The spawn takes the seed off again and
+  holds the entity as forced (`ForcedAuthority` below) until the seed's player first sees it,
+  since official moves it only on that player's `onExitPlayerView`. 048 inserts the seed on
+  summons and ability-made gadgets.
   Re-picked only when the current authority player leaves the scene or world, or stops seeing the
   entity while another player sees it; distance alone never moves it (agent: the client running a
   monster's AI must not change every few metres). This is the official model: one client
@@ -2793,3 +2804,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_holder_out_of_view_leaves_the_entity_to_whoever_returns_first_unannounced`, expects peer 0
   while both views are reset and the returning host's unannounced claim. New tests seen failing
   first; one in-game check added on WLD-404, blocked on a third client, not run.
+- [11-27-2026] (20:41:44) `fix/world-gadget-owner-authority-at-spawn`: a `Viewer` spawn carrying
+  `AuthoritySeed(peer)` starts on that peer in both claim paths, so its first appear names the
+  seed and no notify follows (official `summonHandler`, `createGadgetHandler` and
+  `createMovingPlatformHandler` call `setAuthorityPeerId` before `enterScene`). The spawn takes
+  the seed off and holds the entity as forced until the seed's player first sees it. 048's
+  summons and ability-made gadgets seed instead of calling `force_authority` after the spawn,
+  which used to show the nearest viewer's peer and move it with a notify a tick later. `hand_over`
+  and `release` read the `Follow` index once per batch, as the claim path does. Tests seen failing
+  first; WLD-70 gained two in-game checks, unticked, not run.

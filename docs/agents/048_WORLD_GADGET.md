@@ -4004,3 +4004,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   own methods read none, so `hasDrop` and `isElite` stay unrecovered. Tests
   `a_7_2_summon_reads_its_affix_list_and_level_delta_keys` and `a_summon_takes_its_actions_affixes`,
   seen failing first; in-game check under WLD-265, not run.
+- [11-27-2026] (20:41:44) `fix/world-gadget-owner-authority-at-spawn`: a summon and an ability-made
+  gadget or moving platform carry world-scene's `AuthoritySeed` with the summoner's or owner's
+  authority peer into the spawn, instead of `force_authority` afterwards, so the appear already
+  names that peer and no `EntityAuthorityChangeNotify` follows (official `setAuthorityPeerId`
+  before `enterScene`; 039 entry of this date). Tests
+  `a_guest_held_summoners_summon_appears_held_by_the_guest_unannounced` and
+  `a_guest_created_gadget_appears_held_by_the_guest_unannounced`, seen failing first; two
+  in-game checks under WLD-70, not run.
