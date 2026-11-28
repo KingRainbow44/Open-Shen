@@ -199,6 +199,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `initEnterSceneAvatar` reads the player's avatars in the world's scene team first, which keeps
   the share over a revive, a teleport and a domain round trip. The entry now keeps the share held
   in the scene, or the one held in the last world scene left (041, 11-28 entry). Tests: MP-24.
+- [ ] **L26-2** (fixed for rerun) A Bloom core's burst under recompute logged "its caster does not
+  resolve" instead of reaching the level element check: our `KillSelf` despawned the client-made
+  core earlier in the same union. Official 3.4's `killSelfHandler` skips a client gadget, which
+  stays until its creator's `EvtDestroyGadgetNotify`; world-gadget's `kill_self` now does too
+  (044, 11-28 entry). Tests: CMB-165, WLD-266.
 
 ## 2. Unbuilt work
 

@@ -371,7 +371,7 @@ Actions:
 | `HealHP` | 432 | S1 | ability | sum of `amount`, ratios of target max HP, caster max HP and attack; times `1 + HEAL_ADD + HEALED_ADD` unless `ignoreAbilityProperty`, times `healRatio`; nothing for a dead target or under the target's `lock_heal` (official `healHPHandler`); on an avatar, a matching `SwitchHealToHPDebtsMixin` first, else 043's `heal_paying_debts` with `muteHealEffect` through `HpDebtHooks.heal_paying` (043's packet order; 043's call takes no heal tag); other creatures `heal` and `EvtBeingHealedNotify` to viewers |
 | `AddHPDebts`, `ReduceHPDebts` | 22, 1 | S1 | ability | 043 `change_hp_debts` on an avatar target with `+value` or `-value` and `hpDebtTag`, through `HpDebtHooks.change`; unimplemented while the hook is empty; 7.2 still obfuscates `hpDebtTag` (`MCGBHGCGDMN`), so it reads empty until 018 names it |
 | `LoseHP` | 305 | S1 | ability | same amount fields, `amount` alone floored at 0 first; a `lethal: false` loss that would kill loses nothing (official sets it to 0); `change_hp` with `SubAbility` |
-| `KillSelf` | 4,028 | S1 | ability | `kill(KillSelf)` on the target, after `duration` on a timer |
+| `KillSelf` | 4,028 | S1 | ability | `kill(KillSelf)` on the target, after `duration` on a timer; nothing on a client gadget, which its creator destroys |
 | `ReviveAvatar`, `ReviveDeadAvatar` | 9, 24 | S1 | ability | `revive` with the configured ratio or amount |
 | `ReviveElemEnergy` | 275 | S1 | ability | `add_energy(Flat(value))` |
 | `ReviveStamina`, `DeductStamina` | 62, 5 | S1 | ability | `ReviveStamina`: `change_stamina`; `DeductStamina`: `change_avatar_stamina` (`is_swim` as `force_zero_die`), nothing when the payload does not decode |

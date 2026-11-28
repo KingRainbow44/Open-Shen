@@ -4722,13 +4722,20 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
-  removes it; HP-less gadgets leave before the next action.
+  removes it; HP-less gadgets leave before the next action. A client gadget is left to its
+  creator's `EvtDestroyGadgetNotify`, as official.
   - unit-tested: world-gadget `kill_self_kills_a_monster_through_its_hp`,
     `kill_self_with_duration_waits_for_the_timer`,
     `kill_self_removes_a_gadget_killed_through_its_hp`,
     `kill_self_removes_a_dead_monster_without_a_second_death`,
     `kill_self_removes_a_monster_whose_hp_change_is_refused`, `kill_self_removes_an_hp_less_gadget`,
-    `kill_self_removes_an_hp_less_gadget_before_the_next_action`
+    `kill_self_removes_an_hp_less_gadget_before_the_next_action`,
+    `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`
+  - [ ] **In-game:** in co-op, Bloom a Hydro-affected hilichurl with Dendro and let a core burst
+    (either player may create it); the core vanishes on the creator's client when it bursts, while
+    the other client may keep showing it briefly until the creator's destroy. The server sends no
+    `LifeStateChangeNotify` for the core, and its only disappear is the other client's `MISS`
+    after the creator's `EvtDestroyGadgetNotify`.
   - [ ] **In-game:** start a kill challenge on a group whose monster ends itself with `KillSelf` (a
     cicin bursting, or a self-destructing slime); the challenge counter counts it, its drop appears,
     and after a relog no copy of it lingers in the scene.
@@ -6358,6 +6365,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
 - [x] **CMB-165** Under recompute, an attack of a level element ability or of an `evaluateGlobalValueAbilities` ability (Bloom and Hyperbloom cores, quick-time combat waves, rogue balls) keeps the client's number. Official `isLevelElementAbility` counts both lists and recomputes such an attack on the modifier owner's global values; keeping the client's number is our stand-in (043).
   - unit-tested: resources `the_global_value_list_reads_under_its_name_or_its_7_2_key`, `a_global_value_ability_counts_as_a_level_element_ability`; world-ability `a_level_element_or_global_value_ability_attack_keeps_the_client_damage`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, `open_shen_world_combat=debug` and `open_shen_world_ability=debug`, Bloom a Hydro-affected hilichurl with Dendro, let one core burst on it, then hit another core with Electro so its Hyperbloom bullet hits; the HP bar drops by the client's numbers and the server log has "ElementAbility_OverGrow_Mushroom keeps the client damage: a level element ability" for the burst and the same line naming an `Element_OverGrow_Electric_Bullet_*` ability for the bullet, and no "server damage" line for either hit.
+    - FAIL 2026-11-28 L26-2: the burst logs its caster does not resolve. Fixed for rerun: KillSelf no longer despawns a client gadget (fix in world-gadget kill_self).
 - [x] **CMB-131** Under recompute, a listed damage mixin with an unread key or predicate, and any `ModifyDamageCountMixin`, keeps the client's number.
   - unit-tested: world-ability `a_listed_damage_mixin_with_an_unread_key_keeps_the_client_damage`, `a_modify_damage_count_mixin_keeps_the_client_damage`
 - [x] **CMB-132** Under recompute, a 7.2 mixin with no 3.4 hook that changes, absorbs or rejects hits (audited over the whole 7.2 pack) keeps the client's number.
