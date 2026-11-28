@@ -781,6 +781,32 @@ fn write_progress(
     }
 }
 
+/// Sets one finish content of a live step to its count, as if its event came, and checks it.
+pub(crate) fn reach(world: &mut World, player: Entity, quest: QuestId, index: usize) {
+    let data = tables(world);
+    let Some(row) = data.quest().subs.get(quest) else {
+        return;
+    };
+    let Some(content) = row.finish_cond.get(index) else {
+        return;
+    };
+    let Some(live) = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+    else {
+        return;
+    };
+
+    let mut finish = live.finish_progress.clone();
+    finish.resize(row.finish_cond.len(), 0);
+    finish[index] = content.target();
+    let fail = live.fail_progress.clone();
+
+    write_progress(world, player, quest, (finish, fail));
+    send_progress(world, player, quest);
+    check_state(world, player, quest);
+}
+
 /// Official `notifyQuestProgress`: both lists whole; the 7.2 wire drops the fail list.
 fn send_progress(world: &mut World, player: Entity, quest: QuestId) {
     let Some(uid) = audience(world, player) else {

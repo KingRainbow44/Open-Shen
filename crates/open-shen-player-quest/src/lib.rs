@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod bargain;
+pub mod chain;
 mod chapter;
 pub mod cond;
 mod cond_meet;

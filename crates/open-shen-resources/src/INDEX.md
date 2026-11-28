@@ -375,7 +375,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
   `activeMode` the 7.2 binout omits, and the server-only `video_key`), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
-  and its quest chapter), `QuestGlobalVarRow`, `QuestCond`,
+  and its quest chapter), `QuestGlobalVarRow`, `QuestCond` (at least five params, a blank one 0,
+  as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name

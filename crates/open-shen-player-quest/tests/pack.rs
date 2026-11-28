@@ -8,6 +8,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
+use open_shen_player_quest::chain::{ChainCheck, Era, Outcome, Stall};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
@@ -103,6 +104,63 @@ const ACT_ONE: [u32; 15] = [
 
 /// The Act II and III mains that grant or take back a trial avatar.
 const LATER_TRIALS: [u32; 2] = [394, 20101];
+
+#[test]
+fn the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let check = ChainCheck::new(data.clone());
+    let quests = data.quest();
+    let mains: Vec<MainQuestId> = quests
+        .mains
+        .iter()
+        .map(|row| row.id)
+        .filter(|&main| !quests.subs_of(main).is_empty())
+        .collect();
+
+    let reports: Vec<_> = mains.iter().map(|&main| check.walk(main)).collect();
+
+    let ended = reports
+        .iter()
+        .filter(|report| report.era == Era::Official && report.outcome == Outcome::ReachesEnd)
+        .count();
+    eprintln!(
+        "{} mains walked, {ended} 3.4 mains reach their end",
+        reports.len()
+    );
+    assert_eq!(reports.len(), mains.len());
+    assert!(ended > 0);
+}
+
+/// 3.4 steps whose `Official` accept cond leaves a param blank, which official reads as 0.
+const BLANK_PARAM_STEPS: [(u32, u32); 8] = [
+    (3001, 300107),
+    (23025, 2302502),
+    (72199, 7219904),
+    (73004, 7300402),
+    (73010, 7301002),
+    (73011, 7301102),
+    (73012, 7301202),
+    (73242, 7324202),
+];
+
+#[test]
+fn no_3_4_main_stalls_on_an_accept_cond_with_a_blank_param() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let check = ChainCheck::new(data);
+
+    for (main, step) in BLANK_PARAM_STEPS {
+        let report = check.walk(MainQuestId(main));
+        let stalled_there = matches!(
+            &report.outcome,
+            Outcome::Stalls { step: at, stall: Stall::AcceptNeverHolds(_) } if *at == QuestId(step)
+        );
+        assert!(!stalled_there, "main {main}: {:?}", report.outcome);
+    }
+}
 
 #[test]
 fn prologue_act_one_is_startable_trial_avatar_temples_included() {
@@ -556,7 +614,7 @@ fn every_ascension_waits_on_its_adventure_rank() {
         let [cond] = &ranks[..] else {
             panic!("step {entrance}: {:?}", accept.conds);
         };
-        assert_eq!(cond.params, [level], "step {entrance}");
+        assert_eq!(cond.params, [level, 0, 0, 0, 0], "step {entrance}");
     }
 }
 
@@ -1039,7 +1097,7 @@ fn a_3_4_line_s_first_step_also_waits_on_its_global_var() {
             let conds = accept.map_or(&[][..], |accept| &accept.conds);
             conds
                 .iter()
-                .any(|cond| cond.kind == var_cond && cond.params == [var, 1])
+                .any(|cond| cond.kind == var_cond && cond.params == [var, 1, 0, 0, 0])
         });
         assert!(gated, "line {line}, var {var}");
     }

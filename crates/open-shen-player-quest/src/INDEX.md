@@ -18,6 +18,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `BARGAIN_FAIL`, `BargainFinished`), `GetBargainDataReq`, `GetAllActivatedBargainDataReq`, the
   `START_BARGAIN` and `STOP_BARGAIN` execs, and the `ITEM_LESS_THAN_BARGAIN` content over
   `below_limit` (official `isPlayerItemLessThanBargainLimit`).
+- `chain.rs`: 080's static chain check: `ChainCheck` walks one main in its own world through the
+  real accept, content, talk and exec code, each cond and content a `Class` (`Server`,
+  `External`, `Client`), every client event fired once (`Touch`, `Touchpoint`), time var waits;
+  `ChainReport` with its `Outcome` and `Stall`, `era` (`Official` rows or not), `broken_execs`
+  (`ExecFinding`, `Missing`) and `render_json`.
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
@@ -57,7 +62,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
   guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check;
   a quest state or quest var event tries only the steps `content_kinds` can move, as official
-  `event_quest_map_`) and `refresh_quest` (official `refreshProgress`, on start and at login).
+  `event_quest_map_`), `refresh_quest` (official `refreshProgress`, on start and at login) and
+  `reach` (one content set to its count, the chain check's assumed event).
 - `content/activity.rs`: Through `WorldReads`, each needing feature-activity:
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
   it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built),
