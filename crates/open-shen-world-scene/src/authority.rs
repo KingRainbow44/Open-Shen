@@ -2137,6 +2137,25 @@ mod tests {
     }
 
     #[test]
+    fn a_holder_leaving_the_scene_with_no_other_viewer_leaves_the_entity_unheld() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        harness.field_avatar(harness.owner, scene, Vec3::new(1_000.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        assert_eq!(holder(&harness, monster), 2);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+
+        assert_eq!(harness.world.get::<Authority>(monster), None);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
     fn authority_changes_of_one_call_go_out_as_one_notify() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
