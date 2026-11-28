@@ -598,14 +598,6 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - Per-row provenance: a row field (`curatedFrom`, accepted and ignored by the server like
   `seededFrom`, behind a pack format bump) or the README sentence per batch (default until
   answered).
-- Dialog branch combs: a finish list of two or more `QUEST_CONTENT_COMPLETE_TALK`s on talks that
-  are all `nextTalks` of one talk, so its dialog plays only one of them, reads AND when no comb
-  covers it and then never holds (4012's 401203, on talks 401225 and 401226). Official 3.4 to 4.0
-  give 86 such lists `LOGIC_OR` (68 finish, 18 fail), 2 `LOGIC_AND` (1010037, 4112711) and 1
-  `LOGIC_A_AND_B_AND_ETCOR` (7081020), so B7's rule, which needs every official list to agree,
-  does not cover them. 48 post-3.4 steps with an accept row carry one (5000's 500018 and 6003's
-  600301 among the B3 mains), and 12 more wait on accept data. Default until answered: no comb,
-  and each list is a capture target (079).
 - Dialog branch combs (q253, pending): does a finish list of talks that are all `nextTalks` of
   one talk, none running on into another, take `LOGIC_OR`? Built on that assumption (Design,
   "Dialog branch combs", B8), since AND leaves the step unfinishable and official 3.4 to 4.0 give
