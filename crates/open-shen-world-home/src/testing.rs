@@ -63,6 +63,11 @@ pub(crate) const GROUP_PIECE: ItemId = ItemId(376101);
 pub(crate) const UNIT: ItemId = ItemId(376102);
 pub(crate) const GROUP_RADIUS: f32 = 10.0;
 pub(crate) const GROUP_HEIGHT: f32 = 3.0;
+/// A stake piece whose config puts `STAKE_GROUP` in `EXTERIOR`; its row's record type is stake.
+pub(crate) const STAKE_PIECE: ItemId = ItemId(376161);
+pub(crate) const STAKE_GROUP: GroupId = GroupId(420070001);
+/// `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` here; 20 in 7.2.
+pub(crate) const RECORD_LIMIT: usize = 3;
 pub(crate) const FRAME: ItemId = ItemId(373001);
 /// Custom base furniture on `POT_GADGET`: slot `Base` takes a base, `Flower1` a flower.
 pub(crate) const POT: ItemId = ItemId(373701);
@@ -315,6 +320,11 @@ pub(crate) fn tables() -> HomeTables {
                     special_furniture_type: "GroupFurnitrue".to_owned(),
                     ..furniture_row(GROUP_PIECE, 0, 0, 0, "")
                 },
+                HomeFurnitureRow {
+                    special_furniture_type: "GroupFurnitrue".to_owned(),
+                    group_record_type: "GROUP_RECORD_TYPE_STAKE".to_owned(),
+                    ..furniture_row(STAKE_PIECE, 0, 0, 0, "")
+                },
                 furniture_row(ItemId(360101), 0, 0, 0, ""),
                 HomeFurnitureRow {
                     special_furniture_type: "NPC".to_owned(),
@@ -410,7 +420,10 @@ pub(crate) fn tables() -> HomeTables {
         ]),
         custom_slots: custom_slots(),
         custom_configs: custom_configs(),
-        furniture_groups: HashMap::from([(GROUP_PIECE, group_config())]),
+        furniture_groups: HashMap::from([
+            (GROUP_PIECE, group_config()),
+            (STAKE_PIECE, stake_config()),
+        ]),
         raise_fish: vec![
             raise_fish("Fishpond", "Fish"),
             raise_fish("Fishtank", "Fish"),
@@ -522,6 +535,13 @@ fn group_config() -> HomeGroupConfig {
     }
 }
 
+fn stake_config() -> HomeGroupConfig {
+    HomeGroupConfig {
+        scene_groups: BTreeMap::from([(EXTERIOR, STAKE_GROUP)]),
+        ..HomeGroupConfig::default()
+    }
+}
+
 fn custom_slots() -> Table<CustomSlotRow> {
     let slot = |slot_id, optional: &[ItemId]| CustomSlotRow {
         slot_id,
@@ -596,6 +616,10 @@ pub(crate) fn const_values() -> ConstValues {
             row(
                 "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM",
                 &["20", "", "", "", "", ""],
+            ),
+            row(
+                "CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT",
+                &["3", "", "", "", "", ""],
             ),
             row(
                 "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM",

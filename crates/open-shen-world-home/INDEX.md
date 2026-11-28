@@ -11,7 +11,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 
 - `proto/save.proto`: The `world-home/*` save messages (`HomeBasicCompBin`, `HomeSceneCompBin`,
   `HomePlantCompBin`, `HomeFishCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`,
-  `HomeCustomFurnitureCompBin`) and `schema.lock`.
+  `HomeCustomFurnitureCompBin`, `HomeGroupRecordCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
   `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), `drop_unmatched_groups` and
@@ -86,13 +86,18 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   comfort; `change_companion_costume` (official `notifyHomeAvatarCostumeChange` in the owner's
   home: the module's companions dressed, `HomeAvatarCostumeChangeNotify` and the mark points to
   everyone); `dress_companions` (official `modifyHomeAvatarCostume` over a map, nothing sent).
-- `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
+- `src/persist.rs`: The eight `world-home/*` save entries and their bin conversions; a sown sub
   field saved without `gathers_left` loads with its crop's fresh set, and a stored group without
   its config's units loads without it and its piece.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
   (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
   the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`, `on_arranged`
   (`HomePlantInfoNotify` to the owner after a save).
+- `src/records.rs`: `HomeGroupRecords` (official `HomeGroupRecordComp`: one record per home group,
+  made from its piece's record type and kept when an add fails), `group_player` (official
+  `fromPlayer`, from the player's card), `add_stake_play` (Lua `UpdateStakeHomePlayRecord`: the
+  listed players standing in a home scene, 1 to 4, newest first, trimmed to
+  `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT`).
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).

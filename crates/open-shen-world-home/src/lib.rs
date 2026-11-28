@@ -18,6 +18,7 @@ pub mod module;
 pub mod persist;
 pub mod plant;
 pub mod proto;
+pub mod records;
 pub mod root;
 pub mod scenes;
 pub mod shop;

@@ -67,6 +67,21 @@ message HomeFurnitureBin
 message HomeFurnitureGroupBin
   field 1 group_furniture_index uint32 implicit
   field 2 virtual_furniture HomeFurnitureBin repeated
+message HomeGroupPlayerBin
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
+  field 3 player_level uint32 implicit
+  field 4 avatar_id uint32 implicit
+  field 5 costume_id uint32 implicit
+  field 6 picture_id uint32 implicit
+  field 7 frame_id uint32 implicit
+  field 8 online_id string implicit
+  field 9 psn_id string implicit
+message HomeGroupRecordBin
+  field 1 group_id uint32 implicit
+  field 2 stake HomeStakeRecordBin implicit oneof detail
+message HomeGroupRecordCompBin
+  field 1 records HomeGroupRecordBin repeated
 message HomeLimitedShopCompBin
   field 1 last_refresh_ms uint64 implicit
   field 2 goods open_shen.common.CountBin repeated
@@ -135,6 +150,11 @@ message HomeScenePointFishBin
 message HomeShopPoolRecordBin
   field 1 pool_id uint32 implicit
   field 2 goods uint32 repeated
+message HomeStakePlayBin
+  field 1 timestamp_s uint32 implicit
+  field 2 players HomeGroupPlayerBin repeated
+message HomeStakeRecordBin
+  field 1 plays HomeStakePlayBin repeated
 message HomeSuiteBin
   field 1 suite_id uint32 implicit
   field 2 guid uint32 implicit
