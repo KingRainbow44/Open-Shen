@@ -127,11 +127,10 @@ pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<
     Ok(())
 }
 
+/// Official GM's -1 without an opening chess; `start_chess` answers `ACTIVITY_CLOSE`.
 fn opening_chess(world: &World, player: Entity) -> Result<ActivityId, Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::Chess);
-    opening
-        .map(|(activity, _)| activity)
-        .ok_or(Retcode::ACTIVITY_CLOSE)
+    opening.map(|(activity, _)| activity).ok_or(Retcode::FAIL)
 }
 
 /// Official's write then `notifyClientData`.
@@ -399,9 +398,15 @@ mod tests {
         let info = chess_info(&harness);
         assert!(info.finished_map_id_list.is_empty() && !info.is_teach_dungeon_finished);
         let mut other = Harness::open(BANNER);
+        let other_player = other.player;
+        assert_eq!(finish(&mut other, CHESS_TEACH_MAP), Err(Retcode::FAIL));
         assert_eq!(
-            finish(&mut other, CHESS_TEACH_MAP),
-            Err(Retcode::ACTIVITY_CLOSE)
+            clear_finished_maps_by_gm(&mut other.world, other_player),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            set_level_by_gm(&mut other.world, other_player, 1),
+            Err(Retcode::FAIL)
         );
     }
 

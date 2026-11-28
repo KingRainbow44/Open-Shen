@@ -2790,7 +2790,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   is unrecovered; the request's stub stays. Stock `chess finishmap <map_id> | chess clearmap |
   chess level <level>` (node `command.chess`, Online, custom, with `feature-activity`), replying
   `finished chess map <id>`, `cleared the finished chess maps`, `chess level set to <level>`,
-  else `... refused: <retcode>`. Each needs the opening record (`ACTIVITY_CLOSE`). `finishmap`:
+  else `... refused: <retcode>`. Each needs the opening record (`FAIL`, official GM's -1). `finishmap`:
   no map row `FAIL`, else the map joins the set, a teach map sets the flag, and the info is
   resent. `clearmap`: empties the set and the flag, resends. `level`: 0 or above `max_level`
   `FAIL`, else sets the level and resends (official also zeroes the exp). The GM's play
