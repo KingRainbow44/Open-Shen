@@ -1,25 +1,44 @@
-//! The Theater's acts: 29804 into the act's dungeon, 23111 out of it, and its settle info.
+//! The Theater's acts: 29804 into the act's dungeon with its team, 23111 out, and its settle info.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_role_combat::{ActOutcome, act_dungeon, on_act_settled};
+use open_shen_feature_role_combat::{
+    ActOutcome, CastSource, act_dungeon, act_team, act_under_way, arrive_in_act, begin_act,
+    leave_act, on_act_settled,
+};
+use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
+use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
+use open_shen_player_core::avatar::{self, TrialId};
+use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
     RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatStartFightReq,
     RoleCombatStartFightRsp,
 };
-use open_shen_types::{DungeonId, Retcode};
+use open_shen_types::{DungeonId, Guid, Retcode, SceneId};
 use open_shen_world_dungeon::{
-    DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan, QuitReason, dungeon_of, enter,
-    enter_from, quit,
+    DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, EnterPlan, QuitReason, dungeon_of,
+    enter, enter_from, quit, settle,
 };
-use tracing::debug;
+use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::scene::scene_entity;
+use tracing::{debug, warn};
 
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
+const GRANT: TrialGrant = TrialGrant::RoleCombat;
+/// Open Shen's own tag: the 7.2 snapshot type of a Theater mirror is not recovered nor sent.
+const MIRROR_KIND: SnapshotKind = SnapshotKind(u32::MAX);
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.resource_mut::<InfoHooks>().joining.push(on_joining);
+    });
     r.on_request(start_fight);
     r.on_request(quit_stage);
+    r.on_event(on_left_scene);
+    // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
+    r.on_player(PlayerPhase::Leaving, recall);
 }
 
 /// 29804: the act's dungeon from feature-role-combat, entered at its born point from here.
@@ -28,14 +47,17 @@ fn start_fight(
     ctx: &HandlerCtx,
     _req: RoleCombatStartFightReq,
 ) -> RoleCombatStartFightRsp {
-    let entered = act_dungeon(world, ctx.player)
-        .and_then(|dungeon_id| enter_act(world, ctx.player, dungeon_id));
-    if let Err(retcode) = &entered {
-        debug!("{} cannot start an act: {retcode:?}", ctx.uid);
+    let entered = act_dungeon(world, ctx.player).and_then(|dungeon_id| {
+        enter_act(world, ctx.player, dungeon_id)?;
+        Ok(dungeon_id)
+    });
+    match entered {
+        Ok(dungeon_id) => begin_act(world, ctx.player, dungeon_id),
+        Err(retcode) => debug!("{} cannot start an act: {retcode:?}", ctx.uid),
     }
 
     RoleCombatStartFightRsp {
-        retcode: entered.map_or_else(|retcode| retcode.0, |()| Retcode::SUCC.0),
+        retcode: entered.map_or_else(|retcode| retcode.0, |_| Retcode::SUCC.0),
         ..RoleCombatStartFightRsp::default()
     }
 }
@@ -76,16 +98,123 @@ fn quit_stage(
 }
 
 fn stands_in(world: &World, player: Entity, dungeon_type: &str) -> bool {
-    let Some(instance) =
-        dungeon_of(world, player).and_then(|scene| world.get::<DungeonScene>(scene))
-    else {
-        return false;
-    };
+    dungeon_of(world, player).is_some_and(|scene| is_of_type(world, scene, dungeon_type))
+}
+
+fn is_of_type(world: &World, scene: Entity, dungeon_type: &str) -> bool {
+    dungeon_of_type(world, scene, dungeon_type).is_some()
+}
+
+fn dungeon_of_type(world: &World, scene: Entity, dungeon_type: &str) -> Option<DungeonId> {
+    let id = world.get::<DungeonScene>(scene)?.def.id;
     let data = &world.resource::<GameData>().0;
-    data.dungeon()
-        .dungeons
-        .get(instance.def.id)
-        .is_some_and(|row| row.dungeon_type == dungeon_type)
+    let row = data.dungeon().dungeons.get(id)?;
+    (row.dungeon_type == dungeon_type).then_some(id)
+}
+
+/// Registered after player-core's `specified::enter_scene`, which drops the scene team.
+fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
+    let act = scene_entity(world, scene_id)
+        .and_then(|scene| dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON));
+    if let Some(dungeon_id) = act {
+        arrive_in_act(world, player, dungeon_id);
+        field_team(world, player);
+    }
+}
+
+/// The act team as mirrors and lent guests; one that cannot be fielded keeps the player's team.
+fn field_team(world: &mut World, player: Entity) {
+    let team = act_team(world, player);
+    if team.is_empty() {
+        return;
+    }
+
+    let mut guids = Vec::with_capacity(team.len());
+    for slot in team {
+        let Some(guid) = field_one(world, player, slot) else {
+            warn!("the act keeps the player's team: {slot:?} could not be fielded");
+            recall(world, player);
+            return;
+        };
+        guids.push(guid);
+    }
+
+    set_entry_team(world, player, &guids);
+}
+
+/// An own avatar plays as its `FORMAL_MIRROR`, kept over a rejoin as the mist trial keeps its.
+fn field_one(world: &mut World, player: Entity, slot: CastSource) -> Option<Guid> {
+    match slot {
+        CastSource::Own(avatar_id) => {
+            let avatar = avatar::by_id(world, player, avatar_id)?;
+            let source = world.get::<ObjectGuid>(avatar)?.0;
+            mirror::mirror_of(world, player, source, MIRROR_KIND)
+                .or_else(|| mirror::snapshot(world, player, source, MIRROR_KIND).ok())
+        }
+        CastSource::Trial(trial_id) => lend(world, player, TrialId(trial_id.0)),
+    }
+}
+
+/// A guest already lent for this act is reused.
+fn lend(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
+    let lent = TrialAvatar {
+        trial_id,
+        grant: GRANT,
+    };
+    let held = trial::trial_avatars(world, player)
+        .into_iter()
+        .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
+    if let Some((guid, _)) = held {
+        return Some(guid);
+    }
+
+    trial::grant(world, player, trial_id, GRANT, GrantMode::Force).ok()?
+}
+
+fn on_left_scene(world: &mut World, event: &LeftScene) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        leave_act(world, player);
+        recall(world, player);
+    }
+}
+
+/// The act's mirrors and guests go, and the player's own team comes back.
+fn recall(world: &mut World, player: Entity) {
+    let trials = trial::remove_by_grant(world, player, GRANT, DelNotify::Send);
+    let mirrors = mirror::remove_kind(world, player, MIRROR_KIND);
+    if trials > 0 || mirrors > 0 {
+        set_scene_team(world, player, &[]);
+    }
+}
+
+/// The console's `rolecombat win`: the act the player stands in settles won, as its pass would.
+pub(crate) fn win_act_by_gm(world: &mut World, player: Entity) -> Result<DungeonId, String> {
+    let scene = dungeon_of(world, player).ok_or("the player is in no dungeon")?;
+    if !is_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
+        return Err("the player is in no Imaginarium Theater act".to_owned());
+    }
+    if !act_under_way(world, player) {
+        return Err(
+            "no act entered through the Theater is under way, so a win pays nothing".into(),
+        );
+    }
+    let instance = world
+        .get::<DungeonScene>(scene)
+        .ok_or("the player is in no dungeon")?;
+    if !matches!(
+        instance.phase,
+        DungeonPhase::Created | DungeonPhase::Running
+    ) {
+        return Err(format!(
+            "act dungeon {} has settled already",
+            instance.def.id
+        ));
+    }
+
+    let dungeon_id = instance.def.id;
+    settle(world, scene, DungeonOutcome::Success);
+
+    Ok(dungeon_id)
 }
 
 /// The creator's act settle, when the dungeon is a Theater one and a run is going.
@@ -115,16 +244,24 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use open_shen_ecs::signal;
+    use open_shen_player_core::basic::props::{PlayerProp, prop};
+    use open_shen_player_core::team::specified::is_specified;
     use open_shen_proto::Command;
     use open_shen_proto::game::role_combat_avatar_pick::Detail as PickDetail;
-    use open_shen_proto::game::{RoleCombatAvatarPick, RoleCombatSelectAvatarReq};
+    use open_shen_proto::game::{
+        EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
+        PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick, RoleCombatSelectAvatarReq,
+        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, SceneInitFinishReq,
+        SceneInitFinishRsp,
+    };
     use open_shen_resources::{
-        DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActRow,
-        RoleCombatAvatarConfigRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables,
-        Table,
+        DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
+        RoleCombatActRow, RoleCombatAvatarConfigRow, RoleCombatScheduleRow, RoleCombatTables,
+        SceneRow, SceneTables, Table,
     };
     use open_shen_types::{AvatarId, ClientSeq, DungeonId, SceneId, SceneType, Uid, UnixMillis};
-    use open_shen_world_dungeon::{FailReason, ReturnPoint, SettleResult};
+    use open_shen_world_dungeon::{FailReason, RestartReason, ReturnPoint, SettleResult, restart};
     use open_shen_world_scene::enter::{Entering, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::PlayerLocation;
@@ -141,6 +278,9 @@ mod tests {
     const HERO: AvatarId = AvatarId(10_000_901);
     const SCHEDULE: u32 = 31;
     const ACT: DungeonId = DungeonId(149);
+    const SECOND_ACT: DungeonId = DungeonId(150);
+    /// The minimal pack's only trial row, lending `HERO`.
+    const GUEST: TrialId = TrialId(1);
     /// The minimal pack's dungeon scene, which the act dungeon borrows.
     const ACT_SCENE: SceneId = SceneId(1001);
     const LOUNGE_SCENE: SceneId = SceneId(48_000);
@@ -166,7 +306,7 @@ mod tests {
         };
         let config = RoleCombatAvatarConfigRow {
             avatar_config_id: 1,
-            trial_ids: Vec::new(),
+            trial_ids: vec![GUEST.0],
         };
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
@@ -182,6 +322,7 @@ mod tests {
         };
         let dungeons = vec![
             dungeon(ACT, ACT_SCENE, "DUNGEON_ROLE_COMBAT"),
+            dungeon(SECOND_ACT, LOUNGE_SCENE, "DUNGEON_ROLE_COMBAT"),
             dungeon(REST, LOUNGE_SCENE, "DUNGEON_ROLE_COMBAT_REST"),
             dungeon(TOWER, ACT_SCENE, "DUNGEON_TOWER"),
             dungeon(TRIAL, ACT_SCENE, "DUNGEON_ACTIVITY"),
@@ -273,9 +414,13 @@ mod tests {
 
     /// Starts a run of the hero through the registered 5537 handler.
     fn started_with(acts: Vec<RoleCombatActRow>) -> Fixture {
+        started_picking(acts, PickDetail::AvatarId(HERO.0))
+    }
+
+    fn started_picking(acts: Vec<RoleCombatActRow>, pick: PickDetail) -> Fixture {
         let mut fixture = fixture_with(acts);
         let pick = RoleCombatAvatarPick {
-            detail: Some(PickDetail::AvatarId(HERO.0)),
+            detail: Some(pick),
             ..RoleCombatAvatarPick::default()
         };
         let req = RoleCombatSelectAvatarReq {
@@ -321,9 +466,17 @@ mod tests {
         settle_detail(&mut fixture.world, &settled)
     }
 
+    /// A run whose act 29804 has entered, with the player arrived in it.
+    fn fighting() -> Fixture {
+        let mut fixture = started();
+        begin_act(&mut fixture.world, fixture.player, ACT);
+        arrive_in_act(&mut fixture.world, fixture.player, ACT);
+        fixture
+    }
+
     #[test]
     fn a_won_act_in_a_theater_dungeon_attaches_the_settle_info() {
-        let mut fixture = started();
+        let mut fixture = fighting();
 
         let detail = settle(&mut fixture, ACT, DungeonOutcome::Success);
 
@@ -335,7 +488,7 @@ mod tests {
 
     #[test]
     fn a_lost_or_cancelled_act_attaches_nothing() {
-        let mut fixture = started();
+        let mut fixture = fighting();
 
         let lost = settle(&mut fixture, ACT, DungeonOutcome::Fail(FailReason::AllDead));
         let quit = settle(&mut fixture, ACT, DungeonOutcome::Cancel);
@@ -515,5 +668,304 @@ mod tests {
         let rsp: RoleCombatQuitStageRsp = request(&mut fixture, RoleCombatQuitStageReq::default());
 
         assert_eq!((rsp.retcode, heading(&fixture)), (Retcode::SUCC.0, None));
+    }
+
+    const ACT_COIN: i64 = 120;
+
+    /// The first act pays `ACT_COIN`.
+    fn both_acts() -> Vec<RoleCombatActRow> {
+        let first = RoleCombatActRow {
+            entries: vec![RoleCombatActEntry { key: 1, coin: 120 }],
+            ..act(SCHEDULE, Some(ACT))
+        };
+        let second = RoleCombatActRow {
+            act_index: 2,
+            level_id: 902,
+            ..act(SCHEDULE, Some(SECOND_ACT))
+        };
+        vec![first, second]
+    }
+
+    #[test]
+    fn a_started_fight_s_win_moves_the_run_to_the_next_act() {
+        let mut fixture = started_with(both_acts());
+        start_fight_in(&mut fixture);
+        arrive_in_act(&mut fixture.world, fixture.player, ACT);
+
+        let won = settle(&mut fixture, ACT, DungeonOutcome::Success);
+
+        assert!(won.is_some());
+        let next = act_dungeon(&fixture.world, fixture.player);
+        assert_eq!(next, Ok(SECOND_ACT));
+    }
+
+    fn set_team(fixture: &mut Fixture, team: &[AvatarId]) {
+        let req = RoleCombatSetFightTeamReq {
+            avatar_id_list: team.iter().map(|avatar| avatar.0).collect(),
+            ..RoleCombatSetFightTeamReq::default()
+        };
+        let rsp: RoleCombatSetFightTeamRsp = request(fixture, req);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    fn act_mirrors(fixture: &Fixture) -> usize {
+        let world = &fixture.world;
+        mirror::mirrors(world, fixture.player)
+            .into_iter()
+            .filter(|(_, avatar)| {
+                world
+                    .get::<mirror::MirrorAvatar>(*avatar)
+                    .is_some_and(|mirror| mirror.kind == MIRROR_KIND)
+            })
+            .count()
+    }
+
+    fn lent_guests(fixture: &Fixture) -> usize {
+        let world = &fixture.world;
+        trial::trial_avatars(world, fixture.player)
+            .into_iter()
+            .filter(|(_, avatar)| {
+                world
+                    .get::<TrialAvatar>(*avatar)
+                    .is_some_and(|trial| trial.grant == GRANT)
+            })
+            .count()
+    }
+
+    #[test]
+    fn the_act_team_fields_as_mirrors_and_the_player_s_team_comes_back_on_leaving() {
+        let mut fixture = fighting();
+        let player = fixture.player;
+        set_team(&mut fixture, &[HERO]);
+        let own = fixture.world.get::<ActiveTeam>(player).unwrap().clone();
+
+        field_team(&mut fixture.world, player);
+        let (mirrors, specified) = (act_mirrors(&fixture), is_specified(&fixture.world, player));
+        recall(&mut fixture.world, player);
+
+        assert_eq!((mirrors, specified), (1, true));
+        assert_eq!(act_mirrors(&fixture), 0);
+        assert!(!is_specified(&fixture.world, player));
+        assert_eq!(fixture.world.get::<ActiveTeam>(player), Some(&own));
+    }
+
+    #[test]
+    fn a_guest_of_the_act_team_is_lent_as_its_trial_until_the_act_is_left() {
+        let mut fixture = started_picking(Vec::new(), PickDetail::TrialConfigId(GUEST.0));
+        let player = fixture.player;
+        set_team(&mut fixture, &[HERO]);
+
+        field_team(&mut fixture.world, player);
+        let lent = lent_guests(&fixture);
+        recall(&mut fixture.world, player);
+
+        assert_eq!(lent, 1);
+        assert_eq!(lent_guests(&fixture), 0);
+    }
+
+    #[test]
+    fn without_an_act_team_the_player_s_own_team_fights() {
+        let mut fixture = fighting();
+        let player = fixture.player;
+
+        field_team(&mut fixture.world, player);
+
+        assert!(!is_specified(&fixture.world, player));
+        assert_eq!(act_mirrors(&fixture), 0);
+    }
+
+    fn settle_signals(fixture: &mut Fixture) {
+        let mut react = fixture.registry.build_react();
+        let routes = fixture.registry.routes();
+        signal::settle(
+            &mut fixture.world,
+            routes,
+            &mut react,
+            SettleLimits::default(),
+        );
+    }
+
+    /// The running transfer's four steps, answered as the client does.
+    fn transfer(fixture: &mut Fixture) {
+        settle_signals(fixture);
+        let token = fixture
+            .world
+            .get::<Entering>(fixture.player)
+            .unwrap()
+            .token
+            .0;
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        let done = EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        };
+        let post = PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        };
+
+        let ready: EnterSceneReadyRsp = request(fixture, ready);
+        settle_signals(fixture);
+        let init: SceneInitFinishRsp = request(fixture, init);
+        settle_signals(fixture);
+        let done: EnterSceneDoneRsp = request(fixture, done);
+        settle_signals(fixture);
+        let post: PostEnterSceneRsp = request(fixture, post);
+        settle_signals(fixture);
+
+        let retcodes = [ready.retcode, init.retcode, done.retcode, post.retcode];
+        assert_eq!(retcodes, [0; 4]);
+    }
+
+    /// A run of the hero with its act team set, standing in the lounge it entered.
+    fn in_the_lounge() -> Fixture {
+        let mut fixture = started_with(both_acts());
+        set_team(&mut fixture, &[HERO]);
+        let plan = EnterPlan {
+            dungeon_id: REST,
+            entry_point: None,
+            arrival: None,
+            players: vec![fixture.player],
+        };
+        enter(&mut fixture.world, plan).unwrap();
+        transfer(&mut fixture);
+        fixture
+    }
+
+    fn act_mirror_guids(fixture: &Fixture) -> Vec<Guid> {
+        let world = &fixture.world;
+        mirror::mirrors(world, fixture.player)
+            .into_iter()
+            .filter(|(_, avatar)| {
+                world
+                    .get::<mirror::MirrorAvatar>(*avatar)
+                    .is_some_and(|mirror| mirror.kind == MIRROR_KIND)
+            })
+            .map(|(guid, _)| guid)
+            .collect()
+    }
+
+    #[test]
+    fn a_transfer_from_the_lounge_fields_the_act_team_and_the_way_back_recalls_it() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        let own = fixture.world.get::<ActiveTeam>(player).unwrap().clone();
+
+        start_fight_in(&mut fixture);
+        let entering = act_under_way(&fixture.world, player);
+        transfer(&mut fixture);
+        let fielded = (act_mirrors(&fixture), is_specified(&fixture.world, player));
+        let under_way = act_under_way(&fixture.world, player);
+        let _: RoleCombatQuitStageRsp = request(&mut fixture, RoleCombatQuitStageReq::default());
+        transfer(&mut fixture);
+
+        assert_eq!((entering, under_way), (false, true));
+        assert_eq!(fielded, (1, true));
+        assert_eq!(heading(&fixture), None);
+        assert_eq!(
+            fixture
+                .world
+                .get::<ScenePresence>(player)
+                .map(|at| at.scene_id),
+            Some(LOUNGE_SCENE)
+        );
+        assert_eq!(act_mirrors(&fixture), 0);
+        assert!(!is_specified(&fixture.world, player));
+        assert_eq!(fixture.world.get::<ActiveTeam>(player), Some(&own));
+        assert!(!act_under_way(&fixture.world, player));
+    }
+
+    #[test]
+    fn a_restart_after_a_lost_act_keeps_its_mirrors_and_a_won_retry_pays_once() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        let fielded = act_mirror_guids(&fixture);
+        let scene = dungeon_of(&fixture.world, player).unwrap();
+        open_shen_world_dungeon::settle(
+            &mut fixture.world,
+            scene,
+            DungeonOutcome::Fail(FailReason::AllDead),
+        );
+        settle_signals(&mut fixture);
+
+        restart(&mut fixture.world, player, RestartReason::Reenter).unwrap();
+        transfer(&mut fixture);
+        let rejoined = act_mirror_guids(&fixture);
+        let won = win_act_by_gm(&mut fixture.world, player);
+        settle_signals(&mut fixture);
+
+        assert_eq!(fielded.len(), 1);
+        assert_eq!(rejoined, fielded);
+        assert_eq!(won, Ok(ACT));
+        assert_eq!(
+            prop(&fixture.world, player, PlayerProp::RoleCombatCoin),
+            ACT_COIN
+        );
+        assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
+    }
+
+    #[test]
+    fn a_logout_inside_an_act_saves_none_of_its_mirrors() {
+        let mut fixture = in_the_lounge();
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        assert_eq!(act_mirrors(&fixture), 1);
+
+        let envelope = fixture
+            .registry
+            .extract_player(&mut fixture.world, OWNER)
+            .unwrap();
+        let restored = fixture
+            .registry
+            .restore_player(&mut fixture.world, OWNER, &envelope, WorldRole::Owner)
+            .unwrap();
+        fixture.player = restored;
+
+        assert_eq!(act_mirrors(&fixture), 0);
+        assert!(avatar::by_id(&fixture.world, restored, HERO).is_some());
+    }
+
+    #[test]
+    fn the_console_win_pays_the_act_and_moves_the_run_on_once() {
+        let mut fixture = in_the_lounge();
+        let player = fixture.player;
+        let outside = win_act_by_gm(&mut fixture.world, player);
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+
+        let won = win_act_by_gm(&mut fixture.world, player);
+        settle_signals(&mut fixture);
+        let again = win_act_by_gm(&mut fixture.world, player);
+
+        assert!(outside.is_err());
+        assert_eq!(won, Ok(ACT));
+        assert!(again.is_err());
+        assert_eq!(
+            prop(&fixture.world, player, PlayerProp::RoleCombatCoin),
+            ACT_COIN
+        );
+        assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
+    }
+
+    #[test]
+    fn the_console_win_refuses_a_theater_dungeon_29804_did_not_enter() {
+        let mut fixture = started_with(both_acts());
+        stand_in(&mut fixture, ACT);
+
+        let won = win_act_by_gm(&mut fixture.world, fixture.player);
+
+        assert!(won.is_err());
+        let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
+        let instance = fixture.world.get::<DungeonScene>(scene).unwrap();
+        assert!(!matches!(instance.phase, DungeonPhase::Settled(_)));
     }
 }

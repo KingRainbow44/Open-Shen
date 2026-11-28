@@ -2944,6 +2944,13 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .iter()
         .filter(|row| row.first_pass_reward_preview_id.0 != 0);
     assert_eq!(first_passes.count(), 36);
+    for theater in [149, 150, 151, 156] {
+        let row = dungeon.dungeons.get(DungeonId(theater)).unwrap();
+        assert_eq!(
+            row.forbid_mp_type, "DUNGEON_FORBID_MP_ACTIVITY",
+            "{theater}"
+        );
+    }
     assert_eq!(dungeon.entries.len(), 151);
     let trials = dungeon
         .entries

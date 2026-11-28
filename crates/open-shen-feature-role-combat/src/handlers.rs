@@ -65,8 +65,9 @@ pub(crate) fn on_set_fight_team(
     req: RoleCombatSetFightTeamReq,
 ) -> RoleCombatSetFightTeamRsp {
     let checked = fight_team(world, ctx.player, &req.avatar_id_list);
-    if let Err(retcode) = &checked {
-        debug!("act team {:?} refused: {retcode:?}", req.avatar_id_list);
+    match &checked {
+        Ok(team) => keep_team(world, ctx.player, team.clone()),
+        Err(retcode) => debug!("act team {:?} refused: {retcode:?}", req.avatar_id_list),
     }
 
     RoleCombatSetFightTeamRsp {
@@ -102,6 +103,19 @@ pub(crate) fn on_quit_stage(
         retcode: Retcode::SUCC.0,
         ..RoleCombatQuitStageRsp::default()
     }
+}
+
+/// The console's `rolecombat reset`: drops the run and sends 312; false without one.
+pub fn reset_run(world: &mut World, player: Entity) -> bool {
+    if run(world, player).is_none() {
+        return false;
+    }
+
+    world.entity_mut(player).insert(RoleCombat::default());
+    set_prop_and_notify(world, player, PlayerProp::RoleCombatCoin, 0);
+    notify_data(world, player);
+
+    true
 }
 
 /// Moves the run's coin; a real change goes out as 7853, the prop and 312.
@@ -146,7 +160,15 @@ fn fight_team(world: &World, player: Entity, team: &[u32]) -> Result<Vec<AvatarI
     check_fight_team(run, team, &|trial| lent_avatar(world, trial))
 }
 
-fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
+fn keep_team(world: &mut World, player: Entity, team: Vec<AvatarId>) {
+    if let Some(mut role_combat) = world.get_mut::<RoleCombat>(player)
+        && let Some(run) = role_combat.run.as_mut()
+    {
+        run.team = team;
+    }
+}
+
+pub(crate) fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().trials.get(trial.0)?;
     Some(row.avatar_id())
@@ -160,7 +182,7 @@ fn start_run(
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    if run(world, player).is_some() {
+    if run(world, player).is_some_and(|run| !run.is_finished()) {
         return Err(Retcode::FAIL);
     }
 
@@ -262,6 +284,7 @@ mod tests {
 
     use super::*;
     use crate::cast::CastSource;
+    use crate::fight::act_team;
     use crate::run::{Run, RunState};
     use crate::testing::*;
     use crate::{DifficultyId, ScheduleId, TrialAvatarId};
@@ -401,6 +424,68 @@ mod tests {
         harness
     }
 
+    fn finish(harness: &mut Harness) {
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().state = RunState::AllFinish;
+    }
+
+    #[test]
+    fn a_cast_pick_after_a_finished_run_starts_a_new_one_on_act_one() {
+        let mut harness = started();
+        finish(&mut harness);
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().act = 3;
+
+        harness.select(cast_pick(
+            DIFFICULTY,
+            vec![pick(Detail::AvatarId(BENNETT.0))],
+        ));
+
+        let fresh = run(&harness).unwrap();
+        assert_eq!(fresh.cast, [CastSource::Own(BENNETT)]);
+        assert_eq!((fresh.act, fresh.state), (1, RunState::ReadyEnterFight));
+        assert_eq!(harness.sent_of::<RoleCombatDataNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_finished_run_survives_login_in_its_season() {
+        let mut harness = started();
+        finish(&mut harness);
+
+        harness.login();
+
+        assert_eq!(
+            run(&harness).map(|run| run.state),
+            Some(RunState::AllFinish)
+        );
+    }
+
+    #[test]
+    fn a_reset_drops_the_run_and_tells_the_client_once() {
+        let mut harness = started();
+        let player = harness.player;
+        change_coin(
+            &mut harness.world,
+            player,
+            30,
+            RoleCombatCoinChangeReason::LEVEL_REWARD,
+        )
+        .unwrap();
+        harness.sent();
+
+        let reset = reset_run(&mut harness.world, player);
+        let again = reset_run(&mut harness.world, player);
+        harness.settle();
+
+        assert_eq!((reset, again), (true, false));
+        assert_eq!(run(&harness), None);
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].data, Some(RoleCombatData::default()));
+        let coin = prop(&harness.world, player, PlayerProp::RoleCombatCoin);
+        assert_eq!(coin, 0);
+    }
+
     fn set_team(harness: &mut Harness, team: Vec<u32>) -> i32 {
         let req = RoleCombatSetFightTeamReq {
             avatar_id_list: team,
@@ -417,6 +502,43 @@ mod tests {
         let retcode = set_team(&mut harness, vec![FURINA.0, GUEST_AVATAR.0]);
 
         assert_eq!(retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn an_accepted_fight_team_is_kept_as_the_act_team_in_team_order() {
+        let mut harness = started();
+
+        set_team(&mut harness, vec![GUEST_AVATAR.0, FURINA.0]);
+
+        let team = act_team(&harness.world, harness.player);
+        assert_eq!(
+            team,
+            [
+                CastSource::Trial(TrialAvatarId(GUEST)),
+                CastSource::Own(FURINA)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refused_fight_team_keeps_the_last_accepted_one() {
+        let mut harness = started();
+        set_team(&mut harness, vec![FURINA.0]);
+
+        let refused = set_team(&mut harness, vec![FURINA.0, BENNETT.0]);
+
+        assert_eq!(refused, Retcode::CAN_NOT_FIND_AVATAR.0);
+        let team = act_team(&harness.world, harness.player);
+        assert_eq!(team, [CastSource::Own(FURINA)]);
+    }
+
+    #[test]
+    fn there_is_no_act_team_before_one_is_accepted_or_without_a_run() {
+        let idle = Harness::new();
+        let started = started();
+
+        assert!(act_team(&idle.world, idle.player).is_empty());
+        assert!(act_team(&started.world, started.player).is_empty());
     }
 
     #[test]

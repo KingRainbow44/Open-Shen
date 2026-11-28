@@ -221,7 +221,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `daily_delivery_watcher_quest_map` over the day's quests).
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   (seeded by the pack) and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
-  `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, `is_story` for the
+  `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, the scrambled
+  `forbid_mp_type`, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
   explore conditions, `DungeonEntryCond`, with their `condComb`),
