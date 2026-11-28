@@ -159,7 +159,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
-- [ ] **DUN 8.2** Group challenge conditions (M2, M3): DUN-77, DUN-78
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
@@ -284,7 +283,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (3 tests): CMB-114, CMB-115
 - [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (5 tests): DUN-1, DUN-2, DUN-3, DUN-5
-- [ ] **DUN 8.2** Group challenge conditions (6 tests): DUN-6, DUN-7, DUN-9, DUN-10, DUN-11
+- [ ] **DUN 8.2** Group challenge conditions (11 tests): DUN-6, DUN-7, DUN-9, DUN-10, DUN-11, DUN-77, DUN-78
 - [ ] **DUN 8.3** Father and child challenges (4 tests): DUN-13, DUN-14, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-19, DUN-20, DUN-109, DUN-110

@@ -3844,3 +3844,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     target size), reporting client error 4009 when it fails. The chunk reassembly after that was not
     followed, so outbound chunking stays unbuilt.
   - Nothing mapped, no golden test changed, no protocol change.
+- [11-27-2026] (15:14:05) `fix/world-combat-72-reaction-types`, client recovery for the reaction
+  challenges, not reached. The 7.2 `ElementReactionType` past 37: the 7.0 and 7.1 dumps number 38
+  to 48 identically (`PhlogistonSolidification` 38 to `StarSwirlWind` 48, `MoonCrystallizeWater`
+  42, `StarSwirlIce` 47), but the 7.2 database has no local type for the enum and its string
+  list cannot be built inside one small call, so neither the 7.2 numbering nor the client's
+  grouping of the Moon and Star reactions was read; world-combat names none of them and the
+  challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
+

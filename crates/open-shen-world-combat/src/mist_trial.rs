@@ -13,7 +13,7 @@ use tracing::debug;
 use crate::element::ReactionType;
 use crate::hit::AcceptedHit;
 use crate::hp::HpReason;
-use crate::kill::{MAX_OWNER_HOPS, gadget_owner};
+use crate::kill::top_owner;
 use crate::props::notify::avatar_owner;
 
 /// Official `GADGET_STATE_GEAR_STOP`, the state a disabled gear stat counts.
@@ -477,18 +477,6 @@ fn update(world: &mut World, scene: Entity, change: impl FnOnce(&mut MistTrialSt
         };
         emit(world, event);
     }
-}
-
-/// Official `findTopOwner`: up the gadget owners, none for an entity nobody owns.
-fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
-    let mut top = gadget_owner(world, entity)?;
-    for _ in 0..MAX_OWNER_HOPS {
-        match gadget_owner(world, top) {
-            Some(owner) => top = owner,
-            None => return Some(top),
-        }
-    }
-    None
 }
 
 /// The gear branch counts unless a monster tops the attacker.

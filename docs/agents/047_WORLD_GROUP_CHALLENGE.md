@@ -48,8 +48,8 @@ challenge (none in the open world; dungeon rewards are 050 and the seam).
   nothing of 050.
 - world-combat (042): `LifeStateChanged` (avatar deaths, gadget deaths) and `HpRatioChanged`
   (gadget HP), the stand-ins until 043 lands. The damage type reads 043's `CreatureDamaged`;
-  the reaction, freeze-enemy, crystal, shield and swirl types wait for `ElementReactionTriggered`
-  and `ShieldAbsorbed` and stay refused until then.
+  the reaction, freeze-enemy, crystal and swirl types read 043's `ElementReactionTriggered`; the
+  shield type waits for `ShieldAbsorbed` and stays refused until then.
 - `044_WORLD_ABILITY_RUNTIME`: `AbilityStateChanged { entity, state, change }`; `ElementFrozen`
   added on an avatar is the `FrozenLess` input.
 - world-gadget's `kill_monster` (049's death pipeline) calls `challenge::on_monster_died(world,
@@ -108,8 +108,11 @@ Where this list and the sketches below disagree, this list is what the code does
 - A running challenge holds its row's `teamAbilityGroupList` as world-ability team groups for the
   group's viewers it is shown to (`challenge/team_ability.rs`). The 3.4 `abilityGroupName` has no
   7.2 column and is not read.
-- Not built, as they need inputs or plans not on main: the reaction, freeze, crystal, shield
-  and swirl types (043) and `ElementTrial` (refused by official too).
+- The reaction, freeze, crystal and swirl types count `ElementReactionTriggered` on a monster of
+  the challenge's own group (official `metaHandleUpdateElementReaction`); see the 11-27-2026
+  (14:04:12) Progress entry for their rules.
+- Not built, as they need inputs or plans not on main: the shield type (043) and `ElementTrial`
+  (refused by official too).
 
 ### Module layout
 
@@ -266,8 +269,10 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
   is fed: no 3.4 code calls `ChallengeComp::onAvatarDown`, and `onAvatarBeaten` runs only from
   `Avatar::doHurt` on the hurt avatar's own group, which an avatar never has. No 3.4 or 7.2 type
   composes either; both are built so one that does works.
-- Reaction counters: `ElementReactionCount` counts every class, `CrystalElementReactionCount`
-  only `Crystallize`, `SwirlElementReactionCount` only `Swirl`.
+- Reaction counters (official): `ElementReactionCount` counts its one reaction type,
+  `CrystalElementReactionCount` its included `Crystallize*`, `SwirlElementReactionCount` its
+  included `Swirl*`; `FreezeEnemyInTime` meets on enough `Freeze` reactions inside its window.
+  Only an avatar's reaction counts, but swirl counts any trigger's.
 - `Trigger`: `TriggerFired` with an equal tag counts; `Met` at `goal` (official
   `ChallengeCondTrigger::isTriggerTagMatch`). In `Trigger2AvoidTrigger1` the second is a Limit:
   its first count is `Broken`.
@@ -1083,3 +1088,67 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   (13), so the reaction counters and `FREEZE_ENEMY_IN_TIME` no longer wait on the client: 043's
   `record_reaction` already raises `ElementReactionTriggered` with the reaction for a 7.2 report.
   Their counting is not built (DUN-77, DUN-78, refused at begin by DUN-73).
+- [11-27-2026] (14:04:12) Design, `feat/world-group-reaction-challenges`: the reaction counters
+  and `FREEZE_ENEMY_IN_TIME` as official 3.4 (`ChallengeCondElementReactionCount`,
+  `ChallengeCondFreezeEnemyInTime`, `ChallengeCondCrystalElementReactionCount`,
+  `ChallengeCondSwirlElementReactionCount`).
+  - `compose`: one condition each, `param_index` 1. `ELEMENT_REACTION_COUNT` reads params 0 and 1
+    (the reaction, the count) and shows 1; `FREEZE_ENEMY_IN_TIME` reads 0 and 1 (the window in
+    seconds, the count) and shows nothing; `CRYSTAL_` and `SWIRL_ELEMENT_REACTION_COUNT` read 0 to
+    4 (fire, water, electric, ice, each included when 1, then the count) and show 4. The
+    `CondKind` codes are official's: 19, 20, 21 and 23.
+  - Conditions, all starting `NONE`: `ElementReactionCount` takes any reaction type at init
+    (official's `enumValToStr` check never fails: an unknown type gets a default name, not null), so
+    a type 3.4 cannot name starts and only counts that exact type; it counts a reaction of exactly
+    its type, sends the count and meets at the limit. `CrystalElementReactionCount` counts an
+    included `Crystallize*` (27 to 30) and `SwirlElementReactionCount` an included `Swirl*` (17
+    to 20), each sending the count; any reaction of the four, included or not, then meets once
+    the count reaches the limit. `FreezeEnemyInTime` keeps the scene-clock times of its freezes
+    (`Freeze`, 8): each one drops those older than the window (now minus the window, 0 at the
+    clock's start) and adds now, and meets once it holds the count. It sends no data.
+  - Who counts: official requires the reaction's trigger, up its gadget owners
+    (`findTopOwnerOrSelf`), to be an avatar for every type but swirl, which takes any trigger.
+  - Routing: official `metaHandleUpdateElementReaction` hands the reaction to the reacting
+    monster's own group's `ChallengeComp` only, so "near the group" is the monster being a member
+    of the challenge's group; `on_element_reaction` reads world-combat's `ElementReactionTriggered`
+    the same way.
+  - Tests: `kind.rs` compositions and the refused list; `cond.rs` each counting rule and the
+    freeze window as a plain function; `mod.rs` routing (an avatar's reaction on a group monster
+    counts, a monster's or one on another group's monster does not, a swirl from a monster counts,
+    freezes outside the window do not win). In-game checks under DUN-77 and DUN-78 name the
+    element challenge dungeons 4027 (freeze, reaction count), 4028 (crystal) and 4029 (swirl).
+- [11-27-2026] (14:24:24) Built as designed: `CondKind` 19, 20, 21 and 23, their `compose` rows,
+  `Cond::on_element_reaction` with `record_freeze`, and `challenge::on_element_reaction` on
+  world-combat's `ElementReactionTriggered`; only the shield count stays refused at begin. The
+  avatar check reads the top owner's `EntityKind`, as the damage count does. Tests
+  `the_reaction_types_read_their_params_and_show_their_count`,
+  `element_reaction_count_counts_only_its_reaction_by_an_avatar`,
+  `element_reaction_count_accepts_a_reaction_3_4_cannot_name` (first built as a refusal, fixed),
+  `crystal_counts_its_included_crystallize_reactions_by_an_avatar_only`,
+  `swirl_counts_its_included_swirls_from_any_trigger`,
+  `an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official`,
+  `the_freeze_window_keeps_only_freezes_inside_the_interval`,
+  `freeze_enemy_in_time_meets_on_enough_avatar_freezes_inside_its_window`,
+  `an_avatar_reaction_on_a_group_monster_counts_toward_its_reaction_challenge`,
+  `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any` and
+  `freezes_spread_past_the_window_do_not_win_the_freeze_challenge`, each seen failing first on
+  its `todo!()` stub. In-game checks under DUN-77 and DUN-78, unticked. Dungeon 4028's father
+  also attaches the shield child 110125, which stays refused (DUN-79), so that father cannot
+  reach its three successes; its crystal children still count and settle.
+- [11-27-2026] (15:12:30) Review fixes on `fix/world-combat-72-reaction-types`:
+  - `ElementReactionCount` takes any type at init, as official (above); test
+    `element_reaction_count_accepts_a_reaction_3_4_cannot_name`, seen failing first.
+  - Who counts is decided when world-combat reports the reaction: `ElementReactionTriggered`
+    carries `by_avatar` (043), so a gadget despawned before the event queue drains still counts
+    for its avatar, and a chain past ten gadget owners falls back to the trigger itself as
+    official `findTopOwnerOrSelf` does (this module's own walk returned the tenth owner and is
+    gone). The routing tests now report through `record_reaction`, with the test world's gadget
+    owner hook installed: `an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone`
+    and `a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s`, seen failing
+    first on a `todo!()` stub; `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any`
+    now tells its two challenges apart by index. New unticked in-game check under DUN-77 (a skill
+    gadget's freeze).
+  - The 7.2 reactions past 37 (`MoonCrystallizeWater` 42, `StarSwirlIce` 47 and `StarSwirlWind`
+    48 in the 7.0 and 7.1 dumps) are not added to the crystal or swirl sets: the 7.2 numbering and
+    how the 7.2 client groups them were not confirmed, so the sets stay official 3.4's four each.
+
