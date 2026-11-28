@@ -7,7 +7,7 @@ use open_shen_player_watcher::{
     self as watcher, Step, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
 use open_shen_proto::game::{ActionReasonType, ActivityUpdateWatcherNotify, ActivityWatcherInfo};
-use open_shen_resources::{WatcherTriggerType, reward};
+use open_shen_resources::{ActivityWatcherRow, WatcherTriggerType, reward};
 use open_shen_types::{ItemCount, Retcode};
 use tracing::{debug, warn};
 
@@ -51,10 +51,6 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Activity {
         return;
     }
-    // Official deletes an activity watcher at its first finish, so later steps reach nothing.
-    if event.before >= event.total {
-        return;
-    }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -65,8 +61,15 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     let open = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
-    if !open.is_some_and(|record| record.is_open()) {
+    let Some(record) = open.filter(|record| record.is_open()) else {
         return debug!("progress of watcher {id} outside an open activity ignored");
+    };
+    // Official deletes it at its first finish; ours stays live for the kinds that read it.
+    if record.finished_watchers.contains(&id) {
+        return;
+    }
+    if event.status == WatcherStatus::Finished {
+        mark_finished(world, player, activity, &[id]);
     }
 
     send_watcher(world, player, activity, id);
@@ -105,9 +108,7 @@ pub(crate) fn take_watcher_reward(
     if index.watcher(watcher_id) != Some(activity) {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
-    let id = WatcherId::new(WatcherKind::Activity, watcher_id);
-    let progress = watcher::progress(world, player, id);
-    if !progress.is_some_and(|progress| progress.status == WatcherStatus::Finished) {
+    if !record.finished_watchers.contains(&watcher_id) {
         return Err(Retcode::ACTIVITY_WATCHER_REWARD_NOT_FINISHED);
     }
     if record.taken_watchers.contains(&watcher_id) {
@@ -136,22 +137,25 @@ pub(crate) fn take_watcher_reward(
     Ok(items)
 }
 
+/// Official `fillWatcherProto`: a finished watcher shows its total, a live one its progress.
 pub(crate) fn watcher_info(
     world: &World,
     player: Entity,
     activity: ActivityId,
     id: u32,
 ) -> ActivityWatcherInfo {
-    let progress = watcher::progress(world, player, WatcherId::new(WatcherKind::Activity, id));
-    let total = progress.map_or(1, |progress| progress.total);
-    let taken = world
+    let data = &world.resource::<GameData>().0;
+    let total = data.activity().watchers.get(id).map_or(1, engine_total);
+    let record = world
         .get::<Activities>(player)
-        .and_then(|all| all.get(activity))
-        .is_some_and(|record| record.taken_watchers.contains(&id));
-    let cur = match progress {
-        Some(progress) => progress.cur.min(total),
-        None if taken => total,
-        None => 0,
+        .and_then(|all| all.get(activity));
+    let finished = record.is_some_and(|record| record.finished_watchers.contains(&id));
+    let taken = record.is_some_and(|record| record.taken_watchers.contains(&id));
+    let cur = if finished || taken {
+        total
+    } else {
+        let progress = watcher::progress(world, player, WatcherId::new(WatcherKind::Activity, id));
+        progress.map_or(0, |progress| progress.cur)
     };
 
     ActivityWatcherInfo {
@@ -160,6 +164,51 @@ pub(crate) fn watcher_info(
         total_progress: total,
         is_taken_reward: taken,
         ..ActivityWatcherInfo::default()
+    }
+}
+
+/// A save from before the finished set: a watcher saved at its total loads as finished.
+pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: ActivityId) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.activity();
+    let Some(row) = tables.activities.get(activity.0) else {
+        return;
+    };
+
+    let mut finished = Vec::new();
+    for &id in &row.watchers {
+        let Some(total) = tables.watchers.get(id).map(engine_total) else {
+            continue;
+        };
+        let saved =
+            watcher::saved_progress(world, player, WatcherId::new(WatcherKind::Activity, id));
+        if saved.is_some_and(|cur| cur >= total) {
+            finished.push(id);
+        }
+    }
+    mark_finished(world, player, activity, &finished);
+}
+
+/// What the engine counts to: `WatcherConfig::new` floors a missing `progress` (1517701) at 1.
+fn engine_total(row: &ActivityWatcherRow) -> u32 {
+    WatcherConfig::new(&row.trigger_config, row.progress).progress
+}
+
+fn mark_finished(world: &mut World, player: Entity, activity: ActivityId, ids: &[u32]) {
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity));
+    let Some(record) = record else {
+        return;
+    };
+    if ids.iter().all(|id| record.finished_watchers.contains(id)) {
+        return;
+    }
+
+    if let Some(mut activities) = world.get_mut::<Activities>(player)
+        && let Some(record) = activities.records.get_mut(&activity)
+    {
+        record.finished_watchers.extend(ids);
     }
 }
 
@@ -399,6 +448,94 @@ mod tests {
         assert!(harness.sent_of::<ActivityUpdateWatcherNotify>().is_empty());
         let info = watcher_info(&harness.world, harness.player, ActivityId(BANNER), WATCHER);
         assert_eq!((info.cur_progress, info.total_progress), (1, 1));
+    }
+
+    fn reset(_: &WatcherConfig, _: &()) -> Option<Step> {
+        Some(Step::Set(0))
+    }
+
+    fn notified(harness: &mut Harness, watcher_id: u32) -> Vec<ActivityWatcherInfo> {
+        let sent = harness.sent_of::<ActivityUpdateWatcherNotify>();
+        let infos = sent.into_iter().filter_map(|notify| notify.watcher_info);
+        infos.filter(|info| info.watcher_id == watcher_id).collect()
+    }
+
+    #[test]
+    fn a_watcher_finished_when_added_reaches_the_client_once() {
+        let mut harness = Harness::new();
+        write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 2);
+        harness.sent();
+
+        harness.apply_next(vec![month(1, NURSERY_BANNER)]);
+        let first = notified(&mut harness, NURSERY_WATCHER);
+        write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 1);
+
+        assert_eq!(first.len(), 1);
+        assert_eq!((first[0].cur_progress, first[0].total_progress), (2, 2));
+        assert!(notified(&mut harness, NURSERY_WATCHER).is_empty());
+        let finished = harness.record(NURSERY_BANNER).finished_watchers;
+        assert!(finished.contains(&NURSERY_WATCHER));
+    }
+
+    #[test]
+    fn an_auto_grant_watcher_finished_when_added_is_claimed() {
+        let mut harness = Harness::new();
+
+        write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 2);
+
+        harness.apply_next(vec![month(1, NURSERY_BANNER)]);
+
+        let record = harness.record(NURSERY_BANNER);
+        assert!(record.taken_watchers.contains(&NURSERY_AUTO_WATCHER));
+        assert_eq!(harness.count(GEM), 10);
+    }
+
+    #[test]
+    fn a_finished_watcher_that_drops_and_climbs_back_finishes_once() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.sent();
+        let player = harness.player;
+
+        let kind = WatcherTriggerType::GachaNum;
+        watcher::report_with(&mut harness.world, player, kind, &(), reset);
+        harness.settle();
+        let info = watcher_info(&harness.world, player, ActivityId(BANNER), WATCHER);
+        harness.progress(0);
+
+        assert_eq!((info.cur_progress, info.total_progress), (1, 1));
+        assert!(notified(&mut harness, WATCHER).is_empty());
+        assert_eq!(harness.claim_watcher(BANNER, WATCHER), Ok(()));
+    }
+
+    #[test]
+    fn a_finished_watcher_re_added_on_relog_stays_finished_and_silent() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.sent();
+        let envelope = harness.extract();
+
+        harness.rejoin(&envelope);
+
+        assert!(notified(&mut harness, WATCHER).is_empty());
+        assert!(harness.record(BANNER).finished_watchers.contains(&WATCHER));
+    }
+
+    #[test]
+    fn a_save_from_before_the_finished_set_loads_a_watcher_at_its_total_as_finished() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.sent();
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(BANNER)).unwrap();
+        record.finished_watchers.clear();
+        let envelope = harness.extract();
+
+        harness.rejoin(&envelope);
+
+        assert!(notified(&mut harness, WATCHER).is_empty());
+        assert!(harness.record(BANNER).finished_watchers.contains(&WATCHER));
     }
 
     #[test]

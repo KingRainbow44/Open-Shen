@@ -9,7 +9,6 @@ use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::basic::time::register_time;
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_quest::vars::quest_global_var;
-use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind, WatcherStatus};
 use open_shen_proto::game::ActivityCondStateChangeNotify;
 use open_shen_resources::{
     ActivityCondDefaultState, ActivityCondItem, ActivityCondRow, LogicType, NewActivityCondType,
@@ -44,7 +43,6 @@ pub struct CondCtx<'a> {
     pub register_time: UnixMillis,
     pub player_level: u32,
     pub record: &'a ActivityRecord,
-    pub watcher_finished: &'a dyn Fn(u32) -> bool,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     pub quest_var: &'a dyn Fn(u32) -> i32,
     /// A bundle finished under the record's activity, 069's finished set.
@@ -92,7 +90,8 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
             all_ids(&|quest| (ctx.quest_finished)(QuestId(quest)))
         }
         TypeName::Known(Cond::FinishWatcher) => {
-            all_ids(&|id| (ctx.watcher_finished)(id) || record.taken_watchers.contains(&id))
+            let finished = |id| record.finished_watchers.contains(&id);
+            all_ids(&|id| finished(id) || record.taken_watchers.contains(&id))
         }
         TypeName::Known(Cond::DaysGreatEqual) => {
             first.is_some_and(|days| ctx.day_index(record.begin) >= days.max(1))
@@ -290,10 +289,6 @@ pub(crate) fn with_ctx<R>(
     record: &ActivityRecord,
     read: impl FnOnce(&CondCtx) -> R,
 ) -> R {
-    let watcher_finished = |id: u32| {
-        let progress = watcher::progress(world, player, WatcherId::new(WatcherKind::Activity, id));
-        progress.is_some_and(|progress| progress.status == WatcherStatus::Finished)
-    };
     let quest_finished = |quest: QuestId| is_quest_finished(world, player, quest);
     let quest_var = |key: u32| quest_global_var(world, player, key);
     let is_finished = group_bundle::reads(world).is_finished;
@@ -304,7 +299,6 @@ pub(crate) fn with_ctx<R>(
         register_time: register_time(world, player),
         player_level: world.get::<PlayerLevel>(player).map_or(0, |level| level.0),
         record,
-        watcher_finished: &watcher_finished,
         quest_finished: &quest_finished,
         quest_var: &quest_var,
         bundle_finished: &bundle_finished,
@@ -393,7 +387,6 @@ mod tests {
             register_time: BEGIN,
             player_level: 30,
             record,
-            watcher_finished: &|id| id == 15,
             quest_finished: &finished,
             quest_var: &|key| if key == 9 { 2 } else { 0 },
             bundle_finished: &|bundle| bundle == FINISHED_BUNDLE,
@@ -421,7 +414,6 @@ mod tests {
             register_time: BEGIN,
             player_level: 30,
             record,
-            watcher_finished: &|_| false,
             quest_finished: &|_| false,
             quest_var: &|_| 0,
             bundle_finished: &|_| false,
@@ -468,6 +460,7 @@ mod tests {
     fn level_time_var_watcher_and_score_conds_read_their_inputs() {
         let mut scored = record();
         scored.score = 40;
+        scored.finished_watchers.insert(15);
         let reach = named(TypeName::Unknown(SCORE_REACH.into()), &["40"]);
         let checks = [
             (
@@ -491,7 +484,7 @@ mod tests {
             (item(NewActivityCondType::FinishWatcher, &["15"]), true),
         ];
         for (cond, expected) in checks {
-            assert_eq!(eval(&cond), Some(expected), "{cond:?}");
+            assert_eq!(eval_at(&cond, NOW, &scored), Some(expected), "{cond:?}");
         }
         assert_eq!(eval_at(&reach, NOW, &scored), Some(true));
     }
@@ -545,7 +538,6 @@ mod tests {
             register_time: BEGIN,
             player_level: 30,
             record: &ctx_record,
-            watcher_finished: &|_| false,
             quest_finished: &|_| false,
             quest_var: &|_| 0,
             bundle_finished: &|_| false,
@@ -624,7 +616,6 @@ mod tests {
                 register_time: BEGIN,
                 player_level: 30,
                 record: &record,
-                watcher_finished: &|_| false,
                 quest_finished: &quest_finished,
                 quest_var: &|_| 0,
                 bundle_finished: &|_| false,

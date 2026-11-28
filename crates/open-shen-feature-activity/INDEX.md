@@ -13,7 +13,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
-  limit at 20), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
+  limit at 20, its finished watchers at 21), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
@@ -317,8 +317,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `VINTAGE_MARKET_COIN_A` watchers and a cond update; the coin A cond and the detail's
   `market_info` (trader demands, paid bargains). The store requests have no 7.2 command id and
   stay stubbed.
-- `src/watcher.rs`: Activity watcher progress to the client (none past a finish, a finished
-  one shown at its total), auto-granted watchers and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
+- `src/watcher.rs`: Activity watcher progress to the client (each watcher finishes once into
+  the record's finished set, shown at its total from then on; `restore_finished` fills the set
+  from a save made before it), auto-granted watchers and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and
