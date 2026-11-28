@@ -487,7 +487,7 @@ fn first_empty_slot(world: &World, player: Entity) -> Option<BlueprintSlotId> {
     let data = world.resource::<GameData>().0.clone();
     let saved = blueprints(world, player);
     let slots = data.home().blueprint_slots.iter();
-    let mut slots = slots.map(|row| BlueprintSlotId(row.slot_id));
+    let slots = slots.map(|row| BlueprintSlotId(row.slot_id));
 
     slots.filter(|slot| !saved.slots.contains_key(slot)).min()
 }
@@ -728,7 +728,7 @@ fn searched(
     Ok(info)
 }
 
-/// The human's answer to 075 open question 1: the first empty slot, holding the searched code.
+/// The first empty slot takes the searched code itself, marked as another player's.
 fn saved(
     world: &mut World,
     player: Entity,
