@@ -144,12 +144,13 @@ fn fight_team(world: &World, player: Entity, team: &[u32]) -> Result<Vec<AvatarI
         return Err(Retcode::FAIL);
     };
 
+    check_fight_team(run, team, &|trial| lent_avatar(world, trial))
+}
+
+fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
     let data = &world.resource::<GameData>().0;
-    let trial_avatar = |trial: TrialAvatarId| {
-        let row = data.avatar().trials.get(trial.0)?;
-        Some(row.avatar_id())
-    };
-    check_fight_team(run, team, &trial_avatar)
+    let row = data.avatar().trials.get(trial.0)?;
+    Some(row.avatar_id())
 }
 
 fn start_run(
@@ -177,7 +178,8 @@ fn start_run(
     };
 
     let owned = |avatar_id| avatar::by_id(world, player, avatar_id).is_some();
-    let cast = validate_cast(&req.pick_list, config, &owned)?;
+    let trial_avatar = |trial| lent_avatar(world, trial);
+    let cast = validate_cast(&req.pick_list, config, &owned, &trial_avatar)?;
 
     let schedule = ScheduleId(row.schedule_id);
     let run = Run::start(schedule, DifficultyId(req.difficulty_id), cast);
