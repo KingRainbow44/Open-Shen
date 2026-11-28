@@ -893,38 +893,17 @@ Unit tests:
   `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
   `create_gadget_to_equip_part_on_a_held_part_adds_nothing`,
   `a_created_equip_weapon_keeps_an_authority_after_the_monsters_holder_leaves`.
-- `npc/scope.rs`: `a_quest_group_npc_spawns_with_quest_visibility`.
 
-In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (5, the WLD monster and NPC features) under the
+feature each proves:
 
-- `monster/mod.rs`:
-  - [ ] **In-game:** walk into a hilichurl camp; the hilichurls stand in their script poses (some
-    sitting or dancing), notice the avatar and attack, and the world-level shown on their name
-    plates matches the account's world level.
-- `monster/death.rs`:
-  - [ ] **In-game:** kill a hilichurl; it plays its death animation, disappears, and its drops
-    appear; a co-op partner who hit it also gets drops.
-  - [ ] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
-    stays empty until its refresh time.
-  - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
-    the whole animation plays from the `Die` disappear, with nothing cut short.
-- `monster/level.rs`:
-  - [ ] **In-game:** in co-op (M6), damage a hilichurl, then a guest joins; the hilichurl's HP bar
-    shows the rescaled maximum.
-- `world_spawns.rs`:
-  - [ ] **In-game:** with `world_spawns = true` and a pack missing one block's script, walk into
-    that block; its overlay monsters stand at their positions and can be killed.
-- `monster/affix.rs`:
-  - [ ] **In-game:** find an elite with affixes (shielded mage or an abyss herald); its shield and
-    affix effects show.
-- `monster/env_animal.rs`:
-  - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
-  - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
-  - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
-    is still gone.
-- `npc/scope.rs`:
-  - [ ] **In-game:** start a quest whose step places an NPC in the world; the NPC appears only for
-    the player who has the quest, also when a co-op partner stands beside them.
+- `monster/mod.rs`: WLD-298, WLD-372; the world level, WLD-301.
+- `monster/death.rs`: WLD-311, WLD-313; a co-op partner's drops, WLD-309.
+- `monster/level.rs`: WLD-303.
+- `world_spawns.rs`: WLD-324.
+- Affixes (044's `grant.rs`): WLD-373.
+- `monster/env_animal.rs`: WLD-285.
+- Group NPCs: WLD-322, WLD-323 (quest NPCs seen by everyone; `npc/scope.rs` is not built).
 
 ## References
 
@@ -968,13 +947,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   gadgets with `levelOption` 1.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
-- [ ] `npc/scope.rs` (M5): not for group NPCs, since official `Group::createNpc` leaves a pattern
-  group's NPCs at parent quest 0. Answered (human, 11-26-2026): 059's quest-created NPCs are
-  visible to everyone, as official groups, so `scope.rs` is not built.
+- `npc/scope.rs` (M5) is not built: official `Group::createNpc` leaves a pattern group's NPCs at
+  parent quest 0, and 059's quest-created NPCs are visible to everyone, as official groups
+  (human, 11-26-2026; WLD-323).
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
-- [ ] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
-- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5). Not
-  built: quest-created NPCs are visible to everyone (human, 11-26-2026).
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify`.
 - [x] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
@@ -988,7 +964,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `OnDie` (`MonsterDieHooks`, 053's call).
 - [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
   `ScriptLib.DropSubfield`).
-- [ ] Subfields: the per-player daily count and the guest ban.
+- [ ] Subfields: the per-player daily count and the guest ban. The daily count is blocked on
+  server data (079 "Subfield drops": the `dailyMaxCount` column and the const slot); the guest
+  ban is buildable (Progress, 11-28 sweep).
 - [x] `world_spawns.rs` with 046's `GroupOrigin::Overlay`.
 - [x] The game builds `overlay_groups` and inserts `OverlayGroups` only with the switch on.
 - [x] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule; tests first.
@@ -1690,3 +1668,21 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): open question 1 is closed: the version dump names every field of the
   route and route point types `SceneEntityAiInfo` 9 carries, all at base's numbers, so WLD-321
   waits only on its in-game checks.
+- [11-28-2026] (09:05:00) Coverage sweep of the open items against main
+  (`docs/plan-sweep-049-047-039-027-024-059`). No code changed.
+  - STALE, the 11 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under WLD-285, WLD-298, WLD-301, WLD-303, WLD-309, WLD-311, WLD-313, WLD-323, WLD-324,
+    WLD-372 and WLD-373, where their state lives (some are ticked there, none was run here). The
+    list now names the catalogue features per file. The `npc/scope.rs` check is gone with the
+    module: WLD-323 checks that a guest sees the quest NPC too.
+  - STALE, the three `npc/scope.rs` task items: one was a truncated copy of the ticked alert path
+    item, and the human answer of 11-26 keeps `scope.rs` unbuilt, so the item is now a plain note
+    and its unconditional test name is gone from the Tests list.
+  - BLOCKED, kept open, server data: the subfield per-player daily count (079 "Subfield drops":
+    the seeds carry no `dailyMaxCount`, and the const slot a 0 falls back to is unconfirmed).
+  - GAP, not built: the subfield guest ban. Medium: the Lua group reader (`open-shen-lua`
+    `GroupScript`) has to read `guest_ban_drop` on monsters and gadgets, spawn has to keep it,
+    and `drop_subfield` to keep only the world owner. Official's monster bits also ban the death,
+    Lua, excel, activity and HP drops for guests (`MonsterGuestBanDrop` 1 to 16), which no drop
+    path here reads either, so the subfield bit alone would be a partial build; worth one change
+    across the drop paths, and the subfield drops themselves wait on 079.
