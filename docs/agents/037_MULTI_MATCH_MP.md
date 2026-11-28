@@ -995,29 +995,13 @@ Service tests on the in-process broker, time paused:
 - `a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games`
 - `a_sync_after_a_restart_answers_not_in_match`
 
-In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
+In-game checks live in `docs/CATALOGUE.md` (13.1, 13.6, 10.17, 12.6 and 12.9) under the feature
+each proves:
 
-- [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
-  sees A with the right level and name card; B joins and A's world shows two players.
-- [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and sees
-  B, and A's join attempt shows the client's blacklist message without B receiving a request.
-- [ ] **In-game:** clients A, B, C each start co-op matching for the same domain; one becomes the
-  host and the other two get the confirm prompt; after they accept, they load into the host's
-  world, the host opens the domain team at the entrance, and all three enter together.
-- [ ] **In-game:** in the same setup, C declines; C's matching stops and the host keeps matching.
-- [ ] **In-game:** two clients start the general match of an open minigame event; both get the
-  confirm prompt, and after both accept the team forms.
-- [ ] **In-game:** two clients start card game matching; both get the confirm prompt, both accept
-  and both load into one duel table.
-- [ ] **In-game:** challenge a tavern NPC to a card duel; the table loads, the opening hand and
-  dice appear, a played skill deals its damage, and the NPC takes its turns.
-- [ ] **In-game:** finish an NPC duel with a win; after returning to the tavern the win is
-  recorded (challenge list, experience), and a second login shows it once.
-- [ ] **In-game:** mid-duel, kill the client and log in again within two minutes; the duel resumes
-  at the same state. Stay away past the client's countdown; the duel ends as a loss, and the
-  countdown the client showed matches the rule's `disconnectTimeOut`.
-- [ ] **In-game:** mid-duel, restart multi; the client reconnects through `back` and the duel
-  continues from the same state.
+- The co-op list and blacklist: MP-5.
+- Co-op and general matching: MP-37, MP-42.
+- Card game matching: FEA-212, GCG-45.
+- Duels in multi: GCG-31, GCG-33, GCG-89 (reconnect), GCG-32 (a multi restart).
 
 ## References
 
@@ -1414,3 +1398,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   hosting unit is never offered to another. No behaviour change; the test
   `a_lower_world_level_single_hosts_apart_but_a_higher_one_joins_the_waiting_host` pins both
   orders (seen failing with the world level check removed).
+- [11-28-2026] (09:12:59) Coverage sweep of the 10 open items against main
+  (`docs/plan-sweep-031-025-038-067-060-071-037`). No GAP, so no code changed.
+  - STALE, the 10 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under MP-5, MP-37, MP-42, FEA-212 and GCG-31 to GCG-89, where their state lives (the NPC
+    duel ones are ticked there, the rest open; none was run in this task). The list now names the
+    catalogue features.
