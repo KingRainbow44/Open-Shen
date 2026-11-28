@@ -556,6 +556,7 @@ Initial tables:
 | `NewActivityExec` | `activityId`, `openDay`, `type`, `param` (a whole repeated row is refused) | none: official `NewActivityExec` with its activity day (`079#fleur-fair-dungeon-params-and-section-execs`); keeps the official name | optional | 017, 062 |
 | `FleurFairDungeonExcelConfigData` server columns | `id` | none: `galleryWeights` and `abilityGroups` on the client table's rows (`079#fleur-fair-dungeon-params-and-section-execs`), not a `Server/` table | optional; rows without them load with them empty | 017, 051 |
 | `Gcg/Skill/` (rule 6) | file name | authored from `gcg-text` output | blocked: authored | 076 |
+| `GroupQuestVarWriter` | `groupId`, several rows per group in file order | none: a server resource holding group var writes, `{"groupId", "event", "configId", "param", "varId", "op", "value"}`, `event` one of `gadget_state`, `monster_die`, `gadget_die`, `monster_live`, `gadget_create`, `group_load`, `op` `set` or `add` (080 Design, "Group var writers"; `079#server-group-block-and-scene-lua`) | optional; read (absent: no group writes a global var) | 017, 080 |
 | `ViewpointOneoff` | `groupId`, `configId` | generated from the pack's own `ExcelBinOutput/ViewCodexExcelConfigData.json` and group scripts (below); not official: a deviation the human chose (048 "Viewpoints") | optional; generated since pack format 2.16, 73 rows on the 7.2.0 pack | 017, 046, 048 |
 
 `ViewpointOneoff` is a plain rule 1 table, `Server/ViewpointOneoff.json`, one row per viewpoint

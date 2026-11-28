@@ -1023,6 +1023,11 @@ In-game checks:
 - [x] Server overlay for 048's every-viewpoint-one-off decision, tests first, optional:
   `Server/ViewpointOneoff.json` as `SceneTables::viewpoint_oneoffs`
   (`server/viewpoint_oneoff.rs`).
+- [x] Server resource for 080's group var writers, tests first, optional:
+  `Server/GroupQuestVarWriter.json` (`groupId`, `event`, `configId`, `param`, `varId`, `op`,
+  `value`; unknown keys refused) as `QuestTables::group_var_writers`, by group in file order
+  (`server/group_var_writer.rs`, `GroupVarWriterRow`, `079#server-group-block-and-scene-lua`); a
+  `param` on any event but `gadget_state`, or a `configId` on `group_load`, fails the load.
 
 ## Progress
 

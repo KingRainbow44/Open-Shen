@@ -319,6 +319,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   while the step reading it runs, with the `GroupSuiteNotify` (down, 22857) and
   `SceneEntityAppearNotify` (down, 4469) of its group around it, gives the value and the player
   action that sets it.
+- [11-28-2026] 080: the server reads those writes from `Server/GroupQuestVarWriter.json`, one row
+  per write (`groupId`, `event`, `configId`, `param`, `varId`, `op`, `value`; 080 Design, "Group
+  var writers"), so a row needs only the event and member the `QuestGlobalVarNotify` follows: a
+  `GadgetStateNotify` (down, 4303) gives `gadget_state` with the gadget's config id and new state,
+  a `LifeStateChangeNotify` (down, 7450) `monster_die` or `gadget_die`, a
+  `SceneEntityAppearNotify` (down, 4469) `monster_live` or `gadget_create`, and a
+  `GroupSuiteNotify` (down, 22857) with nothing else `group_load`; two notifies of one var
+  carrying 1 and then 2 make it `add`. The row's group still needs its script to load.
 
 ### Common Lua module bodies
 
