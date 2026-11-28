@@ -229,9 +229,17 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
     let zone = &zones.zones[index];
     let admitted = with_scene_zones(world, scene, |counts| {
         let count = counts.entry(index).or_default();
-        count.admit(now_s, zone.refresh_time_s, zone.animal_max_num)
+        let admitted = count.admit(now_s, zone.refresh_time_s, zone.animal_max_num);
+        (admitted, *count)
     });
-    if admitted != Some(true) {
+    let Some((admitted, count)) = admitted else {
+        return;
+    };
+    debug!(
+        "env animal zone {index} of scene {scene_id} holds {} of {} since {}s, admitted {admitted}",
+        count.animals, zone.animal_max_num, count.last_refresh_s
+    );
+    if !admitted {
         return;
     }
 
@@ -281,9 +289,12 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
             return;
         }
     };
-    with_scene_zones(world, scene, |counts| {
-        counts.entry(index).or_default().animals += 1;
+    let counted = with_scene_zones(world, scene, |counts| {
+        let count = counts.entry(index).or_default();
+        count.animals += 1;
+        count.animals
     });
+    debug!("env animal zone {index} of scene {scene_id} drew {animal:?}, now holds {counted:?}");
     if let Some(entity) = entity {
         track(world, scene, entity);
     }
