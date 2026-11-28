@@ -50,7 +50,7 @@ use open_shen_world_gadget::trifle::{
     DropOrigin, Landed, bag_items, drop_origin, landing, spawn_world_drops,
 };
 use open_shen_world_group::api::{
-    can_register_groups, find_group, is_group_dead, notify_lua, remove_by_config, spawn_by_config,
+    can_register_groups, find_group, notify_lua, remove_by_config, spawn_by_config,
 };
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::consts::EventType;
@@ -1073,10 +1073,9 @@ fn group_next_refresh(
     group_id: GroupId,
     refresh_id: Option<u32>,
 ) -> Option<(i64, u32)> {
-    let scene = scene_entity(world, scene_id)?;
     let data = &world.resource::<GameData>().0;
     let policy = data.scene().refresh_policies.get(refresh_id?)?;
-    let last = load::last_refresh(world, scene, group_id).as_secs();
+    let last = load::last_refresh(world, scene_id, group_id).as_secs();
     let zone = world
         .get_resource::<load::RefreshZone>()
         .copied()
@@ -1091,14 +1090,12 @@ fn group_next_refresh(
 
 /// Official `isGroupMonsterAlive`, plus one-off kills (agent: they never respawn here).
 fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigId) -> bool {
-    let Some(scene) = scene_entity(world, scene_id) else {
-        return true;
-    };
-    if find_group(world, scene, group_id).is_none() && is_group_dead(world, scene, group_id) {
+    let loaded = scene_entity(world, scene_id).and_then(|scene| find_group(world, scene, group_id));
+    if loaded.is_none() && load::is_dead(world, scene_id, group_id) {
         return false;
     }
 
-    !load::is_monster_dead(world, scene, group_id, config)
+    !load::is_monster_dead(world, scene_id, group_id, config)
 }
 
 fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
@@ -1365,7 +1362,9 @@ mod tests {
     use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
     use open_shen_world_group::vm::ScriptInputs;
     use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
-    use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
+    use open_shen_world_scene::scene::{
+        SceneLayout, SceneLayouts, despawn_scene, get_or_spawn_scene_of_kind,
+    };
 
     use super::*;
 
@@ -2202,6 +2201,30 @@ suites = {
         cache.evict_idle(Duration::ZERO, Instant::now());
 
         assert_eq!(harness.enemies(), [ENEMY_IN_CAMP]);
+    }
+
+    #[test]
+    fn a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh() {
+        let mut harness = Harness::new();
+        let loaded = harness.world.resource::<WallClock>().now().as_secs();
+        let first = member(
+            &harness.world,
+            harness.camp,
+            MemberKind::Monster,
+            ConfigId(1),
+        );
+        kill_monster(&mut harness.world, first.unwrap(), Some(OWNER));
+        harness.settle();
+
+        unload_group(&mut harness.world, harness.camp, UnloadReason::OutOfRange);
+        let scene = scene_entity(&harness.world, BIG_WORLD).unwrap();
+        despawn_scene(&mut harness.world, scene);
+        harness.settle();
+        let place = harness.first_place();
+
+        assert!(!place.is_alive);
+        let next = loaded + u64::from(REFRESH_SECS);
+        assert_eq!(u64::from(place.next_refresh_secs), next);
     }
 
     fn at(x: f32, scene: u32, is_alive: bool, is_area_locked: bool) -> Candidate {
