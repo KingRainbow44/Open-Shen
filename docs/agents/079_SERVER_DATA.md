@@ -3770,13 +3770,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Imaginarium Theater acts and scenes
 
-- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, rounds 1 to 3 built).
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, rounds 1 to 4 built).
 - **Missing:** what an Imaginarium Theater act runs on the server: the block and group scripts of
   scenes 48001 to 48003 (dungeons 149 to 151; the pack holds only `scene4800N.lua`), which
   `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, which
   of the three dungeons each act enters (no table maps an act to one), the coin a run opens with
   and each act and card pays, and the reward items each round, medal and one-off row actually
-  grants. A run starts on a cast pick with 0 coin and an act pays 0 (`LEVEL_REWARD`). The act
+  grants. A run starts on a cast pick with 0 coin, and a won act pays its row's `entries` coin
+  (`LEVEL_REWARD`), 0 for a row without them. The act
   table is the server resource `Server/RoleCombatAct.json`, one row per act of a season and
   difficulty (`scheduleId`, `difficultyId`, `actIndex`, `levelId`, `sceneId`, `dungeonId`,
   `waves`, `entries`); the start fight request enters the row's dungeon, and a pack without the

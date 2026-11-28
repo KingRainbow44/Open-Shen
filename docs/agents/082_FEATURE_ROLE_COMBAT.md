@@ -40,8 +40,9 @@ nothing here has an official reference.
 Round 1 is built: the season, the 4700 gate, the cast pick starting a saved run, the data notify
 and the coin prop. Round 2 adds the act team, the start fight and stage quit requests, coin
 changes with 7853 and the act settle's field 677. Round 3 loads the act table
-`Server/RoleCombatAct.json` and enters an act's dungeon from it (see "Progress"). Rewards,
-rentals, cards and settings are later rounds.
+`Server/RoleCombatAct.json` and enters an act's dungeon from it (see "Progress"). Round 4 moves the run past
+act 1, pays each won act's coin from the act table, fields the act team and refuses the
+Theater's dungeons in co-op. Rewards, rentals, cards and settings are later rounds.
 
 ## The client module
 
@@ -276,7 +277,13 @@ unique, in 018 and the pack tool's merge, adds `levelId`:
 `actIndex` is 1-based; `dungeonId` is optional (an act whose dungeon was never seen cannot be
 entered); `waves` are the monsters the act spawned and `entries` a won act's settle entries
 (the current act's field 13: key at 10, coin at 4) with the coin each paid, both optional and
-empty when absent. Waves and entries are loaded but not read yet.
+empty when absent. From round 4 a won act pays the sum of its row's `entries` coin; `waves`
+are loaded but not read yet.
+
+Round 4 reads the 7.2 dungeon excel's scrambled `NLDNHHFINMF` column as
+`DungeonRow::forbid_mp_type` (`DUNGEON_FORBID_MP_PLOT`, `DUNGEON_FORBID_MP_ACTIVITY` or absent),
+and 050's `DungeonDef` keeps it as `ForbidMp`. Dungeons 149 to 151 and 156 carry
+`DUNGEON_FORBID_MP_ACTIVITY`, as do 437 other 7.2 rows.
 
 ### Types
 
@@ -330,7 +337,18 @@ pub struct Run {
 Round 2 uses the protocol's `RoleCombatCoinChangeReason` in place of `CoinReason`. Round 1 builds
 the subset it needs: `CastSource` without `Rented` (no rental exists yet),
 `RoleCombat { run }` only, and `Run` with its `schedule` beside the difficulty, state, cast and
-coin. The rest joins with the round that uses it.
+coin. The rest joins with the round that uses it. Round 4 adds to `Run`:
+
+```rust
+/// 1-based, saved; a won act moves it on, so a won act is never entered again.
+act: u32,
+/// The last team 24372 accepted, saved; fielded when the act is entered.
+team: Vec<AvatarId>,
+/// Unsaved: an act entered through 29804 and not settled yet.
+in_act: bool,
+```
+
+and makes `CastSource` public for the game's seam.
 
 ### Behaviour
 
@@ -355,9 +373,22 @@ impl Run {
     pub(crate) fn start(schedule: ScheduleId, difficulty: DifficultyId, cast: Vec<CastSource>) -> Self;
     /// `None` when nothing changed; the bounds are the two coin retcodes.
     pub(crate) fn change_coin(&mut self, delta: i64) -> Result<Option<u32>, Retcode>;
-    /// Not built: what an act's end moves the run to is open question 9.
-    pub(crate) fn finish_act(&mut self, outcome: ActOutcome) -> RunState;
+    /// Round 4: ends the act under way; a win moves the run on and returns the act won, once.
+    pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<u32>;
 }
+
+/// Round 4, for the game's seam once 29804 entered the act: its settle may pay and move on.
+pub fn begin_act(world: &mut World, player: Entity);
+
+/// Round 4: the run's act team as cast slots in team order; empty without a run or a team.
+pub fn act_team(world: &World, player: Entity) -> Vec<CastSource>;
+
+/// Round 4: the first row of the key naming a dungeon, the one entered and paid.
+pub(crate) fn act_row<'a>(acts: &'a MultiTable<RoleCombatActRow>, run: &Run, act_index: u32)
+    -> Option<&'a RoleCombatActRow>;
+
+/// Round 4: the sum of the row's `entries` coin.
+pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64;
 
 /// Checks a 24372 team: one to four distinct avatars, each in the cast (a guest by its avatar).
 pub(crate) fn check_fight_team(
@@ -399,16 +430,17 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   and a cast size per difficulty are not checked yet: the size column is unconfirmed.
 - **Act team.** 24372 answers 1375: `SUCC` for a team `check_fight_team` accepts, `FAIL` outside
   a run or for an empty, repeated or fifth slot, `CAN_NOT_FIND_AVATAR` for an avatar outside the
-  cast. The team is checked, not stored: nothing reads it until an act runs.
+  cast. Round 4 keeps an accepted team on the run (saved; a refused one keeps the last), and no
+  312 follows, as the run state carries no team field that is mapped.
 - **Act.** Entering an act enters the act's dungeon (149 to 151) through 050, with mirror avatars
   as in the tower. Which dungeon an act loads is server-only (079), so round 2 answered 29804 with
   3556 `FAIL`. Round 3: the game's seam answers 29804 (feature-role-combat keeps a `FAIL`
   fallback for a build without world-dungeon). `act_dungeon` refuses while the open state is
   closed (`OPEN_STATE_NOT_OPEN`), without a run (`FAIL`), when the run's season is not the
   current one (`ROLE_COMBAT_SCHEDULE_NOT_MEET`, as the cast pick) and when the run is not in
-  `ReadyEnterFight` (`FAIL`); it then takes the run's season, difficulty and current act, always
-  act 1 while nothing moves a run on (open question 9), and the first act row of that key naming
-  a `dungeonId`, in file order. The seam enters that dungeon alone at the scene's born point and
+  `ReadyEnterFight` (`FAIL`); it then takes the run's season, difficulty and current act (act 1
+  until round 4 moved runs on), and the first act row of that key naming a `dungeonId`, in file
+  order. The seam enters that dungeon alone at the scene's born point and
   answers `SUCC`. From inside the lounge (dungeon 156, `DUNGEON_ROLE_COMBAT_REST`, scene 48000,
   where the Theater's entrance in scene 1004 leads) it goes through 050's `enter_from`, as the
   tower's next level does: the player leaves the lounge's instance, enters the act with the
@@ -417,16 +449,43 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   17). Anywhere else it is 050's plain `enter`, with no entrance point, so quitting returns where
   the player stood. No run, no matching row (another season's or difficulty's rows do not count),
   a row without a dungeon or 050's refusal (`DUNGEON_ENTER_FAIL` from inside another dungeon)
-  answer that retcode and enter nothing. The act's team (24372) is not fielded and no mirror avatars are made yet: the player
-  fights with their current team. The monsters come from the act scene's group scripts; the 7.2
+  answer that retcode and enter nothing. The monsters come from the act scene's group scripts; the 7.2
   pack has none for scenes 48001 to 48003 (only `scene4800N.lua`, no block or group), so an
   entered act is an empty scene until those scripts land (079), and the row's `waves` are not
   turned into spawns. When the act's dungeon settles, the game's seam
   asks `on_act_settled` for field 677 on a `DUNGEON_ROLE_COMBAT` dungeon whose detail is still
   empty: the run's difficulty (in the info and its act result), its coin and the use time. Only
   a `Success` pays the act's coin and attaches 677; a `Fail` or a `Cancel` (a quit, a teardown)
-  pays nothing and attaches nothing, so no act result page opens (open question 13). The run
-  state is left as it is: what an act's end moves it to is open question 9.
+  pays nothing and attaches nothing, so no act result page opens (open question 13).
+- **Round 4: the act and its end.** A 29804 that entered the act calls `begin_act`, marking the
+  run's act as under way (unsaved: no instance outlives a session). On the act's settle
+  `Run::end_act` ends it: a `Success` pays the act's coin (`act_coin` of `act_row` for the
+  current act, the row that was entered) as `LEVEL_REWARD` (7853, the prop, 312) or, for an act
+  paying 0, sends 312 alone, moves the run's act to the next one and attaches 677 with the coin
+  after the pay; a `Fail` or a `Cancel` ends the act and keeps the run on it, so the same act is
+  entered again. A won act is paid once: a second settle, or a settle of a Theater dungeon not
+  entered through 29804 (a console `dungeon 149`), has no act under way, pays nothing and
+  attaches nothing. The run state stays `ReadyEnterFight` and nothing ends the run after its
+  last act: a 29804 past the last act row answers `FAIL` (open question 9). The client learns
+  the act only from the run's fields 10 and 14, which stay unmapped (follow-up).
+- **Round 4: fielding the act team.** On joining a `DUNGEON_ROLE_COMBAT` scene the seam fields
+  the run's act team, as the mist trial lends its team: an own avatar as a mirror of it
+  (`FORMAL_MIRROR`, 041's `mirror::snapshot` under an Open Shen snapshot tag, since the 7.2
+  value is not recovered and never sent), a guest as the trial its row lends (player-core's
+  `TrialGrant::RoleCombat`, never saved, grant reason 0: the 7.2 value is not recovered), then
+  `set_entry_team`. One slot that cannot be fielded recalls the rest and the player fights with
+  their own team; so does a run with no accepted team. Leaving any scene recalls the act's
+  mirrors and guests and drops the entry team, so the player's own team comes back.
+- **Round 4: co-op.** 050's `check_enter` refuses a `DUNGEON_FORBID_MP_ACTIVITY` dungeon while the
+  world holds more than one player, with `MP_IN_MP_MODE` (agent pick: official 3.4 has no such
+  column; its nearest rule is the plot refusal, 1118, whose text names plot dungeons). It covers
+  every row with the value, the lounge's entry included; the reverse, a guest joining a host in
+  the Theater, is already refused by the co-op checks for a host in a dungeon of a
+  single-player world (`MP_PLAYER_IN_DUNGEON`).
+- **Round 4: the console.** With no group scripts for scenes 48001 to 48003 an act cannot be won
+  by fighting, so `rolecombat win` (node `command.rolecombat`, Online) settles the act the
+  player stands in as won through 050's `settle`, the path its pass takes: the seam's settle
+  then runs `on_act_settled` as for a real win.
 - **Stage quit.** 23111 always answers 21673 `SUCC` (open question 15). Round 3: the client
   sends no dungeon quit after 21673 (see "The client module"), so the game's seam answers 23111
   and, when the player stands in a `DUNGEON_ROLE_COMBAT` dungeon, quits it through 050's `quit`
@@ -438,7 +497,8 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
   delta past `i64`. The act's
-  `LEVEL_REWARD` is server-only, so an act pays 0 (079); `INIT` stays 0 as in round 1.
+  `LEVEL_REWARD` is server-only (079): round 4 pays the act row's `entries` coin, 0 on a row
+  without entries; `INIT` stays 0 as in round 1.
 - **Settings.** 6462 stores the five personal settings and 7142 echoes them back.
 - Card events, chance effects, tarot exchange, friend rental and the record handbook follow once
   their pairs are recovered; until then their requests answer a plain refusal, as 062's
@@ -466,6 +526,19 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   waves or entries) and load tests pin the act table's columns, its file order, its absence and
   the unknown-field error's file. Coin changes: 7853, the prop and 312 in that order; a zero or
   refused change sends none and leaves the run unmarked.
+- Unit, round 4: `Run::end_act` (a win moves on once, a loss or quit keeps the act, no act under
+  way moves nothing); the save keeps the act and team, not the act under way, and reads an old
+  save on act 1; `act_coin` sums the entries; after a won act `act_dungeon` names the next act's
+  dungeon, after a lost one the same; a won act pays its coin as `LEVEL_REWARD` once, an act
+  paying 0 sends only 312, a win with no act entered pays and attaches nothing; an accepted
+  24372 team is kept in team order as cast slots and a refused one keeps the last. The game's
+  seam: a 29804 entry marks the act so its won settle moves the run on; the act team fields as a
+  mirror and comes back on leaving, a guest is lent as its trial and recalled, no team fields
+  nothing; `rolecombat win` settles the act the player stands in as won, once, and nothing
+  outside an act; the command's line parser. 050: a `DUNGEON_FORBID_MP_ACTIVITY` dungeon is
+  refused with a guest in the world and entered alone. 017: the scrambled column reads into
+  `forbid_mp_type` (unit, and the real pack's 149 to 151 and 156). Player-core: a
+  `RoleCombat` grant carries reason 0 and is never saved.
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -519,7 +592,9 @@ quit with no act result page, losing an act with no 677, entering act 1 (the tea
 the refused start fight) and finishing act 1 with the result screen showing the coin. From round
 3: entering act 1 from the lounge enters its dungeon on a pack whose `Server/RoleCombatAct.json`
 has the act, the stage quit takes the player back into the lounge, and the finish, quit and loss
-checks need such a pack.
+checks need such a pack. From round 4: the act team fielded as mirrors and guests and the own
+team back in the lounge, `rolecombat win` paying the act's coin and the next 29804 entering act
+2, a lost act entered again, and a co-op host refused at the lounge.
 
 ## Open questions
 
@@ -544,7 +619,11 @@ checks need such a pack.
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
    client, so round 1 bounds a pick only by its sources.
 9. What an act's end does to the run: the state it moves to, the current act, and whether a lost
-   act ends the run. Round 2 leaves the run unchanged after a settle.
+   act ends the run. Round 2 leaves the run unchanged after a settle. Answered in part (round 4
+   task, official): a won act's settle moves the run's current act on by one. Still open: the
+   state after a won act or the last one (round 4 keeps `ReadyEnterFight`), whether a lost act
+   ends the run (round 4 keeps the run on the act, entered again), and what ends a run past its
+   last act.
 10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
     Round 2 builds no give-up; the stage quit (23111) is the only way out of an act, and from
     round 3 the server takes the player out on it.
@@ -574,15 +653,19 @@ checks need such a pack.
     not built. A relog inside an act lands at the lounge's entrance in scene 1004, where a relog
     inside the lounge lands, since no instance outlives the session.
 
+18. Agent pick (round 4): the refusal retcode of a `DUNGEON_FORBID_MP_ACTIVITY` dungeon in co-op
+    is `MP_IN_MP_MODE`; the 7.2 client's own retcode for it, if any, is not recovered.
+19. Agent pick (round 4): the grant reason of a Theater guest's trial is 0 and its mirrors carry
+    an Open Shen snapshot tag; the 7.2 values are not recovered.
+
 ## Follow-ups
 
-- Moving the run past act 1 and paying the act's coin from its `entries` land together: paying
-  first lets a won act 1 be replayed for coin forever through 29804.
-- The act team (24372) is checked, not stored: the act is fought with the player's current team,
-  not as the act team's mirrors.
-- Co-op: dungeons 149 to 151 and 156 carry `DUNGEON_FORBID_MP_ACTIVITY` (the unnamed column
-  `NLDNHHFINMF`), which nothing reads yet, so a host with guests enters an act alone while the
-  guests stay outside.
+- Round 4 built the three follow-ups of round 3 (moving past act 1 with the act's coin, the act
+  team as mirrors, the co-op refusal).
+- The run's fields 10 (level list) and 14 (current act) are unmapped, so the client is not told
+  which act the run stands on or which are finished; mapping them is a protocol change.
+- Act 1's win is reachable only through `rolecombat win` until the act scenes' group scripts
+  land (079).
 
 ## Progress
 
@@ -637,3 +720,13 @@ checks need such a pack.
   resources repository); `waves` and `entries` are optional. Tests through the registry with the
   game seam's plugin, 050's refusal passed on, the unknown-field error's file, and the first row in
   file order over a lower `levelId`. Left for later: the "Follow-ups" above.
+- [11-28-2026] (06:53:17) Round 4 on `feat/feature-role-combat-round-4`: the run's current act
+  (saved, act 1 for an older save) and the act under way (unsaved, set by the seam's 29804
+  entry); a won act's settle pays its row's `entries` coin once as `LEVEL_REWARD` and moves the
+  run to the next act, a lost or quit one keeps it; the accepted 24372 team kept on the run and
+  fielded on joining the act as mirrors of own avatars and `TrialGrant::RoleCombat` guests,
+  recalled on leaving; 017 reads the dungeon excel's `NLDNHHFINMF` as `forbid_mp_type` and 050
+  refuses a `DUNGEON_FORBID_MP_ACTIVITY` dungeon in co-op with `MP_IN_MP_MODE` (open question
+  18); the console's `rolecombat win` settles the act the player stands in as won, since no act
+  scene has group scripts. Not built: the run's fields 10 and 14, the state after a won or last
+  act and the end of a run (open question 9), and the give-up request (10).
