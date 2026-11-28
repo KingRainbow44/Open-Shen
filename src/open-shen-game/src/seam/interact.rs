@@ -228,7 +228,7 @@ fn claim_blossom_chest(
     if items.is_empty() {
         return Err(Retcode::FAIL);
     }
-    let reason = ActionReason::new(BLOSSOM_REASON);
+    let reason = ActionReason::limited(BLOSSOM_REASON, roll.item_limit());
     check_loose(world, player, &items, reason)?;
 
     if let Some(payment) = payment {
@@ -704,7 +704,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     let items = reward_items(world, player, &plan.reward)?;
     let picked = world.get::<Trifle>(plan.gadget).copied();
     let reason_type = picked.map_or(reward_reason(plan.kind), |trifle| trifle.reason);
-    let reason = ActionReason::new(reason_type);
+    let reason = ActionReason::limited(reason_type, plan.reward.item_limit());
 
     let drops = land(&data, plan.kind, &items, world.resource::<DropConfig>());
     let kept = kept(&data, plan.kind, &drops);
