@@ -86,20 +86,29 @@ pub(crate) fn on_dispatch(world: &mut World, dispatched: &GroupDispatch) {
     dispatch(world, &dispatched.0);
 }
 
+/// Steps another crate runs once a group has handled an event, triggers or not.
+#[derive(Resource, Default)]
+pub struct GroupEventHooks(pub Vec<fn(&mut World, GroupId, &GroupEvent)>);
+
 pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
     let groups = match event.target {
         GroupTarget::Group(group) => vec![group],
         GroupTarget::Scene(scene) => scene_listeners(world, scene, event.kind),
     };
     for group in groups {
-        if world.get::<Group>(group).is_none() {
+        let Some(group_id) = world.get::<Group>(group).map(|held| held.key.group) else {
             continue;
-        }
+        };
         if !count_in_loop(world, group, event.kind) {
             continue;
         }
         if let Err(error) = evaluate(world, group, event) {
             warn!("{:?} on {group}: {error}", event.kind);
+        }
+
+        let hooks = world.resource::<GroupEventHooks>().0.clone();
+        for hook in hooks {
+            hook(world, group_id, event);
         }
     }
 }
