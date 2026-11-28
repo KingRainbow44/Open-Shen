@@ -338,9 +338,9 @@ pub enum InteractReward { None, Drop { drop: DropId, count: u32, owner_items: It
                           Items { items: Vec<ItemCount>, limit: ItemLimit } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ItemLimit { None, Chest, BlossomChestDrop, Gather, EnvAnimal }
+pub enum ItemLimit { None, Chest, Blossom(ItemLimitType), Gather, EnvAnimal }
 impl InteractReward {
-    /// The seam's `ActionReason::limited` code: `GATHER`, `ENV_ANIMAL`, `BLOSSOM_CHEST_DROP`;
+    /// The seam's `ActionReason::limited` code: `GATHER`, `ENV_ANIMAL`, a blossom's own;
     /// `Chest` and `None` give `NONE` until a chest's own code is built (055 output caps).
     pub const fn item_limit(&self) -> ItemLimitType;
 }
@@ -1790,6 +1790,9 @@ pub fn stand_in_cost(world: &World, cost_type: ResinCostType, original: Option<I
   day's list, `HCOIN_NOT_ENOUGH`) and counts the claim as that day's purchase (agent pick).
 - `blossom_chest::plan` and 050's `statue::plan` both call it; `BlossomChestPlan.cost` is
   `Option<ClaimCost>`.
+- `BlossomChestPlan.item_limit` is the chest's `BlossomRefresh` row's `itemLimitType`, else
+  `BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`; it is read at the claim, since
+  the save keeps the refresh id and not official `BlossomChestBin`'s `item_limit_type`.
 
 ### Death (`death.rs`)
 

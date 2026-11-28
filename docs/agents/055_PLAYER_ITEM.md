@@ -567,15 +567,22 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   nothing. `check_loose` does not check, as official `checkFrontLooseAddItemBatch`.
 - `grant` first runs official `checkOutputLimitAndModifyItemParams`: lines in order, before equal
   ids merge; a forbidden line goes whole to `GrantReport.lost`, every other line under a cap adds
-  to the record. Only capped keys are counted (agent: official counts every key, which nothing
-  reads).
+  to the record. Only capped keys are counted, and a type capping nothing keeps no record (agent:
+  official counts every key, which nothing reads).
+- `grant_or_mail` mails the whole batch on any `check_grant` refusal, 649 included, as official
+  `grantRewardsOrSendMail`; `SendOverflowMail` carries the reason's `item_limit`, as official
+  `addMailById` stores it on the mail. Not built: official `takeMailAttachment` checks and counts
+  a claim under the mail's limit type, which needs the type carried through multi's mail and the
+  claim's `GrantItems` op; until then a capped overflow mail is claimed uncapped. No caller passes
+  a limit type to `grant_or_mail` yet.
 - Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
   off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the drop
   time filter (`checkOutputLimitAndModifyItemParamsOnDrop`), the alerts and their white lists, and
   official's per-source output control counts (`OutputControlLimitData`'s count columns).
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
-  (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (`ITEM_LIMIT_BLOSSOM_CHEST_DROP`) and the Realm
-  Currency collect (`ITEM_LIMIT_HOME_RESOURCE`). Common chests (the `ChestDrop` row's
+  (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
+  `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`) and the Realm Currency
+  collect (`ITEM_LIMIT_HOME_RESOURCE`). Common chests (the `ChestDrop` row's
   `sourceType`, else the scene type and one-off fallback of official `getGadgetItemLimitType`),
   monster drops, boss chests, statues, investigations and activities still pass none.
 
@@ -1124,8 +1131,8 @@ Load rules (agent):
 
 Publishes `PlayerEvent` variants `ItemsObtained`, `ItemsLost`, `ItemUsed`, `WeaponUpgraded`,
 `WeaponPromoted`, `WeaponRefined`, `RelicUpgraded` (mechanism 1; leaves subscribe directly).
-Publishes `UseOpOnGain`. `grant_or_mail` pushes `SendOverflowMail { uid, items, reason }` with a
-whole reward batch (mechanism 2; executor in the game, 065). Applies the `ChargeBack` offline op
+Publishes `UseOpOnGain`. `grant_or_mail` pushes `SendOverflowMail { uid, items, reason, item_limit }` with
+a whole reward batch (mechanism 2; executor in the game, 065). Applies the `ChargeBack` offline op
 (015). Writes shared `EquipSummary`
 (mechanism 3). `grant`, `check_cost`, `pay`, `check_use`, `consume` are the player-side steps of
 032's transactions (mechanism 5). Reads 057's `WorldFacts` for co-op fetter exp (mechanism 6).

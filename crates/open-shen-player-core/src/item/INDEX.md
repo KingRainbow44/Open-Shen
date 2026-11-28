@@ -43,7 +43,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `TakeMaterialDeleteReturnReq` handler (`MaterialDeleteReturnNotify`; seed returns never
   granted), and `delete_info` for the bag.
 - `grant.rs`: `grant`, `check_grant`, `check_loose` (its sets with no notify from
-  `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`),
+  `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`, carrying the item limit type),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
   the output caps' check and `grant` their filter (`output_limit.rs`). `grant` loses Genesis;
@@ -84,8 +84,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
   treasure map token and the chess exp, obtained for their feature to apply),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag,
-  message type and item limit type, `limited` official's two-argument constructor) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
-  `LegendaryKeyLimit` world defaults.
+  message type and item limit type, `limited` official's two-argument constructor) and the
+  `BagLimits` (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world
+  defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts; an expiring material's stack carries its
   `delete_info`), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`, then an empty 7.2 `ReliquaryPendingDataNotify`, without which
@@ -103,7 +104,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
 - `output_limit.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the
-  per limit type counts since the last refresh, capped keys only), `check_output_limit` (official
+  per limit type counts since the last refresh, capped keys only, none for a type capping
+  nothing), `check_output_limit` (official
   `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
   row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line: such a
   line cut, the rest counted), each after the daily, weekly or monthly refresh.
