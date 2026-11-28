@@ -916,20 +916,10 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `an_unread_event_channel_never_stops_heartbeats_or_stop`,
   `dropping_presence_still_unregisters`, `stop_before_a_register_reply_still_unregisters`.
 
-In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `store.rs` and
-`registry.rs`:
-
-- [ ] **In-game:** log in on client A, then log in to the same account on client B; A is
-  disconnected as a relogin and B's avatar spawns where A stood.
-- [ ] **In-game:** while logged in and walking, restart node; keep walking for 30 s without a
-  disconnect; then log in a second account; its avatar spawns once the recovery window has passed.
-- [ ] **In-game:** with two game servers running, log in four accounts; node's log shows the
-  logins spread two and two, and every avatar spawns.
-- [ ] **In-game:** with two game servers, log in, kill the game holding the player, and log in
-  again at once; the avatar spawns on the other game server at the last saved position, with no
-  wait for the 15 s heartbeat TTL.
-- [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick and
-  `open_shen_node_players{state="online"}` on node's `/metrics` drops by one.
+In-game checks live in `docs/CATALOGUE.md` (14.9 Node: the region registry and login
+arbitration) under the feature each proves: PLT-103 (a relogin from a second client), PLT-108
+(a node restart mid-session), PLT-102 (two game servers sharing logins, and a killed game's
+player landing on the other), PLT-107 (an admin kick and the online gauge).
 
 ## References
 
@@ -1108,3 +1098,8 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   and `command.servers` matches a stock row for `NameOrAlias` but never for `NameOnly` (a `Custom`
   route). Test: `a_stock_command_routes_a_run_line_but_is_never_listed_or_a_custom_route`. The
   Command table text above ("stock commands ... are not reported") is superseded by this entry.
+- [11-28-2026] (09:57:37) Coverage sweep of the 5 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 5 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-102, PLT-103, PLT-107 and PLT-108, where their state lives (all unticked;
+    none was run in this task). The list now names the catalogue features.
