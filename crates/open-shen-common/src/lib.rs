@@ -33,6 +33,11 @@ pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
 /// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
 pub const SHOW_AVATAR_DETAILS: u32 = 1;
 
+/// `BriefStat` kinds of the latest Stygian Onslaught season's record a friend's profile shows.
+pub const LEY_LINE_DIFFICULTY: u32 = 2;
+pub const LEY_LINE_BEST_TIME_S: u32 = 3;
+pub const LEY_LINE_SCHEDULE_ID: u32 = 4;
+
 pub fn shows_avatar_details(brief: &proto::PlayerBrief) -> bool {
     let stat = brief
         .stats
