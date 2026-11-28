@@ -15,7 +15,7 @@ use crate::aoi::group_vision::{GroupVisionType, GroupVisionTypes, clear_group_vi
 use crate::aoi::sight::{Eye, SceneSight, SpawnRoom};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
-use crate::authority::{Authority, claim_authority, owner_comes_into_view};
+use crate::authority::{Authority, claim_authority, claim_on_entering, owner_comes_into_view};
 use crate::enter::ScenePresence;
 use crate::entity::{Transform, VisionContext};
 use crate::ids::{InScene, entity_by_id};
@@ -151,6 +151,7 @@ fn apply_diff(
     }
     push_disappear(world, uid, &diff.disappear, disappear);
     let appearing: Vec<Entity> = ids.into_iter().map(|(entity, _)| entity).collect();
+    claim_on_entering(world, &appearing);
     owner_comes_into_view(world, uid, &appearing);
     push_appear(world, uid, &appearing, appear);
 }
@@ -227,26 +228,26 @@ fn claim_before_appear(
     views: &[(Entity, Uid)],
     entities: &[Entity],
 ) {
+    let mut claims = Vec::new();
     for entity in entities {
         if world.get::<Authority>(*entity).is_some() {
             continue;
         }
 
-        let mut viewers = viewers_of(world, *entity);
-        let mut entering = false;
+        let mut entering = Vec::new();
         for (player, uid) in views {
             if !entity_diff(world, *player, *uid, scene, &[*entity])
                 .appear
                 .is_empty()
             {
-                viewers.push(*uid);
-                entering = true;
+                entering.push(*uid);
             }
         }
-        if entering {
-            claim_authority(world, *entity, &viewers);
+        if !entering.is_empty() {
+            claims.push((*entity, entering));
         }
     }
+    claim_authority(world, &claims);
 }
 
 const fn silent(vision: VisionContext) -> VisionContext {

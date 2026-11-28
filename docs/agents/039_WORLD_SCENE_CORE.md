@@ -594,11 +594,32 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
 - `Owner(uid)`: the owner's peer, never moves (avatars, team entities, client gadgets).
 - `Host`: the host peer (mp level entity, scene-wide gadgets that must not migrate).
 - `Viewer`: at spawn, the peer of the nearest player whose view contains the entity, else the host
-  while the host is in the entity's scene, else nobody.
+  while the host is in the entity's scene, else nobody; one nobody sees starts held by nobody
+  (official peer 0 until a view claims it, below). A sight group member
+  (`Visibility::WithOwner(root)`) instead starts on its root's holder when the root has one
+  (official `addEntityInSightGroup`, and `summonHandler` and `createGadgetHandler` seeding the
+  summoner's peer), so a summon joining a group appears on the group's holder with no notify.
+  The tick re-picks a member with its root: once the root has settled, an unforced member takes
+  the root's holder (official `EntitySightGroup::refreshAuthority`, the group being the unit),
+  so a summoner and its summons never split over their own configs.
   Re-picked only when the current authority player leaves the scene or world, or stops seeing the
   entity while another player sees it; distance alone never moves it (agent: the client running a
   monster's AI must not change every few metres). This is the official model: one client
   simulates each entity, and the server only chooses which.
+- When the holder stops seeing a `Viewer` entity (leaving the scene or world included) and no
+  other player sees it, it goes to nobody: `Authority` is removed in the tick and announced as
+  peer 0 to its viewers, which are none (official `onExitPlayerView` and `refreshAuthority` with
+  no candidate). An entity held by nobody stays so in the tick while nobody sees it; the first
+  player it comes into view of takes it, with its followers, before that player's appear is
+  built and without a notify (official `beforeEnterPlayerView` at peer 0; `aoi::system`'s
+  `apply_diff` calls `claim_on_entering`). The pick is the spawn rule above over every player
+  that sees it once that appear lands, the same `claim_authority` a spawn's appear runs over its
+  viewers and the players it enters (agent: official takes the entering player alone, and the
+  nearest viewer is kept for both paths). This holds for the host too: an unseen spawn starts
+  held by nobody. Exceptions: a forced holder in the scene keeps it
+  (`ForcedAuthority` below), and a `Visibility::Hidden` entity, which never enters a view (a
+  dropped monster weapon, which official shows on its own), keeps its holder while that player
+  stays in the scene, as before (agent).
 - A re-pick (official `refreshAuthority` after the holder's `onExitPlayerView`) ranks the
   remaining viewers by the lowest `PlayerRtt` (none measured counts as official's `-1`, last;
   ties keep peer order), or by distance when the config sets `isRefreshAuthWhenAuthOutSight`
@@ -620,8 +641,10 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   at most once per scene in any 3 s (more than 3000 ms since its last, official
   `last_force_refresh_authority_time_map_`, kept as `ForcedRefreshes` on the scene; a stamp left
   ahead by a wall clock rewind counts as due, as official's unsigned subtraction). A move drops
-  any forced hold. An entity with no connected viewer and no host in its scene stays with the
-  stale holder (agent: official sets peer 0, which this crate's tick would claim straight back).
+  any forced hold. An entity nobody sees goes to nobody, followers along, announced as peer 0
+  (official `refreshAuthority` with no candidate), and so does a sight group whose root nobody
+  sees. One seen only by disconnected viewers, with no host in its scene, stays with the stale
+  holder (agent: official sets peer 0, which this crate's tick would claim straight back).
   Official also skips a player under the GM force authority switch; Open Shen has no such switch.
   A player's stamp is dropped when it leaves the scene (agent: official keeps it for the scene's
   life).
@@ -660,10 +683,10 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   announced together, one notify per viewer, like `force_authority`'s. Tests: the closest viewer takes a flagged entity, the
   first unknown or unflagged id ends the list, the 20-id cap, a locked or sight-grouped entity is
   skipped while the list goes on, followers move along, a forced hold is kept on the same holder
-  and dropped on a move, a fresh ping beats a nearer stale one, an unseen entity keeps its holder
+  and dropped on a move, a fresh ping beats a nearer stale one, an unseen entity stays unheld
   with no notify, a sender outside a scene is ignored.
-- The authority picked at spawn is not announced: official `beforeEnterPlayerView` sends no notify
-  for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
+- The authority picked at spawn or on coming into view at peer 0 is not announced: official
+  `beforeEnterPlayerView` sends no notify for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
   `Authority` (official `SceneMonsterInfo` and `SceneGadgetInfo`).
 
 ### Combat invocations (`invoke.rs`)
@@ -1706,7 +1729,14 @@ Unit tests:
   `the_stale_timer_leaves_a_locked_entity_with_its_holder`,
   `a_stale_sole_viewer_keeps_its_entity_and_nobody_hears_of_it`,
   `the_stale_timer_moves_a_follower_with_its_leader`,
-  `a_followers_change_reaches_its_leaders_viewers_not_its_own`.
+  `a_followers_change_reaches_its_leaders_viewers_not_its_own`,
+  `a_holder_walking_away_unseen_frees_the_entity_for_the_next_viewers_appear`,
+  `a_sight_group_member_spawns_on_its_groups_holder_unannounced`,
+  `an_unheld_entity_coming_into_view_goes_to_the_nearest_of_all_its_viewers`,
+  `an_entity_spawned_where_nobody_sees_it_starts_unheld`,
+  `the_stale_timer_leaves_an_entity_nobody_sees_unheld`,
+  `a_sight_group_member_is_re_picked_with_its_root`,
+  `a_holder_leaving_the_scene_with_no_other_viewer_leaves_the_entity_unheld`.
 - `invoke.rs`: `plan_forwards_excludes_the_sender_for_all_except_cur`,
   `plan_forwards_groups_receivers_with_identical_entries`,
   `local_and_only_server_entries_reach_nobody`, `to_host_and_to_all_guest_entries_reach_nobody`,
@@ -2737,3 +2767,29 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   only marks the player `Disconnected`, which takes it out of the re-pick's candidates and moves
   nothing by itself; official has no disconnect re-pick either, only `Scene::onTimer`'s stale
   one, which goes through the same viewer notify.
+- [11-27-2026] (19:14:26) `fix/world-scene-authority-official-claim`, two official 3.4 authority
+  rules. (a) A holder no longer keeps an entity nobody sees: when it stops seeing a `Viewer`
+  entity and no other player does, the tick removes `Authority` (peer 0, told to no viewer), and
+  the first player it comes into view of takes it with its followers in `apply_diff`'s
+  `claim_on_entering`, before that appear, unannounced (official `onExitPlayerView`,
+  `refreshAuthority` and `beforeEnterPlayerView`). Before, the old holder showed in the next
+  viewer's appear and a notify moved it a tick later. (b) A `Viewer` sight group member starts on
+  its root's holder (official `addEntityInSightGroup`, `summonHandler`), so a Cicin Mage's Cicins
+  appear on the mage's holder instead of the nearest viewer and need no notify. Agent pick: a
+  `Visibility::Hidden` entity (a dropped monster weapon) keeps the old rule, since it never
+  enters a view. `authority_moves_only_when_the_holder_stops_seeing_the_entity` now puts the host
+  in view (its host fallback with no viewer is peer 0 now), and the unseen client refresh test
+  expects no holder. Tests seen failing first; WLD-70 gained two in-game checks, unticked, not run.
+- [11-27-2026] (20:31:48) `fix/world-scene-authority-official-claim`, review fixes. A view entry
+  claim reads the players and the `Follow` index once per batch instead of once per entity
+  (`claim_authority` takes the whole batch; a teleport into a full area used to scan every ruled
+  entity per entity). Both claim paths pick by one rule: the entity's viewers plus the players it
+  is entering. An unseen `Viewer` entity starts held by nobody at spawn, and the co-op stale
+  timer leaves one (or a sight group with an unseen root) to nobody, peer 0, instead of the
+  host. The tick re-picks a sight group member with its root (official
+  `EntitySightGroup::refreshAuthority`), also covering a member found unheld while seen. The
+  unseen client refresh test is renamed for its unheld result, and a test pins a holder leaving
+  the scene with no other viewer (over the existing behaviour). The merged relog test, now
+  `a_holder_out_of_view_leaves_the_entity_to_whoever_returns_first_unannounced`, expects peer 0
+  while both views are reset and the returning host's unannounced claim. New tests seen failing
+  first; one in-game check added on WLD-404, blocked on a third client, not run.
