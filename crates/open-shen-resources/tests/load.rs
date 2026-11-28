@@ -2294,6 +2294,24 @@ fn the_anemo_traveler_skill_sites_match_the_7_2_client_invokes() {
 }
 
 #[test]
+fn the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let configs = &resources.ability().configs;
+    let debts = configs.get("Avatar_Arlecchino_HealToHpDebts").unwrap();
+    let type_at = |local_id| match debts.sites.get(local_id) {
+        Some(Site::Action(action)) => action.type_name.0.to_string(),
+        other => panic!("{local_id}: {other:?}"),
+    };
+    assert_eq!(type_at(34_306), "SetOverrideMapValue");
+    assert_eq!(type_at(165_378), "SetGlobalValueToOverrideMap");
+}
+
+#[test]
 fn the_waverider_repair_heal_site_matches_the_7_2_client_invoke() {
     let Some(config) = real_pack() else {
         return;
