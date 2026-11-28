@@ -7892,7 +7892,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - partial: Archon, story and event mains only / world quest, hangout, event and commission entrances, hidden steps and the 22 mains the batch rule held back wait on a recording (079)
   - unit-tested: player-quest `accept_text` (15 tests)
   - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>` then `quest finish 600713 @<uid>`; main 6008 (The Dark Side of Memory) starts on its own at 600801, and played to its end each objective can be finished and the quest leaves the log.
-  - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 1402911 --force @<uid>` then `quest finish 1402911 @<uid>`; main 14030 (The Truth of What Was) starts on its own at 1403001, and played to its end each objective can be finished and the quest leaves the log.
+  - [x] **In-game:** on a pack built with the B11 rows, `quest accept 1402911 --force @<uid>` then `quest finish 1402911 @<uid>`; main 14030 (The Truth of What Was) starts on its own at 1403001, and played to its end each objective can be finished and the quest leaves the log.
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)
   - blocked: server data (079 "Quest accept data")
