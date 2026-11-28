@@ -1004,11 +1004,12 @@ impl Duel {
             return;
         }
 
+        // Official `switchHand` turns to the other side even when both passed: End is theirs.
+        self.current = who.other();
         if self.fields[who.other().index()].passed {
             self.enter_end(catalog);
             return;
         }
-        self.current = who.other();
         self.next_turn(catalog);
     }
 

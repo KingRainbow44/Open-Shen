@@ -613,7 +613,7 @@ impl Duel {
         }
         let draws = usize::try_from(self.rule.draw_per_round).expect("a draw count fits usize");
         let mut drawn = Vec::new();
-        for controller in [self.first, self.first.other()] {
+        for controller in [self.current, self.current.other()] {
             let before = self.fields[controller.index()].hand.len();
             self.draw(controller, draws);
             drawn.extend(self.draw_events(controller, before));
@@ -639,10 +639,10 @@ impl Duel {
         self.enter_dice(catalog);
     }
 
-    /// Each hand card's Electric Shock, `first`'s side first, in one `Trigger` pack.
+    /// Each hand card's Electric Shock, `current`'s side first, in one `Trigger` pack.
     fn electric_shocks(&mut self, catalog: &CardCatalog) {
         let mut opened = false;
-        for side in [self.first, self.first.other()] {
+        for side in [self.current, self.current.other()] {
             for card in self.fields[side.index()].hand.clone() {
                 let Some(stacks) = self.cards[&card].marks.get(&CardMark::ElectricShock) else {
                     continue;
@@ -672,9 +672,9 @@ impl Duel {
         }
     }
 
-    /// Runs `point` for `first`, then the other side, in a `Trigger` pack; false when none fired.
+    /// Runs `point` for `current`, then the other side, in a `Trigger` pack; false if none fired.
     fn run_phase_triggers(&mut self, catalog: &CardCatalog, point: TriggerPoint) -> bool {
-        let sides = [self.first, self.first.other()];
+        let sides = [self.current, self.current.other()];
         self.run_triggers(catalog, sides.map(|side| Event::at(point, side)).to_vec())
     }
 
@@ -709,17 +709,17 @@ impl Duel {
         events
     }
 
-    /// Official `onRoundChange`: one round off every card on the table, which leaves at 0.
+    /// Official `onRoundChange`: one round off every card on the board, which leaves at 0.
     fn tick_durations(&mut self, catalog: &CardCatalog) {
-        let lasting: Vec<(CardGuid, i32)> = self
-            .cards
-            .values()
-            .filter(|card| card.character.is_none() && self.in_play(card.guid))
-            .filter_map(|card| {
-                let rounds = card.tokens.get(&TokenKey::ROUND_COUNT).copied()?;
-                (rounds > 0).then_some((card.guid, rounds))
-            })
-            .collect();
+        let mut lasting = Vec::new();
+        for card in self.board(self.current) {
+            let state = &self.cards[&card];
+            let rounds = state.tokens.get(&TokenKey::ROUND_COUNT).copied();
+            let rounds = rounds.unwrap_or(0);
+            if state.character.is_none() && rounds > 0 {
+                lasting.push((card, rounds));
+            }
+        }
 
         let mut actions = Vec::new();
         for (card, rounds) in lasting {
@@ -759,7 +759,8 @@ mod tests {
     use crate::ids::CardId;
     use crate::script::{Effect, Place, Side, Target};
     use crate::testing::{
-        T0, create, in_main, msgs, pass_round, run, setup, started, timed, to_main, with_card,
+        T0, create, give_omni, in_main, msgs, pass_round, run, setup, started, timed, to_main,
+        with_card,
     };
     use crate::{Operation, Zone};
 
@@ -1492,6 +1493,28 @@ mod tests {
     }
 
     #[test]
+    fn the_operators_timers_override_the_rule_rows_own() {
+        let catalog = CardCatalog::for_tests().rule_timers(60, 0, 60, 60).build();
+
+        let mut duel = started(&catalog, timed(), 1);
+
+        assert!(duel.tick(&catalog, DuelTime(999)).is_empty());
+        duel.tick(&catalog, DuelTime(1000));
+        assert!(matches!(duel.awaiting(), Awaiting::SelectOnStage { .. }));
+    }
+
+    #[test]
+    fn without_operator_timers_the_rule_rows_own_time_the_duel() {
+        let catalog = CardCatalog::for_tests().rule_timers(1, 0, 1, 2).build();
+
+        let mut duel = started(&catalog, setup(), 1);
+
+        assert!(duel.tick(&catalog, DuelTime(999)).is_empty());
+        duel.tick(&catalog, DuelTime(1000));
+        assert!(matches!(duel.awaiting(), Awaiting::SelectOnStage { .. }));
+    }
+
+    #[test]
     fn a_duel_without_timers_never_times_out() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = started(&catalog, setup(), 1);
@@ -1500,12 +1523,79 @@ mod tests {
         assert!(duel.tick(&catalog, DuelTime(u64::MAX)).is_empty());
     }
 
+    #[test]
+    fn the_end_phase_resolves_for_whoever_passed_first() {
+        let hitting = r#""triggers": [{"point": "EndPhase", "then": [{"type": "Damage",
+            "element": "Physical", "amount": 1, "target": "OpponentActive"}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            HITTING,
+            GcgCardType::Summon,
+            hitting,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let summon = Place::Summon { side: Side::Own };
+        let ours = create(&mut duel, &catalog, Controller::A, HITTING, summon);
+        let theirs = create(&mut duel, &catalog, Controller::B, HITTING, summon);
+        give_omni(&mut duel, Controller::A, 8);
+        let switch = Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[1],
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+        let mut packs = duel
+            .apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        packs.extend(
+            duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+                .unwrap(),
+        );
+
+        let hits: Vec<CardGuid> = msgs(&packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::SkillResult { source, .. } => Some(*source),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hits, [theirs, ours]);
+    }
+
+    #[test]
+    fn round_counts_tick_down_on_the_current_sides_board_first() {
+        let catalog =
+            with_card(CardCatalog::for_tests(), HITTING, GcgCardType::OnStage, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        let theirs = create(&mut duel, &catalog, Controller::B, HITTING, combat);
+        let ours = create(&mut duel, &catalog, Controller::A, HITTING, combat);
+        for card in [theirs, ours] {
+            let tokens = &mut duel.cards.get_mut(&card).unwrap().tokens;
+            tokens.insert(TokenKey::ROUND_COUNT, 1);
+        }
+
+        let packs = pass_round(&catalog, &mut duel);
+
+        let removed: Vec<CardGuid> = msgs(&packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::RemoveCards { cards, .. } => cards.first().copied(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(duel.current(), Controller::A);
+        assert_eq!(removed, [ours, theirs]);
+    }
+
     const PREPARING: u32 = 900_001;
     const WATCHING: u32 = 900_002;
     const FROZEN: u32 = 900_003;
     const SHIELDED: u32 = 900_004;
     /// `PREPARING` with its shield counted in its usages.
     const PREPARING_ON_USAGES: u32 = 900_005;
+    const HITTING: u32 = 900_006;
 
     /// A 2-shield status preparing 11012 (Cryo 3), a combat status counting `AfterSkill`, a freeze.
     fn preparing_catalog() -> CardCatalog {

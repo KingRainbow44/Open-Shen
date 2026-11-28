@@ -237,7 +237,7 @@ match_punish_secs = []
 [game.mail]                   # 065
 [multi]                       # 036, 037
 [multi.gcg]                   # 076
-# operation_timers unset: no operation timer runs
+# operation_timers unset: each duel runs its rule row's timers; set, it overrides them all
 # [admin]                     # 035, commented: its token comes from OPEN_SHEN_ADMIN_TOKEN
 # [admin.tls]                 # 035, dir; required unless admin listens on loopback
 ```

@@ -12,10 +12,10 @@ use crate::dice::{Cost, CostItem, CostKind, Element};
 use crate::error::CatalogError;
 use crate::ids::{CardId, DeckId, RuleId, SkillId};
 use crate::script::{CardTag, DeclaredValues, SkillScript};
-use crate::setup::DeckList;
+use crate::setup::{DeckList, PhaseTimers};
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 22;
+pub const RULES_REVISION: u32 = 24;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
@@ -157,6 +157,8 @@ pub struct RuleConfig {
     pub first_hand: u32,
     pub second_hand: u32,
     pub hand_limit: u32,
+    /// `None` for a row without them, which runs no timer unless multi's override sets one.
+    pub timers: Option<PhaseTimers>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -471,6 +473,15 @@ impl CardCatalog {
                 &[rule.first_hand, rule.second_hand, rule.hand_limit],
             );
             put_ids(&mut out, rule.reactions.iter().copied());
+            let timers = rule.timers.unwrap_or_default();
+            for ms in [
+                timers.turn_ms,
+                timers.start_bonus_ms,
+                timers.roll_bonus_ms,
+                timers.round_bonus_ms,
+            ] {
+                out.extend_from_slice(&ms.to_le_bytes());
+            }
         }
         put_len(&mut out, self.decks.len());
         for (id, deck) in &self.decks {
@@ -697,6 +708,7 @@ fn rules(tables: &GcgTables) -> BTreeMap<RuleId, RuleConfig> {
         first_hand: or_default(row.first_draw_num, DEFAULT_OPENING_HAND),
         second_hand: or_default(row.second_draw_num, DEFAULT_OPENING_HAND),
         hand_limit: or_default(row.hand_card_limit, DEFAULT_HAND_LIMIT),
+        timers: row_timers(row),
     };
 
     tables
@@ -704,6 +716,18 @@ fn rules(tables: &GcgTables) -> BTreeMap<RuleId, RuleConfig> {
         .iter()
         .map(|row| (RuleId(row.id), rule(row)))
         .collect()
+}
+
+/// The row holds seconds, as official `setTime` takes them.
+fn row_timers(row: &GcgRuleRow) -> Option<PhaseTimers> {
+    let ms = |secs: u32| u64::from(secs) * 1000;
+    let timers = PhaseTimers {
+        turn_ms: ms(row.turn_time),
+        start_bonus_ms: ms(row.start_bonus_time),
+        roll_bonus_ms: ms(row.roll_bonus_time),
+        round_bonus_ms: ms(row.round_time),
+    };
+    (timers != PhaseTimers::default()).then_some(timers)
 }
 
 /// A rule row without the key keeps official `GCGRule`'s own default.
@@ -935,6 +959,25 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_row_with_a_turn_time_carries_its_timers_and_one_without_none() {
+        let timed = CardCatalog::for_tests().rule_timers(25, 45, 40, 60).build();
+        let untimed = CardCatalog::for_tests().build();
+
+        let timers = timed.rule(TestCatalog::RULE).unwrap().timers;
+
+        assert_eq!(
+            timers,
+            Some(PhaseTimers {
+                turn_ms: 25_000,
+                start_bonus_ms: 45_000,
+                roll_bonus_ms: 40_000,
+                round_bonus_ms: 60_000,
+            })
+        );
+        assert_eq!(untimed.rule(TestCatalog::RULE).unwrap().timers, None);
+    }
+
+    #[test]
     fn costs_convert_and_an_unknown_cost_kind_leaves_none() {
         let catalog = CardCatalog::for_tests().build();
 
@@ -1124,7 +1167,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x49a3_7d52_6123_2bf4;
+    const GOLDEN_FINGERPRINT: u64 = 0xa0f1_6d80_3ca8_aa52;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -1163,6 +1206,10 @@ mod tests {
         let fingerprints = [
             base.fingerprint(),
             row.fingerprint(),
+            CardCatalog::for_tests()
+                .rule_timers(25, 45, 40, 60)
+                .build()
+                .fingerprint(),
             tagged("GCG_TAG_FOOD"),
             tagged("GCG_TAG_SLOWLY"),
             script.fingerprint(),
