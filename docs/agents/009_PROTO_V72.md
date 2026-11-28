@@ -5130,3 +5130,79 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `DungeonEntryToBeExploreNotify`, `DungeonDieOptionRsp`, `DungeonDataNotify`, the challenge
     begin and finish notifies, the candidate team replies and notifies, `DropItemRsp`, the draft
     replies and on through the rest of the alphabet.
+- [11-28-2026] (02:25:50) `fix/proto-v72-field-audit-batch-20`, PRO-148's batch 20, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log
+  never shows, in reverse name order from `DungeonPlayerDieNotify`, where batch 19 stopped, to
+  `BlossomChestCreateNotify`, plus the nested types they carry, all from static analysis of the
+  7.2 client by batch 8's method. Skipped as read by earlier passes (54): `DungeonEntryInfoRsp`,
+  `DropHintNotify`, the seven draft notifies and replies, `DoSetPlayerBornDataNotify`,
+  `DoGachaRsp`, the team, mail and friend deletes, `DealAddFriendRsp`, the three daily task
+  notifies and replies, the three cutscene notifies, the coop, cook and combine notifies and
+  replies, `CombatInvocationsNotify`, `CloseCommonTipsNotify`, the client script, reconnect,
+  collector and ability notifies, `CityReputationLevelupNotify`, `ChooseCurAvatarTeamRsp`,
+  `CheckAddItemExceedLimitNotify`, `ChapterStateNotify`, the six `Change*` replies and notifies,
+  `CardProductRewardNotify`, `CanUseSkillNotify`, the three `Cancel*` replies and notifies,
+  `CalcWeaponUpgradeReturnItemsRsp`, `BuyResinRsp`, `BuyGoodsRsp` and `BonusActivityInfoRsp`;
+  skipped as client-sent (their classes have a writer and no reader):
+  `ClientRemoveCombatEndModifierNotify` and `ClientLockGameTimeNotify`.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes for the batch.
+  - Checked by their readers (1): `DungeonPlayerDieNotify`. The handler (0x148A4BE20) takes the
+    die type at 10 and the dungeon id at 7; the death info copy (0x14BF748A0) stores the die type,
+    the monster case of the oneof, the ability string at 15 and the uint32s at 2 and 12; the
+    three revive dialogs (0x152FF6FB0, 0x1477626A0, 0x152CB9CD0) keep 1 beside the dungeon id and
+    count down from the dungeon config, not from the notify. 2 and 12 carry the names of
+    `WorldPlayerDieNotify`'s unmapped 15 and 10, the killer details both notifies share, so
+    `wait_time` 11 is the dungeon notify's own uint32 by elimination (AstaPS labels it so too);
+    `revive_count` 1 by `DungeonDieOptionRsp`'s name, `murderer_entity_id` 4 pinned.
+  - Already client-pinned, the parser agrees (2): `DestroyMaterialRsp`,
+    `CheckArenaChallengeLevelRsp`.
+  - Settled by name and elimination, no change (10, plus 6 nested types):
+    `DungeonInterruptChallengeRsp` (all three uint32s by name), `DungeonEntryToBeExploreNotify`
+    (`scene_id` 4 and `dungeon_entry_config_id` 15 by name, `dungeon_entry_scene_point_id` 6),
+    `DungeonChallengeFinishNotify` (`challenge_index` 4 and `time_cost` 13 by name; bools 8 and
+    10 by name), `DungeonChallengeBeginNotify` (`father_index` 14 the last uint32; both lists by
+    name), `DungeonCandidateTeamInviteNotify` (14 pinned), `DungeonCandidateTeamInfoNotify`,
+    `CreateVehicleRsp` (`vehicle_id` 1 by `CreateVehicleReq`'s name), `ClientSetGameTimeRsp`
+    (`game_time` 4 by `PlayerGameTimeNotify`'s name, `client_game_time` 15),
+    `ChallengeDataNotify`, `BlossomChestCreateNotify`; `PotionDungeonResultInfo`,
+    `EffigyChallengeDungeonResultInfo`, `ChallengeBrief`, `BlossomChestInfo`
+    (`blossom_refresh_type` 5 the last uint32), `CustomDungeonResultInfo`'s uint32s and
+    `ChallengeRecord` (`challenge_id` 9 and `challenge_index` 11 by name).
+  - Checked by their parsers, single fields or one field per type (27, plus 4 nested types):
+    `DungeonDieOptionRsp` (virtualized parser; the field table holds one field per type),
+    `DungeonDataNotify`, the candidate team set ready, set changing avatar, reply invite, refuse,
+    player leave, leave, kick, invite, dismiss, create and change avatar replies and notifies,
+    `DropItemRsp`, `DraftGuestReplyTwiceConfirmRsp`, `DraftGuestReplyInviteRsp`,
+    `DailyAttendanceTakeRewardRsp`, `CoopPointUpdateNotify`, `CompoundUnlockNotify`,
+    `CommonPlayerTipsNotify`, `ClientAbilitiesInitFinishCombineNotify`,
+    `ChangeWorldToSingleModeRsp`, `ChallengeRecordNotify`, `CataLogNewFinishedGlobalWatcherNotify`,
+    `BuyBattlePassLevelRsp`, `BossChestActivateNotify`, `BlossomChestInfoNotify`;
+    `DungeonCandidateTeamAvatar`, `UgcDungeonCandidateTeamAvatarInfo`, `EntityAbilityInvokeEntry`
+    and `CataLogGlobalWatcherFinishedData`.
+  - Shared types at base's numbering, as earlier passes read them: `AvatarInfo` and its nested
+    types, `ItemParam`, `CoopPoint`, `AbilityInvokeEntry` and `AbilityInvokeEntryHead`.
+  - Rest on AstaPS's labels, the server fills them: `DungeonChallengeFinishNotify`'s
+    `challenge_record_type` 5 against `current_value` 14 (the dump leaves both obfuscated; the
+    finish handler, 0x148B628B0, keys 14 by the challenge index at 4 in a uint32 map beside the
+    finish type at 7 and never reads 5), and `ChallengeRecord`'s 7 and 12, which follow them by
+    the shared name.
+  - Rest on the dump's labels, none filled by the server: `CustomDungeonResultInfo`'s bools
+    `is_stored` 2, `is_liked` 3 and `is_arrive_finish` 7.
+  - Left unmapped, none filled by the server: `DungeonPlayerDieNotify` 2, 12 and 15 (base's
+    `unknown_1` and `unknown_2` placeholders), `StrengthenPointData` 1 and 4,
+    `DungeonChallengeFinishNotify`'s channeller slab loop case 990, `DungeonDataNotify`'s 7.x
+    oneof members, `DungeonCandidateTeamInfoNotify`'s ugc team case 1595,
+    `UgcDungeonCandidateTeamAvatarInfo` 4, `DailyAttendanceTakeRewardRsp` 9 and
+    `ClientSetGameTimeRsp`'s map at 5.
+  - Seen in a nested shared type, outside the batch: the 7.2 client types
+    `AbilityInvokeEntryHead`'s 15 as the modifier source enum (`NORMAL` 0, `SERVER_BUFF` 1,
+    `SERVER` 2) that `AbilityAppliedModifier` 16 and `AbilityIdentifier` 1 carry, while base keeps
+    the head's `is_serverbuff_modifier` a bool. The number is right and 0 and 1 survive, but a
+    forwarded head the client sends with 2 decodes as true and is re-encoded as 1.
+  - Next pass, from `BattlePassSetRewardPlanRsp` down: `BatchGetGameplayRecommendationRsp`,
+    `BartenderCompleteOrderRsp`, the flycloak, skill info, rename, extra level, Escoffier cook and
+    trace effect avatar replies and notifies, `AnchorPointOpRsp`, `AddRandTaskInfoNotify` and the
+    activity watcher batch, score reward, sale and coin replies and notifies, which end the
+    alphabet; `AnimatorForceSetAirMoveNotify` and `ActivityPlayOpenAnimNotify` are client-sent.
