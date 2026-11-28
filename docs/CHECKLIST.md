@@ -559,7 +559,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
 - [ ] human decision (027 open question 1): PLT-99
 - [ ] human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry): PLT-261
-- [ ] human decision (028 open question 5: report a lower-epoch re-announcement on the same game as a conflict): PLT-108
 - [ ] human decision (028 open questions 1 and 2: require synced clocks on node and server hosts): PLT-104
 - [ ] human decision (028 open questions 3 and 4: report the previous presence while a relogin is pending, and restore it when its target game is purged): PLT-103
 - [ ] human decision (029 open question 1: the retcode a trim past the last issued seq answers): PLT-115

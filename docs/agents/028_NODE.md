@@ -1017,6 +1017,7 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
    reported. Recommended: keep skipping; node's newer epoch on the same game is a relogin the
    game settles itself (the commit closes the old session, 031), and a conflict would make the
    game kick the uid, the new session included. Alternative: report it in `conflicting_players`.
+   Answered (human, 11-28-2026): "Keep skipping (recommended)". Node keeps skipping it, as built.
 
 ## Progress
 

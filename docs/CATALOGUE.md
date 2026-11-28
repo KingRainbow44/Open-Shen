@@ -13177,7 +13177,6 @@ Crates: node, transport (`presence.rs`, `catalogue.rs`). Plans: 028, 011. Milest
   - unit-tested: node `node_started_is_published_on_startup`, `logins_are_refused_while_recovering_and_served_after_the_window`, `reannounce_restores_the_online_map`, `reannounce_conflict_keeps_the_higher_epoch_and_reports_the_loser`, `reannounce_conflict_kicks_the_player_on_the_losing_game`, `reannounce_conflict_drops_the_home_on_the_losing_game`, `a_refused_home_the_announcer_holds_is_dropped`; transport `unknown_heartbeat_reregisters_and_reports_a_node_restart`, `node_started_topic_triggers_an_immediate_reregister`
   - see also: PLT-131
   - [ ] **In-game:** while logged in and walking, restart node; keep walking for 30 s without a disconnect; then log in a second account; its avatar spawns once the recovery window has passed.
-  - blocked: human decision (028 open question 5: report a lower-epoch re-announcement on the same game as a conflict)
 - [x] **PLT-109** Only one node runs per region; node keeps the merged command table of every game (names, aliases, the servers registering each) for routing console and admin commands.
   - unit-tested: node `second_node_in_one_region_refuses_to_start`, `a_games_commands_are_listed_with_its_server_id`, `a_command_on_two_games_lists_both_servers`, `command_servers_matches_aliases`, `a_name_only_match_skips_aliases`, `a_downed_games_commands_leave_the_table`
   - [ ] **In-game:** with a region running, start a second node for the same region; it exits naming the running node, and the first keeps serving logins.
