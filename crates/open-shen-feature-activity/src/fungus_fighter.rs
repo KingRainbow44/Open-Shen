@@ -429,7 +429,6 @@ fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_types::{SceneId, UnixMillis};
 
     use super::*;
@@ -517,11 +516,7 @@ mod tests {
     fn a_new_capture_moves_its_fungus_watcher_once() {
         let mut harness = Harness::new();
         open(&mut harness);
-        let watcher_id = WatcherId::new(WatcherKind::Activity, FUNGUS_CAPTURE_WATCHER);
-        let cur = |harness: &Harness| {
-            let progress = watcher::progress(&harness.world, harness.player, watcher_id);
-            progress.map_or(0, |progress| progress.cur)
-        };
+        let cur = |harness: &Harness| harness.watcher_cur(FUNGUS_CAPTURE_WATCHER);
 
         gm(&mut harness, &[2], false);
         assert_eq!(cur(&harness), 0);
@@ -623,11 +618,7 @@ mod tests {
         let mut harness = Harness::new();
         open(&mut harness);
         gm(&mut harness, &[1], false);
-        let cur = |harness: &Harness, watcher: u32| {
-            let watcher_id = WatcherId::new(WatcherKind::Activity, watcher);
-            let progress = watcher::progress(&harness.world, harness.player, watcher_id);
-            progress.map_or(0, |progress| progress.cur)
-        };
+        let cur = |harness: &Harness, watcher: u32| harness.watcher_cur(watcher);
 
         cultivate(&mut harness, 1, 9).unwrap();
         assert_eq!(cur(&harness, FUNGUS_CULTIVATE_WATCHER), 1);

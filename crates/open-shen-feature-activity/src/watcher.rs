@@ -79,6 +79,7 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
 fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: WatcherId) {
     let id = watcher_id.id;
     mark_finished(world, player, activity, &[id]);
+    watcher::delete(world, player, watcher_id);
     update_conds(world, player);
 
     let data = world.resource::<GameData>().0.clone();
@@ -297,6 +298,7 @@ mod tests {
     use open_shen_resources::TypeName;
 
     use super::*;
+    use crate::record::ActivityPhase;
     use crate::score::{add_score, set_score_limit};
     use crate::testing::*;
 
@@ -304,12 +306,6 @@ mod tests {
         let player = harness.player;
         exhibition::add(&mut harness.world, player, ExhibitionId(id), field, value);
         harness.settle();
-    }
-
-    fn cur(harness: &Harness, watcher_id: u32) -> u32 {
-        let id = WatcherId::new(WatcherKind::Activity, watcher_id);
-        let progress = watcher::progress(&harness.world, harness.player, id);
-        progress.map_or(0, |progress| progress.cur)
     }
 
     fn add_score_mission(harness: &mut Harness, id: u32, activity: u32) -> WatcherId {
@@ -445,6 +441,19 @@ mod tests {
     }
 
     #[test]
+    fn an_activity_watcher_is_deleted_at_its_first_finish() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.progress(0);
+
+        let id = WatcherId::new(WatcherKind::Activity, WATCHER);
+        assert!(watcher::progress(&harness.world, harness.player, id).is_none());
+        assert!(harness.record(BANNER).finished_watchers.contains(&WATCHER));
+        let info = watcher_info(&harness.world, harness.player, ActivityId(BANNER), WATCHER);
+        assert_eq!((info.cur_progress, info.total_progress), (1, 1));
+    }
+
+    #[test]
     fn progress_of_a_watcher_outside_any_open_activity_is_ignored() {
         let mut harness = Harness::new();
 
@@ -539,8 +548,23 @@ mod tests {
         assert_eq!(harness.claim_watcher(BANNER, WATCHER), Ok(()));
     }
 
+    fn live(harness: &Harness, watcher_id: u32) -> bool {
+        let id = WatcherId::new(WatcherKind::Activity, watcher_id);
+        watcher::progress(&harness.world, harness.player, id).is_some()
+    }
+
+    fn set_phase(harness: &mut Harness, activity: u32, phase: ActivityPhase) {
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        activities
+            .records
+            .get_mut(&ActivityId(activity))
+            .unwrap()
+            .phase = phase;
+    }
+
     #[test]
-    fn a_finished_watcher_re_added_on_relog_stays_finished_and_silent() {
+    fn a_finished_watcher_stays_finished_silent_and_unregistered_on_relog() {
         let mut harness = Harness::open(BANNER);
         harness.progress(0);
         harness.sent();
@@ -550,23 +574,29 @@ mod tests {
 
         assert!(notified(&mut harness, WATCHER).is_empty());
         assert!(harness.record(BANNER).finished_watchers.contains(&WATCHER));
+        assert!(!live(&harness, WATCHER));
     }
 
     #[test]
     fn a_save_from_before_the_finished_set_loads_a_watcher_at_its_total_as_finished() {
         let mut harness = Harness::open(BANNER);
+        // A closed record's watcher event is ignored, so the engine keeps it at 1 of 1 unmarked.
+        set_phase(&mut harness, BANNER, ActivityPhase::Settled);
         harness.progress(0);
+        set_phase(&mut harness, BANNER, ActivityPhase::Open);
         harness.sent();
-        let player = harness.player;
-        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
-        let record = activities.records.get_mut(&ActivityId(BANNER)).unwrap();
-        record.finished_watchers.clear();
         let envelope = harness.extract();
 
         harness.rejoin(&envelope);
 
         assert!(notified(&mut harness, WATCHER).is_empty());
         assert!(harness.record(BANNER).finished_watchers.contains(&WATCHER));
+        assert!(!live(&harness, WATCHER));
+        let id = WatcherId::new(WatcherKind::Activity, WATCHER);
+        assert_eq!(
+            watcher::saved_progress(&harness.world, harness.player, id),
+            None
+        );
     }
 
     #[test]
@@ -603,7 +633,7 @@ mod tests {
         write(&mut harness, SUMMER_VALUE, ExhibitionField::Replaceable, 5);
         write(&mut harness, SUMMER_RUN, ExhibitionField::Accumulable, 4);
 
-        assert_eq!(cur(&harness, SUMMER_ACCUMULATE), 2);
+        assert_eq!(harness.watcher_cur(SUMMER_ACCUMULATE), 2);
     }
 
     #[test]
@@ -615,12 +645,12 @@ mod tests {
         write(&mut harness, SUMMER_RUN, ExhibitionField::Replaceable, 4);
         write(&mut harness, SUMMER_RUN, ExhibitionField::Replaceable, 5);
         write(&mut harness, SUMMER_RUN, ExhibitionField::Accumulable, 20);
-        assert_eq!(cur(&harness, SUMMER_SETTLE), 1);
+        assert_eq!(harness.watcher_cur(SUMMER_SETTLE), 1);
 
         exhibition::clear_replaceable(&mut harness.world, player, ExhibitionId(SUMMER_RUN));
         write(&mut harness, SUMMER_RUN, ExhibitionField::Replaceable, 12);
 
-        assert_eq!(cur(&harness, SUMMER_SETTLE), 2);
+        assert_eq!(harness.watcher_cur(SUMMER_SETTLE), 2);
     }
 
     #[test]
@@ -630,6 +660,6 @@ mod tests {
 
         harness.apply_next(vec![month(1, SUMMER)]);
 
-        assert_eq!(cur(&harness, SUMMER_NURSERY), 3);
+        assert_eq!(harness.watcher_cur(SUMMER_NURSERY), 3);
     }
 }

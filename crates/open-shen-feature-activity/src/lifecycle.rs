@@ -312,7 +312,7 @@ fn release(world: &mut World, player: Entity, data: &ResourcePack, activity: Act
     }
 }
 
-/// Every in-use watcher of the activity; adding is idempotent, so a login re-adds them too.
+/// Every in-use unfinished watcher of the activity (official `tryRegisterWatcher`), at login too.
 fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity: ActivityId) {
     let tables = data.activity();
     let Some(row) = tables.activities.get(activity.0) else {
@@ -325,13 +325,17 @@ fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity
         if watcher_row.is_disuse {
             continue;
         }
+        let watcher_id = WatcherId::new(WatcherKind::Activity, id);
+        let record = world
+            .get::<Activities>(player)
+            .and_then(|all| all.get(activity));
+        if record.is_some_and(|record| record.is_watcher_finished(id)) {
+            // A save made before finished watchers were deleted still holds their progress.
+            watcher::delete(world, player, watcher_id);
+            continue;
+        }
         let config = WatcherConfig::new(&watcher_row.trigger_config, watcher_row.progress);
-        watcher::add(
-            world,
-            player,
-            WatcherId::new(WatcherKind::Activity, id),
-            &config,
-        );
+        watcher::add(world, player, watcher_id, &config);
     }
 }
 
@@ -621,7 +625,7 @@ mod tests {
         let record = harness.record(BANNER);
         assert_eq!((record.begin, record.end), (earlier, later));
         assert_eq!(record.conds_in(CondState::Expired), [COND_EARLY]);
-        assert!(watcher_live(&harness, WATCHER));
+        assert!(watcher_live(&harness, AUTO_WATCHER));
         assert_eq!(harness.caught().started.len(), 1);
 
         let sent = harness.sent();
@@ -845,16 +849,12 @@ mod tests {
         let mut harness = Harness::restored(&before.extract());
         assert_eq!(harness.record(BANNER), held);
         assert!(harness.caught().settled.is_empty());
-        let live = |harness: &Harness| {
-            let id = WatcherId::new(WatcherKind::Activity, WATCHER);
-            progress(&harness.world, harness.player, id).map(|live| live.cur)
-        };
-        assert_eq!(live(&harness), Some(1));
+        assert_eq!(harness.watcher_cur(WATCHER), 1);
 
         harness.apply_next(vec![month(1, BANNER)]);
 
         assert_eq!(harness.record(BANNER), held);
-        assert_eq!(live(&harness), Some(1));
+        assert_eq!(harness.watcher_cur(WATCHER), 1);
     }
 
     #[test]

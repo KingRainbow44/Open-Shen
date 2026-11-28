@@ -73,7 +73,8 @@ pub fn level_gallery(
         return Err(Retcode::FAIL);
     }
     if row.is_extra_level {
-        normal_levels_finished(world, player, rows, schedule, level.arena_challenge_id)?;
+        let arena_id = level.arena_challenge_id;
+        normal_levels_finished(world, player, rows, opening, arena_id)?;
     }
 
     Ok(row.gallery_id)
@@ -144,13 +145,23 @@ fn all_watchers_finished_step(
         return None;
     }
 
-    let finished = |id| {
-        let id = WatcherId::new(WatcherKind::Activity, id);
-        let watcher = progress(cx.world, cx.player, id);
-        watcher.is_some_and(|watcher| watcher.status == WatcherStatus::Finished)
-    };
+    let (activity, _) = opening_arena(cx.world, cx.player).ok()?;
+    let finished = |id| level_finished(cx.world, cx.player, activity, id);
 
     watchers.into_iter().all(finished).then_some(Step::Add(1))
+}
+
+/// Official `isWatcherFinished`; a live finished one counts too, its own event still queued.
+fn level_finished(world: &World, player: Entity, activity: ActivityId, id: u32) -> bool {
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity));
+    if record.is_some_and(|record| record.is_watcher_finished(id)) {
+        return true;
+    }
+
+    let live = progress(world, player, WatcherId::new(WatcherKind::Activity, id));
+    live.is_some_and(|watcher| watcher.status == WatcherStatus::Finished)
 }
 
 fn level_watchers(data: &ResourcePack, schedule: ActivityScheduleId) -> Vec<u32> {
@@ -199,7 +210,7 @@ fn normal_levels_finished(
     world: &World,
     player: Entity,
     rows: &Table<ArenaChallengeRow>,
-    schedule: ActivityScheduleId,
+    (activity, schedule): (ActivityId, ActivityScheduleId),
     arena_challenge_id: u32,
 ) -> Result<(), Retcode> {
     let mut normal = rows
@@ -215,9 +226,7 @@ fn normal_levels_finished(
     }
 
     for row in normal {
-        let id = WatcherId::new(WatcherKind::Activity, row.watcher_id);
-        let watcher = progress(world, player, id);
-        if !watcher.is_some_and(|watcher| watcher.status == WatcherStatus::Finished) {
+        if !level_finished(world, player, activity, row.watcher_id) {
             return Err(Retcode::FAIL);
         }
     }
@@ -302,6 +311,19 @@ mod tests {
         assert_eq!(gallery_of(&harness, extra), Err(Retcode::FAIL));
         finish(&mut harness.world, harness.player, second);
 
+        assert_eq!(gallery_of(&harness, extra), Ok(ARENA_EXTRA_GALLERY));
+    }
+
+    #[test]
+    fn an_extra_level_opens_once_its_normal_level_watchers_finished_and_were_deleted() {
+        let mut harness = Harness::open(ARENA);
+        let extra = level(1, ARENA_EXTRA_LEVEL);
+
+        finish_levels(&mut harness, &ARENA_NORMAL_WATCHERS);
+        harness.settle();
+
+        let live = WatcherId::new(WatcherKind::Activity, ARENA_NORMAL_WATCHERS[0]);
+        assert!(progress(&harness.world, harness.player, live).is_none());
         assert_eq!(gallery_of(&harness, extra), Ok(ARENA_EXTRA_GALLERY));
     }
 
@@ -405,6 +427,20 @@ mod tests {
 
         assert_eq!(mission_cur(&harness, listed), 1);
         assert_eq!(mission_cur(&harness, other_schedule), 0);
+    }
+
+    #[test]
+    fn a_level_deleted_at_its_finish_and_one_still_queued_both_count_for_the_mission() {
+        let mut harness = Harness::open(ARENA);
+        let listed = add_mission(&mut harness, 75_708, ["1", "1503401,1503402"]);
+        let won = arena_key(ARENA_GROUP, ARENA_INDEXES[1]);
+        finish_levels(&mut harness, &ARENA_NORMAL_WATCHERS[..1]);
+        harness.settle();
+
+        finish_levels(&mut harness, &ARENA_NORMAL_WATCHERS[1..]);
+        report_level_won(&mut harness.world, harness.player, won);
+
+        assert_eq!(mission_cur(&harness, listed), 1);
     }
 
     #[test]

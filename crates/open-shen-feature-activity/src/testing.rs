@@ -56,9 +56,10 @@ use crate::event::{
 };
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
+use crate::index::ActivityIndex;
 use crate::lifecycle::on_group_bundle_finished;
 use crate::record::{Activities, ActivityRecord};
-use crate::watcher::take_watcher_reward;
+use crate::watcher::{take_watcher_reward, watcher_info};
 use crate::winter_camp::WinterCampReads;
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -2384,6 +2385,13 @@ impl Harness {
         let claimed = take_watcher_reward(&mut self.world, player, activity, watcher, reason);
         self.settle();
         claimed.map(drop)
+    }
+
+    /// As the client sees it: a finished watcher, no longer live, at its total.
+    pub(crate) fn watcher_cur(&self, watcher_id: u32) -> u32 {
+        let activity = self.world.resource::<ActivityIndex>().watcher(watcher_id);
+        let activity = activity.expect("an indexed activity watcher");
+        watcher_info(&self.world, self.player, activity, watcher_id).cur_progress
     }
 
     /// Moves every watcher whose first param is empty or `param` by one.

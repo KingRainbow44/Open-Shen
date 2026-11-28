@@ -77,7 +77,6 @@ fn collect_step(config: &WatcherConfig, collected: &u32) -> Option<Step> {
 mod tests {
     use open_shen_player_core::event::emit_player;
     use open_shen_player_core::item::ObtainedItem;
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::activity_info::Detail;
     use open_shen_proto::game::{ActionReasonType, ActivityInfo, ActivityInfoNotify};
     use open_shen_types::ItemId;
@@ -112,9 +111,7 @@ mod tests {
     }
 
     fn watcher_cur(harness: &Harness) -> u32 {
-        let id = WatcherId::new(WatcherKind::Activity, VINTAGE_DECO_WATCHER);
-        let progress = watcher::progress(&harness.world, harness.player, id);
-        progress.map_or(0, |progress| progress.cur)
+        harness.watcher_cur(VINTAGE_DECO_WATCHER)
     }
 
     #[test]

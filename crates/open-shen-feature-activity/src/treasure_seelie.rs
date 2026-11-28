@@ -141,7 +141,6 @@ fn schedule_of(world: &World, player: Entity, activity: ActivityId) -> Option<Ac
 #[cfg(test)]
 mod tests {
     use open_shen_player_quest::intent::{InitSuite, RegisterDynamicGroup};
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_types::{SceneId, UnixMillis};
 
     use super::*;
@@ -153,11 +152,7 @@ mod tests {
     }
 
     fn region_watchers(harness: &Harness) -> [u32; 2] {
-        SEELIE_REGION_WATCHERS.map(|watcher_id| {
-            let id = WatcherId::new(WatcherKind::Activity, watcher_id);
-            let progress = watcher::progress(&harness.world, harness.player, id);
-            progress.map_or(0, |progress| progress.cur)
-        })
+        SEELIE_REGION_WATCHERS.map(|watcher_id| harness.watcher_cur(watcher_id))
     }
 
     fn saved(harness: &Harness) -> TreasureSeelieDetailBin {

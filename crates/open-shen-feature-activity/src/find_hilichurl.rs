@@ -281,8 +281,6 @@ fn level_greater(open_conds: &[ActivityCondItem]) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
-
     use super::*;
     use crate::record::CondState;
     use crate::testing::*;
@@ -292,12 +290,6 @@ mod tests {
         let finished = finish_level(&mut harness.world, player, activity, group);
         harness.settle();
         finished
-    }
-
-    fn cur(harness: &Harness, watcher_id: u32) -> u32 {
-        let id = WatcherId::new(WatcherKind::Activity, watcher_id);
-        let progress = watcher::progress(&harness.world, harness.player, id);
-        progress.map_or(0, |progress| progress.cur)
     }
 
     fn saved(harness: &Harness) -> FindHilichurlDetailBin {
@@ -312,15 +304,15 @@ mod tests {
 
         finish(&mut harness, first).unwrap();
         let after_first = (
-            cur(&harness, HILICHURL_DAY_WATCHER),
-            cur(&harness, HILICHURL_ANY_WATCHER),
+            harness.watcher_cur(HILICHURL_DAY_WATCHER),
+            harness.watcher_cur(HILICHURL_ANY_WATCHER),
         );
         assert_eq!(after_first, (0, 1));
         finish(&mut harness, second).unwrap();
 
         let after_second = (
-            cur(&harness, HILICHURL_DAY_WATCHER),
-            cur(&harness, HILICHURL_ANY_WATCHER),
+            harness.watcher_cur(HILICHURL_DAY_WATCHER),
+            harness.watcher_cur(HILICHURL_ANY_WATCHER),
         );
         assert_eq!(after_second, (1, 2));
     }
