@@ -2625,3 +2625,14 @@ None.
     fields (FEA-315) and a zone id against `deathZoneId` (FEA-174), each a runtime read of the
     7.2 client; Natlan bounty fights and donations (079 "Natlan bounty fights and rewards" and
     "Natlan donation rules", FEA-352, FEA-353).
+- [11-28-2026] (15:50:44) `feat/protocol-field-meaning-recovery` (FEA-152): 009 mapped
+  `InvestigationMonsterInfo.is_area_locked` to the 7.2 bool at 3 from the client's track button,
+  which shows the rest-of-map-locked hint for a place whose scene is not unlocked when 3 is set.
+  The server already fills it as official (`!isAreaUnlocked` of the monster's or entry's area),
+  so no server code changed; 4 stays unmapped. In-game check under FEA-152, not run.
+- [11-28-2026] (15:50:44) `feat/protocol-field-meaning-recovery` (PRO-97): live trace wanted for
+  `GetCityReputationMapInfoRsp`'s bools 2, 10 and 3. The map model's getters (0x14AF96E50,
+  0x14AF96E70, 0x14AF96E90) and their any-of-three check (0x14AF96EB0) have no code caller, so
+  the map page reads them from script; hook the four, open the map while the server sends only
+  2 set, then only 10, then only 3, and note which reputation entry mark each lights (009 entry
+  of the same time).

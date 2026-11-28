@@ -1855,3 +1855,20 @@ its permission node).
     scene encounter, not an entrance (QST-16). The list now names the catalogue features.
   - DONE, `random.rs`: `crates/open-shen-player-quest/src/random.rs`, its eleven tests (QST-16's
     unit tests); the pattern group templates stay on 079 "Random tasks and encounter quests".
+- [11-28-2026] (15:50:44) `feat/protocol-field-meaning-recovery` (PRO-164): 009 mapped
+  `ChapterStateNotify.need_begin_time` 8 and `need_player_level` 11 from the 7.2 client, so
+  `send_chapter` now names the level lock as official `Chapter::notifyChapter` does. Design: on
+  `UnableToBegin`, a chapter row whose `need_player_level` exceeds the player's level fills
+  `need_player_level` (`is_limit` set, the row's level); any other state, or a met level, leaves
+  it out. Not built: the begin time lock (the pack's six `needBeginTimeStr` dates are all in the
+  past, the latest 2024-07-01, so official's `now < need_begin_time` never holds) and the
+  activity pre-open level (`inActivityNeedPlayerLevel`, as `can_start_parent` already skips it).
+  Unit tests `an_under_level_chapter_names_the_level_it_needs` and
+  `a_begun_chapter_names_no_requirement`, seen failing first; in-game check under PRO-164, not run.
+- [11-28-2026] (16:45:27) `feat/protocol-field-meaning-recovery` review fixes (PRO-164): checked
+  `send_chapter` against official `Chapter::notifyChapter` once more: the level lock is set only
+  on `UnableToBegin`, only when the row's `need_player_level` exceeds the player's level, as
+  built. New unit test `an_unable_to_begin_chapter_whose_level_is_met_names_no_level_lock`, seen
+  failing on a mutant that always names the lock. The PRO-164 in-game check now asks for the
+  second window the 7.2 client opens for 11's bool (009 entry of the same time), since the notice
+  dialog works out its Adventure Rank line itself.
