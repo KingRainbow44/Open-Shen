@@ -42,7 +42,7 @@ settle and its countdown.
   official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, an entry still unanswered replaced rather than refused, plot dungeons
-  alone, `isCanMulEnter`, a `DUNGEON_FORBID_MP_ACTIVITY` dungeon alone (`MP_IN_MP_MODE`, not official), no entry into a settled run),
+  alone, `isCanMulEnter`, with `single_only_in_co_op` a 7.2 forbid MP dungeon alone (activity `MP_IN_MP_MODE`, plot 1118, not official), no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
   transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up;
   a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`,

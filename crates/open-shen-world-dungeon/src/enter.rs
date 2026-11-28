@@ -116,9 +116,8 @@ pub fn check_enter_led(
     if co_op && matches!(def.kind, DungeonKind::Plot | DungeonKind::Dreamland) {
         return refuse(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP);
     }
-    // Not official: 3.4 had no `forbidMpType`, and the 7.2 retcode for it is not recovered.
-    if co_op && def.forbid_mp == ForbidMp::Activity {
-        return refuse(Retcode::MP_IN_MP_MODE);
+    if co_op && let Err(retcode) = check_forbid_mp(world, &def) {
+        return refuse(retcode);
     }
     let owner = world.resource::<WorldOwner>().uid;
     let own_world = world.get::<PlayerUid>(*creator).map(|uid| uid.0) == Some(owner);
@@ -140,6 +139,20 @@ pub fn check_enter_led(
         if let Err(retcode) = can_transfer_replacing(world, *player) {
             return refuse(retcode);
         }
+    }
+    Ok(())
+}
+
+/// 3.4 had no `forbidMpType`, so it is stricter than official and waits on the co-op switch.
+fn check_forbid_mp(world: &World, def: &DungeonDef) -> Result<(), Retcode> {
+    let retcode = match def.forbid_mp {
+        ForbidMp::None => return Ok(()),
+        ForbidMp::Plot => Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP,
+        // The 7.2 retcode for it is not recovered.
+        ForbidMp::Activity => Retcode::MP_IN_MP_MODE,
+    };
+    if world.resource::<DungeonConfig>().single_only_in_co_op {
+        return Err(retcode);
     }
     Ok(())
 }
@@ -994,16 +1007,41 @@ mod tests {
         assert_eq!(code(daily), Ok(()));
     }
 
+    fn co_op_switch(harness: &mut Harness, on: bool) {
+        let config = DungeonConfig {
+            single_only_in_co_op: on,
+            ..DungeonConfig::default()
+        };
+        harness.world.insert_resource(config);
+    }
+
     #[test]
-    fn a_forbid_mp_activity_dungeon_is_refused_in_co_op_only() {
+    fn a_forbid_mp_dungeon_is_entered_in_co_op_while_the_switch_is_off() {
         let mut harness = Harness::new();
-        let alone = check_enter(&harness.world, &plan(&harness, THEATER));
+        harness.add_guest();
+        co_op_switch(&mut harness, false);
+
+        let activity = check_enter(&harness.world, &plan(&harness, THEATER));
+        let plot = check_enter(&harness.world, &plan(&harness, PLOT_FORBIDDEN));
+
+        assert_eq!(code(activity), Ok(()));
+        assert_eq!(code(plot), Ok(()));
+    }
+
+    #[test]
+    fn the_co_op_switch_refuses_both_forbid_mp_types_in_co_op_only() {
+        let mut harness = Harness::new();
+        co_op_switch(&mut harness, true);
+        let alone =
+            [THEATER, PLOT_FORBIDDEN].map(|id| check_enter(&harness.world, &plan(&harness, id)));
         harness.add_guest();
 
-        let co_op = check_enter(&harness.world, &plan(&harness, THEATER));
+        let activity = check_enter(&harness.world, &plan(&harness, THEATER));
+        let plot = check_enter(&harness.world, &plan(&harness, PLOT_FORBIDDEN));
 
-        assert_eq!(code(alone), Ok(()));
-        assert_eq!(code(co_op), Err(Retcode::MP_IN_MP_MODE));
+        assert_eq!(alone.map(code), [Ok(()), Ok(())]);
+        assert_eq!(code(activity), Err(Retcode::MP_IN_MP_MODE));
+        assert_eq!(code(plot), Err(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP));
     }
 
     #[test]

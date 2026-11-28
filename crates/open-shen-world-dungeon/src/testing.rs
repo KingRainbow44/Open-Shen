@@ -75,6 +75,8 @@ pub(crate) const BANNED: DungeonId = DungeonId(18);
 pub(crate) const HACHI_DUNGEON: DungeonId = DungeonId(19);
 /// As `FIGHT`, an Imaginarium Theater act with `DUNGEON_FORBID_MP_ACTIVITY`.
 pub(crate) const THEATER: DungeonId = DungeonId(20);
+/// As `DAILY`, open to a team, with `DUNGEON_FORBID_MP_PLOT`.
+pub(crate) const PLOT_FORBIDDEN: DungeonId = DungeonId(21);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -385,6 +387,14 @@ fn dungeon_tables() -> DungeonTables {
         DungeonRow {
             forbid_mp_type: "DUNGEON_FORBID_MP_ACTIVITY".to_owned(),
             ..dungeon(THEATER, "DUNGEON_ROLE_COMBAT", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            forbid_mp_type: "DUNGEON_FORBID_MP_PLOT".to_owned(),
+            ..dungeon(
+                PLOT_FORBIDDEN,
+                "DUNGEON_DAILY_FIGHT",
+                "INVOLVE_SINGLE_MULTIPLE",
+            )
         },
     ];
     DungeonTables {
