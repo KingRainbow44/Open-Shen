@@ -7340,7 +7340,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
 
 - [x] **QST-19** The quest login burst (rank 700) sends `FinishedParentQuestNotify`, `QuestListNotify` (each step with its progress, accept and start times), `QuestGlobalVarNotify`, the unsent chapters and the tribal chapter list, so the quest log shows every accepted quest with its current step.
   - unit-tested: player-quest `a_quest_reaches_the_client_with_its_progress_and_times`, `a_parent_carries_its_accept_time_to_the_client`, `the_burst_rank_matches_the_game_s_quest_rank`
-  - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest with its current step, and still does after a relog.
+  - [x] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest with its current step, and still does after a relog.
 - [x] **QST-20** Live quest changes reach the client: `QuestListUpdateNotify`, `QuestDelNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify` and `QuestProgressUpdateNotify` (progress before the finish).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`, `a_matched_content_notifies_even_when_its_counter_keeps_its_value`
   - [ ] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
