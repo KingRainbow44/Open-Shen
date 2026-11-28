@@ -475,7 +475,9 @@ and info hooks, and the moderation callout.
   does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
-  dungeon from where the player stands, and a `DUNGEON_ROLE_COMBAT` dungeon's settle detail:
+  dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
+  the act's quits go back into it), `RoleCombatQuitStageReq` quitting an act's dungeon, and a
+  `DUNGEON_ROLE_COMBAT` dungeon's settle detail:
   feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only).
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
