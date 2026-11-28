@@ -8103,7 +8103,6 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - blocked: server data (079 "Quest accept data")
   - blocked: human decision (080 open question on the `source` of rows that replace derived ones:
     `Curated` or a new source value)
-  - blocked: human decision (080 open question "Per-row provenance": a row field or the README sentence)
 - [x] **QST-258** No accept cycle outside the known list: `formula::accept_cycle` finds the step
   accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows

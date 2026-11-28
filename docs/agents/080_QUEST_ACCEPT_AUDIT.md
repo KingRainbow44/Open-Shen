@@ -334,8 +334,8 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
   postdates this plan's first draft).
 - One batch per commit in the resource pack repository, its rows appended in `subId` order.
 
-Provenance lives where it does today, since the server reads overlay rows with
-`deny_unknown_fields` and a new row field needs a pack format bump:
+Provenance lives where it does today (human answer 2026-11-28: "README sentence per batch"),
+with no row field:
 
 - the `QuestAccept` paragraph of `overlay/README.md` gains one sentence per batch: the mains, the
   rule or recording, the evidence class from "Evidence", and the row count;
@@ -1051,9 +1051,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - `source` for rows rebuilt from an official recording: `Curated` (default until answered, so no
   format change) or a new `Captured` value of `OverlaySource`, which needs a server change and a
   pack format bump.
-- Per-row provenance: a row field (`curatedFrom`, accepted and ignored by the server like
-  `seededFrom`, behind a pack format bump) or the README sentence per batch (default until
-  answered).
+- Answered (human, 2026-11-28: "README sentence per batch (recommended)"): per-row provenance: a
+  row field (`curatedFrom`, accepted and ignored by the server like `seededFrom`, behind a pack
+  format bump) or the README sentence per batch (default until answered)? The README sentence
+  per batch, as Design, "Curated rows" has it; no row field and no format bump.
 - Dialog branch combs (q253, pending): does a finish list of talks that are all `nextTalks` of
   one talk, none running on into another, take `LOGIC_OR`? Built on that assumption (Design,
   "Dialog branch combs", B8), since AND leaves the step unfinishable and official 3.4 to 4.0 give
@@ -1817,3 +1818,6 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   and forces the entrance only when the task start did not accept it. The four pass on
   7.2.0-wave53 and 7.2.0-wave54. The QST-284 check on 24007 starts with
   `dailytask set 43150 @<uid>`; L25-3 is up for rerun on wave54.
+- [11-28-2026] (17:50:23) Open question "Per-row provenance" answered (human, 2026-11-28:
+  "README sentence per batch (recommended)"): provenance stays one `overlay/README.md` sentence
+  per batch, with no row field and no pack format bump. No code changed.
