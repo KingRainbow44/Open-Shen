@@ -993,6 +993,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `nextTalks` of one talk, so one dialog plays only one of them (4012's 401203 on talks 401225
   and 401226; 48 post-3.4 steps with an accept row, 12 without). Official 3.4 to 4.0 give 86 such
   lists `LOGIC_OR` and 3 another comb, so no offline rule settles them.
+- [11-27-2026] plan 080 B8: 49 `Inferred` rows give `LOGIC_OR` to finish lists of the talks one
+  dialog branches into (all `nextTalks` of one talk, none running on into another), 4012's 401203
+  among them; an assumption pending the maintainer's answer (080, "Dialog branch combs"), since
+  official 3.4 to 4.0 give all 85 such lists they hold `LOGIC_OR`. Still missing: the comb itself
+  as official holds it, and the 12 such steps with no accept row (600210, 2401108, 7493501,
+  7604801, 7605501, 7614001, 7666101, 7666501, 7666901, 7713414, 7731601 and 7906101).
+  Recoverable per step as for B7, one account per dialog choice.
 
 ### Post-3.4 quest, talk and watcher server types
 

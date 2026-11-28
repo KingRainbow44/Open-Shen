@@ -21,6 +21,8 @@ pub struct TalkRow {
     pub begin_cond_comb: LogicType,
     #[serde(deserialize_with = "drop_padding")]
     pub finish_exec: Vec<TalkExec>,
+    /// Talks the dialog can run on into once this one ends, a dialog choice picking among several.
+    pub next_talks: Vec<TalkId>,
 }
 
 /// A client-side begin cond: `{"type": "QUEST_COND_STATE_EQUAL", "param": ["101404", "2", ""]}`.
@@ -132,11 +134,12 @@ talk_exec_type! {
     ChangeWeaponMode => "TALK_EXEC_CHANGE_WEAPON_MODE",
 }
 
-/// The talk table and the talks each main quest owns, ascending.
+/// The talk table, the talks each main quest owns and the talks leading into each, ascending.
 #[derive(Debug, Default)]
 pub struct TalkTables {
     pub talks: Table<TalkRow>,
     by_main: BTreeMap<MainQuestId, Vec<TalkId>>,
+    led_from: BTreeMap<TalkId, Vec<TalkId>>,
 }
 
 impl TalkTables {
@@ -149,11 +152,30 @@ impl TalkTables {
             list.sort_unstable();
         }
 
-        Self { talks, by_main }
+        let mut led_from: BTreeMap<TalkId, Vec<TalkId>> = BTreeMap::new();
+        for talk in talks.iter() {
+            for &next in &talk.next_talks {
+                led_from.entry(next).or_default().push(talk.id);
+            }
+        }
+        for list in led_from.values_mut() {
+            list.sort_unstable();
+        }
+
+        Self {
+            talks,
+            by_main,
+            led_from,
+        }
     }
 
     pub fn talks_of(&self, main: MainQuestId) -> &[TalkId] {
         self.by_main.get(&main).map_or(&[], Vec::as_slice)
+    }
+
+    /// The talks whose `next_talks` name `talk`.
+    pub fn led_from(&self, talk: TalkId) -> &[TalkId] {
+        self.led_from.get(&talk).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -164,7 +186,7 @@ mod tests {
     #[test]
     fn a_talk_row_keeps_its_typed_execs_and_drops_the_padding() {
         let json = r#"{"id": 99812, "questId": 998, "npcId": [1587], "beginCond": [{}],
-            "extraLoadMarkId": [249014, 133107249],
+            "extraLoadMarkId": [249014, 133107249], "nextTalks": [99813, 99814],
             "finishExec": [
                 {"type": "TALK_EXEC_SET_QUEST_VAR", "param": ["1", "0", "998"]},
                 {"param": ["", "", ""]},
@@ -175,6 +197,7 @@ mod tests {
 
         assert_eq!((row.id, row.quest_id), (TalkId(99812), MainQuestId(998)));
         assert_eq!(row.extra_load_mark_id, [249014, 133107249]);
+        assert_eq!(row.next_talks, [TalkId(99813), TalkId(99814)]);
         assert_eq!(row.finish_exec.len(), 2);
         assert_eq!(
             row.finish_exec[0],
@@ -241,5 +264,26 @@ mod tests {
             [TalkId(99812), TalkId(99813)]
         );
         assert!(tables.talks_of(MainQuestId(0)).is_empty());
+    }
+
+    #[test]
+    fn led_from_lists_every_talk_whose_next_talks_name_it() {
+        let talk = |id, next_talks: &[u32]| TalkRow {
+            id: TalkId(id),
+            next_talks: next_talks.iter().copied().map(TalkId).collect(),
+            ..TalkRow::default()
+        };
+        let talks = vec![
+            talk(401204, &[401226]),
+            talk(401203, &[401225, 401226]),
+            talk(401225, &[]),
+        ];
+
+        let tables = TalkTables::new(Table::from_rows("talks", talks).unwrap());
+
+        let parents = [TalkId(401203), TalkId(401204)];
+        assert_eq!(tables.led_from(TalkId(401226)), parents);
+        assert_eq!(tables.led_from(TalkId(401225)), [TalkId(401203)]);
+        assert!(tables.led_from(TalkId(401203)).is_empty());
     }
 }
