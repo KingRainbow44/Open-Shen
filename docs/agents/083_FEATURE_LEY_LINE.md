@@ -189,7 +189,7 @@ first in-game check below.
 - **Scoring.** The score is the clear time: the team record's `cost_time`. The difficulty rows'
   watchers pay on clearing a difficulty, the sixth twice (any time, and within 180 s, its
   `TimeLimit` row). Friends see `ley_line_challenge_last_difficulty`, `_last_best_time` and
-  `_last_schedule_id` on `SocialDetail` (37 to 39, already mapped by name).
+  `_last_schedule_id` on `SocialDetail` (37 to 39, read from the client in "Friend profile").
 
 Other 7.2 values the build needs: watcher triggers `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`
 (5701; params difficulty, time limit, a flag) and `_CONSUME_RESIN` (5702); quest cond
@@ -197,6 +197,28 @@ Other 7.2 values the build needs: watcher triggers `TRIGGER_LEY_LINE_CHALLENGE_F
 (`LEY_LINE_CHALLENGE`, `_EXTRA`); match sub type 25 (general match 103801, MP-42); dungeon entry
 type 18; chat channel 11; retcodes 14251 to 14267 (team builder) and 14271 to 14293 (the mode),
 14251 to 14267 already in base.
+
+### Friend profile
+
+The 7.2 `SocialDetail` parser (0x14D04C470) reads 37 (tag 296), 38 (304) and 39 (312) as plain
+`uint32`s into the instance at 0xC0, 0xD0 and 0x94: no nested message. The profile page builds one
+value from a friend's `GetPlayerSocialDetailRsp` (0x14B748400) and the same value from the
+player's own data (0x14B749C60):
+
+- From a friend: when 39 equals the current season's schedule id (0x147E279C0, the client's own
+  schedule), the page takes 37 as the difficulty, 38 as the time and 40 (a bool at 0xC5) as the
+  medal flag; otherwise all three are 0 and the section shows its empty state (the page,
+  0x147FCFC00, tests the schedule slot). No profile setting gates it: the show-avatar flag (42)
+  gates the showcase, not this section, and the Abyss and Theater parts are shown whenever their
+  values are not 0.
+- From the player's own data: the record of the module's record list (0x30 of its data) whose `schedule_id` is the
+  current one; its difficulty, the sum of its team records' `cost_time` (0x147E27700) as the time
+  and its bool at 14 as the medal flag. So 38 is in seconds, as `cost_time` is.
+- The medal icon getter (0x147E25C60) takes the difficulty and the flag; the flag picks the
+  second icon only on difficulty 6, the one with a time limit.
+
+Field 40 is not mapped: what sets it is the record's bool at 14, which this server does not keep
+(open question 13).
 
 ## Client tables
 
@@ -333,6 +355,16 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `ChallengeStarted` in the scene since the instance (re)started, else from the instance start;
   how official measures it is server-only (079). The dungeons' fights are server-only data (079),
   so no fight finishes today.
+- **Friend profile (round 3).** `ley_line_profile(world, player) -> Option<LeyLineProfile>`
+  (`schedule_id`, `difficulty`, `best_time_s`) reads every Stygian Onslaught record, open or
+  closed, and `profile_record` picks the latest season's hardest clear with its time (agent pick:
+  the client shows one record per season, and the names say "last"). The game's brief publish
+  adds it as three `BriefStat`s (common's `LEY_LINE_DIFFICULTY` 2, `LEY_LINE_BEST_TIME_S` 3,
+  `LEY_LINE_SCHEDULE_ID` 4), and republishes after every won fight; feature-social's
+  `social_detail` fills 37 to 39 from them, 0 without them. The client hides a record of another
+  season, so a past season's record needs no check here. The own uid's detail is built from
+  feature-social's `brief` alone, as its home and co-op parts are, so it carries none; the 7.2
+  own profile reads its own data, not that detail.
 - Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`, the
   `SocialDetail` fields 37 to 39, co-op (the team builder, 21181), friend records, the artifact
   claim and the other requests. Their replies are not paired (open question 2), so no plain
@@ -351,6 +383,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   a fixture row (resources `ley_line.rs`).
 - Unit (game `seam/ley_line.rs`): `clear_time`; a confirm from inside the fight (14271) and from a
   co-op world (14283); a settle on a win and on a loss.
+- Unit (round 3): feature-activity `profile_record` (the latest season's hardest clear, none)
+  and `ley_line_profile` through a closed activity; feature-social `social_detail` with and
+  without the stats.
+- Golden (round 3): proto-v72 `v72_social_detail_carries_the_ley_line_last_difficulty_at_37`,
+  `_best_time_at_38` and `_schedule_id_at_39`, pins of numbers the generator already had.
 - Golden: proto-v72 `v72_activity_info_carries_the_ley_line_challenge_detail_at_90`,
   `v72_ley_line_challenge_confirm_team_takes_20391_with_teams_at_13`,
   `v72_ley_line_challenge_confirm_team_reply_takes_28510_with_the_retcode_at_4`,
@@ -377,6 +414,7 @@ Base commands 1889 to 1892.
 | `LeyLineChallengeSettleNotify` | 26544 `FKBPPJMKPFM` | `is_new_record` 3, `is_succ` 5, `team_record` 9, `difficulty` 12 | parser 0x148D2B640 |
 | `LeyLineChallengeTeamRecord` | `GLKEKOKJLJP` | `is_finished` 1, `cost_time` 3 | parser 0x14FADBCE0 |
 | `LeyLineChallengePopularAvatarNotify` | 8055 `PAGCJIDKCJO` | `popular_avatar_list` 6 | parser 0x148952BC0 |
+| `SocialDetail` | `NPBOJKPMPCM` | `ley_line_challenge_last_difficulty` 37, `_last_best_time` 38, `_last_schedule_id` 39 | parser 0x14D04C470, profile converter 0x14B748400 |
 
 Left unmapped, since nothing round 1 sends or reads needs them: 20391's bool at 5 (set beside the
 popular list when the difficulty row allows), the slot's bool at 5, 26544's fields 1, 2, 4, 6, 7,
@@ -405,7 +443,8 @@ Recorded unticked under FUT-12 in `docs/CATALOGUE.md`: the page opening on the c
 with the empty detail and the empty popular list, a team confirm with empty slots entering the
 difficulty's dungeon (20003 on difficulty 1, 20000 on 4) and a re-confirm from inside refused with
 14271, and a clear reaching the settle page with its time and a loss reaching it as a failure (a
-later round, once a fight can finish).
+later round, once a fight can finish), with a friend's profile showing that clear's difficulty
+and time this season.
 
 ## Open questions
 
@@ -445,6 +484,9 @@ later round, once a fight can finish).
     record rather than none.
 12. The season's last listed second (09:59:59) is in no season, as the tower's end time; GCG's
     arena reads the same format as inclusive. Left as the tower does.
+13. `SocialDetail` 40, the friend profile's medal flag (the record's bool at 14, which picks
+    difficulty 6's second medal): what official sets it from is not recovered (a clear within the
+    180 s `TimeLimit` is the likely reading), so it is left unmapped and unsent.
 
 ## Progress
 
@@ -472,3 +514,11 @@ later round, once a fight can finish).
   missing dungeon, the refusal order, the empty 8055 at login and the seam's settle on a win and
   a loss. The orchestrator's assumptions are open question 11; the team count limit (open
   question 10) and 14282 stay unbuilt.
+- [11-28-2026] (04:04:46) Round 3 on `feat/feature-activity-ley-line-round-3`: `SocialDetail` 37 to 39
+  read from the 7.2 parser and the profile page ("Friend profile"): plain `uint32`s, shown only
+  while 39 is the current season, no profile setting. Protocol: `overrides.json` pins and one
+  golden per field (the numbers were already right), on the protocol's main as f063486; the
+  submodule pointer is not bumped here, as that main also holds a modifier source change whose
+  Open Shen half is not merged yet, and nothing generated changed. The latest season's hardest clear rides in
+  the published brief as three `BriefStat`s and fills 37 to 39 of every brief-built detail; a won
+  fight republishes the brief. Field 40 is open question 13; the own uid's detail carries none.
