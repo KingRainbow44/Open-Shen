@@ -4000,3 +4000,64 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   grouping of the Moon and Star reactions was read; world-combat names none of them and the
   challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
 
+
+- [11-27-2026] (21:57:02) `fix/proto-v72-field-audit-batch-10`, PRO-148's batch 10, the long
+  tail: the next 40 server-sent messages the server can send that a 7.2 client session's server
+  log never shows, in reverse name order from `TakeBattlePassRewardRsp`, where batch 8 stopped, to
+  `ServerBuffChangeNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method (parser tags, wire types and instance offsets, the field table's
+  types, and readers or shared obfuscated names for same-typed groups).
+  - Fixed, golden test seen failing first: `TowerMonthlyCombatRecord`, the summary each
+    `TowerRecordHandbookRsp` (23737) detail carries at 9, maps its five single pairs: most kills
+    (`most_kill_avatar_pair`) 11, strongest hit (`highest_dps_avatar_pair`) 10, most damage taken
+    (`most_take_damage_avatar_pair`) 6, most skills (`most_cast_normal_skill_avatar_pair`) 12
+    and most bursts (`most_cast_energy_skill_avatar_pair`) 1. The parser (0x14C150520) reads 11
+    into 0x28, 10 into 0x38, 6 into 0x40, 12 into 0x18 and 1 into 0x30. The record book page
+    (0x147AAFC60) queues the pairs in that offset order and shows the n-th against the n-th label
+    of a list its dialog setup (0x147AAF320) fills from five string literals, placed between the
+    dialog's name and path and its two colour strings. The 6.7 client's literal table holds the
+    same run, `TowerBookDialog`, its path, `UI_TOWER_BOOK_ACE`, `_ONEPUNCH`, `_DEFENSE`,
+    `_SKILL`, `_BURST`, `FFFFFF0C` and `00000020`, so the labels are most defeats, strongest
+    single strike, most damage taken, elemental skills and elemental bursts, base's five names in
+    that order. Each pair's 5 is the avatar the page looks up in the avatar table and 15 the
+    count it prints. Before this only the most used list at 13 reached a 7.2 client though the
+    server fills all five (DUN-55). Golden test
+    `v72_tower_combat_record_puts_kills_at_11_strike_10_taken_6_skills_12_bursts_1`.
+  - Already client-pinned, the parser agrees (1): `ShowTemplateReminderNotify`.
+  - Settled by name and elimination, no change (5, plus 7 nested types):
+    `SubmitInferenceWordRsp` (`page_id` 11 and `word_id` 14 carry the names of
+    `InterpretInferenceWordRsp`'s and `InferenceWordInfo`'s, `conclusion_id` 2 the other
+    uint32), `SetOpenStateRsp` (`key` 6 as `Uint32Pair.key`, `value` 11 as `QuestVarOp.value`),
+    `ServerUpdateGlobalValueNotify` (`key_hash` 2 as `ServerGlobalValueChangeNotify`'s 11,
+    `entity_id` 10 by name, `value` 15 as `SetOpenStateRsp`'s, `delta` 11 the other float),
+    `ShowCommonTipsNotify` (`title` 7 and `content` 13 as `MailTextContent`'s),
+    `SetCodexPushtipsReadRsp` (parser virtualized; the field table holds two uint32s whose names
+    the request's client-pinned `type_id` 14 and `codex_id` 5 carry, giving 3 and 1);
+    `BattlePassRewardTag` (`level` 6 and `reward_id` 9 by name), `MainCoop` (`self_confidence`
+    4 as `CoopPoint`'s 10, `id` 9 by name), `SkyCrystalDetectorData` (`config_id` 1 and
+    `group_id` 5 by name), `ProfilePicture` (`avatar_id` 1 and `costume_id` 2 by name,
+    `picture_id` 3 by the head image request's pinned name, `frame_id` 4 the other), and the
+    shared `Birthday`, `ServerBuff` and `EntityClientData` (virtualized parser), whose every field
+    the version dump names at the tag and type the client has.
+  - Checked by their parsers, single fields or one field per type (34):
+    `TakeBattlePassRewardRsp` and `BattlePassRewardTakeOption`, `TakeBattlePassMissionPointRsp`,
+    `TakeBackGivingItemRsp`, `TakeAchievementRewardRsp`, `TakeAchievementGoalRewardRsp`,
+    `StoreItemDelNotify`, `StartFishingRsp`, `StartCoopPointRsp`,
+    `SkyCrystalDetectorDataUpdateNotify`, `ShowMessageNotify` and `MsgParam` (the oneof's 4, 9
+    and 14 share one instance slot), `ShowClientTutorialNotify`, `ShowClientGuideNotify`,
+    `SetWidgetSlotRsp` (the tag list at 4 is read packed and unpacked), `SetWidgetQuickSlotListRsp`,
+    `SetUpLunchBoxWidgetRsp` and `LunchBoxData`, `SetPlayerSignatureRsp`, `SetPlayerPropRsp`,
+    `SetPlayerNameRsp`, `SetPlayerHeadImageRsp`, `SetPlayerBornDataRsp`, `SetPlayerBirthdayRsp`,
+    `SetNameCardRsp`, `SetIsAutoUnlockSpecificEquipRsp`, `SetFriendRemarkNameRsp`,
+    `SetFriendEnterHomeOptionRsp`, `SetEquipLockStateRsp`, `SetEquipLockStateBatchRsp`,
+    `SetEntityClientDataNotify`, `SetCoopChapterViewedRsp`, `SetChatEmojiCollectionRsp`,
+    `SetBattlePassViewedRsp`, `ServerDisconnectClientNotify`, `ServerCombatEndNotify` and
+    `ServerBuffChangeNotify`. The nested enums `MainCoop.Status`,
+    `ServerUpdateGlobalValueNotify.UpdateType` and `ServerBuffChangeNotify.ServerBuffChangeType`
+    keep their values in 7.2.
+  - Left unmapped: `MainCoop`'s two `map<uint32, int32>` at 2 and 7, which the server fills as
+    the normal and temp var maps; which is which is QST-239's open pair. None filled by the
+    server: `BattlePassRewardTakeOption`'s uint32 at 14 and `BattlePassRewardTag`'s at 3.
+  - Next pass, from `ServerAnnounceNotify` down: `SelectWorktopOptionRsp`, the seal battle and
+    scene notifies, `SaveUgcRsp`, the coop saves, `ReliquaryUpgradeRsp`, `RegionSearchNotify` and
+    on through the rest of the alphabet.

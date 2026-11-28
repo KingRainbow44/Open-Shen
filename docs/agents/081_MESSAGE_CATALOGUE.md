@@ -2153,7 +2153,7 @@ Missing or partial messages across every component, the ones a player hits in no
 30. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
 31. `CoinCollectChooseSkillReq` (feature-activity): the coin collect skill choice has a 7.2 type but no id. `GalleryStopNotify.reason` was recovered (14).
 32. Play nested fields (world-play): three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
-33. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply, maps only `most_reveal_avatar_list`: the damage, kill and skill pairs never reach a 7.2 client.
+33. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply; its five single pairs were recovered (most kills 11, strongest hit 10, most damage taken 6, most skills 12, most bursts 1) beside `most_reveal_avatar_list` 13, so every summary pair reaches a 7.2 client.
 
 ### Exploration, crafting, codex and wishes
 
