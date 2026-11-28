@@ -5546,3 +5546,32 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`,
     `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
     In-game: PRO-313, not run.
+- [11-28-2026] (15:58:49) `fix/proto-v72-gcg-skill-result-limits`, card game fields from
+  static analysis of the 7.2 client (PRO-143, GCG-30, GCG-103, GCG-104):
+  - `GCGMsgSkillResult`: `before_hp` 5, `last_hp` 10, `flag` 9. The duel history entry of a skill
+    result (0x15443CF40) copies 5 and 10; its text (0x15443C350) shows one value when they agree
+    and 5 then 10 when they differ, and its kind (0x15443CE90) sets a flag when 10 is zero, so 5
+    is the hp before the hit and 10 the hp after. 9 is the flag by elimination among the three
+    uint32s no other skill result shares. Still unplaced: `src_card_guid`, `result_seq` and
+    `from_result_seq` (7, 2 and 12 in some order); the skill result action (`MOKMNPJPNLL`,
+    0x14AB1B0B0) keeps 7 behind a getter only inlined readers use.
+  - `GCGLimitsInfo`: `limit_type` 4, `limit_value` 13. The client builds each entry (0x149B6B980)
+    from a uint32 to uint32 dictionary, key into 4 and value into 13, as official fills type and
+    value from its map of token type to value.
+  - `Discover.is_can_refresh` 2. The discover phase model's reader (0x1498DB360) copies 6 into
+    the model bool the discover queue check (0x14C49D050) returns and 2 into the other; the 7.0
+    client's twin of the check returns the model bool its writer fills from 7.0's unnamed 12, so
+    7.2's 2 is 7.0's `is_can_refresh` (11). The detail's 5 and 10 are client enums of the offer's
+    kind and its effect, 1 is 7.0's `extra_info`; none is in base (037).
+  - Golden tests, each seen failing first:
+    `v72_gcg_skill_result_puts_the_hp_before_at_5_the_hp_after_at_10_and_the_flag_at_9`,
+    `v72_gcg_limits_info_puts_the_limit_type_at_4_and_its_value_at_13`,
+    `v72_gcg_discover_offer_says_whether_it_can_refresh_at_2`. Generator `--check` clean.
+  - Not mapped (GCG-103): `GCGPVEStartGameRsp`. 330's sender (0x14ED4DF20) sets no waiting state,
+    and every unmapped retcode-only reply of the card game module (8536, 27561, 29455, 29971)
+    only toasts; the activity module holds about 60 more. Live trace in 074.
+  - Not mapped (GCG-104): the select and confirm replies 24510 and 6993, and the detail and give
+    up replies 25599 and 21488, stay unpaired (074 has the handlers and a live trace).
+    `JourneyInvitePickGameReq` is absent: of the three unmapped commands holding only `id`, 87
+    is sent by the card game replay page, 8851 by a danmaku upgrade dialog and 23771 by the
+    in-level clue shop page.

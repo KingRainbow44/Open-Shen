@@ -463,7 +463,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
 - [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids): PRO-13
-- [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
+- [ ] client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override, the non-reaction part): CMB-33
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -521,7 +521,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
 - [ ] client recovery (the client ack has no 7.2 command): FEA-151
 - [ ] client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client): FEA-330
-- [ ] client recovery (the readers of `GCGMsgSkillResult`'s seq, source and HP fields, `GCGLimitsInfo` and the 7.2 `Discover` bools): PRO-143
+- [ ] client recovery (the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
 - [ ] client recovery (the row reader's byte for the flag): DUN-15

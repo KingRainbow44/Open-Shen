@@ -787,16 +787,29 @@ Official 3.4 has neither operation. What the 7.2 client holds (static, from its 
     kept on the player field.
   - The `Discover` detail's uint32s 1, 5 and 10 and bools 2 and 6 have no reader located; 5 shares
     its obfuscated name with `GCGMsgDiscoverEnd`'s 3.
+- Recovered from the 7.2 client (static, 11-28-2026): the discover phase model's reader
+  (0x1498DB360) copies every field of the `Discover` detail.
+  - 5 is the offer's kind, held as the client enum `GCG_DISCOVER_CARD` 0, `_ALL` 1, `_CHARACTER`
+    2, `_BUFF` 3, `_TALENT` 4; 10 is what picking does, the enum
+    `GCG_DISCOVER_EFFECT_ADD_TO_HAND` 0, `_ADD_TO_ONSTAGE` 1, `_ADD_TO_DECK` 2,
+    `_REPLACE_CHARACTER` 3, `_BREAK_UP_CHARACTER` 4. Neither enum is in base.
+  - 2 is `is_can_refresh` (mapped, golden test): the 7.2 discover queue check (0x14C49D050)
+    returns the model bool fed from 6, and the 7.0 client's twin of that check returns the model
+    bool its writer fills from 7.0's unnamed 12, so 7.2's 6 is that unnamed bool and 2 is 7.0's
+    `is_can_refresh` (11). What 6 means is not recovered; the check's caller is
+    `HCKMGNPOMLC.LIABBPNLIKG` (0x151483ED0).
+  - 1 is 7.0's `extra_info`: both models keep one uint32, which 7.0 writes from its 4.
+  Still to recover: what grants a refresh count and which phases allow op 3.
 
 Design, pending the client recovery: `Operation::DiscoverRefresh` is allowed only in a `Discover`
 wait of its side while that side's refresh count is above 0; it draws a new offer from the same
 pending discover's pool, takes one off the count, and sends `discover_refresh` then
 `discover_refresh_count`. `Operation::ChangeCharacterIndex` reorders the side's character zone to
 the list (the zone's card guids in their new order, a permutation of the current zone) and sends
-`change_character_index`. Still to recover from the 7.2 binary before either is built: which
-field of the `Discover` detail is the refresh flag and which the count, what grants a refresh
-count, and which phases the server allows op 3 in (the client only checks its controller
-permission). Until then both stay refused (GCG-30).
+`change_character_index`. The refresh flag is the detail's `is_can_refresh` (2); the count is the
+player field's and `discover_refresh_count`'s. Still to recover from the 7.2 binary before
+either is built: what grants a refresh count, and which phases the server allows op 3 in (the
+client only checks its controller permission). Until then both stay refused (GCG-30).
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1404,3 +1417,11 @@ each proves:
     holds under MP-5, MP-37, MP-42, FEA-212 and GCG-31 to GCG-89, where their state lives (the NPC
     duel ones are ticked there, the rest open; none was run in this task). The list now names the
     catalogue features.
+- [11-28-2026] (15:58:49) Client recovery for GCG-30 and PRO-143 on
+  `feat/gcg-engine-pick-and-pve-recovery`: the `Discover` detail's five extra fields placed
+  (kind 5, effect 10, `is_can_refresh` 2, an unnamed bool 6, `extra_info` 1), recorded under
+  "Discover refresh and character order (7.2)"; v72 maps `is_can_refresh`, so a detail that sets
+  it reaches the client. `GCGMsgSkillResult`'s `before_hp` (5), `last_hp` (10) and `flag` (9) and
+  `GCGLimitsInfo` (`limit_type` 4, `limit_value` 13) are mapped in v72, so the hp and flag multi
+  already fills now reach the client. `skill_limits_list` stays empty: the engine tracks no skill
+  limits (076 stage 5). Refresh and op 3 stay refused.
