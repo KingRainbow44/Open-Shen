@@ -1445,49 +1445,16 @@ Unit tests:
   `a_persistent_subtype_scene_makes_a_persistent_dungeon`,
   `a_dead_group_stays_dead_across_a_persistent_reentry`.
 
-In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the feature each proves:
 
-- `enter.rs`:
-  - [ ] **In-game:** walk to a domain entrance, open it, enter the first difficulty; the loading
-    screen clears inside the domain, the timer and objective show, and the party is the field
-    party.
-  - [ ] **In-game:** after clearing, press challenge again on the reward screen; a fresh run starts
-    with the objective reset.
-  - [ ] **In-game:** quit a domain from the pause menu; the player returns to the entrance, and
-    logging out inside a domain then logging in starts at the entrance.
-  - [ ] **In-game:** Quest 394: `quest accept 39401 --force @uid`, enter dungeon 2001 at
-    `tp 2658 301 123 3`, `killall all`; the client loads straight into dungeon 2002 (39404
-    finishes) without returning to Teyvat.
-- `settle.rs`:
-  - [ ] **In-game:** clear the domain; the challenge-complete banner shows and the reward tree
-    appears.
-  - [ ] **In-game:** let the domain timer run out; the fail screen shows and after the countdown
-    the player stands at the domain entrance.
-- `statue.rs`:
-  - [ ] **In-game:** claim the reward tree with original resin; the reward list shows and resin
-    drops by the cost.
-  - [ ] **In-game:** claim a weekly boss reward twice in one week; the second claim costs the
-    discounted or full resin as the client shows (needs 057).
-- `revive.rs`:
-  - [ ] **In-game:** let the whole party fall in a domain; the revive prompt shows the remaining
-    revives, choosing revive brings the party back at the last activated way point with about a
-    third of their HP.
-- `candidate.rs`:
-  - [ ] **In-game:** in co-op, the host opens a domain and invites the guest; the guest's invite
-    prompt shows, accepting moves the guest to the domain entrance, both pick avatars (two slots
-    each) and press ready, and the host's challenge button takes both players in with their
-    picks; leaving, each player's own co-op party is back.
-  - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
-    accept is refused as timed out.
-  - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
-    leaves the world, then the host enters another domain; the entry is not refused.
-- `persistent.rs`:
-  - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the
-    mechanism is still open.
-- `tower.rs`:
-  - [ ] **In-game:** enter Spiral Abyss floor 9 chamber 1 with two teams; the star conditions
-    show, the first half fights, the mirror switch brings the second team, and the result screen
-    shows the stars earned (needs 070).
+- `enter.rs`: DUN-23, DUN-25, DUN-27, DUN-28.
+- `settle.rs`: DUN-30, DUN-39.
+- `statue.rs`: DUN-42; the weekly boss claim is DUN-44 (blocked there on server data) with
+  ACC-205's discount.
+- `revive.rs`: DUN-34.
+- `candidate.rs`: DUN-45, DUN-46, DUN-47, DUN-48.
+- `persistent.rs`: DUN-51.
+- `tower.rs`: DUN-61, DUN-64, DUN-68 (with 070).
 
 ## References
 
@@ -1575,7 +1542,7 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `entry.rs`: the to-be-explored set, the interacted set, the three `GetScenePointRsp`
   explore lists, `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq`.
 - [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
-  recovers the values.
+  recovers the values. Blocked: server data (079 "Dungeon previous difficulty gates").
 - [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
   a quest dungeon of the point, in its `dungeonIds`, in the day's random list or in its roster
   set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
@@ -2343,3 +2310,11 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   `a_dungeon_group_hears_the_cancel_settle_of_a_logout` and
   `a_level_despawned_with_no_players_left_keeps_no_outcome`, seen failing first. No visible
   behaviour change, so no new in-game check.
+- [11-28-2026] (09:06:40) Coverage sweep of the 15 open items against main
+  (`docs/plan-sweep-077-070-009-072-066-050`). No GAP, so no code changed.
+  - BLOCKED, kept open, server data: the `prevDungeonId` filter (079 "Dungeon previous difficulty
+    gates"; its candidate column is still unconfirmed).
+  - STALE, the 14 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under DUN-23 to DUN-68, where their state lives (most are ticked there; DUN-44's boss
+    chest waits on 079 "Boss and blossom chests"; none was run in this task). The list now names
+    the catalogue features per file.
