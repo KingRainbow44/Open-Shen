@@ -64,7 +64,9 @@ async fn harness() -> Harness {
     let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
     let shutdown = CancellationToken::new();
     let mut served = JoinSet::new();
-    served.spawn(serve(&server, services, shutdown.clone()).await.unwrap());
+    let max_in_flight = config.max_requests_in_flight as usize;
+    let serving = serve(&server, services, max_in_flight, shutdown.clone()).await;
+    served.spawn(serving.unwrap());
     Harness {
         bus,
         accounts,

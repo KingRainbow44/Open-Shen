@@ -12856,8 +12856,8 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-34** Every `G.sdk.*` rpc (token verify, account lookup, create, permissions, bans, delete, reactivate, authkeys, settings, audit) checks the caller's server kind and refuses other kinds with `BAD_REQUEST`.
   - unit-tested: sdk `verify_token_over_the_broker_returns_the_account_with_its_permissions`, `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`, `a_store_failure_answers_internal_without_the_store_error`, `serving_ends_cleanly_once_shutdown_is_cancelled`
   - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the world, so gate's token verify and game's account lookup pass the caller check.
-- [x] **PLT-244** sdk answers at most 32 `G.sdk.*` rpcs at once per class.
-  - blocked: human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable)
+- [x] **PLT-244** sdk answers at most `[sdk] max_requests_in_flight` (32 by default, 0 refused) `G.sdk.*` rpcs at once per class.
+  - unit-tested: sdk `max_requests_in_flight_defaults_to_32_and_refuses_0`
 - [x] **PLT-245** A game may write only its own region's `clock/<region>` setting, which multi lists.
   - unit-tested: sdk `a_game_puts_only_its_own_region_s_clock_and_multi_lists_it`
 - [ ] **PLT-35** With several sdk instances, account and setting notifies reach receivers in version order (a stale notify is dropped).

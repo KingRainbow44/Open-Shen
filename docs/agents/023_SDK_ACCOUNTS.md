@@ -154,6 +154,7 @@ delete_grace_secs = 604800        # 7 days before a deleted account is purged
 login_failures_per_account = 5    # per 15 minutes, then refused until the window passes
 login_failures_per_address = 20   # per 15 minutes; IPv6 counted per /64
 audit_keep_days = 365             # 0 keeps audit rows forever
+max_requests_in_flight = 32       # G.sdk.* rpcs at once, per pool (token.verify, the rest); not 0
 [sdk.turnstile]                   # required when registration = "open"
 site_key = "0x4AAAAAAA..."
 secret_file = "/run/secrets/turnstile.secret"   # human: never inline, like 012's hub secret
@@ -194,6 +195,8 @@ pub struct SdkConfig {
     pub login_failures_per_address: u32,
     #[serde(default = "defaults::audit_keep_days")]
     pub audit_keep_days: u32,
+    #[serde(default = "defaults::max_requests_in_flight")]
+    pub max_requests_in_flight: u32,
     pub turnstile: Option<TurnstileConfig>,
     // 024's keys: country, geoip, static_dir, announcements, gacha_history_days, pack_path
     pub http: HttpConfig,                       // bootstrap's, the same `[*.http]` dispatch reads
@@ -1309,6 +1312,9 @@ In-game checks live in `docs/CATALOGUE.md` (14, Platform) under the feature each
   caller times out; a request that waited past its caller's timeout still runs, since the broker
   context carries no deadline. Recommended: keep the constants. Alternative: an
   `sdk.max_requests_in_flight` key, or the database pool size, which 014 does not expose.
+  Answered (human, 11-28-2026): "Config key". `[sdk] max_requests_in_flight` (32 by default, 0
+  refused at load) replaces `MAX_IN_FLIGHT`: `broker::serve` takes it and sizes both pools,
+  `G.sdk.token.verify`'s and the one every other rpc shares, from it.
 - With several sdk instances, account and setting notifies are ordered per instance only, so a
   receiver can see an older notify after a newer one. `Setting.updated_at_ms` exists but is each
   instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a

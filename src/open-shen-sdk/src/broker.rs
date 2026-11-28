@@ -33,8 +33,6 @@ use crate::settings::{SettingError, SettingKey, Settings};
 
 const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
-/// Rpcs run at once per pool; more wait in the subscription buffer, which drops what overflows.
-const MAX_IN_FLIGHT: usize = 32;
 /// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
 const DRAIN_FOR: Duration = Duration::from_secs(5);
 /// The store error stays in sdk's log, so a caller never sees a database detail.
@@ -100,6 +98,7 @@ pub fn retcode(error: &AccountError) -> Option<Retcode> {
 pub async fn serve(
     broker: &Broker,
     services: Sdk,
+    max_in_flight: usize,
     shutdown: CancellationToken,
 ) -> Result<impl Future<Output = Result<(), ListenerEnded>> + Send + 'static, BrokerError> {
     // Taken before any rpc is served, so no change goes unpublished.
@@ -115,13 +114,13 @@ pub async fn serve(
         shared,
         shutdown: shutdown.clone(),
         tasks: JoinSet::new(),
-        permits: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
+        permits: Arc::new(Semaphore::new(max_in_flight)),
     };
     listeners
         .add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
         .await?;
     // The rest share a second bound, so writes queued on a lock cannot starve logins.
-    listeners.permits = Arc::new(Semaphore::new(MAX_IN_FLIGHT));
+    listeners.permits = Arc::new(Semaphore::new(max_in_flight));
     listeners
         .add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
         .await?;

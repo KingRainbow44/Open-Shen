@@ -553,7 +553,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
 
 - [ ] human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance): PLT-35
-- [ ] human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable): PLT-244
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
 - [ ] human decision (027 open question 1): PLT-99
 - [ ] human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry): PLT-261
