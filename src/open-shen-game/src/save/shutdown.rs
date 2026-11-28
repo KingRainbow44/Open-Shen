@@ -11,9 +11,26 @@ use crate::runtime::RuntimeEnv;
 /// Backoffs are cut this often, so a dbgate back mid-drain still gets every save.
 const DRAIN_RETRY_EVERY: Duration = Duration::from_secs(1);
 
+/// The worlds' stop, then dbgate's acks and the audit POSTs, in one `save_drain_timeout`.
+pub async fn drain(env: &RuntimeEnv) -> Result<(), Vec<AggregateKey>> {
+    let timeout = env.login.config.save_drain_timeout();
+    let deadline = Instant::now() + timeout;
+    if let Err(stuck) = env.directory.wait(timeout).await {
+        error!("worlds still running after {timeout:?}, stopping without them: {stuck:?}");
+    }
+
+    let audits = crate::drain_audits(&env.audits, deadline);
+    let (flushed, ()) = tokio::join!(flush_until(env, deadline), audits);
+
+    flushed
+}
+
 /// Every world has already moved its players to save-wait; anything left after the drain is lost.
 pub async fn flush(env: &RuntimeEnv) -> Result<(), Vec<AggregateKey>> {
-    let deadline = Instant::now() + env.login.config.save_drain_timeout();
+    flush_until(env, Instant::now() + env.login.config.save_drain_timeout()).await
+}
+
+async fn flush_until(env: &RuntimeEnv, deadline: Instant) -> Result<(), Vec<AggregateKey>> {
     let pending = env.saves.pending();
     if pending > 0 {
         info!("waiting for {pending} saves before shutting down");
@@ -130,6 +147,19 @@ mod tests {
         };
         let (flushed, ()) = tokio::join!(flush(&harness.env), answer);
         flushed.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wedged_world_and_the_save_flush_share_one_drain_timeout() {
+        let harness = two_players(1_000).await;
+        harness.env.directory.wedge();
+        harness.env.shutdown.cancel();
+        let started = Instant::now();
+
+        let left = within(drain(&harness.env)).await.unwrap_err();
+
+        assert_eq!(left.len(), 2);
+        assert_eq!(started.elapsed(), Duration::from_secs(1));
     }
 
     #[tokio::test(start_paused = true)]

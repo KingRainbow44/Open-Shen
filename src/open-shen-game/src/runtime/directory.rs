@@ -394,6 +394,11 @@ impl WorldDirectory {
         let stuck = self.wait(Duration::MAX).await;
         stuck.expect("an unbounded wait never gives up");
     }
+
+    /// A world task that never ends, unlisted, as one wedged while stopping would be.
+    pub(crate) fn wedge(&self) {
+        self.tasks.spawn(std::future::pending::<()>());
+    }
 }
 
 #[cfg(test)]
