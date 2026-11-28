@@ -71,8 +71,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `record_type` (official `getRecordTypeByGroupId`), `moved_groups` (the groups whose root piece
   left or changed guid in a save).
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
-  transfer, kick, weed, picture frame and companion summon requests, the group record get and clear (no record kept yet; the get
-  answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
+  transfer, kick, weed, picture frame and companion summon requests, the group record get (the group's record and record type) and
+  clear (the owner's only), the basic info get (`HomeBasicInfoNotify` to the asker, none
   outside a home), the online status (the map's guest list: the visitors' cards to the owner, empty
   to anyone else),
   `notify_after_init` (running summon events, plant, pond fish, scene point fish, mark point, custom furniture, then
@@ -103,7 +103,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `fromPlayer`, from the player's card), `add_stake_play` (Lua `UpdateStakeHomePlayRecord`: the
   listed players standing in a home scene, 1 to 4, newest first, trimmed to
   `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT`), `add_run` (racing and balloon runs placed
-  by time or score, with their rank) and `add_seek_round`, `seek_to_client`.
+  by time or score, with their rank) and `add_seek_round`, `to_client` and `seek_to_client`.
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).

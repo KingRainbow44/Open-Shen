@@ -4,8 +4,11 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::home_group_record::Detail;
 use open_shen_proto::game::{
-    HomeGroupPlayerInfo, HomeSeekFurnitureOneRecord, HomeSeekFurniturePlayerScore,
+    HomeBalloonGalleryRecord, HomeBalloonRecord, HomeGroupPlayerInfo, HomeGroupRecord,
+    HomeRacingGalleryRecord, HomeRacingRecord, HomeSeekFurnitureAllRecord,
+    HomeSeekFurnitureOneRecord, HomeSeekFurniturePlayerScore, HomeStakePlayRecord, HomeStakeRecord,
 };
 use open_shen_types::{GroupId, Uid};
 use open_shen_world_scene::kind::SceneKind;
@@ -287,6 +290,61 @@ fn engaged(count: usize) -> Result<(), RecordError> {
 /// Official `TimeUtils::getNow`.
 pub(crate) fn now_s(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
+}
+
+/// Official `toClient` of `group`'s record, as `HomeGetGroupRecordRsp` carries it.
+pub fn to_client(group: GroupId, record: &GroupRecord) -> HomeGroupRecord {
+    let detail = match record {
+        GroupRecord::Racing(runs) => Detail::RacingGalleryInfo(HomeRacingRecord {
+            record_list: runs.iter().map(racing_to_client).collect(),
+            ..HomeRacingRecord::default()
+        }),
+        GroupRecord::Balloon(runs) => Detail::BalloonGalleryInfo(HomeBalloonRecord {
+            record_list: runs.iter().map(balloon_to_client).collect(),
+            ..HomeBalloonRecord::default()
+        }),
+        GroupRecord::Stake(plays) => Detail::StakePlayInfo(HomeStakeRecord {
+            record_list: plays.iter().map(stake_to_client).collect(),
+            ..HomeStakeRecord::default()
+        }),
+        GroupRecord::Seek(rounds) => Detail::SeekFurnitureGalleryInfo(HomeSeekFurnitureAllRecord {
+            record_list: rounds.iter().map(seek_to_client).collect(),
+            ..HomeSeekFurnitureAllRecord::default()
+        }),
+    };
+
+    HomeGroupRecord {
+        group_id: group.0,
+        detail: Some(detail),
+        ..HomeGroupRecord::default()
+    }
+}
+
+fn racing_to_client(run: &RacingRecord) -> HomeRacingGalleryRecord {
+    HomeRacingGalleryRecord {
+        player_info: Some(run.player.clone()),
+        timestamp: run.timestamp_s,
+        use_time: run.use_time_s,
+        ..HomeRacingGalleryRecord::default()
+    }
+}
+
+fn balloon_to_client(run: &BalloonRecord) -> HomeBalloonGalleryRecord {
+    HomeBalloonGalleryRecord {
+        player_info: Some(run.player.clone()),
+        score: run.score,
+        timestamp: run.timestamp_s,
+        hit_count: run.hit_count,
+        ..HomeBalloonGalleryRecord::default()
+    }
+}
+
+fn stake_to_client(play: &StakePlay) -> HomeStakePlayRecord {
+    HomeStakePlayRecord {
+        engaged_player_info_list: play.players.clone(),
+        timestamp: play.timestamp_s,
+        ..HomeStakePlayRecord::default()
+    }
 }
 
 /// Also the round of `HomeSeekFurnitureGalleryScoreNotify`.
