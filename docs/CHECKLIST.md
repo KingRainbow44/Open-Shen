@@ -263,7 +263,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 16** Other (39 tests): FUT-11, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-140, ACC-290, ACC-14, QST-129
 - [ ] **Batch 17** Card game duels (172 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, GCG-92, GCG-59, PRO-142, PRO-150, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-97, GCG-100, GCG-101, GCG-49, GCG-54, GCG-48
 - [ ] **Batch 18** Server config and restarts (72 tests): ACC-16, ACC-28, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-165, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152, PLT-76, PLT-124
-- [ ] **Batch 19** Packet checks (read the gate trace) (100 tests): ACC-263, WLD-50, WLD-393, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-35, PRO-40, PRO-193, PRO-194, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-307, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-260, PRO-117, PRO-118, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, DUN-65, WLD-65, PRO-163, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-311, PRO-312, PRO-313, PRO-314
+- [ ] **Batch 19** Packet checks (read the gate trace) (101 tests): ACC-263, WLD-50, WLD-393, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-35, PRO-40, PRO-193, PRO-194, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-307, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-260, PRO-117, PRO-118, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, DUN-65, WLD-65, PRO-163, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-311, PRO-312, PRO-313, PRO-314, PRO-26
 - [ ] **ACC 1.1** Logging in and the login burst (4 tests): ACC-248, ACC-12, ACC-18
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (4 tests): ACC-33, ACC-37, ACC-39, ACC-40
@@ -449,6 +449,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
 - [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
 - [ ] **PRO 15.2** Session and login (2 tests): PRO-17, PRO-18, PRO-19
+- [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
@@ -467,6 +468,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
 - [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids): PRO-13
 - [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, what `Discover` bool 6 means, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
+- [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
@@ -528,12 +530,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (whether the 7.2 boss chest dialog offers Condensed Resin): WLD-241
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
-- [ ] human decision (007 open questions 2 and 3: payload placement shapes and a selector re-sent without its payload): PLT-185
-- [ ] human decision (008 open question 1: the pointer commit subject): PLT-195
-- [ ] human decision (008 open questions 2 to 4: base names the 7.2 dump contradicts, the confidence tier of label-built names, contested same-label claims): PLT-194
-- [ ] human decision (009 q1): PRO-26
-- [ ] human decision (009 q2): PRO-149
-- [ ] human decision (009 q5): PRO-81
+- [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
+- [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 
@@ -599,7 +597,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 matched play that opens; none does): FEA-328 (test)
 - [ ] prerequisite (a 7.2 monster config that lists `entityTags.initTags`; none does): WLD-305 (test)
 - [ ] prerequisite (a 7.2 monster drop holding an `autoEnterBag` material; none does): WLD-254 (test)
-- [ ] prerequisite (a 7.2 mp play that opens; none does): FEA-215 (test)
+- [ ] prerequisite (a 7.2 mp play that opens; none does): FEA-215 (test), PRO-81 (test)
 - [ ] prerequisite (a 7.2 play that spawns the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] prerequisite (a 7.2 row using `HOME_DO_PLANT`; none does): HOM-108 (test)
 - [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)

@@ -417,6 +417,21 @@ fn selector_only_chunk_keeps_the_earlier_payload() {
 }
 
 #[test]
+fn selector_only_chunk_with_another_argument_starts_an_empty_payload() {
+    let expected = CombatInvocationsNotify {
+        last: Some(CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo::default()),
+            ..CombatInvokeEntry::default()
+        }),
+        ..CombatInvocationsNotify::default()
+    };
+    let first = [0x0a, 0x05, 0x15, 0, 0, 0x80, 0x3f, 0x10, 0x01];
+    let base = [&[0x12, 0x09][..], &first, &[0x12, 0x02, 0x10, 0x02]].concat();
+    assert_eq!(CombatInvocationsNotify::decode(&base), Ok(expected.clone()));
+    assert_eq!(reflective_decode(None, &base), expected);
+}
+
+#[test]
 fn version_without_the_payload_field_decodes_the_selector_as_an_empty_payload() {
     let child = decode(Version::V98, &[0x1a, 0x02, 0x08, 0x01]);
     let expected = CombatInvocationsNotify {

@@ -162,7 +162,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    that carries an entity id, moves to base by a hand edit (below, "Shared types moved to
    base"), and the fix for a new mismatch is the same move. Shared enums are compared by number
    only, since the dump spells values its own way. A shared type the dump has no counterpart for
-   cannot be compared and is listed as such in the report (open question 2).
+   cannot be compared and is listed as such in the report; it stays shared, since nothing shows
+   its numbers differ (open question 2). A shared enum number 7.2 lacks is additive, not a
+   mismatch: the enum stays shared and the report lists the number apart (open question 2).
    `RegionInfo` and `QueryCurrRegionHttpRsp` are base already (008), so the dump's copies
    correlate like any other base message and land in `v72/proto/dispatch.proto`; the region list
    bodies and the messages they reference stay shared and go through this check. Their existing
@@ -295,9 +297,13 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   Starlight V70's inline mask, which the 7.0 client reads too. Starlight-Protocol also has v65's
   three (`_dungeon_difficulty_type` 1427, `_template_loading_id` 395, `create_player_uid` 497)
   and v66's `create_player_uid` 983, each with an inline mask, and the masked field 46 under
-  obfuscated names (v65 `DLIPFDELMII`, v66 `FCKJJGAHHLI`, v70 `BGICEPHCGEO` 904); the port
-  dropped or left these, and they stay so until open question 1 is answered. v66's `template_loading_id` 344 and `dungeon_difficulty_type` 1292 are written
-  unmasked, as Starlight V66 has them.
+  obfuscated names (v65 `DLIPFDELMII` 1467, v66 `FCKJJGAHHLI` 1416, v70 `BGICEPHCGEO` 904).
+  The port dropped or left these; since open question 1 (human) they come back masked as the
+  mask tables give them: v65's three and field 46, v66's `create_player_uid` and field 46, v66's
+  `template_loading_id` 344 and `dungeon_difficulty_type` 1292 (unmasked in Starlight V66, masked
+  with its `mask.json`'s `_`-keyed values), and v70's 904, each field 46 as `extra_pos_scene_id`
+  with the `(value - 7304) ^ 7061` mask (v70's `mask.json` keys it under v66's obfuscated name).
+  No 6.5, 6.6 or 7.0 binary was read for them.
 - Batch 4 (`fix/proto-v72-batch-4`), each owned by a plan and recovered from the 7.2 client:
   `WeaponAwakenReq` gains the 7.2 shape's `item_guid_list` 4 and `awaken_material_count` 5 beside
   the old fields (055); `TakeCompoundOutputReq` gains `is_claim_all` 3 (068);
@@ -747,14 +753,25 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    `BGICEPHCGEO` 904), plus v66's unmasked `template_loading_id` 344 and
    `dungeon_difficulty_type` 1292. Bring them back masked as `mask.json` gives them? Only v70's
    673, 831 and 1669 were settled; no 6.5 or 6.6 binary was read, and v70's 904 was not read.
-   Until then those versions lack the fields or write them as today.
+   Until then those versions lack the fields or write them as today. Answered (human,
+   11-28-2026): "Yes, as the mask tables give them (recommended)", no note. Built as above
+   ("Base additions decided for M1"); PRO-26. v70's 904 mask rests on the 6.6 table alone:
+   Starlight-Protocol's V70 `mask.json` is byte for byte V66's, so it is no 7.0 evidence; the
+   port's fix table keeps the rename and mask, so a re-port holds them.
 2. The shared check cannot compare shared types the dump has no counterpart for: 36 messages
    (`ClientMassiveEntity`, `ServerMassiveEntity`, `AbilityFloatValue`, `HashedString`, the
    `*MuipData` family, ...) and 48 enums. Of the compared enums, 7.2 lacks
    `ProtEntityType.PROT_ENTITY_TYPE_MASSIVE_ENTITY` (10) and 434 `Retcode` numbers the dump's
    `Retcode` does not list. Do the unpaired types stay shared until shown to differ, and does an
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
-   until answered.
+   until answered. Answered (human, 11-28-2026), no option picked, note: "Some messages, like
+   protentitytype and retcode, are additive and belong in base. If the underlying field numbers
+   of a message change, that is grounds to keep per-version". Read with this plan's words, the
+   note's "base" is the one numbering every version shares and "per-version" is
+   `define_base.proto`: an enum only grows, so `ProtEntityType` and `Retcode` stay shared and a
+   number 7.2 lacks is reported apart, not as a mismatch; a type moves to `define_base.proto`
+   only when its field numbers are shown to change. None of the 36 messages and 48 enums the dump
+   has no counterpart for shows that, so all stay shared (PRO-149).
 3. Which `AvatarInfo` field carries the extra level state that the `AvatarExtraLevelUpgradeReq`
    handler (056) must update? Settled from the 7.2 client (11-22-2026 progress entry): none.
    The client's extra level check reads only `PROP_LEVEL` and `PROP_BREAK_LEVEL` with the
@@ -771,7 +788,12 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
 5. The co-op requests no server handler takes are not recovered: `PSPlayerApplyEnterMpReq`,
    `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq`. Map
    each when a plan handles it? `PlayerApplyEnterHomeResultReq` was mapped in batch 7 (7623,
-   `apply_uid` 3, `is_agreed` 10); 033 still registers no handler.
+   `apply_uid` 3, `is_agreed` 10); 033 still registers no handler. Answered (human, 11-28-2026):
+   "Recover all four now", no note. `MpPlayOwnerCheckReq` (29037) and `MpPlayOwnerStartInviteReq`
+   (8549) were already mapped, and 071's feature-match already answers them (FEA-215).
+   `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` are not recovered (11-28-2026
+   progress entry): client recovery, PRO-81. Live trace wanted: whether 25607 or 26588 (each a
+   lone string under `target_psn_id`'s key) is the PlayStation apply.
 6. Is 4838 `StopReminderNotify`? It is mapped on the maintainer's 2026-11-21 ruling, but its 7.2
    handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
@@ -780,7 +802,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    mapped as `StopReminderNotify` and keep looking for the real stop notify.
 7. Is `BackMyWorldReq` 6686 or 28289? Settled from the 7.2 client and a gate trace (11-25-2026
    progress entry): 28289 is `BackMyWorldReq`, the realm's own leave, and 6686 is
-   `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both.
+   `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both. Re-checked on the
+   human's q133 note (11-28-2026): "Are you sure that is the proper name? Re-check the name. The
+   7.2 client should send backmyworldreq". The 7.2 client does not: its co-op menu leave sends
+   the `ChangeWorldToSingleModeReq` lineage for a guest too (11-28-2026 progress entry), so the
+   mapping and 033's handler stay as they are.
 8. Is 7.2 `ActivityInfo` field 10 `is_play_open_anim` rather than `is_banner_cleared`? AstaPS gives
    10 as `is_banner_cleared`, but the 7.2 client sets that bool on its own copy when it sends
    `ActivityPlayOpenAnimNotify` (1920), and activity pages read it to decide whether to play the
@@ -5799,3 +5825,52 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `JourneyInvitePickGameReq` is absent: of the three unmapped commands holding only `id`, 87
     is sent by the card game replay page, 8851 by a danmaku upgrade dialog and 23771 by the
     in-level clue shop page.
+- [11-28-2026] (16:55:00) q133 re-check, from static analysis of the 7.2 client; changes nothing:
+  - The co-op menu's leave button handler (0x14B8D81E0) has one call to the mp module's 6686
+    sender (0x148DD0D00), behind four checks (0x151F5D4B0, 0x151F378B0, 0x153A09BC0,
+    0x14B8D1F80). A player not in another player's world may get a dialog (0x14A1FC7D0) instead,
+    and the sender itself holds the host back until the stored quit time. No path from the
+    handler reaches the 28289 sender.
+  - 6686's sender returns while the mp module's quit time at 0x394 is in the future. Only the
+    20525 reply handler (0x148DE2A10) writes 0x394, from the reply's uint32, and it special-cases
+    retcode 1230: official 3.4 `onChangeWorldToSingleModeReq` answers 1230 and sets
+    `quit_mp_valid_time`, which official `BackMyWorldRsp` (retcode only, as the dump's 606) lacks.
+  - The 28289 sender (0x148DD0AB0, skipped in the Beyond edit dungeon scenes 47504 and 47507) is
+    called by the `PlayerGetForceQuitBanInfoRsp` handler (0x148DE1730), a reply handler's leave
+    retcodes (0x1507D96A0), a dialog callback choosing it over another mp request (0x151739D50),
+    0x1507EEF40 and the home module; never by the co-op menu.
+  - AstaPS's 6686 `BackMyWorldReq` came from matching the 7.1 sender; it gives
+    `ChangeWorldToSingleModeRsp` no 7.2 id, so it never saw the 20525 pairing.
+  - So 6686 keeps `ChangeWorldToSingleModeReq` and 033 keeps answering a guest's 6686 as its
+    leave (MP-27). The human's expectation is contradicted; nothing was built for q133.
+
+- [11-28-2026] (17:10:00) Human answers to open questions 1, 2 and 5 (11-28-2026):
+  - Question 1: v65, v66 and v70 regain the masked `PlayerEnterSceneNotify` fields as the mask
+    tables give them ("Base additions decided for M1"); the port's fix table renames field 46 and
+    masks v66's 344 and 1292 instead of dropping the six lines. Golden tests in v65, v66 and v70,
+    each seen failing first.
+  - Question 2: the shared check reports a shared enum number 7.2 lacks in its own report section
+    as additive (435 on the current dump) and no longer as a mismatch (11 left); nothing moves to
+    `define_base.proto`. Bun test seen failing first.
+  - Question 5, static analysis of the 7.2 client and the dump; `PSPlayerApplyEnterMpReq` and
+    `PlayerSetOnlyMPWithPSPlayerReq` stay unrecovered. `PSPlayerApplyEnterMpRsp` is 24896
+    (string at 5 under `target_psn_id`'s obfuscated name, retcode at 3, `param` at 2, AstaPS's
+    id). Two requests carry only a string under that same key, 25607 and 26588; official 3.4 has
+    one, so 7.2 added a second user, and no sender tied either to the PS apply. For the switch,
+    23 response classes with one bool and a retcode share the bool's key with one or more
+    bool-only requests, 19 of them unmapped; none was tied to a PS sender. No 6.5, 6.6 or 7.0 dump
+    has either request's id. Official answers both with 1218 to every non-PlayStation player, so
+    033 gives them that handler once an id is recovered.
+- [11-28-2026] (17:59:01) Review fixes to the 17:10 answers:
+  - `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` already had feature-match's handlers
+    (FEA-215), so the second pair this branch put in 033's co-op plugin failed the default build
+    with a duplicate handler; it is removed. Checked against official 3.4
+    `onMpPlayOwnerCheckReq`, `onMpPlayOwnerStartInviteReq` and `checkInviteFlowCond`:
+    feature-match echoes `mp_play_id` and `is_skip_match`, answers -1 with no world and 1219
+    with the requester's uid while the requester holds no open mp play, and the start answer
+    has no `wrong_uid`. Nothing changed there. The feature switch's 142 is not modelled.
+  - v70's 904 joins the port's fix table (question 1). PRO-26's in-game check now reads the
+    decoded values on a 7.0 client, since the server never fills the four fields and always
+    writes the masked zeros.
+  - PRO-81's in-game check waits on an activity that opens an mp play. 25607 and 26588 are
+    recorded under question 5 as live traces wanted.

@@ -916,6 +916,18 @@ Tests (`availability.rs`, on the co-op test world): `the_login_burst_sends_mp_mo
 `applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`; `apply.rs`:
 `the_availability_probe_answers_the_refusal_with_its_params`. In-game (`coop/INDEX.md`): the
 Co-Op Mode button after a fresh login, and inside and after a story domain.
+
+### Mp play host requests and the PlayStation pair
+
+`MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` (human, 009 open question 5: "Recover all
+four now") are feature-match's (071, FEA-215), which answers them as official 3.4: `mp_play_id`
+and `is_skip_match` echoed, `RET_MP_PLAY_NOT_ACTIVE` (1219) naming the requester while it holds
+no open mp play. The co-op plugin registers neither; a second handler fails the build.
+
+`PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` get no handler: no client version
+here has their ids (009 open question 5). Official answers both with `RET_MP_NOT_PS_PLAYER`
+(1218) for every non-PlayStation player, so that is their handler once an id is recovered.
+
 ### Searching and listing online players (`search.rs`, `multi/mp.rs`)
 
 The 7.2 co-op screen (Paimon menu) sends `GetWorldMpInfoReq` (3966) from its setup,
