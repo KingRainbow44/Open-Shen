@@ -17,7 +17,7 @@ use open_shen_types::{
     AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, MonsterId,
     SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::{FightProps, Life, refresh};
+use open_shen_world_combat::{FightProps, KillHooks, Life, refresh};
 use open_shen_world_scene::aoi::{
     LoadAnchor, Visibility, VisionLevel, VisionSpec, VisionTable, activate_view, set_anchor,
 };
@@ -81,6 +81,10 @@ pub(crate) struct TestGadget {
     pub flow_platform: Option<FlowPlatform>,
 }
 
+/// A gadget's owner, read by world-combat's `KillHooks::gadget_owner` hook.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct TestOwner(pub Entity);
+
 #[derive(Resource)]
 pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
 
@@ -103,6 +107,8 @@ const TEST_PLUGIN: Plugin = Plugin {
     build: |r| {
         r.add(crate::PLUGIN);
         r.init_world(|world, _| {
+            world.get_resource_or_init::<KillHooks>().gadget_owner =
+                Some(|world, gadget| world.get::<TestOwner>(gadget).map(|owner| owner.0));
             world.insert_resource(MemberBuilders {
                 spawn: test_spawn,
                 revert: |world, entity, gadget| {

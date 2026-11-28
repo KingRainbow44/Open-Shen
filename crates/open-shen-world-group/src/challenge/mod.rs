@@ -1282,7 +1282,7 @@ mod tests {
     use super::*;
     use crate::challenge::record::ChallengeRecords;
     use crate::load::{UnloadReason, unload_group};
-    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP};
+    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TestOwner};
 
     const GUEST: Uid = Uid(2);
     const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1434,6 +1434,14 @@ function action_tagged(context, evt) return 0 end
 
         fn finishes(&mut self) -> Vec<(Recipient, DungeonChallengeFinishNotify)> {
             self.harness.sent::<DungeonChallengeFinishNotify>()
+        }
+
+        fn data_by_challenge(&mut self) -> Vec<(u32, u32)> {
+            self.harness
+                .sent::<ChallengeDataNotify>()
+                .into_iter()
+                .map(|(_, notify)| (notify.challenge_index, notify.value))
+                .collect()
         }
 
         fn data(&mut self) -> Vec<(u32, u32)> {
@@ -1834,9 +1842,50 @@ function action_tagged(context, evt) return 0 end
         world.react(mine, theirs, ReactionType::FREEZE);
         world.react(theirs, avatar, ReactionType::FREEZE);
         world.react(theirs, avatar, ReactionType::SWIRL_FIRE);
-        assert!(world.data().is_empty());
+        assert!(world.data_by_challenge().is_empty());
 
         world.react(mine, theirs, ReactionType::SWIRL_FIRE);
+        assert_eq!(world.data_by_challenge(), [(20, 1)]);
+        world.react(mine, avatar, ReactionType::FREEZE);
+        assert_eq!(world.data_by_challenge(), [(17, 1)]);
+    }
+
+    #[test]
+    fn a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s() {
+        let mut world = world();
+        world.begin(19, 19, &[1, 0, 0, 0, 2]).unwrap();
+        world.data();
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let monster = monster.unwrap();
+        let other = world.harness.member(world.group, MemberKind::Monster, 2);
+        let other = other.unwrap();
+
+        world.react(monster, other, ReactionType::CRYSTALLIZE_FIRE);
+        assert!(world.data().is_empty());
+        world.react(monster, world.avatar, ReactionType::CRYSTALLIZE_FIRE);
+        assert_eq!(world.data(), [(1, 1)]);
+    }
+
+    #[test]
+    fn an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone() {
+        let mut world = world();
+        world.begin(17, 17, &[8, 2]).unwrap();
+        world.data();
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let monster = monster.unwrap();
+        let gadget = world.harness.member(world.group, MemberKind::Gadget, 3);
+        let gadget = gadget.unwrap();
+        let owner = TestOwner(world.avatar);
+        world.harness.world.entity_mut(gadget).insert(owner);
+
+        world.report_reaction(monster, gadget, ReactionType::FREEZE);
+        open_shen_world_scene::entity::despawn_entities(
+            &mut world.harness.world,
+            &[gadget],
+            crate::spawn::MISS,
+        );
+        world.harness.settle();
+
         assert_eq!(world.data(), [(1, 1)]);
     }
 
