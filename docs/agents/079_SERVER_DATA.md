@@ -4002,4 +4002,3 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the rows recorded; a flag no 7.2 row sets stays unnamed, which
   changes nothing.
 - **Recorded:** `[11-28-2026]` plan 048, `feat/world-ability-client-recovery`.
-

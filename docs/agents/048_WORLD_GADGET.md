@@ -3961,4 +3961,3 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `KKIEMHEJMHG` (17 post-3.4 summons) or a bool no row sets can be either flag. Only an official
   spawn tells, so the gap moves to `079#summon-drop-and-elite-flags`. Behaviour unchanged: no 7.2
   summon drops or is elite, which every paired row agrees with.
-

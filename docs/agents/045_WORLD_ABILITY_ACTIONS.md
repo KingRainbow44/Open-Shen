@@ -2915,4 +2915,3 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     object's class methods during the heal to see whether any of them builds an invoke entry. No
     entry means the build is final; an entry with a body gives its 7.2 layout.
   - No code changed.
-

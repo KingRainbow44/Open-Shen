@@ -5553,4 +5553,3 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `overrides.json` holds both fields with `source` client. Golden test, seen failing first:
   `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`.
   Generator `--check` clean. In-game: PRO-314, not run.
-

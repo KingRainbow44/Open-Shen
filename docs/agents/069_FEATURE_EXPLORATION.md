@@ -2629,4 +2629,3 @@ None.
 - [11-28-2026] (16:50:00) The `isDefaultShowMark` recovery task is closed by official 3.4 data
   (017's entry of the same date); PLT-175 loses its client recovery blocker and keeps the server
   data one. Docs only.
-

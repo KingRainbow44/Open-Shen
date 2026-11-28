@@ -1358,4 +1358,3 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
 - [11-28-2026] (16:50:00) The glider pair in the table of keys to locate is recovered: 7.2's
   `FLEHHGDBLBH` is `flycloakId` and `FBBOPPGICOK` `materialId` (017's entry of that date). The
   `names/excel/` entry is a change in the resources repository, left for its owner (PLT-282).
-

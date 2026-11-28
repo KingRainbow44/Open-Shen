@@ -1147,4 +1147,3 @@ each proves:
   each flag's byte. Then hook the readers of `isSuccessWhenNotSettled`'s byte in `AFHGCLFGNOM`
   and `CHGOOIEBJNI` while a father ends over its running flagged child (the sandworm's 2012002
   or 2012003) to see what the client shows for it.
-
