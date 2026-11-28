@@ -174,6 +174,49 @@ fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Opti
             .is_some_and(|(polygon, pos)| polygon.contains(pos))
 }
 
+/// The enterable level 1 polygon holding `pos`, else a held area of `scene` no shape disproves.
+pub(crate) fn login_area(
+    tables: &SceneTables,
+    scene: SceneId,
+    pos: Vec3,
+    held: Option<CurrentArea>,
+) -> Option<CurrentArea> {
+    let held = held.filter(|area| area.scene == scene);
+    let shapes = tables.world_area_shapes.get(&scene);
+    let shaped =
+        |level1: AreaId| shapes.is_some_and(|shapes| shapes.level1.contains_key(&level1.0));
+    let around = shapes.and_then(|shapes| {
+        shapes
+            .level1
+            .iter()
+            .find(|&(&id, polygon)| polygon.contains(pos) && enterable(tables, scene, id))
+    });
+    let Some((&level1, _)) = around else {
+        return held.filter(|area| !shaped(area.level1));
+    };
+
+    let level2 = held
+        .filter(|area| area.level1.0 == level1)
+        .map_or(AreaId(0), |area| area.level2);
+
+    Some(CurrentArea {
+        scene,
+        level1: AreaId(level1),
+        level2,
+    })
+}
+
+/// What a level 1 report would be accepted for: a row of this scene listed in a city.
+fn enterable(tables: &SceneTables, scene: SceneId, level1: u32) -> bool {
+    let in_scene = find_area(&tables.world_areas, WorldAreaType::Level1, level1)
+        .is_some_and(|row| row.scene_id == scene);
+    in_scene
+        && tables
+            .cities
+            .iter()
+            .any(|city| city.area_id_vec.contains(&level1))
+}
+
 fn echo(req: &EnterWorldAreaReq) -> EnterWorldAreaRsp {
     EnterWorldAreaRsp {
         retcode: Retcode::SUCC.0,
@@ -367,8 +410,12 @@ type FactsFilter = Changed<SceneUnlockFacts>;
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{AreaPolygon, CityRow, WorldAreaShapes};
+
     use super::*;
-    use crate::enter::{TransferDest, TransferReason};
+    use crate::enter::{
+        LoginEnter, LoginEnterKind, TransferDest, TransferReason, begin_login_enter,
+    };
     use crate::kind::SceneKind;
     use crate::testing;
 
@@ -549,6 +596,136 @@ mod tests {
             .area_polygon_check = true;
         let rsp = enter(&mut harness, AREA_TYPE_LEVEL1, testing::UNSHAPED_AREA);
         assert_eq!(rsp.retcode, Retcode::AREA_NOT_IN_SCENE.0);
+    }
+
+    fn held(scene: SceneId, level1: u32, level2: u32) -> Option<CurrentArea> {
+        Some(CurrentArea {
+            scene,
+            level1: AreaId(level1),
+            level2: AreaId(level2),
+        })
+    }
+
+    #[test]
+    fn a_login_inside_an_area_polygon_takes_that_area() {
+        let harness = testing::harness();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let inside = Vec3::new(5.0, 300.0, -5.0);
+
+        let area = login_area(data.scene(), SceneId(3), inside, None);
+        assert_eq!(area, held(SceneId(3), testing::AREA, 0));
+
+        let area = login_area(
+            data.scene(),
+            SceneId(3),
+            inside,
+            held(SceneId(3), testing::AREA, testing::SUB_AREA),
+        );
+        assert_eq!(area, held(SceneId(3), testing::AREA, testing::SUB_AREA));
+
+        let area = login_area(
+            data.scene(),
+            SceneId(3),
+            inside,
+            held(SceneId(3), testing::UNSHAPED_AREA, testing::SUB_AREA),
+        );
+        assert_eq!(area, held(SceneId(3), testing::AREA, 0));
+    }
+
+    #[test]
+    fn a_login_outside_every_polygon_keeps_only_a_held_area_no_shape_disproves() {
+        let harness = testing::harness();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let outside = Vec3::new(50.0, 0.0, 50.0);
+        let login = |held| login_area(data.scene(), SceneId(3), outside, held);
+
+        assert_eq!(login(None), None);
+        assert_eq!(login(held(SceneId(3), testing::AREA, 0)), None);
+        assert_eq!(
+            login(held(SceneId(3), testing::UNSHAPED_AREA, 0)),
+            held(SceneId(3), testing::UNSHAPED_AREA, 0)
+        );
+        assert_eq!(
+            login(held(testing::DUNGEON, testing::UNSHAPED_AREA, 0)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_login_into_a_scene_without_shapes_keeps_only_that_scenes_held_area() {
+        let harness = testing::harness();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let login = |held| login_area(data.scene(), testing::DUNGEON, Vec3::ZERO, held);
+
+        assert_eq!(
+            login(held(testing::DUNGEON, 4, 6)),
+            held(testing::DUNGEON, 4, 6)
+        );
+        assert_eq!(login(held(SceneId(3), testing::AREA, 0)), None);
+        assert_eq!(login(None), None);
+    }
+
+    #[test]
+    fn a_login_skips_the_polygons_of_areas_the_client_could_not_enter() {
+        let (cityless, elsewhere, in_city) = (8, 9, 10);
+        let row = |id, scene_id, area_id1| WorldAreaRow {
+            id,
+            scene_id,
+            area_type: WorldAreaType::Level1,
+            area_id1,
+            ..WorldAreaRow::default()
+        };
+        let rows = vec![
+            row(1, SceneId(3), cityless),
+            row(2, testing::LOCKED_WORLD, elsewhere),
+            row(3, SceneId(3), in_city),
+        ];
+        let city = CityRow {
+            city_id: 1,
+            area_id_vec: vec![elsewhere, in_city],
+        };
+        let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
+        let road_points: Vec<Vec3> = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
+        let level1 = [cityless, elsewhere, in_city]
+            .map(|id| {
+                let road_points = road_points.clone();
+                (id, AreaPolygon { road_points })
+            })
+            .into();
+        let tables = SceneTables {
+            world_areas: Table::from_rows("WorldAreaConfigData.json", rows).unwrap(),
+            cities: Table::from_rows("CityConfigData.json", vec![city]).unwrap(),
+            world_area_shapes: [(SceneId(3), WorldAreaShapes { level1 })].into(),
+            ..SceneTables::default()
+        };
+
+        let area = login_area(&tables, SceneId(3), Vec3::ZERO, None);
+
+        assert_eq!(area, held(SceneId(3), in_city, 0));
+    }
+
+    #[test]
+    fn a_relogin_restores_the_area_without_a_client_report() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        enter(&mut harness, AREA_TYPE_LEVEL2, testing::SUB_AREA);
+        let area = harness.world.get::<CurrentArea>(owner).copied();
+        harness.settle();
+        let reported = harness.events::<WorldAreaEntered>().len();
+
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+        begin_login_enter(&mut harness.world, owner, relogin).unwrap();
+        harness.ready_and_init(harness.owner);
+        harness.done_and_post(harness.owner);
+
+        assert_eq!(harness.world.get::<CurrentArea>(owner).copied(), area);
+        assert_eq!(harness.events::<WorldAreaEntered>().len(), reported);
+
+        enter(&mut harness, AREA_TYPE_LEVEL1, testing::UNSHAPED_AREA);
+        let area = held(SceneId(3), testing::UNSHAPED_AREA, 0);
+        assert_eq!(harness.world.get::<CurrentArea>(owner).copied(), area);
     }
 
     #[test]
