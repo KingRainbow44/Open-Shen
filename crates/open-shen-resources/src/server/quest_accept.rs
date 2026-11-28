@@ -15,6 +15,8 @@ pub enum OverlaySource {
     Inferred,
     /// A server-only overlay row the pack ships as extracted data.
     Extracted,
+    /// Rebuilt from a recording of the official server.
+    Captured,
 }
 
 /// The server-only fields of one sub quest, which the client data never carries.
@@ -196,7 +198,7 @@ mod tests {
         let rows: Vec<QuestAcceptRow> = serde_json::from_str(
             r#"[{"subId": 1, "source": "Official"}, {"subId": 2, "source": "FanSeed"},
                 {"subId": 3, "source": "Curated"}, {"subId": 4, "source": "Inferred"},
-                {"subId": 5, "source": "Extracted"}]"#,
+                {"subId": 5, "source": "Extracted"}, {"subId": 6, "source": "Captured"}]"#,
         )
         .unwrap();
 
@@ -207,6 +209,7 @@ mod tests {
             OverlaySource::Curated,
             OverlaySource::Inferred,
             OverlaySource::Extracted,
+            OverlaySource::Captured,
         ];
         assert_eq!(sources, expected);
     }
