@@ -195,14 +195,15 @@ pub use excel::gadget::{
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
-    GcgBossLevelRow, GcgCardFaceRow, GcgCardRow, GcgCardType, GcgChallengeReward, GcgChallengeRow,
-    GcgCharRow, GcgCharacterLevelRow, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow,
-    GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgGameRewardRow, GcgGameRow,
-    GcgGatedLevel, GcgLevelCond, GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow,
-    GcgOtherLevelRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
-    GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
-    GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
-    GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgArenaScheduleRow, GcgArenaValueRow, GcgBossLevelRow, GcgCardFaceRow, GcgCardRow,
+    GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgCost,
+    GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
+    GcgElement, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, GcgLevelLockRow,
+    GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPointMotionType,
+    GcgProficiencyReward, GcgProficiencyRewardRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
+    GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
+    GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
+    GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};

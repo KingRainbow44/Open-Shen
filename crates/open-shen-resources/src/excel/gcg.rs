@@ -8,6 +8,7 @@ use tracing::warn;
 
 use crate::error::PackError;
 use crate::excel::item::{ConstValueRow, ConstValues};
+use crate::excel::tower::{LocalTime, local_time};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
@@ -37,6 +38,8 @@ const LEVEL_EXCEL: &str = "ExcelBinOutput/GCGLevelExcelConfigData.json";
 const LEVEL_LOCK_EXCEL: &str = "ExcelBinOutput/GCGLevelLockExcelConfigData.json";
 const PROFICIENCY_REWARD_EXCEL: &str = "ExcelBinOutput/GCGProficiencyRewardExcelConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/GCGMatchExcelConfigData.json";
+const ARENA_SCHEDULE_EXCEL: &str = "ExcelBinOutput/GCGArenaScheduleExcelConfigData.json";
+const ARENA_VALUE_EXCEL: &str = "ExcelBinOutput/GCGArenaValueExcelConfigData.json";
 const WEEK_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWeekLevelExcelConfigData.json";
 const WEEK_REFRESH_EXCEL: &str = "ExcelBinOutput/GCGWeekRefreshExcelConfigData.json";
 const SCENE_DISTRIBUTION_EXCEL: &str = "ExcelBinOutput/GCGSceneDistributionExcelConfigData.json";
@@ -710,6 +713,47 @@ impl Row for GcgMatchRow {
     }
 }
 
+/// One arena schedule; both times are the region's wall clock, `end_time` its last second.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgArenaScheduleRow {
+    pub schedule_id: u32,
+    #[serde(deserialize_with = "local_time")]
+    pub start_time: LocalTime,
+    #[serde(deserialize_with = "local_time")]
+    pub end_time: LocalTime,
+}
+
+impl Row for GcgArenaScheduleRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.schedule_id
+    }
+}
+
+/// The arena's one value row; its other three numbers are unnamed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgArenaValueRow {
+    pub id: u32,
+    pub match_id: u32,
+    /// Read by the 7.2 settle page as the hearts a run has.
+    #[serde(alias = "IJIPPEKAPHJ")]
+    pub fail_limit: u32,
+    /// Read by the 7.2 settle page as the count it shows the wins against.
+    #[serde(alias = "MGDDHIIPHBD")]
+    pub win_limit: u32,
+}
+
+impl Row for GcgArenaValueRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// Anything but a character guest is official's normal guest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgWeekNpcType {
@@ -915,6 +959,8 @@ pub struct GcgTables {
     /// Keyed by character card id.
     pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
     pub matches: Table<GcgMatchRow>,
+    pub arena_schedules: Table<GcgArenaScheduleRow>,
+    pub arena_values: Table<GcgArenaValueRow>,
     pub week_levels: Table<GcgWeekLevelRow>,
     /// Keyed by the lowest Invokation level each applies from.
     pub week_refreshes: Table<GcgWeekRefreshRow>,
@@ -962,6 +1008,8 @@ impl GcgTables {
             level_locks: load.table(LEVEL_LOCK_EXCEL),
             proficiency_rewards: load.table(PROFICIENCY_REWARD_EXCEL),
             matches: load.table(MATCH_EXCEL),
+            arena_schedules: load.optional_table(ARENA_SCHEDULE_EXCEL),
+            arena_values: load.optional_table(ARENA_VALUE_EXCEL),
             week_levels: load.table(WEEK_LEVEL_EXCEL),
             week_refreshes: load.table(WEEK_REFRESH_EXCEL),
             scene_distributions: load.table(SCENE_DISTRIBUTION_EXCEL),
@@ -1006,6 +1054,8 @@ impl GcgTables {
             self.level_locks.len(),
             self.proficiency_rewards.len(),
             self.matches.len(),
+            self.arena_schedules.len(),
+            self.arena_values.len(),
             self.week_levels.len(),
             self.week_refreshes.len(),
             self.scene_distributions.len(),
@@ -1155,6 +1205,32 @@ mod tests {
 
     use super::*;
     use crate::config::ResourcesConfig;
+
+    #[test]
+    fn arena_rows_read_the_schedule_times_and_the_limits_through_their_7_2_names() {
+        let schedule = r#"{"MBKBNADHJGO": 3543847719, "endTime": "2023-06-01 03:59:59",
+            "scheduleId": 6, "startTime": "2023-05-16 04:00:00"}"#;
+        let value = r#"{"EHGMBJCIEGB": 10, "EIHHBDKJPEG": 9, "IHFMIPFKADO": 120,
+            "IJIPPEKAPHJ": 3, "MAIHDBNKEGP": ["UI_GCG_ARENA_HONEOR_COUNT1"], "MGDDHIIPHBD": 5,
+            "id": 1, "matchId": 201}"#;
+
+        let schedule: GcgArenaScheduleRow = serde_json::from_str(schedule).unwrap();
+        let value: GcgArenaValueRow = serde_json::from_str(value).unwrap();
+
+        assert_eq!(schedule.schedule_id, 6);
+        assert_eq!(
+            schedule.start_time,
+            LocalTime::parse("2023-05-16 04:00:00").unwrap()
+        );
+        assert_eq!(
+            schedule.end_time,
+            LocalTime::parse("2023-06-01 03:59:59").unwrap()
+        );
+        assert_eq!(
+            (value.match_id, value.fail_limit, value.win_limit),
+            (201, 3, 5)
+        );
+    }
 
     #[test]
     fn character_rows_drop_their_tag_padding() {
