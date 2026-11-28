@@ -985,6 +985,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Recoverable per step: the `QuestProgressUpdateNotify` (down, 4955) for one talk of the list and
   a `QuestListUpdateNotify` (down, 24303) finishing or failing the step in the same burst means
   `LOGIC_OR`; a step that stays live until every content is met means `LOGIC_AND`.
+- [11-27-2026] plan 080: 110 more `Inferred` rows over 20 mains B3 to B6 had left for a
+  recording (4012; 15006, 16003, 16010; 24008, 24018, 24022, 25018, 25019, 25025, 25026, 25030,
+  40109, 40140; 74072, 74077, 74223, 75064, 75097, 76085): their anchors end on one accept cond,
+  or the commission entrance they anchor on now carries its `QUEST_COND_DAILY_TASK_START` row.
+  Still missing, recoverable per step as for B7: the comb of finish lists whose talks are the
+  `nextTalks` of one talk, so one dialog plays only one of them (4012's 401203 on talks 401225
+  and 401226; 48 post-3.4 steps with an accept row, 12 without). Official 3.4 to 4.0 give 86 such
+  lists `LOGIC_OR` and 3 another comb, so no offline rule settles them.
 
 ### Post-3.4 quest, talk and watcher server types
 
