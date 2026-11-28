@@ -388,19 +388,26 @@ mod tests {
         run.act = 4;
         run.state = RunState::AllFinish;
 
-        assert!(level_list(&acts, &run).iter().all(|level| level.is_finish));
+        let expected = [level(911, true), level(902, true), level(903, true)];
+        assert_eq!(level_list(&acts, &run), expected);
         assert_eq!(cur_level(&acts, &run), None);
     }
 
     #[test]
     fn the_list_stops_at_the_first_act_without_a_row_and_skips_other_runs_acts() {
+        let row = |schedule_id, difficulty_id, act_index, level_id| RoleCombatActRow {
+            difficulty_id,
+            level_id,
+            ..act(schedule_id, act_index, Some(149))
+        };
         let rows = vec![
-            act(31, 1, Some(149)),
-            act(30, 2, Some(150)),
-            act(31, 3, Some(151)),
+            row(31, 127, 1, 911),
+            row(30, 127, 2, 902),
+            row(31, 128, 2, 912),
+            row(31, 127, 3, 903),
         ];
 
-        assert_eq!(level_list(&acts(rows), &run()).len(), 1);
+        assert_eq!(level_list(&acts(rows), &run()), [level(911, false)]);
         assert!(level_list(&acts(Vec::new()), &run()).is_empty());
         assert_eq!(cur_level(&acts(Vec::new()), &run()), None);
     }
