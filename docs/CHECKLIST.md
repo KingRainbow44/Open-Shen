@@ -105,6 +105,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
 
+- [ ] **L23-1** (fixed for rerun) A co-op guest's mined area-2 ore and its picked drop did not
+  step `STEAL_FOOD_TIMES`. Official 3.4 steps the kind only from a gather point's F interact; a
+  mined ore's death only records its refresh, as the server already did, so the check now presses
+  F on point 804002 of group 133104804 (061, 11-27 entry). Tests: QST-168.
 - [ ] **L19-2** (fixed for rerun) Three co-op guest leave/rejoin cycles still make slow inputs.
   On the L21-2 rerun the host world's `slow_inputs` rose from 0 to 1 (`TowerAllDataReq`, which
   waited behind an untimed wake: ticks and timer wakes now warn with their own time) and the
