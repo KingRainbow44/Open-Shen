@@ -5408,7 +5408,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
   - unit-tested: world-gadget `both_alert_paths_ignore_a_monster_without_an_ai_config`,
     `both_alert_paths_ignore_a_friendly_monster`; resources
     `a_monster_config_reads_its_ai_friendliness_and_one_without_reads_zero`
-  - [ ] **In-game:** in co-op, the guest walks up to a wild boar (monster 28020301,
+  - [x] **In-game:** in co-op, the guest walks up to a wild boar (monster 28020301,
     friendliness 1) until it runs off, never hitting it, then the host kills it; only the host
     gets its Raw Meat (a hilichurl that noticed the guest drops for both, WLD-309).
 
@@ -14959,7 +14959,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** pick difficulty 1 and a team of two own characters, leaving the other slots empty (and a boss, if the page asks for one), and confirm; the server answers 28510 with retcode 0 and the client enters dungeon 20003 (scene 30002); difficulty 4 enters dungeon 20000. A team holding a character the player does not own is refused with 14276 and nothing is entered, and confirming again from inside the fight is refused with 14271.
     - FAIL 2026-11-28 lead25: confirm on Normal sent `LeyLineChallengeConfirmTeamReq` with `difficulty` 1 and no teams, 28510 came back with retcode 0 and the client entered dungeon 20003 (scene 30002); the client showed no team picker and the domain's exit button sent nothing, so the refusals and difficulty 4 were not reachable.
   - [ ] **In-game:** clear the boss; the Stygian Onslaught settle page shows the clear time (counted from the fight's start, not the loading) and a new record. A second client, a friend of the first, opens its profile: the Stygian Onslaught part shows the medal of the hardest difficulty cleared this season and that clear's time, as `GetPlayerSocialDetailRsp` carries them at 37 and 38 with this season's schedule id (5269013 in November 2026) at 39; a friend with no clear this season shows the part empty. Let the team fall in another run, or leave it: the settle page shows a failed run (26544 with `is_succ` false) and no record is kept.
-  - [ ] **In-game:** enter difficulty 1, then leave the domain by teleport (`tp 977 261 -196 3`); `DungeonSettleNotify` result 3 is followed by 26544 with `is_succ` false and no record is kept.
+  - [x] **In-game:** enter difficulty 1, then leave the domain by teleport (`tp 977 261 -196 3`); `DungeonSettleNotify` result 3 is followed by 26544 with `is_succ` false and no record is kept.
   - [ ] **In-game:** on a pack with the 7.2.0 overlay's inferred cond groups, finish quest 39604 and relog; activity 5269's `meet_cond_list` in `GetActivityInfoRsp` holds 5269001, and intro quest 71670's talk takes its cond-met branch.
 - [ ] **FUT-13** Stellar Reunion as 7.2 has it: eligibility, sign-in, missions and their watchers, privileges such as the resin discount.
   - blocked: client recovery (the 7.2 Stellar Reunion messages and client logic)
