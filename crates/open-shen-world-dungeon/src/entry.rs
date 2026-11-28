@@ -45,6 +45,7 @@ impl Progress<'_> {
 }
 
 /// An entrance's dungeons by the part official reads them from, each with a row.
+#[derive(Clone)]
 struct PointDungeons {
     own: Vec<DungeonId>,
     daily: Vec<DungeonId>,
@@ -244,15 +245,16 @@ pub fn daily_entrances(
         let point_id = row.dungeon_entry_id;
         let mut point =
             point_dungeons(data, scene_id, point_id, week_day, &roster).ok_or(point_id)?;
+        // Official 3.4 sends no list, so the 7.2 one skips the gate the recommendation takes.
+        let dungeons = point.clone().into_list();
         let has_unlocked = |dungeon: &DungeonId| progress.has_unlocked(data, *dungeon);
         point.own.retain(has_unlocked);
         point.daily.retain(has_unlocked);
 
-        let dungeons = point.into_list();
         listed.push(DailyEntrance {
             config_id: row.id,
             point_id,
-            recommend: recommend(data, &dungeons, progress.level),
+            recommend: recommend(data, &point.into_list(), progress.level),
             explorable: is_explorable(row, progress.level, &finished),
             dungeons,
         });
@@ -675,15 +677,15 @@ mod tests {
     }
 
     #[test]
-    fn the_handbook_gates_the_days_dungeons_too() {
+    fn the_handbook_recommends_past_gated_dungeons_but_lists_them_all() {
         let data = prev_gated();
 
         let before = handbook_row(&data, &[]);
         let after = handbook_row(&data, &[5008, 1]);
 
-        assert_eq!(before.dungeons, ids(&[5008, 1]));
+        assert_eq!(before.dungeons, ids(&[5008, 5009, 1, 2]));
         assert_eq!(before.recommend, Some(DungeonId(5008)));
-        assert_eq!(after.dungeons, ids(&[5008, 5009, 1, 2]));
+        assert_eq!(after.recommend, Some(DungeonId(5009)));
     }
 
     #[test]
