@@ -7,7 +7,7 @@ use open_shen_player_watcher::{
     self as watcher, Step, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
 use open_shen_proto::game::{ActionReasonType, ActivityUpdateWatcherNotify, ActivityWatcherInfo};
-use open_shen_resources::{ActivityWatcherRow, WatcherTriggerType, reward};
+use open_shen_resources::{WatcherTriggerType, reward};
 use open_shen_types::{ItemCount, Retcode};
 use tracing::{debug, warn};
 
@@ -145,7 +145,11 @@ pub(crate) fn watcher_info(
     id: u32,
 ) -> ActivityWatcherInfo {
     let data = &world.resource::<GameData>().0;
-    let total = data.activity().watchers.get(id).map_or(1, engine_total);
+    let total = data
+        .activity()
+        .watchers
+        .get(id)
+        .map_or(1, |row| row.progress);
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -177,7 +181,7 @@ pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: Acti
 
     let mut finished = Vec::new();
     for &id in &row.watchers {
-        let Some(total) = tables.watchers.get(id).map(engine_total) else {
+        let Some(total) = tables.watchers.get(id).map(|row| row.progress) else {
             continue;
         };
         let saved =
@@ -187,11 +191,6 @@ pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: Acti
         }
     }
     mark_finished(world, player, activity, &finished);
-}
-
-/// What the engine counts to: `WatcherConfig::new` floors a missing `progress` (1517701) at 1.
-fn engine_total(row: &ActivityWatcherRow) -> u32 {
-    WatcherConfig::new(&row.trigger_config, row.progress).progress
 }
 
 fn mark_finished(world: &mut World, player: Entity, activity: ActivityId, ids: &[u32]) {
@@ -463,30 +462,31 @@ mod tests {
     #[test]
     fn a_watcher_finished_when_added_reaches_the_client_once() {
         let mut harness = Harness::new();
-        write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 2);
+        harness.set_level(ZERO_WATCHER_LEVEL - 1);
         harness.sent();
+        let player = harness.player;
 
-        harness.apply_next(vec![month(1, NURSERY_BANNER)]);
-        let first = notified(&mut harness, NURSERY_WATCHER);
-        write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 1);
+        harness.apply_next(vec![month(1, ZERO_BANNER)]);
+        let first = notified(&mut harness, ZERO_WATCHER);
+        watcher::add_raw(&mut harness.world, player, ZERO_WATCHER, 1);
+        harness.settle();
 
         assert_eq!(first.len(), 1);
-        assert_eq!((first[0].cur_progress, first[0].total_progress), (2, 2));
-        assert!(notified(&mut harness, NURSERY_WATCHER).is_empty());
-        let finished = harness.record(NURSERY_BANNER).finished_watchers;
-        assert!(finished.contains(&NURSERY_WATCHER));
+        assert_eq!((first[0].cur_progress, first[0].total_progress), (0, 0));
+        assert!(notified(&mut harness, ZERO_WATCHER).is_empty());
+        let finished = harness.record(ZERO_BANNER).finished_watchers;
+        assert!(finished.contains(&ZERO_WATCHER));
     }
 
     #[test]
     fn an_auto_grant_watcher_finished_when_added_is_claimed() {
         let mut harness = Harness::new();
+        harness.set_level(ZERO_WATCHER_LEVEL - 1);
 
-        write(&mut harness, NURSERY_LEVEL, ExhibitionField::Accumulable, 2);
+        harness.apply_next(vec![month(1, ZERO_BANNER)]);
 
-        harness.apply_next(vec![month(1, NURSERY_BANNER)]);
-
-        let record = harness.record(NURSERY_BANNER);
-        assert!(record.taken_watchers.contains(&NURSERY_AUTO_WATCHER));
+        let record = harness.record(ZERO_BANNER);
+        assert!(record.taken_watchers.contains(&ZERO_AUTO_WATCHER));
         assert_eq!(harness.count(GEM), 10);
     }
 
