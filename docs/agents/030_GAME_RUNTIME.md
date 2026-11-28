@@ -1434,3 +1434,18 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
     holds under ACC-41, ACC-13, ACC-44 and ACC-47, where their state lives (all ticked there but
     ACC-44's co-op reminder; none was run in this task). The list now names the catalogue
     features.
+- [11-28-2026] (10:42:00) on `fix/game-rejoin-first-invocations-stall` (ACC-42, L25-5 on MAIN93):
+  the host world's `slow_inputs` rose from 21 to 68 over three guest rejoins, with
+  `CombatInvocationsNotify took 113.946868ms` and `141.926679ms` at the second and third. The
+  slow input time runs from the packet's arrival to its flush, so it counts the inbox wait. Both
+  warned packets arrived in the host client's 100 ms `UnionCmdNotify` batch while the guest's
+  `enter of` call was running, and ran within about a millisecond of the call's end at 0 major
+  faults: the first invocations after a join do no costly work of their own. The 15 new slow
+  inputs at the second rejoin are that one batch; the 32 at the third are the batch behind that
+  enter plus the batches behind the 162 ms host world leave at 15:30:02. Each slow call was
+  paging in: the enters took 148.8, 106.9 and 137.8 ms with 6955, 6995 and 7338 major faults and
+  that leave 5096, while the rejoin 75 s after the first join took 37.3 ms with 494 faults and
+  added no slow input, which is about 11 to 15 µs a fault on this host's zram swap. The guest
+  world logged nothing slow. No code changed, and the extended rejoin bench was not run, as this
+  run's memory rules allow no ignored load tests; the warm rejoin already gives the in-memory
+  cost. Still waits on the swap decision of the 11-27 entry. In-game check under ACC-42, not run.
