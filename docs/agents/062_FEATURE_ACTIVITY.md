@@ -524,15 +524,21 @@ id)` (rows of the other watcher tables with their own kind); at settle or drop i
 activity id and activity id to score reward rows.
 
 - `WatcherProgressed` whose `watcher_id` has one of this crate's kinds and an indexed id of an
-  `Open` record sends `ActivityUpdateWatcherNotify` (the wire carries `watcher_id.id`).
-  A watcher with `status == WatcherStatus::Finished` whose row is `isAutoGrant` is claimed at
-  once as below, without a request.
+  `Open` record sends `ActivityUpdateWatcherNotify` (the wire carries `watcher_id.id`). An id
+  with no `NewActivityWatcherConfigData` row is ignored, as official
+  `PlayerActivityComp::onWatcherProgressUpdate`, and no list or notify ever carries one.
+  A watcher's first finish (official `onWatcherProgressUpdate`) joins `finished_watchers`, is
+  deleted from 061 (`player_watcher::delete`, no change notify), updates the conds, is claimed
+  at once when its row is `isAutoGrant` (the checks and grant below, without their notify and
+  cond update, as official `takeWatcherReward`), and only then sends its one notify. A finished
+  or taken watcher is never added again (official `tryRegisterWatcher`).
 - `ActivityTakeWatcherRewardReq { activity_id, watcher_id }` checks, in order: record `Open`
   and `begin <= now < end` (`ActivityRecord::is_opening`, `ACTIVITY_CLOSE`), watcher belongs to
   it (`ACTIVITY_CLOSE`), finished (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken
   (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then `grant(reward::items(rewardID),
-  ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`, `update_conds`, send the
-  watcher notify, respond.
+  ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`, `update_conds`, respond. No
+  `ActivityUpdateWatcherNotify`, as official: the 7.2 client's reply handler marks the watcher
+  taken itself (Progress 11-28).
 - `ActivityTakeWatcherRewardBatchReq { activity_id, watcher_id_list }` (official
   `onActivityTakeWatcherRewardBatchReq`): a closed record is `ACTIVITY_CLOSE`; otherwise each id
   is claimed as above under `ActionReason::ACTIVITY_WATCHER_BATCH`, a refused one is skipped, and
@@ -3559,8 +3565,8 @@ Sent: `ActivityScheduleInfoNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcher
 `ActivityCondStateChangeNotify`, `OpActivityStateNotify` and `OpActivityDataNotify` (the login
 burst, then on a change), `OpActivityUpdateNotify` (a spent bonus), the matching responses.
 
-Orderings: a watcher claim sends the item notifies, then `ActivityUpdateWatcherNotify`, then any
-`ActivityCondStateChangeNotify`, then the response. A calendar change sends
+Orderings: a watcher claim sends the item notifies, then any `ActivityCondStateChangeNotify`,
+then the response. A calendar change sends
 `ActivityScheduleInfoNotify` before the `ActivityInfoNotify` of each activity it opened or
 settled.
 
@@ -5014,3 +5020,73 @@ entry, set through admin):
   answered `FAIL`. Official 3.4 has no such source type; its rows now enter the dungeon map as
   `SOURCE_TYPE_DUNGEON` rows do (`a_reliquary_dungeon_bonus_lists_its_dungeons_and_no_blossom`,
   seen failing first), DUN-96 carries the in-game check.
+- [11-28-2026] On `fix/feature-activity-watcher-finish-like-official`: an activity watcher's
+  first finish now runs as official 3.4 `BaseActivity::onWatcherProgressUpdate`: the finished
+  set, `delWatcher` (061's `player_watcher::delete`, no `WatcherChangeNotify`), the cond update,
+  the auto claim for an `isAutoGrant` row and then one `ActivityUpdateWatcherNotify`, built after
+  the claim so it shows the watcher taken. The auto claim is official `takeWatcherReward` alone
+  (no notify, no cond update). `ActivityTakeWatcherRewardReq` keeps its notify and cond update,
+  which official's handler does not send (left as is, a follow-up). Deleted at its finish, a
+  `COMBAT_CONFIG_COMMON` activity watcher stops granting its ability group there, as official
+  `processAbilityGroupOnDelWatcher`. A finished or taken watcher is not added again at a login
+  (official `tryRegisterWatcher`), and a save made while finished watchers stayed live drops
+  their progress then. Readers of the live watcher: only the arena's two level checks
+  (`findNormalChallengeWatcherList` and `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`) read
+  its status; they now read official `isWatcherFinished` over the record (finished or taken),
+  a live finished watcher still counting, as the seam reports a won level while that level's
+  `WatcherProgressed` is queued. The channeller slab and the other kinds only step their
+  watchers; their tests now read a watcher as the client sees it (`Harness::watcher_cur`).
+  Tests `an_auto_grant_watcher_s_first_finish_sends_one_notify_after_its_claim`,
+  `an_activity_watcher_is_deleted_at_its_first_finish`,
+  `a_finished_watcher_stays_finished_silent_and_unregistered_on_relog`,
+  `an_extra_level_opens_once_its_normal_level_watchers_finished_and_were_deleted` and the old
+  save test's new asserts, seen failing first;
+  `a_level_deleted_at_its_finish_and_one_still_queued_both_count_for_the_mission` guards the
+  mission check. In-game check under FEA-336, not run.
+- [11-28-2026] On `fix/feature-activity-take-watcher-reward-official`, the two follow-ups the entry
+  above left:
+  - `ActivityTakeWatcherRewardReq` and the batch claim no longer send
+    `ActivityUpdateWatcherNotify`; official `onActivityTakeWatcherRewardReq` and
+    `onActivityTakeWatcherRewardBatchReq` send only their response. The 7.2 client's reply
+    handlers (6246 at 0x14ED6D7A0, 8777 at 0x14ED266D0, both from the activity module's packet
+    switch 0x14ED85190) read a zero retcode, find the activity by the reply's activity id, set
+    the taken byte of the listed watcher (each listed one for the batch), refresh the activity's
+    views and raise its change event, so the reply alone shows the watcher taken. The cond update
+    after a claim stays (agent pick): no 3.4 cond reads the taken set, so it changes nothing an
+    official cond would show, and 7.2's `NOT_TAKE_ALL_WATCHER` (74 rows, post-3.4) changes only
+    at a claim. Test `a_claim_and_a_batch_claim_send_no_watcher_notify`, seen failing first.
+  - A watcher with no `NewActivityWatcherConfigData` row: official 3.4 never sends one. There is
+    no `u32::MAX` total: `PlayerActivityComp::onWatcherProgressUpdate` drops a progress event
+    whose row is missing before any activity sees it, `fillWatcherProtoList` (base and every
+    kind) skips the id, and `fillWatcherProto` sets the total from the row alone. The total of 1
+    is gone with the case: `on_progressed` ignores the id (no finish, no delete, no notify, no
+    cond update) and `watcher_info` returns none for it. The 7.2 pack lists no such id (all 4057
+    `watcherId` entries have a row), so the client never sees one and how it would show a total
+    was not read. Test `progress_of_a_watcher_with_no_row_reaches_no_one` (fixture
+    `ROWLESS_WATCHER` on `BANNER`), seen failing first.
+  - Seen and left (follow-up): official answers a claim of a closed activity with the
+    activity and watcher ids unset; ours echoes both. A watcher with a row, unfinished and not
+    live gets an all-zero `ActivityWatcherInfo` from official `fillWatcherProto` (its -1 return
+    leaves the entry empty); ours lists it at 0 of its total.
+  - In-game check added under FEA-337 and FEA-338's reworded, both blocked on R12-1, not run.
+- [11-28-2026] On `fix/feature-activity-watcher-reply-fields-official`, the follow-ups the entry
+  above left:
+  - `ActivityTakeWatcherRewardRsp` leaves `activity_id` and `watcher_id` unset when the activity
+    has no record or is not opening (retcode `ACTIVITY_CLOSE`), as official
+    `onActivityTakeWatcherRewardReq`, which sets both only past its `isOpening` check; every
+    refusal from `takeWatcherReward` itself (not finished, taken, a watcher of another activity)
+    still echoes both. The batch reply already matched: official
+    `onActivityTakeWatcherRewardBatchReq` sets `activity_id` before its check, so a closed
+    activity's batch reply keeps it. The 7.2 reply handler (6246 at 0x14ED6D7A0) reads the ids
+    only on a zero retcode. Test `a_claim_of_a_closed_activity_leaves_its_ids_unset`, seen
+    failing first.
+  - `watcher_info` answers official `fillWatcherProto` for a watcher with a row, unfinished and
+    not live: an all-zero `ActivityWatcherInfo` (no `watcher_id`, no progress, no total, not
+    taken), still listed in the info. In the 7.2 client every watcher read matches entries by
+    `watcher_id`, so the zero entry matches no watcher and the watcher reads as having none:
+    the finished check (0x14ED180C0) says not finished, the all-finished check over an id list
+    (0x14ED18840) does not count it against, and the taken check (0x14ED22880) says taken once
+    the list holds any entry. Whether an event page then hides its row or shows it claimed was
+    not read (per page view, no runtime read). Test
+    `an_unfinished_watcher_that_is_not_live_is_an_all_zero_entry`, seen failing first. No
+    in-game check changes.

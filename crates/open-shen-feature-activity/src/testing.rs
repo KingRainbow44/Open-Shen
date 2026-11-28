@@ -56,9 +56,10 @@ use crate::event::{
 };
 use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
 use crate::ids::ActivityId;
+use crate::index::ActivityIndex;
 use crate::lifecycle::on_group_bundle_finished;
 use crate::record::{Activities, ActivityRecord};
-use crate::watcher::take_watcher_reward;
+use crate::watcher::{take_watcher_reward, watcher_info};
 use crate::winter_camp::WinterCampReads;
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -99,6 +100,8 @@ pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
 /// Pays `NOT_MATERIAL` and three `GEM`.
 pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
+/// Listed by `BANNER` with no watcher row.
+pub(crate) const ROWLESS_WATCHER: u32 = 15_072_005;
 pub(crate) const ZERO_WATCHER: u32 = 1_517_701;
 /// Test-only auto-grant twin of 1517701.
 pub(crate) const ZERO_AUTO_WATCHER: u32 = 1_517_702;
@@ -682,7 +685,13 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_id: BANNER,
         activity_type: TypeName::Known(NewActivityType::GeneralBanner),
         cond_group: vec![COND_DAY_ONE, COND_WATCHER, COND_EARLY],
-        watchers: vec![WATCHER, AUTO_WATCHER, DISUSED_WATCHER, MIXED_WATCHER],
+        watchers: vec![
+            WATCHER,
+            AUTO_WATCHER,
+            DISUSED_WATCHER,
+            MIXED_WATCHER,
+            ROWLESS_WATCHER,
+        ],
         dungeons: vec![DUNGEON],
     };
     let zero_banner = NewActivityRow {
@@ -2384,6 +2393,14 @@ impl Harness {
         let claimed = take_watcher_reward(&mut self.world, player, activity, watcher, reason);
         self.settle();
         claimed.map(drop)
+    }
+
+    /// As the client sees it: a finished watcher, no longer live, at its total.
+    pub(crate) fn watcher_cur(&self, watcher_id: u32) -> u32 {
+        let activity = self.world.resource::<ActivityIndex>().watcher(watcher_id);
+        let activity = activity.expect("an indexed activity watcher");
+        let info = watcher_info(&self.world, self.player, activity, watcher_id);
+        info.map_or(0, |info| info.cur_progress)
     }
 
     /// Moves every watcher whose first param is empty or `param` by one.

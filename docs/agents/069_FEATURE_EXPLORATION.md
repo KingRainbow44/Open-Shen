@@ -895,21 +895,39 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead or its saved
   group bin's killed record names it (official `isGroupMonsterAlive` reads the bin's
   `del_monster_list` for a group not loaded). World-group answers both with
-  `load::is_monster_dead(world, scene, group_id, config_id) -> bool`, the loaded `GroupRecords`
-  else the saved `world-group/group` part, as `load::last_refresh`. A killed
+  `load::is_monster_dead(world, scene_id, group_id, config_id) -> bool`, the loaded
+  `GroupRecords` else the saved `world-group/group` part, as `load::last_refresh`. A killed
   one-off monster also lists as dead, though official reads only the init-suite record, which a
   refresh clears (agent: world-group never respawns a one-off kill).
 - `next_refresh_time` is official `getNextRefreshTimeAndRefreshInterval` over the group entry's
   `refresh_id` policy and the group's last refresh; once now is past it, the enemy lists alive
   (official `isGroupMonsterAlive` is read only before it). The last refresh is official
   `SceneBlockGroupComp::getGroupLastRefreshTime`: the loaded group's, else the saved group bin's
-  `last_refresh_time`, else 0. World-group answers it with `load::last_refresh(world, scene,
+  `last_refresh_time`, else 0. World-group answers it with `load::last_refresh(world, scene_id,
   group_id) -> UnixMillis` (the loaded `GroupRecords`, else the `world-group/group` part of the
   group's saved envelope in the block store or the instance seeds, else 0), and the seam takes the
-  policy from the block entry's `refresh_id`, loaded or not. A group without a policy row sends 0
-  and keeps the alive rule above (agent: the decompiled sources lack the refresh id overload's
-  missing-row value). Test (world-group): a loaded group's, an unloaded saved group's and a never
-  saved group's last refresh.
+  policy from the block entry's `refresh_id`, loaded or not. Official answers `u32::MAX` for both
+  `next_refresh_time` and `refresh_interval` when the group has no refresh id (0), its id has no
+  policy row (logged as `can not find refresh config`), the row has no time points, or its type is
+  none of the four it refreshes on; now never passes it, so the alive rule above holds. Open Shen
+  sends 0 for both in those cases instead (agent decision, 11-28-2026 entry): the 7.2 client runs
+  a dead place's respawn countdown from `u32::MAX`, about 694000 hours. Tests (world-group): a
+  loaded group's, an unloaded saved group's and a never saved group's last refresh; (seam)
+  `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`.
+- Official `getInvestigationMonsterStatus` skips a group (logging why) when `World::getScene`
+  fails, when the scene has no script config, and when the group has no script or no group info;
+  it skips a monster config the group script lacks. `getScene` makes a scene not made yet, and
+  `PlayerWorld::createScene` fails only for a scene without a row or whose type is neither world
+  nor room (`isPlayerScene`). So a place is skipped when its group is in no scene script, its
+  script does not load, or its scene's row is missing or neither world nor room; a scene Open
+  Shen has not spawned is not skipped, and its places read their saved state as an unloaded
+  group's. World-group's `load::last_refresh`, `load::is_monster_dead` and `load::is_dead` take
+  the scene id and read the block store when the scene is not spawned (agent: read rather than
+  spawn the scene, so the request spawns nothing; the reply is the same). The lock is settled
+  before any group (official returns the lock state first), so a skip never touches a locked
+  enemy; an open enemy left with no place is left out, as above. Tests (seam):
+  `an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out`,
+  `a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh`.
 - The tracked enemy (`TrackedMonster`, set by `MarkTargetInvestigationMonsterNotify`) is
   refreshed as official `refreshTrackingTarget`: on `MonsterDied` of the tracked scene, group and
   monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
@@ -924,8 +942,21 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   script gadget naming the monster's config id, as 048's boss chests do. Test (seam):
   `an_enemy_with_a_boss_chest_lists_its_resin_and_no_discount_outside_weekly_bosses`. In-game:
   the handbook entry of a world weekly boss shows its resin cost and the week's discount.
-- Not built: the boss chest counts (no 7.2 field carries them), `refresh_interval` (no 7.2
-  field), `exist_group_variable`, `is_use_group_position` and the replaced-group skip.
+- The boss chest counts and `refresh_interval`, official `getInvestigationMonsterStatus`: a
+  candidate's `max_boss_chest_num` is the same chest's `take_num` and `boss_chest_num` is
+  player-core's `boss_chest_takes` for the place's scene, group and chest (official
+  `refreshAndGetBossChestTakeNum`), both 0 without a chest. `refresh_interval` is the interval half
+  of the policy's `getNextRefreshTimeAndRefreshInterval`
+  (`RefreshPolicyRow::refresh_interval`), 0 without a policy as `next_refresh_time` (official
+  `u32::MAX`, kept at 0 as above). The 7.2 client shows the chest line as `max - takes` over
+  `max` while `max` is 1 to 99, and runs a place's respawn countdown only while
+  `refresh_interval` is nonzero (009, 11-28 entry). Tests
+  (seam): `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`,
+  `a_place_lists_its_group_s_refresh_interval`,
+  `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`.
+- Not built: `next_boss_chest_refresh_time` (7.2 field not settled: 11 carries AstaPS's name but
+  no reader was located), `exist_group_variable`, `is_use_group_position` and the replaced-group
+  skip.
 
 ### `routine` (stage 3)
 
@@ -1887,9 +1918,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   a loaded group's refresh time in the enemy list.
 - [x] An unloaded group's refresh time in the enemy list, from its saved last refresh
   (`load::last_refresh`); tests first.
-- [ ] Enemy list fields not built: the boss chest counts, which no 7.2 field carries.
+- [ ] Enemy list fields not built: `next_boss_chest_refresh_time`, whose 7.2 field is not settled.
   - [x] `resin` and the weekly boss discount, as designed under the enemy list (M8 sweep F);
     tests first.
+  - [x] The boss chest counts and `refresh_interval` (7.2 fields 2, 14 and 13); tests first.
 - [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
   has no 7.2 command).
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
@@ -2582,3 +2614,41 @@ None.
   at 2, 8, 11, 13 and 14 unmapped, and AstaPS gives 8, 11 and 13 as `map_layer_id`,
   `refresh_interval` and `next_boss_chest_refresh_time`, so 2 and 14 may carry the boss chest
   counts FEA-153 waits on.
+- [11-28-2026] (04:40:25) On `fix/proto-v72-investigation-monster-fields` (FEA-153): client
+  recovery of `InvestigationMonsterInfo`'s unmapped uint32s (009 entry of the same time). The
+  Enemies page fill copies 2, 11, 13 and 14 into its 96-byte record and leaves 8 out; the detail
+  fill shows the boss chest line from 14 and 2, and the list cell and detail fill hand 13 to the
+  respawn countdown beside `next_refresh_time`. 2 is `boss_chest_num`, 14 `max_boss_chest_num` and
+  13 `refresh_interval` (AstaPS names 13 `next_boss_chest_refresh_time` and 11
+  `refresh_interval`; the countdown reading 13 as its run flag decides against that, an agent
+  reading). 11 and 8 stay unmapped (no reader of 11 located; 8 never reaches the record), as do
+  the bools 3 and 4. Built as designed under `investigation`; resources and seam tests seen
+  failing against `todo!()` stubs first. Official 3.4 sends `u32::MAX` for both
+  `next_refresh_time` and `refresh_interval` when the group has no refresh id or its row is
+  missing; the list keeps sending 0 for both, as before.
+- [11-28-2026] (06:01:33) On `fix/game-enemies-tab-missing-refresh-policy` (FEA-152): the
+  no-policy Enemies tab refresh values. Official 3.4's refresh id overload of
+  `getNextRefreshTimeAndRefreshInterval` answers `u32::MAX` for both halves when the id is 0 or
+  has no row (logging `can not find refresh config`), and the time-point overload does the same
+  for an empty point list or a type outside the four; the earlier note that the missing-row value
+  was absent from the sources was wrong. Open Shen's `group_next_refresh` is None in exactly those
+  cases. On the 7.2 client a dead place hands both values to the respawn countdown (list cell
+  0x14B96BA30, detail fill 0x14B94E630); the tick (0x14FFB5030) runs on the nonzero interval and
+  prints `(u32::MAX - now) / 3600`, about 694000 hours, and the detail fill also shows its respawn
+  line while now is before `next_refresh_time`. With 0 the tick never runs and that line stays
+  hidden, so the reply keeps 0 for both (agent decision). Live places take the level branch and
+  never read either value. Pinning test (seam)
+  `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, green on its first run since
+  no behaviour changed. The new FEA-152 check is not run.
+- [11-28-2026] (06:49:27) On `fix/game-enemies-tab-skip-missing-scene` (FEA-152): the Enemies
+  tab's per-group failures. Official 3.4 `getInvestigationMonsterStatus` skips a group when
+  `World::getScene` fails, the scene has no script config, or the group has no script or group
+  info, and skips a monster config its script lacks; the lock state is settled before any group,
+  and an enemy left with no place is left out. `World::getScene` makes a scene it does not hold
+  through `PlayerWorld::createScene`, which fails only without a scene row or for a type other
+  than world or room, so a scene not made yet is not a failure: its groups read as unloaded ones.
+  Open Shen listed a place in a scene it had not spawned as alive with refresh 0; skipping it
+  would have hidden places official lists. Built as designed under
+  `investigation`: such places read their saved kill and last refresh by scene id, and a group
+  whose scene row is missing or neither world nor room is skipped. Seam tests seen failing
+  against the old code first. The new FEA-152 check is not run.

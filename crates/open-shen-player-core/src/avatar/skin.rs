@@ -41,8 +41,8 @@ pub struct AvatarFashion {
     pub flycloak: Option<FlycloakId>,
 }
 
-/// AstaPS's never-expiring `expire_time`; the 7.2 client's reading of it is not recovered.
-const SKIN_NEVER_EXPIRES: u64 = 253_402_300_799_000;
+/// Never expires: official 3.4 leaves the expiry unset; the 7.2 client keeps its low 32 bits.
+const SKIN_NEVER_EXPIRES: u64 = 0;
 
 /// Built only by `check_wear_skin`.
 #[derive(Debug)]
@@ -574,7 +574,7 @@ mod tests {
     }
 
     #[test]
-    fn the_weapon_skin_data_lists_each_skin_with_its_wearers() {
+    fn the_weapon_skin_data_lists_each_skin_with_its_wearers_and_no_expiry() {
         let (mut harness, [(_, other_guid), (_, aether_guid)]) = with_two_avatars();
         let player = harness.player;
         unlock_weapon_skins(&mut harness.world, player, &[BOW_SKIN, SWORD_SKIN]);
@@ -597,10 +597,7 @@ mod tests {
         wearers.sort_unstable();
         assert_eq!(
             infos,
-            [
-                (SWORD_SKIN.0, wearers, SKIN_NEVER_EXPIRES),
-                (BOW_SKIN.0, Vec::new(), SKIN_NEVER_EXPIRES),
-            ]
+            [(SWORD_SKIN.0, wearers, 0), (BOW_SKIN.0, Vec::new(), 0)]
         );
     }
 

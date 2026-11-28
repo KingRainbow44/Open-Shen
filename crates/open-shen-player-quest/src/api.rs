@@ -183,6 +183,15 @@ pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool 
     state(world, player, quest) == QuestState::Finished
 }
 
+/// A rewind step with no accept row: a rollback to it, at a login too, removes it for good.
+pub fn rollback_removes(world: &World, quest: QuestId) -> bool {
+    tables(world)
+        .quest()
+        .subs
+        .get(quest)
+        .is_some_and(|row| row.is_rewind && row.accept.is_none())
+}
+
 pub fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState> {
     let parent = world.get::<QuestBook>(player)?.parent(main)?;
     Some(parent.state)
@@ -214,7 +223,20 @@ mod tests {
 
     use super::*;
     use crate::handler::Handlers;
-    use crate::testing::{GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, Harness};
+    use crate::testing::{
+        GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, Harness, REWIND, ROWLESS_REWIND, ROWLESS_STEP,
+    };
+
+    #[test]
+    fn only_a_rewind_step_with_no_accept_row_is_removed_by_a_rollback() {
+        let harness = Harness::new();
+
+        let removes = |quest| rollback_removes(&harness.world, quest);
+
+        assert!(removes(ROWLESS_REWIND));
+        assert!(!removes(ROWLESS_STEP));
+        assert!(!removes(REWIND));
+    }
 
     #[test]
     fn a_gm_finish_that_ends_a_main_runs_the_glider_flag_of_the_step_it_skipped() {

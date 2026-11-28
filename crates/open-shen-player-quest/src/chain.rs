@@ -53,6 +53,8 @@ pub enum Class {
     External,
     /// A player action the client reports; assumed to happen once.
     Client,
+    /// A global var only server group Lua writes; assumed once, it needs the group's script.
+    Group,
 }
 
 /// A client event a step needs; kinds are excel names, `QUEST_CONTENT_GADGET_STATE_CHANGE`.
@@ -63,6 +65,7 @@ pub enum Touch {
     LuaNotify(Box<str>),
     Content(Box<str>),
     Cond(Box<str>),
+    GroupVar { var: u32, groups: Box<[u32]> },
 }
 
 impl Touch {
@@ -73,6 +76,7 @@ impl Touch {
             Self::Plot(_) => "plot",
             Self::LuaNotify(_) => "Lua notify",
             Self::Content(kind) | Self::Cond(kind) => kind,
+            Self::GroupVar { .. } => "group Lua global var",
         }
     }
 }
@@ -84,6 +88,10 @@ impl fmt::Display for Touch {
             Self::Plot(plot) => write!(f, "plot {plot}"),
             Self::LuaNotify(key) => write!(f, "Lua notify {key}"),
             Self::Content(kind) | Self::Cond(kind) => f.write_str(kind),
+            Self::GroupVar { var, groups } => {
+                let groups: Vec<String> = groups.iter().map(u32::to_string).collect();
+                write!(f, "global var {var} of group {}", groups.join(", "))
+            }
         }
     }
 }
@@ -161,6 +169,8 @@ pub struct ChainReport {
     pub outcome: Outcome,
     pub touchpoints: Vec<Touchpoint>,
     pub external: Vec<Touchpoint>,
+    /// Global vars group Lua writes, assumed set; each needs its groups' scripts.
+    pub server_data: Vec<Touchpoint>,
     /// Times eight days were let pass for a time var.
     pub waits: u32,
     /// Talks whose finish exec the server refused, so no quest heard them.
@@ -186,6 +196,8 @@ pub struct ChainCheck {
     registry: Arc<Registry>,
     data: Arc<ResourcePack>,
     writers: Writers,
+    /// The 7.2 client's groups per global var, for the vars no exec writes.
+    var_groups: BTreeMap<u32, Box<[u32]>>,
     in_cycle: BTreeSet<QuestId>,
 }
 
@@ -198,6 +210,13 @@ impl ChainCheck {
             .expect("the quest plugin registers on its own");
 
         let writers = Writers::of(data.quest());
+        let var_groups = data
+            .quest()
+            .global_vars
+            .iter()
+            .filter(|row| !row.groups.is_empty())
+            .map(|row| (row.id, row.groups.as_slice().into()))
+            .collect();
         let in_cycle = cycles(data.quest())
             .into_iter()
             .flatten()
@@ -208,6 +227,7 @@ impl ChainCheck {
             registry: Arc::new(registry),
             data,
             writers,
+            var_groups,
             in_cycle,
         }
     }
@@ -313,8 +333,22 @@ impl ChainCheck {
         }
     }
 
+    /// A var no exec writes but the 7.2 client lists groups against is the groups' Lua's to set.
     fn global_class(&self, main: MainQuestId, key: i64) -> Class {
-        written_elsewhere(&self.writers.global_vars, main, key)
+        let group_only = u32::try_from(key).is_ok_and(|key| {
+            !self.writers.global_vars.contains_key(&key) && self.var_groups.contains_key(&key)
+        });
+        if group_only {
+            Class::Group
+        } else {
+            written_elsewhere(&self.writers.global_vars, main, key)
+        }
+    }
+
+    fn group_touch(&self, key: i64) -> Touch {
+        let var = u32::try_from(key).unwrap_or(0);
+        let groups = self.var_groups.get(&var).cloned().unwrap_or_default();
+        Touch::GroupVar { var, groups }
     }
 
     fn progress_class(&self, main: MainQuestId, id: i64) -> Class {
@@ -469,6 +503,7 @@ struct Walk<'a> {
     spent: BTreeSet<Spent>,
     touchpoints: Vec<Touchpoint>,
     external: Vec<Touchpoint>,
+    server_data: Vec<Touchpoint>,
     refused_talks: Vec<TalkId>,
     waits: u32,
     tripped: bool,
@@ -511,6 +546,7 @@ impl<'a> Walk<'a> {
             spent: BTreeSet::new(),
             touchpoints: Vec::new(),
             external: Vec::new(),
+            server_data: Vec::new(),
             refused_talks: Vec::new(),
             waits: 0,
             tripped: false,
@@ -639,8 +675,8 @@ impl<'a> Walk<'a> {
             let times = content.target() - count;
             let acted = match self.check.content_class(self.main, content) {
                 Class::Server => false,
-                Class::External => self.assume_content(step, index, content, Class::External),
                 Class::Client => self.drive(step, index, content, times),
+                class => self.assume_content(step, index, content, class),
             };
             if acted {
                 return true;
@@ -687,14 +723,15 @@ impl<'a> Walk<'a> {
         }
         reach(&mut self.world, self.player, step, index);
 
-        let touchpoint = Touchpoint {
-            quest: step,
-            touch: Touch::Content(type_name(&content.kind)),
-        };
-        if class == Class::External {
-            self.external.push(touchpoint);
-        } else {
-            self.touchpoints.push(touchpoint);
+        let touch = Touch::Content(type_name(&content.kind));
+        match class {
+            Class::External => self.external.push(Touchpoint { quest: step, touch }),
+            Class::Group => {
+                let first = content.params.first().copied().unwrap_or(0);
+                let touch = self.check.group_touch(first);
+                self.server_data.push(Touchpoint { quest: step, touch });
+            }
+            Class::Server | Class::Client => self.touch(step, touch),
         }
         true
     }
@@ -765,7 +802,7 @@ impl<'a> Walk<'a> {
         match self.check.cond_class(self.main, &cond) {
             _ if reads_vars => main != self.main || self.holds(QuestId(0), main, &cond),
             Class::Server => self.holds(QuestId(0), main, &cond),
-            Class::External | Class::Client => true,
+            Class::External | Class::Client | Class::Group => true,
         }
     }
 
@@ -820,6 +857,10 @@ impl<'a> Walk<'a> {
                     holds.push(self.holds(step, self.main, cond));
                     assumable.push(false);
                 }
+                Class::Group => {
+                    holds.push(self.holds(step, self.main, cond));
+                    assumable.push(true);
+                }
                 class => {
                     holds.push(false);
                     assumable.push(self.can_assume(cond, class));
@@ -832,7 +873,10 @@ impl<'a> Walk<'a> {
         }
 
         let mut used = Vec::new();
-        for index in (0..assumable.len()).filter(|&index| assumable[index]) {
+        let open: Vec<usize> = (0..assumable.len())
+            .filter(|&index| assumable[index] && !holds[index])
+            .collect();
+        for index in open {
             holds[index] = true;
             used.push(index);
             if row.cond_comb.eval(&holds) {
@@ -844,7 +888,7 @@ impl<'a> Walk<'a> {
         }
         let assisted = used.iter().any(|&index| {
             let class = self.check.cond_class(self.main, &row.conds[index]);
-            class == Class::Client
+            matches!(class, Class::Client | Class::Group)
         });
         if assisted && accepts == Accepts::Unassisted {
             return false;
@@ -864,9 +908,18 @@ impl<'a> Walk<'a> {
 
     fn assume_cond(&mut self, step: QuestId, cond: &QuestCond) {
         let touch = Touch::Cond(type_name(&cond.kind));
-        if self.check.cond_class(self.main, cond) == Class::External {
-            self.external.push(Touchpoint { quest: step, touch });
-            return;
+        match self.check.cond_class(self.main, cond) {
+            Class::External => {
+                self.external.push(Touchpoint { quest: step, touch });
+                return;
+            }
+            Class::Group => {
+                let first = cond.params.first().copied().unwrap_or(0);
+                let touch = self.check.group_touch(first);
+                self.server_data.push(Touchpoint { quest: step, touch });
+                return;
+            }
+            Class::Server | Class::Client => {}
         }
 
         match cond.kind.known() {
@@ -935,6 +988,7 @@ impl<'a> Walk<'a> {
             outcome,
             touchpoints: self.touchpoints,
             external: self.external,
+            server_data: self.server_data,
             waits: self.waits,
             refused_talks: self.refused_talks,
         }
@@ -1051,6 +1105,7 @@ impl<'a> Walk<'a> {
         match self.check.content_class(self.main, content) {
             Class::Server => self.why_server(content.kind.known().map(Kind::Content), first, name),
             Class::External => Stall::Cycle,
+            Class::Group => Stall::Spent(self.check.group_touch(first)),
             Class::Client => match content.kind.known() {
                 Some(QuestContentType::CompleteTalk) => {
                     self.why_talk(first_talk(&content.params), after_a_talk)
@@ -1367,6 +1422,7 @@ pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String {
                 "stall": stall,
                 "touchpoints": report.touchpoints.iter().map(touch_json).collect::<Vec<_>>(),
                 "external": report.external.iter().map(touch_json).collect::<Vec<_>>(),
+                "server_data": report.server_data.iter().map(touch_json).collect::<Vec<_>>(),
                 "waits": report.waits,
                 "refused_talks": report.refused_talks.iter().map(|talk| talk.0).collect::<Vec<_>>(),
                 "broken_execs": broken,
@@ -1381,8 +1437,8 @@ pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String {
 mod tests {
     use open_shen_resources::{
         AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
-        QuestCondType, QuestContent, QuestContentType, QuestExec, SubQuestRow, Table, TalkCond,
-        TalkExec, TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
+        QuestCondType, QuestContent, QuestContentType, QuestExec, QuestGlobalVarRow, SubQuestRow,
+        Table, TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
     };
 
     use super::*;
@@ -1393,6 +1449,8 @@ mod tests {
     const LAST: QuestId = QuestId(90102);
     const TALK: TalkId = TalkId(9010101);
     const OTHER_TALK: TalkId = TalkId(9010102);
+    const GROUP_VAR: u32 = 9001;
+    const GROUP: u32 = 133001;
 
     fn step(id: QuestId, conds: Vec<QuestCond>, finish: Vec<QuestContent>) -> SubQuestRow {
         SubQuestRow {
@@ -1461,6 +1519,14 @@ mod tests {
     }
 
     fn check(subs: Vec<SubQuestRow>, talks: Vec<TalkRow>) -> ChainCheck {
+        check_with_vars(subs, talks, Vec::new())
+    }
+
+    fn check_with_vars(
+        subs: Vec<SubQuestRow>,
+        talks: Vec<TalkRow>,
+        global_vars: Vec<QuestGlobalVarRow>,
+    ) -> ChainCheck {
         let main = MainQuestRow {
             id: MAIN,
             ..MainQuestRow::default()
@@ -1469,7 +1535,7 @@ mod tests {
             Table::from_rows("mains", vec![main]).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
             Table::default(),
-            Table::default(),
+            Table::from_rows("global vars", global_vars).unwrap(),
         );
         quests.talk = TalkTables::new(Table::from_rows("talks", talks).unwrap());
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -1501,6 +1567,32 @@ mod tests {
         assert_eq!(report.era, Era::Official);
     }
 
+    /// Official 3.4 holds it at any hour, so no client event stands behind it.
+    #[test]
+    fn an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint() {
+        let daytime = QuestCond {
+            kind: TypeName::Known(QuestCondType::IsDaytime),
+            params: vec![1],
+            ..QuestCond::default()
+        };
+        let mut waiting = last(vec![plot(LAST)]);
+        if let Some(accept) = waiting.accept.as_mut() {
+            accept.conds.push(daytime);
+        }
+        let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), waiting];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let plots: Vec<Touchpoint> = [FIRST, LAST]
+            .map(|quest| Touchpoint {
+                quest,
+                touch: Touch::Plot(quest.0),
+            })
+            .into();
+        assert_eq!(report.touchpoints, plots);
+    }
+
     #[test]
     fn a_step_waiting_on_a_global_var_no_exec_sets_stalls_there() {
         let var_set = content(QuestContentType::QuestGlobalVarEqual, &[9001, 1]);
@@ -1513,6 +1605,62 @@ mod tests {
 
         let stall = Stall::GlobalVarNeverSet(9001);
         assert_eq!(report.outcome, Outcome::Stalls { step: LAST, stall });
+    }
+
+    fn group_written() -> Vec<QuestGlobalVarRow> {
+        let row = QuestGlobalVarRow {
+            id: GROUP_VAR,
+            groups: vec![GROUP],
+            ..QuestGlobalVarRow::default()
+        };
+        vec![row]
+    }
+
+    fn group_touchpoint(quest: QuestId) -> Touchpoint {
+        let touch = Touch::GroupVar {
+            var: GROUP_VAR,
+            groups: [GROUP].into(),
+        };
+        Touchpoint { quest, touch }
+    }
+
+    #[test]
+    fn a_step_waiting_on_a_global_var_only_group_lua_writes_is_a_server_data_touchpoint() {
+        let var_set = content(
+            QuestContentType::QuestGlobalVarEqual,
+            &[GROUP_VAR.into(), 1],
+        );
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            last(vec![var_set]),
+        ];
+
+        let report = check_with_vars(subs, Vec::new(), group_written()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        assert_eq!(report.server_data, [group_touchpoint(LAST)]);
+        let plotted = Touchpoint {
+            quest: FIRST,
+            touch: Touch::Plot(FIRST.0),
+        };
+        assert_eq!(report.touchpoints, [plotted]);
+    }
+
+    #[test]
+    fn a_step_accepted_on_a_global_var_only_group_lua_writes_names_the_group() {
+        let var_set = QuestCond {
+            kind: TypeName::Known(QuestCondType::QuestGlobalVarEqual),
+            params: vec![GROUP_VAR.into(), 1],
+            ..QuestCond::default()
+        };
+        let mut next = last(vec![plot(LAST)]);
+        next.accept.as_mut().unwrap().conds.push(var_set);
+        let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), next];
+
+        let report = check_with_vars(subs, Vec::new(), group_written()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        assert_eq!(report.server_data, [group_touchpoint(LAST)]);
     }
 
     /// The 7.2 client's quest Lua writes it through `QuestUpdateQuestVarReq`.

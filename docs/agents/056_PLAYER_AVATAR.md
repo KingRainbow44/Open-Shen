@@ -573,8 +573,9 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `AvatarDataNotify`: one info per owned skin in id order, its wearers in guid order, and every
   owned skin in the record list. Every skin is kept without expiry: the row's use time type
   (`USE_TIME_TYPE_NONE` 0, `USE_TIME_TYPE_LEY_LINE` 1) marks a skin the server may ban for a time,
-  not one that expires, and nothing here bans a skin; `expire_time` is AstaPS's never-expiring
-  value, 253402300799000. The worn skin rides in
+  not one that expires, and nothing here bans a skin; `expire_time` is left 0, as official 3.4
+  leaves an expiry unset on what never expires (the 7.2 client keeps its low 32 bits as seconds,
+  Open questions). The worn skin rides in
   `SceneAvatarInfo.weapon_skin_id` and in `SceneWeaponInfo.weapon_skin_id` (base 10, 7.2 field
   11, named in the maintainer-supplied 7.2 version dump; AstaPS fills the same field), which
   `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. Nothing refreshes
@@ -1192,7 +1193,7 @@ Unit tests, in the file they cover:
   `a_skin_the_player_lacks_is_fail`, `an_unknown_avatar_is_can_not_find_avatar`,
   `unlocking_weapon_skins_keeps_known_ones_and_notifies_once`,
   `the_skin_handler_sends_the_skin_data_before_the_response`,
-  `the_weapon_skin_data_lists_each_skin_with_its_wearers`,
+  `the_weapon_skin_data_lists_each_skin_with_its_wearers_and_no_expiry`,
   `a_trace_effect_goes_only_on_its_avatar`, `unlocking_a_trace_effect_adds_it_to_the_wardrobe`;
   055's `grant.rs`: `a_weapon_skin_item_unlocks_its_known_skins_on_gain_and_is_not_stored`;
   `tests/pack.rs` with `OPEN_SHEN_TEST_PACK`:
@@ -1479,16 +1480,23 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   message `AvatarChangeWeaponSkinRsp` shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin with
   `RET_BAN_WEAPON_SKIN`: the end of a skin ban. Nothing here bans a skin, so it stays unmapped
   and unsent (009's 11-27 14:40 entry).
-- `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
-  pick (AstaPS's). Narrowed (11-28-2026): the 7.2 notify handler keeps only its low 32 bits on the
-  skin's entry, so the client reads it as seconds and our milliseconds land as 3525302296 (2081);
-  no reader of that entry field was found. A `USE_TIME_TYPE_LEY_LINE` skin does not expire (below).
 - The use time type key: recovered (11-28-2026). `OHIOEHOEJMI` holds the two-value enum
   `USE_TIME_TYPE_NONE` 0 and `USE_TIME_TYPE_LEY_LINE` 1 (the 6.7 and 7.0 dumps' names; the 7.2
   change reply handler compares the row's value with 1). Its only 7.2 use is the ban message
   above: a `LEY_LINE` skin is one the server may ban until the notify's timestamp, not one that
   expires, so keeping every skin without expiry stands. The key's field name is still unrecovered
   (018).
+- `WeaponSkinInfo.expire_time`: the unit is settled, the no-expiry value is not. The 7.2 notify
+  handler (0x1507FE9B0, per skin 0x153996660) copies only its low 32 bits onto the skin's entry, so
+  the client reads seconds, the unit of every official 3.4 expiry (`uint32`, `now + secs`); AstaPS's
+  year 9999 milliseconds arrived as 3525302296 (2081). Official 3.4 has no weapon skins, so 0 for a
+  never-expiring skin is an agent pick (official leaves an expiry unset when nothing expires, as
+  for a material without a delete config); no reader of the entry's field was found, so whether
+  the client treats 0 as never or as long past is unverified (ACC-156). How a
+  `USE_TIME_TYPE_LEY_LINE` skin expires is unknown.
+- The use time type key: `OHIOEHOEJMI` holds the `USE_TIME_TYPE_*` enum in the 7.2 client but has
+  no recovered name, so 018 lists it to locate; the expiry above waits on both. Its one 7.2 use
+  found (11-27-2026): the change reply's ban message above reads it from the skin's row.
 - `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` (7.2 only, 212 `PhotographPosenameExcelConfigData` open
   conds): its param is the pose's own `fetterId`, and `MATERIAL_PHOTOGRAPH_POSE` items unlock it
   through `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`. Building it needs an owned pose set in the save, that
@@ -2266,3 +2274,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   expiring skins are right and no code changed. The notify handler (0x1507FE9B0, per skin
   0x153996660) copies only the low 32 bits of `expire_time` onto the skin's entry; its reader was
   not found (Open questions).
+- [11-28-2026] (04:58:34) ACC-156 on `fix/player-avatar-weapon-skin-expire-unit`:
+  `WeaponSkinInfo.expire_time` is now 0 instead of AstaPS's year 9999 milliseconds, which the 7.2
+  client's 32-bit copy turned into 2081. Official 3.4 sends every expiry in seconds and has no
+  weapon skins; 0 for no expiry is an agent pick (Open questions). Of our base `uint64` time
+  fields, only this one is not an official 3.4 field. Test
+  `the_weapon_skin_data_lists_each_skin_with_its_wearers_and_no_expiry`, seen failing first; the
+  in-game check under ACC-156, not run.

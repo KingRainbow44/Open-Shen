@@ -691,7 +691,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
         let one = harness.member(group, MemberKind::Monster, 1).unwrap();
         harness.kill(one);
         let dead = |harness: &Harness, config| {
-            crate::load::is_monster_dead(&harness.world, scene, GroupId(7), ConfigId(config))
+            crate::load::is_monster_dead(&harness.world, BIG_WORLD, GroupId(7), ConfigId(config))
         };
         assert!(dead(&harness, 1));
 

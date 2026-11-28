@@ -359,6 +359,36 @@ impl RefreshPolicyRow {
             RefreshType::None | RefreshType::Unknown => None,
         }
     }
+
+    /// The interval half of official `getNextRefreshTimeAndRefreshInterval`, in seconds.
+    pub fn refresh_interval(&self, last_secs: i64, zone: TimeZone) -> Option<u32> {
+        let first = *self.time.first()?;
+        let last = UnixMillis(u64::try_from(last_secs).unwrap_or(0).saturating_mul(1000));
+        let local = zone.to_local(last).div_euclid(1000);
+        let day_begin = zone.local_day(last, 0) * DAY_SECS;
+        let week_begin = zone.monday(last, 0) * DAY_SECS;
+
+        match self.refresh_type {
+            RefreshType::Interval => Some(first),
+            RefreshType::Daily => Some(point_gap(&self.time, local - day_begin, DAY_SECS)),
+            RefreshType::Weekly => Some(point_gap(&self.time, local - week_begin, WEEK_SECS)),
+            RefreshType::DayBeginInterval => u32::try_from(i64::from(first) * DAY_SECS).ok(),
+            RefreshType::None | RefreshType::Unknown => None,
+        }
+    }
+}
+
+/// From the point before the first one past `into` to it, wrapping round the period's ends.
+fn point_gap(points: &[u32], into: i64, period: i64) -> u32 {
+    let at = |index: usize| i64::from(points[index]);
+    let next = points.partition_point(|point| i64::from(*point) <= into);
+    let gap = if next == 0 || next == points.len() {
+        at(0) - at(points.len() - 1) + period
+    } else {
+        at(next) - at(next - 1)
+    };
+
+    u32::try_from(gap).unwrap_or(0)
 }
 
 /// The first point past `last` in the period from `begin`, else the next period's first.
@@ -763,6 +793,34 @@ mod tests {
     }
 
     #[test]
+    fn an_interval_or_day_begin_policy_refreshes_every_period() {
+        let interval = policy(r#"{"id": 1001, "time": "43200", "type": "REFRESH_INTERVAL"}"#);
+        let days = policy(r#"{"id": 800002, "time": "3", "type": "REFRESH_DAYBEGIN_INTERVAL"}"#);
+
+        assert_eq!(interval.refresh_interval(LAST, shanghai()), Some(43_200));
+        assert_eq!(
+            days.refresh_interval(LAST, TimeZone::default()),
+            Some(259_200)
+        );
+    }
+
+    #[test]
+    fn a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next() {
+        let daily = policy(r#"{"id": 1002, "time": "14400", "type": "REFRESH_DAILY"}"#);
+        let early = policy(r#"{"id": 1, "time": "14400;86000", "type": "REFRESH_DAILY"}"#);
+        let weekly = policy(r#"{"id": 800001, "time": "14400;360000", "type": "REFRESH_WEEKlY"}"#);
+        let after = policy(r#"{"id": 2, "time": "14400", "type": "REFRESH_WEEKlY"}"#);
+        let wrapped = policy(r#"{"id": 3, "time": "200000;360000", "type": "REFRESH_WEEKlY"}"#);
+
+        let zone = TimeZone::default();
+        assert_eq!(daily.refresh_interval(LAST, zone), Some(86_400));
+        assert_eq!(early.refresh_interval(LAST, zone), Some(71_600));
+        assert_eq!(weekly.refresh_interval(LAST, zone), Some(345_600));
+        assert_eq!(after.refresh_interval(LAST, zone), Some(604_800));
+        assert_eq!(wrapped.refresh_interval(LAST, zone), Some(444_800));
+    }
+
+    #[test]
     fn a_policy_without_a_known_type_or_points_never_refreshes() {
         let blank = policy(r#"{"id": 999999, "time": ""}"#);
         let empty = policy(r#"{"id": 3, "time": "", "type": "REFRESH_INTERVAL"}"#);
@@ -771,5 +829,8 @@ mod tests {
         assert_eq!(blank.next_refresh(LAST, TimeZone::default()), None);
         assert_eq!(empty.next_refresh(LAST, TimeZone::default()), None);
         assert_eq!(four.next_refresh(LAST, TimeZone::default()), None);
+        assert_eq!(blank.refresh_interval(LAST, TimeZone::default()), None);
+        assert_eq!(empty.refresh_interval(LAST, TimeZone::default()), None);
+        assert_eq!(four.refresh_interval(LAST, TimeZone::default()), None);
     }
 }

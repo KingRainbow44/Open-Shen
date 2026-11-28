@@ -73,12 +73,20 @@ pub(crate) fn on_get_activity_info(
     }
 }
 
+/// Official `onActivityTakeWatcherRewardReq`: a closed activity's reply carries no ids.
 pub(crate) fn on_take_watcher_reward(
     world: &mut World,
     ctx: &HandlerCtx,
     req: ActivityTakeWatcherRewardReq,
 ) -> ActivityTakeWatcherRewardRsp {
     let activity = ActivityId(req.activity_id);
+    if open_record(world, ctx.player, activity).is_none() {
+        return ActivityTakeWatcherRewardRsp {
+            retcode: Retcode::ACTIVITY_CLOSE.0,
+            ..ActivityTakeWatcherRewardRsp::default()
+        };
+    }
+
     let reason = ActionReasonType::ACTIVITY_WATCHER;
     let taken = take_watcher_reward(world, ctx.player, activity, req.watcher_id, reason);
 
@@ -242,6 +250,7 @@ fn open_record(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActivityUpdateWatcherNotify;
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -323,6 +332,33 @@ mod tests {
     }
 
     #[test]
+    fn a_claim_and_a_batch_claim_send_no_watcher_notify() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.sent();
+        let watcher = ActivityTakeWatcherRewardReq {
+            activity_id: BANNER,
+            watcher_id: WATCHER,
+            ..ActivityTakeWatcherRewardReq::default()
+        };
+        let batch = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            watcher_id_list: vec![MIXED_WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+
+        let watcher: ActivityTakeWatcherRewardRsp = harness.request(watcher.into());
+        let batch: ActivityTakeWatcherRewardBatchRsp = harness.request(batch.into());
+
+        assert_eq!(
+            (watcher.retcode, batch.retcode),
+            (Retcode::SUCC.0, Retcode::SUCC.0)
+        );
+        assert_eq!(batch.watcher_id_list, [MIXED_WATCHER]);
+        assert!(harness.sent_of::<ActivityUpdateWatcherNotify>().is_empty());
+    }
+
+    #[test]
     fn a_record_past_its_end_refuses_claims_before_the_first_calendar() {
         let mut before = Harness::new();
         let end = UnixMillis(NOW.0 + 3_600_000);
@@ -379,6 +415,38 @@ mod tests {
 
         assert_eq!(closed.retcode, Retcode::ACTIVITY_CLOSE.0);
         assert_eq!(empty.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn a_claim_of_a_closed_activity_leaves_its_ids_unset() {
+        let mut harness = Harness::open(BANNER);
+        let closed = ActivityTakeWatcherRewardReq {
+            activity_id: OTHER,
+            watcher_id: OTHER_WATCHER,
+            ..ActivityTakeWatcherRewardReq::default()
+        };
+        let unfinished = ActivityTakeWatcherRewardReq {
+            activity_id: BANNER,
+            watcher_id: WATCHER,
+            ..ActivityTakeWatcherRewardReq::default()
+        };
+        let batch = ActivityTakeWatcherRewardBatchReq {
+            activity_id: OTHER,
+            watcher_id_list: vec![OTHER_WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+
+        let closed: ActivityTakeWatcherRewardRsp = harness.request(closed.into());
+        let unfinished: ActivityTakeWatcherRewardRsp = harness.request(unfinished.into());
+        let batch: ActivityTakeWatcherRewardBatchRsp = harness.request(batch.into());
+
+        let close = Retcode::ACTIVITY_CLOSE.0;
+        let not_finished = Retcode::ACTIVITY_WATCHER_REWARD_NOT_FINISHED.0;
+        let ids =
+            |rsp: &ActivityTakeWatcherRewardRsp| (rsp.retcode, rsp.activity_id, rsp.watcher_id);
+        assert_eq!(ids(&closed), (close, 0, 0));
+        assert_eq!(ids(&unfinished), (not_finished, BANNER, WATCHER));
+        assert_eq!((batch.retcode, batch.activity_id), (close, OTHER));
     }
 
     #[test]

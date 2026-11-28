@@ -55,7 +55,7 @@ use open_shen_resources::ResourcePack;
 
 pub use api::{
     accept, cancel_parent, check_state, clear_parent, force_accept, force_fail, force_finish,
-    is_quest_finished, parent_state, rollback_parent, state,
+    is_quest_finished, parent_state, rollback_parent, rollback_removes, state,
 };
 pub use error::QuestError;
 pub use exec::QuestExecFailures;

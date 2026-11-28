@@ -5382,4 +5382,101 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     change.
   - The v72 lines match a fresh run: `--check` passes on the protocol's main once its updated
     dump fix is in.
+- [11-28-2026] (06:26:28) `fix/proto-v72-field-audit-batch-22`, PRO-148's batch 22: the fields the
+  server fills but whose 7.2 number was unmapped, so they never reached the client, from static
+  analysis of the 7.2 client. Targets: the ones PRO-148's partial line named, plus a grep of these
+  notes for every other "unmapped, the server fills" field.
+  - Fixed, golden test seen failing first: `CityReputationInfo.total_accept_request_num` at 11
+    (`GetCityReputationInfoRsp` 21262 carries the info at 12). The accept gate (0x14EBA6810), which
+    the check before the 2948 send (0x14EBA6D70) and 0x14E3CC730 call, sums the stored info's
+    uint32s at 0x54 (11) and 0x4C (2) and refuses with the limit hint once the sum reaches the daily
+    limit (config 5011, default 3), the check official 3.4 makes on `total_accept_request_num`, the
+    player's accepted requests over every city. 11 carries the obfuscated name of
+    `TribalReputationInfo`'s top-level uint32 at 15 and of the city reply 20272's 1, 2 the name of a
+    uint32 beside `is_open` inside the tribe's member at 213, so 11 is the count both infos share
+    and 2 the newer tribe-side count. The server fills only the one, so the gate's sum is the same
+    at either number. Golden test
+    `v72_city_reputation_info_carries_the_accepted_request_count_at_11`; FEA-306's check.
+  - Already mapped, no change: `CoopChapter`'s `lock_reason_list` 11 and its end counts
+    (`finished_end_count` 15, `total_end_count` 8), settled by their page readers on 11-27
+    (`fix/proto-v72-field-recovery-batch-445`); the partial line was stale.
+  - Narrowed, left unmapped: `BargainSnapshot`'s `price_low_limit` and `expected_price` against
+    7.2's 7 and 9. Two of the three bargain record builders (0x1485225B0, 0x148522C70; the third,
+    0x148522FA0, copies all four at once) store, in order, the bargain id at 0x20, the mood at 0x1C,
+    9 at 0x18, 7 at 0x24 and the config, then the config's second expected value at 0x28. That is
+    the 2.8 client's record constructor order (`bargainId`, `curMood`, `expectPrice`,
+    `priceLowLimit`, `config`), which points at 9 `expected_price` and 7 `price_low_limit`, but a
+    store order is not a reader. The only reader found is the client quest conditions 35 to 37
+    (`QUEST_COND_BARGAIN_ITEM_GT`, `EQ`, `LT`, 0x1485F5340), which compare the player's count of the
+    bargain item with 7; official 3.4's server-side counterpart,
+    `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, uses the config's second expected value instead, so it
+    does not tell which field 7 is. Nothing reads 9.
+  - Left unmapped, no reader settles which is which: `SceneGalleryCoinCollectInfo`'s 1 and 2. The
+    module's struct (0x2DC, filled by the apply 0x151F3E380 and the start 0x151F60CB0) has one
+    getter (0x151F61290), reached only through the method table, so the coin HUD reads it from
+    script. 7.2's coin collect settle class (`level_id` 1, `is_new_record` 5) carries both names,
+    the info's 1 at its 4 and the info's 2 at its 2, so a reader of the settle would settle both.
+  - Left unmapped, as batch 4 of the client recovery left them: `SceneGalleryEffigyChallengeV2Info`
+    3 and 4. The apply (0x151F44DB0) copies 1 to 5 into the module in field order and raises UI
+    event 1486; 3 and 4 fill the kills text as {0} and {1}, but its template,
+    `UI_ACTIVITY_EFFIGY_CHALLENGE_KILL_MONSTER`, is in no text map at hand.
+    `SceneGalleryTeamChainInfo` carries the same two names at 3 and 4 (apply 0x151F4A660, UI event
+    1552), so its reader would settle both.
+  - Seen in the grep, left as their own items: `InvestigationMonsterInfo.is_area_locked` (the 11-27
+    narrowing), `GCGGameBriefData`'s `game_uid` and `verify_code` and the skill result fields
+    (PRO-143); the others the notes list as filled and unmapped were mapped since
+    (`TowerMonthlyCombatRecord`'s pairs, `MainCoop`'s var maps, `DungeonReviseLevelNotify`).
+  - `--check` passes; bun tests pass.
 
+- [11-28-2026] (04:40:25) `fix/proto-v72-investigation-monster-fields` (069, FEA-153):
+  `InvestigationMonsterInfo`'s uint32s at 2, 13 and 14 mapped from the client, which settles
+  three of the unmapped five above. The Enemies page fill (0x14B931880) copies 13 (0x30), 2
+  (0x40), 11 (0x44) and 14 (0x4C) into its 96-byte record and not 8 (0x50); the list builder
+  (0x14B9324A0) wraps each record whole. The detail fill (0x14B94E630) shows the boss chest line
+  only while 14 is 1 to 99, formatted from `14 - 2` and 14, so 14 is `max_boss_chest_num` and 2
+  `boss_chest_num` (official's weekly takes). The list cell (0x14B96BA30) and the detail fill
+  hand 13 to the respawn countdown with `next_refresh_time` as its end; the countdown tick
+  (0x14FFB5030) runs only while that value is nonzero, which official's `refresh_interval` is for
+  every group with a policy, so 13 is `refresh_interval` (agent reading: AstaPS names 13
+  `next_boss_chest_refresh_time` and 11 `refresh_interval`). 11 and 8 stay unmapped (no reader
+  of 11 located), as do the bools 3 and 4. Golden tests
+  `v72_investigation_monster_info_carries_the_boss_chest_takes_at_2`,
+  `v72_investigation_monster_info_carries_the_refresh_interval_at_13` and
+  `v72_investigation_monster_info_carries_the_boss_chest_max_at_14`, seen failing first. The
+  generator's `--check` passes on the current dump with the three overrides.
+- [11-28-2026] (06:54:57) `fix/proto-v72-field-audit-batch-23`, PRO-148's batch 23: the fields
+  batch 22 left unmapped, read through the sibling messages that share their names, by static
+  analysis of the 7.2 client. Nothing was settled, so no override, v72 line or golden test changes;
+  the server's fills stay off the wire as before.
+  - `SceneGalleryCoinCollectInfo` 1 and 2, left unmapped. The settle class that shares both names
+    (`level_id` 1, `is_new_record` 5, the info's 1 at its 4 and 2 at its 2) has no cmd id in the
+    maintainer-supplied 7.2 version dump, and no command there carries 7.1's settle cmd id 27228
+    (AstaPS lists the 7.2 one as unknown), so the 7.2 client receives no coin collect settle
+    and no reader of it exists. The info's apply (0x151F3E380) stores 2 then 1 at 0x2DC and 0x2E0
+    and raises UI event 1528 (7.1's `CoinCollectGalleryInfoUpdate` shifted by the six events 7.2
+    adds before it); the start (0x151F60CB0) puts two start values beside them, and the one getter
+    (0x151F61290) hands all 16 bytes to script, so the HUD that reads them is not native code.
+  - `SceneGalleryEffigyChallengeV2Info` 3 and 4, left unmapped. `SceneGalleryTeamChainInfo`'s
+    apply (0x151F4A660) stores the team chain info's 2, 3, 4, 1 and 5 at 0x2EC to 0x2FC and raises
+    UI event 1552 (7.1's `UpdateTeamChainGalleryNotify`); the 7.1 client has no native in-level team
+    chain page (its team chain `Mono*` types are the entry, level, detail, exchange and selection
+    pages). The effigy apply (0x151F44DB0) stores 1 to 5 in field order, which is not base's order
+    (2 is `t_remain_use_time`), so the team chain module's order says nothing about 3 and 4. The
+    kills text both pages fill as {0} and {1} keeps its template key out of every text map at hand.
+    A live capture of one effigy or team chain run would settle both.
+  - `BargainSnapshot` 7 and 9, left unmapped. Every caller of the bargain module's record lookup
+    (0x1485242D0) was read: the dialog setup (0x14834C3B0) reads the mood at 0x1C and the config's
+    derived value at 0x28 for the slider, the offer reply (0x148522870), the result step
+    (0x1485249F0) and the page opener (0x148524560, reached from 0x150F0C1D0, 0x153E52A00 and
+    0x153EA7CE0) read only the mood and the config, and 0x153EA76E0 only tests the record exists.
+    None reads 9 (0x18) and only the quest conditions 35 to 37 read 7 (0x24), as batch 22 found.
+    7.1's `MonoBargainDialog` has `_minPrice`, `_maxPrice` and `_expectedPrice` texts; the 7.2
+    setup fills the dialog from the config and the 0x28 value. Starlight-Protocol's 6.5 names them
+    (`price_low_limit` 12, `expected_price` 8), but neither 7.2 name (7 `HBKADCBMOCK`, 9
+    `AMCMGAAIJJE`) appears in the 6.5, 6.6 or 7.0 name tables, whose names change every version,
+    and AstaPS sets its two 7.0 names with no reader behind the choice. Official 3.4 sets
+    `price_low_limit` to `expected_price` minus the config's space, so a capture where the two
+    differ would settle both.
+  - PRO-148's partial line no longer says `AbilityAppliedModifier` 16, `AbilityAttachedModifier`
+    6, `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 stay bools: protocol main types all
+    four as `ModifierSource` (`fix/proto-v72-modifier-source-rest`, in the batch 21 entry).

@@ -2665,3 +2665,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_global_watcher_with_no_progress_retires_when_enabled` now enables the row through a quest
   finish after the burst (pack row 7006 on quest 35102) and asserts the one notify, seen failing
   first.
+- [11-28-2026] On `fix/feature-activity-watcher-finish-like-official`: `delete` is official
+  `delWatcher`, for an owner that drops a watcher at its finish (062's activity watchers): the
+  live watcher goes as with `remove`, combat grants redone, but no `WatcherChangeNotify` is sent,
+  and a dormant save of the id goes too. Tests
+  `delete_drops_a_live_watcher_and_a_dormant_save_with_no_change_notify` and
+  `deleting_a_combat_watcher_takes_its_grant_back`, seen failing first.

@@ -17,9 +17,9 @@ use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
 use open_shen_feature_exploration::{CityId, aranara, city, death_zone, explore, request, routine};
-use open_shen_lua::{GroupScript, ScriptEvent};
+use open_shen_lua::{BossChestConfig, GroupScript, ScriptEvent};
 use open_shen_player_core::dungeon_records::{
-    WeeklyBossRules, discount_info, is_weekly_boss_chest,
+    WeeklyBossRules, boss_chest_takes, discount_info, is_weekly_boss_chest,
 };
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant_with_stack_limit};
@@ -50,7 +50,7 @@ use open_shen_world_gadget::trifle::{
     DropOrigin, Landed, bag_items, drop_origin, landing, spawn_world_drops,
 };
 use open_shen_world_group::api::{
-    can_register_groups, find_group, is_group_dead, notify_lua, remove_by_config, spawn_by_config,
+    can_register_groups, find_group, notify_lua, remove_by_config, spawn_by_config,
 };
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::consts::EventType;
@@ -1010,10 +1010,16 @@ struct Candidate {
     level: u32,
     is_alive: bool,
     is_area_locked: bool,
-    /// 0 outside a loaded group with a refresh policy.
+    /// 0 without a refresh policy.
     next_refresh_secs: u32,
+    /// 0 without a refresh policy.
+    refresh_interval_secs: u32,
     /// Its boss chest's original resin, 0 without one.
     resin: u32,
+    /// The week's takes of its boss chest, 0 without one.
+    boss_chest_num: u32,
+    /// Its boss chest's `take_num`, 0 without one.
+    max_boss_chest_num: u32,
     /// World weekly bosses only.
     weekly_boss_resin_discount_info: Option<WeeklyBossResinDiscountInfo>,
 }
@@ -1066,29 +1072,40 @@ fn group_next_refresh(
     scene_id: SceneId,
     group_id: GroupId,
     refresh_id: Option<u32>,
-) -> Option<i64> {
-    let scene = scene_entity(world, scene_id)?;
+) -> Option<(i64, u32)> {
     let data = &world.resource::<GameData>().0;
     let policy = data.scene().refresh_policies.get(refresh_id?)?;
-    let last = load::last_refresh(world, scene, group_id).as_secs();
+    let last = load::last_refresh(world, scene_id, group_id).as_secs();
     let zone = world
         .get_resource::<load::RefreshZone>()
         .copied()
         .unwrap_or_default();
 
-    policy.next_refresh(i64::try_from(last).unwrap_or(i64::MAX), zone.timezone)
+    let last = i64::try_from(last).unwrap_or(i64::MAX);
+    let next = policy.next_refresh(last, zone.timezone)?;
+    let interval = policy.refresh_interval(last, zone.timezone)?;
+
+    Some((next, interval))
 }
 
 /// Official `isGroupMonsterAlive`, plus one-off kills (agent: they never respawn here).
 fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigId) -> bool {
-    let Some(scene) = scene_entity(world, scene_id) else {
-        return true;
-    };
-    if find_group(world, scene, group_id).is_none() && is_group_dead(world, scene, group_id) {
+    let loaded = scene_entity(world, scene_id).and_then(|scene| find_group(world, scene, group_id));
+    if loaded.is_none() && load::is_dead(world, scene_id, group_id) {
         return false;
     }
 
-    !load::is_monster_dead(world, scene, group_id, config)
+    !load::is_monster_dead(world, scene_id, group_id, config)
+}
+
+/// Official `PlayerWorld::createScene` makes only a world or room scene with a row.
+fn is_player_scene(world: &World, scene_id: SceneId) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.scene().scenes.get(scene_id) else {
+        return false;
+    };
+
+    SceneKind::from_type(scene_id, row.scene_type).is_ok_and(SceneKind::is_player_scene)
 }
 
 fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
@@ -1104,14 +1121,23 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
         else {
             continue;
         };
+        if !is_player_scene(world, scene_id) {
+            debug!(
+                "group {} of enemy {} is in scene {}, neither world nor room; skipped",
+                group_id.0, row.id, scene_id.0
+            );
+            continue;
+        }
         let Some(script) = group_script(world, scene_id, group_id) else {
             continue;
         };
         let entry = &groups.entries[&group_id].1;
         let entry_area = entry.area;
         let next_refresh = group_next_refresh(world, scene_id, group_id, entry.refresh_id);
-        let refresh_due = next_refresh.is_some_and(|next| now_secs > next);
-        let next_refresh_at = next_refresh.map_or(0, |next| u32::try_from(next).unwrap_or(0));
+        let refresh_due = next_refresh.is_some_and(|(next, _)| now_secs > next);
+        // Without a policy official sends u32::MAX, which 7.2 counts down as ~694000 hours.
+        let next_refresh_at = next_refresh.map_or(0, |(next, _)| u32::try_from(next).unwrap_or(0));
+        let refresh_interval = next_refresh.map_or(0, |(_, interval)| interval);
         let monsters = script
             .monsters
             .iter()
@@ -1120,7 +1146,12 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
             let area = monster.area_id.or(entry_area);
             let is_area_locked =
                 area.is_some_and(|area| !is_area_unlocked(world, player, scene_id, area));
-            let resin = boss_chest_resin(&script, monster.config_id);
+            let chest = boss_chest(&script, monster.config_id);
+            let resin = chest.map_or(0, |(_, chest)| chest.resin);
+            let max_boss_chest_num = chest.map_or(0, |(_, chest)| chest.take_num);
+            let boss_chest_num = chest.map_or(0, |(config, _)| {
+                boss_chest_takes(world, player, scene_id, group_id, config)
+            });
             let weekly = is_weekly_boss_chest(&weekly_bosses, None, scene_id, group_id);
             let discount = weekly.then(|| discount_info(world, player, &weekly_bosses, resin));
             found.push(Candidate {
@@ -1132,7 +1163,10 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
                 is_alive: refresh_due || is_alive(world, scene_id, group_id, monster.config_id),
                 is_area_locked,
                 next_refresh_secs: next_refresh_at,
+                refresh_interval_secs: refresh_interval,
                 resin,
+                boss_chest_num,
+                max_boss_chest_num,
                 weekly_boss_resin_discount_info: discount,
             });
         }
@@ -1142,10 +1176,12 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
 }
 
 /// Official reads the monster's `chest_config_id`; here the chest naming the monster, as 048's.
-fn boss_chest_resin(script: &GroupScript, monster: ConfigId) -> u32 {
-    let mut chests = script.gadgets.iter().filter_map(|gadget| gadget.boss_chest);
-    let naming = chests.find(|chest| chest.monster_config_id == monster);
-    naming.map_or(0, |chest| chest.resin)
+fn boss_chest(script: &GroupScript, monster: ConfigId) -> Option<(ConfigId, BossChestConfig)> {
+    let mut chests = script
+        .gadgets
+        .iter()
+        .filter_map(|gadget| Some((gadget.config_id, gadget.boss_chest?)));
+    chests.find(|(_, chest)| chest.monster_config_id == monster)
 }
 
 fn info(candidate: &Candidate) -> InvestigationMonsterInfo {
@@ -1155,7 +1191,10 @@ fn info(candidate: &Candidate) -> InvestigationMonsterInfo {
         pos: Some(vector(candidate.pos)),
         is_area_locked: candidate.is_area_locked,
         next_refresh_time: candidate.next_refresh_secs,
+        refresh_interval: candidate.refresh_interval_secs,
         resin: candidate.resin,
+        boss_chest_num: candidate.boss_chest_num,
+        max_boss_chest_num: candidate.max_boss_chest_num,
         weekly_boss_resin_discount_info: candidate.weekly_boss_resin_discount_info.clone(),
         monster_basic_info: Some(InvestigationMonsterBasicInfo {
             group_id: candidate.group_id.0,
@@ -1319,6 +1358,7 @@ mod tests {
     use open_shen_feature_exploration::death_zone::DeathZones;
     use open_shen_feature_exploration::group_link::{GroupLinks, LinkedBundle};
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
+    use open_shen_player_core::dungeon_records::count_boss_chest_take;
     use open_shen_player_quest::daily::DailyTasks;
     use open_shen_proto::game::{
         DeathZoneInfoNotify, GroupLinkAllNotify, WorldAllRoutineTypeNotify,
@@ -1339,7 +1379,9 @@ mod tests {
     use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
     use open_shen_world_group::vm::ScriptInputs;
     use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
-    use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
+    use open_shen_world_scene::scene::{
+        SceneLayout, SceneLayouts, despawn_scene, get_or_spawn_scene_of_kind,
+    };
 
     use super::*;
 
@@ -1431,7 +1473,19 @@ suites = {
         }
     }
 
+    fn scene_row(scene_type: SceneType) -> SceneRow {
+        SceneRow {
+            id: BIG_WORLD,
+            scene_type,
+            ..SceneRow::default()
+        }
+    }
+
     fn pack() -> ResourcePack {
+        pack_with_scenes(vec![scene_row(SceneType::World)])
+    }
+
+    fn pack_with_scenes(scenes: Vec<SceneRow>) -> ResourcePack {
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_ability(AbilityTables::default());
         pack.set_avatar(AvatarTables::default());
@@ -1439,11 +1493,6 @@ suites = {
         pack.set_item(ItemTables::default());
         pack.set_dungeon(DungeonTables::default());
         pack.set_drops(DropTables::default());
-        let scene = SceneRow {
-            id: BIG_WORLD,
-            scene_type: SceneType::World,
-            ..SceneRow::default()
-        };
         let city = CityRow {
             city_id: CAMP_CITY.0,
             area_id_vec: vec![AREA],
@@ -1454,7 +1503,7 @@ suites = {
             time: vec![REFRESH_SECS],
         };
         pack.set_scene(SceneTables {
-            scenes: Table::from_rows("scenes", vec![scene]).unwrap(),
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
             cities: Table::from_rows("cities", vec![city]).unwrap(),
             refresh_policies: Table::from_rows("refresh policies", vec![interval]).unwrap(),
             ..SceneTables::default()
@@ -2129,6 +2178,38 @@ suites = {
     }
 
     #[test]
+    fn an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num() {
+        let mut harness = Harness::new();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let row = data.exploration().investigation_monsters.get(ENEMY_IN_CAMP);
+        let chest = ConfigId(6);
+        count_boss_chest_take(&mut harness.world, harness.owner, BIG_WORLD, CAMP, chest);
+
+        let found = candidates(&mut harness.world, harness.owner, row.unwrap());
+
+        let counts: Vec<(u32, u32)> = found
+            .iter()
+            .map(|candidate| (candidate.boss_chest_num, candidate.max_boss_chest_num))
+            .collect();
+        assert_eq!(counts, [(1, 1), (0, 0)]);
+    }
+
+    #[test]
+    fn a_place_lists_its_group_s_refresh_interval() {
+        let mut harness = Harness::new();
+
+        assert_eq!(harness.first_place().refresh_interval_secs, REFRESH_SECS);
+    }
+
+    #[test]
+    fn a_group_without_a_refresh_id_or_its_row_has_no_next_refresh() {
+        let harness = Harness::new();
+        let next = |refresh_id| group_next_refresh(&harness.world, BIG_WORLD, CAMP, refresh_id);
+
+        assert_eq!((next(None), next(Some(99))), (None, None));
+    }
+
+    #[test]
     fn an_enemy_with_no_place_in_any_group_script_is_left_out() {
         let mut harness = Harness::new();
 
@@ -2146,6 +2227,44 @@ suites = {
         assert_eq!(harness.enemies(), [ENEMY_IN_CAMP]);
     }
 
+    #[test]
+    fn an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out() {
+        let mut harness = Harness::new();
+        let mut listed = |scenes| {
+            let pack = pack_with_scenes(scenes);
+            harness.world.insert_resource(GameData(Arc::new(pack)));
+            harness.enemies()
+        };
+
+        assert!(listed(vec![scene_row(SceneType::Dungeon)]).is_empty());
+        assert!(listed(Vec::new()).is_empty());
+        assert_eq!(listed(vec![scene_row(SceneType::Room)]), [ENEMY_IN_CAMP]);
+    }
+
+    #[test]
+    fn a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh() {
+        let mut harness = Harness::new();
+        let loaded = harness.world.resource::<WallClock>().now().as_secs();
+        let first = member(
+            &harness.world,
+            harness.camp,
+            MemberKind::Monster,
+            ConfigId(1),
+        );
+        kill_monster(&mut harness.world, first.unwrap(), Some(OWNER));
+        harness.settle();
+
+        unload_group(&mut harness.world, harness.camp, UnloadReason::OutOfRange);
+        let scene = scene_entity(&harness.world, BIG_WORLD).unwrap();
+        despawn_scene(&mut harness.world, scene);
+        harness.settle();
+        let place = harness.first_place();
+
+        assert!(!place.is_alive);
+        let next = loaded + u64::from(REFRESH_SECS);
+        assert_eq!(u64::from(place.next_refresh_secs), next);
+    }
+
     fn at(x: f32, scene: u32, is_alive: bool, is_area_locked: bool) -> Candidate {
         Candidate {
             scene_id: SceneId(scene),
@@ -2156,9 +2275,28 @@ suites = {
             is_alive,
             is_area_locked,
             next_refresh_secs: 0,
+            refresh_interval_secs: 0,
             resin: 0,
+            boss_chest_num: 0,
+            max_boss_chest_num: 0,
             weekly_boss_resin_discount_info: None,
         }
+    }
+
+    #[test]
+    fn a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts() {
+        let place = Candidate {
+            refresh_interval_secs: REFRESH_SECS,
+            boss_chest_num: 1,
+            max_boss_chest_num: 3,
+            ..at(0.0, 3, false, false)
+        };
+
+        let sent = info(&place);
+
+        let counts = (sent.boss_chest_num, sent.max_boss_chest_num);
+        assert_eq!(sent.refresh_interval, REFRESH_SECS);
+        assert_eq!(counts, (1, 3));
     }
 
     fn order(mut candidates: Vec<Candidate>) -> Vec<f32> {

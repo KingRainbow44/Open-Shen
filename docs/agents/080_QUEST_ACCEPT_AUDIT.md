@@ -233,7 +233,8 @@ same event.
 - **R10 `subIdSet`.** When the rules move a step of a `subIdSet` (or anchor one on it), every step
   of the set moves with it: the set is co-accepted with the anchor outside it, or, when the
   anchors loop back inside the set, on the accept cond of the set's first step by `order` once R0
-  has run (B13, 11-28).
+  has run (B13, 11-28). A set the rows split with no rule moving a step of it is co-accepted the
+  same way, on the accept cond of its first step (B14, 11-28).
 - **R11 Late producer.** A step whose finish or begin exec feeds a
   `QUEST_CONTENT_ADD_QUEST_PROGRESS` counter, which the rows accept only once that counter has
   finished, is co-accepted with the counter: the producer the rows order after its consumer, the
@@ -263,7 +264,11 @@ in those mains, every other row as built):
 - R10: of the 216 `subIdSet` sets of two or more steps in those mains, official co-accepts 207
   (96%); of the 197 the seed serializes, 188 (95%), 110 of them on the seed's accept cond of the
   set's first step and 78 on another. Its first use is where R2 to R7 split a set and raise a
-  `SerializedSubIdSet` hint (6011, 24007, 70067, 74081).
+  `SerializedSubIdSet` hint (6011, 24007, 70067, 74081); B14 takes every other set the rows
+  split. Run alone over the seed of the 162 such mains official 3.4 holds that it can rewrite,
+  it gives 234 of 402 set steps official's exact accept cond; of the 187 steps after a set that
+  R0 then re-anchors, official co-accepts 129 with the set, accepts 25 only once a step of the
+  set has finished and 33 on other conds.
 - R11: the seed accepts 456 producers only once the counter they feed has finished, which closes
   an accept cycle. Official accepts 452 of them (99%) before the counter finishes (165
   co-accepted with it, 50 while it runs, 237 on conds that order neither) and 4 only after. Like
@@ -564,8 +569,16 @@ check only.
   `FINISH_PLOT`, Lua notifies a group raises, region enters, gadget, trigger, monster and room
   events, dungeons, item givings, co-op save points, game time, client requests, items no step
   grants, and quest vars no exec writes (the 7.2 client's quest Lua writes those through
-  `QuestUpdateQuestVarReq`; group Lua has no var setter, and global vars have no client
-  writer). Each one is a **touchpoint** of its step.
+  `QuestUpdateQuestVarReq`; official 3.4's group Lua has no var setter, 7.2's sets global vars
+  (Group, below), and global vars have no client writer). Each one is a **touchpoint** of its
+  step.
+- **Group**: a global var no exec or talk exec writes whose 7.2 `QuestGlobalVarConfigData` row
+  lists groups (7.2 key `HHPODGKCNCF`, read as `groups`; 017): server group Lua writes it, as
+  official 3.4's group var writes go, so it needs those groups' scripts (079,
+  `#server-group-block-and-scene-lua`). An assumption, the orchestrator's decision (2026-11-28):
+  the walk counts it true once, like a Client event, and records a **server-data** touchpoint
+  naming the groups, kept apart from the client touchpoints. A read global var with neither a
+  writer nor a group stays Server and stalls `GlobalVarNeverSet`.
 
 **What it simulates.** A fresh player at level 60 (past every chapter's level gate) in a real
 world built from the crate's plugin, per main:
@@ -602,7 +615,8 @@ conds clash), `ContentNeverHolds`, `Failed` (a step failed on a Server content),
 an accept cycle, was live again after a rollback, or the settle guard tripped). Talk begin conds
 are classed against the walked main, so a talk of another main gated on that main's steps counts
 them External. Every reason names the cond or content kind. Also per main: its touchpoints per step, its External
-assumptions, the talks whose finish exec the server refused (no quest hears those), and its
+assumptions, its server-data touchpoints (Group), the talks whose finish exec the server
+refused (no quest hears those), and its
 broken execs: a `ROLLBACK_QUEST` to a quest with no row, or a group exec
 (`REFRESH_GROUP_SUITE`, `REGISTER_DYNAMIC_GROUP`, `REGISTER_DYNAMIC_GROUP_ONLY`,
 `UNREGISTER_DYNAMIC_GROUP`, `REFRESH_GROUP_MONSTER`, `NOTIFY_GROUP_LUA`) naming a group the pack
@@ -613,8 +627,9 @@ step carries an `Official` accept row (Evidence, class 2), else **later**.
 
 ```rust
 pub enum Era { Official, Later }
-pub enum Class { Server, External, Client }
-pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>) }
+pub enum Class { Server, External, Client, Group }
+pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>),
+    GroupVar { var: u32, groups: Box<[u32]> } }
 pub struct Touchpoint { pub quest: QuestId, pub touch: Touch }
 pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32),
     TalkMissing(TalkId), TalkNeverBegins(TalkId), ExclusiveTalks(TalkId), Spent(Touch), ContentNeverHolds(Box<str>), Failed, NoFinishParent, Cycle }
@@ -623,7 +638,8 @@ pub enum Missing { Quest(QuestId), Group(u32) }
 pub struct ExecFinding { pub main: MainQuestId, pub quest: QuestId, pub kind: QuestExecType,
     pub missing: Missing }
 pub struct ChainReport { pub main: MainQuestId, pub era: Era, pub outcome: Outcome,
-    pub touchpoints: Vec<Touchpoint>, pub external: Vec<Touchpoint>, pub waits: u32,
+    pub touchpoints: Vec<Touchpoint>, pub external: Vec<Touchpoint>,
+    pub server_data: Vec<Touchpoint>, pub waits: u32,
     pub refused_talks: Vec<TalkId> }
 pub struct ChainCheck { .. }
 impl ChainCheck {
@@ -637,8 +653,9 @@ pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String;
 
 The `quest_chain_check` example walks every main, writes
 `docs/wiki/missing-resources/quest-chain-check.md` (the regenerate command on its first lines; the
-counts, the 3.4 stalls one per line, the later stalls by reason, the touchpoint totals by kind)
-and the full per-main, per-step JSON to a path given on its command line.
+counts, the 3.4 stalls one per line, the later stalls by reason, the touchpoint totals by kind,
+the global vars group Lua writes, one per line with their groups and steps) and the full
+per-main, per-step JSON to a path given on its command line.
 
 Kinds are excel names (`QUEST_CONTENT_GADGET_STATE_CHANGE`), so an unknown type reads too; a
 kind this build does not know is Server, and its step stalls on it, as the server would.
@@ -648,8 +665,12 @@ plots that reaches its end, a step waiting on a global var no exec sets, a quest
 writes counted the client's touchpoint, a talk-finished step whose talk
 exec sets the var the next step waits on (the talk listed as its touchpoint), an AND over two
 talks whose begin conds clash, and the broken exec parse (a rollback to a rowless quest, a
-refresh naming a group with no script). Real pack, in `tests/pack.rs`: the check walks every main of
-`OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end. No in-game check for the check itself;
+refresh naming a group with no script); Group: a step waiting on a global var only group Lua
+writes is a server-data touchpoint naming the group, and one whose accept cond reads such a var
+is accepted on it. Real pack, in `tests/pack.rs`: the check walks every main of
+`OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end, and 70067's 7006731 is a server-data
+touchpoint on global var 7006702 of group 610301006, not a `GlobalVarNeverSet` stall. No in-game
+check for the check itself;
 its in-game follow-up is the touchpoint list (QST-279).
 
 ### Accept conds from quest text
@@ -875,6 +896,9 @@ B9's and B10's: `the_b9_mains_keep_no_derived_finding`,
 `a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live` (74091's 7409112 on 7409101).
 B13's: `the_b13_mains_keep_no_derived_finding` and
 `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`.
+B14's: `the_b14_mains_keep_no_derived_finding`,
+`no_b14_sub_id_set_main_keeps_a_serialized_sub_id_set` and
+`each_b14_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`.
 
 T3's (Design, "Finish execs in the accept rows"), written against `todo!()` stubs first: in
 `open-shen-resources`, `an_accept_row_reads_finish_execs_and_drops_their_padding`,
@@ -967,6 +991,15 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   an accept cycle or with a new `SerializedSubIdSet` hint: 65 `Inferred` rows over 9 mains; the
   anchor-loop, rowless-step and rowless-anchor mains, the no-anchor talk gates and 601, 70065,
   74131 and 76101 stay in C1 (Progress, 11-28).
+- [x] **B14.** Follow-ups to B13: 37 `Inferred` rows over 13 non-blocking mains that R7 and R8
+  settle now that B11 gave their anchors rows, and R10 over every other `subIdSet` set the rows
+  split, 461 rows over 120 mains; 22 mains with a split set stay as they are (Progress, 11-28).
+- [x] **T4.** The client touchpoint pass: each touchpoint kind of the chain check traced from its
+  7.2 message to the server handler and checked against official 3.4's param mapping, one
+  in-game check per kind (Progress, 11-28). QST-286.
+- [x] **T4.** Group-written global vars in the static chain check (Design, "Static chain
+  check", class Group): a read global var only group Lua writes is a server-data touchpoint, not
+  a stall (Progress, 11-28).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1519,3 +1552,190 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   by B13), leaving 53 and 7308708's. Tests: `the_b13_mains_keep_no_derived_finding` and
   `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`. In-game:
   QST-284's checks (24007, 74149, 6011), not run. The wiki pages are regenerated from wave51.
+- [11-28-2026] (05:05:32) On `fix/player-quest-forced-step-survives-login`, from test run L24-7
+  (4014001, forced with no accept row, gone after a relog). The save keeps a forced rowless step
+  and its progress; the login rollback drops it because 4014001 is `isRewind` and the main's
+  last live rewind step. hk4e-sources' `internalRollbackParentQuest` removes the target and
+  calls `acceptQuest` unforced, and `canAcceptQuest` checks the accept conds, so official drops a
+  rewind step whose conds fail the same way; the human answer of 11-26 in 058's open questions
+  keeps that for rowless steps. No behaviour change: the console's `quest accept` reply now adds
+  `quest <id> is a rewind step with no accept row: a relog or rollback drops it`
+  (`api::rollback_removes`), QST-93's 40140 check says to force 4014001 again after each relog,
+  and QST-207 and ACC-234 list the new tests.
+- [11-28-2026] (05:25:21) 70067's `GlobalVarNeverSet` stall on global var 7006702 (B13) is
+  server-only data: no exec in the pack, official 3.4 or the 7.2 client writes it, and the
+  7.2 protocol has no up message that sets a global var. The 7.2 client's
+  `QuestGlobalVarConfigData` names group 610301006 against it, whose script the pack lacks
+  (`079_SERVER_DATA.md#server-group-block-and-scene-lua`). No code or rows changed; the stall
+  stays until a recording supplies the group's script.
+- [11-28-2026] (05:47:16) B14 on `feat/player-quest-accept-audit-b14` and the resource pack's
+  `feat/quest-accept-audit-b14`, measured on 7.2.0-wave51. R7 and R8 now settle 13 non-blocking
+  mains B13 left, since B11 gave their anchors rows: 37 `Inferred` rows (40113, 75001, 75086,
+  75262, 75268, 75270, 76029, 76038, 76093, 76197, 77014, 77159 and 77208), the same rows as on
+  wave50. R10 then runs over every `SerializedSubIdSet` hint left in a post-3.4 main official 3.4
+  does not hold, 142 mains, with no other rule: each split set is co-accepted on the accept cond
+  of its first step by `order`, and R0 re-anchors the steps after it. Each main was checked alone
+  and all together; 120 mains keep their rows (461 rows, no derived finding, no new finding, no
+  accept cycle through them, no chain check stall earlier than before), and 22 keep the seed: a
+  set step with no row in 5 (15025, 19080, 75169, 76095, 77160), a new `FailOnCoAccepted` in 2
+  (11034, 40190), an accept cycle through the main, there before the rows, in 13 (601, 4015,
+  15019, 40192, 70065, 74000, 74001, 74043, 74140, 74150, 74151, 75006, 75104) and a derived
+  finding left in 2 (6026, 76653). Official 3.4 for the extension in Offline rules, R10. Pack
+  7.2.0-wave52 is wave51 with only those 498 rows of `Server/QuestAccept.json` changed. Shape
+  check, wave51 to wave52: 4,590 findings in 1,224 mains to 3,903 in 1,168; derived findings 384
+  to 352, mains with one 104 to 91; blocking unchanged (130 in 51 mains); `SerializedSubIdSet`
+  421 in 155 mains to 114 in 35 (13 official 3.4 holds, the 22 above), `LateWatcher` 784 to 528;
+  accept cycles unchanged at 54. Chain check, wave51 to wave52: 3.4 mains unchanged (1,836 reach
+  their end, 160 stall); later mains 1,965 to 1,977 (546 to 534 stall): 5014, 6020, 13037, 14005,
+  16009, 19185, 40139, 40230 and 74077 (R10) and 75086, 76197 and 77159 (R7 and R8) now reach
+  their end, none stops reaching it, 4024, 5001 and 6018 stall at a later step, and 75001 still
+  stalls at 7500119, now on its accept (7500107's Lua notify, live with 7500101 by R8, fails
+  7500101 first in the walk) where it stopped on the missing talk 7500102 before. Tests:
+  B14's three (Tests). In-game: QST-285's checks (76197, 5014), not run. The wiki pages are
+  regenerated from wave52.
+- [11-28-2026] (06:14:01) Client touchpoint pass (task T4) on
+  `feat/player-quest-client-touchpoint-pass`. The chain check on 7.2.0-wave52: 3.4 mains 1,996
+  (1,836 reach their end, 160 stall), later mains 2,511 (1,977 and 534); touchpoints 12,896 over
+  the 3.4 mains and 13,724 over the later ones, in 82 kinds (12,893 and 81 kinds after the fix
+  below, main 20742's walk shedding three). Each kind traced from the 7.2 message
+  the client sends to the server path that raises its content event or accept check, and the
+  param mapping read against official 3.4's `isParamMatch`, `checkCond` and the
+  `PlayerQuestComp` event handlers. Official 3.4 lets the client move only the plot pair
+  (`isQuestContentProcessedByClient`); every other kind is the server's reading of a client
+  request, a world event the client set off, or server state. "Not built" kinds have no handler,
+  so their steps never move in a real session (the walk assumes them); each has its reason in
+  059's Progress (11-20 and 11-27) and stays unbuilt, as no official 3.4 reading exists to build
+  from. The counts are those after the fix.
+
+  | Kind | 3.4 | Later | 7.2 client message | Server path | Mapping |
+  |------|-----|-------|--------------------|-------------|---------|
+  | talk | 5434 | 6436 | `NpcTalkReq` | `talk::on_npc_talk`, `on_talk`: finish execs, `COMPLETE_TALK` accepts, `ContentEvent::Talk` | matches `onCompleteTalk`: `COMPLETE_TALK` on `params[0]`, `COMPLETE_ANY_TALK` on its list (7.2 keeps it in `param_str`); the cond reads the talk being finished |
+  | plot | 1895 | 2880 | `AddQuestContentProgressReq`, type `FINISH_PLOT` (`NOT_FINISH_PLOT` for fails) | `handlers::on_add_content_progress`, `ContentEvent::Plot` | matches: the plot pair only, `add_progress` added on `params[0]` |
+  | Lua notify | 2064 | 2361 | none of its own: the group event the client set off (region, interact, worktop, ...) runs `ScriptLib.AddQuestProgress` | script-player-quest's binding, `trigger::lua_notify` | matches `onLuaNotifyQuest`: contents on the whole `param_str`, conds on the key as a number |
+  | `QUEST_COND_ACTIVITY_COND` | 29 | 1 | none (feature-activity's cond state) | `cond/activity.rs`, checked by the login refresh and the step's other triggers | matches: official raises no accept on it either, `refreshQuestComp` tries every cond |
+  | `QUEST_COND_ACTIVITY_END` | 2 | 0 | none (a schedule ending) | `QuestTrigger::ActivityEnded` from the activity settle | matches `PlayerActivityComp`'s `ACTIVITY_END` accept |
+  | `QUEST_COND_ARANARA_COLLECTION_STATE_EQ` | 15 | 0 | none (exec `MODIFY_ARANARA_COLLECTION_STATE`) | feature-exploration's state change, `QuestTrigger::AranaraState` | matches (type, id, state) |
+  | `QUEST_COND_DAILY_TASK_START` | 1046 | 4 | none (the daily refresh) | `daily.rs` on each held commission | matches |
+  | `QUEST_COND_DAILY_TASK_VAR_EQ` | 3 | 0 | none (a commission var write) | `daily.rs` | matches (task, var, value) |
+  | `QUEST_COND_HISTORY_GOT_ANY_ITEM` | 1 | 0 | any item gain (a pick-up, a reward) | `trigger::on_player_event` `ItemsObtained` | matches `onObtainItem`'s accept |
+  | `QUEST_COND_IS_DAYTIME` | 1, 0 after the fix | 0 | none | was no handler, so false; now `cond/player.rs` `is_daytime`, always true | fixed: official `checkCond` has no case for it and its `default:` holds |
+  | `QUEST_COND_ITEM_GIVING_FINISHED` | 58 | 2 | `ItemGivingReq` | `giving::on_item_giving` | matches |
+  | `QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT` | 58 | 0 | `SaveMainCoopReq` | `coop::on_save_main_coop`, `reached` | matches `triggerSaveMainCoop` |
+  | `QUEST_COND_MAIN_COOP_START` | 3 | 0 | `StartCoopPointReq` at a start point | `coop::on_start_point` | matches |
+  | `QUEST_COND_PACK_HAVE_ITEM` | 24 | 0 | any item gain | `ItemsObtained`, narrowed by the item | matches |
+  | `QUEST_COND_PLAYER_ENTER_REGION` | 33 | 0 | the avatar's movement in `CombatInvocationsNotify` into a group region | world-group's region enter, `QuestTrigger::EnterRegion` | matches `PlayerEnterLeaveRegionEvent` with `isQuestGroupRegionConfigID` |
+  | `QUEST_COND_QUEST_VAR_EQUAL` | 87 | 0 | `QuestUpdateQuestVarReq` (the 7.2 client's quest Lua) | `vars::on_update_quest_var`, `quest_var_changed` | matches `onQuestUpdateQuestVarReq` |
+  | `ABYSS_WAR_LEVEL_STATE_EQUAL` | 0 | 12 | - | no handler | not built: no Abyss war state |
+  | `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` | 0 | 12 | - | no handler | not built: no Abyss war state |
+  | `ACHIEVEMENT_STATE_EQUAL` | 0 | 1 | - | no handler | not built: one use, no sibling |
+  | `ACTIVITY_END` | 0 | 2 | none (a schedule ending) | `content/activity.rs`, refresh and `ActivityEnded` | recovered, from the 3.4 cond |
+  | `ACTIVITY_TRIGGER_UPDATE` | 26 | 36 | the activity play the client reports | feature-activity's key count, `QuestTrigger::ActivityTriggerUpdate` | matches (activity, key) |
+  | `ANY_MANUAL_TRANSPORT` | 1 | 21 | `SceneTransToPointReq` | seam `scene.rs`, `ManualTransport` | matches |
+  | `AVATAR_CAPTURE_ANIMAL` | 0 | 3 | - | no handler | not built: no system or sibling |
+  | `AVATAR_RENAME_COMPLETE` | 1 | 0 | `QuestRenameAvatarReq` | `rename::on_rename_avatar` | matches (`params[0]` the rename id) |
+  | `BARGAIN_SUCC` | 6 | 4 | `BargainOfferPriceReq` | `bargain::on_offer_price` | matches (`params[0]` the bargain, set 1) |
+  | `CALL_PLAYER_TRAIN_IN_RANGE` | 0 | 2 | - | no handler | not built: no system or sibling |
+  | `CAPTURE_USE_MATERIAL_LIST` | 1 | 0 | `WidgetCaptureAnimalReq` | seam `widget/capture.rs`, `CaptureSucc` | matches (any listed param) |
+  | `CITY_LEVEL_UP` | 1 | 0 | `LevelupCityReq` | feature-exploration's `CityLevelChanged`, `CityLevelUp` | matches (city, the level crossed) |
+  | `CLEAR_GROUP_MONSTER` | 18 | 17 | the kills (combat invocations) that empty the group | world-group's `GroupMonstersCleared`, to the owner | matches `onClearGroupMonster` |
+  | `DESTROY_GADGET` | 0 | 3 | the gadget's death (a hit, `EvtDestroyGadgetNotify`) | world-gadget's `GadgetDied`, to the owner | matches (gadget id) |
+  | `ENTER_DUNGEON` | 74 | 162 | `PlayerEnterDungeonReq`, then the scene enter | seam `entered_scene` in a dungeon scene | matches on `params[0]`; the 7.2 `params[1]` and `param_str` are unread, as official reads one param |
+  | `ENTER_FEATURE_TAG_VEHICLE` | 0 | 2 | - | no handler | not built: no vehicle gadget names tags 30011 to 30015 |
+  | `ENTER_MY_HOME_WORLD` | 0 | 2 | the realm enter from the teapot | seam `entered_scene`, `Entered::MyHomeWorld` | matches (the `param_str` scene list) |
+  | `ENTER_MY_WORLD` | 34 | 37 | the scene enter (`EnterSceneDoneReq`) into the own big world | `Entered::MyWorld` | matches (any param) |
+  | `ENTER_MY_WORLD_SCENE` | 6 | 10 | the same | `Entered::MyWorld` and the scene | matches |
+  | `ENTER_ROGUE_DUNGEON` | 3 | 0 | - | no handler | not built: the roguelike activity that raises `PostEnterRogueDungeonEvent` is not built (QST-260) |
+  | `ENTER_ROOM` | 31 | 33 | the scene enter into the own room | `Entered::MyRoom` and the scene | matches |
+  | `ENTER_VEHICLE` | 4 | 2 | `VehicleInteractReq` (enter) | world-gadget's `VehicleEntered` | matches (0 any) |
+  | `EVENTS_ITEM_STATUS` | 0 | 2 | - | no handler | not built: no system or sibling |
+  | `EXHIBITION_ACCUMULATE_GT_EQ` | 0 | 4 | - | no handler | not built: no system or sibling |
+  | `FAIL_DUNGEON` | 0 | 3 | the settle (a quit, a team wipe, the time out) | world-dungeon's `DungeonSettled` | matches `playerSettle` |
+  | `FINISH_ANY_FOOD_COOK` | 0 | 7 | - | no handler | not built: cooking at a quest pot is not modelled |
+  | `FINISH_DUNGEON` | 13 | 7 | the success settle | `DungeonSettled` | matches |
+  | `FINISH_ITEM_GIVING` | 319 | 107 | `ItemGivingReq` | `giving::on_item_giving`, `ContentEvent::ItemGiving` | matches (`params[0]` the giving, set 1) |
+  | `FISHING_SUCC` | 2 | 1 | `FishBattleEndReq` | seam `fishing.rs`, `FishingSucc` | matches (param 0 filters furniture fish) |
+  | `GADGET_STATE_CHANGE` | 272 | 393 | none of its own: the hit, interact or worktop pick the group answers | world-gadget's `GadgetStateChanged`, to the owner | matches (group, config, state; 7.2 keeps the state in `param_str`) |
+  | `GAME_TIME_TICK` | 323 | 331 | the clock; `ChangeGameTimeReq` when the player sets it | world-scene's `GameHourPassed`, `GameTimeChanged` | matches `isGameTimeTickParamMatch` |
+  | `GCG_GUIDE_PROGRESS` | 0 | 4 | - | no handler | not built: no system or sibling |
+  | `GCG_LEVEL_WIN` | 10 | 7 | the card game settle | feature-gcg's `GcgLevelSettle` | matches (level, 1 win or 2 loss) |
+  | `INTERACT_GADGET` | 141 | 22 | `GadgetInteractReq` on a quest gadget | world-gadget's `GadgetInteracted`, `QuestGadget` only | matches `QuestGadgetComp::interact` |
+  | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | 0 | the flower edit request, with no 7.2 id | only the GM finish raises `QuestTrigger::Irodori` | handler matches; the client path is client recovery |
+  | `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | 0 | `IrodoriFillPoetryReq`, with no 7.2 id | nothing raises it | handler matches; the client path is client recovery |
+  | `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | 0 | `IrodoriScanEntityReq`, with no 7.2 id | nothing raises it | handler matches; the client path is client recovery |
+  | `ITEM_NUM_EQUAL` | 0 | 11 | any item change | `ContentEvent::Item` | recovered, from `ITEM_LESS_THAN` |
+  | `ITEM_NUM_GREATER` | 0 | 2 | any item change | `ContentEvent::Item` | recovered |
+  | `LEAVE_FEATURE_TAG_VEHICLE` | 0 | 1 | - | no handler | not built: as its enter sibling |
+  | `LEAVE_SCENE` | 24 | 62 | the scene enter elsewhere | seam `entered_scene` | matches `onPostEnterSceneEvent` (`params[0]` not the new scene, set 1) |
+  | `LEAVE_SCENE_RANGE` | 9 | 61 | the avatar's movement out of the range | world-scene's `LeftQuestSceneRange` | matches (scene, radius; 7.2 keeps the centre in `param_str`) |
+  | `LEAVE_VEHICLE` | 0 | 2 | `VehicleInteractReq` (exit) | world-gadget's exit hook, `LeaveVehicle` | recovered |
+  | `MAIN_COOP_ENTER_ANY_SAVE_POINT` | 21 | 0 | `SaveMainCoopReq` | `coop::reached` | matches (`params[0]` the coop) |
+  | `MAIN_COOP_ENTER_SAVE_POINT` | 340 | 138 | `SaveMainCoopReq` | `coop::reached`, `ContentEvent::CoopSavePoint` | matches (coop, point) |
+  | `MONSTER_DIE` | 3 | 3 | the kill (combat invocations) | world-gadget's `MonsterDied`, to the owner | matches |
+  | `OBTAIN_ITEM` | 271 | 57 | any item change (a pick-up, a giving, a reward) | `ContentEvent::Item` | matches (the held count set) |
+  | `OBTAIN_MATERIAL_WITH_SUBTYPE` | 1 | 0 | any item change | `ContentEvent::Item` | matches (a 3.4 material type code, by the amount) |
+  | `OBTAIN_VARIOUS_ITEM` | 1 | 1 | any item change | `ContentEvent::Item` | matches (the `param_str` list, by the amount) |
+  | `PARENT_QUEST_STATE_EQUAL` | 0 | 16 | - | no handler | not built: a never accepted parent may or may not read as state 0 |
+  | `PRESENT_AT_SPECIFIC_SCENE` | 13 | 269 | the scene enter | seam `entered_scene` and the start refresh | recovered, from `LEAVE_SCENE` |
+  | `QUEST_CHECK_EQUAL` | 0 | 5 | - | no handler | not built: no system or sibling |
+  | `QUEST_VAR_EQUAL` | 38 | 55 | `QuestUpdateQuestVarReq` | `vars::on_update_quest_var`, `ContentEvent::QuestVar` | matches |
+  | `QUEST_VAR_GREATER` | 3 | 1 | `QuestUpdateQuestVarReq` | the same | matches |
+  | `SCENERY_STATE_EQUAL` | 0 | 4 | - | no handler | not built: no scenery state (079) |
+  | `SCENE_LEVEL_TAG_EQ` | 14 | 1 | none (exec `CHANGE_LEVEL_TAG` or group Lua) | world-scene's `LevelTagChanged` | matches |
+  | `SHOP_SELL_OUT` | 0 | 5 | - | no handler | not built: no system or sibling |
+  | `SKILL` | 0 | 3 | `EvtDoSkillSuccNotify`, an ability's skill start | seam `skill_succeeded`, `avatar_skill_started` | matches (never the normal attack) |
+  | `SPECIFIC_WIDGET_ATTACHED` | 0 | 1 | - | no handler | not built: no system or sibling |
+  | `TEAM_DEAD` | 0 | 1 | `AvatarDieAnimationEndReq` on the last avatar | seam `revive.rs` `all_dead` | matches (outside a dungeon) |
+  | `TIME_VAR_PASS_REFRESH_POLICY` | 0 | 9 | - | no handler | not built: its policy ids are in no 7.2 refresh table |
+  | `TRIGGER_FIRE` | 75 | 54 | none of its own: the group trigger the client set off | world-group's `GroupTriggerFired`, to the avatar's player | matches (the `TriggerExcelConfigData` id, `findSceneTriggerId`) |
+  | `UNLOCKED_RECIPE` | 1 | 0 | `UseItemReq` on a recipe item | feature-craft's `RecipeUnlocked` | matches (the `param_str` list) |
+  | `UNLOCK_ANY_TRANS_POINT` | 0 | 4 | - | no handler | not built: a count the 7.2 export dropped decides it |
+  | `UNLOCK_TRANS_POINT` | 28 | 23 | `UnlockTransPointReq` | player-core's `unlock_point`, `ContentEvent::PointUnlocked` | matches (scene, point) |
+  | `USE_ITEM` | 3 | 2 | `UseItemReq` | player-core's `ItemUsed` | matches (`params[0]` the item, by the count) |
+
+  Fixed, test first: `QUEST_COND_IS_DAYTIME` (3 `Official` accept rows, all of world quest 20742,
+  2074201 among them) had no handler, so the server refused all three and 20742 never started;
+  official's `checkCond` falls to its `default:`, which holds. The entry `official` in
+  `cond/player.rs` holds whatever its param, so the chain check's walk accepts on it and counts
+  no touchpoint. Tests seen failing on a `todo!()` stub first:
+  `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`.
+  Not fixed, with why: `ENTER_ROGUE_DUNGEON` waits on the roguelike activity (QST-260); the three
+  Irodori contents wait on 7.2 ids for their requests (client recovery, 062); the 18 post-3.4
+  kinds above stay unbuilt for 059's reasons. Left as found: `ENTER_DUNGEON` is raised on any
+  entry into a dungeon scene, where official raises it only for enter type `ENTER_DUNGEON`;
+  `EnteredScene` carries no enter type, and whether any 7.2 path enters a dungeon scene with
+  another one is unchecked, so nothing is changed. The unknown-cond
+  rule (an unsupported accept cond is false, official's `default:` true) stays as 059 records; no
+  other 3.4 cond kind without a handler is in the 7.2 accept rows. The wiki page is regenerated
+  from 7.2.0-wave52 and points at this table. In-game: QST-286's 82 checks, one per kind, not run.
+- [11-28-2026] (06:09:31) Group-written global vars in the static chain check (Design, "Static
+  chain check", class Group) on `feat/player-quest-chain-check-group-vars`, unit tests seen
+  failing first. `QuestGlobalVarRow` reads `groups` from the 7.2 key `HHPODGKCNCF` (017, 018's
+  entries table); the pack already carries the key, so no rebuild. A read global var no exec
+  writes whose row lists groups is now a server-data touchpoint naming them, not a
+  `GlobalVarNeverSet` stall (079, `#server-group-block-and-scene-lua`). Run on the 7.2.0-wave51
+  pack: later mains reaching their end 1,965 to 1,978 (546 to 533 stall), `GlobalVarNeverSet` 27
+  to 11, 3.4 mains unchanged; 34 server-data touchpoints over 16 mains on 30 vars and 26 groups,
+  13 of the 16 mains (70067 among them) now reach their end, 70116, 76091 and 77191 stall further
+  on (`NoFinishParent`, `ExclusiveTalks` on talk 7609107, `ContentNeverHolds`). Tests:
+  `a_step_waiting_on_a_global_var_only_group_lua_writes_is_a_server_data_touchpoint`,
+  `a_step_accepted_on_a_global_var_only_group_lua_writes_names_the_group`, real pack
+  `main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var`. No in-game
+  check. The wiki page is regenerated from wave51. Global vars read by a quest step with neither
+  an exec writer nor a group, to investigate (the step that reads each, and the cond):
+  - 703901: 703902, 7013902, 7013903, 7014037, 7014901, 7731201, finish `EQUAL 1`; stalls 70149
+    and 77312.
+  - 1601904: 1601906, finish `NOT_EQUAL 0`; stalls 16019.
+  - 402802: 402803, finish `EQUAL 1`; stalls 4028.
+  - 501901: 501902, finish `EQUAL 1`; stalls 5019.
+  - 7015301: 7015301, fail `EQUAL 1`; a fail that never fires, no stall.
+  - 7419001: 7419018, finish `EQUAL 6`; stalls 74190.
+  - 7500002: 7506001, finish `EQUAL 0`; holds at its default, no stall.
+  - 7615501: 7615501, 7615503, 7615505 and 7615507, finish `EQUAL 0`; holds at its default.
+  - 7610103: 7615601, finish `EQUAL 0`; holds at its default.
+  - 7667402: 7667902 to 7667904, fail `EQUAL 1`; a fail that never fires, no stall.
+  - 1003: 80321, finish `GREATER 2` and `LESS 8`.
+  - Found by the same scan: 701204 (7015001, 7015002, 7712912, 7724201, finish `EQUAL 1`;
+    stalls 70150, 77129 and 77242) and 7710001 to 7710003 (7716017, 7715904, 7720301 and
+    7011801 to 7011815, finish `EQUAL 1`, 7011801 `EQUAL 0`; stalls 77160 and 77203). Those five
+    stalls and the six above make wave51's 11 `GlobalVarNeverSet` stalls.
+

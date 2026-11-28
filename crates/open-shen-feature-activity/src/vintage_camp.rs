@@ -161,7 +161,6 @@ fn highest_finished(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) 
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
 
@@ -218,11 +217,7 @@ mod tests {
     fn a_finished_camp_moves_its_finish_camp_watcher() {
         let mut harness = Harness::open(VINTAGE);
         let [first, second, _] = VINTAGE_CAMP_BUNDLES;
-        let watcher_id = WatcherId::new(WatcherKind::Activity, VINTAGE_CAMP_WATCHER);
-        let cur = |harness: &Harness| {
-            let progress = watcher::progress(&harness.world, harness.player, watcher_id);
-            progress.map_or(0, |progress| progress.cur)
-        };
+        let cur = |harness: &Harness| harness.watcher_cur(VINTAGE_CAMP_WATCHER);
 
         harness.finish_bundle(VINTAGE, second);
         harness.finish_bundle(VINTAGE, first);

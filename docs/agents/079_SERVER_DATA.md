@@ -297,6 +297,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   share configs land at rotation (0, 0, 0). The own avatar's `SceneEntityAppearNotify` (down,
   4469) `motion_info.rot` after each such point's `QuestTransmitRsp` (down, 3380) gives the
   rotation.
+- [11-28-2026] 080: main quest 70067's step 7006731 finishes on Lua key `Q7006700901` and
+  `QUEST_CONTENT_QUEST_GLOBAL_VAR_EQUAL` on global var 7006702 = 1, and nothing in the pack or the
+  7.2 client writes 7006702: no quest, talk, activity or offering exec names it (its sibling
+  7006701 is set by 7006721's finish exec), official 3.4 holds neither the main nor the var (its
+  only writers are quest and talk execs, the offline op and the GM command, no ScriptLib),
+  and the 7.2 protocol has no up message that sets a global var. The 7.2 client's
+  `QuestGlobalVarConfigData` lists group 610301006 (scene 103) against the var (field
+  `HHPODGKCNCF`), a group whose script the pack lacks, so its Lua is the likely writer. The
+  `QuestGlobalVarNotify` (down, 2810) carrying 7006702 while 7006730 to 7006731 run, with the
+  `GroupSuiteNotify` (down, 22857) and `SceneEntityAppearNotify` (down, 4469) of group 610301006
+  around it, gives the value and the player action that sets it; the `QuestListUpdateNotify`
+  (down, 24303) finishing 7006731 shows whether it waits on both contents or one.
+- [11-28-2026] 080: 30 global vars quest steps read have no exec writer, and the 7.2 client's
+  `QuestGlobalVarConfigData` lists groups against each (key `HHPODGKCNCF`, read as `groups`):
+  26 groups, 603402 to 603404 on 220343047 and 220343073, 7006702 on 610301006, 90700002 to
+  90700010 on 251327002 to 251327019 among them. Their Lua is the writer, so the static chain
+  check counts each var set once and lists it with its groups (the chain check page, "Global vars
+  group Lua writes"). The pack holds a spawn-only script for 14 of the 26 (no trigger, no var
+  write) and none for the other 12. Per var, the `QuestGlobalVarNotify` (down, 2810) carrying it
+  while the step reading it runs, with the `GroupSuiteNotify` (down, 22857) and
+  `SceneEntityAppearNotify` (down, 4469) of its group around it, gives the value and the player
+  action that sets it.
 
 ### Common Lua module bodies
 
@@ -1077,6 +1099,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   up, 28616, for a talk gate) shows which steps it accepts and which are already live; a relog
   mid-main gives the live set in `QuestListNotify` (down, 7876). For 4014013, the burst after the
   chosen branch's talk shows whether it finishes on that branch alone (`LOGIC_OR`).
+- [11-28-2026] plan 080 B14: 498 `Inferred` rows over 133 post-3.4 mains: R7 and R8 over 13
+  non-blocking mains whose anchors B11 gave rows, and R10 over every other `subIdSet` set the rows
+  split, each co-accepted on the accept cond of its first step (080, Offline rules; official 3.4
+  co-accepts 188 of the 197 sets the seed serializes, but gives the steps after a set R0
+  re-anchors that cond in only 129 of 187). Still missing: the accept conds official holds for
+  those sets and the steps after them, and the 22 mains whose split sets keep the seed (a rowless
+  set step in 15025, 19080, 75169, 76095 and 77160; 601, 4015, 6026, 11034, 15019, 40190, 40192,
+  70065, 74000, 74001, 74043, 74140, 74150, 74151, 75006, 75104 and 76653). Recoverable per main
+  as for B13: the `QuestListUpdateNotify` (down, 24303) run after the step before the set
+  finishes shows whether the whole set and the step after it are accepted in it.
 
 ### Post-3.4 quest, talk and watcher server types
 

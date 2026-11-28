@@ -165,6 +165,14 @@ pub fn remove(world: &mut World, player: Entity, id: WatcherId) {
     }
 }
 
+/// Official `delWatcher`: gone with no `WatcherChangeNotify`, and a dormant save with it.
+pub fn delete(world: &mut World, player: Entity, id: WatcherId) {
+    take(world, player, id);
+    if let Some(mut watchers) = world.get_mut::<Watchers>(player) {
+        watchers.dormant.remove(&id);
+    }
+}
+
 /// Unindexes a live watcher and returns its progress.
 pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<Saved> {
     let mut entity = world.get_entity_mut(player).ok()?;
@@ -446,6 +454,28 @@ mod tests {
         harness.add(ACHIEVEMENT, &obtain(10));
 
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn delete_drops_a_live_watcher_and_a_dormant_save_with_no_change_notify() {
+        let mut harness = Harness::new();
+        let dormant = WatcherId::new(WatcherKind::Activity, ACHIEVEMENT.id);
+        harness.login();
+        harness.add(ACHIEVEMENT, &obtain(10));
+        harness.set_dormant(dormant, 4);
+        harness.sent();
+
+        harness.run(|world, player| {
+            delete(world, player, ACHIEVEMENT);
+            delete(world, player, dormant);
+        });
+
+        assert!(harness.sent().is_empty());
+        assert!(harness.progress(ACHIEVEMENT).is_none());
+        assert_eq!(
+            saved_progress(&harness.world, harness.player, dormant),
+            None
+        );
     }
 
     #[test]

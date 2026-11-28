@@ -89,17 +89,9 @@ fn finish_room_step(config: &WatcherConfig, room: &FinishedRoom) -> Option<Step>
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
-
     use super::*;
     use crate::info::activity_info;
     use crate::testing::*;
-
-    fn cur(harness: &Harness, watcher_id: u32) -> u32 {
-        let id = WatcherId::new(WatcherKind::Activity, watcher_id);
-        let progress = watcher::progress(&harness.world, harness.player, id);
-        progress.map_or(0, |progress| progress.cur)
-    }
 
     fn finish(harness: &mut Harness, dungeon: DungeonId, difficulty: u32) {
         let player = harness.player;
@@ -120,14 +112,14 @@ mod tests {
         finish(&mut harness, V2_NORMAL_DUNGEON, 0);
         assert_eq!(
             (
-                cur(&harness, V2_ROOM_WATCHER),
-                cur(&harness, V2_HARD_ROOM_WATCHER)
+                harness.watcher_cur(V2_ROOM_WATCHER),
+                harness.watcher_cur(V2_HARD_ROOM_WATCHER)
             ),
             (1, 0)
         );
         finish(&mut harness, V2_CHALLENGE_DUNGEON, HARD);
 
-        assert_eq!(cur(&harness, V2_HARD_ROOM_WATCHER), 1);
+        assert_eq!(harness.watcher_cur(V2_HARD_ROOM_WATCHER), 1);
     }
 
     #[test]
@@ -136,7 +128,7 @@ mod tests {
 
         finish(&mut harness, EFFIGY_DUNGEON, HARD);
 
-        assert_eq!(cur(&harness, V2_HARD_ROOM_WATCHER), 0);
+        assert_eq!(harness.watcher_cur(V2_HARD_ROOM_WATCHER), 0);
     }
 
     #[test]

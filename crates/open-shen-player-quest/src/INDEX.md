@@ -25,8 +25,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `below_limit` (official `isPlayerItemLessThanBargainLimit`).
 - `chain.rs`: 080's static chain check: `ChainCheck` walks one main in its own world through the
   real accept, content, talk and exec code, each cond and content a `Class` (`Server`,
-  `External`, `Client`), every client event fired once (`Touch`, `Touchpoint`), time var waits;
-  `ChainReport` with its `Outcome` and `Stall`, `era` (`Official` rows or not), `broken_execs`
+  `External`, `Client`, `Group` for a global var only group Lua writes), every client event fired
+  once (`Touch`, `Touchpoint`), time var waits; `ChainReport` with its `Outcome`, `Stall` and
+  server-data touchpoints, `era` (`Official` rows or not), `broken_execs`
   (`ExecFinding`, `Missing`) and `render_json`.
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
