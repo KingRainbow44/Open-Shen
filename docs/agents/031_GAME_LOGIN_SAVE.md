@@ -402,9 +402,9 @@ fallback if the 7.2 client stalls on a burst-less born screen.
 
 This is the official order: `Player::login` calls `initAndBeginEnterScene`, which calls
 `notifyAllData` and then joins the scene, and `PlayerLoginRsp` is sent after `login` returns.
-`PlayerLoginRsp` fields set: `retcode`, `is_new_player`, `is_relogin`, `is_transfer`,
-`target_uid`, `target_home_owner_uid`, `player_data_version`, and on success the version and
-resource fields below.
+`PlayerLoginRsp` fields set: `retcode`, `is_new_player`, `is_transfer`, `target_uid`,
+`target_home_owner_uid`, `player_data_version`, and on success the version and resource fields
+below; `is_relogin` is never set, as official passes false.
 
 ### Version and resource fields (`login/hotfix.rs`)
 
@@ -619,10 +619,13 @@ client, or a reconnect while held): `world.run(|cx| rebind(cx, input))`:
 3. `LoginInfo.kind = Relogin`; `LastPing` restamped to now and `PingClock` dropped (Ping below);
    `Login` hooks; burst; `begin_login_enter(LoginEnter { kind: LoginEnterKind::Relogin })`;
    `PlayerLoginRsp { is_relogin: true }`.
+3. `LoginInfo.kind = Relogin`; `Login` hooks; burst; `begin_login_enter(LoginEnter { kind:
+   LoginEnterKind::Relogin })`; `PlayerLoginRsp` with `is_relogin` unset.
 
-`is_relogin` is true only when `PlayerLoginReq.client_token` equals the previous session's (the
-official `is_client_relogin`); the rebind happens either way. This is
-`disconnectClientAndLogin`.
+`is_relogin` is never set: the official `sendLoginRspToPlayer` calls `fillLoginRsp(0, ...)`, and
+`disconnectClientAndLogin` keeps its `PlayerLoginReq.client_token` match (`is_client_relogin`)
+server-side; the rebind happens either way. Test: `login/enter.rs`
+`a_rebind_with_the_same_client_token_leaves_is_relogin_unset`.
 
 Reconnect hold, the official rule (human): a tunnel close does not log the player out at once.
 `leave_world(Disconnect)` detaches the session, sets the directory session to `None`, saves the

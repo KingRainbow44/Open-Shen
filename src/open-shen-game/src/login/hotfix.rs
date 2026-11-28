@@ -61,7 +61,7 @@ mod tests {
     }
 
     fn succeeded() -> PlayerLoginRsp {
-        login_rsp(Retcode::SUCC.0, true, true, DataVersion(3))
+        login_rsp(Retcode::SUCC.0, true, DataVersion(3))
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests {
         };
         let rsp = with_versions(succeeded(), Some(&configured));
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
-        assert!(rsp.is_new_player && rsp.is_relogin);
+        assert!(rsp.is_new_player && !rsp.is_relogin);
         assert_eq!(rsp.player_data_version, 3);
         assert_eq!(rsp.client_data_version, 5);
     }
@@ -126,7 +126,7 @@ mod tests {
             game_biz: "hk4e_global".into(),
             ..entry()
         };
-        let refused = login_rsp(Retcode::LOGIN_INIT_FAIL.0, false, false, DataVersion(0));
+        let refused = login_rsp(Retcode::LOGIN_INIT_FAIL.0, false, DataVersion(0));
         assert_eq!(with_versions(refused.clone(), Some(&configured)), refused);
         assert_eq!(with_versions(succeeded(), None), succeeded());
     }

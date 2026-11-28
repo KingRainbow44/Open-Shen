@@ -437,7 +437,7 @@ fn fail(
         _ => CloseReason::ServerKick,
     };
     if let (Some(retcode), Some(seq)) = (error.retcode(), req_seq) {
-        let rsp: Packet = login_rsp(retcode.0, false, false, DataVersion(0)).into();
+        let rsp: Packet = login_rsp(retcode.0, false, DataVersion(0)).into();
         let mut batch = OutboundBatch::default();
         batch.frames(session.key.session, &[OutFrame::encode(&rsp, seq)]);
         if let Err(error) = session.tunnel.send(batch) {
