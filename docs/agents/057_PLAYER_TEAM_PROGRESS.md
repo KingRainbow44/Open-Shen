@@ -745,37 +745,12 @@ Rows for 017, named in the 7.2 dump unless marked:
   `teams_round_trip_with_their_active_team`, `an_empty_blob_loads_no_teams`,
   `scene_progress_round_trips_every_set`, `dungeon_records_round_trip`.
 
-In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
-`src/dungeon_records/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (1, Account, login and the player, and 13, Co-op and
+multiplayer) under the feature each proves:
 
-- [ ] **In-game:** build two teams in the party setup screen, switch between them; the field
-  avatars change and the choice survives a relog.
-- [ ] **In-game:** press a number key to switch avatar; the avatar swaps in place without a
-  loading screen.
-- [ ] **In-game:** rename a team; the new name shows on the party setup screen after a relog.
-- [ ] **In-game:** add custom teams from the team screen until the client stops offering more, then
-  remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and chosen,
-  and the removed team is gone after a relog.
-- [ ] **In-game:** put two Pyro avatars in the team; the resonance icon shows Fervent Flames and
-  attack rises on the attributes page.
-- [ ] **In-game:** walk to a locked teleport waypoint and activate it; the unlock animation plays,
-  the map shows it, and teleporting to it from the map works.
-- [ ] **In-game:** run `unlockmap` on a fresh account and open the map; every waypoint shows
-  unlocked, the fog is gone, and teleporting to a far waypoint works.
-- [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
-  pins survive a relog.
-- [ ] **In-game:** blocked until a pack has the first pass reward rows (none of the 36 7.2
-  dungeon rows' `firstPassRewardPreviewID` is in `RewardExcelConfigData`): clear a domain for the
-  first time; the first clear reward is shown, and not on the second clear.
-- [ ] **In-game:** blocked on boss chests opening (world-gadget refuses every chest that is not
-  `ChestKind::Common`): claim a weekly boss reward three times in one week; each costs 30 resin,
-  the fourth 60.
-- [ ] **In-game:** join a friend's world; your team shrinks to your co-op share and comes back
-  whole after leaving.
-- [ ] **In-game:** start a quest that locks the team, open the party setup screen and try to
-  change the team; the change is refused and the team stays as it was.
-- [ ] **In-game:** enter a scene with a team holding a moon phase character and a Hexenzirkel
-  character; the team's moon phase and Hexenzirkel indicators show the counts after loading.
+- `team/`: ACC-180, ACC-181, ACC-182, ACC-183, ACC-187, ACC-190, ACC-191; the co-op share MP-22.
+- `scene_progress/`: ACC-192, ACC-195, ACC-197; `unlockmap` ACC-229.
+- `dungeon_records/`: ACC-204, ACC-205.
 
 ## References
 
@@ -813,7 +788,7 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [x] 017 rows for resonance (with the Hexenzirkel topics and `isAllowMapMarkPoint`).
 - [x] 017 rows for dungeon (`dayEnterCount`, `enterCostItems`, `firstPassRewardPreviewID`) and
   dungeon entry.
-- [ ] 017 rows for map area and the constants above.
+- [x] 017 rows for map area and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
 - [x] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
@@ -836,20 +811,22 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   `is_weekly_boss_chest`; the predicate and `weekly_boss_cost` are public for 048.
 - [x] `dungeon_records/`: `entry_info` for 032's `DungeonEntryInfoReq`, with 017's
   `DungeonSerialConfigData` rows and `DungeonRow::serial_id`.
-- [ ] `dungeon_records/`: 048 calls the weekly boss predicate and cost once its boss chest is
+- [x] `dungeon_records/`: 048 calls the weekly boss predicate and cost once its boss chest is
   built.
 - [x] `dungeon_records/mod.rs`: `can_multi_enter` for 071.
 - [x] `scene_progress/chains.rs`: tests, then gadget chain levels for 053's chain bindings.
 - [x] Gadget chains: 069's `SET_GADGET_CHAIN_LEVEL` offering action and 055's
   `ADD_GADGET_CHAIN_LEVEL` item effect call `set_chain_level`.
 - [x] Gadget chains: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` reads `chain_level`.
-- [ ] Gadget chains: 072's `WidgetWeatherWizard` (team value for chain 100005) and
-  `WidgetLightStone` read or observe `GadgetChainLevelChanged`.
+- [x] Gadget chains: 072's `WidgetWeatherWizard` (team value for chain 100005) reads
+  `chain_level` and observes `GadgetChainLevelChanged`.
+- [ ] Gadget chains: 072's `WidgetLightStone` reads a level. Blocked: server data (079 "Death
+  zone and regional play configs", FEA-204).
 - [x] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
   its 7.2 cmd id and fields are recovered from the client binary. Built: `send_owner_levels` in
   `crates/open-shen-player-core/src/scene_progress/chains.rs`, called from the game seam's
   `scene.rs`.
-- [ ] Persist entries with golden tests; record the in-game items; run the full gate.
+- [x] Persist entries with golden tests; record the in-game items.
 - [x] M8 world boss chest takes ("Dungeon records"): `boss_chests`, its two functions, the event
   and fields 5 and 6; tests first.
 - [x] `scene_progress/mod.rs`: `unlock_all` leaves plot doors out; `relock_points` for 034's
@@ -1429,3 +1406,22 @@ None.
   entry. Shared by the mist trial and the trial avatar activity. Test
   `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`, seen failing first;
   in-game checks under FEA-250 and FEA-362, not run.
+- [11-28-2026] (08:31:42) Coverage sweep of the 17 open items against main
+  (`docs/plan-sweep-074-041-055-054-076-057`). No item is a GAP, so no code changed.
+  - STALE, the 13 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-180 to ACC-229 and MP-22, where their state lives (most are ticked there).
+    The weekly boss copy no longer waits on boss chests: ACC-205's Andrius claim is ticked. The
+    list now names the catalogue features per module.
+  - DONE: the 017 rows (`MapAreaRow` in `open-shen-resources` `excel/scene.rs`; the team name,
+    map mark and weekly boss constants read from `ConstValues` in `team/mod.rs`, `marks.rs` and
+    `excel/item.rs`; `CONST_VALUE_INIT_TEAM_AVATAR` is read only by official's test robot, so
+    nothing here reads it); the weekly boss predicate and cost at the boss chest
+    (`a_weekly_boss_chest_costs_half_for_the_weeks_first_three_claims` in the game seam's
+    `interact.rs`); `WidgetWeatherWizard` on chain levels
+    (`only_the_wizards_own_chain_moves_its_value` in feature-widget `weather_wizard.rs`); the
+    persist entries (`team_comp_bin_encodes_to_the_golden_bytes`,
+    `scene_progress_comp_bin_encodes_to_the_golden_bytes`,
+    `dungeon_records_comp_bin_encodes_to_the_golden_bytes`).
+  - STALE, dropped from the persist task: "run the full gate": every branch runs it before it
+    merges.
+  - BLOCKED, kept open: `WidgetLightStone` (079 "Death zone and regional play configs", FEA-204).
