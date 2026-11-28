@@ -182,7 +182,7 @@ fn watcher_tables() -> WatcherTables {
             UNSUPPORTED_GLOBAL,
             vec![padding],
             trigger(
-                WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule,
+                WatcherTriggerType::ActivityChannellerSlabFinishAllOneoffDungeon,
                 "",
             ),
             1,

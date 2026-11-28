@@ -106,7 +106,9 @@ mod tests {
             .iter()
             .find(|line| {
                 line.trigger
-                    == TypeName::Known(WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule)
+                    == TypeName::Known(
+                        WatcherTriggerType::ActivityChannellerSlabFinishAllOneoffDungeon,
+                    )
             })
             .unwrap();
         assert_eq!(unsupported.provenance, None);
@@ -129,7 +131,7 @@ mod tests {
         );
         assert!(
             text.contains(
-                "TRIGGER_FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE: 1 rows, unsupported"
+                "TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON: 1 rows, unsupported"
             ),
             "{text}"
         );
@@ -147,7 +149,7 @@ mod tests {
         let unsupported = types
             .iter()
             .find(|line| {
-                line["trigger"] == "TRIGGER_FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE"
+                line["trigger"] == "TRIGGER_ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON"
             })
             .unwrap();
         assert_eq!(unsupported["rows"], 1);

@@ -722,6 +722,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::MainCoopSavePointAnd),
     leaf(T::MainCoopSavePointOr),
     leaf(T::MainCoopVarEqual),
+    leaf(T::FinishAllArenaChallengeWatcherInSchedule),
     leaf(T::ObtainWoodType),
     leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
@@ -883,7 +884,7 @@ mod tests {
 
     #[test]
     fn an_unsupported_kind_has_no_handler() {
-        assert!(handler(T::FinishAllArenaChallengeWatcherInSchedule).is_none());
+        assert!(handler(T::ActivityChannellerSlabFinishAllOneoffDungeon).is_none());
         assert!(handler(T::FinishQuestAnd).is_some());
     }
 
@@ -1018,6 +1019,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn finish_all_arena_challenge_is_a_leaf_the_arena_reports() {
+        let mode = handler(T::FinishAllArenaChallengeWatcherInSchedule).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
