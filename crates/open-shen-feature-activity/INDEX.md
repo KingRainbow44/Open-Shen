@@ -308,5 +308,5 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `battle_challenge_succeeded`, `race_settled` (a race's best score), `WinterCampReads` (a
   group's gadgets, the explore's total), the detail, and `opening_winter_camp` for 053.
   Snowmen, gifts, wishes and rewards are not built.
-- `tests/pack.rs`: Real-pack tests of the 7.2 activity tables and 5049's cond group, run with
-  `OPEN_SHEN_TEST_PACK`.
+- `tests/pack.rs`: Real-pack tests of the 7.2 activity tables, 5049's cond group and the 7.2
+  sign-in and op activity rows, run with `OPEN_SHEN_TEST_PACK`.

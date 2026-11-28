@@ -1420,7 +1420,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Missing:** the rows of official `t_sign_in_schedule_config` and
   `t_op_activity_schedule_config`, whose tables ship empty, so no sign-in or op activity opens;
   official `t_login_reward_config` and `OpActivityScheduleData`, the bonus activity windows and
-  the login reward mails, which have no table: bonus activities answer empty or
+  the login reward mails, which have no pack table: bonus activities answer empty or
   `OP_ACTIVITY_NOT_OPEN`, and login rewards send nothing.
 - **Why server-side:** ops database tables.
 - **Packets:** `SignInInfoRsp` (down, 27018) and `GetSignInRewardRsp` (down, 9501) opening and

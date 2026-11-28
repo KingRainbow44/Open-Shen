@@ -722,9 +722,12 @@ Rules (official 3.4, agent reading):
   DUN-96), the timers re-sending both notifies when a window opens or closes mid-session
   (official 60 s `op_activity_timer` and `refresh_op_activity_timer_`), `GetOpActivityInfoReq`
   (no 7.2 command id) and login reward mails.
-- Client recovery: the 7.2 `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so
-  their infos carry no days; official also caps the days at `SignInCondExcelConfigData`'s total
-  day count, a scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
+- Client recovery: the 7.2 `SignInInfo` has two bools no schema maps (3 and 13), one of them
+  official's `is_cond_satisfied`, so the flag is set but not yet sent; the 7.2 `OpActivityInfo`
+  has a `repeated uint32` at 4 with no 3.4 counterpart, left empty. The 7.2
+  `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so their infos carry no
+  days; official also caps the days at `SignInCondExcelConfigData`'s total day count, a
+  scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
 
 ### Undesigned activity requests (`stubs.rs`)
 
@@ -3630,10 +3633,10 @@ entry, set through admin):
   after it passes the activity shows as ended without relogging.
 - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
   does not hang.
-- [ ] **In-game:** waits on the `OpActivityStateNotify` task: with a sign-in schedule open, log
-  in; right after `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108
-  answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list), and no
-  sign-in page hangs.
+- [ ] **In-game:** add the FEA-364 sign-in row (schedule 1001001, config 1001) to the pack,
+  restart the game server and log in on a player at level 10 or above; right after
+  `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108 answered by
+  `SignInInfoRsp` on 27018 listing schedule 1001001 (retcode 0), and no sign-in page hangs.
 - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
   buttons answer with the activity-closed message, and nothing hangs.
 - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
@@ -3703,7 +3706,8 @@ entry, set through admin):
   `set_cond_state`, login burst hook.
   - [ ] The handlers whose request has no 7.2 command id: `GetActivityScheduleReq`,
     `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; they wait on those ids.
-  - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs`.
+  - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
+    schedule open or next; FEA-364 lists them).
   - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
     does, login first: the login burst at 2700 (Operation activities).
   - [x] The `Server/SignInSchedule` and `Server/OpActivitySchedule` overlays (018), their reads
