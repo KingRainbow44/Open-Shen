@@ -1529,3 +1529,9 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `quest <id> is a rewind step with no accept row: a relog or rollback drops it`
   (`api::rollback_removes`), QST-93's 40140 check says to force 4014001 again after each relog,
   and QST-207 and ACC-234 list the new tests.
+- [11-28-2026] (05:25:21) 70067's `GlobalVarNeverSet` stall on global var 7006702 (B13) is
+  server-only data: no exec in the pack, official 3.4 or the 7.2 client writes it, and the
+  7.2 protocol has no up message that sets a global var. The 7.2 client's
+  `QuestGlobalVarConfigData` names group 610301006 against it, whose script the pack lacks
+  (`079_SERVER_DATA.md#server-group-block-and-scene-lua`). No code or rows changed; the stall
+  stays until a recording supplies the group's script.
