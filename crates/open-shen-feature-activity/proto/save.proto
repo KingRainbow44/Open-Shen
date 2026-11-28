@@ -219,8 +219,7 @@ message CharAmusementDetailBin {
   map<uint32, uint32> finish_times = 1;
 }
 
-// `ActivityRecordBin.detail` of a chess; official `ChessScheduleBin` without the play's exp,
-// coin and punish end.
+// `ActivityRecordBin.detail` of a chess; official `ChessScheduleBin` without the play's fields.
 message ChessDetailBin {
   uint32 level = 1;
   // Ascending, each once.
