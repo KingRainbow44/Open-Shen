@@ -592,10 +592,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `ENTER_DUNGEON` | 288 | Event | dungeon id | `EnterDungeon` (050 `DungeonStarted`) | M7 | GA |
 | `FINISH_DUNGEON` | 22 | State | dungeon id | 054 `DungeonFinished`; 057 records | M7 | GA |
 | `ENTER_ROGUE_DUNGEON` | 11 | Event | dungeon id | `EnterDungeon` with `DungeonKind::Rogue` | M7 | - |
-| `DUNGEON_OPEN_STATUE` | 0 | Event | dungeon id | `DungeonStatue` (050) | M7 | - |
-| `FINISH_DAILY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
-| `FINISH_TOWER_LEVEL` | 0 | Event | floor, level | 070 calls `trigger` | M7 | - |
-| `FINISH_WEEKLY_DUNGEON` | 0 | Event | dungeon id | 054 `DungeonFinished` | M7 | - |
+| `DUNGEON_OPEN_STATUE` | 0 | Event | dungeon id | `QuestTrigger::DungeonOpenStatue` (seam from 050's `DungeonStatueClaimed`, to the claiming player); built | M7 | - |
+| `FINISH_DAILY_DUNGEON` | 0 | Event | dungeon id, unread | `FinishDungeon` (seam from 050's `DungeonSettled`) of a `DUNGEON_DAILY_FIGHT` row; built | M7 | - |
+| `FINISH_TOWER_LEVEL` | 0 | Event | floor, level | `QuestTrigger::FinishTowerLevel` (070 calls `trigger`); built | M7 | - |
+| `FINISH_WEEKLY_DUNGEON` | 0 | Event | dungeon id, unread | `FinishDungeon` (seam from 050's `DungeonSettled`) of a `DUNGEON_WEEKLY_FIGHT` row (none in 7.2); built | M7 | - |
 | `ACTIVITY_TRIGGER_UPDATE` | 67 | State | activity id, key | `QuestTrigger::ActivityTriggerUpdate` (seam from 062's `ActivityTriggerUpdated`, adds 1), refresh `WorldReads::activity_quest_content` (062's count while the record is opening), needs feature-activity; built | M8+ | - |
 | `GCG_LEVEL_WIN` | 30 | Event | gcg level id, 1 win or 2 loss | `GcgLevelSettle` (074 on every settle), needs feature-gcg; built | M8+ | - |
 | `ACTIVITY_TRIGGER_FAILED` | 21 | Event | activity id | `QuestTrigger::ActivityTriggerFailed` (sets 1), needs feature-activity; built, but 062's delivery kind that raises it is not | M8+ | - |
