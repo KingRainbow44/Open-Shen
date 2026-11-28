@@ -11442,11 +11442,14 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - see also: GCG-68 (its monsters' intentions)
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
-  - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq` and `GCGPickConfirmReq` have 7.2 ids) / not built
+  - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and `GCGPickGiveUpReq` have 7.2 ids) / not built
   - blocked: client recovery (the draft's round count, pick numbers and candidate rule)
   - blocked: prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`)
   - blocked: client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id: the pick notifies are mapped, the detail and give up requests are 23809 and 26712 in some order, the select and confirm replies 24510 and 6993, the detail and give up replies 25599 and 21488, 009 11-27 third pass)
+  - blocked: client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
+  - [ ] **In-game:** relog in the middle of a pick game; the rejoin prompt shows, yes reopens the draft page (the gate trace shows `GCGPickDetailReq` decoded) and, on a second relog, no ends the draft (`GCGPickGiveUpReq` decoded).
+  - [ ] **In-game:** in a pick game, wait for the turn timer; it counts down to the round's `expire_time`, and only the player named by `cur_uid` can pick, `cur_pick_num` cards.
   - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
     `startLevel`'s default does / not built
   - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`,

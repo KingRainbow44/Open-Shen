@@ -421,6 +421,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
 - [ ] client recovery (`HomeUpdateFishFarmingInfoRsp` command id: 28284 left, 314 and 23189 belong to another page): HOM-57
 - [ ] client recovery (`JourneyInvitePickGameReq`, and which of 23809 and 26712, 24510 and 6993, 25599 and 21488 is which `GCGPick*` request and reply): GCG-104
+- [ ] client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): PRO-34
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): WLD-360

@@ -3889,3 +3889,27 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `AkaFesRhythmFinishPlayReq`, `GachaActivityTakeRewardReq`,
     `GearActivityFinishPlayPictureReq`, `SpiceActivityFinishMakeSpiceReq`,
     `HideAndSeekSelectAvatarRsp`, `HideAndSeekSetReadyRsp` and `BackRebornGalleryReq`.
+- [11-27-2026] (20:01:13) `fix/proto-v72-gcg-pick-fields`, the card game pick leftovers (GCG-104,
+  static, 7.2 client):
+  - Base `GCGPickFinishNotify.close_time` and `GCGPickRoundInfo.expire_time` are now `fixed32`,
+    the 7.2 wire type (agent assumption, open for the human to revisit). The lock forbids a type
+    change in place, so each old number is reserved and the field moved to the next free one
+    (`close_time` 4, `expire_time` 7). Both map: `close_time` 6 (the finish class's only fixed32;
+    the finish handler raises event 1456 with it when the force stop flag is clear) and
+    `expire_time` 8 (the round info's only fixed32). No server code writes either field yet.
+  - `GCGPickRoundInfo.cur_uid` is 12 and `cur_pick_num` 14. The select notify handler
+    (0x1512C39A0) checks 5387's uid against the round state's copy of 12 and toasts both uids on a
+    mismatch, then checks the size of 5387's list against the copy of 14 and toasts the count.
+    The client's own log lines for these checks name them "uid is inconsistent with local
+    RoundData" and "CurPickList.Count". The round state merge (0x15381BFD0) swaps the four uint32s
+    pairwise on copy, so 12 lands at state offset 0x30 and 14 at 0x34.
+  - `GCGPickDetailReq` 26712 and `GCGPickGiveUpReq` 23809 (base commands 1876 and 1877). Only one
+    callback (0x1512CCCD0) sends either: yes sends 26712 (0x1505DAFE0), no sends 23809
+    (0x1505DBD30). The module's one two-button dialog (0x1512CE8B0, its delegate on the module)
+    is armed only by the fieldless `GCGPickInfoNotify` 2783, whose handler first drops the pick
+    state. Yes rejoins, since the detail notify's handler rebuilds a missing state and opens the
+    page (the client also has a pick reconnect text key and a `RetGcgPickBackNoGame` retcode), so
+    no gives the draft up. Inferred from that wiring: the dialog's text and the delegate's method
+    are runtime values, so the in-game check on GCG-104 confirms it.
+  - Still unmapped: the pick replies (select and confirm 24510 and 6993, detail and give up 25599
+    and 21488, each pair in an unproven order) and `JourneyInvitePickGameReq`.

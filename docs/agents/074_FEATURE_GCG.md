@@ -1191,6 +1191,15 @@ activity's per-element character pools). The 7.2 client sends `GCGPickSelectReq`
 `GCGPickSelectNotify` 5387, `GCGPickFinishNotify` 25013; 009 11-27 third pass). The replies,
 `GCGPickDetailReq`, `GCGPickGiveUpReq` (23809 and 26712 in some order) and the journey's
 `JourneyInvitePickGameReq` have no 7.2 id yet; the 7.2 client lacks `JourneyStartPickGameReq`.
+`pick_list`), `GCGPickConfirmReq` (8159: `cur_pick_list`), `GCGPickDetailReq` (26712) and
+`GCGPickGiveUpReq` (23809), and takes the draft's notifies (`GCGPickInfoNotify` 2783,
+`GCGPickDetailNotify` 25716, `GCGPickRoundInfoUpdateNotify` 23317, `GCGPickSelectNotify` 5387,
+`GCGPickFinishNotify` 25013; 009). The fieldless `GCGPickInfoNotify` drops the client's pick
+state and arms a two-button prompt: yes sends `GCGPickDetailReq` (rejoin; the detail notify
+rebuilds the state and opens the page), no sends `GCGPickGiveUpReq`. The round's `cur_uid` is
+whose turn it is (a `GCGPickSelectNotify` from another uid is refused) and `cur_pick_num` how
+many cards that select must carry. The replies and the journey's `JourneyInvitePickGameReq`
+have no 7.2 id yet; the 7.2 client lacks `JourneyStartPickGameReq`.
 - Design: the journey start opens a draft room in multi beside the duel rooms: rounds of
   candidates from `GCGPickGroup` rows, each side picking `cur_pick_num` per round within
   `expire_time`, the NPC side picking by weight; the confirmed picks become a fixed deck (each
@@ -1198,6 +1207,9 @@ activity's per-element character pools). The 7.2 client sends `GCGPickSelectReq`
 - Not built: the draft's requests other than select and confirm and all its replies lack their
   7.2 ids, and the draft's round count, pick numbers and candidate rule are in none of the 7.2
   tables (unnamed lists aside); recover them with the ids.
+- Not built: the draft's replies lack their 7.2 ids, and the draft's round count, pick
+  numbers and candidate rule are in none of the 7.2 tables (unnamed lists aside); recover them
+  with the ids.
 
 ### Stages
 
@@ -2208,3 +2220,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   with `MP_IN_MP_MODE`. No change here: both seats still send `EnterDungeon`, as official
   `createAndEnterGCGDungeon` runs per seat; 050 now lets a `DUNGEON_GCG` entry past the owner
   check, so the guest joins the host's copy of the table. In-game rerun under GCG-44, not run.
+- [11-27-2026] (20:01:13) `fix/proto-v72-gcg-pick-fields` (009, same date): the pick round's
+  `cur_uid` (7.2 12) and `cur_pick_num` (14), the round `expire_time` (8) and the finish
+  `close_time` (6, base now `fixed32` for both times) are mapped, and so are `GCGPickDetailReq`
+  26712 and `GCGPickGiveUpReq` 23809: the fieldless `GCGPickInfoNotify` arms a rejoin prompt,
+  yes sends the detail request and no the give up. Design text above updated. Draft room still
+  unbuilt; two in-game checks added under GCG-104, not run.
