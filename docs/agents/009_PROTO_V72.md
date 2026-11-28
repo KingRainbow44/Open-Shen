@@ -5383,3 +5383,19 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - The v72 lines match a fresh run: `--check` passes on the protocol's main once its updated
     dump fix is in.
 
+- [11-28-2026] (04:40:25) `fix/proto-v72-investigation-monster-fields` (069, FEA-153):
+  `InvestigationMonsterInfo`'s uint32s at 2, 13 and 14 mapped from the client, which settles
+  three of the unmapped five above. The Enemies page fill (0x14B931880) copies 13 (0x30), 2
+  (0x40), 11 (0x44) and 14 (0x4C) into its 96-byte record and not 8 (0x50); the list builder
+  (0x14B9324A0) wraps each record whole. The detail fill (0x14B94E630) shows the boss chest line
+  only while 14 is 1 to 99, formatted from `14 - 2` and 14, so 14 is `max_boss_chest_num` and 2
+  `boss_chest_num` (official's weekly takes). The list cell (0x14B96BA30) and the detail fill
+  hand 13 to the respawn countdown with `next_refresh_time` as its end; the countdown tick
+  (0x14FFB5030) runs only while that value is nonzero, which official's `refresh_interval` is for
+  every group with a policy, so 13 is `refresh_interval` (agent reading: AstaPS names 13
+  `next_boss_chest_refresh_time` and 11 `refresh_interval`). 11 and 8 stay unmapped (no reader
+  of 11 located), as do the bools 3 and 4. Golden tests
+  `v72_investigation_monster_info_carries_the_boss_chest_takes_at_2`,
+  `v72_investigation_monster_info_carries_the_refresh_interval_at_13` and
+  `v72_investigation_monster_info_carries_the_boss_chest_max_at_14`, seen failing first. The
+  generator's `--check` passes on the current dump with the three overrides.
