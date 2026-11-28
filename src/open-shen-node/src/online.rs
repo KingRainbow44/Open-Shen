@@ -207,7 +207,10 @@ impl NodeStore {
     /// What `player.locate` answers: a pending relogin shows the entry it would replace.
     pub fn located(&self, uid: Uid) -> Option<&PlayerEntry> {
         let entry = self.players.get(&uid)?;
-        let previous = entry.pending.as_ref().and_then(|pending| pending.previous.as_deref());
+        let previous = entry
+            .pending
+            .as_ref()
+            .and_then(|pending| pending.previous.as_deref());
         Some(previous.unwrap_or(entry))
     }
 

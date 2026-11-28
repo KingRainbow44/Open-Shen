@@ -491,11 +491,11 @@ mod tests {
         let asked = requests.lock().unwrap().len();
 
         let handle = harness.core.handle.clone();
-        let closed = harness
-            .routing
-            .on_closed(&handle, CloseReason::ClientClose);
+        let closed = harness.routing.on_closed(&handle, CloseReason::ClientClose);
 
-        tokio::time::timeout(TRANSFER_DEADLINE, closed).await.unwrap();
+        tokio::time::timeout(TRANSFER_DEADLINE, closed)
+            .await
+            .unwrap();
         assert_eq!(requests.lock().unwrap().len(), asked);
     }
 
