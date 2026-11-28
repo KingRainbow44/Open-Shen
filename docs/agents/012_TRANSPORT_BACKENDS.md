@@ -694,20 +694,9 @@ Unit tests:
 - `hub/server.rs`: `two_regions_share_one_hub` (servers of two regions and a global one on one
   hub; each region's queue group answers only its own subjects).
 
-In-game checks, recorded on the `nats.rs` and `in_process.rs` entries of
-`crates/open-shen-transport/src/INDEX.md` and the `server.rs` entry of
-`crates/open-shen-transport/src/hub/INDEX.md`:
-
-- [ ] **In-game:** start the Compose stack with `broker.kind = "nats"`, log in with a fresh
-  account; the loading screen clears and the avatar spawns.
-- [ ] **In-game:** on one host without Docker, start node with `broker.hub.serve = true` and every
-  other server with `broker.kind = "hub"` on the same Unix socket, log in; the avatar spawns.
-- [ ] **In-game:** run the all-in-one `open-shen` binary, log in; the avatar spawns.
-- [ ] **In-game:** in hub mode, walk around, restart node, keep walking for 30 s, then log in a
-  second client; the first client was never disconnected and the second avatar spawns.
-- [ ] **In-game:** serve the hub on `tcp:127.0.0.1:4223` with one `secret_file` shared by every
-  server, log in; the avatar spawns. Restart one game server with a different secret; its log
-  shows the hub refusing it with `Unauthorized`, and logging in still works on the others.
+In-game checks live in `docs/CATALOGUE.md` (14.12 The broker: in-process, hub and NATS) under
+the feature each proves: PLT-133 (the Compose stack on NATS), PLT-131 (the Unix socket hub and a
+node restart under it), PLT-130 (the all-in-one binary), PLT-132 (the TCP hub's shared secret).
 
 ## References
 
@@ -890,3 +879,8 @@ None.
   already at `warn` or quieter; `close_sends_what_was_published_before_it` also fails when `close`
   sits out its limit (seen failing with the `Closed` watch disconnected); the best-effort note sits
   below the Metrics table.
+- [11-28-2026] (09:57:37) Coverage sweep of the 5 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 5 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-130 to PLT-133, where their state lives (PLT-130's is ticked there; none was
+    run in this task). The list now names the catalogue features.

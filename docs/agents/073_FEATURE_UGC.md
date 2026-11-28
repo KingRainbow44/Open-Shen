@@ -160,19 +160,9 @@ handler:
 
 `src/lib.rs` pins `RANK_UGC` to the game's `burst.rs` with `the_burst_rank_matches_the_game_table`.
 
-In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
-
-- [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
-  empty and closes normally, with no endless loading indicator. Runnable once task 4 answers the
-  brief, state and update requests and the 7.2 numbering maps every request and response it uses.
-- [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
-  it; it opens empty, and creating or entering a stage shows a refusal message. Runnable once
-  task 4 adds `custom.rs` and the 7.2 numbering maps its requests and responses.
-- [ ] **In-game:** open the UGC dungeon editor entry if present; it opens or refuses with a
-  message, never hangs; note in this plan which requests the client sent (server log at `debug!`).
-  A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
-  check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
-  responses.
+In-game checks live in `docs/CATALOGUE.md` (10.18 User-generated content) under the feature
+each proves: FEA-222 (the beatmap browser and the UGC dungeon editor entry), FEA-223 (the custom
+dungeon menu).
 
 ## References
 
@@ -196,9 +186,12 @@ In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
   routes, and the login notifies.
 - [ ] Give the other requests in the table and their responses a base `command`, then answer
   them by the two rules: the rest of `music.rs` and `dungeon.rs`, `custom.rs`, and
-  `every_read_request_answers_success_with_empty_contents`.
+  `every_read_request_answers_success_with_empty_contents`. Blocked: the 7.2 numbering maps none
+  of these requests (only the responses `GetUgcBriefInfoRsp`, `PublishUgcRsp`,
+  `CheckUgcUpdateRsp` and `RemoveCustomDungeonRsp`), so a 7.2 client's request never decodes;
+  their 7.2 command ids are client recovery in the protocol repository (FEA-223).
 - [ ] Add each 7.2-only request the in-game checks find to base (009's "Base gaps"), then answer
-  it by the two rules.
+  it by the two rules. Blocked: waits on the FEA-222 and FEA-223 in-game checks.
 - [x] Record the in-game items in the crate's `INDEX.md`; full gate.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 
@@ -228,3 +221,15 @@ None.
 - [11-23-2026] (02:59:37) 053's `open-shen-script-feature-ugc` built and gated on
   `feat/script-ugc-home-records`: the five custom dungeon reads answer official's values with no
   custom dungeon.
+- [11-28-2026] (09:57:37) Coverage sweep of the 5 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 3 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-222 and FEA-223, where their state lives (all unticked; none was run in this
+    task). The list now names the catalogue features.
+  - BLOCKED, kept open: the base `command` task. No other request has a base `command` with its
+    response: four responses do (`GetUgcBriefInfoRsp`, `PublishUgcRsp`, `CheckUgcUpdateRsp`,
+    `RemoveCustomDungeonRsp`) without their requests, and `SaveUgcDungeonDeploymentReq` and
+    `UgcGetShopGadgetInfoReq` do without their responses. The 7.2 numbering maps the same four
+    responses and none of the requests, so answering them waits on recovering the requests' 7.2
+    command ids (protocol repository).
+  - BLOCKED, kept open: the 7.2-only requests, which the in-game checks have to find first.

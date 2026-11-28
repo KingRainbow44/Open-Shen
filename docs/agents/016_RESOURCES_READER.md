@@ -412,12 +412,8 @@ committed binary:
 - `a_pack_without_a_scene_folder_reads_as_no_scene_meta_scripts` (directory and zip)
 - `read_scripts_reports_a_file_name_that_is_not_utf8` (moved from 019's preload test)
 
-In-game checks (recorded on the `load.rs` entry of `crates/open-shen-resources/src/INDEX.md`):
-
-- [ ] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
-  log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
-- [ ] **In-game:** start the game server with `resources.path` at the 7.2 pack's `.zip`, log in;
-  the load line shows an elapsed time under 5 s and the avatar spawns in Mondstadt.
+In-game checks live in `docs/CATALOGUE.md` (14.16 The resource pack) under PLT-165 (a pack read
+from a directory and from its `.zip`).
 
 A pack of another format major is server startup behaviour, covered by
 `a_manifest_with_another_format_major_is_rejected`, not an in-game check.
@@ -583,3 +579,8 @@ A pack of another format major is server startup behaviour, covered by
 - [11-19-2026] (21:57:00) `PackError::Entry { path, key, message }` added for a bad entry of a keyed JSON file (an
   object with no row index), displayed as `{path}: {key}: {message}`; 044's ability group loader
   is its first user.
+- [11-28-2026] (09:57:37) Coverage sweep of the 2 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 2 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-165, where their state lives (both unticked; none was run in this task). The
+    list now names the catalogue feature.

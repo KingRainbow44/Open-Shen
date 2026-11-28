@@ -616,15 +616,8 @@ Unit tests:
   `db_string_is_sorted_and_deduplicated`, `db_string_round_trips_through_parse`,
   `empty_string_parses_to_the_empty_set`, `set_over_64_nodes_is_rejected`.
 
-In-game checks, recorded on `crates/open-shen-types/src/INDEX.md` under `entity.rs` (they need
-039 and 041 to spawn anything):
-
-- [ ] **In-game:** log in fresh with the 7.2 client; the avatar spawns, can be switched to its
-  team mates, and the team bar shows every member (the v72 serializer writes avatar and team ids
-  at shift 27).
-- [ ] **In-game:** walk to an enemy camp and attack a monster; the hit registers and the gate's
-  trace shows the attack's target id decoding to `EntityCategory::Monster`.
-- [ ] **In-game:** open a chest gadget; the chest opens, so the client resolved the gadget id.
+In-game checks live in `docs/CATALOGUE.md` (14.18 Shared types) under PLT-196 (avatar, team,
+monster and gadget ids at shift 27).
 
 ## References
 
@@ -667,7 +660,6 @@ In-game checks, recorded on `crates/open-shen-types/src/INDEX.md` under `entity.
 - [x] `permission.rs`: grammar, matching, negation and `covers` tests, then the implementation.
 - [x] Serde feature tests with `serde_json`.
 - [x] Record the in-game checks in `crates/open-shen-types/src/INDEX.md`; run the full gate.
-- [ ] Once 039 and 041 can spawn entities, run the entity in-game checks.
 
 ## Open questions
 
@@ -747,3 +739,11 @@ None.
 - [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`: `WIDGET_CLIENT_COLLECTOR_NEED_POINTS`
   (687), `WIDGET_CAPTURE_ANIMAL_NOT_EXIST` (1590), `WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT` (1591) and
   `WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE` (1592) join the `retcodes!` list.
+- [11-28-2026] (09:57:37) Coverage sweep of the 4 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 3 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-196, where their state lives (the spawn and chest checks are ticked there;
+    none was run in this task). The list now names the catalogue feature.
+  - STALE, removed: "Once 039 and 041 can spawn entities, run the entity in-game checks". Both
+    have spawned entities since M1, and running a check is the catalogue's business (PLT-196),
+    not a plan task.
