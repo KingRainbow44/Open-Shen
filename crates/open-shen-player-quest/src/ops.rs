@@ -317,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn a_daily_task_start_burst_of_2143_accepts_runs_whole() {
+    fn the_cap_holds_a_burst_of_2143_ops() {
         let (mut world, player) = world();
         let burst = (10..10 + 2143).map(finish);
 
