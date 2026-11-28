@@ -679,34 +679,14 @@ Unit tests:
   `a_moving_monster_appears_with_its_last_motion`,
   `a_room_move_from_a_player_without_control_is_ignored`.
 
-In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md` (they need 046 or a test
-spawn command to have entities to see):
+In-game checks live in `docs/CATALOGUE.md` (2.7 and 2.8, the sight sub-areas) under the feature
+each proves:
 
-- `system.rs`:
-  - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
-    monsters appear ahead and vanish behind, nothing pops in at arm's length, and the server log
-    shows no `update_sight` slow-tick warning.
-  - [ ] **In-game:** glide off Starfell Valley's highest cliff toward the lake; entities ahead load
-    before landing, and no disconnect happens.
-  - [ ] **In-game:** in co-op, walk the two players 300 m apart; each still sees the other's
-    avatar, while the monsters near the other player disappear.
-- `batch.rs`:
-  - [ ] **In-game:** teleport into Liyue Harbor, the densest area; every NPC and stall appears from
-    one unchunked appear notify and the client does not stall on the loading screen.
-  - [ ] **In-game:** in co-op, the guest enters the host's world; on the host's client the guest's
-    switches to its other party members show the new model at once (background avatars).
-  - [ ] **In-game:** walk toward a hilichurl camp while one patrols; the patrolling hilichurl
-    appears where it walks and moving, not idle at its spawn (last motion).
-- `eye.rs`:
-  - [ ] **In-game:** run a quest step whose script calls `SetPlayerEyePoint` (a camera on a far
-    region); the far area loads and shows, and after `ClearPlayerEyePoint` the view returns to the
-    avatar with nothing left floating.
-- `group_vision.rs`:
-  - [ ] **In-game:** reach a quest step whose script calls `SetPlayerGroupVisionType`; the groups
-    of the other vision type vanish and those of the new one appear, with no relog.
-- `sight.rs`:
-  - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything in
-    the room is present at once, and leaving restores the outside world.
+- `system.rs`: WLD-55 (walk and glide), WLD-56 (co-op 300 m apart).
+- `batch.rs`: WLD-58 (dense area), WLD-59 (background avatars, last motion).
+- `eye.rs`: WLD-66, with the ScriptLib side under WLD-184.
+- `group_vision.rs`: WLD-67.
+- `sight.rs`: WLD-64 (room scenes).
 
 ## References
 
@@ -970,3 +950,12 @@ spawn command to have entities to see):
   `a_pack_without_a_vision_overlay_starts_with_the_seed_table`,
   `an_empty_vision_overlay_refuses_the_start`, `a_bad_vision_overlay_refuses_the_start`, seen
   failing on `todo!()` first.
+- [11-28-2026 (09:16:42)] Coverage sweep of the 9 open items against main
+  (`docs/plan-sweep-015-045-040-029-005-051-036`). No GAP, so no code changed.
+  - STALE, 8 of the 9 `**In-game:**` items of the Tests list: copies of the checks
+    `docs/CATALOGUE.md` holds under WLD-55, WLD-56, WLD-58, WLD-59, WLD-64 and WLD-66, where their
+    state lives (the glide, co-op, dense area, background avatar and room checks are ticked there;
+    none was run in this task).
+  - The `SetPlayerGroupVisionType` quest step check had no catalogue copy; it moved there,
+    unticked, under WLD-67, and `docs/CHECKLIST.md` counts it under WLD 2.8. The list now names
+    the catalogue features per file.
