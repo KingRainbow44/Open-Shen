@@ -140,9 +140,10 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last ten are the game seam's: six starts enter a dungeon, a play, the arena, a reward.
-    const HANDLED: [&str; 16] = [
+    const HANDLED: [&str; 17] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
+        "ActivityTakeAllScoreRewardReq",
         "ActivityTakeScoreRewardReq",
         "ActivityTakeWatcherRewardBatchReq",
         "ActivityTakeWatcherRewardReq",

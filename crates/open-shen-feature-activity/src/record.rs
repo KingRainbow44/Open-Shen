@@ -38,8 +38,8 @@ pub struct ActivityRecord {
     pub score: u32,
     /// Official `score_limit_`: 0 until a `SET_SCORE_LIMIT` exec names a limit row.
     pub score_limit: u32,
-    /// `NewActivityScoreRewardExcelConfigData` ids.
-    pub taken_score_rewards: BTreeSet<u32>,
+    /// `NewActivityScoreRewardExcelConfigData` ids in claim order, as official's vector.
+    pub taken_score_rewards: Vec<u32>,
     pub open_anim: OpenAnim,
     pub banner: BannerState,
     pub start_world_level: u32,
@@ -70,7 +70,7 @@ impl ActivityRecord {
             finished_watchers: BTreeSet::new(),
             score: 0,
             score_limit: 0,
-            taken_score_rewards: BTreeSet::new(),
+            taken_score_rewards: Vec::new(),
             open_anim: OpenAnim::Pending,
             banner: BannerState::Shown,
             start_world_level: 0,

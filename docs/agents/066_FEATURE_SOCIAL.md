@@ -683,8 +683,8 @@ feature each proves:
 - [x] `GetFriendShowAvatarInfoReq` for another uid: the show avatar blob beside multi's brief
   (published with the brief by the game glue, a transport catalogue call to fetch it, multi's
   store and answer), the 7042 rate limit and the 7034 hidden-details refusal.
-- [ ] `GetFriendShowNameCardInfoReq` (needs a base command; the 7.2 client has no id for it).
-  Blocked (client recovery, FEA-92): the 7.2 schema still has only the reply's id (211).
+- [ ] `GetFriendShowNameCardInfoReq` (needs a base command). Blocked (human decision, open
+  question 1, FEA-92): the 7.2 client never sends it (009, 11-28 entry), so nothing reaches it.
 - [x] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
   `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
   `showcase::show_avatar_info`.
@@ -703,7 +703,9 @@ feature each proves:
 
 ## Open questions
 
-None.
+1. FEA-92: the 7.2 client sends no `GetFriendShowNameCardInfoReq` and handles no reply 211
+   (009, 11-28 entry); the friend profile reads the name cards from `SocialDetail`. Retire FEA-92,
+   or keep it open for a client that sends the request? Recommended: retire it.
 
 ## Progress
 
@@ -975,3 +977,7 @@ None.
     holds under FEA-78 to FEA-95, where their state lives (FEA-78, FEA-81, FEA-84, FEA-89, FEA-91,
     FEA-93 and FEA-95 have ticked ones there; none was run in this task). The list now names the
     catalogue features per file.
+- [11-28-2026] (15:55:00) Client recovery for FEA-92 on `feat/protocol-minigame-command-ids`:
+  no 7.2 sender exists for `GetFriendShowNameCardInfoReq`. Of the unmapped commands holding one
+  uint32 `uid`, 3017, 5584 and 22624, none is built anywhere: each type is used only by its own
+  clone and the client's type table (009). The item moves to a human decision (open question 1).

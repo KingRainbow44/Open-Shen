@@ -139,6 +139,7 @@ fn build(r: &mut Registrar) {
     r.on_request(investigation::on_take_target_reward);
     r.on_notify(blossom::on_open_guide);
     r.on_notify(investigation::on_mark_target_monster);
+    r.on_notify(investigation::on_read_daily_notify);
     r.login_notify(RANK_INVESTIGATION, investigation::notify_all);
     r.login_notify(RANK_BLOSSOM, blossom::notify_all);
     r.login_notify(RANK_HUNTING, hunting::notify_ongoing);

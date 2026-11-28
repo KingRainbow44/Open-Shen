@@ -50,6 +50,7 @@ message InvestigationCompBin {
   repeated InvestigationBin chapters = 1;
   repeated uint32 finished_targets = 2;
   repeated uint32 rewarded_targets = 3;
+  bool is_today_quest_daily_notify_ack = 4;
 }
 
 message InvestigationBin {

@@ -8,11 +8,11 @@ use open_shen_player_watcher::{
     WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
 use open_shen_proto::game::{
-    ActionReasonType, Investigation, InvestigationMonster, InvestigationTarget,
-    MarkTargetInvestigationMonsterNotify, PlayerInvestigationAllInfoNotify,
-    PlayerInvestigationNotify, PlayerInvestigationTargetNotify, TakeInvestigationRewardReq,
-    TakeInvestigationRewardRsp, TakeInvestigationTargetRewardReq, TakeInvestigationTargetRewardRsp,
-    investigation, investigation_monster, investigation_target,
+    ActionReasonType, Investigation, InvestigationMonster, InvestigationQuestDailyNotify,
+    InvestigationReadQuestDailyNotify, InvestigationTarget, MarkTargetInvestigationMonsterNotify,
+    PlayerInvestigationAllInfoNotify, PlayerInvestigationNotify, PlayerInvestigationTargetNotify,
+    TakeInvestigationRewardReq, TakeInvestigationRewardRsp, TakeInvestigationTargetRewardReq,
+    TakeInvestigationTargetRewardRsp, investigation, investigation_monster, investigation_target,
 };
 use open_shen_resources::{
     ExplorationTables, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
@@ -29,7 +29,13 @@ pub struct Investigations {
     pub chapters: BTreeMap<u32, ChapterRecord>,
     pub targets_finished: BTreeSet<u32>,
     pub targets_rewarded: BTreeSet<u32>,
+    /// Official `quest_daily_notify_today_ack_`: the client read today's daily notify.
+    pub daily_notify_read: bool,
 }
+
+/// Runtime only: set by the first scene entry, so the login's own events send no daily notify.
+#[derive(Component, Clone, Copy, Debug)]
+struct DailyNotifyReady;
 
 /// `progress` counts the chapter's target rewards taken, not its finished targets, as official.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -203,14 +209,53 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onOpenStateChange` and `onPlayerLevelup`.
+/// Official `onOpenStateChange`, `onPlayerLevelup` and `onDailyRefresh`.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    if matches!(
-        event.kind,
-        PlayerEventKind::OpenStateChanged { .. } | PlayerEventKind::LevelUp { .. }
-    ) {
-        check_open(world, event.player, true);
+    match event.kind {
+        PlayerEventKind::OpenStateChanged { .. } => {
+            check_open(world, event.player, true);
+            send_daily_notify(world, event.player);
+        }
+        PlayerEventKind::LevelUp { .. } => check_open(world, event.player, true),
+        PlayerEventKind::DailyRefresh { .. } => {
+            if let Some(mut records) = world.get_mut::<Investigations>(event.player) {
+                records.daily_notify_read = false;
+            }
+            send_daily_notify(world, event.player);
+        }
+        _ => {}
     }
+}
+
+/// Official `onEnterScene`: the daily notify, until the client reads it today.
+pub fn on_entered_scene(world: &mut World, player: Entity) {
+    world.entity_mut(player).insert(DailyNotifyReady);
+    send_daily_notify(world, player);
+}
+
+/// Official `onInvestigationReadQuestDailyNotify`.
+pub(crate) fn on_read_daily_notify(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _notify: InvestigationReadQuestDailyNotify,
+) {
+    let mut entity = world.entity_mut(ctx.player);
+    entity
+        .entry::<Investigations>()
+        .or_default()
+        .into_mut()
+        .daily_notify_read = true;
+}
+
+/// Official `sendQuestDailyNotify`, held back until a scene was entered.
+fn send_daily_notify(world: &mut World, player: Entity) {
+    let read = world
+        .get::<Investigations>(player)
+        .is_some_and(|records| records.daily_notify_read);
+    if read || world.get::<DailyNotifyReady>(player).is_none() {
+        return;
+    }
+    send_to(world, player, InvestigationQuestDailyNotify::default());
 }
 
 /// Official `onWatcherProgressUpdate`: a finished target drops its watcher and waits for its claim.
@@ -556,6 +601,7 @@ pub(crate) fn on_mark_target_monster(
 mod tests {
     use open_shen_player_core::basic::open_state as player_open_state;
     use open_shen_player_core::basic::open_state::OpenStateId;
+    use open_shen_player_core::event::emit_player;
     use open_shen_proto::game::InvestigationMonsterBasicInfo;
 
     use super::*;
@@ -569,6 +615,66 @@ mod tests {
             .get::<Investigations>(harness.player)
             .cloned()
             .unwrap_or_default()
+    }
+
+    fn daily_notifies(harness: &mut Harness) -> usize {
+        harness.sent_of::<InvestigationQuestDailyNotify>().len()
+    }
+
+    #[test]
+    fn the_daily_notify_waits_for_a_scene_and_repeats_until_read() {
+        let mut harness = Harness::new();
+        harness.open_city();
+        let before_scene = daily_notifies(&mut harness);
+
+        on_entered_scene(&mut harness.world, harness.player);
+        let first_entry = daily_notifies(&mut harness);
+        harness.open_offerings();
+        let opened = daily_notifies(&mut harness);
+        harness.call(
+            on_read_daily_notify,
+            InvestigationReadQuestDailyNotify::default(),
+        );
+        on_entered_scene(&mut harness.world, harness.player);
+
+        assert_eq!((before_scene, first_entry, opened), (0, 1, 3));
+        assert_eq!(daily_notifies(&mut harness), 0);
+        assert!(records(&harness).daily_notify_read);
+    }
+
+    #[test]
+    fn a_daily_refresh_asks_again_once_a_scene_was_entered() {
+        let mut harness = Harness::new();
+        on_entered_scene(&mut harness.world, harness.player);
+        harness.call(
+            on_read_daily_notify,
+            InvestigationReadQuestDailyNotify::default(),
+        );
+        harness.sent();
+
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        emit_player(&mut harness.world, harness.player, refresh);
+        harness.settle();
+
+        assert_eq!(daily_notifies(&mut harness), 1);
+        assert!(!records(&harness).daily_notify_read);
+    }
+
+    #[test]
+    fn a_daily_refresh_before_the_first_scene_only_clears_the_read_flag() {
+        let mut harness = Harness::new();
+        harness.call(
+            on_read_daily_notify,
+            InvestigationReadQuestDailyNotify::default(),
+        );
+        harness.sent();
+
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        emit_player(&mut harness.world, harness.player, refresh);
+        harness.settle();
+
+        assert_eq!(daily_notifies(&mut harness), 0);
+        assert!(!records(&harness).daily_notify_read);
     }
 
     #[test]

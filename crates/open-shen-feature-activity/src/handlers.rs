@@ -6,10 +6,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, ActivityBannerClearReq, ActivityBannerClearRsp, ActivityInfoNotify,
     ActivityPlayOpenAnimNotify, ActivityScheduleInfoNotify, ActivitySelectAvatarCardReq,
-    ActivitySelectAvatarCardRsp, ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp,
-    ActivityTakeWatcherRewardBatchReq, ActivityTakeWatcherRewardBatchRsp,
-    ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp, GetActivityInfoReq,
-    GetActivityInfoRsp, ItemParam,
+    ActivitySelectAvatarCardRsp, ActivityTakeAllScoreRewardReq, ActivityTakeAllScoreRewardRsp,
+    ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp, ActivityTakeWatcherRewardBatchReq,
+    ActivityTakeWatcherRewardBatchRsp, ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp,
+    GetActivityInfoReq, GetActivityInfoRsp, ItemParam,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, Retcode};
@@ -21,7 +21,7 @@ use crate::info::{activity_info, schedule_list};
 use crate::lifecycle::FinishedAtLogin;
 use crate::record::{Activities, ActivityRecord, BannerState, OpenAnim};
 use crate::sale;
-use crate::score::take_score_reward;
+use crate::score::{take_all_score_rewards, take_score_reward};
 use crate::send_to;
 use crate::watcher::take_watcher_reward;
 
@@ -177,6 +177,33 @@ pub(crate) fn on_take_score_reward(
     }
 }
 
+/// Official `onActivityTakeAllScoreRewardReq`: answers every row taken so far, not only this claim.
+pub(crate) fn on_take_all_score_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ActivityTakeAllScoreRewardReq,
+) -> ActivityTakeAllScoreRewardRsp {
+    let activity = ActivityId(req.activity_id);
+    if let Err(retcode) = take_all_score_rewards(world, ctx.player, activity) {
+        return ActivityTakeAllScoreRewardRsp {
+            retcode: retcode.0,
+            ..ActivityTakeAllScoreRewardRsp::default()
+        };
+    }
+
+    let record = world
+        .get::<Activities>(ctx.player)
+        .and_then(|activities| activities.get(activity));
+    let reward_config_list = record
+        .map(|record| record.taken_score_rewards.clone())
+        .unwrap_or_default();
+
+    ActivityTakeAllScoreRewardRsp {
+        reward_config_list,
+        ..ActivityTakeAllScoreRewardRsp::default()
+    }
+}
+
 /// Official `setBannerCleared`.
 pub(crate) fn on_banner_clear(
     world: &mut World,
@@ -255,6 +282,7 @@ mod tests {
 
     use super::*;
     use crate::record::ActivityPhase;
+    use crate::score::{add_score, set_score_limit};
     use crate::testing::*;
 
     #[test]
@@ -508,5 +536,63 @@ mod tests {
         };
         assert_eq!(flags(&before), (false, false));
         assert_eq!(flags(&after), (true, true));
+    }
+
+    #[test]
+    fn take_all_answers_every_taken_row_in_claim_order_and_pays_the_reached_ones() {
+        let mut harness = Harness::open(BANNER);
+        let (world, player) = (&mut harness.world, harness.player);
+        set_score_limit(world, player, ActivityId(BANNER), SCORE_LIMIT_300);
+        add_score(world, player, ActivityId(BANNER), 250);
+        take_score_reward(world, player, ActivityId(BANNER), SCORE_200).unwrap();
+        let req = ActivityTakeAllScoreRewardReq {
+            activity_id: BANNER,
+            ..ActivityTakeAllScoreRewardReq::default()
+        };
+
+        let rsp: ActivityTakeAllScoreRewardRsp = harness.request(req.into());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.reward_config_list, [SCORE_200, SCORE_100]);
+        assert_eq!(harness.count(GEM), 15);
+    }
+
+    #[test]
+    fn take_all_with_nothing_reached_answers_the_earlier_rows_and_pays_nothing() {
+        let mut harness = Harness::open(BANNER);
+        let (world, player) = (&mut harness.world, harness.player);
+        set_score_limit(world, player, ActivityId(BANNER), SCORE_LIMIT_300);
+        add_score(world, player, ActivityId(BANNER), 150);
+        take_score_reward(world, player, ActivityId(BANNER), SCORE_100).unwrap();
+        let gems = harness.count(GEM);
+        let req = ActivityTakeAllScoreRewardReq {
+            activity_id: BANNER,
+            ..ActivityTakeAllScoreRewardReq::default()
+        };
+
+        let rsp: ActivityTakeAllScoreRewardRsp = harness.request(req.into());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.reward_config_list, [SCORE_100]);
+        assert_eq!(harness.count(GEM), gems);
+    }
+
+    #[test]
+    fn take_all_refuses_a_closed_activity_and_fails_one_without_score_rows() {
+        let mut harness = Harness::open(OTHER);
+        let closed = ActivityTakeAllScoreRewardReq {
+            activity_id: BANNER,
+            ..ActivityTakeAllScoreRewardReq::default()
+        };
+        let rowless = ActivityTakeAllScoreRewardReq {
+            activity_id: OTHER,
+            ..ActivityTakeAllScoreRewardReq::default()
+        };
+
+        let closed: ActivityTakeAllScoreRewardRsp = harness.request(closed.into());
+        let rowless: ActivityTakeAllScoreRewardRsp = harness.request(rowless.into());
+
+        assert_eq!(closed.retcode, Retcode::ACTIVITY_CLOSE.0);
+        assert_eq!(rowless.retcode, Retcode::FAIL.0);
     }
 }

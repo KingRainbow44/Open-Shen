@@ -63,7 +63,7 @@ pub(crate) fn claimable<'a>(
     rows.filter(|row| row.score <= record.score && !record.taken_score_rewards.contains(&row.id))
 }
 
-/// One row: closed `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, short of the score `FAIL`.
+/// One row: closed `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, short `FAIL`, then bag check.
 pub(crate) fn take_score_reward(
     world: &mut World,
     player: Entity,
@@ -91,27 +91,30 @@ pub(crate) fn take_score_reward(
         return Err(Retcode::FAIL);
     }
 
-    grant(world, player, activity, &[reward_id]);
-    Ok(())
+    grant(world, player, activity, &[reward_id])
 }
 
-/// Every claimable row in id order; returns their ids.
+/// Every claimable row, id order, one bag check; answers their ids. No score rows `FAIL`.
 pub fn take_all_score_rewards(
     world: &mut World,
     player: Entity,
     activity: ActivityId,
 ) -> Result<Vec<u32>, Retcode> {
     let record = open_record(world, player, activity)?;
-    let data = world.resource::<GameData>().0.clone();
-    let tables = data.activity();
     let ids = world
         .resource::<ActivityIndex>()
         .score_rewards(activity)
-        .iter();
-    let rows = ids.filter_map(|&id| tables.score_rewards.get(id));
+        .to_vec();
+    if ids.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.activity();
+    let rows = ids.iter().filter_map(|&id| tables.score_rewards.get(id));
     let claimable: Vec<u32> = claimable(rows, &record).map(|row| row.id).collect();
 
-    grant(world, player, activity, &claimable);
+    grant(world, player, activity, &claimable)?;
     Ok(claimable)
 }
 
@@ -129,34 +132,47 @@ fn open_record(
     record.cloned().ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// Pays and marks `ids` taken, in order, then re-reads the conds once.
-fn grant(world: &mut World, player: Entity, activity: ActivityId, ids: &[u32]) {
+/// One bag check over every row (official `checkGrantRewards`), then pay, mark and notify.
+fn grant(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    ids: &[u32],
+) -> Result<(), Retcode> {
     if ids.is_empty() {
-        return;
+        return Ok(());
     }
 
     let data = world.resource::<GameData>().0.clone();
-    let reason = ActionReason::new(ActionReasonType::ACTIVITY_SCORE);
+    let mut items = Vec::new();
     for &id in ids {
-        let Some(row) = data.activity().score_rewards.get(id) else {
-            continue;
-        };
-        let items = reward::items(&data, row.reward_id).unwrap_or_else(|error| {
-            warn!("activity score reward {id} claimed without its items: {error}");
-            Vec::new()
-        });
-        item::grant(world, player, &items, reason);
-        if let Some(mut activities) = world.get_mut::<Activities>(player)
-            && let Some(record) = activities.records.get_mut(&activity)
-        {
-            record.taken_score_rewards.insert(id);
-        }
+        let row = data.activity().score_rewards.get(id).ok_or(Retcode::FAIL)?;
+        let row_items = reward::items(&data, row.reward_id).map_err(|error| {
+            warn!("activity score reward {id} refused, its reward does not resolve: {error}");
+            Retcode::FAIL
+        })?;
+        items.extend(row_items);
     }
+    let reason = ActionReason::new(ActionReasonType::ACTIVITY_SCORE);
+    item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+
+    item::grant(world, player, &items, reason);
+    if let Some(mut activities) = world.get_mut::<Activities>(player)
+        && let Some(record) = activities.records.get_mut(&activity)
+    {
+        record.taken_score_rewards.extend_from_slice(ids);
+    }
+
+    send_info(world, player, activity);
     update_conds(world, player);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActivityInfoNotify;
+    use open_shen_types::ItemCount;
+
     use super::*;
     use crate::info::activity_info;
     use crate::testing::*;
@@ -170,6 +186,21 @@ mod tests {
             limit_row,
         );
         harness
+    }
+
+    fn hold_gems(harness: &mut Harness, count: u32) {
+        let items = [ItemCount { item: GEM, count }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+
+        item::grant(&mut harness.world, harness.player, &items, reason);
+        harness.sent();
+    }
+
+    fn taken_rows_sent(harness: &mut Harness) -> Vec<Vec<u32>> {
+        let notifies = harness.sent_of::<ActivityInfoNotify>().into_iter();
+        let infos = notifies.filter_map(|notify| notify.activity_info);
+
+        infos.map(|info| info.taken_reward_list).collect()
     }
 
     fn score_and_limit(harness: &Harness) -> (u32, u32) {
@@ -234,6 +265,45 @@ mod tests {
 
         assert_eq!(taken, Ok(vec![SCORE_100, SCORE_200]));
         assert_eq!(harness.count(GEM), 15);
+    }
+
+    #[test]
+    fn a_full_bag_refuses_every_claim_and_marks_nothing_taken() {
+        let mut harness = limited(SCORE_LIMIT_300);
+        add_score(&mut harness.world, harness.player, ActivityId(BANNER), 250);
+        hold_gems(&mut harness, 9_990);
+
+        let all = take_all_score_rewards(&mut harness.world, harness.player, ActivityId(BANNER));
+        let one = take_score_reward(
+            &mut harness.world,
+            harness.player,
+            ActivityId(BANNER),
+            SCORE_200,
+        );
+
+        assert_eq!(all, Err(Retcode::ITEM_EXCEED_LIMIT));
+        assert_eq!(one, Err(Retcode::ITEM_EXCEED_LIMIT));
+        assert_eq!(harness.count(GEM), 9_990);
+        assert!(harness.record(BANNER).taken_score_rewards.is_empty());
+        assert!(taken_rows_sent(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn each_claim_sends_the_activity_info_with_the_rows_in_claim_order() {
+        let mut harness = limited(SCORE_LIMIT_300);
+        add_score(&mut harness.world, harness.player, ActivityId(BANNER), 250);
+        harness.sent();
+
+        let player = harness.player;
+        take_score_reward(&mut harness.world, player, ActivityId(BANNER), SCORE_200).unwrap();
+        let after_one = taken_rows_sent(&mut harness);
+        take_all_score_rewards(&mut harness.world, player, ActivityId(BANNER)).unwrap();
+        let after_all = taken_rows_sent(&mut harness);
+        take_all_score_rewards(&mut harness.world, player, ActivityId(BANNER)).unwrap();
+
+        assert_eq!(after_one, [vec![SCORE_200]]);
+        assert_eq!(after_all, [vec![SCORE_200, SCORE_100]]);
+        assert!(taken_rows_sent(&mut harness).is_empty());
     }
 
     #[test]

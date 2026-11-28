@@ -5631,3 +5631,46 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   request keyed by a text filled in at run time (0x145B3B070; no 7.1 counterpart found), with
   the static id at 0x1458759F4 of the page class that 0x150C42260 builds under the same key.
   The PRO-164 in-game check records what it shows.
+- [11-28-2026] (15:45:00) `feat/protocol-minigame-command-ids` (062, FEA-228): the activity
+  take-all, by static analysis of the 7.2 client.
+  - Base: `ActivityTakeAllScoreRewardReq` gains command 1899. Lock blessed.
+  - Of the six unmapped commands holding only `activity_id` (`KIOOMJFADGJ`, as
+    `ActivityScheduleInfo` shows), 35729 and 34534 are above 30000, 29681's sender (0x151230970)
+    is a network manager method with no code caller, and 5010's sender (0x14ED61DA0) runs from
+    confirm callbacks (Summoners' Summit 3400, Lantern Rite type 4402) and from an event page
+    that sends it while its activity is not yet open, the shape of official `quickOpen`.
+  - `ActivityTakeAllScoreRewardReq` is 7388 (`DDLHOJDAIMK`, cmd id getter 0x14BB81AC0, `mov
+    ax,1CDCh`); its writer (0x14BB819A0) emits tag 120 (15) from the uint32 at 0x18. Its one
+    sender (0x14ED6B210), an activity module method, is called only by the Film Festival page's
+    button (0x14B4778C0, type 4300), and that page class (0x14B477F80) lights the button while a
+    score reward row of the activity is reached and not taken, read from the score reward table
+    (static 136656) the reply's popup uses.
+  - `ActivityTakeAllScoreRewardRsp` is 5544, as AstaPS's opcode table gives: the activity
+    dispatcher (0x14ED85190) hands it to 0x14ED75210, which toasts a non-zero int32 at 0x20 or
+    passes the repeated uint32 at 0x18 to the reward popup (0x14ED194D0) over the score reward
+    table. The dump's `IHAKDFEMPMO` gives `reward_config_list` 10, `retcode` 5 and `activity_id` 3.
+  - `GetActivityScheduleReq` and `GetOpActivityInfoReq` stay unmapped: the activity dispatcher's
+    3417 case (0x14ED6AE70) does nothing beyond its hotfix hook, and the op activity module
+    (dispatcher 0x14A757280 over 1348, 4670 and 8609, methods 0x14A755510 to 0x14A757C20) calls
+    no send. No 7.2 sender of either was found.
+  - `overrides.json` holds both cmd ids and the four fields. Golden tests, each seen failing
+    first: `v72_activity_take_all_score_reward_req_takes_7388_with_the_activity_at_15`,
+    `v72_activity_take_all_score_reward_rsp_takes_5544_with_the_list_at_10`. Generator
+    `--check` clean. In-game: FEA-228, not run.
+- [11-28-2026] (15:55:00) `feat/protocol-minigame-command-ids` (066, FEA-92): no 7.2 sender of
+  `GetFriendShowNameCardInfoReq`. The unmapped commands holding one uint32 under `uid`'s
+  obfuscated name (`PJAJDHBBMGB`) are 3017, 5584 and 22624 (2312 and 6140 hold it as int32). The
+  type each one's clone builds (`qword_1458DDFE8`, `qword_145911AE8`, `qword_1458C9058`) is read
+  only by that clone and the client's message type table (0x151A91170), so no code builds any of
+  them. With 211 unhandled (11-19 entry), the 7.2 client has no name card request; FEA-92 goes to
+  066's open question 1.
+- [11-28-2026] (16:10:00) `feat/protocol-minigame-command-ids` (069, FEA-151): the daily
+  investigation notify ack, by static analysis of the 7.2 client.
+  - Base: `InvestigationReadQuestDailyNotify` gains command 1900. Lock blessed.
+  - `InvestigationReadQuestDailyNotify` is 22957 (`MHPIBPFLLAA`, empty, cmd id getter
+    0x14AADC170, `mov ax,59ADh`). The 20737 handler (0x151F04130) sends it at once when its daily
+    page (UI 1020) is not available, else opens the page, which (0x148A30190) sends it once shown.
+  - `overrides.json` holds the cmd id. Golden test, seen failing first:
+    `v72_investigation_read_quest_daily_notify_takes_22957_and_is_empty`. Generator `--check`
+    clean. In-game: FEA-151, not run.
+

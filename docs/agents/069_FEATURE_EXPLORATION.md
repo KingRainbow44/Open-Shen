@@ -958,6 +958,19 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   no reader was located), `exist_group_variable`, `is_use_group_position` and the replaced-group
   skip.
 
+- The daily notify (official `sendQuestDailyNotify`): `Investigations.daily_notify_read`
+  (official `quest_daily_notify_today_ack_`, saved as `is_today_quest_daily_notify_ack`) is set by
+  the client's `InvestigationReadQuestDailyNotify` (7.2 22957, empty). While it is clear, an empty
+  `InvestigationQuestDailyNotify` (20737) goes out on every scene entry, a same-scene teleport
+  included (`on_entered_scene`, fed by the seam's `TransferFinished`), and every open state change
+  (official `onEnterScene`, `onOpenStateChange`); a daily refresh clears it and sends one
+  (official `onDailyRefresh`). A runtime marker set by the first scene entry keeps the login's own
+  refresh and open state changes from sending, as official `onLoginDailyRefresh` only clears the
+  flag. The 7.2 client shows its daily page (UI 1020) and acks once the page is shown, or acks at
+  once when the page is not available. Unit tests: the notify waits for a scene, repeats until
+  read, a refresh asks again, a refresh before the first scene only clears the flag, a same-scene
+  transfer sends it; the save round trip. In-game: the notify and its ack after a scene entry.
+
 ### `routine` (stage 3)
 
 Built as official `PlayerRoutineComp`, saved per player (official) rather than on the world owner
@@ -1873,8 +1886,8 @@ feature each proves:
   - [x] `resin` and the weekly boss discount, as designed under the enemy list (M8 sweep F);
     tests first.
   - [x] The boss chest counts and `refresh_interval` (7.2 fields 2, 14 and 13); tests first.
-- [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
-  has no 7.2 command).
+- [x] The daily investigation quest notify with its ack flag in `Investigations`; the ack is 7.2
+  22957 (009, 11-28 entry). Tests first.
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
   (29063) and `GetCityReputationInfoReq` (26100), mapped by 009; `GetCityHuntingOfferReq` is 26957
   for `hunting.rs`.
@@ -2636,3 +2649,16 @@ None.
   the map page reads them from script; hook the four, open the map while the server sends only
   2 set, then only 10, then only 3, and note which reputation entry mark each lights (009 entry
   of the same time).
+- [11-28-2026] (16:10:00) Daily investigation notify on `feat/protocol-minigame-command-ids`
+  (FEA-151), designed under `investigation` above. The 7.2 client's 20737 handler (0x151F04130)
+  sends the empty class whose getter returns 22957 when its daily page is not available, and the
+  page (0x148A30190) sends it once shown, so `InvestigationReadQuestDailyNotify` is 22957 (009).
+  Built as official 3.4: the saved read flag, the notify on scene entry and open state change
+  while unread, the daily refresh clearing and resending it; a runtime marker set by the first
+  scene entry holds the notify back during login, where official's login refresh only clears the
+  flag. Tests seen failing on `todo!()` first; FEA-151's in-game check is unticked.
+- [11-28-2026] (16:50:00) Review fixes for FEA-151: official `onEnterScene` runs on every enter,
+  a same-scene teleport included, so the seam feeds `on_entered_scene` from `TransferFinished`
+  (every finished transfer) instead of `EnteredScene` (a scene change only). Added tests for a
+  refresh before the first scene entry and a same-scene transfer; the in-game check now enters a
+  domain and expects the ack once the page is shown.

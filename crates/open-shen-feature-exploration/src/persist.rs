@@ -636,6 +636,7 @@ fn investigation_to_bin(records: &Investigations) -> InvestigationCompBin {
         chapters: chapters.collect(),
         finished_targets: records.targets_finished.iter().copied().collect(),
         rewarded_targets: records.targets_rewarded.iter().copied().collect(),
+        is_today_quest_daily_notify_ack: records.daily_notify_read,
         ..InvestigationCompBin::default()
     }
 }
@@ -653,6 +654,7 @@ fn investigation_from_bin(bin: InvestigationCompBin) -> Investigations {
         chapters: chapters.collect(),
         targets_finished: bin.finished_targets.into_iter().collect(),
         targets_rewarded: bin.rewarded_targets.into_iter().collect(),
+        daily_notify_read: bin.is_today_quest_daily_notify_ack,
     }
 }
 
@@ -1009,6 +1011,7 @@ mod tests {
             chapters: BTreeMap::from([(1, chapter), (2, ChapterRecord::default())]),
             targets_finished: BTreeSet::from([2001]),
             targets_rewarded: BTreeSet::from([1001, 1002, 1003]),
+            daily_notify_read: true,
         };
 
         let loaded = investigation_from_bin(decode(investigation_to_bin(&records)));
