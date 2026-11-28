@@ -110,6 +110,7 @@ pub struct OpActivityTables {
 
 impl OpActivityTables {
     pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        let now = UnixMillis::now();
         let sign_in_conds = super::activity::table(pack, SIGN_IN_COND_EXCEL, errors);
         let op_activities = super::activity::table(pack, OP_ACTIVITY_EXCEL, errors);
         let sign_in_days = read_rows(pack, SIGN_IN_DAY_EXCEL, Presence::Optional)
@@ -120,7 +121,7 @@ impl OpActivityTables {
             });
         let sign_in_schedules = read_rows(pack, SIGN_IN_SCHEDULE_OVERLAY, Presence::Optional)
             .and_then(|rows| {
-                check_sign_in_schedules(SIGN_IN_SCHEDULE_OVERLAY, rows, &sign_in_conds)
+                check_sign_in_schedules(SIGN_IN_SCHEDULE_OVERLAY, rows, &sign_in_conds, now)
             })
             .unwrap_or_else(|error| {
                 errors.push(error);
@@ -129,7 +130,12 @@ impl OpActivityTables {
         let op_activity_schedules =
             read_rows(pack, OP_ACTIVITY_SCHEDULE_OVERLAY, Presence::Optional)
                 .and_then(|rows| {
-                    check_op_activity_schedules(OP_ACTIVITY_SCHEDULE_OVERLAY, rows, &op_activities)
+                    check_op_activity_schedules(
+                        OP_ACTIVITY_SCHEDULE_OVERLAY,
+                        rows,
+                        &op_activities,
+                        now,
+                    )
                 })
                 .unwrap_or_else(|error| {
                     errors.push(error);
@@ -156,32 +162,39 @@ impl OpActivityTables {
     }
 }
 
-/// Official `rewriteDbSignInConfig` and `checkDbSignInConfig`: a bad window or config fails.
+/// Official `rewriteDbSignInConfig` and `checkDbSignInConfig`: rows ended by `now` are dropped.
 fn check_sign_in_schedules(
     path: &str,
     rows: Vec<SignInScheduleRow>,
     conds: &Table<SignInCondRow>,
+    now: UnixMillis,
 ) -> Result<Table<SignInScheduleRow>, PackError> {
     for (row, schedule) in rows.iter().enumerate() {
         check_window(path, row, schedule.begin_time, schedule.end_time)?;
-        if !conds.contains(schedule.config_id) {
+        if now < schedule.end_time && !conds.contains(schedule.config_id) {
             let message = format!("config {} has no sign-in cond row", schedule.config_id);
             let path = path.to_owned();
             return Err(PackError::Invalid { path, row, message });
         }
     }
 
-    Table::from_rows(path, rows)
+    let all = Table::from_rows(path, rows)?;
+
+    Ok(drop_ended(path, &all, |row| row.end_time, now))
 }
 
-/// Official `rewriteDbOpActivityConfig` and `checkDbOpActivityConfig`: no overlap per activity.
+/// Official `rewriteDbOpActivityConfig` and `checkDbOpActivityConfig`: no overlap, ended dropped.
 fn check_op_activity_schedules(
     path: &str,
     rows: Vec<ActivityScheduleRow>,
     activities: &Table<OpActivityRow>,
+    now: UnixMillis,
 ) -> Result<Table<ActivityScheduleRow>, PackError> {
     for (row, schedule) in rows.iter().enumerate() {
         check_window(path, row, schedule.begin_time, schedule.end_time)?;
+        if schedule.end_time <= now {
+            continue;
+        }
         if !activities.contains(schedule.activity_id) {
             let message = format!("op activity {} has no excel row", schedule.activity_id);
             let path = path.to_owned();
@@ -189,7 +202,7 @@ fn check_op_activity_schedules(
         }
         if let Some(earlier) = rows[..row]
             .iter()
-            .find(|earlier| overlap(earlier, schedule))
+            .find(|earlier| now < earlier.end_time && overlap(earlier, schedule))
         {
             let message = format!(
                 "overlaps schedule {} of the same activity",
@@ -200,7 +213,19 @@ fn check_op_activity_schedules(
         }
     }
 
-    Table::from_rows(path, rows)
+    let all = Table::from_rows(path, rows)?;
+
+    Ok(drop_ended(path, &all, |row| row.end_time, now))
+}
+
+fn drop_ended<R: Row + Clone>(
+    path: &str,
+    all: &Table<R>,
+    end: fn(&R) -> UnixMillis,
+    now: UnixMillis,
+) -> Table<R> {
+    let current = all.iter().filter(|row| now < end(row)).cloned().collect();
+    Table::from_rows(path, current).expect("a loaded table's rows have unique keys")
 }
 
 fn check_window(
@@ -220,8 +245,10 @@ fn check_window(
     })
 }
 
+/// A schedule id given twice is left to `Table::from_rows`, which reports it as a duplicate.
 fn overlap(first: &ActivityScheduleRow, second: &ActivityScheduleRow) -> bool {
-    first.activity_id == second.activity_id
+    first.schedule_id != second.schedule_id
+        && first.activity_id == second.activity_id
         && first.begin_time < second.end_time
         && second.begin_time < first.end_time
 }
@@ -232,6 +259,8 @@ mod tests {
 
     const SIGN_IN: &str = "Server/SignInSchedule.json";
     const OP: &str = "Server/OpActivitySchedule.json";
+    const BEFORE_ALL: UnixMillis = UnixMillis(0);
+    const LOAD_AT: UnixMillis = UnixMillis(250);
 
     fn sign_in(schedule_id: u32, config_id: u32, begin: u64, end: u64) -> SignInScheduleRow {
         SignInScheduleRow {
@@ -271,8 +300,8 @@ mod tests {
     fn sign_in_schedules_load_keyed_by_schedule_id_and_may_be_empty() {
         let rows = vec![sign_in(2, 1001, 100, 200), sign_in(1, 1001, 150, 300)];
 
-        let table = check_sign_in_schedules(SIGN_IN, rows, &conds()).unwrap();
-        let empty = check_sign_in_schedules(SIGN_IN, Vec::new(), &conds()).unwrap();
+        let table = check_sign_in_schedules(SIGN_IN, rows, &conds(), BEFORE_ALL).unwrap();
+        let empty = check_sign_in_schedules(SIGN_IN, Vec::new(), &conds(), BEFORE_ALL).unwrap();
 
         let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
         assert_eq!(ids, [1, 2]);
@@ -285,9 +314,10 @@ mod tests {
         let empty = vec![sign_in(1, 1001, 100, 200), sign_in(2, 1001, 200, 200)];
         let backwards = vec![sign_in(3, 1001, 300, 200)];
 
-        let twice = check_sign_in_schedules(SIGN_IN, twice, &conds()).unwrap_err();
-        let empty = check_sign_in_schedules(SIGN_IN, empty, &conds()).unwrap_err();
-        let backwards = check_sign_in_schedules(SIGN_IN, backwards, &conds()).unwrap_err();
+        let twice = check_sign_in_schedules(SIGN_IN, twice, &conds(), BEFORE_ALL).unwrap_err();
+        let empty = check_sign_in_schedules(SIGN_IN, empty, &conds(), BEFORE_ALL).unwrap_err();
+        let backwards =
+            check_sign_in_schedules(SIGN_IN, backwards, &conds(), BEFORE_ALL).unwrap_err();
 
         assert!(matches!(twice, PackError::DuplicateKey { .. }));
         assert!(
@@ -304,7 +334,7 @@ mod tests {
     fn a_sign_in_schedule_naming_a_config_without_conds_fails_the_load() {
         let rows = vec![sign_in(1, 1001, 100, 200), sign_in(2, 9999, 100, 200)];
 
-        let error = check_sign_in_schedules(SIGN_IN, rows, &conds()).unwrap_err();
+        let error = check_sign_in_schedules(SIGN_IN, rows, &conds(), BEFORE_ALL).unwrap_err();
 
         assert!(
             matches!(error, PackError::Invalid { row: 1, .. }),
@@ -321,8 +351,8 @@ mod tests {
             op(2, 201, 200, 300),
         ];
 
-        let table = check_op_activity_schedules(OP, rows, &activities()).unwrap();
-        let empty = check_op_activity_schedules(OP, Vec::new(), &activities()).unwrap();
+        let table = check_op_activity_schedules(OP, rows, &activities(), BEFORE_ALL).unwrap();
+        let empty = check_op_activity_schedules(OP, Vec::new(), &activities(), BEFORE_ALL).unwrap();
 
         let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
         assert_eq!(ids, [1, 2, 3]);
@@ -332,12 +362,19 @@ mod tests {
     #[test]
     fn an_op_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load() {
         let twice = vec![op(1, 201, 100, 200), op(1, 202, 100, 200)];
+        let overlapping = vec![op(1, 201, 100, 200), op(1, 201, 150, 250)];
         let empty = vec![op(1, 201, 300, 300)];
 
-        let twice = check_op_activity_schedules(OP, twice, &activities()).unwrap_err();
-        let empty = check_op_activity_schedules(OP, empty, &activities()).unwrap_err();
+        let twice = check_op_activity_schedules(OP, twice, &activities(), BEFORE_ALL).unwrap_err();
+        let overlapping =
+            check_op_activity_schedules(OP, overlapping, &activities(), BEFORE_ALL).unwrap_err();
+        let empty = check_op_activity_schedules(OP, empty, &activities(), BEFORE_ALL).unwrap_err();
 
         assert!(matches!(twice, PackError::DuplicateKey { .. }));
+        assert!(
+            matches!(overlapping, PackError::DuplicateKey { .. }),
+            "{overlapping}"
+        );
         assert!(
             matches!(empty, PackError::Invalid { row: 0, .. }),
             "{empty}"
@@ -348,7 +385,7 @@ mod tests {
     fn an_op_activity_schedule_naming_an_unknown_activity_fails_the_load() {
         let rows = vec![op(1, 201, 100, 200), op(2, 999, 100, 200)];
 
-        let error = check_op_activity_schedules(OP, rows, &activities()).unwrap_err();
+        let error = check_op_activity_schedules(OP, rows, &activities(), BEFORE_ALL).unwrap_err();
 
         assert!(
             matches!(error, PackError::Invalid { row: 1, .. }),
@@ -365,11 +402,61 @@ mod tests {
             op(3, 201, 199, 300),
         ];
 
-        let error = check_op_activity_schedules(OP, rows, &activities()).unwrap_err();
+        let error = check_op_activity_schedules(OP, rows, &activities(), BEFORE_ALL).unwrap_err();
 
         assert!(
             matches!(error, PackError::Invalid { row: 2, .. }),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn a_sign_in_schedule_ended_by_the_load_is_dropped_before_its_config_is_checked() {
+        let rows = vec![
+            sign_in(1, 1001, 100, 200),
+            sign_in(2, 9999, 100, LOAD_AT.0),
+            sign_in(3, 1001, 200, 400),
+        ];
+
+        let table = check_sign_in_schedules(SIGN_IN, rows, &conds(), LOAD_AT).unwrap();
+
+        let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
+        assert_eq!(ids, [3]);
+    }
+
+    #[test]
+    fn an_ended_sign_in_schedule_still_fails_on_a_bad_window_or_a_repeated_id() {
+        let backwards = vec![sign_in(1, 1001, 200, 100), sign_in(2, 1001, 200, 400)];
+        let twice = vec![sign_in(1, 1001, 100, 200), sign_in(1, 1001, 120, 220)];
+
+        let backwards = check_sign_in_schedules(SIGN_IN, backwards, &conds(), LOAD_AT).unwrap_err();
+        let twice = check_sign_in_schedules(SIGN_IN, twice, &conds(), LOAD_AT).unwrap_err();
+
+        assert!(
+            matches!(backwards, PackError::Invalid { row: 0, .. }),
+            "{backwards}"
+        );
+        assert!(matches!(twice, PackError::DuplicateKey { .. }), "{twice}");
+    }
+
+    #[test]
+    fn an_op_activity_schedule_ended_by_the_load_skips_the_activity_and_overlap_checks() {
+        let rows = vec![
+            op(1, 999, 100, 200),
+            op(2, 201, 100, 200),
+            op(3, 201, 150, 300),
+            op(4, 202, 300, 300),
+        ];
+        let current = rows[..3].to_vec();
+
+        let table = check_op_activity_schedules(OP, current, &activities(), LOAD_AT).unwrap();
+        let empty = check_op_activity_schedules(OP, rows, &activities(), LOAD_AT).unwrap_err();
+
+        let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
+        assert_eq!(ids, [3]);
+        assert!(
+            matches!(empty, PackError::Invalid { row: 3, .. }),
+            "{empty}"
         );
     }
 

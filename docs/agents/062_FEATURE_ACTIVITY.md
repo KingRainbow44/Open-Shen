@@ -688,10 +688,12 @@ pub(crate) fn op_activity_infos(tables: &OpActivityTables, now: UnixMillis)
 
 Rules (official 3.4, agent reading):
 
-- Load (official `rewriteDb*Config` and `checkDb*Config`): a schedule id given twice, an end not
-  after its begin, a sign-in `configId` with no `SignInCondExcelConfigData` row, an op
-  `activityId` with no `OpActivityExcelConfigData` row, or two op schedules of one activity whose
-  windows overlap fail the pack load.
+- Load (official `load`, `rewriteDb*Config` and `checkDb*Config`): a schedule id given twice
+  (reported as a duplicate) or an end not after its begin fails the pack load on any row. Rows
+  whose end has passed at load (the system clock, so a later admin offset brings none back) are
+  then dropped, and only the rest are checked: a sign-in `configId` with no
+  `SignInCondExcelConfigData` row, an op `activityId` with no `OpActivityExcelConfigData` row, or
+  two op schedules of one activity whose windows overlap fail the load.
 - Open means `begin <= now < end` (official `findActive*Schedules`), on the world's wall clock.
 - `OpActivityStateNotify` (20380) in the login burst at rank 2700 (official `PlayerSignInComp`),
   sent even when empty: one tag `{config_id, op_activity_type: 1, has_reward: false}` per open

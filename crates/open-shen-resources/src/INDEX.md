@@ -361,7 +361,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `itemID`).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
-  `OpActivityRow`, and both schedule overlays checked as official `checkDb*Config` (062).
+  `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
+  `checkDb*Config`, rows ended at load dropped (062).
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
