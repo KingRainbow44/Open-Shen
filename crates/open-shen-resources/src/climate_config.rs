@@ -56,6 +56,7 @@ struct MiscEntry {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TemplateEntry {
+    #[serde(default = "normal_type")]
     climate_type: String,
     #[serde(default)]
     temperature_options: TemperatureEntry,
@@ -91,6 +92,11 @@ impl TryFrom<ClimateFile> for ClimateConfig {
             area_buffs: by_code(common.area_buffs)?,
         })
     }
+}
+
+/// Official `ConfigClimateInfo`'s default type.
+fn normal_type() -> String {
+    "Normal".to_owned()
 }
 
 fn type_code(name: &str) -> Result<u32, String> {
@@ -156,6 +162,15 @@ mod tests {
         let config: ClimateConfig = serde_json::from_str(json).unwrap();
 
         assert_eq!(config.damping_ms, 1235);
+    }
+
+    #[test]
+    fn a_template_without_a_climate_type_reads_as_normal() {
+        let json = r#"{"templates": {"A": {"temperatureOptions": {"speed": 2.0}}}}"#;
+
+        let config: ClimateConfig = serde_json::from_str(json).unwrap();
+
+        assert_eq!(config.speeds, [(0, 2.0)].into());
     }
 
     #[test]
