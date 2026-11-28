@@ -126,6 +126,9 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
     let use_time = clear_time(event.result.use_time, attempt_ms, fight_ms);
     let cost_time_s = u32::try_from(use_time.as_secs()).unwrap_or(u32::MAX);
     fight_won(world, player, &fight, cost_time_s);
+    // Republished so a friend's profile shows the new best clear.
+    #[cfg(feature = "feature-social")]
+    crate::multi::social::mark_changed(world, player);
 }
 
 #[cfg(test)]
