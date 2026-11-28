@@ -54,14 +54,20 @@ it("writes a declared damage value and its element's keyword title", () => {
             value: "GCG_ELEMENT_CRYO"
         }
     };
-    const physical = {
-        [DAMAGE]: { $type: "GCGDeclaredValueDamage", value: 2 },
-        [ELEMENT]: { $type: "GCGDeclaredValueElement", type: "Element" }
-    };
     const raw = "Deals $[D__KEY__DAMAGE] $[D__KEY__ELEMENT].";
 
     expect(render(raw, glossary, cryo)).toBe("Deals 1 Cryo DMG.");
-    expect(render(raw, glossary, physical)).toBe("Deals 2 Physical DMG.");
+});
+
+it("leaves an element the set declares without a value as written", () => {
+    const unset = {
+        [DAMAGE]: { $type: "GCGDeclaredValueDamage", value: 2 },
+        [ELEMENT]: { $type: "GCGDeclaredValueElement", type: "Element" }
+    };
+
+    expect(
+        render("Deals $[D__KEY__DAMAGE] $[D__KEY__ELEMENT].", glossary, unset)
+    ).toBe("Deals 2 $[D__KEY__ELEMENT].");
 });
 
 it("leaves a live counter and an unknown key as written", () => {

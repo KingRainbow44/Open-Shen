@@ -91,7 +91,9 @@ function declaredValue(value: DeclaredValue | undefined, glossary: Glossary) {
         case "GCGDeclaredValueDamage":
             return String(value.value ?? 0);
         case "GCGDeclaredValueElement":
-            return glossary.elements.get(String(value.value ?? ""));
+            return value.value === undefined
+                ? undefined
+                : glossary.elements.get(String(value.value));
         default:
             return undefined;
     }
