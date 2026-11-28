@@ -170,7 +170,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (134 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-327, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153
+- [ ] **Batch 1** Co-op / second client (135 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-327, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54
 - [ ] **Batch 2** Fresh account (17 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17
 - [ ] **Batch 3** Needs a pack edit (23 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90
 - [ ] **Batch 4** Needs time shift / reset (33 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62
@@ -186,7 +186,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 14** Shop, gacha, battle pass (6 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (26 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-167, WLD-204
 - [ ] **Batch 16** Other (17 tests): QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-140, ACC-290, ACC-14
-- [ ] **Batch 17** Card game duels (168 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, GCG-92, GCG-59, PRO-142, PRO-150, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-97, GCG-100, GCG-101, GCG-49
+- [ ] **Batch 17** Card game duels (169 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, GCG-92, GCG-59, PRO-142, PRO-150, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-97, GCG-100, GCG-101, GCG-49, GCG-54
 - [ ] **Batch 18** Server config and restarts (71 tests): ACC-16, ACC-28, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152, PLT-76, PLT-124
 - [ ] **Batch 19** Packet checks (read the gate trace) (96 tests): ACC-263, WLD-50, WLD-393, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-35, PRO-40, PRO-193, PRO-194, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-50, PRO-307, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-260, PRO-117, PRO-118, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, DUN-65, WLD-65, PRO-163, QST-233, PRO-166, QST-122, PRO-167
 - [ ] **ACC 1.1** Logging in and the login burst (4 tests): ACC-248, ACC-12, ACC-18
@@ -439,7 +439,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
 
 - [ ] client recovery (no 7.2 field carries them): FEA-153
-- [ ] client recovery (rule 3's reaction rule text): GCG-65
 - [ ] client recovery (scene play invite and owner messages): WLD-352
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
 - [ ] client recovery (the 7.2 `SceneEntityAiInfo` route field 9): WLD-321
@@ -458,13 +457,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
 - [ ] client recovery (the row reader's byte for the flag): DUN-15
-- [ ] client recovery (the rule row's timer and draw fields): GCG-54
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
-- [ ] client recovery (the trigger collection order): GCG-58
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
 - [ ] client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped): HOM-76
-- [ ] client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel): GCG-103
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
 - [ ] client recovery (when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
@@ -521,6 +517,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
+- [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-65
 - [ ] prerequisite (CMB-32's server-side shield absorb): DUN-79
 - [ ] prerequisite (CMB-98): CMB-97 (test)
 - [ ] prerequisite (QST-16): QST-216 (test), QST-222 (test)
@@ -639,6 +636,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG AI trees and timing"): GCG-67
 - [ ] server data (079 "GCG card preview flags"): GCG-68
 - [ ] server data (079 "GCG match punish times"): GCG-46
+- [ ] server data (079 "GCG PvE affix skills"): GCG-103
 - [ ] server data (079 "GCG PvE intentions"): GCG-68
 - [ ] server data (079 "GCG skill configs"): GCG-81
 - [ ] server data (079 "GCG tavern character quests"): GCG-41

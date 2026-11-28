@@ -64,6 +64,6 @@ pub struct DuelSetup {
     pub first: FirstHand,
     /// Indexed by `Controller::index`.
     pub seats: [SeatSetup; 2],
-    /// Multi's configured timers, since the 7.2 rule rows' timer keys are not all located.
+    /// Multi's operator override: when set, it replaces the rule row's own timers.
     pub timers: Option<PhaseTimers>,
 }

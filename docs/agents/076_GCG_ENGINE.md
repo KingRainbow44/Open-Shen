@@ -340,8 +340,9 @@ opening choice, `rollBonusTime` for the reroll, `roundTime` for a round's action
 choices. A side still waiting after its operation (another reroll) restarts its timer; a timer
 whose base and pool are both 0 does not run. A running timer that stops (its side operated, a
 new wait began, the duel ended) sends `OpTimer` with `begin` and `deadline` 0, as official
-`tryStop`. The lengths come from `DuelSetup.timers`
-(`PhaseTimers`), which multi fills from its config; without them nothing times out (Data).
+`tryStop`. The lengths come from the rule row (`RuleConfig::timers`, official
+`GCGGameMode::init` copying the row's four times), else from `DuelSetup.timers` (`PhaseTimers`),
+which multi fills from its config; a row and a setup without them time nothing (Data).
 
 ### Operations
 
@@ -396,12 +397,21 @@ pub(crate) enum Action {
 1. Start with the operation's actions in a `VecDeque`.
 2. Pop the front, execute it, append its messages to the current pack.
 3. Each event it raises (damage dealt, character defeated, card played, switch, skill used)
-   collects matching triggers in board order. The order is recovered from the 7.2 client (the
-   order its own duel logic collects triggers in, by runtime inspection or static analysis),
-   recorded with how it was obtained. Until then this reconstructed order is the fallback: the
-   acting controller's field, then the other's; within a field the active character, then the
-   others left to right, each with its statuses then its equipment; then combat statuses,
-   summons, supports, each in zone order.
+   collects matching triggers in board order, official `GCGActionTrigger::exec`: the trigger
+   action's controller first, then the opponent, each through
+   `GCGSkillLogic::foreachCardOnControllerId` (`skill/gcg_skill_logic.cpp`): the active character
+   when activated, then its modify zone; the on-stage zone (combat statuses); each back-stage
+   character in zone order with its modify zone; the summon zone; the assist zone (supports).
+   Every zone runs in insertion order (`GCGCardZone::addCard` appends), so a character's statuses
+   and equipment interleave as they came. Official `doCurControllerAllCardEffects`, which runs
+   revises and `tryDuductionByShield`, walks the same order, so modifiers and shields share it.
+   The engine still skips a defeated back-stage character (its in-play rule); official visits it
+   and leaves the refusal to the skill's own checks. The first side is the duel's current
+   controller, not the event's side (`GCGSkillLogic::trigger` creates the action on
+   `getCurControllerId`). Collection checks only the trigger type (`isPreCanTriggerSkill`); each
+   trigger's condition is read when it runs. So Suanni's Bringer of Blessing, equipped before
+   the Burst's 113162, heals her from 3 to 5 before 113162 reads her HP, and 113162 then
+   pierces her for 1 (the pack test now expects 4, the fallback order gave 5).
 4. Triggered actions go to the front of the queue in that order, so a reaction to an effect
    resolves before the next effect of the same skill.
 5. After the queue empties: defeated characters are processed (usage tokens, `CharacterDie`
@@ -541,6 +551,21 @@ Tests: one per reaction from the rule text's numbers (`builtin.rs`), one per voc
 its module, the pack-wins and only-named loading rules, and an `OPEN_SHEN_TEST_PACK` test that the
 7.2 pack's rule 2 runs every reaction. Frozen's stack and usage display, and whether the client
 expects Frozen's removal at the End phase or at the round's end, are in-game checks.
+
+### Rule 3 reactions (7.2)
+
+Rule 3 lists reaction skills 121 to 137, and its only game is 26 (`gameType` `PVE_ABC`). Their
+rule text is in the 7.2 tables (11-27-2026): `GCGRuleTextExcelConfigData` row 11, "Automatic
+Artistry Elemental Reactions: Effects", lists details 11001 to 11017, one per reaction in skill
+order (Melt, Vaporize, Overloaded, Superconduct, Electro-Charged, Frozen, Swirl for Cryo, Hydro,
+Pyro and Electro, Crystallize four times, Burning, Bloom, Quicken), and rows 9 and 10 describe
+the mode. The effects differ from rule 2's: Melt and Vaporize add 100% plus 100% per 8 Elemental
+Mastery, Overloaded switches the target to the previous character and swaps their places,
+Superconduct and Frozen add Frostbite stacks (ATK down 1, Physical taken up 1, no limit), Burning
+adds Perpetual Burn, Bloom deals a third of its Dendro Core stacks as Piercing to a random
+opponent, and Crystallize gives 3 Shield. They need what the engine lacks, Elemental Mastery, an
+ATK stat and automatic turns, so rule 3 stays refused at setup until Automatic Artistry is
+designed (GCG-65).
 
 ### Script vocabulary (stage 2)
 
@@ -1871,6 +1896,7 @@ pub struct RuleConfig {
     pub first_hand: u32,                       // firstDrawNum, else official 4
     pub second_hand: u32,                      // secondDrawNum, else official 4
     pub hand_limit: u32,                       // handCardLimit, else official 99
+    pub timers: Option<PhaseTimers>,           // turnTime and the pools, None at all 0
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -2418,10 +2444,18 @@ which is which cannot be told by value and does not matter yet). 017 reads the t
 serde aliases; 018's entries table lists them. On rule 1 only, `FENBFAOFJHF` 45 is
 `startBonusTime`, `EEHLFDDJNBH` 40 `rollBonusTime`, `CNPONNEIBDM` 60 `roundTime`,
 `AAEMFBDJBCA` 15 `clientProgressBarBufferTime`, `ONENAILEIMH` 21 `clientShowCountDownTimes`, and
-`PNKOHBGIJPM` and `PPHOAOPGFGF` are both 25, `turnTime` and `clientProgressBarTailScaleTime` in
-some order. With `turnTime` ambiguous the engine reads no timer key: the lengths come from
-`DuelSetup.timers`, which multi fills from its config (`gcg.operation_timers`, default none, so no
-timer runs); no duration is invented.
+`PNKOHBGIJPM` and `PPHOAOPGFGF` are both 25, `turnTime` and `clientProgressBarTailScaleTime`.
+Client recovery (static, 11-27-2026): the 7.2 rule's native config class has nine getters, among
+them 0x1478C5950 reading `PNKOHBGIJPM` (row offset 0x4C) under the property token `IKIBBJFEHHE`.
+Identifier tokens are shared across one build, and `IKIBBJFEHHE` is also the `float` parameter
+of the turn event's `Init` (7.2 0x1497E4E70), whose 2.8 original reads
+`Init(uint targetID, Vector3 anchorPos, Vector3 targetPos, float turnTime, uint curveIndex)`, so
+`PNKOHBGIJPM` is `turnTime` and `PPHOAOPGFGF` (getter 0x1478C58D0) the tail scale time. The
+rule row's four times go into `RuleConfig::timers` (seconds to ms; `None` when all four are 0,
+as official starts no timer at a total of 0), and `Duel::new` takes them before
+`DuelSetup.timers`, so rule 1 (the PvP games) runs official timers and rules 2 and 3, which
+carry none, fall back to multi's config (default none). The draw counts stay unordered: the
+client's rule config reads neither (no getter), so they are server-only and equal on every row.
 
 ### Reminder: authoring card behaviour from the text maps
 
@@ -2605,16 +2639,17 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 3 (pack repository): build the text map extraction for the card game tables (see the
   reminder under Data), then author the remaining cards from their descriptions, one card per
   agent sitting.
-- [ ] Recover the trigger collection order from the 7.2 client; record how it was obtained and
-  replace the fallback order where it differs.
+- [x] Recover the trigger collection order; record how it was obtained and replace the fallback
+  order where it differs. Taken from official 3.4 `foreachCardOnControllerId` (Resolution, step
+  3), which official-first ranks above a 7.2 client reading.
 - [x] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree, with
   the never-illegal property test.
 - [ ] Stage 4 (pack repository): the tavern NPC deck trees and `AiDecks.json`, once captures
   exist (`079#gcg-ai-trees-and-timing`); then load them into `AiTrees` from the pack.
-- [ ] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime` and the
-  order of `AGHKEPGNNDE` and `NMIOMMNKBEF` (`firstDrawNum`, `secondDrawNum`), then read the rule's
-  timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
-  row without them.
+- [x] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime`, then
+  read the rule's timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the
+  fallback for a row without them. The order of `AGHKEPGNNDE` and `NMIOMMNKBEF` stays
+  unconfirmed: the client never reads them, and both are 5 on every row.
 - [ ] Full gate from `rust.md` after each stage.
 - [x] Stage 5: `preview.rs`, the skill and switch previews on a clone, tests first; multi sends
   them after `NotifyCost`.
@@ -3254,3 +3289,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   Thunderbeast's Targe shields from its own `LIFE` point (design under "Shield follow-ups (stage
   3)"). Crystal Ward and Geo Elemental Equipment have no pack test: nothing creates them.
   `RULES_REVISION` is 22. Agent picks as listed there. In-game checks under GCG-80 unticked.
+- [11-27-2026] (13:37:52) `feat/feature-gcg-client-recovery`: the rule row's `turnTime` located
+  on the 7.2 client and read with the three pools into `RuleConfig::timers`, which `Duel::new`
+  takes before `DuelSetup.timers` (Data); triggers, modifiers and shields walk official
+  `foreachCardOnControllerId` from the current controller (Resolution, step 3), one pack test
+  moving from 5 HP to 4; rule 3's text recovered, still refused (Rule 3 reactions (7.2)).
+  `RULES_REVISION` is 23. Tests seen failing first. In-game checks under GCG-54 and GCG-58, not
+  run.

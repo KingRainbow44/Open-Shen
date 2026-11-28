@@ -1012,6 +1012,16 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId>;
 Unit tests cover every pure function above; the hooks and the notify reaching the client are
 in-game checks. Not built: the GM start day.
 
+The gauntlet progress bar (GCG-42, client recovery, static, 11-27-2026): 7.2's
+`GCGWeekChallengeInfoNotify` carries two fields 3.4 lacks, a repeated `ItemParam` at 4 and a
+`uint32` at 15. Its handler (0x1505CCC10) stores the refresh time, the `uint32`, each guest as a
+state (2 when `is_finished`, 1 while `unlock_time` is set, else 0) and the item list in one block
+of the card game manager, raises client event 1441 and runs the guest refresh (0x1505CF550,
+which reads neither new field). No reader of the `uint32` or the items was located (the page's
+reward lists bind through inlined getters), so whether the bar counts the finished states or
+reads the field at 15 stays unproven; `GCGWeekRewardExcelConfigData` (per Invokation level, two
+items with four counts each) is the likely source of the item list. Nothing is sent at 4 or 15.
+
 ### Tavern scene (`scene.rs`, stage 3)
 
 Official `GCGTavernSceneBuilder`: which regulars (`GCGSceneConstNpcExcelConfigData`) and week
@@ -1149,6 +1159,13 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
 - Settle (`ARENA`): a win or a loss counts on the run; the run ends at the fail or win limit,
   which of `GCGArenaValue`'s unnamed numbers they are is not recovered (3 and 10 are the likely
   pair), and the best win count updates. `GCGSettleNotify.arena_settle` waits on its 7.2 field.
+  Client recovery (static, 11-27-2026): 7.2's `GCGArenaSettle` (`PBALDFMHBHG`) holds two
+  `uint32`s whose tokens (`JBINPJPPAFH`, `JKCOFFLICHH`) are also two of
+  `GCGArenaScheduleDetailInfo`'s five unmapped counts, so they are the run's current win and fail
+  counts as 3.4 names in both; which is which is not read, since the settle class has no getter
+  and its reader on the settle model (getter 0x151021750) is inlined everywhere. The arena value
+  row's native config (`EHCFLODNOBK`) exposes five getters whose property tokens appear nowhere
+  else in 7.2, so the limits stay unnamed too.
 - Not designed further until recovered: the honour characters (`GCGDeckHonorCharacterInfoNotify`,
   `GCGGetArenaHonorCharacterInfoReq`) and the rank icons' thresholds.
 - Dark until their 7.2 ids exist: `GCGGetArenaScheduleInfoReq`/`Rsp` (the page opens on it),
@@ -1175,9 +1192,16 @@ lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` wit
 - Settle: on a win the score is the level's `baseScore` plus the chosen affixes' scores;
   `GCGSettleNotify.pve_activity_settle` (7.2 1481: `level_id`, `score_list`, `is_new_record`)
   and the level's best score in the activity save.
-- Not built: `GCGPVEStartGameRsp` has no 7.2 id (being recovered), the affixes' engine effects
-  (what a `GCG_AFFIX_SKILL` skill does to which side, what a `GCG_AFFIX_CHALLENGE` number means)
-  are not recovered, and the activity's own info block belongs to 062's activity handlers.
+- Affixes (7.2 tables and text map, 11-27-2026): a `GCG_AFFIX_CHALLENGE` affix's `param` is a
+  `GCGChallengeExcelConfigData` id, 13 to 17, each `GCG_CHALLENGE_ROUND_NUM` with
+  `isAchieveFail` and `progressShow` 3 to 7, matching its text "No more than N rounds"; the design
+  (agent) adds it to the duel as one more challenge, failed once the round count reaches its
+  progress. A
+  `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) names a skill in no 7.2 table, client or
+  `BinOutput/GCG`, with the text "+1 HP" to "+30 HP"; which side's characters gain the HP is
+  server data (`079#gcg-pve-affix-skills`).
+- Not built: `GCGPVEStartGameRsp` has no 7.2 id (being recovered), the skill affixes wait on
+  their recording, and the activity's own info block belongs to 062's activity handlers.
 
 **Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
 `ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
@@ -2203,6 +2227,10 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `the_last_duel_result_holds_through_a_new_invite_until_the_character_is_dismissed` seen failing
   against `todo!()` first. `GcgTavern.last_duel_won` (saved) is still written on every tavern
   settle and read by nothing. In-game check under GCG-41, not run.
+- [11-27-2026] (13:37:52) `feat/feature-gcg-client-recovery`: recorded from the 7.2 tables and
+  client what a PvE affix is (`079#gcg-pve-affix-skills` for the skill affixes), the arena
+  settle's two counts (order still unread) and the gauntlet notify's two extra fields (reader not
+  located). Nothing built here.
 - [11-27-2026] (14:17:21) L22-1: the invite duel's guest seat was refused its duel table entry
   with `MP_IN_MP_MODE`. No change here: both seats still send `EnterDungeon`, as official
   `createAndEnterGCGDungeon` runs per seat; 050 now lets a `DUNGEON_GCG` entry past the owner

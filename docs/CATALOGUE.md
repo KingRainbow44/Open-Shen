@@ -11438,7 +11438,8 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
   - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPVEStartGameReq` is 7.2 330) / not built
   - blocked: client recovery (`GCGPVEStartGameRsp` has no 7.2 command id)
-  - blocked: client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel)
+  - partial: a `GCG_AFFIX_CHALLENGE` affix's `param` is a `GCGChallengeExcelConfigData` id (13 to 17, `GCG_CHALLENGE_ROUND_NUM` failed on reaching its progress, "No more than 3 to 7 rounds"), and a `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) is a skill no 7.2 table holds, described "+1 HP" to "+30 HP" (074 "Activity duels from the 7.2 client") / not built
+  - blocked: server data (079 "GCG PvE affix skills")
   - see also: GCG-68 (its monsters' intentions)
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
@@ -11577,6 +11578,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
     - blocked: client recovery (what the 7.2 client fills the gauntlet progress bar from; the 3.4 notify has no count or total and the 7.2 one maps only its three 3.4 fields)
+    - partial: the 7.2 notify's two extra fields are an `ItemParam` list at 4 and a `uint32` at 15; its handler (0x1505CCC10) keeps both in the card game manager's week block beside each guest's state (2 finished, 1 locked, 0 open) and raises client event 1441, and no reader of the two was located (074 "Weekly guests")
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
@@ -11669,9 +11671,11 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - unit-tested: gcg-engine `timeouts_play_the_default_operation_of_each_phase`, `an_overrun_drains_the_round_pool_for_the_next_wait`, `a_side_done_with_a_shared_wait_gets_its_countdown_stopped`, `a_duel_without_timers_never_times_out`; multi `a_created_duel_takes_its_timers_from_config_and_none_by_default`
   - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the client's countdown ends where the duel times out, and the next turn's countdown is shorter by the overrun.
   - [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent still chooses; your countdown disappears and theirs keeps running.
-- [ ] **GCG-54** The rule row's own timer keys (`turnTime`, `firstDrawNum`, `secondDrawNum`) read into the rule config.
-  - partial: timers come from config / which obfuscated rule fields they are is unconfirmed
-  - blocked: client recovery (the rule row's timer and draw fields)
+- [x] **GCG-54** The rule row's own timer keys (`turnTime` and the three bonus pools) read into the rule config and time the duel before `[multi.gcg.operation_timers]`; a row without them falls back to the config.
+  - unit-tested: resources `the_rule_row_reads_its_turn_time_and_bonus_pools_from_the_7_2_keys`; gcg-engine `a_rule_row_with_a_turn_time_carries_its_timers_and_one_without_none`, `the_rules_own_timers_time_the_duel_before_the_setups`
+  - partial: the opening hands read `firstDrawNum` and `secondDrawNum` in an unconfirmed order (the 7.2 client reads neither, and both are 5 on every row)
+  - [ ] **In-game:** with no `[multi.gcg.operation_timers]`, challenge another player to a duel (rule 1); each side's countdown runs out after 25 s plus what is left of the phase's pool (45 s more for the redraw), and a side that lets it run out gets the phase's default operation.
+  - [ ] **In-game:** with no `[multi.gcg.operation_timers]`, challenge a world card game NPC (rule 2); no countdown shows and nothing times out.
 - [x] **GCG-55** Statuses, combat statuses and summons with usages and round durations show their counts, which drop as they are used or each End phase, and leave at 0.
   - unit-tested: gcg-engine `a_created_cards_duration_counts_down_each_round_and_removes_it_at_zero`, `a_created_card_with_no_usage_left_leaves_play_at_once`
   - [ ] **In-game:** use a skill or card that adds a status lasting rounds; the status shows its round count, which drops each End phase, and it leaves after its last round.
@@ -11684,10 +11688,10 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-57** Each viewer sees a redacted board: the opponent's hand as card backs, dice as a count, no tuned faces or rerolled indices.
   - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_view_places_every_visible_card_and_no_deck_card`
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and no card face is revealed until played.
-- [x] **GCG-58** Triggers resolve in board order (acting side first, statuses before equipment), before the rest of the skill, and both clients show them in the engine's order.
-  - unit-tested: gcg-engine `board_order_puts_the_acting_side_first_and_statuses_before_equipment`, `triggered_effects_resolve_before_the_rest_of_the_skill`
-  - partial: a fallback trigger order / the official collection order is not recovered
-  - blocked: client recovery (the trigger collection order)
+- [x] **GCG-58** Triggers, modifiers and shields run in official `foreachCardOnControllerId` order (the current controller's side first; per side the active character and its attachments in the order they came, the combat statuses, each benched character with its attachments, the summons, the supports), before the rest of the skill, and both clients show them in the engine's order.
+  - unit-tested: gcg-engine `board_order_is_officials_active_character_combat_statuses_then_the_bench`, `triggers_collect_from_the_current_sides_cards_first_whoever_the_event_is_about`, `triggered_effects_resolve_before_the_rest_of_the_skill`
+  - partial: a defeated benched character is skipped (the engine's in-play rule), where official visits it and leaves the refusal to the skill's own checks
+  - [ ] **In-game:** with a status and an equipment card on your active character and a combat status on your side, use a skill that sets off all three; the client shows the character's own card first, then the status and equipment in the order they were played, then the combat status, with no desync.
   - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client shows the reactions in the order the engine resolved them, with no desync.
 - [x] **GCG-95** An effect's draws go out in the pack of the action running it, as official `GCGExecEffectDraw` (reason `EFFECT`), so a skill that draws keeps them and its `UseSkillEnd` in its `ATTACK` pack; only the opening and End Phase draws, and the redraw's, get their own `DRAW` pack.
   - unit-tested: gcg-engine `a_skill_that_draws_keeps_its_draws_and_its_end_in_its_attack_pack`, `the_opening_deals_five_cards_each_with_the_first_side_first`
@@ -11726,7 +11730,8 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage; the client shows Melt on that character and the reaction's damage.
 - [ ] **GCG-65** Rule 3's reaction skills (121 to 137).
   - partial: rule 3 duels are refused at setup
-  - blocked: client recovery (rule 3's reaction rule text)
+  - partial: the rule text is recovered (076 "Rule 3 reactions (7.2)": `GCGRuleTextExcelConfigData` row 11, details 11001 to 11017) / not built
+  - blocked: prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game: Elemental Mastery, Frostbite, Perpetual Burn and automatic turns)
   - [ ] **In-game:** challenge a rule 3 level; the start answers 12114 and no table loads.
 
 ### 12.12 NPC opponents and the AI

@@ -101,7 +101,7 @@ impl Duel {
     /// Every modifier of `side`'s cards in play with a use left this round, in board order.
     fn held(&self, catalog: &CardCatalog, side: Controller) -> Vec<Held> {
         let mut held = Vec::new();
-        for card in self.board(catalog, side) {
+        for card in self.board(side) {
             if self.owner(card) != side {
                 continue;
             }
