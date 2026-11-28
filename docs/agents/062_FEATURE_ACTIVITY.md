@@ -3701,7 +3701,7 @@ entry, set through admin):
   - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
     does, login first: the login burst at 2700 (Operation activities).
   - [x] The `Server/SignInSchedule` and `Server/OpActivitySchedule` overlays (018), their reads
-    and checks, `SignInInfoRsp` and `OpActivityDataNotify` from them (FEA-363).
+    and checks, `SignInInfoRsp` and `OpActivityDataNotify` from them (FEA-364).
   - [ ] Sign-in records, auto sign-in and claims; bonus activities; op activity bonus counts;
     the mid-session refresh timers (Operation activities, Not built).
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
@@ -4627,4 +4627,4 @@ entry, set through admin):
   open or next sign-ins with their day rewards ("Operation activities"). Agent pick: the game reads
   the tables itself, as official gameservers did, with no operator override (Open questions).
   Records, bonus activities, bonus counts and refresh timers are not built. Tests seen failing
-  first; in-game checks under FEA-363 and FEA-243, not run.
+  first; in-game checks under FEA-364 and FEA-243, not run.
