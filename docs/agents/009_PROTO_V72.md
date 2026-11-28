@@ -5759,3 +5759,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `overrides.json` holds both fields with `source` client. Golden test, seen failing first:
   `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`.
   Generator `--check` clean. In-game: PRO-314, not run.
+- [11-28-2026] (18:20:00) Live trace result, PRO-97 (a runtime trace of the 7.2 client on
+  MAIN101-OPT): hooked `DNLMFKCMIND/EPFCEMGDKAP`'s getters `DJPFJMGPGAA` (0x14AF96E50),
+  `FBIFFLBNKGK` (0x14AF96E70), `FPCEBOJCKKH` (0x14AF96E90) and the any-of-three `PMGHLFICIDH`
+  (0x14AF96EB0) on uid 12, then opened the map; `GetCityReputationMapInfoRsp` (27248) arrived with
+  `is_new_request` and `is_new_hunting` set. Opening the map, the Mondstadt city mark's list and the
+  region panel called none of the four. Not settled: the page that reads them was not reached, so no
+  bool was set alone. Log (session scratch `agents/trace632/`): pro97-traces.json.

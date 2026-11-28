@@ -2666,3 +2666,5 @@ None.
 - [11-28-2026] (16:50:00) The `isDefaultShowMark` recovery task is closed by official 3.4 data
   (017's entry of the same date); PLT-175 loses its client recovery blocker and keeps the server
   data one. Docs only.
+- [11-28-2026] (18:20:00) PRO-97 live trace: opening the map with the reply's bools set calls none
+  of the four getters, so the reader is still unknown (009, same time).

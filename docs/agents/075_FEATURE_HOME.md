@@ -1427,3 +1427,17 @@ marked blocked in the crate's `INDEX.md`.
     into Client recovery.
   - Golden tests seen failing first (009 11-28). In-game: PRO-315, PRO-316, unticked and blocked
     on their prerequisites; not run.
+- [11-28-2026] (18:16:00) Live trace result, HOM-42 and PRO-158 (a runtime trace of the 7.2 client
+  on MAIN101-OPT): uid 12 started a craft (make 43, 14 h) in its realm, then uid 9, its friend,
+  visited through "Request to visit Serenitea Pot" and chose Tubby's "Improve friendship to make
+  creation quicker". Hooked on both clients: the senders `OCLJIFKMBII.FFIEGKFFMPA` (5161) and
+  `OCLJIFKMBII.GODLGPILAOB` (7994), their callers (the craft page `JPNAGICMOIJ.GOFCCMBCEOJ` and
+  `IMEHHNNIAPK`, the quick get page `CCBNHLLNEDP.EIKDGOMCFFF`) and 2044's handler. The visitor's
+  option sends only `NpcTalkReq` 6890111 then 6890112 and the dialog closes with no page; no hook
+  fires. The owner opening Create Furnishing (`JPNAGICMOIJ.SetupView`), the queue, Guest Assistance
+  and Get Now fires none either. Conclusion: not settled. Official `onFurnitureMakeHelpReq` calls
+  `FurnitureMake::onHelpHomeOwner`, so the request is the visitor's; the 7.2 visitor is never
+  offered a help page here, likely because it waits on the owner's craft state, which this server
+  does not send to a visitor. Both candidates are sent only from the craft and quick get pages, and
+  neither page opened for the visitor. Shots (session scratch `agents/trace632/`): c2-14.png,
+  c2-16a.png, c1-29.png.

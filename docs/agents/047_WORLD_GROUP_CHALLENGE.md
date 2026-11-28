@@ -1147,3 +1147,14 @@ each proves:
   each flag's byte. Then hook the readers of `isSuccessWhenNotSettled`'s byte in `AFHGCLFGNOM`
   and `CHGOOIEBJNI` while a father ends over its running flagged child (the sandworm's 2012002
   or 2012003) to see what the client shows for it.
+- [11-28-2026] (18:10:00) Live trace result, DUN-15 (a runtime trace of the 7.2 client on
+  MAIN101-OPT): looked rows 236, 2018, 4005019, 6000011 and 10003002 up through the static lookup
+  `KBCNEGKAIME.DIELFCLGHPF` and read their bytes 0x3C to 0x3F and 0x58 to 0x5B. Seen, in that order:
+  236 `0000 1000`, 2018 `0000 1011`, 4005019 `0001 0110`, 6000011 `1101 0010`, 10003002 `1010 0000`.
+  Against the pack's flags each byte has exactly one name: 0x3C `isTransBackWhenInterrupt`
+  (`CELIIDMOBDK`), 0x3D `noBeginHint`, 0x3E `noPauseHint`, 0x3F `isBlockTopTimer`, 0x58
+  `noFailHint`, 0x59 `isSuccessWhenNotSettled` (`MOBCJOBPEDF`), 0x5A `noSuccessHint`, 0x5B
+  `isForwardTiming`. `CIKKHCBLBDC` has no ninth flag, so the client does not load
+  `isSettleWhenAllRelatedPlayerExitSightAsChild`. Conclusion: the flag is byte 0x59 and the client
+  holds the pack's values; what the client shows when a father ends over a running flagged child was
+  not traced. Log (session scratch `agents/trace632/`): dun15-rows.txt.
