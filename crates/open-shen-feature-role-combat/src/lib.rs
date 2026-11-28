@@ -1,16 +1,20 @@
 //! The Imaginarium Theater ("role combat" in the client), player side: seasons, casts, the run.
 
 mod cast;
+mod fight;
 mod handlers;
 mod persist;
 pub mod proto;
 mod run;
 mod schedule;
+mod settle;
 #[cfg(test)]
 mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
+
+pub use settle::{ActOutcome, on_act_settled};
 
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
 pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
@@ -39,6 +43,9 @@ fn build(r: &mut Registrar) {
     r.persist(persist::RUN);
     r.on_player(PlayerPhase::Login, handlers::on_login);
     r.on_notify(handlers::on_select_avatar);
+    r.on_request(handlers::on_set_fight_team);
+    r.on_request(handlers::on_start_fight);
+    r.on_request(handlers::on_quit_stage);
     r.login_notify(RANK_ROLE_COMBAT, handlers::notify_data);
 }
 

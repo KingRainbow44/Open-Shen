@@ -5314,3 +5314,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     base, so a `SERVER` there still reads as true and is re-encoded as 1.
   - Next pass: none of the never-logged list is left; the less-sent messages and the groups
     PRO-148's partial line names stay paired by name only.
+- [11-28-2026] (02:35:37) `feat/feature-role-combat-round-2` (plan 082): the generator's
+  `--check` was stale on protocol main, since `RoleCombatAvatarPick` was committed as a oneof the
+  generator writes as three plain fields. The v72 file now holds the plain fields (same wire; base
+  keeps the oneof), and `RoleCombatActResult` maps `difficulty_id` at 7 from its 7.2 parser, as
+  the generator leaves out a message with no mapped field. `--check` passes again.

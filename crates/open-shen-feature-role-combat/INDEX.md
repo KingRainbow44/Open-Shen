@@ -1,7 +1,8 @@
 # Index of `open-shen-feature-role-combat/`
 
 The Imaginarium Theater ("role combat" in the client), player side (plan 082): the current
-season, the cast pick that starts a run, the run's save part and the data notify.
+season, the cast pick that starts a run, the run's save part and the data notify, the act team,
+the stage quit, the act settle and coin changes.
 
 ## Notes
 
@@ -12,14 +13,20 @@ season, the cast pick that starts a run, the run's save part and the data notify
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_role_combat`.
 - `proto/save.proto`: Save messages `RoleCombatCompBin`, `RunBin`, `CastBin`; pinned by
   `proto/schema.lock`.
-- `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list.
+- `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list,
+  one character at most once across sources.
+- `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
-  ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run.
+  ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run,
+  `RoleCombatSetFightTeamReq`, `RoleCombatStartFightReq` (refused: the act dungeon is not
+  recovered), `RoleCombatQuitStageReq`, and `change_coin` with `RoleCombatCoinChangeNotify`.
 - `src/lib.rs`: `PLUGIN` (`feature-role-combat`), `OPEN_STATE` (4700), the burst rank 7000 and
   the ids `ScheduleId`, `DifficultyId`, `TrialAvatarId`.
 - `src/persist.rs`: The `feature-role-combat/run` save part.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/run.rs`: `RunState` (the 7.2 run state and its wire values), `Run` and `Run::start`, the
-  `RoleCombat` player component.
+- `src/run.rs`: `RunState` (the 7.2 run state and its wire values), `Run`, `Run::start` and
+  `Run::change_coin`, the `RoleCombat` player component.
 - `src/schedule.rs`: `current_schedule`, the season whose window holds now.
+- `src/settle.rs`: `ActOutcome` and `on_act_settled`, a won act's coin and the
+  `RoleCombatSettleInfo` the seam puts in `DungeonSettleNotify`.
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.

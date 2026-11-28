@@ -3748,12 +3748,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Imaginarium Theater acts and scenes
 
-- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, round 1 built).
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, rounds 1 and 2 built).
 - **Missing:** what an Imaginarium Theater act runs on the server: the block and group scripts of
   scenes 48001 to 48003 (dungeons 149 to 151; the pack holds only `scene4800N.lua`), which
-  `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, the coin
-  a run opens with and each act and card pays, and the reward items each round, medal and one-off
-  row actually grants. Round 1 starts a run on a cast pick with 0 coin; no act runs yet.
+  `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, which
+  of the three dungeons each act enters (no table maps an act to one), the coin a run opens with
+  and each act and card pays, and the reward items each round, medal and one-off row actually
+  grants. A run starts on a cast pick with 0 coin, an act pays 0 (`LEVEL_REWARD`) and the start
+  fight request is refused, so no act dungeon is entered yet.
 - **Why server-side:** official 3.4 has no Theater; the 7.2 client holds the tables (schedule,
   difficulty, pools, rewards) but never the scene scripts or the server's rolls and payouts, which
   reach it only as results.
@@ -3762,7 +3764,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - The data notify (down, 312, `RoleCombatDataNotify`) at login and on opening the Theater page, and the
     replies carrying the whole run (down, 7303 and 28867): the run state, level list, coin.
   - The cast pick (up, 5537, `RoleCombatSelectAvatarReq`: `difficulty_id` at 8, picks at 12) and the replies right after it
-    (down, 20120 and 7303 are the candidates): the levels the server rolled for the run.
+    (down, 7303 is the candidate): the levels the server rolled for the run.
+  - The act team (up, 24372, reply 1375) and the start fight request (up, 29804, reply 3556),
+    then the scene entry that follows: which dungeon and scene each act loads.
+  - The run-end summary (down, 20120: levels at 7, `difficulty_id` at 10), shown on the
+    surrender page: the levels and difficulty a finished or abandoned run reached.
   - `SceneEntityAppearNotify` (down) in each act's dungeon scene: the monsters, levels and gadgets
     the act spawned, and the group ids they carry.
   - The coin change notify (down, 7853: reason at 2, the coin at 12) on every coin change: the
