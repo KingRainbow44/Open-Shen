@@ -187,10 +187,11 @@ support character): every Theater character is a mirror of a source, like the to
   message, so an empty `DEOJOFKEACJ` is the safe default: state `NONE`, no levels, coin 0.
   Whether the Theater page opens blank without any 312 at all is not settled statically
   (in-game check below).
-- **Act list and current act.** The apply rebuilds the module's act list from field 10 (a
-  larger list than the module held raises its new act flag) and keeps a copy of field 14 as the
-  current act, cleared when the field is absent; it counts the acts whose bool at 11 is set
-  together with the list at 15. The module's getters for both (0x149D7E4F0, 0x149D7D750) are
+- **Act list and current act.** The apply rebuilds the module's act list from field 10 and keeps
+  a copy of field 14 as the current act, cleared when the field is absent. Its new act flag (a
+  larger list than the module held) and every other "new" compare sit behind the run's field 7
+  being non-zero, and Open Shen never sends 7, so none of them fires today. It counts the acts
+  whose bool at 11 is set (not `is_finish` at 15) together with the run's list at 15. The module's getters for both (0x149D7E4F0, 0x149D7D750) are
   only referenced from the method table, so the page reads them from script, not native code.
 - **Season.** `RoleCombatScheduleExcelConfigData` holds every season's open and close times, its
   difficulties, cast config, reward group and shop goods; the client can show the season from its
@@ -517,9 +518,10 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   change) carries the run's acts at 10 and its current act at 14. `level_list` lists each act
   with a row (`act_row`, from act 1 up to the first act without one), its row's `level_id` and
   `is_finish` for an act before the run's current one; `cur_level` is the current act's row's
-  `level_id`, absent past the last act (a finished run) or without a row. The whole list goes
+  `level_id`, absent once the run is finished (its state, whatever the table holds) or without a
+  row. The whole list goes
   out from the cast pick on (agent pick, open question 24). The act's other fields (5 to 8, 11)
-  and the current act's 5 and its entries at 13 stay unset.
+  and the current act's 5 and its entries at 13 stay unset (open questions 25 and 26).
 - **Round 4: fielding the act team.** On joining a `DUNGEON_ROLE_COMBAT` scene the seam fields
   the run's act team, as the mist trial lends its team: an own avatar as a mirror of it
   (`FORMAL_MIRROR`, 041's `mirror::snapshot` under an Open Shen snapshot tag, since the 7.2
@@ -622,8 +624,8 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   041: a mirror being recalled is not saved. 017: the scrambled column reads into
   `forbid_mp_type` (unit, and the real pack's 149 to 151 and 156). Player-core: a
   `RoleCombat` grant carries reason 0 and is never saved.
-- Unit, follow-up: `level_list` and `cur_level` for a new run, a run on act 3, a finished run and
-  rows of another season or missing an act; a won act's 312 carries act 1 finished and act 2
+- Unit, follow-up: `level_list` and `cur_level` for a new run, a run on act 3, a finished run (one
+  whose act still has a row too) and rows of another season or difficulty or missing an act; a won act's 312 carries act 1 finished and act 2
   current. Golden: 312 with the act list at 10 and the current act at 14.
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
@@ -770,16 +772,26 @@ follow-up: the Theater page showing act 2 as the current act after winning act 1
     the Theater's snapshot tag out of the save, as official mist trial recalls on leaving the
     scene before a logout's save.
 24. Agent pick (follow-up): 312 lists every act of the run with a row from the cast pick on,
-    rather than only the acts reached; the client raises a new act flag when the list grows,
-    which fits either. A recording of a run's 312 settles it.
+    rather than only the acts reached. Nothing static settles it: the client's new act flag is
+    skipped while the run's field 7 is 0, which Open Shen never sends, so it is no evidence
+    either way. A recording of a run's 312 settles it.
+25. Open (follow-up): the act's bool at 11 is left unset. The apply counts the acts with it set,
+    not those with `is_finish`, into the module's cleared count, so with it unset that count
+    stays 0 however many acts are won. Setting it on a finished act would make that count follow
+    the won acts, if 11 means "cleared"; what it means is not recovered, and a recording of a
+    run's 312 after a won act settles it. The FUT-11 act 2 check is where it shows.
+26. Open (follow-up): the run's `level_id` at 2 stays 0 while the current act at 14 names the
+    act's level. If 2 is the current act's level, a page keyed on it disagrees with 14 today, and
+    setting it to `cur_level`'s `level_id` would fix that; if it is something else, setting it
+    would break that. A recording of a run's 312 settles it.
 
 ## Follow-ups
 
 - Round 4 built the three follow-ups of round 3 (moving past act 1 with the act's coin, the act
   team as mirrors, the co-op refusal).
 - The follow-up after round 4 mapped and fills the run's fields 10 (act list) and 14 (current
-  act). Still unset: the run's `level_id` at 2, which a recording would show to be the current
-  act's level or not, and the acts' other fields.
+  act). Still unset: the run's `level_id` at 2 (open question 26), the act's bool at 11 (open
+  question 25) and the acts' other fields.
 - The 7.2 snapshot type of a Theater mirror is server-only (open question 19): Open Shen's tag
   (`u32::MAX`) stays; it is never saved, so no old save keeps it.
 - Act 1's win is reachable only through `rolecombat win` until the act scenes' group scripts
@@ -862,3 +874,7 @@ follow-up: the Theater page showing act 2 as the current act after winning act 1
   `RoleCombatCurLevel`, goldens, `names.toml`) and filled in every 312 from the act table
   (`level_list`, `cur_level`; open question 24). The Theater mirror's snapshot type is
   server-only, so its tag stays (19). Not built: the run's `level_id`, the acts' other fields.
+- [11-28-2026] (09:18:11) Review fixes on `feat/feature-role-combat-run-fields`: `cur_level` is
+  absent for a finished run by its state; the finished-run and other-run tests assert the whole
+  list and cover another difficulty. The new act flag is no evidence for 24 (behind field 7); the
+  act's bool at 11 and the run's `level_id` at 2 are open (25, 26), not filled.
