@@ -594,11 +594,25 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
 - `Owner(uid)`: the owner's peer, never moves (avatars, team entities, client gadgets).
 - `Host`: the host peer (mp level entity, scene-wide gadgets that must not migrate).
 - `Viewer`: at spawn, the peer of the nearest player whose view contains the entity, else the host
-  while the host is in the entity's scene, else nobody.
+  while the host is in the entity's scene, else nobody. A sight group member
+  (`Visibility::WithOwner(root)`) instead starts on its root's holder when the root has one
+  (official `addEntityInSightGroup`, and `summonHandler` and `createGadgetHandler` seeding the
+  summoner's peer), so a summon joining a group appears on the group's holder with no notify.
   Re-picked only when the current authority player leaves the scene or world, or stops seeing the
   entity while another player sees it; distance alone never moves it (agent: the client running a
   monster's AI must not change every few metres). This is the official model: one client
   simulates each entity, and the server only chooses which.
+- When the holder stops seeing a `Viewer` entity (leaving the scene or world included) and no
+  other player sees it, it goes to nobody: `Authority` is removed in the tick and announced as
+  peer 0 to its viewers, which are none (official `onExitPlayerView` and `refreshAuthority` with
+  no candidate). An entity held by nobody stays so in the tick while nobody sees it; the first
+  player it comes into view of takes it, with its followers, before that player's appear is
+  built and without a notify (official `beforeEnterPlayerView` at peer 0; `aoi::system`'s
+  `apply_diff` calls `claim_on_entering`). This holds for the host too, so an unseen spawn's host
+  fallback above is dropped at the next tick. Exceptions: a forced holder in the scene keeps it
+  (`ForcedAuthority` below), and a `Visibility::Hidden` entity, which never enters a view (a
+  dropped monster weapon, which official shows on its own), keeps its holder while that player
+  stays in the scene, as before (agent).
 - A re-pick (official `refreshAuthority` after the holder's `onExitPlayerView`) ranks the
   remaining viewers by the lowest `PlayerRtt` (none measured counts as official's `-1`, last;
   ties keep peer order), or by distance when the config sets `isRefreshAuthWhenAuthOutSight`
@@ -661,8 +675,8 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   skipped while the list goes on, followers move along, a forced hold is kept on the same holder
   and dropped on a move, a fresh ping beats a nearer stale one, an unseen entity keeps its holder
   with no notify, a sender outside a scene is ignored.
-- The authority picked at spawn is not announced: official `beforeEnterPlayerView` sends no notify
-  for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
+- The authority picked at spawn or on coming into view at peer 0 is not announced: official
+  `beforeEnterPlayerView` sends no notify for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
   `Authority` (official `SceneMonsterInfo` and `SceneGadgetInfo`).
 
 ### Combat invocations (`invoke.rs`)
@@ -1705,7 +1719,9 @@ Unit tests:
   `the_stale_timer_leaves_a_locked_entity_with_its_holder`,
   `a_stale_sole_viewer_keeps_its_entity_and_nobody_hears_of_it`,
   `the_stale_timer_moves_a_follower_with_its_leader`,
-  `a_followers_change_reaches_its_leaders_viewers_not_its_own`.
+  `a_followers_change_reaches_its_leaders_viewers_not_its_own`,
+  `a_holder_walking_away_unseen_frees_the_entity_for_the_next_viewers_appear`,
+  `a_sight_group_member_spawns_on_its_groups_holder_unannounced`.
 - `invoke.rs`: `plan_forwards_excludes_the_sender_for_all_except_cur`,
   `plan_forwards_groups_receivers_with_identical_entries`,
   `local_and_only_server_entries_reach_nobody`, `to_host_and_to_all_guest_entries_reach_nobody`,
@@ -2718,3 +2734,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   unchanged). The sight group map and the player read are built only once a listed id qualifies.
   Five tests added: the unseen entity (seen failing first), followers, forced holds, ping ranking
   and a sender outside a scene (over existing behaviour). Not run in-game.
+- [11-27-2026] (19:14:26) `fix/world-scene-authority-official-claim`, two official 3.4 authority
+  rules. (a) A holder no longer keeps an entity nobody sees: when it stops seeing a `Viewer`
+  entity and no other player does, the tick removes `Authority` (peer 0, told to no viewer), and
+  the first player it comes into view of takes it with its followers in `apply_diff`'s
+  `claim_on_entering`, before that appear, unannounced (official `onExitPlayerView`,
+  `refreshAuthority` and `beforeEnterPlayerView`). Before, the old holder showed in the next
+  viewer's appear and a notify moved it a tick later. (b) A `Viewer` sight group member starts on
+  its root's holder (official `addEntityInSightGroup`, `summonHandler`), so a Cicin Mage's Cicins
+  appear on the mage's holder instead of the nearest viewer and need no notify. Agent pick: a
+  `Visibility::Hidden` entity (a dropped monster weapon) keeps the old rule, since it never
+  enters a view. `authority_moves_only_when_the_holder_stops_seeing_the_entity` now puts the host
+  in view (its host fallback with no viewer is peer 0 now), and the unseen client refresh test
+  expects no holder. Tests seen failing first; WLD-70 gained two in-game checks, unticked, not run.

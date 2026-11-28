@@ -2014,9 +2014,21 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
     and the guest away; the monsters keep fighting without freezing or snapping back.
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
-  in co-op appears to every viewer already held by the nearest viewer's client.
+  in co-op appears to every viewer already held by the nearest viewer's client. One its holder
+  walked away from with nobody else in view is held by nobody, and the next player it comes into
+  view of takes it in that appear; a summon joining a sight group starts on the group's holder.
   - unit-tested: world-scene
-    `a_spawned_monster_appears_to_every_viewer_with_the_nearest_viewers_peer`
+    `a_spawned_monster_appears_to_every_viewer_with_the_nearest_viewers_peer`,
+    `a_holder_walking_away_unseen_frees_the_entity_for_the_next_viewers_appear`,
+    `a_sight_group_member_spawns_on_its_groups_holder_unannounced`
+  - [ ] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
+    guest cannot see until the camp leaves the host's view, then walk the guest in; the guest's
+    `SceneEntityAppearNotify` for each hilichurl already carries the guest's peer as
+    `authority_peer_id`, and no `EntityAuthorityChangeNotify` for them follows on either client.
+  - [ ] **In-game:** in co-op with the gate trace on, let the guest's client hold a Cicin Mage (the
+    trace's appear or authority notify names the guest's peer for it) until it summons Cicins;
+    each Cicin's `SceneEntityAppearNotify` carries the guest's peer as `authority_peer_id`, and
+    no `EntityAuthorityChangeNotify` for a Cicin follows.
   - [x] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
     host, then on the guest; both clients see every hilichurl, and each batch chases and hits both
     players' avatars on both screens, none standing frozen or idle on either client.
