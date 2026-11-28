@@ -457,6 +457,8 @@ pub struct HomeSection {
     pub limited_shop_pools: Vec<LimitedShopPool>,
     /// Index is trust level - 1.
     pub furniture_make_slots_fallback: Option<Vec<u32>>,
+    /// Beyond official, which lands at the exterior's born point; on by default (human).
+    pub leave_room_at_main_house: bool,
 }
 
 impl Default for HomeSection {
@@ -472,6 +474,7 @@ impl Default for HomeSection {
         Self {
             limited_shop_pools,
             furniture_make_slots_fallback: None,
+            leave_room_at_main_house: true,
         }
     }
 }
@@ -1008,6 +1011,7 @@ mod tests {
         assert!(!game.quest.strict_unsupported_cond);
         assert!(game.activity.retired_page_stand_in);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
+        assert!(game.home.leave_room_at_main_house);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
     }
 

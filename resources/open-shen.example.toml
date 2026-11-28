@@ -165,6 +165,8 @@ general_restrict = false
 match_punish_secs = []
 
 [game.home]
+# Leaving the realm's main house lands at its door, not at the exterior's born point (official).
+leave_room_at_main_house = true
 
 [game.coop]
 applying_window_ms = 10000

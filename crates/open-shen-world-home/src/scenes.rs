@@ -24,6 +24,21 @@ pub(crate) struct TransferPoint {
     pub pose: Pose,
 }
 
+/// `[game.home]`'s scene switches, inserted by the game.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HomeSceneConfig {
+    /// Beyond official's exterior born point, some 15 m from the door; on by default (human).
+    pub leave_room_at_main_house: bool,
+}
+
+impl Default for HomeSceneConfig {
+    fn default() -> Self {
+        Self {
+            leave_room_at_main_house: true,
+        }
+    }
+}
+
 /// On the root while the current module's scenes are spawned.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LiveScenes {
@@ -111,14 +126,30 @@ pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), R
         return Err(Retcode::HOME_ALREADY_IN_TARGET_SCENE);
     }
 
+    let config = world
+        .get_resource::<HomeSceneConfig>()
+        .copied()
+        .unwrap_or_default();
     let module = current_module(world).ok_or(Retcode::FAIL)?;
-    let target = if enter_room {
-        module.room_scene
+    let dest = if enter_room {
+        born_point(module, module.room_scene)
     } else {
-        module.exterior
+        room_exit(module, config.leave_room_at_main_house)
     };
-    let dest = born_point(module, target);
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
+}
+
+/// Where leaving the room lands: the main house's pose, as its map teleport, or the born point.
+fn room_exit(module: &ModuleState, at_main_house: bool) -> TransferDest {
+    let exterior = module.scenes.get(&module.exterior);
+    match exterior.and_then(|exterior| exterior.main_house) {
+        Some(house) if at_main_house => TransferDest::Pos {
+            scene_id: module.exterior,
+            pos: house.pose.pos,
+            rot: Some(house.pose.rot),
+        },
+        _ => born_point(module, module.exterior),
+    }
 }
 
 /// `HomeTransferReq`: to a teleport point by guid in either live scene, or the main house.
@@ -304,6 +335,31 @@ mod tests {
         };
 
         assert_eq!(born_point(&module, EXTERIOR), expected);
+    }
+
+    #[test]
+    fn leaving_the_room_lands_at_the_main_house_by_default_and_at_the_born_point_when_off() {
+        let module = ModuleState::new(&tables(), 1, 1).unwrap();
+        let house = module.scenes[&EXTERIOR].main_house.unwrap().pose;
+
+        let at_house = room_exit(&module, HomeSceneConfig::default().leave_room_at_main_house);
+        let official = room_exit(&module, false);
+
+        let expected = TransferDest::Pos {
+            scene_id: EXTERIOR,
+            pos: house.pos,
+            rot: Some(house.rot),
+        };
+        assert_eq!(at_house, expected);
+        assert_eq!(official, born_point(&module, EXTERIOR));
+    }
+
+    #[test]
+    fn leaving_a_room_with_no_main_house_lands_at_the_born_point() {
+        let mut module = ModuleState::new(&tables(), 1, 1).unwrap();
+        module.scenes.get_mut(&EXTERIOR).unwrap().main_house = None;
+
+        assert_eq!(room_exit(&module, true), born_point(&module, EXTERIOR));
     }
 
     const TELEPORT: ItemId = ItemId(373501);
