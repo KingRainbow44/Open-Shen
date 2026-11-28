@@ -820,7 +820,7 @@ pub(crate) mod tests {
     }
 
     /// Runs `uid`'s request through its registered handler, queues the answer and settles.
-    fn send_request(world: &mut World, registry: &Registry, uid: Uid, req: Packet) {
+    pub(crate) fn send_request(world: &mut World, registry: &Registry, uid: Uid, req: Packet) {
         let Some(Handler::Request(handler)) = registry.handler(req.kind()) else {
             panic!("no request handler for {:?}", req.kind());
         };

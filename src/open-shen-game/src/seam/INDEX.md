@@ -531,6 +531,8 @@ and info hooks, and the moderation callout.
   world-combat. Player-core's `specified::enter_scene` is world-scene's `joining` hook, and
   `may_enter_scene` its `may_enter` hook: any transfer into a scene whose row lists specified
   avatars, none of them owned, fails with `FAIL` (official `beginEnterScene`).
+  `lead_with_the_entry` is its `joined` hook: a co-op entry that kept the share without the
+  team's lead hands the lead to the share's lead with player-core's `replace_current`.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
