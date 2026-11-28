@@ -103,9 +103,20 @@ fn starting_authority(
     match *world.get::<AuthorityRule>(entity)? {
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
-        AuthorityRule::Viewer => claimant(world, players, entity, viewers),
+        AuthorityRule::Viewer => {
+            group_holder(world, entity).or_else(|| claimant(world, players, entity, viewers))
+        }
         AuthorityRule::Follow(leader) => leader_holder(world, leader),
     }
+}
+
+/// Official `addEntityInSightGroup`: a member joins on its group's holder.
+fn group_holder(world: &World, entity: Entity) -> Option<PeerId> {
+    let Visibility::WithOwner(root) = *world.get::<Visibility>(entity)? else {
+        return None;
+    };
+
+    leader_holder(world, root)
 }
 
 /// Official `beforeEnterPlayerView` for a held force-to-host entity; prior viewers hear the move.
@@ -1909,6 +1920,31 @@ mod tests {
         let shown = appeared_authority(&mut harness, monster);
         assert_eq!(shown, [(Recipient::Player(Uid(20)), 2)]);
         assert_eq!(peers(&harness, [monster, weapon]), [2, 2]);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_sight_group_member_spawns_on_its_groups_holder_unannounced() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_authority);
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(5.0, 0.0, 0.0));
+        let summoner = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        assert!(force_authority(&mut harness.world, summoner, PeerId(1)));
+        harness.clear_sent();
+
+        let summon = spawn_member(&mut harness, summoner, AuthorityPrefs::default());
+        harness.tick();
+
+        let shown = appeared_authority(&mut harness, summon);
+        let each = |uid| (Recipient::Player(uid), 1);
+        assert_eq!(shown, [each(harness.owner), each(Uid(20))]);
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
     }
 
