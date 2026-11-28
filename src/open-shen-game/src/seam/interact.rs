@@ -600,16 +600,21 @@ enum BonusOf {
     Blossom(u32),
 }
 
-/// Official `tryGetMaxDropCountIn*`, after the cost check.
+/// Official `tryGetMaxDropCountIn*` after the cost check, then `checkDropBonus`.
 #[cfg(feature = "feature-activity")]
 fn op_activity_rolls(world: &mut World, player: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
-    use open_shen_feature_activity::{OpBonusSource, pick_op_bonus};
+    use open_shen_feature_activity::{OpBonusSource, over_double_limit, pick_op_bonus};
 
     let source = match of {
         BonusOf::Statue(dungeon_id) => OpBonusSource::Dungeon(dungeon_id),
         BonusOf::Blossom(refresh_id) => OpBonusSource::Blossom(refresh_id),
     };
     let bonus = pick_op_bonus(world, player, source).map_err(|code| Retcode(code.0))?;
+    if over_double_limit(world, player, bonus) {
+        let schedule_id = bonus.schedule_id;
+        debug!("op activity bonus of schedule {schedule_id} past the double limit, one roll");
+        return Ok(Rolls::plain(1));
+    }
 
     Ok(Rolls {
         count: bonus.drop_count,
@@ -626,8 +631,13 @@ fn op_activity_rolls(_: &mut World, _: Entity, _: BonusOf) -> Result<Rolls, Retc
 /// Official `addUseBonusCount`, right after the claim's `addItemBatch`.
 #[cfg(feature = "feature-activity")]
 fn spend_op_bonus(world: &mut World, player: Entity, rolls: Rolls) {
+    use open_shen_feature_activity::{OpBonus, use_op_bonus};
     if let Some(schedule_id) = rolls.op_schedule {
-        open_shen_feature_activity::use_op_bonus(world, player, schedule_id);
+        let bonus = OpBonus {
+            schedule_id,
+            drop_count: rolls.count,
+        };
+        use_op_bonus(world, player, bonus);
     }
 }
 

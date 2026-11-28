@@ -222,8 +222,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
   schedule, its bonus count reset each reset day, `OpActivityDataNotify`, the 60 s refresh timer
   re-sending it and the sign-in tags when a window moves, and for the game seam's
-  reward statues and blossom chests `pick_op_bonus` (official `tryGetMaxDropCountIn*`) and
-  `use_op_bonus` (`OpActivityUpdateNotify`); the bonus activity requests answer not open.
+  reward statues and blossom chests `pick_op_bonus` (official `tryGetMaxDropCountIn*`),
+  `over_double_limit` (official `checkDropBonus`'s 698) and `use_op_bonus` (the extra rolls
+  counted, `OpActivityUpdateNotify`); the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.

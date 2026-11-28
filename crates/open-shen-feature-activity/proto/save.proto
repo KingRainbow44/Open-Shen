@@ -306,4 +306,5 @@ message OpActivityRecordBin {
   uint32 schedule_id = 1;
   uint32 use_bonus_count = 2;
   uint64 last_refresh_ms = 3;
+  uint32 bonus_drops = 4;
 }

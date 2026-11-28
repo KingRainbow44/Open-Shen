@@ -97,6 +97,7 @@ message OpActivityRecordBin
   field 1 schedule_id uint32 implicit
   field 2 use_bonus_count uint32 implicit
   field 3 last_refresh_ms uint64 implicit
+  field 4 bonus_drops uint32 implicit
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

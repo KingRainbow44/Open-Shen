@@ -75,7 +75,7 @@ pub use event::{
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
-pub use op::{OpBonus, OpBonusSource, pick_op_bonus, use_op_bonus};
+pub use op::{OpBonus, OpBonusSource, over_double_limit, pick_op_bonus, use_op_bonus};
 pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};
 pub use record::CondActive;
 pub use save::ACTIVITIES;
