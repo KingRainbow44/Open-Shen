@@ -227,7 +227,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102
-- [ ] **HOM 11.13** Blueprints (M8): HOM-77 (a friend's create in a home allowing copies; the owner-confirm apply, 9827, then waits on client recovery, section 4)
+- [ ] **HOM 11.13** Blueprints (M8): HOM-77 (a friend's create in a home allowing copies, each followed by the result notify 1537; then the owner-confirm apply and its notify 9827)
 - [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -492,12 +492,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags: 7.2 sends a reward-type entry list with two city sets each, 009 11-27-2026 22:21:02): PRO-97
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader): PRO-97
-- [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
 - [ ] client recovery (`InvestigationMonsterInfo` bools 3 and 4: which one is `is_area_locked`, no located reader): FEA-152
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
 - [ ] client recovery (`JourneyInvitePickGameReq`, and which of 23809 and 26712, 24510 and 6993, 25599 and 21488 is which `GCGPick*` request and reply): GCG-104
 - [ ] client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
-- [ ] client recovery (`PlayerApplyCreateBlueprintResultNotify` has no 7.2 command id, and whether the 7.2 create reply waits on the owner's answer): HOM-77
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): PRO-34
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): WLD-360
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
@@ -512,7 +510,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
 
-- [ ] client recovery (scene play invite and owner messages): WLD-352
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
 - [ ] client recovery (the 7.2 client has no command id for it, and the base schema lacks the command): FEA-92
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
@@ -532,8 +529,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
-- [ ] client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped): HOM-76
-- [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
 - [ ] client recovery (when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
@@ -593,6 +588,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-65
 - [ ] prerequisite (CMB-32's server-side shield absorb): DUN-79
 - [ ] prerequisite (CMB-98): CMB-97 (test)
+- [ ] prerequisite (HOM-76's save handler): PRO-316 (test)
+- [ ] prerequisite (HOM-77's owner-confirm apply): PRO-315 (test)
 - [ ] prerequisite (QST-16): QST-216 (test), QST-222 (test)
 - [ ] prerequisite (WLD-75's sprint and glide crossing check showing the lag): WLD-76
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
@@ -611,6 +608,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 row using `HOME_DO_PLANT`; none does): HOM-108 (test)
 - [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
 - [ ] prerequisite (a 7.2 row using `START_AVATAR_EXPEDITION`; none does): QST-253 (test)
+- [ ] prerequisite (a 7.2 scene play an activity action opens; none does): WLD-352
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body): CMB-54
 - [ ] prerequisite (a 7.2 spincrystal that drops 141094 to 141098; none located yet): WLD-222 (test)
@@ -728,6 +726,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284, PLT-175
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
+- [ ] server data (079 "Hide and seek reply command ids"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home furniture group configs"): HOM-80

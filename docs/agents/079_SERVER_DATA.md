@@ -231,6 +231,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (10:39:35) A dated line under the post-3.4 quest, talk and watcher server types
   entry: the map layer group unlock and the relock of a default layer to record (059,
   `feat/proto-v72-map-layer-and-time-lock`).
+- [11-28-2026] (16:53:41) The hide and seek reply command ids entry (051,
+  `feat/feature-home-coop-client-recovery`): the 7.2 client handles all eight candidates alike.
 
 ## Entries
 
@@ -3977,3 +3979,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
   value's rule are full.
 - **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
+
+### Hide and seek reply command ids
+
+- **Plans:** `051_WORLD_PLAY.md` ("Hide and seek roles and single avatar",
+  `multistage/hide_and_seek.rs`), `009_PROTO_V72.md` (v72 overrides).
+- **Missing:** the 7.2 command ids of `HideAndSeekSelectAvatarRsp` (base `avatar_id` 1,
+  `retcode` 2) and `HideAndSeekSetReadyRsp` (base `retcode` 1), and their 7.2 field numbers.
+  The select avatar reply is one of 3599, 4006, 23009 and 26801, the ready reply one of 3978,
+  7735, 20053 and 27487. Without them the server answers neither request and logs a refusal; the
+  7.2 senders wait for no reply, so only a refusal's toast is lost.
+- **Why server-side:** the 7.2 multistage dispatcher (0x153A07420) sends all eight candidates
+  to the same nonzero-retcode toast, and the 7.0 and 7.1 clients' named copies only toast too,
+  so no client file or behaviour tells them apart. Only the command the official server answers
+  each request with does.
+- **Packets:**
+  - `HideAndSeekSelectAvatarReq` (up, 29019, `avatar_id` 14) on an avatar pick in the hide and
+    seek pick stage, and the down message among the four select candidates that follows it.
+  - `HideAndSeekSetReadyReq` (up, 9876, empty) on pressing ready, and the down message among the
+    four ready candidates that follows it.
+  - A refused pick (an avatar picked outside the pick stage, or one the player lacks) gives a
+    nonzero retcode, which separates the retcode field from `avatar_id`.
+- **Derivation:** the candidate seen after each request is its reply's command id; its varint
+  equal to the picked avatar id is `avatar_id`, the other the retcode. One recording of a pick
+  and a ready settles both; a refused pick confirms the retcode field.
+- **Recoverable:** full.
+- **Recorded:** `[11-28-2026]` plan 051, `feat/feature-home-coop-client-recovery`.

@@ -37,8 +37,8 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   `GetCharAmusementMultistagePlayGalleryIdVec` by the key alone; official failure values.
 - `src/scene_play.rs`: The thirteen scene play battle calls (`PrestartScenePlayBattle` to
   `CreateScenePlayGeneralRewardGadget`), each official's answer for a missing battle: -1, 0 for
-  `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`. No battle can start: the 7.2
-  protocol has no scene play owner check or invite request.
+  `GetScenePlayBattleType` and `GetScenePlayBattleHostUid`. No battle can start: a battle needs
+  a scene play an activity action opens, and none opens in 7.2.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as
   official `createBattle` (a missing `battle_type` is keep alive).
 - `src/testing.rs`: Test harness: the owner in scene 3, control group 9 with a seal gadget, a plain

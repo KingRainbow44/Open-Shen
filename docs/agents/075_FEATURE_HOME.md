@@ -578,10 +578,14 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   friend's create in a home whose owner allows copies (official reads the owner's
   `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
   create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` is 7.2
-  9827, 009 11-28), which needs that friend's create first and then a client read of how the
-  visitor learns the answer: `PlayerApplyCreateBlueprintResultNotify` has no base or 7.2 command,
-  and whether `HomeCreateBlueprintRsp` waits for the owner with 9817
-  (`HOME_BLUEPRINT_OWNER_REJECT_COPY`) or 9819 (`HOME_BLUEPRINT_REPLY_TIMEOUT`) is not read; the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
+  9827, 009 11-28), which needs that friend's create first. The visitor learns the answer from
+  `PlayerApplyCreateBlueprintResultNotify` (7.2 1537, base 1901; Client recovery below). Every
+  create in another player's realm must be followed by a 1537, with `is_agreed` true when no
+  owner confirmation is needed, as the 7.2 create page waits on it for any such create; and
+  whether `HomeCreateBlueprintRsp` also answers a refusal with 9817
+  (`HOME_BLUEPRINT_OWNER_REJECT_COPY`) or a timeout with 9819 (`HOME_BLUEPRINT_REPLY_TIMEOUT`)
+  is not shown by the client, which toasts any nonzero create retcode; the create, option,
+  search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
   `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are server data (079 "Home blueprint
   cooldown slots"); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
   service.
@@ -1026,8 +1030,41 @@ client:
   raises client event 1492 with the slot id.
 - So the server names the slot: any listed slot still empty is accepted, and a full set answers
   9816. Which empty slot official picks is not shown.
-- The slot info's 7.2 field 4 (offset 0x34, unmapped in v72) turns a slot's shown state to 2
-  (saved from another player) ahead of `is_allow_copy` (15): base's `is_save_from_other` (7).
+- The slot info's 7.2 field 4 (offset 0x34) turns a slot's shown state to 2 ahead of
+  `is_allow_copy` (15); the slot row (0x1511220D0) then hides the copy button and shows a fixed
+  text in place of the share code. It is mapped (11-28) as base's `is_save_from_other` (7): the
+  slot's only other bool, base's only unmapped field, and the name 6.5 and 6.6 give it. The 7.0
+  tree of Starlight-Protocol calls it `is_copy_need_approval`, a label no client string backs;
+  a per-slot approval would also need a setter, and 7.2's `HomeSetBlueprintSlotOptionReq` sends
+  only `slot_id` and `is_allow_copy`. Nothing sets it yet: official 3.4 never fills it, and the
+  save that would (open question 1) is not built.
+
+A friend's copy with owner confirmation, read from the 7.2 client (HOM-77):
+
+- The create sender (0x151B72100, `HomeCreateBlueprintReq` 21734, slot at 0x2C and layout at
+  0x20) raises client event 1493 with true when the player stands in another player's realm,
+  then sends the request as always: the page waits. It does not read the owner's friend copy
+  option, so a copy with no owner confirmation waits too.
+- The wait lives on the create page (event handler 0x14CB32DB0): 1493 with true (0x14CB330F0)
+  locks the create button and counts down from 10 s, which the page's update (0x14CB329B0) ends
+  on its own; 1493 with false ends it at once (0x14CB32CA0).
+- `PlayerApplyCreateBlueprintResultNotify` is 1537: the home module routes it (0x151B7F310) to
+  0x151B74D90, which raises 1493 with false, ending the wait, and when `is_agreed` is false
+  toasts every refusal: reasons 0, 9, 11 and 12 have their own text, any other reason a generic
+  one. 7.2's `Reason` enum is base's with 10 to 12 added; the v72 schema's enum stops at 9, as
+  the generator keeps base's values, so the server cannot name 11 or 12 yet.
+- The create reply's handler (0x151B6DEB0) has no waiting path: a nonzero retcode toasts, success
+  fills the slot and raises 1490, which the create page answers (0x14CB33030) without touching
+  the wait. So only the notify or the 10 s run-out ends the wait: every create in another
+  player's realm, with or without owner confirmation, must be followed by a 1537 (`is_agreed`
+  true for a copy that needs no confirmation), and an agreed copy still needs a create reply
+  carrying the slot.
+
+Live trace wanted, `FurnitureMakeHelpReq` (HOM-42, PRO-158): with account A's furniture craft
+running, account B visits A's realm, opens Tubby's craft page and presses the help button. Trace
+the two candidate senders, 0x151B88E20 (5161) and 0x151B91520 (7994), and whichever records the
+press is the help request; read 2044's handler (0x151B82110) after it for the reply. Neither
+sender is yet placed in a friend's realm, so a page open alone settles nothing.
 
 `TakeFurnitureMakeRsp`'s output and return item lists are in 7.2 at 1 and 7, under the
 obfuscated names `TakeAllForgeOutputRsp`'s lists carry, and are mapped now. `HomeExchangeWoodInfo`'s `wood_id`, `exchange_limit` and `exchanged_count` are
@@ -1376,3 +1413,17 @@ marked blocked in the crate's `INDEX.md`.
   - STALE, the 23 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under HOM-4 to HOM-99, where their state lives (most are ticked there, none here, as
     none was run in this task). The list now names the catalogue features per file.
+- [11-28-2026] (15:51:18) Client recovery on `feat/feature-home-coop-client-recovery` (section 4:
+  HOM-42, HOM-76, HOM-77, PRO-158), static, 7.2 client:
+  - HOM-77: `PlayerApplyCreateBlueprintResultNotify` is 7.2 1537, base command 1901 (PRO-315). The
+    create sender waits in another player's realm until that notify, and the create reply has no
+    waiting path (Client recovery above). Its success event 1490 leaves the wait running, so
+    every create in another player's realm needs a 1537, even with no owner confirmation.
+    Nothing sends it: the owner-confirm apply still waits on a friend's create in a home allowing
+    copies, and 3.4 has no owner confirmation to follow.
+  - HOM-76: the slot's field 4 is mapped as `is_save_from_other` (PRO-316); nothing sets it, and
+    the save handler still waits on open question 1.
+  - HOM-42, PRO-158: not settled; the live trace that settles `FurnitureMakeHelpReq` is written
+    into Client recovery.
+  - Golden tests seen failing first (009 11-28). In-game: PRO-315, PRO-316, unticked and blocked
+    on their prerequisites; not run.

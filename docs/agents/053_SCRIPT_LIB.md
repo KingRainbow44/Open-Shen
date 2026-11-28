@@ -2779,8 +2779,12 @@ the frame's group (another scene group for a non-zero `group_id`), the scene own
 `PlayerScenePlayComp` play of that id, then its battle. A play only exists once an activity
 action opens it (official `BaseActivity::execAction`), and its battle only once the owner's
 invite flow or match ends (`PlayerScenePlayComp::onInviteFlowEnd`, `startScenePlayMatch`).
-`ScenePlayOwnerCheckReq` and `ScenePlayOwnerStartInviteReq` have no 7.2 command id (071, 051),
-so no battle can exist here. The battle (`BaseScenePlayBattle`: phases, stage progress, uid
+Every scene play invite and owner message has a 7.2 command id: `ScenePlayOwnerCheckReq` 21411
+and `ScenePlayOwnerStartInviteReq` 22320 (009 11-24), their replies 1868 and 3522,
+`ScenePlayOwnerInviteNotify` 9925, `ScenePlayGuestReplyInviteReq` 25808 and its reply 5236,
+`ScenePlayGuestReplyNotify` 5176 and `ScenePlayInviteResultNotify` 4792. A battle still needs a
+play that an activity action opens, and no 7.2 scene play opens outside one (071), so no battle
+can exist here. The battle (`BaseScenePlayBattle`: phases, stage progress, uid
 values, the play team entity, settle and rewards) is not built; each call answers official's
 value for a missing battle, in `open-shen-script-world-play`'s `scene_play.rs`.
 

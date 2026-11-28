@@ -1453,7 +1453,7 @@ the feature each proves:
 2. Where do players inside a dropped home go? Recommended: to their own worlds as kicked visitors
    do (`leave_world(uid, Transfer(own))`), which keeps each player's session. Alternative: kick
    them with `CloseReason::ServerRelogin`, as node's displaced players are.
-3. What makes the 7.2 host's HUD co-op button show its 1P marker? Seen missing in-game while the
+3. ~~What makes the 7.2 host's HUD co-op button show its 1P marker? Seen missing in-game while the
    party list and co-op screen were right; it cannot be settled from official 3.4. The host now
    gets what official sends, in its order: `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify`,
    `WorldDataNotify { IS_IN_MP_MODE: 1 }`, the in-place `PlayerEnterSceneNotify`
@@ -1463,7 +1463,16 @@ the feature each proves:
    host after its re-entry (Joining). Candidates if the marker is still missing: the order (before this change the
    host read `WorldDataNotify` and its re-entry ahead of the player list), `ScenePlayerInfo.
    is_connected` (official never sets it, ours always does), or a 7.2-only packet 3.4 lacks.
-   Recommended: rerun the `admit.rs` check first, then try clearing `is_connected` for the host.
+   Recommended: rerun the `admit.rs` check first, then try clearing `is_connected` for the host.~~
+   Answered (7.2 client read, 11-28-2026): the HUD's online icon (`MonoInLevelMainPage.
+   SetOnlineStateIcon(state, index)`, 0x1525FAEE0) shows the numbered marker for state 1 or 2
+   and index 1 to 4. Its refresh (0x148A4CB60, on main page events) takes the state from the
+   world's multiplayer flag and the index from the local uid's place in the mp module's uid
+   list (0x148DF5A40), plus one; a uid missing from the list leaves the icon as it was. That
+   list is `WorldPlayerInfoNotify.player_uid_list`, cleared and refilled in order by its
+   handler (0x148DD64F0). So the host shows 1P when the list names it first and the world is
+   multiplayer by the refresh; `is_connected` plays no part. MP-16's in-game check is ticked
+   with the current order, so nothing is left to build.
 4. ~~Should a host's field cut while the first guest was on its way in grow back when that guest
    leaves before its world enter? The host's world is still single then, and world-scene's
    `grow_field` deliberately grows only in multiplayer mode
