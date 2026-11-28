@@ -37,7 +37,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
   (official `findLevelByChallengeIndex` over the level watchers' `TRIGGER_FINISH_CHALLENGE`),
   `ends_opening_level` and `is_arena`, for the seam's arena gallery drop; `report_level_won`
-  (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed).
+  (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
+  level checks read official `isWatcherFinished` over the record, a live finished level counting
+  while its own progress event is queued.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -198,7 +200,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
-  the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
+  the calendar and the open conds once the first calendar arrived, watchers added on open and spawn
+  (a finished or taken one is not, and its saved progress goes),
   refresh on login, level up, daily refresh, quest and quest global var changes (quest changes
   mark the player with `QuestRecheck`, rechecked once per react pass), each refresh
   re-evaluating the conds of every open record (official `processIsOngoingActivity`); settled infos go
@@ -244,7 +247,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/quest_content.rs`: `update_quest_content` (official `updateQuestContent`: one more on the
   key, then `ActivityTriggerUpdated`) and `quest_content` (the count while opening).
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
-  check), and its phase, cond, anim, banner and override states, recorded push tips and quest
+  check), `is_watcher_finished` (official `isWatcherFinished`, finished or taken), and its phase, cond, anim, banner and override states, recorded push tips and quest
   contents, activated sales and the notify mail flag;
   `read_detail` and `write_detail` for a kind's detail message.
 - `src/retired_page.rs`: The 7.2 stand-in (`ActivityRules`, looser than official): a finished
@@ -325,8 +328,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `market_info` (trader demands, paid bargains). The store requests have no 7.2 command id and
   stay stubbed.
 - `src/watcher.rs`: Activity watcher progress to the client (each watcher finishes once into
-  the record's finished set, shown at its total from then on; `restore_finished` fills the set
-  from a save made before it), auto-granted watchers and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
+  the record's finished set and is deleted there, as official, shown at its total from then on,
+  an auto-grant one claimed before its one notify; `restore_finished` fills the set from a save
+  made before it) and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and

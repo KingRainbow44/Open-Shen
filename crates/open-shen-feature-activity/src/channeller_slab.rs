@@ -425,7 +425,6 @@ fn camp_at(slab: &SlabTables, stage_id: u32, round_id: u32, index: u32) -> Optio
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActivityInfoNotify;
 
@@ -725,23 +724,17 @@ mod tests {
         assert!(registered_groups(&harness).is_empty());
     }
 
-    fn watcher_cur(harness: &Harness, watcher: u32) -> u32 {
-        let watcher_id = WatcherId::new(WatcherKind::Activity, watcher);
-        let progress = watcher::progress(&harness.world, harness.player, watcher_id);
-        progress.map_or(0, |progress| progress.cur)
-    }
-
     #[test]
     fn the_finish_all_camp_watcher_completes_only_on_the_last_camp_of_the_last_stage() {
         let mut harness = Harness::open(SLAB);
 
         take(&mut harness, FIRST_CAMP_GROUP, CAMP_REWARD_GADGET);
         take(&mut harness, SECOND_CAMP_GROUP, CAMP_REWARD_GADGET);
-        assert_eq!(watcher_cur(&harness, SLAB_ALL_CAMP_WATCHER), 0);
+        assert_eq!(harness.watcher_cur(SLAB_ALL_CAMP_WATCHER), 0);
         take(&mut harness, CAMP_GROUP, CAMP_REWARD_GADGET);
 
-        assert_eq!(watcher_cur(&harness, SLAB_ALL_CAMP_WATCHER), 1);
-        assert_eq!(watcher_cur(&harness, SLAB_OTHER_SCHEDULE_WATCHER), 0);
+        assert_eq!(harness.watcher_cur(SLAB_ALL_CAMP_WATCHER), 1);
+        assert_eq!(harness.watcher_cur(SLAB_OTHER_SCHEDULE_WATCHER), 0);
     }
 
     #[test]

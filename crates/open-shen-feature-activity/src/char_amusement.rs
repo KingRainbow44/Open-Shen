@@ -97,7 +97,6 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
 
     use super::*;
@@ -117,9 +116,7 @@ mod tests {
     }
 
     fn stage_watcher(harness: &Harness) -> u32 {
-        let id = WatcherId::new(WatcherKind::Activity, AMUSEMENT_WATCHER);
-        let progress = watcher::progress(&harness.world, harness.player, id);
-        progress.map_or(0, |progress| progress.cur)
+        harness.watcher_cur(AMUSEMENT_WATCHER)
     }
 
     #[test]

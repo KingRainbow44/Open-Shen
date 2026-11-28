@@ -93,6 +93,11 @@ impl ActivityRecord {
         self.is_open() && self.begin <= now && now < self.end
     }
 
+    /// Official `isWatcherFinished`: finished or taken.
+    pub fn is_watcher_finished(&self, id: u32) -> bool {
+        self.finished_watchers.contains(&id) || self.taken_watchers.contains(&id)
+    }
+
     /// Ascending ids of the conds in `state`.
     pub fn conds_in(&self, state: CondState) -> Vec<u32> {
         let matching = self.conds.iter().filter(|(_, held)| **held == state);

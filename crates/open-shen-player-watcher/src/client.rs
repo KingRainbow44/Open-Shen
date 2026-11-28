@@ -330,6 +330,17 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_combat_watcher_takes_its_grant_back() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(SWORDSMAN);
+        harness.add(COMBAT, &combat(ABILITY_GROUP, ""));
+
+        harness.run(|world, player| crate::api::delete(world, player, COMBAT));
+
+        assert!(granted(&harness, SWORDSMAN).is_empty());
+    }
+
+    #[test]
     fn a_feature_tag_limits_the_grant_to_avatars_holding_it() {
         let mut harness = Harness::new();
         harness.obtain_avatar(SWORDSMAN);

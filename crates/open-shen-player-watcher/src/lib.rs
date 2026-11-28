@@ -21,8 +21,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
 
 pub use api::{
-    Step, add, add_all, add_raw, finish, progress, remove, report, report_with, report_with_cx,
-    saved_progress, set_leaf_refresh,
+    Step, add, add_all, add_raw, delete, finish, progress, remove, report, report_with,
+    report_with_cx, saved_progress, set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
 pub use global::{on_current_avatar_changed, on_gcg_level_up};

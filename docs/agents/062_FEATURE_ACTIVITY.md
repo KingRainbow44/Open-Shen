@@ -525,8 +525,11 @@ activity id and activity id to score reward rows.
 
 - `WatcherProgressed` whose `watcher_id` has one of this crate's kinds and an indexed id of an
   `Open` record sends `ActivityUpdateWatcherNotify` (the wire carries `watcher_id.id`).
-  A watcher with `status == WatcherStatus::Finished` whose row is `isAutoGrant` is claimed at
-  once as below, without a request.
+  A watcher's first finish (official `onWatcherProgressUpdate`) joins `finished_watchers`, is
+  deleted from 061 (`player_watcher::delete`, no change notify), updates the conds, is claimed
+  at once when its row is `isAutoGrant` (the checks and grant below, without their notify and
+  cond update, as official `takeWatcherReward`), and only then sends its one notify. A finished
+  or taken watcher is never added again (official `tryRegisterWatcher`).
 - `ActivityTakeWatcherRewardReq { activity_id, watcher_id }` checks, in order: record `Open`
   and `begin <= now < end` (`ActivityRecord::is_opening`, `ACTIVITY_CLOSE`), watcher belongs to
   it (`ACTIVITY_CLOSE`), finished (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken
@@ -5014,3 +5017,26 @@ entry, set through admin):
   answered `FAIL`. Official 3.4 has no such source type; its rows now enter the dungeon map as
   `SOURCE_TYPE_DUNGEON` rows do (`a_reliquary_dungeon_bonus_lists_its_dungeons_and_no_blossom`,
   seen failing first), DUN-96 carries the in-game check.
+- [11-28-2026] On `fix/feature-activity-watcher-finish-like-official`: an activity watcher's
+  first finish now runs as official 3.4 `BaseActivity::onWatcherProgressUpdate`: the finished
+  set, `delWatcher` (061's `player_watcher::delete`, no `WatcherChangeNotify`), the cond update,
+  the auto claim for an `isAutoGrant` row and then one `ActivityUpdateWatcherNotify`, built after
+  the claim so it shows the watcher taken. The auto claim is official `takeWatcherReward` alone
+  (no notify, no cond update). `ActivityTakeWatcherRewardReq` keeps its notify and cond update,
+  which official's handler does not send (left as is, a follow-up). Deleted at its finish, a
+  `COMBAT_CONFIG_COMMON` activity watcher stops granting its ability group there, as official
+  `processAbilityGroupOnDelWatcher`. A finished or taken watcher is not added again at a login
+  (official `tryRegisterWatcher`), and a save made while finished watchers stayed live drops
+  their progress then. Readers of the live watcher: only the arena's two level checks
+  (`findNormalChallengeWatcherList` and `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`) read
+  its status; they now read official `isWatcherFinished` over the record (finished or taken),
+  a live finished watcher still counting, as the seam reports a won level while that level's
+  `WatcherProgressed` is queued. The channeller slab and the other kinds only step their
+  watchers; their tests now read a watcher as the client sees it (`Harness::watcher_cur`).
+  Tests `an_auto_grant_watcher_s_first_finish_sends_one_notify_after_its_claim`,
+  `an_activity_watcher_is_deleted_at_its_first_finish`,
+  `a_finished_watcher_stays_finished_silent_and_unregistered_on_relog`,
+  `an_extra_level_opens_once_its_normal_level_watchers_finished_and_were_deleted` and the old
+  save test's new asserts, seen failing first;
+  `a_level_deleted_at_its_finish_and_one_still_queued_both_count_for_the_mission` guards the
+  mission check. In-game check under FEA-336, not run.

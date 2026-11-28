@@ -162,7 +162,6 @@ fn coin_a_step(config: &WatcherConfig, total: &u32) -> Option<Step> {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::ActionReason;
-    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::{ActionReasonType, ActivityCoinInfoNotify, ItemParam};
     use open_shen_types::{ItemCount, MainQuestId};
 
@@ -308,11 +307,7 @@ mod tests {
 
     #[test]
     fn a_coin_a_watcher_moves_once_the_total_reaches_it() {
-        let id = WatcherId::new(WatcherKind::Activity, VINTAGE_COIN_WATCHER);
-        let cur = |harness: &Harness| {
-            let progress = watcher::progress(&harness.world, harness.player, id);
-            progress.map_or(0, |progress| progress.cur)
-        };
+        let cur = |harness: &Harness| harness.watcher_cur(VINTAGE_COIN_WATCHER);
 
         assert_eq!(cur(&paid(false, 0)), 0);
         assert_eq!(cur(&paid(true, 5_000)), 1);
