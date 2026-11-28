@@ -2124,8 +2124,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     server behaviour, as the 18:19:34 review said, and the client cannot settle either reading.
     The protocol carries the result as `AvatarInfo.avatar_type` 3 (`Mirror`),
     `AvatarInfo.mirror_avatar_info` (`copy_from_avatar_type` and a u64) and
-    `MirrorAvatarDataUpdateNotify`, command 922 in the maintainer-supplied 7.2 version dump and
-    not yet in `v72`.
+    `MirrorAvatarDataUpdateNotify`, command 922 in `v72`.
   - 3.4 sibling: official `UNLOCK_AVATAR_TEAM` calls `unlockTeamAvatarByQuest` whichever main
     locked, then clears its own parent's lock flag. That matches the "any team the player still
     holds" reading of `UNLOCK_MIRROR_AVATAR_TEAM` and the data does not contradict it, but

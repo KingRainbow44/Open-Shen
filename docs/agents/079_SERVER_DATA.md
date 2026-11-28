@@ -1030,7 +1030,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   6036, 15036 and 16011, the step finish that runs it: `AvatarAddNotify` (down, 3231) for each
   avatar it adds (`avatar_type`, both `mirror_avatar_info` fields, `trial_avatar_info`),
   `AvatarTeamUpdateNotify` (down, 29481) and `SceneTeamUpdateNotify` (down, 1144) for the team,
-  `MirrorAvatarDataUpdateNotify` (down, unmapped), any request the client sends to pick a team,
+  `MirrorAvatarDataUpdateNotify` (down, 922), any request the client sends to pick a team,
   then the same at the `UNLOCK_MIRROR_AVATAR_TEAM` that ends it (`AvatarDelNotify`, down, 7646).
   Once with an account that owns the listed avatars and once without tells the numbers apart.
 - [11-22-2026] `UNLOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` are

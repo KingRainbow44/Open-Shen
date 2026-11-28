@@ -111,9 +111,17 @@ scripts/v72/
   report.ts     print the gap summary
   overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
                   client (runtime or static), with how it was obtained: a field number, a
-                  cmd id, a 7.2 mask, or the dump message a base message is renamed to
-  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto
+                  cmd id, a 7.2 mask, the dump message a base message is renamed to, or
+                  `unpaired` when the dump's message of the same name is another message
+  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto [--check]
 ```
+
+`v72/proto/` is only ever the tool's output: every hand-recovered value goes into
+`overrides.json` first, then the tree is regenerated whole. `--check` writes nothing; it lists
+each file a fresh run would change and exits 1, so a hand edit or a dump change shows before
+commit. It refuses to run without `--astaps`, since the committed tree holds AstaPS values, and a
+missing `--out` folder reads as empty. Run `bun install` once from the protocol repository's root, the bun workspace over
+`scripts/`.
 
 Check protobufjs's `parse` options against its 8.8.1 documentation before writing `load.ts`; if it
 rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-Protocol's
@@ -563,6 +571,9 @@ Tool tests (bun, in `scripts/v72/`):
 - `the_generator_writes_only_to_a_folder_of_its_own`
 - `an_override_mask_fills_or_matches_the_carried_one`
 - `an_override_pairs_a_base_command_with_a_renamed_dump_command`
+- `an_unpaired_override_keeps_the_same_named_dump_message_off`
+- `a_generated_tree_differing_from_the_committed_one_is_listed`
+- `check_compares_against_the_committed_tree_only_with_astaps`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
 bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
@@ -4586,3 +4597,41 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     scene jump and init, arrangement, resource, plant, picture frame, bgm, module and limited shop
     replies and notifies, `HomeKickPlayerRsp`, the online status and group record replies and on
     through the rest of the alphabet.
+- [11-27-2026] (23:10:58) `fix/proto-v72-generator-drift`, PLT-310: a fresh run of the tool
+  changed eleven `v72/proto` files that nobody's overrides touched, so every mapping branch had
+  been keeping only its own hunks. Causes, each checked against the committed tree message by
+  message:
+  - Hand edits with no override behind them: `DungeonRestartResultNotify.is_add_accept` 4 and
+    `GetBeyondPlayerInfoRsp.player_info_list` 12, whose `names.toml` entries name obfuscated
+    fields while the dump spells them `is_add_accpet` and `beyond_player_info`, so a run dropped
+    both; and `MistTrialSelectAvatarAndEnterDungeonReq.SelectAvatarIndex` (trial avatar 6,
+    formal guid 1), which a run left unwritten. All three now come from `overrides.json` (the
+    nested pair on the evidence its golden test already pins); none was wrong.
+  - A hand deletion: `BartenderGetFormulaRsp` on 3364 (11-27, third pass), which the dump names
+    and so a run paired again. The new `unpaired` override keeps a base message off the dump
+    message of its name, and off any AstaPS opcode.
+  - Hand placement: fields appended at the end of a message, messages appended at the end of a
+    file, and two hand-written `oneof` blocks (`GCGPhaseDetail`, the mist trial slot). The tool
+    writes base order and flat fields, as in every other message with a base oneof; the wire is
+    the same.
+  - Drift, not a dump change: the dump has named `MirrorAvatarDataUpdateNotify` on 922
+    (`avatar_list` 15) since at least the 11-24 regeneration, and each mapping branch dropped it
+    with the rest of the hunks it did not own; mapped, golden test
+    `v72_mirror_avatar_data_update_notify_carries_the_avatars_at_15`.
+  - Not the tool: two runs give identical output, and no tool change since 11-16 moves fields.
+  - Check: `--check` lists each file a fresh run would change and exits 1; the regenerated tree
+    passes it, also after rebasing onto the mapping commits pushed meanwhile. The dump is not
+    versioned with this repository, so a dump change shows up there too. Bun tests
+    `an_unpaired_override_keeps_the_same_named_dump_message_off` and
+    `a_generated_tree_differing_from_the_committed_one_is_listed`, seen failing first.
+  - The protocol repository's root is now a bun workspace over `scripts/` (one `bun.lock` at
+    the root), so `bun install && bun test` work from a fresh checkout; CI's install in
+    `scripts/` still uses the root lock.
+- [11-27-2026] (23:35:48) `fix/proto-v72-generator-drift`, review fixes: overrides that would
+  silently do nothing now fail the run: a `number` on an entry that sets no field, `unpaired`
+  beside a `dump` rename of the same message (in either order), and an `unpaired` entry whose
+  same-named dump message is gone. `--check` needs `--astaps` (without it a correct tree reads as
+  24 stale files) and reads a missing `--out` folder as empty. The prettier config moved to the
+  protocol root so the root `package.json` is checked too. Bun tests in
+  `an_unpaired_override_keeps_the_same_named_dump_message_off` and
+  `check_compares_against_the_committed_tree_only_with_astaps`, seen failing first.
