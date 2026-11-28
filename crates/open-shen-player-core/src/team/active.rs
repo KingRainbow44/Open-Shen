@@ -330,6 +330,12 @@ pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
             if let Some(mut team) = world.get_mut::<MpTeam>(player) {
                 team.lead = guid;
             }
+            // Official re-enters on the current avatar, so a held lock follows the switch.
+            if let Some(mut lock) = world.get_mut::<lock::QuestTeamLock>(player)
+                && lock.guids.contains(&guid)
+            {
+                lock.lead = guid;
+            }
             return;
         }
         TeamMode::Preset(_) => {}
@@ -1013,6 +1019,25 @@ mod tests {
         assert_eq!(shared.avatars, [lumine]);
         let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
         assert_eq!(active_avatars(&harness.world, player), [lumine_entity]);
+    }
+
+    #[test]
+    fn switching_inside_a_co_op_lock_keeps_the_avatar_once_co_op_ends() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        lock::lock_guids(&mut harness.world, player, &[traveler, lumine]).unwrap();
+        crate::team::change_avatar(&mut harness.world, player, lumine, |_| true).unwrap();
+
+        let alone = WorldFacts::default();
+        harness.world.entity_mut(player).insert(alone);
+        harness.settle();
+
+        assert_eq!(mode(&harness.world, player), TeamMode::QuestLock);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.current, lumine_entity);
     }
 
     #[test]

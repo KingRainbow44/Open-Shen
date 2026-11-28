@@ -22,7 +22,8 @@ The `player-core/teams` part: team presets and the active team written into the 
   event, for the death swap and the scene entry),
   `write_active_without` (a removed lead's `last_current` moved to the new lead), `set_lead`
   (official `changeCurAvatar`, the preset's `last_current` untouched in co-op and by a dungeon's
-  lent trial, which official's temp set never holds), `lead_with`
+  lent trial, which official's temp set never holds; in co-op a held lock listing the avatar
+  takes the lead too), `lead_with`
   (official `syncCurAvatarTeamToSceneTeam`: in co-op the selected team and its trials replace
   `MpTeam`), the `Spawned` cleanup of preset guids and the official team fallbacks.
 - `counters.rs`: `TeamCounterAvatars` (the moon phase avatars by feature tag 2001, the
