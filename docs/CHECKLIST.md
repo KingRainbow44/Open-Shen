@@ -392,13 +392,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 reaction to `AvatarWeaponSkinDataNotify`, its timestamp and the use time type key): ACC-156
 - [ ] client recovery (7.2 Hexenzirkel notify: 25838's two counts against 057's single level): ACC-191
 - [ ] client recovery (7.x chunking rule and whether the client compresses its own frames): PLT-78
-- [ ] client recovery (70900006's obfuscated gear field, which may allow 8): WLD-215
 - [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
 - [ ] client recovery (Imaginarium Theater rules and messages): FUT-11
 - [ ] client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught rules and messages): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
-- [ ] client recovery (`AvatarSkillDepotExcelConfigData` special proud skill open keys, `AvatarFlycloakExcelConfigData` id pair): PLT-282
+- [ ] client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout): PLT-282
 - [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`): PRO-164

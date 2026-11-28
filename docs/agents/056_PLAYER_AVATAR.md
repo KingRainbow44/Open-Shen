@@ -498,8 +498,9 @@ told apart and the statue does not wait for it, so a refusal is logged. The new 
 constellations, as `AvatarBin.depot_map` does. Sends `AvatarSkillDepotChangeNotify`, rebuilds
 `SkillDepot` and `Talent` sources, emits `SkillDepotChanged`. As official `clearSkill`, it drops
 every `SkillCooldowns` entry, then sends `AvatarSkillInfoNotify` after the depot notify when the
-new depot lists a skill (`notify_skill_info`). Depots needing an obfuscated quest
-condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 names the field.
+new depot lists a skill (`notify_skill_info`). A depot's special proud skills, opened by a
+finished sub quest (`LHFOOPMJHBN`, located by 018 on 11-27-2026), are not granted: the opens are
+post-3.4, so no official rule says when or in which list they are sent (Open questions).
 
 ### Costumes and wings (`fashion.rs`)
 
@@ -1440,6 +1441,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - Should the statue let 7.2's normal avatars with candidate depots (10000117, 10000118) change
   element? Official 3.4 `avatarChangeElementType` refuses any avatar but
   `AVATAR_IDENTITY_MASTER`, and `check_change_element` does too.
+- How are a depot's special proud skills granted? 7.2's `AvatarSkillDepotExcelConfigData` lists
+  them (`LHFOOPMJHBN`), each opened by finished sub quests, and `AvatarInfo`, `SceneAvatarInfo`
+  and `AvatarSkillDepotChangeNotify` carry a `special_proud_skill_list`, but official 3.4 has
+  neither, so when the server adds one (at the quest's finish, at login, at a depot change) and
+  whether it also goes in `inherent_proud_skill_list` is undecided.
 - Answered (human, "recover now statically"): the 7.2 client sends `AvatarExpeditionAllDataReq`
   on 8434, `AvatarExpeditionCallBackReq` on 6802 and the reward request on 20594 (the dump's
   25701 label is wrong), all mapped in 009. Still open: `AvatarChangeElementTypeRsp`, since its
@@ -2235,3 +2241,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `notifySkillInfo`, sent only when the new depot lists a cooldown or a charge delta), so the
   statue and quest paths both match official 3.4 `changeSkillDepotId`. Tests seen failing first;
   the in-game check under ACC-149, not run.
+- [11-27-2026] (14:51:05) 018 located the special proud skill open keys (`LHFOOPMJHBN`, its
+  entries' `FINHFCNILNN` condition type and `HGNPCIHMABD` sub quest ids); nothing reads them, since
+  the grant is an open question. The glider pair stays on `FBBOPPGICOK`, the same id either way.

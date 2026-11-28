@@ -236,8 +236,8 @@ entry exists its consumer runs on its configured fallback.
 | `RandomQuestEntranceExcelConfigData` | `filterList[].NJEPLOJHBCE`, `DIDEGDKGONM`, `NEBMMPNGPJG` | `filterType`, `filterFactor`, `filterParamList` | added, located by type against the 3.4 `RandomQuestFilterConfig` (hk4e-sources): the one `RQ_FILTER_*` enum, the one placeholder string, the one number list | 058 |
 | `SceneExcelConfigData` | `EBDNOHNPCAI` | `isDeleteMapMarkPoint` | added, located by value: true on scenes 4, 7 and 9, exactly the official 3.4 rows that set it, and on no other scene the 3.4 table has; AstaPS-Resource's `isDeleteMapMarkPoint` (`HFGEEFKGLCB`) is none of the three; not read yet | 057 |
 | `AvatarSkillExcelConfigData` | `DLHLHKFPKDI`, `GCDLBAKIMND`, `KMGPLDMAFNC` | `specialEnergyCostType`, `specialEnergyCostMax`, `specialEnergyCostStart` | added, located by value (AstaPS-Resource's rows 11065, 11145 and 11147); 017 keeps its aliases for older packs | 045 |
-| `AvatarSkillDepotExcelConfigData` | `LHFOOPMJHBN`, its entries' `FINHFCNILNN` and `HGNPCIHMABD` | the special proud skill opens, their open condition type and its params | to locate on the 7.2 client: post-3.4, so no 3.4 name, and AstaPS-Resource names only the list and the type (`specialProudSkillOpens`, `unlockCondition`), leaving the params (the quest ids) obfuscated | 056 |
-| `AvatarFlycloakExcelConfigData` | `FBBOPPGICOK`, `FLEHHGDBLBH` | `flycloakId` and one other id | to locate on the 7.2 client: the two keys are equal on all 19 rows, as AstaPS-Resource's `flycloakId` and `material_id` are, so the values cannot tell them apart; 017 reads `FBBOPPGICOK` by its 7.2 key | 056 |
+| `AvatarSkillDepotExcelConfigData` | `LHFOOPMJHBN`, its entries' `FINHFCNILNN` and `HGNPCIHMABD` | `specialProudSkillOpens`, `unlockCondition` and the condition's params | located by type (11-27-2026): beside `proudSkillGroupId` each entry holds one enum, read as `SPECIAL_PROUD_SKILL_OPEN_CONDITION_TYPE_*`, and one number list, whose values (one per entry, 26 entries on 26 depots, all `QUEST_FINISH`) are each a sub quest of `BinOutput/Quest`, as the 7.1 client's entry class holds an id, one enum and one number array; post-3.4, so no 3.4 name, AstaPS-Resource names the list and the type, and no source names the params, so they get no entry; not read: no plan designs the grant (056) | 056 |
+| `AvatarFlycloakExcelConfigData` | `FBBOPPGICOK`, `FLEHHGDBLBH` | `flycloakId` and `materialId` | to locate on the 7.2 client at runtime: the two keys are equal on all 19 rows, as AstaPS-Resource's `flycloakId` and `material_id` are, so the values cannot tell them apart, and the client's code reads both by offset while their names live only in its encrypted metadata, so a static read cannot tie a key to the offset the table loader keys by (11-27-2026); 017 reads `FBBOPPGICOK` by its 7.2 key, which gives the same id either way | 056 |
 | `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | added, located by value (90 to 95, 95 to 100) | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `FBONEHOCBGM` | `weaponSkinId` | added, located by value (the ids `ITEM_USE_ADD_WEAPON_SKIN` lists, and AstaPS-Resource's `weaponSkinId` on the same `itemId`); the 7.2 client's skin table loader keys its dictionary by this field | 056 |
 | `AvatarWeaponSkinExcelConfigData` | `OHIOEHOEJMI` | the use time type | to locate: the 7.2 client types it as the `USE_TIME_TYPE_*` enum (20 rows read `USE_TIME_TYPE_LEY_LINE`), but keeps no field names for the table, and AstaPS-Resource's dump leaves it obfuscated too; 056's skin expiry waits on it | 056 |
@@ -1306,3 +1306,13 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   The `validate` CI job and the release wait on the end of the project (the human
   wants CI only then, in a private repository); 016's `the_real_pack_loads_without_errors` passes
   on the live pack. Open questions 3 and 4 are settled; 1 and 2 stay open.
+- [11-27-2026] (14:51:05) Client recovery on `fix/proto-v72-excel-keys-and-framing` (PLT-282,
+  PLT-287): the special proud skill opens are located by type (the table row above): `LHFOOPMJHBN`
+  the list, `FINHFCNILNN` its `SPECIAL_PROUD_SKILL_OPEN_CONDITION_TYPE_*` enum, `HGNPCIHMABD` the
+  sub quest ids it waits on. No source names the params, so `names/` gains nothing for them, and
+  no Open Shen loader changes, since no plan reads the opens yet (056 has no grant rule for the
+  post-3.4 opens). Not settled, and why: the glider id pair and every pair or candidate the
+  values cannot place (the 11-26 list above). The 7.2 client's table readers copy fields by
+  offset and keep no field names in its code; the names are only in its encrypted metadata, which
+  no local dump holds, so tying a key to an offset takes a runtime read of the client's class
+  layout. The disassembly session closed partway through this task, so no reader was decompiled.

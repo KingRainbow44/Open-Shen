@@ -3616,3 +3616,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     page shows for state 2 was not reached. Official 3.4's `HomeBlueprintSlotData::toClient`
     never sets `is_save_from_other`, and neither does the server, so nothing on the wire waits
     on it.
+- [11-27-2026] (14:51:05) Client recovery on `fix/proto-v72-excel-keys-and-framing`, not settled:
+  - FEA-286: the version dump has `GearActivityFinishPlayPictureRsp` (`is_success` 1, `retcode`
+    2) without a cmd id and neither request; every dump command whose only field is a `bool` is
+    named, so the finish request is not in the dump under its 3.4 shape. Official 3.4's flow is `GearActivityStartPlayPictureReq`
+    (empty: the jigsaw must be open, the server stamps the start time), then
+    `GearActivityFinishPlayPictureReq { is_success }`, whose success records the duration and
+    counts the gear config's jigsaw `quest_state_trigger_id` once. Both ids and the request's
+    field number wait on the client's command classes.
+  - PLT-78: the chunking rule and whether the client compresses its own frames wait on the
+    client's packet sender (026).
+  - The disassembly session closed partway through this task and was not reopened (other agents
+    share it), so neither was read; nothing was mapped and no golden test changed.
