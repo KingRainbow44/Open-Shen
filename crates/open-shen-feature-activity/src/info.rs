@@ -125,7 +125,7 @@ fn first_day_start(begin: UnixMillis, rules: DailyRules) -> UnixMillis {
     last_boundary(begin, rules)
 }
 
-fn secs(at: UnixMillis) -> u32 {
+pub(crate) fn secs(at: UnixMillis) -> u32 {
     u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
 }
 

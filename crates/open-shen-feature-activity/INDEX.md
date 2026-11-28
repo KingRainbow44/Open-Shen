@@ -215,7 +215,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
-- `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
+- `src/op.rs`: Sign-in and op activity schedules from the pack: `OpActivityStateNotify`,
+  `OpActivityDataNotify` and `SignInInfoReq`; the reward and bonus requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
