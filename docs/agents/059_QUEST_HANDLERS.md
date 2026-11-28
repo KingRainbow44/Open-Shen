@@ -1045,23 +1045,11 @@ Unit tests, each in the file of the handler group:
   `a_bad_or_missing_param_names_its_index`, `a_flag_takes_only_0_or_1`,
   `a_list_splits_on_every_separator`.
 
-In-game checks, on the handler files' entries in `crates/open-shen-player-quest/src/INDEX.md`:
-
-- [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the scripted
-  action; the step completes and the next objective shows.
-- [ ] **In-game:** reach a quest step that spawns enemies (`REFRESH_GROUP_SUITE`); the enemies
-  appear at the marker and killing them advances the quest.
-- [ ] **In-game:** reach a quest step that adds a trial character; the party shows the trial
-  character, and after the step the original party returns.
-- [ ] **In-game:** play a quest step that changes the time of day; the sky changes and the clock
-  in the time menu matches.
-- [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
-  rolls back to its checkpoint marker.
-- [ ] **In-game:** finish a quest step that takes a quest item; the item leaves the bag.
-- [ ] **In-game:** for each recovered type, play its most used quest step (named in its catalog
-  row); the step completes as the client shows it, with no stall.
-- [ ] **In-game:** `ENTER_VEHICLE` (`content/scene.rs`): steps 4003905 (boarding) and 4006504
-  (already seated at the accept), each with its commands there.
+In-game checks live in `docs/CATALOGUE.md` (9.4 and 9.5, the QST objective and effect features)
+under the feature each proves: QST-42 (`LUA_NOTIFY`), QST-70 (`REFRESH_GROUP_SUITE`), QST-68
+(trial characters), QST-74 (`SET_GAME_TIME`), QST-50 (a scene range left), QST-61 (quest items
+taken), QST-53 (`ENTER_VEHICLE`, steps 4003905 and 4006504). Each recovered type's check sits
+under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
 
 ## References
 
@@ -1139,7 +1127,13 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - [x] `ACTIVITY_TRIGGER_UPDATE` and `ACTIVITY_TRIGGER_FAILED` with 062's quest contents, and
     `AVATAR_RENAME_COMPLETE` with `QuestRenameAvatarReq` and 056's renames, as designed under
     "Quest avatar rename"; tests first.
-- [ ] Record the in-game items; full gate.
+  - [x] `DUNGEON_OPEN_STATUE`, `FINISH_DAILY_DUNGEON` and `FINISH_WEEKLY_DUNGEON`, as designed
+    in Progress (11-28 09:10:00); tests first (QST-289).
+  - [ ] `ENTER_ROGUE_DUNGEON`: blocked, nothing raises official `EnterRogueDungeonEvent` until
+    062's rogue dungeon entry (079 "Roguelike dungeon weights").
+  - [ ] Exec `OPEN_BORED`: blocked, no plan has the bored play.
+- [x] Record the in-game items; full gate. Recorded under the QST features of
+  `docs/CATALOGUE.md` (9.4, 9.5).
 - [x] `GetParentQuestVideoKeyReq` in `handlers.rs`, official 3.4 `getVideoKeyByParentQuestId`:
   the player's parent record must be running (`ParentQuestState::None`) and its main row present,
   else -1; the answer echoes `parent_quest_id` and carries the main's `video_key` from 017's
@@ -2834,3 +2828,42 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     `UNLOCK_MIRROR_AVATAR_TEAM`, 13 `UNLOCK_AVATAR_TEAM_V2`, 11 `SET_MAP_LAYER_UNLOCK_STATE`, 4
     `SET_IS_GAME_TIME_LOCKED_V2`, the rest two or more of them). No in-game check is added:
     nothing was built.
+- [11-28-2026] (09:10:00) Coverage sweep of the open items against main
+  (`docs/plan-sweep-049-047-039-027-024-059`), and the design of the three M7 dungeon contents
+  found unbuilt.
+  - STALE, the 8 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under QST-42, QST-50, QST-53, QST-61, QST-68, QST-70 and QST-74, where their state
+    lives (QST-53's two and QST-68's are ticked there; none was run here). The "for each
+    recovered type" item is the rule each recovered type's own feature follows (QST-214 and the
+    rest). The list now names the catalogue features.
+  - DONE: "Record the in-game items; full gate", ticked (the checks are under 9.4 and 9.5).
+  - BLOCKED, kept open: the post-3.4 recovery item and its three ambiguous sub-items (079
+    "Post-3.4 quest, talk and watcher server types" decides them; 11-28 07:50:38); the rest of
+    the work list needs a client pass per type (client recovery), not a small build.
+  - GAP, the "M5+ ... M8+ entries" item: every M5+ and M8+ row is built but `OPEN_BORED` (no
+    bored play entry point, 069), and four M7 contents have no entry. `ENTER_ROGUE_DUNGEON` (11
+    7.2 uses) is BLOCKED: no rogue dungeon entry raises official `EnterRogueDungeonEvent` (062's
+    rogue diary and roguelike starts, 079 "Roguelike dungeon weights"). The other three are built
+    below; no 7.2 quest row uses them.
+  - Design, official 3.4 `PlayerQuestComp::onDungeonOpenStatue` and `onFinishDungeon`:
+    - `QuestTrigger::DungeonOpenStatue { dungeon_id }`, raised by the seam from world-dungeon's
+      `DungeonStatueClaimed` (official `DungeonOpenStatueEvent`, after the claim's items) to
+      the claiming player. `DUNGEON_OPEN_STATUE` adds 1 when `params[0]` is that dungeon
+      (official default `isParamMatch`); no refresh.
+    - `FINISH_DAILY_DUNGEON` and `FINISH_WEEKLY_DUNGEON` hear the existing `FinishDungeon`
+      trigger and add 1 when the dungeon's row type is `DUNGEON_DAILY_FIGHT` or
+      `DUNGEON_WEEKLY_FIGHT` (none in 7.2); official `isParamMatch` passes them whatever the
+      params, so any dungeon of the type counts. No refresh.
+    - `content/dungeon.rs`: `dungeon_open_statue`, `finish_daily_dungeon`,
+      `finish_weekly_dungeon`, official entries in `CONTENTS`.
+    - Tests, seen failing on `todo!()` stubs first:
+      `dungeon_open_statue_counts_the_claim_of_its_own_dungeon`,
+      `a_daily_or_weekly_content_counts_any_finished_dungeon_of_its_type`, and the three kinds
+      added to cond.rs's dungeon list. The seam route is wiring: an in-game check under a new
+      QST feature, run through a pack edit since no 7.2 step uses the kinds.
+- [11-28-2026] (09:40:00) Built as designed above: `dungeon_open_statue`, `finish_daily_dungeon`
+  and `finish_weekly_dungeon` in `content/dungeon.rs`, the `DungeonOpenStatue` trigger and the
+  seam's `DungeonStatueClaimed` route (`seam/quest.rs`); the test pack gained dungeon rows 1001,
+  5001 (daily fight) and 5002 (weekly fight). Both new tests were seen failing on their `todo!()`
+  stubs first. Two unticked in-game checks under the new QST-289 (a pack edit, CHECKLIST batch
+  3); not run.
