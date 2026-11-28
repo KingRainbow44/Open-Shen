@@ -143,6 +143,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   one enter fire was spent within its 24 h refresh. Both match official 3.4. A same-scene goto
   now leaves and enters regions again, as official (046, 11-27 entry). Rerun with 3151 closed
   and the spot in rain area 3017. Tests: WLD-173, WLD-136.
+- [ ] **CAT-3** (MAIN73) Only four crabs came out of crab zone 260 (cap 5, a pass every 6 s) and none
+  after, also none on the return with the zone count below its cap. Read statically, every ring
+  point lies inside the zone and the draw always yields a crab (snow excluded), so a fifth should
+  follow; cause not found. Next: log the zone count at each admit. Tests: WLD-288.
 
 ## 2. Unbuilt work
 

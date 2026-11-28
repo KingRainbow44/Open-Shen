@@ -4142,10 +4142,13 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   also after the clock was set back during its life (`BlossomChestInfoNotify` resent).
   - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
     `a_clock_set_back_keeps_a_claimed_chest_its_remaining_life_and_resends_it`
-  - [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
-    both players `tp` about 600 m away (a group unloads only when no player is near) and back
-    within the 10 s; the chest is still there, the host's second claim is refused as taken and the
-    guest can still claim it.
+  - [ ] **In-game:** start the server with `[game.groups] unload_delay_ms = 1000` (the default
+    10 s equals the claimed chest's life, so its group could never unload and return inside it); in
+    co-op, clear a ley line blossom and have only the host open its chest, then both players `tp`
+    about 600 m away (a group unloads only when no player is near) and back the moment the
+    transfer lets them (about 4 s); the log shows the group unloading for range and loading again
+    before the chest's life ends, the chest is there again, the host's second claim is refused as
+    taken and the guest can still claim it.
   - [x] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
     the host open its chest and type `time reset` at once; both players `tp` about 600 m away and
     back; the chest is gone 10 s after the claim, not a day later.
@@ -4997,9 +5000,10 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
     in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
     crab comes out until those 10 minutes are over.
-  - [ ] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until five crabs
-    have come out, walk more than 40 m from them for 12 s, then `time reset`, relog and return; no
-    crab comes out (the zone keeps its five, stamped a day ahead).
+  - [ ] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until crabs stop
+    coming out (the cap is five, and a draw can be spent on no crab; note how many came), walk
+    more than 40 m from them for 12 s, then `time reset`, relog and return; no new crab comes out
+    (the zone keeps its count, stamped a day ahead).
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -8316,7 +8320,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
   - [x] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five elemental bursts within 15 s (switch avatars, `energy` refills them); 82061 completes.
 - [x] **QST-178** Reaction kinds (`ELEMENT_REACTION_TIMELIMIT_NUM`, `_KILL_NUM`, `_DAMAGE_NUM`): a 2 s window kept only while such a watcher is held, stepping once per 2 s when every `type:num` pair has that many distinct targets.
   - unit-tested: player-watcher `the_reaction_window_keeps_2_s_behind_the_newest_and_wakes_above_2`, `each_reaction_kind_counts_distinct_targets_and_steps_once_per_2_s`, `a_player_with_no_reaction_watcher_keeps_no_window`
-  - [x] **In-game:** with achievement 82025 (`ELEMENT_REACTION_TIMELIMIT_NUM` `8:4`) open, freeze four hilichurls within 2 s; 82025 completes. Freezing one hilichurl four times does not.
+  - [x] **In-game:** with achievement 82025 (`ELEMENT_REACTION_TIMELIMIT_NUM` `8:4`) open, freeze four hilichurls within 2 s; 82025 completes. Freezing one hilichurl four times does not, but only when all four freezes fall inside one 2 s window (spaced freezes miss it anyway, so that half proves nothing).
   - [ ] **In-game:** with achievement 82028 (`ELEMENT_REACTION_TIMELIMIT_KILL_NUM` `16:4`) open, defeat four hilichurls with Superconduct within 2 s; 82028 completes.
 - [x] **QST-179** `ABILITY_STATE_PASS_TIME` (the held time comes from CMB-15): a non-animal monster holding the state bit at least p1 ms (holds of 3 s or less reach no watcher).
   - unit-tested: player-watcher `ability_state_pass_time_counts_a_hold_of_its_state_bit_at_least_p1_long`, `a_hold_of_three_seconds_or_less_reaches_no_watcher`
@@ -14190,8 +14194,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-180** The coin collect skill choice has a 7.2 command: `CoinCollectChooseSkillReq`.
   - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
   - [ ] **In-game:** with the coin collect event scheduled, choose a skill before a round; the gate trace shows `CoinCollectChooseSkillReq` decoded, never undecodable.
-- [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq` (its `ReceivedTrialAvatarActivityRewardRsp` is 23468); `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped.
+- [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq` (its `ReceivedTrialAvatarActivityRewardRsp` is 23468); `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped. `GearActivityFinishPlayPictureReq` is not listed: the 7.2 client has no command for it (FEA-286).
   - blocked: client recovery (the listed activity request cmd ids)
+  - see also: FEA-286
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
