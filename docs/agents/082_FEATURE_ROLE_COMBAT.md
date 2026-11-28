@@ -322,6 +322,7 @@ pub(crate) fn validate_cast(
     picks: &[RoleCombatAvatarPick],
     config: &RoleCombatAvatarConfigRow,
     owned: &impl Fn(AvatarId) -> bool,
+    trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
 ) -> Result<Vec<CastSource>, Retcode>;
 
 impl Run {
@@ -340,8 +341,11 @@ pub(crate) fn check_fight_team(
     trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
 ) -> Result<Vec<AvatarId>, Retcode>;
 
-/// Pays the act's coin, then builds 677's info; `None` outside a run.
-pub fn on_act_settled(world: &mut World, player: Entity, use_time: u32)
+/// The act's dungeon outcome, mapped by the game's seam from 050's.
+pub enum ActOutcome { Success, Fail, Cancel }
+
+/// A won act pays its coin, then builds 677's info; `None` outside a run or for a lost act.
+pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, use_time: u32)
     -> Option<RoleCombatSettleInfo>;
 ```
 
@@ -354,8 +358,9 @@ pub fn on_act_settled(world: &mut World, player: Entity, use_time: u32)
   is not current is dropped at login.
 - **Cast pick.** 5537: refuse unless the open state is on, the season's schedule is current, the
   difficulty is one of the row's and no run is going; `validate_cast` checks each pick (own
-  avatar owned, trial id among the row's guests, no pick twice, at least one; a rented avatar is
-  refused with `ROLE_COMBAT_RENT_AVATAR_NOT_FOUND` while no rental exists). On success the run
+  avatar owned, trial id among the row's guests, no pick twice, no character twice across
+  sources (an own avatar and a guest lending the same one, open question 14), at least one; a
+  rented avatar is refused with `ROLE_COMBAT_RENT_AVATAR_NOT_FOUND` while no rental exists). On success the run
   starts in `ReadyEnterFight` (agent pick for open question 6, below) and 312 carries it. The
   client's sender waits on no reply and the reply is not settled (open question 2), so round 1
   answers 5537 with nothing; a refusal is only logged. The difficulty open states 5017 and 6021
@@ -367,12 +372,16 @@ pub fn on_act_settled(world: &mut World, player: Entity, use_time: u32)
   as in the tower. Which dungeon an act loads is server-only (079), so round 2 answers 29804 with
   3556 `FAIL` and enters nothing (agent pick). When the act's dungeon settles, the game's seam
   asks `on_act_settled` for field 677 on a `DUNGEON_ROLE_COMBAT` dungeon whose detail is still
-  empty: the run's difficulty (in the info and its act result), its coin and the use time. The
-  run state is left as it is: what an act's end moves it to is open question 9.
-- **Stage quit.** 23111 answers 21673 `SUCC` during a run and `FAIL` without one. Leaving the
-  dungeon itself stays with 050's own quit; the run is kept, as nothing says a quit ends it.
-- **Coin.** Every change sends 7853 with its reason and then 312; a change of 0 sends nothing;
-  `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it. The act's
+  empty: the run's difficulty (in the info and its act result), its coin and the use time. Only
+  a `Success` pays the act's coin and attaches 677; a `Fail` or a `Cancel` (a quit, a teardown)
+  pays nothing and attaches nothing, so no act result page opens (open question 13). The run
+  state is left as it is: what an act's end moves it to is open question 9.
+- **Stage quit.** 23111 always answers 21673 `SUCC` (open question 15). Leaving the dungeon
+  itself stays with 050's own quit; the run is kept, as nothing says a quit ends it.
+- **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
+  refused one sends none of them and leaves the run unmarked for the save (open question 16);
+  `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
+  delta past `i64`. The act's
   `LEVEL_REWARD` is server-only, so an act pays 0 (079); `INIT` stays 0 as in round 1.
 - **Settings.** 6462 stores the five personal settings and 7142 echoes them back.
 - Card events, chance effects, tarot exchange, friend rental and the record handbook follow once
@@ -383,8 +392,12 @@ pub fn on_act_settled(world: &mut World, player: Entity, use_time: u32)
 
 - Unit: `current_schedule` (inside, outside, the 2099 rows, the boundary second), `validate_cast`
   (each source, a duplicate, an unowned avatar, a trial id outside the row, a rental, an empty
-  cast; too many picks waits on the cast size column),
+  cast, one character from two sources; too many picks waits on the cast size column),
   `Run` state transitions and coin bounds, and each table loader against a fixture row.
+- Unit, the game's seam: a won act in a `DUNGEON_ROLE_COMBAT` dungeon attaches 677, a lost or
+  cancelled one does not, and the rest dungeon 156, a tower, a trial and a plain dungeon get no
+  Theater detail. Coin changes: 7853, the prop and 312 in that order; a zero or refused change
+  sends none and leaves the run unmarked.
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -433,8 +446,9 @@ the opening coin, each act's coin and the rewards actually paid are only on the 
 Recorded unticked under FUT-11 in `docs/CATALOGUE.md`: the page opening on the current season
 with the empty run of the login burst, the cast pick starting a run that 312 carries, an act
 settling with the Theater's result screen, and from round 2: exiting a run through the stage
-quit, entering act 1 (the team accepted, then the refused start fight) and finishing act 1 with
-the result screen showing the coin (waits on the act's dungeon).
+quit with no act result page, losing an act with no 677, entering act 1 (the team accepted, then
+the refused start fight) and finishing act 1 with the result screen showing the coin (all but
+entering act 1 wait on the act's dungeon).
 
 ## Open questions
 
@@ -466,6 +480,18 @@ the result screen showing the coin (waits on the act's dungeon).
     reads.
 12. The season reset while online: round 1 drops a stale run at login; nothing in the client
     shows a push at the schedule boundary, so round 2 keeps that.
+13. Assumed (orchestrator, round 2 review): the act settle takes the dungeon's outcome. Only a
+    `Success` attaches 677 and pays the act's coin; a `Fail` attaches nothing, and a `Cancel` (a
+    stage quit, a scene teardown) attaches nothing, so a quit never opens the act result page.
+14. Assumed (orchestrator, round 2 review): a cast pick naming one character twice from two
+    sources (an own avatar and a trial guest lending it, or two guests lending it) is refused with
+    the repeat retcode, `FAIL`, so a fight team's bare avatar ids stay unambiguous.
+15. Assumed (orchestrator, round 2 review): 23111 without a run answers `SUCC`, as with one. The
+    client quits the dungeon whatever the retcode and a `FAIL` only adds an error popup; the run
+    is kept as before.
+16. Assumed (orchestrator, round 2 review): a coin change of 0 or a refused one leaves no change
+    marker on the run (no save part write), and the sum is checked, so a delta past `i64` is
+    refused by its sign rather than wrapping.
 
 ## Progress
 
@@ -491,3 +517,12 @@ the result screen showing the coin (waits on the act's dungeon).
   result maps its difficulty at 7 so the generator keeps it. Not built: the act dungeon (29804
   refused), the give-up request, the run state after a settle, 25787, the 5537 reply (open
   questions 2 and 9 to 12), rewards, rentals, cards, settings and the handbook; later rounds.
+- [11-28-2026 (03:25:29)] Round 2 review fixes on `feat/feature-role-combat-round-2`: the act settle takes the
+  dungeon's outcome as `ActOutcome`, and only a won act pays and attaches 677 (open question 13);
+  `validate_cast` refuses one character from two sources (14); 23111 always answers `SUCC` (15);
+  `change_coin` marks the run only when the coin moves, sends 7853, the prop and 312 in that order,
+  and `Run::change_coin` refuses a delta past `i64` by its sign (16). Tests: the game seam's settle
+  hook (a won act, a lost or quit one, the rest dungeon 156, a tower, a trial and a plain dungeon),
+  the coin order and the no-op change. The 6.5, 6.6 and 7.0 mappings keep `role_combat_settle_info`
+  (1463, 1752, 373): each dump names the field and its `difficulty_id`, `coin_num` and `use_time`,
+  and their proto tests pass.

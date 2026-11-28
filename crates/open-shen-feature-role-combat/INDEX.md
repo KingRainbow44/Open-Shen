@@ -13,7 +13,8 @@ the stage quit, the act settle and coin changes.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_role_combat`.
 - `proto/save.proto`: Save messages `RoleCombatCompBin`, `RunBin`, `CastBin`; pinned by
   `proto/schema.lock`.
-- `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list.
+- `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list,
+  one character at most once across sources.
 - `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run,
@@ -26,6 +27,6 @@ the stage quit, the act settle and coin changes.
 - `src/run.rs`: `RunState` (the 7.2 run state and its wire values), `Run`, `Run::start` and
   `Run::change_coin`, the `RoleCombat` player component.
 - `src/schedule.rs`: `current_schedule`, the season whose window holds now.
-- `src/settle.rs`: `on_act_settled`, an act's coin and the `RoleCombatSettleInfo` the seam puts in
-  `DungeonSettleNotify`.
+- `src/settle.rs`: `ActOutcome` and `on_act_settled`, a won act's coin and the
+  `RoleCombatSettleInfo` the seam puts in `DungeonSettleNotify`.
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.
