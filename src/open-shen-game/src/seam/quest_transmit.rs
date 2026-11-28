@@ -1,7 +1,7 @@
 //! `QuestTransmitReq`: a quest's transmit point, after official 3.4 `onQuestTransmitReq`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_quest::scripts::TransmitPointScript;
+use open_shen_player_quest::scripts::{ScriptPoint, TransmitPointScript};
 use open_shen_player_quest::state::ParentQuestState;
 use open_shen_player_quest::{QuestScripts, parent_state};
 use open_shen_proto::game::{QuestTransmitReq, QuestTransmitRsp, Retcode};
@@ -59,11 +59,8 @@ fn transmit(
         .and_then(|scripts| transmit_point(scripts, main, quest, PointId(point_id)))
         .map(|transmit| transmit.point.clone())
         .ok_or(Refusal::Fail("no such transmit point"))?;
+    let dest = destination(&point).ok_or(Refusal::Fail("transmit point never placed"))?;
 
-    let dest = TransferDest::DummyPoint {
-        scene_id: point.scene_id,
-        name: point.name,
-    };
     let Resolved::Here(at) = resolve(world, player, &dest).map_err(Refusal::Transfer)? else {
         return Err(Refusal::Fail("the point is in another world"));
     };
@@ -98,6 +95,16 @@ fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'s
     Ok(())
 }
 
+/// The pose resolved at load; a `[3_340100040:x,y,z,...]` name is no dummy point to look up.
+fn destination(point: &ScriptPoint) -> Option<TransferDest> {
+    let placed = point.placed?;
+    Some(TransferDest::Pos {
+        scene_id: point.scene_id,
+        pos: placed.pos,
+        rot: Some(placed.rot),
+    })
+}
+
 /// Official `findTransmitPointConfig` looks in `quest_data` only, never in `rewind_data`.
 fn transmit_point(
     scripts: &QuestScripts,
@@ -116,7 +123,7 @@ fn transmit_point(
 mod tests {
     use std::collections::{BTreeMap, HashMap};
 
-    use open_shen_player_quest::scripts::{ParentQuestScript, QuestScript, ScriptPoint};
+    use open_shen_player_quest::scripts::{ParentQuestScript, Placement, QuestScript};
     use open_shen_types::Vec3;
 
     use super::*;
@@ -171,6 +178,28 @@ mod tests {
         assert_eq!(found(MAIN, QuestId(35723), 1), None);
         assert_eq!(found(MAIN, QuestId(35724), 1), None);
         assert_eq!(found(MainQuestId(358), QuestId(35801), 1), None);
+    }
+
+    #[test]
+    fn a_transmit_goes_to_the_points_placed_pose_and_never_to_an_unplaced_one() {
+        let placement = Placement {
+            pos: Vec3::new(3231.22, 483.676, 4261.957),
+            rot: Vec3::new(0.0, 60.481, 0.0),
+        };
+        let mut point = ScriptPoint {
+            scene_id: SceneId(3),
+            name: "[3_340100040:3231.220,483.676,4261.957,0.000,60.481,0.000]".into(),
+            placed: Some(placement),
+        };
+
+        let placed = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: placement.pos,
+            rot: Some(placement.rot),
+        };
+        assert_eq!(destination(&point), Some(placed));
+        point.placed = None;
+        assert_eq!(destination(&point), None);
     }
 
     #[test]
