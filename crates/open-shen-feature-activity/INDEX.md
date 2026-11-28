@@ -12,7 +12,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
-  16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
+  16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
+  limit at 20), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the expedition's `ExpeditionDetailBin` and `ExpeditionChallengeBin`, the
   fungus fighter's
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
@@ -67,7 +68,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the notify mail once per schedule with the schedule's end; a kind's own execs through its
   `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
-  vintage booth opening, and the notify mail once per schedule with the schedule's end); the
+  score limit, the vintage booth opening, and the notify mail once per schedule with the
+  schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
 - `src/delivery.rs`: The `DELIVERY` kind (official `DeliveryActivity`, reduced): its watcher
   table added on start and login and removed at settle; a progress of one raises
@@ -233,8 +235,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   player-core's `WeaponSaleRatio`.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
-- `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
-  `take_all_score_rewards`.
+- `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
+  `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
+  exec's row), `take_score_reward` and `take_all_score_rewards`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the three activity
   dungeon starts are the game seam's.
@@ -287,7 +290,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   stay stubbed.
 - `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
   `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
-  `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write.
+  `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
+  `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and
   close execs; explore, battle and race stages started by priority or day once opened (again at
   login and each daily refresh), each started stage's group link bundle registered with 069 and

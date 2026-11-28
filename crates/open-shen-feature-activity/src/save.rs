@@ -89,6 +89,7 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
             .collect(),
         activated_sales: record.activated_sales.iter().copied().collect(),
         notify_mail_sent: record.notify_mail_sent,
+        score_limit: record.score_limit,
         ..ActivityRecordBin::default()
     }
 }
@@ -135,6 +136,7 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
         conds: conds.collect(),
         taken_watchers: bin.taken_watchers.into_iter().collect(),
         score: bin.score,
+        score_limit: bin.score_limit,
         taken_score_rewards: bin.taken_score_rewards.into_iter().collect(),
         open_anim: if bin.open_anim_played {
             OpenAnim::Played
@@ -191,6 +193,7 @@ mod tests {
             ]),
             taken_watchers: BTreeSet::from([15_001, 15_002]),
             score: 7,
+            score_limit: 1_200,
             taken_score_rewards: BTreeSet::from([5_001]),
             open_anim: OpenAnim::Played,
             banner: BannerState::Cleared,

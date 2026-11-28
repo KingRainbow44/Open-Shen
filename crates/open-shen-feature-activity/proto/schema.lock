@@ -21,6 +21,7 @@ message ActivityRecordBin
   field 17 quest_contents map<uint32,uint32> repeated
   field 18 activated_sales uint32 repeated
   field 19 notify_mail_sent bool implicit
+  field 20 score_limit uint32 implicit
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
 message CharAmusementDetailBin

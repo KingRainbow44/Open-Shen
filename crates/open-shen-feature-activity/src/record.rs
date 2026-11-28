@@ -34,6 +34,8 @@ pub struct ActivityRecord {
     pub conds: BTreeMap<ActivityCondId, CondState>,
     pub taken_watchers: BTreeSet<u32>,
     pub score: u32,
+    /// Official `score_limit_`: 0 until a `SET_SCORE_LIMIT` exec names a limit row.
+    pub score_limit: u32,
     /// `NewActivityScoreRewardExcelConfigData` ids.
     pub taken_score_rewards: BTreeSet<u32>,
     pub open_anim: OpenAnim,
@@ -64,6 +66,7 @@ impl ActivityRecord {
             conds: BTreeMap::new(),
             taken_watchers: BTreeSet::new(),
             score: 0,
+            score_limit: 0,
             taken_score_rewards: BTreeSet::new(),
             open_anim: OpenAnim::Pending,
             banner: BannerState::Shown,
