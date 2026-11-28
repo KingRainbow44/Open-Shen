@@ -36,13 +36,7 @@ pub fn plan_start(
     {
         return Err(StartError::PveGameNotOffered(game_id));
     }
-    let foreign = req
-        .affix_list
-        .iter()
-        .find(|affix| !offers(challenge, **affix));
-    if let Some(affix) = foreign {
-        return Err(StartError::AffixNotOffered(*affix));
-    }
+    check_affixes(challenge, &req.affix_list)?;
     if view.creating_duel {
         return Err(StartError::InDuel);
     }
@@ -63,14 +57,19 @@ pub fn plan_start(
     })
 }
 
-/// 0 is none chosen: the 7.2 client always sends one affix from each list.
-fn offers(challenge: &GcgPveChallengeRow, affix: u32) -> bool {
-    affix == 0
-        || challenge
-            .affix_lists
-            .iter()
-            .flatten()
-            .any(|known| *known == affix)
+/// One affix per list, in list order, 0 for none: the 7.2 client always sends exactly that.
+fn check_affixes(challenge: &GcgPveChallengeRow, affixes: &[u32]) -> Result<(), StartError> {
+    if affixes.len() != challenge.affix_lists.len() {
+        return Err(StartError::AffixCount(affixes.len()));
+    }
+    let foreign = affixes
+        .iter()
+        .zip(&challenge.affix_lists)
+        .find(|(affix, offered)| **affix != 0 && !offered.contains(affix));
+    match foreign {
+        Some((affix, _)) => Err(StartError::AffixNotOffered(*affix)),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -176,14 +175,33 @@ mod tests {
     }
 
     #[test]
-    fn zero_affixes_start_and_an_affix_the_challenge_lacks_is_refused() {
+    fn each_slot_takes_none_or_an_affix_of_its_own_list() {
         let sys = valid_deck_owner();
 
         let none_chosen = plan(&sys, &req(CHALLENGE, 60111, vec![0, 0]));
-        let foreign = plan(&sys, &req(CHALLENGE, 60111, vec![103, 0]));
+        let challenge_only = plan(&sys, &req(CHALLENGE, 60111, vec![102, 0]));
+        let skill_only = plan(&sys, &req(CHALLENGE, 60111, vec![0, 100_121]));
 
         assert!(none_chosen.is_ok());
-        assert_eq!(foreign, Err(StartError::AffixNotOffered(103)));
+        assert!(challenge_only.is_ok());
+        assert!(skill_only.is_ok());
+    }
+
+    #[test]
+    fn an_affix_of_another_slot_or_none_a_repeat_or_a_wrong_count_is_refused() {
+        let sys = valid_deck_owner();
+        let start = |affixes| plan(&sys, &req(CHALLENGE, 60111, affixes));
+
+        assert_eq!(start(vec![103, 0]), Err(StartError::AffixNotOffered(103)));
+        assert_eq!(start(vec![102, 101]), Err(StartError::AffixNotOffered(101)));
+        assert_eq!(
+            start(vec![100_121, 101]),
+            Err(StartError::AffixNotOffered(100_121))
+        );
+        assert_eq!(start(vec![101, 101]), Err(StartError::AffixNotOffered(101)));
+        assert_eq!(start(vec![101, 100_121, 0]), Err(StartError::AffixCount(3)));
+        assert_eq!(start(vec![101]), Err(StartError::AffixCount(1)));
+        assert_eq!(start(Vec::new()), Err(StartError::AffixCount(0)));
     }
 
     #[test]

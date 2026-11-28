@@ -85,6 +85,8 @@ pub enum StartError {
     PveGameNotOffered(GameId),
     #[error("affix {0} is not offered by its PvE challenge")]
     AffixNotOffered(u32),
+    #[error("{0} affixes sent, not one per affix list")]
+    AffixCount(usize),
 }
 
 impl StartError {
@@ -109,6 +111,7 @@ impl StartError {
             Self::UnknownPveChallenge(_) => Retcode::FAIL,
             Self::PveGameNotOffered(_) => Retcode::FAIL,
             Self::AffixNotOffered(_) => Retcode::FAIL,
+            Self::AffixCount(_) => Retcode::FAIL,
         }
     }
 }
