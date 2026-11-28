@@ -4638,3 +4638,9 @@ entry, set through admin):
   the tables itself, as official gameservers did, with no operator override (Open questions).
   Records, bonus activities, bonus counts and refresh timers are not built. Tests seen failing
   first; in-game checks under FEA-364 and FEA-243, not run.
+- [11-28-2026] On `feat/feature-activity-pack-op-schedules`, review fixes: rows ended at load are
+  dropped before the config, activity and overlap checks (official `rewriteDb*Config`), a
+  repeated schedule id is reported as a duplicate, a typed sign-in cond without params is unmet,
+  unknown cond types warn at load, the open sign-ins carry `is_cond_satisfied`, and the op
+  activity overlay reads `ActivityScheduleRow`. The 7.2 slot of `is_cond_satisfied` (bool 3 or
+  13) is not yet told apart, so the flag is not sent (Operation activities, client recovery).
