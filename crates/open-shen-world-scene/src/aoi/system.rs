@@ -228,6 +228,7 @@ fn claim_before_appear(
     views: &[(Entity, Uid)],
     entities: &[Entity],
 ) {
+    let mut claims = Vec::new();
     for entity in entities {
         if world.get::<Authority>(*entity).is_some() {
             continue;
@@ -245,9 +246,10 @@ fn claim_before_appear(
             }
         }
         if entering {
-            claim_authority(world, *entity, &viewers);
+            claims.push((*entity, viewers));
         }
     }
+    claim_authority(world, &claims);
 }
 
 const fn silent(vision: VisionContext) -> VisionContext {

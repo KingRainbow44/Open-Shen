@@ -70,27 +70,54 @@ pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId>
     starting_authority(world, &players, entity, &viewers)
 }
 
-/// Official `beforeEnterPlayerView`: an unheld entity and its followers take a holder, unannounced.
-pub(crate) fn claim_authority(world: &mut World, entity: Entity, viewers: &[Uid]) {
-    if world.get::<Authority>(entity).is_some() {
-        return;
-    }
+/// Official `beforeEnterPlayerView`: each unheld entity and its followers take a holder, unannounced.
+pub(crate) fn claim_authority(world: &mut World, claims: &[(Entity, Vec<Uid>)]) {
+    let mut read: Option<(Players, Followers)> = None;
+    for (entity, viewers) in claims {
+        if world.get::<Authority>(*entity).is_some() {
+            continue;
+        }
 
-    let players = Players::read(world);
-    let Some(peer) = starting_authority(world, &players, entity, viewers) else {
-        return;
-    };
-
-    world.entity_mut(entity).insert(Authority(peer));
-    for (_, follower) in followers(world, entity) {
-        world.entity_mut(follower).insert(Authority(peer));
+        let (players, followers) =
+            read.get_or_insert_with(|| (Players::read(world), Followers::read(world)));
+        let Some(peer) = starting_authority(world, players, *entity, viewers) else {
+            continue;
+        };
+        world.entity_mut(*entity).insert(Authority(peer));
+        for follower in followers.of(*entity) {
+            world.entity_mut(*follower).insert(Authority(peer));
+        }
     }
 }
 
 /// Official `beforeEnterPlayerView` at peer 0: the player it comes into view of takes it.
 pub(crate) fn claim_on_entering(world: &mut World, uid: Uid, entering: &[Entity]) {
-    for entity in entering {
-        claim_authority(world, *entity, &[uid]);
+    let claims: Vec<(Entity, Vec<Uid>)> = entering
+        .iter()
+        .map(|entity| (*entity, vec![uid]))
+        .collect();
+    claim_authority(world, &claims);
+}
+
+/// Each leader's `Follow` entities, read once for a batch of claims.
+struct Followers(BTreeMap<Entity, Vec<Entity>>);
+
+impl Followers {
+    fn read(world: &World) -> Self {
+        let mut by_leader: BTreeMap<Entity, Vec<Entity>> = BTreeMap::new();
+        if let Some(mut ruled) = world.try_query::<(Entity, &AuthorityRule)>() {
+            for (follower, rule) in ruled.iter(world) {
+                if let AuthorityRule::Follow(leader) = *rule {
+                    by_leader.entry(leader).or_default().push(follower);
+                }
+            }
+        }
+
+        Self(by_leader)
+    }
+
+    fn of(&self, leader: Entity) -> &[Entity] {
+        self.0.get(&leader).map(Vec::as_slice).unwrap_or_default()
     }
 }
 
