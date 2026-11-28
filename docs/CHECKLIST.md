@@ -164,13 +164,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
   official 3.4 drops such progress as the server does, so their accept waits on a recording (079);
   7608503's finish list still reads AND. Tests: QST-94.
-- [ ] **CAT-4** Accept conds whose official 3.4 row leaves a param blank never hold: official's
-  excel loader keeps all five params of a cond, a blank one 0, but the pack writes only the filled
-  ones and the quest var, global var and state cond handlers refuse a cond with fewer than two
-  (127 `Official` conds, 107 of them `QUEST_GLOBAL_VAR_EQUAL [key]`, which waits on the var at 0).
-  The static chain check stalls 8 3.4 mains on it: 3001 at 300107, 23025 at 2302502, 72199 at
-  7219904, 73004 at 7300402, 73010 at 7301002, 73011 at 7301102, 73012 at 7301202 and 73242 at
-  7324202. Fix: read a missing param as 0. Tests: QST-279.
 
 ## 2. Unbuilt work
 
@@ -332,7 +325,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.4** Quest objectives (contents) (10 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
 - [ ] **QST 9.5** Quest effects (execs) (18 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (4 tests): QST-79, QST-81, QST-84
-- [ ] **QST 9.7** The startability gate and quest accept data (6 tests): QST-85, QST-88, QST-258, QST-279
+- [ ] **QST 9.7** The startability gate and quest accept data (7 tests): QST-85, QST-88, QST-258, QST-279, QST-280
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108

@@ -1227,3 +1227,21 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   Found on the way and built into the walk: steps co-accepted on one event must all be live
   before any moves (counter steps), and quest vars no exec writes are the 7.2 client's quest Lua
   writes (`QuestUpdateQuestVarReq`), so they are touchpoints, not stalls.
+- [11-28-2026] (03:31:42) Blank accept cond params (QST-280) on
+  `fix/player-quest-chain-check-followups`, closing CHECKLIST CAT-4. Official 3.4's excel loader
+  sizes each accept cond to five params and reads a blank one as 0, so its `size > 1` checks
+  always pass; the pack writes only the filled ones and our handlers refused the shorter conds. The
+  fix sits in the loader: `QuestCond` reads at least five params, a blank one 0, so every cond
+  kind (quest var, global var, state, item, giving, the post quest index) sees official's shape.
+  Contents need nothing: official keeps two params per content and every pack content carries
+  both. Tests, seen failing on the old loader first: resources
+  `an_accept_cond_reads_its_blank_params_as_zero` and real pack
+  `no_3_4_main_stalls_on_an_accept_cond_with_a_blank_param`. Chain check rerun on 7.2.0-wave46:
+  3.4 mains 1,996, 1,836 reach their end and 160 stall (13 fewer); later mains unchanged at
+  1,906 and 605. 3.4 stalls by reason: `Cycle` 66, `NoFinishParent` 29, `Spent` 26,
+  `TalkNeverBegins` 17, `ContentNeverHolds` 15, `AcceptNeverHolds` 4 and `TalkMissing` 3. Beside
+  the 8 CAT-4 mains, 23032 and 40039 (`QUEST_VAR_EQUAL` with no params) now pass their accept,
+  and 22007, 71022 and 71044 reach their end on the newly accepted steps. The 4 `AcceptNeverHolds`
+  left (1904601, 2102704, 2102902, 7306304) carry full params. Touchpoints over the 3.4 mains:
+  12,896; External assumptions 1,751; 11 refused talks; broken execs unchanged (60 and 5,013).
+  In-game: QST-280's 3001 check, not run.

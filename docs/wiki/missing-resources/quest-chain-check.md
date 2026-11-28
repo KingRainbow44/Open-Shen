@@ -15,33 +15,33 @@ still has to see; the JSON the command writes lists them per step.
 
 | Era | Mains | Reach the end | Stall | Touchpoints |
 |-----|-------|---------------|-------|-------------|
-| 3.4 | 1996 | 1823 | 173 | 12808 |
+| 3.4 | 1996 | 1836 | 160 | 12896 |
 | later | 2511 | 1906 | 605 | 12895 |
 
 ## Stalls by reason
 
 | Reason | 3.4 | Later |
 |--------|-----|-------|
-| AcceptNeverHolds | 14 | 15 |
-| ContentNeverHolds | 16 | 40 |
+| AcceptNeverHolds | 4 | 15 |
+| ContentNeverHolds | 15 | 40 |
 | Cycle | 66 | 73 |
 | ExclusiveTalks | 0 | 33 |
 | GlobalVarNeverSet | 0 | 26 |
 | NoAcceptRow | 0 | 177 |
 | NoFinishParent | 29 | 81 |
-| Spent | 27 | 67 |
-| TalkMissing | 4 | 16 |
+| Spent | 26 | 67 |
+| TalkMissing | 3 | 16 |
 | TalkNeverBegins | 17 | 77 |
 
 ## Client touchpoints by kind
 
 | Kind | 3.4 | Later |
 |------|-----|-------|
-| Lua notify | 2041 | 2245 |
+| Lua notify | 2065 | 2245 |
 | QUEST_COND_ACTIVITY_COND | 29 | 1 |
 | QUEST_COND_ACTIVITY_END | 2 | 0 |
 | QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 15 | 0 |
-| QUEST_COND_DAILY_TASK_START | 1044 | 3 |
+| QUEST_COND_DAILY_TASK_START | 1046 | 3 |
 | QUEST_COND_DAILY_TASK_VAR_EQ | 3 | 0 |
 | QUEST_COND_HISTORY_GOT_ANY_ITEM | 1 | 0 |
 | QUEST_COND_IS_DAYTIME | 1 | 0 |
@@ -72,7 +72,7 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_ENTER_MY_WORLD_SCENE | 6 | 9 |
 | QUEST_CONTENT_ENTER_ROGUE_DUNGEON | 3 | 0 |
 | QUEST_CONTENT_ENTER_ROOM | 31 | 30 |
-| QUEST_CONTENT_ENTER_VEHICLE | 2 | 2 |
+| QUEST_CONTENT_ENTER_VEHICLE | 4 | 2 |
 | QUEST_CONTENT_EXHIBITION_ACCUMULATE_GT_EQ | 0 | 4 |
 | QUEST_CONTENT_FAIL_DUNGEON | 0 | 3 |
 | QUEST_CONTENT_FINISH_ANY_FOOD_COOK | 0 | 5 |
@@ -80,10 +80,10 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_FINISH_ITEM_GIVING | 319 | 103 |
 | QUEST_CONTENT_FISHING_SUCC | 2 | 1 |
 | QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 376 |
-| QUEST_CONTENT_GAME_TIME_TICK | 323 | 325 |
+| QUEST_CONTENT_GAME_TIME_TICK | 324 | 325 |
 | QUEST_CONTENT_GCG_GUIDE_PROGRESS | 0 | 4 |
 | QUEST_CONTENT_GCG_LEVEL_WIN | 10 | 7 |
-| QUEST_CONTENT_INTERACT_GADGET | 140 | 22 |
+| QUEST_CONTENT_INTERACT_GADGET | 141 | 22 |
 | QUEST_CONTENT_IRODORI_FINISH_FLOWER_COMBINATION | 4 | 0 |
 | QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY | 3 | 0 |
 | QUEST_CONTENT_IRODORI_POETRY_REACH_MIN_PROGRESS | 3 | 0 |
@@ -94,9 +94,9 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 60 |
 | QUEST_CONTENT_LEAVE_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 21 | 0 |
-| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 336 | 136 |
+| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 340 | 136 |
 | QUEST_CONTENT_MONSTER_DIE | 3 | 3 |
-| QUEST_CONTENT_OBTAIN_ITEM | 265 | 57 |
+| QUEST_CONTENT_OBTAIN_ITEM | 271 | 57 |
 | QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE | 1 | 0 |
 | QUEST_CONTENT_OBTAIN_VARIOUS_ITEM | 1 | 1 |
 | QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL | 0 | 17 |
@@ -114,10 +114,10 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_TRIGGER_FIRE | 75 | 54 |
 | QUEST_CONTENT_UNLOCKED_RECIPE | 1 | 0 |
 | QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT | 0 | 4 |
-| QUEST_CONTENT_UNLOCK_TRANS_POINT | 23 | 17 |
+| QUEST_CONTENT_UNLOCK_TRANS_POINT | 28 | 17 |
 | QUEST_CONTENT_USE_ITEM | 3 | 2 |
-| plot | 1886 | 2696 |
-| talk | 5400 | 5997 |
+| plot | 1895 | 2696 |
+| talk | 5434 | 5997 |
 
 ## 3.4 stalls
 
@@ -159,7 +159,6 @@ still has to see; the JSON the command writes lists them per step.
 | 1026 |  | 102604 | NoFinishParent |
 | 2022 |  | 202201 | Cycle |
 | 2023 |  | 202305 | Cycle |
-| 3001 | Further Observation | 300107 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
 | 3020 | Cry From the Eleazar Hospital | 302016 | Spent Lua notify 302007 |
 | 10300 | （test）芭芭拉线玩法白盒 | 1030002 | NoFinishParent |
 | 10501 | To Mondstadt | 1050102 | TalkNeverBegins talk 1050112 |
@@ -198,7 +197,6 @@ still has to see; the JSON the command writes lists them per step.
 | 21029 | The Littlest Journey: Non-Emergency Food | 2102902 | AcceptNeverHolds `QUEST_COND_QUEST_VAR_EQUAL` |
 | 22001 | Pirate Invasion, in Liyue Harbor! | 2200104 | Cycle |
 | 22002 | Pirate Invasion, in Liyue Harbor! | 2200203 | Cycle |
-| 22007 | The Lost Relic | 2200707 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
 | 22017 | This Novel... Seems Familiar? | 2201703 | Cycle |
 | 22028 | O Shrine, Show Your Power Once Again! | 2202802 | TalkNeverBegins talk 2202802 |
 | 22036 | Inazuma Sales Specialist | 2203606 | TalkNeverBegins talk 2203606 |
@@ -209,10 +207,7 @@ still has to see; the JSON the command writes lists them per step.
 | 22305 | Diamond in the Rough... | 2230502 | Cycle |
 | 23012 | Meow... Meow meow? Meow! Meow. | 2301208 | TalkNeverBegins talk 2301217 |
 | 23019 | Problem Conversion | 2301903 | Spent Lua notify Q2301903 |
-| 23025 | To Measure the World! | 2302502 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
-| 23032 | Equivalent Exchange Once More | 2303202 | AcceptNeverHolds `QUEST_COND_QUEST_VAR_EQUAL` |
 | 40013 | The Final Riddle: A Secret Uncovered | 4001301 | ContentNeverHolds `QUEST_CONTENT_OBTAIN_ITEM` |
-| 40039 | Petal-Lit Ships Fish For the Moon | 4003922 | AcceptNeverHolds `QUEST_COND_QUEST_VAR_EQUAL` |
 | 40088 |  | 4008801 | NoFinishParent |
 | 40089 | Test of Courage | 4008914 | TalkNeverBegins talk 4008911 |
 | 41001 |  | 4100107 | NoFinishParent |
@@ -231,8 +226,6 @@ still has to see; the JSON the command writes lists them per step.
 | 71008 | A Little Game | 7100835 | Spent talk 7100837 |
 | 71012 | Time and Wind | 7101210 | Spent Lua notify 7101218_end |
 | 71021 |  | 7102101 | NoFinishParent |
-| 71022 | No Restoring This Past Land of Beauty | 7102208 | TalkMissing talk 0 |
-| 71044 | Surreptitious Seven-Star Seal Sundering | 7104405 | Spent talk 7104405 |
 | 71068 |  | 7106801 | Cycle |
 | 71079 |  | 7107911 | NoFinishParent |
 | 71658 |  | 7165808 | ContentNeverHolds `QUEST_CONTENT_TIME_VAR_PASS_DAY` |
@@ -246,7 +239,6 @@ still has to see; the JSON the command writes lists them per step.
 | 72109 |  | 7210915 | TalkMissing talk 0 |
 | 72128 |  | 7212813 | ContentNeverHolds `QUEST_CONTENT_QUEST_VAR_EQUAL` |
 | 72159 |  | 7215902 | Cycle |
-| 72199 | The Farmer's Treasure | 7219904 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
 | 72273 |  | 7227303 | Cycle |
 | 72277 |  | 7227702 | Cycle |
 | 72667 | Bait Resupply Plan | 7266703 | ContentNeverHolds `QUEST_CONTENT_OBTAIN_ITEM` |
@@ -254,11 +246,7 @@ still has to see; the JSON the command writes lists them per step.
 | 72805 |  | 7280501 | Cycle |
 | 72810 |  | 7281001 | Cycle |
 | 72811 |  | 7281101 | Cycle |
-| 73004 |  | 7300402 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
 | 73005 |  | 7300524 | Spent Lua notify 7300510_1 |
-| 73010 |  | 7301002 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
-| 73011 |  | 7301102 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
-| 73012 |  | 7301202 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
 | 73015 | Memory of Stone | 7301515 | Spent plot 7301504 |
 | 73063 | Risen Moon Chapter | 7306304 | AcceptNeverHolds `QUEST_COND_STATE_EQUAL` |
 | 73101 |  | 7310110 | Cycle |
@@ -276,7 +264,6 @@ still has to see; the JSON the command writes lists them per step.
 | 73217 |  | 7321701 | Cycle |
 | 73218 |  | 7321801 | Cycle |
 | 73230 |  | 7323006 | NoFinishParent |
-| 73242 |  | 7324202 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
 | 73243 |  | 7324301 | Cycle |
 | 73258 |  | 7325801 | NoFinishParent |
 | 73269 |  | 7326909 | ContentNeverHolds `QUEST_CONTENT_TIME_VAR_PASS_DAY` |
