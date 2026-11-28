@@ -134,23 +134,7 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
 
 /// Official `checkMpSceneEnterable` in order; the transfer awaiter and guard have no fact here.
 pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
-    let current = world
-        .get::<ScenePresence>(player)
-        .map(|presence| presence.scene_id);
-    let dest = world
-        .get::<Entering>(player)
-        .map(|entering| entering.dest.scene_id);
-    let scenes = [current, dest];
-    let single = scenes
-        .into_iter()
-        .flatten()
-        .any(|id| single_player(world, id));
-    if single {
-        return Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
-    }
-    if scenes == [None, None] {
-        return Err(Retcode::FAIL);
-    }
+    scenes_enterable(world, player)?;
     if play_scene(world, player).is_some_and(|scene| in_multistage(world, scene)) {
         return Err(Retcode::MP_IS_IN_MULTISTAGE);
     }
@@ -202,6 +186,29 @@ fn gallery_running(world: &World) -> bool {
 #[cfg(not(feature = "world-play"))]
 fn gallery_running(_: &World) -> bool {
     false
+}
+
+/// Official `checkMpSceneEnterable`'s reads of the current and the destination scene.
+pub(crate) fn scenes_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
+    let current = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let dest = world
+        .get::<Entering>(player)
+        .map(|entering| entering.dest.scene_id);
+    let scenes = [current, dest];
+    let single = scenes
+        .into_iter()
+        .flatten()
+        .any(|id| single_player(world, id));
+    if single {
+        return Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
+    }
+    if scenes == [None, None] {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
 }
 
 fn single_player(world: &World, scene_id: SceneId) -> bool {

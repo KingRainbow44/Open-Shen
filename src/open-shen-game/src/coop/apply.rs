@@ -718,6 +718,20 @@ mod tests {
     }
 
     #[test]
+    fn a_host_on_its_way_into_a_dungeon_can_still_agree() {
+        let (_, mut world, host) = booked();
+        testing::bound_for_dungeon(&mut world, host);
+        assert_eq!(answered_by(&mut world, HOST, true), Retcode::SUCC);
+        assert_eq!(allowed(&world), 1);
+
+        let (_, mut world, host) = booked();
+        testing::bound_for_dungeon(&mut world, host);
+        testing::ready(&mut world, host);
+        assert_eq!(answered_by(&mut world, HOST, true), Retcode::SUCC);
+        assert_eq!(allowed(&world), 1);
+    }
+
+    #[test]
     fn a_host_whose_mp_mode_is_unavailable_answers_without_judging() {
         let (_, mut world, host) = booked();
         testing::into_dungeon(&mut world, host, DungeonKind::Plot);

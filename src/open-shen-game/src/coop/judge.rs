@@ -16,6 +16,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::admit::AllowedGuests;
 use super::apply::Applying;
+use crate::multi::mp::scenes_enterable;
 
 /// Official `OPEN_STATE_MULTIPLAYER`.
 pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
@@ -189,14 +190,16 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
     Ok(())
 }
 
-/// Official `checkMyWorldEnterable`: co-op available, not leaving, not alone in a dungeon.
+/// Official `checkMpSceneEnterable`'s scene reads, then `checkMyWorldEnterable`.
 pub(crate) fn host_takes_guests(world: &World, host: Entity) -> Result<(), Retcode> {
+    scenes_enterable(world, host)?;
     if mp_mode_available(world, host).is_err() {
         return Err(Retcode::MP_MODE_NOT_AVAILABLE);
     }
     if world.get::<LeavingWorld>(host).is_some() {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
+    // Official `isInDungeon` reads the current scene only, never the transfer's destination.
     if in_dungeon(world, host) && world.resource::<WorldState>().mode == WorldMode::Single {
         return Err(Retcode::MP_PLAYER_IN_DUNGEON);
     }

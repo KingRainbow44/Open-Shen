@@ -2305,3 +2305,29 @@ the feature each proves:
   - BLOCKED, kept open: unloading a dropped home (Open questions 1 and 2, unanswered); the
     listing conditions 1233, 1251, 1226 and 1227 (MP-7), rechecked: no island party draft
     gallery, transfer guard, feature block or scene play battle exists on main yet.
+- [11-28-2026] (11:43:19) On `fix/game-mp-join-fail-in-dungeon-retcode` (MP-14): a guest
+  arriving while its host was mid-transfer into a domain got `JoinPlayerFailNotify` 1212, since
+  `host_admits` read the host's missing `ScenePresence` (gone from `EnterSceneReadyReq` until
+  `SceneInitFinishReq`) as a host not in its world. Official `checkMpSceneEnterable` answers 1248
+  (`MP_OWNER_IN_SINGLE_SCENE`) when the current or the destination scene is
+  `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` and -1 when there is neither, then `checkMyWorldEnterable`
+  answers 1236 only when the host's current scene is a dungeon of a single-player world
+  (`isInDungeon` never reads the destination). Before `EnterSceneReadyReq` the current scene is
+  still the big world, and until `SceneInitFinishReq` there is none, so official admits the guest
+  in both windows, and accepts an agree: `joinPlayerScene` takes the host's destination while it
+  is in transfer, else its current scene, swaps a dungeon for the host's main world scene and
+  joins at the host's spot there, or at the destination position for a big world destination.
+  `host_takes_guests` now runs those scene checks first (one helper with the mp listing's
+  `enterable`) and refuses 1236 on the current scene only; `host_admits` (and a guest's relogin)
+  join a host bound for a dungeon at the big world spot it left, a host bound for a big world
+  spot at that spot, and answer 1212 only for a host missing from its world. The 7.2 client has
+  no text for any of these codes. Tests
+  `a_host_bound_for_a_dungeon_before_ready_is_joined_in_the_big_world`,
+  `a_host_between_ready_and_init_finish_is_joined_where_it_left_the_big_world`,
+  `a_multiplayer_host_bound_for_a_dungeon_is_joined_where_it_left_the_big_world`,
+  `a_host_moving_between_big_world_spots_is_joined_at_its_destination`,
+  `a_host_in_no_scene_and_no_transfer_fails_the_join`,
+  `a_host_on_its_way_into_a_dungeon_can_still_agree` and
+  `a_host_in_or_bound_for_a_single_player_scene_fails_the_join_as_single_scene`, seen failing
+  first; `a_host_alone_in_the_dungeon_it_was_bound_for_fails_the_join_as_in_dungeon` pins the
+  unchanged 1236 once the host's dungeon has loaded.
