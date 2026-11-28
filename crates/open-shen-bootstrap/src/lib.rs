@@ -21,7 +21,7 @@ pub use args::{ArgsError, RunMode, ServerArgs, parse_args};
 pub use client_ip::{HttpConfig, ProxyRange, ProxyRangeError};
 pub use common::{CommonConfig, CryptoConfig, LogFormat, LoggingConfig, ServerSection};
 pub use doc::{ConfigDoc, ConfigError, ConfigSource};
-pub use entry::{Exit, log_config, main};
+pub use entry::{Exit, block_on_and_stop, log_config, main};
 pub use env::{ENV_PREFIX, EnvError};
 pub use health::ping;
 #[cfg(feature = "http")]

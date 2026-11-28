@@ -1,9 +1,11 @@
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use metrics_exporter_prometheus::ExporterFuture;
 use open_shen_transport::hub::{HubError, HubHandle, serve_hub};
 use open_shen_transport::{BackendConfig, Broker, Identity, ServiceKind};
+use tokio::runtime::Runtime;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info, info_span, warn};
 
@@ -13,6 +15,8 @@ use crate::{
 };
 
 const USAGE: &str = "usage: [--config <path>] [--health] [--help] [--version]";
+/// Worker threads still busy past this are left to the process exit, a wedged world's among them.
+const RUNTIME_STOP: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -56,7 +60,7 @@ where
             .enable_all()
             .build()
         {
-            Ok(runtime) => runtime.block_on(start(kind, args, load, run)),
+            Ok(runtime) => block_on_and_stop(runtime, start(kind, args, load, run)),
             Err(error) => {
                 eprintln!("tokio runtime: {error}");
                 Exit::Failed
@@ -64,6 +68,17 @@ where
         },
     };
     ExitCode::from(exit as u8)
+}
+
+/// `block_on`, then a bounded stop: dropping a runtime joins its workers with no timeout.
+pub fn block_on_and_stop<F: Future>(runtime: Runtime, future: F) -> F::Output {
+    block_on_within(runtime, future, RUNTIME_STOP)
+}
+
+fn block_on_within<F: Future>(runtime: Runtime, future: F, stop: Duration) -> F::Output {
+    let output = runtime.block_on(future);
+    runtime.shutdown_timeout(stop);
+    output
 }
 
 async fn start<C, E, Fut>(
@@ -290,6 +305,32 @@ mod tests {
         let run = |(), _, _| async { Err(std::io::Error::other("run was called")) };
         let exit = serve(ServiceKind::Sdk, &common, identity, (), None, shutdown, run).await;
         assert_eq!(exit, Exit::Clean);
+    }
+
+    #[test]
+    fn a_worker_stuck_in_a_poll_does_not_hold_the_runtime_s_stop() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .build()
+            .unwrap();
+        let started = std::time::Instant::now();
+
+        block_on_within(
+            runtime,
+            async {
+                let (running, wedged) = tokio::sync::oneshot::channel();
+                tokio::spawn(async move {
+                    running.send(()).unwrap();
+                    loop {
+                        std::thread::park();
+                    }
+                });
+                wedged.await.unwrap();
+            },
+            Duration::from_millis(100),
+        );
+
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

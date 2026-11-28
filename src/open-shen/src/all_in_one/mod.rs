@@ -13,7 +13,7 @@ use metrics::NoopRecorder;
 use open_shen_admin::{AdminConfig, TokenAuth};
 use open_shen_bootstrap::{
     CommonConfig, ConfigDoc, ConfigError, Exit, LoggingConfig, RunMode, ServerArgs, ShutdownSignal,
-    init_logging, install_metrics, log_config, parse_args, ping,
+    block_on_and_stop, init_logging, install_metrics, log_config, parse_args, ping,
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
@@ -155,7 +155,7 @@ pub fn main() -> ExitCode {
                 .enable_all()
                 .build()
             {
-                Ok(runtime) => runtime.block_on(start(config.as_deref())),
+                Ok(runtime) => block_on_and_stop(runtime, start(config.as_deref())),
                 Err(error) => {
                     eprintln!("tokio runtime: {error}");
                     Exit::Failed
