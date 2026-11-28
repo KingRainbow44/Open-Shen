@@ -12195,7 +12195,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
     B's co-op setting is on anything but "no entry"; A refreshes the co-op screen's list of nearby
     players and B is listed. B enters a domain alone; within a few seconds A's search for B shows
     the not-found message and B is gone from A's refreshed list.
-  - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and sees A with the right level and name card; B joins and A's world shows two players.
+  - [x] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and sees A with the right level and name card; B joins and A's world shows two players.
   - [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and sees B, and A's join attempt shows the client's blacklist message without B receiving a request.
   - [x] **In-game:** A joins B's world and goes back to A's own world, leaving B alone in co-op
     mode; B enters a domain. A's search for B still shows B's card and B stays in A's list, as
@@ -12211,18 +12211,18 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [ ] **In-game:** A and B enter freely; B joins A's world; client C's co-op list shows A with two players and never B, and a uid search for B answers that the player is not online.
 - [x] **MP-62** "No entry" holds the player's last listing until it opens its world again.
   - unit-tested: game `no_enter_holds_the_last_listing_until_the_player_opens_again`
-  - [ ] **In-game:** B, alone, switches its co-op setting from "enter freely" to "no entry"; A refreshes the co-op list and B is not joinable; B switches back and A sees B listed again.
+  - [x] **In-game:** B, alone, switches its co-op setting from "enter freely" to "no entry"; A refreshes the co-op list and B is not joinable; B switches back and A sees B listed again.
 - [x] **MP-63** A full world unlists its host, unless "no entry" already holds the listing.
   - unit-tested: game `a_full_world_unlists_its_host_unless_no_enter_holds_it_first`
   - [ ] **In-game:** with B hosting three guests, a fifth client refreshes the co-op list; B is not listed, and once one guest leaves B is listed again.
 - [x] **MP-64** A host alone in a dungeon is unlisted until it leaves.
   - unit-tested: game `a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves`
-  - [ ] **In-game:** B, alone and entering freely, enters Domain 5008; A refreshes the co-op list and B is not listed; after B leaves the domain, B is listed again.
+  - [x] **In-game:** B, alone and entering freely, enters Domain 5008; A refreshes the co-op list and B is not listed; after B leaves the domain, B is listed again.
 - [x] **MP-65** A player without co-op unlocked (adventure rank or quest) is unlisted until it unlocks; MP-4's third check sees it from the search side.
   - unit-tested: game `a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks`
 - [x] **MP-66** A logout takes the player off the co-op directory at once.
   - unit-tested: game `a_logout_takes_the_player_off_the_directory`
-  - [ ] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
+  - [x] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
 - [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251), mp block (1226) and direct battle (1227).
   - partial: every other `checkMpSceneEnterable` condition is built / none of these four has a fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1251's transfer guard starts only in the coin collect activity (a stub), the brick breaker and lantern rite boat multistage plays (not built) and an official GM command; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks; 1227's scene play battles cannot start on 7.2 (051 Progress 11-22)
   - blocked: prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles)
