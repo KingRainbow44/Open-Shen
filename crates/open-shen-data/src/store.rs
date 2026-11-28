@@ -147,8 +147,9 @@ impl Store {
         account: AccountId,
         now: UnixMillis,
         purge_after: UnixMillis,
+        stamp: UnixMillis,
     ) -> Result<(), DataError> {
-        forward!(self.mark_account_deleted(account, now, purge_after))
+        forward!(self.mark_account_deleted(account, now, purge_after, stamp))
     }
 
     pub async fn reactivate_account(

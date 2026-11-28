@@ -219,10 +219,11 @@ impl MongoStore {
         let mut lowered = row.clone();
         lowered.username = row.username.to_lowercase();
         lowered.email = row.email.as_deref().map(str::to_lowercase);
-        lowered.updated_at = now;
+        let mut fields = account_fields(&lowered);
+        fields.remove("updated_at");
 
         let filter = doc! { "_id": i64::from(row.id.0) };
-        let update = doc! { "$set": account_fields(&lowered) };
+        let update = doc! { "$set": fields, "$max": stamp(now) };
         match self.table(ACCOUNT).update_one(filter, update).await {
             Ok(_) => Ok(()),
             Err(error) if is_duplicate(&error) => Err(self
@@ -238,13 +239,13 @@ impl MongoStore {
         permissions: &PermissionSet,
         now: UnixMillis,
     ) -> Result<Option<AccountRow>, DataError> {
-        let set = doc! {
-            "permissions": permissions.to_db_string(),
-            "updated_at": stored_millis(now),
+        let update = doc! {
+            "$set": { "permissions": permissions.to_db_string() },
+            "$max": stamp(now),
         };
         let updated = self
             .table(ACCOUNT)
-            .find_one_and_update(doc! { "_id": i64::from(account.0) }, doc! { "$set": set })
+            .find_one_and_update(doc! { "_id": i64::from(account.0) }, update)
             .return_document(ReturnDocument::After)
             .await?;
         updated.as_ref().map(account_row).transpose()
@@ -256,10 +257,10 @@ impl MongoStore {
         country: &str,
         now: UnixMillis,
     ) -> Result<bool, DataError> {
-        let set = doc! { "country": country, "updated_at": stored_millis(now) };
+        let update = doc! { "$set": { "country": country }, "$max": stamp(now) };
         let updated = self
             .table(ACCOUNT)
-            .update_one(doc! { "_id": i64::from(account.0) }, doc! { "$set": set })
+            .update_one(doc! { "_id": i64::from(account.0) }, update)
             .await?;
         Ok(updated.matched_count > 0)
     }
@@ -297,10 +298,10 @@ impl MongoStore {
         let set = doc! {
             "banned_until": until.map(stored_millis),
             "ban_reason": until.map(|_| reason),
-            "updated_at": stored_millis(now),
         };
+        let update = doc! { "$set": set, "$max": stamp(now) };
         self.table(ACCOUNT)
-            .update_one(doc! { "_id": i64::from(account.0) }, doc! { "$set": set })
+            .update_one(doc! { "_id": i64::from(account.0) }, update)
             .await?;
         Ok(())
     }
@@ -310,15 +311,15 @@ impl MongoStore {
         account: AccountId,
         now: UnixMillis,
         purge_after: UnixMillis,
+        stamp_at: UnixMillis,
     ) -> Result<(), DataError> {
         let filter = doc! { "_id": i64::from(account.0), "deleted_at": Bson::Null };
         let set = doc! {
             "deleted_at": stored_millis(now),
             "purge_after": stored_millis(purge_after),
-            "updated_at": stored_millis(now),
         };
         self.table(ACCOUNT)
-            .update_one(filter, doc! { "$set": set })
+            .update_one(filter, doc! { "$set": set, "$max": stamp(stamp_at) })
             .await?;
         Ok(())
     }
@@ -329,14 +330,10 @@ impl MongoStore {
         now: UnixMillis,
     ) -> Result<bool, DataError> {
         let filter = doc! { "_id": i64::from(account.0), "deleted_at": { "$ne": Bson::Null } };
-        let set = doc! {
-            "deleted_at": Bson::Null,
-            "purge_after": Bson::Null,
-            "updated_at": stored_millis(now),
-        };
+        let set = doc! { "deleted_at": Bson::Null, "purge_after": Bson::Null };
         let updated = self
             .table(ACCOUNT)
-            .update_one(filter, doc! { "$set": set })
+            .update_one(filter, doc! { "$set": set, "$max": stamp(now) })
             .await?;
         Ok(updated.matched_count > 0)
     }
@@ -438,13 +435,10 @@ impl MongoStore {
         let mut changed = Vec::with_capacity(matching.len());
         for found in &matching {
             let id = Fields::new(found, ACCOUNT, "permissions").int("_id")?;
-            let set = doc! { "permissions": to, "updated_at": stored_millis(now) };
+            let update = doc! { "$set": { "permissions": to }, "$max": stamp(now) };
             let updated = self
                 .table(ACCOUNT)
-                .find_one_and_update(
-                    doc! { "_id": id, "permissions": from },
-                    doc! { "$set": set },
-                )
+                .find_one_and_update(doc! { "_id": id, "permissions": from }, update)
                 .return_document(ReturnDocument::After)
                 .await?;
             if let Some(updated) = updated {
@@ -1687,6 +1681,11 @@ fn account_fields(row: &AccountRow) -> Document {
         "updated_at": stored_millis(row.updated_at),
         "names": names,
     }
+}
+
+/// For `$max`, so a write stamped behind the row never moves its `updated_at` back.
+fn stamp(now: UnixMillis) -> Document {
+    doc! { "updated_at": stored_millis(now) }
 }
 
 fn account_row(found: &Document) -> Result<AccountRow, DataError> {

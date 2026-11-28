@@ -439,7 +439,7 @@ impl Accounts {
         }
         let purge_after = now.saturating_add(self.delete_grace);
         self.store
-            .mark_account_deleted(account, now, purge_after)
+            .mark_account_deleted(account, now, purge_after, now)
             .await?;
         let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
