@@ -74,7 +74,13 @@ impl Run {
 
     /// The coin after `delta`, `None` when it stays; no limit is known, so only `u32` bounds it.
     pub(crate) fn change_coin(&mut self, delta: i64) -> Result<Option<u32>, Retcode> {
-        let next = i64::from(self.coin) + delta;
+        let Some(next) = i64::from(self.coin).checked_add(delta) else {
+            return Err(if delta > 0 {
+                Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT
+            } else {
+                Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH
+            });
+        };
         if next < 0 {
             return Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH);
         }
@@ -155,6 +161,21 @@ mod tests {
             Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT)
         );
         assert_eq!((short.coin, full.coin), (10, u32::MAX));
+    }
+
+    #[test]
+    fn a_delta_past_i64_is_refused_by_its_sign() {
+        let mut run = run_with_coin(10);
+
+        assert_eq!(
+            run.change_coin(i64::MAX),
+            Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT)
+        );
+        assert_eq!(
+            run.change_coin(i64::MIN),
+            Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH)
+        );
+        assert_eq!(run.coin, 10);
     }
 
     #[test]
