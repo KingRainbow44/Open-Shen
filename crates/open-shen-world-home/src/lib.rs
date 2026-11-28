@@ -11,6 +11,7 @@ pub mod error;
 pub mod events;
 pub mod fish;
 pub mod frames;
+pub mod galleries;
 pub mod groups;
 mod handlers;
 pub mod marks;
@@ -86,6 +87,7 @@ fn init(world: &mut World, init: &WorldInit) {
     }
     init_resources(world);
     root::spawn_root(world, init.owner);
+    galleries::register(world);
     shop::start_timer(world);
     world
         .resource_mut::<InfoHooks>()

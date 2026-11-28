@@ -3,6 +3,13 @@ message HomeAnimalBin
   field 1 furniture_id uint32 implicit
   field 2 pos open_shen.common.VecBin implicit
   field 3 rot open_shen.common.VecBin implicit
+message HomeBalloonRecordBin
+  field 1 runs HomeBalloonRunBin repeated
+message HomeBalloonRunBin
+  field 1 player HomeGroupPlayerBin implicit
+  field 2 score uint32 implicit
+  field 3 timestamp_s uint32 implicit
+  field 4 hit_count uint32 implicit
 message HomeBasicCompBin
   field 1 level uint32 implicit
   field 2 exp uint64 implicit
@@ -80,6 +87,9 @@ message HomeGroupPlayerBin
 message HomeGroupRecordBin
   field 1 group_id uint32 implicit
   field 2 stake HomeStakeRecordBin implicit oneof detail
+  field 3 racing HomeRacingRecordBin implicit oneof detail
+  field 4 balloon HomeBalloonRecordBin implicit oneof detail
+  field 5 seek HomeSeekRecordBin implicit oneof detail
 message HomeGroupRecordCompBin
   field 1 records HomeGroupRecordBin repeated
 message HomeLimitedShopCompBin
@@ -126,6 +136,12 @@ message HomePondBin
 message HomePoseBin
   field 1 pos open_shen.common.VecBin implicit
   field 2 rot open_shen.common.VecBin implicit
+message HomeRacingRecordBin
+  field 1 runs HomeRacingRunBin repeated
+message HomeRacingRunBin
+  field 1 player HomeGroupPlayerBin implicit
+  field 2 timestamp_s uint32 implicit
+  field 3 use_time_s uint32 implicit
 message HomeSceneArrangementBin
   field 1 scene_id uint32 implicit
   field 2 blocks HomeBlockBin repeated
@@ -147,6 +163,14 @@ message HomeScenePointFishBin
   field 2 scene_id uint32 implicit
   field 3 local_entity_id uint32 implicit
   field 4 fish_ids uint32 repeated
+message HomeSeekRecordBin
+  field 1 rounds HomeSeekRoundBin repeated
+message HomeSeekRoundBin
+  field 1 timestamp_s uint32 implicit
+  field 2 scores HomeSeekScoreBin repeated
+message HomeSeekScoreBin
+  field 1 player HomeGroupPlayerBin implicit
+  field 2 score uint32 implicit
 message HomeShopPoolRecordBin
   field 1 pool_id uint32 implicit
   field 2 goods uint32 repeated

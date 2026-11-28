@@ -4,7 +4,9 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::HomeGroupPlayerInfo;
+use open_shen_proto::game::{
+    HomeGroupPlayerInfo, HomeSeekFurnitureOneRecord, HomeSeekFurniturePlayerScore,
+};
 use open_shen_types::{GroupId, Uid};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
@@ -23,16 +25,25 @@ pub struct HomeGroupRecords(pub BTreeMap<GroupId, GroupRecord>);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum GroupRecord {
+    /// Fastest first; a player may hold several entries.
+    Racing(Vec<RacingRecord>),
+    /// Highest first; a player may hold several entries.
+    Balloon(Vec<BalloonRecord>),
     /// Newest first.
     Stake(VecDeque<StakePlay>),
+    /// Newest first.
+    Seek(VecDeque<SeekRound>),
 }
 
 impl GroupRecord {
     /// Official `createRecord`: `None` for a type that keeps no record.
     fn new(kind: GroupRecordType) -> Option<Self> {
         match kind {
+            GroupRecordType::Racing => Some(Self::Racing(Vec::new())),
+            GroupRecordType::Balloon => Some(Self::Balloon(Vec::new())),
             GroupRecordType::Stake => Some(Self::Stake(VecDeque::new())),
-            _ => None,
+            GroupRecordType::Seek => Some(Self::Seek(VecDeque::new())),
+            GroupRecordType::None | GroupRecordType::Explosion => None,
         }
     }
 }
@@ -42,6 +53,50 @@ impl GroupRecord {
 pub struct StakePlay {
     pub timestamp_s: u32,
     pub players: Vec<HomeGroupPlayerInfo>,
+}
+
+/// Official `RacingGalleryRecord`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RacingRecord {
+    pub player: HomeGroupPlayerInfo,
+    pub timestamp_s: u32,
+    pub use_time_s: u32,
+}
+
+/// Official `BalloonGalleryRecord`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BalloonRecord {
+    pub player: HomeGroupPlayerInfo,
+    pub score: u32,
+    pub timestamp_s: u32,
+    pub hit_count: u32,
+}
+
+/// Official `SeekFurnitureOneRecord`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SeekRound {
+    pub timestamp_s: u32,
+    pub scores: Vec<SeekScore>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SeekScore {
+    pub player: HomeGroupPlayerInfo,
+    pub score: u32,
+}
+
+/// One finished run of a ranked kind, as the gallery settles it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Run {
+    Racing { use_time_s: u32 },
+    Balloon { score: u32, hit_count: u32 },
+}
+
+/// Official `GallerySettleRankInfo`: the run's 1-based place, 0 when nothing was added.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rank {
+    pub rank: u32,
+    pub is_new_record: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -108,12 +163,94 @@ pub fn add_stake_play(
         players,
     };
     with_record(world, group, |record, limit| {
-        let GroupRecord::Stake(plays) = record;
+        let GroupRecord::Stake(plays) = record else {
+            return Err(RecordError::OtherKind(group));
+        };
         engaged(play.players.len())?;
         plays.push_front(play);
         plays.truncate(limit);
         Ok(())
     })
+}
+
+/// Official racing and balloon `addRecord`: `uid`'s run placed by its time or score.
+pub fn add_run(world: &mut World, group: GroupId, uid: Uid, run: Run) -> Result<Rank, RecordError> {
+    let player = group_player(world, uid);
+    let timestamp_s = now_s(world);
+    with_record(world, group, |record, limit| match (record, run) {
+        (GroupRecord::Racing(runs), Run::Racing { use_time_s }) => {
+            let entry = RacingRecord {
+                player,
+                timestamp_s,
+                use_time_s,
+            };
+            let behind = |held: &RacingRecord| held.use_time_s > use_time_s;
+            Ok(place(runs, entry, behind, |held| held.player.uid, limit))
+        }
+        (GroupRecord::Balloon(runs), Run::Balloon { score, hit_count }) => {
+            let entry = BalloonRecord {
+                player,
+                score,
+                timestamp_s,
+                hit_count,
+            };
+            let behind = |held: &BalloonRecord| held.score < score;
+            Ok(place(runs, entry, behind, |held| held.player.uid, limit))
+        }
+        _ => Err(RecordError::OtherKind(group)),
+    })
+}
+
+/// Official seek `addRecord`: the round goes first, the oldest past the limit goes.
+pub fn add_seek_round(
+    world: &mut World,
+    group: GroupId,
+    round: SeekRound,
+) -> Result<(), RecordError> {
+    with_record(world, group, |record, limit| {
+        let GroupRecord::Seek(rounds) = record else {
+            return Err(RecordError::OtherKind(group));
+        };
+        engaged(round.scores.len())?;
+        rounds.push_front(round);
+        rounds.truncate(limit);
+        Ok(())
+    })
+}
+
+/// Before the first entry it beats (ties go after), else last while under the limit.
+fn place<T>(
+    entries: &mut Vec<T>,
+    entry: T,
+    beats: impl Fn(&T) -> bool,
+    uid_of: impl Fn(&T) -> u32,
+    limit: usize,
+) -> Rank {
+    let uid = uid_of(&entry);
+    let mut rank = Rank {
+        rank: 1,
+        is_new_record: true,
+    };
+    let mut at = None;
+    for (index, held) in entries.iter().enumerate() {
+        if beats(held) {
+            at = Some(index);
+            break;
+        }
+        if uid_of(held) == uid {
+            rank.is_new_record = false;
+        }
+        rank.rank += 1;
+    }
+
+    match at {
+        Some(index) => entries.insert(index, entry),
+        None if entries.len() < limit => entries.push(entry),
+        None => {}
+    }
+    entries.truncate(limit);
+
+    rank
 }
 
 /// Official `addRecord`: the group's record, made first if new, which stays when `add` fails.
@@ -148,8 +285,26 @@ fn engaged(count: usize) -> Result<(), RecordError> {
 }
 
 /// Official `TimeUtils::getNow`.
-fn now_s(world: &World) -> u32 {
+pub(crate) fn now_s(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
+}
+
+/// Also the round of `HomeSeekFurnitureGalleryScoreNotify`.
+pub fn seek_to_client(round: &SeekRound) -> HomeSeekFurnitureOneRecord {
+    let scores = round
+        .scores
+        .iter()
+        .map(|score| HomeSeekFurniturePlayerScore {
+            player_info: Some(score.player.clone()),
+            score: score.score,
+            ..HomeSeekFurniturePlayerScore::default()
+        });
+
+    HomeSeekFurnitureOneRecord {
+        engaged_player_score_list: scores.collect(),
+        timestamp: round.timestamp_s,
+        ..HomeSeekFurnitureOneRecord::default()
+    }
 }
 
 #[cfg(test)]
@@ -159,7 +314,10 @@ mod tests {
     use open_shen_world_scene::peer::Peer;
 
     use super::*;
-    use crate::testing::{EXTERIOR, GUEST, MONDAY, OWNER, RECORD_LIMIT, STAKE_GROUP, world};
+    use crate::testing::{
+        BALLOON_GROUP, EXTERIOR, GUEST, MONDAY, OWNER, RACING_GROUP, RECORD_LIMIT, SEEK_GROUP,
+        STAKE_GROUP, world,
+    };
 
     const STRANGER: Uid = Uid(9);
 
@@ -227,8 +385,26 @@ mod tests {
     }
 
     fn plays(world: &World) -> Vec<StakePlay> {
-        match &records(world)[&STAKE_GROUP] {
-            GroupRecord::Stake(plays) => plays.iter().cloned().collect(),
+        let GroupRecord::Stake(plays) = &records(world)[&STAKE_GROUP] else {
+            panic!("a stake record");
+        };
+        plays.iter().cloned().collect()
+    }
+
+    /// `(uid, use time)` of the racing group's runs, fastest first.
+    fn racing(world: &World) -> Vec<(u32, u32)> {
+        let GroupRecord::Racing(runs) = &records(world)[&RACING_GROUP] else {
+            panic!("a racing record");
+        };
+        runs.iter()
+            .map(|run| (run.player.uid, run.use_time_s))
+            .collect()
+    }
+
+    fn rank(rank: u32, is_new_record: bool) -> Rank {
+        Rank {
+            rank,
+            is_new_record,
         }
     }
 
@@ -306,5 +482,83 @@ mod tests {
 
         assert_eq!(result, Err(RecordError::PlayerCount(5)));
         assert!(plays(&world).is_empty());
+    }
+
+    #[test]
+    fn a_racing_run_goes_before_the_first_slower_one_and_ranks_new_unless_the_player_is_ahead() {
+        let (mut world, _) = stake_world(SceneKind::HomeWorld, &[OWNER, GUEST]);
+        let mut add = |uid, use_time_s| {
+            add_run(&mut world, RACING_GROUP, uid, Run::Racing { use_time_s }).unwrap()
+        };
+
+        let ranks = [
+            add(OWNER, 50),
+            add(GUEST, 40),
+            add(OWNER, 45),
+            add(OWNER, 60),
+        ];
+
+        assert_eq!(
+            ranks,
+            [rank(1, true), rank(1, true), rank(2, true), rank(4, false)]
+        );
+        assert_eq!(racing(&world), [(2, 40), (1, 45), (1, 50)]);
+    }
+
+    #[test]
+    fn a_balloon_run_ties_after_the_equal_score() {
+        let (mut world, _) = stake_world(SceneKind::HomeWorld, &[OWNER, GUEST]);
+        let run = |score| Run::Balloon {
+            score,
+            hit_count: 1,
+        };
+        add_run(&mut world, BALLOON_GROUP, OWNER, run(80)).unwrap();
+
+        let tied = add_run(&mut world, BALLOON_GROUP, GUEST, run(80)).unwrap();
+        let best = add_run(&mut world, BALLOON_GROUP, GUEST, run(90)).unwrap();
+
+        assert_eq!((tied, best), (rank(2, true), rank(1, true)));
+        let GroupRecord::Balloon(runs) = &records(&world)[&BALLOON_GROUP] else {
+            panic!("a balloon record");
+        };
+        let scores: Vec<(u32, u32)> = runs.iter().map(|run| (run.player.uid, run.score)).collect();
+        assert_eq!(scores, [(2, 90), (1, 80), (2, 80)]);
+    }
+
+    #[test]
+    fn a_seek_round_goes_first_and_needs_one_to_four_players() {
+        let (mut world, _) = stake_world(SceneKind::HomeWorld, &[OWNER]);
+        let round = |count: u32| SeekRound {
+            timestamp_s: count,
+            scores: (0..count)
+                .map(|uid| SeekScore {
+                    player: info(Uid(uid)),
+                    score: uid,
+                })
+                .collect(),
+        };
+        add_seek_round(&mut world, SEEK_GROUP, round(1)).unwrap();
+
+        let second = add_seek_round(&mut world, SEEK_GROUP, round(2));
+        let empty = add_seek_round(&mut world, SEEK_GROUP, round(0));
+
+        assert_eq!((second, empty), (Ok(()), Err(RecordError::PlayerCount(0))));
+        let GroupRecord::Seek(rounds) = &records(&world)[&SEEK_GROUP] else {
+            panic!("a seek record");
+        };
+        let stamps: Vec<u32> = rounds.iter().map(|round| round.timestamp_s).collect();
+        assert_eq!(stamps, [2, 1]);
+    }
+
+    #[test]
+    fn a_run_on_a_group_keeping_another_kind_is_refused() {
+        let (mut world, scene) = stake_world(SceneKind::HomeWorld, &[OWNER]);
+        add_stake_play(&mut world, scene, STAKE_GROUP, &[OWNER]).unwrap();
+
+        let run = Run::Racing { use_time_s: 9 };
+        let refused = add_run(&mut world, STAKE_GROUP, OWNER, run);
+
+        assert_eq!(refused, Err(RecordError::OtherKind(STAKE_GROUP)));
+        assert_eq!(plays(&world).len(), 1);
     }
 }

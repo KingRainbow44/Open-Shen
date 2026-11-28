@@ -60,6 +60,10 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
   `apply_custom_edit` (the repair against owned parts), `custom_info`
   (`HomeCustomFurnitureInfoNotify`).
+- `src/galleries.rs`: The home gallery kinds on world-play's engine, registered in a home world
+  (official `HomeRacingGallery`, `HomeBalloonGallery`, `HomeSeekFurnitureGallery`): the control
+  group from the row's `groupFurnitureId` config, `HomeGalleryInPlayingNotify` to a player entering
+  who is not in it, the scores, the settle notifies and the runs added to the group's record.
 - `src/groups.rs`: `home_groups` (official `updateSceneGroups` and `updateHomeGroupData`: each
   group piece's scene group from 017's `furniture_groups`, centred on the root, its virtual pieces
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
@@ -97,7 +101,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   made from its piece's record type and kept when an add fails), `group_player` (official
   `fromPlayer`, from the player's card), `add_stake_play` (Lua `UpdateStakeHomePlayRecord`: the
   listed players standing in a home scene, 1 to 4, newest first, trimmed to
-  `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT`).
+  `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT`), `add_run` (racing and balloon runs placed
+  by time or score, with their rank) and `add_seek_round`, `seek_to_client`.
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
@@ -119,8 +124,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/summon.rs`: `HomeSummons`, `SummonEvent`, `summon_row` (official `isEventCanSummon`),
   `summon` and `finish` (`HomeAvatarSummonEventReq`, `HomeAvatarSummonFinishReq`, the running
   list to everyone in the home), `clear_all` (after a save or realm change), `notify_after_init`.
-- `src/testing.rs`: Home tables, arrangements, a bare home world, and a live one
-  (`live_world_with`) with `crop_gadgets` for the crop tests.
+- `src/testing.rs`: Home tables (the four record-keeping group pieces among them),
+  arrangements, a bare home world, and a live one (`live_world_with`, or `live_world_from` a
+  changed `live_pack`) with `crop_gadgets` for the crop tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
   the main house's room), `furniture_needed`, `block_load_cost`; block by block as official
   `checkArrangementData` after the persistent check against the default save's blocks (official

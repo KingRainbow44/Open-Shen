@@ -18,16 +18,19 @@ use crate::module::{HomeModules, ModuleState};
 use crate::plant::{Field, HomeFields, SubField, sown_gathers};
 use crate::proto::home_group_record_bin::Detail;
 use crate::proto::{
-    HomeAnimalBin, HomeBasicCompBin, HomeBlockBin, HomeCustomFurnitureBin,
-    HomeCustomFurnitureCompBin, HomeCustomNodeBin, HomeCustomSuiteBin, HomeDjinnSpotBin,
-    HomeDotPatternBin, HomeFieldBin, HomeFishCompBin, HomeFurnitureBin, HomeFurnitureGroupBin,
-    HomeGroupPlayerBin, HomeGroupRecordBin, HomeGroupRecordCompBin, HomeLimitedShopCompBin,
-    HomeModuleBin, HomeNpcBin, HomePictureFrameBin, HomePictureFrameCompBin, HomePlantCompBin,
-    HomePlantFieldBin, HomePlantSubFieldBin, HomePondBin, HomePoseBin, HomeSceneArrangementBin,
-    HomeSceneCompBin, HomeScenePointFishBin, HomeShopPoolRecordBin, HomeStakePlayBin,
-    HomeStakeRecordBin, HomeSuiteBin,
+    HomeAnimalBin, HomeBalloonRecordBin, HomeBalloonRunBin, HomeBasicCompBin, HomeBlockBin,
+    HomeCustomFurnitureBin, HomeCustomFurnitureCompBin, HomeCustomNodeBin, HomeCustomSuiteBin,
+    HomeDjinnSpotBin, HomeDotPatternBin, HomeFieldBin, HomeFishCompBin, HomeFurnitureBin,
+    HomeFurnitureGroupBin, HomeGroupPlayerBin, HomeGroupRecordBin, HomeGroupRecordCompBin,
+    HomeLimitedShopCompBin, HomeModuleBin, HomeNpcBin, HomePictureFrameBin,
+    HomePictureFrameCompBin, HomePlantCompBin, HomePlantFieldBin, HomePlantSubFieldBin,
+    HomePondBin, HomePoseBin, HomeRacingRecordBin, HomeRacingRunBin, HomeSceneArrangementBin,
+    HomeSceneCompBin, HomeScenePointFishBin, HomeSeekRecordBin, HomeSeekRoundBin, HomeSeekScoreBin,
+    HomeShopPoolRecordBin, HomeStakePlayBin, HomeStakeRecordBin, HomeSuiteBin,
 };
-use crate::records::{GroupRecord, HomeGroupRecords, StakePlay};
+use crate::records::{
+    BalloonRecord, GroupRecord, HomeGroupRecords, RacingRecord, SeekRound, SeekScore, StakePlay,
+};
 use crate::root::{HomeClock, HomeLevel, HomeOwnerCard};
 use crate::shop::{DjinnSpot, HomeLimitedShop};
 
@@ -854,18 +857,99 @@ fn load_records(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 fn record_to_bin(record: &GroupRecord) -> Detail {
     match record {
+        GroupRecord::Racing(runs) => Detail::Racing(HomeRacingRecordBin {
+            runs: runs.iter().map(racing_run_to_bin).collect(),
+            ..HomeRacingRecordBin::default()
+        }),
+        GroupRecord::Balloon(runs) => Detail::Balloon(HomeBalloonRecordBin {
+            runs: runs.iter().map(balloon_run_to_bin).collect(),
+            ..HomeBalloonRecordBin::default()
+        }),
         GroupRecord::Stake(plays) => Detail::Stake(HomeStakeRecordBin {
             plays: plays.iter().map(stake_play_to_bin).collect(),
             ..HomeStakeRecordBin::default()
+        }),
+        GroupRecord::Seek(rounds) => Detail::Seek(HomeSeekRecordBin {
+            rounds: rounds.iter().map(seek_round_to_bin).collect(),
+            ..HomeSeekRecordBin::default()
         }),
     }
 }
 
 fn record_from_bin(detail: Detail) -> GroupRecord {
     match detail {
+        Detail::Racing(racing) => {
+            GroupRecord::Racing(racing.runs.into_iter().map(racing_run_from_bin).collect())
+        }
+        Detail::Balloon(balloon) => {
+            GroupRecord::Balloon(balloon.runs.into_iter().map(balloon_run_from_bin).collect())
+        }
         Detail::Stake(stake) => {
             GroupRecord::Stake(stake.plays.into_iter().map(stake_play_from_bin).collect())
         }
+        Detail::Seek(seek) => {
+            GroupRecord::Seek(seek.rounds.into_iter().map(seek_round_from_bin).collect())
+        }
+    }
+}
+
+fn racing_run_to_bin(run: &RacingRecord) -> HomeRacingRunBin {
+    HomeRacingRunBin {
+        player: Some(player_to_bin(&run.player)),
+        timestamp_s: run.timestamp_s,
+        use_time_s: run.use_time_s,
+        ..HomeRacingRunBin::default()
+    }
+}
+
+fn racing_run_from_bin(bin: HomeRacingRunBin) -> RacingRecord {
+    RacingRecord {
+        player: player_from_bin(bin.player.unwrap_or_default()),
+        timestamp_s: bin.timestamp_s,
+        use_time_s: bin.use_time_s,
+    }
+}
+
+fn balloon_run_to_bin(run: &BalloonRecord) -> HomeBalloonRunBin {
+    HomeBalloonRunBin {
+        player: Some(player_to_bin(&run.player)),
+        score: run.score,
+        timestamp_s: run.timestamp_s,
+        hit_count: run.hit_count,
+        ..HomeBalloonRunBin::default()
+    }
+}
+
+fn balloon_run_from_bin(bin: HomeBalloonRunBin) -> BalloonRecord {
+    BalloonRecord {
+        player: player_from_bin(bin.player.unwrap_or_default()),
+        score: bin.score,
+        timestamp_s: bin.timestamp_s,
+        hit_count: bin.hit_count,
+    }
+}
+
+fn seek_round_to_bin(round: &SeekRound) -> HomeSeekRoundBin {
+    let score = |score: &SeekScore| HomeSeekScoreBin {
+        player: Some(player_to_bin(&score.player)),
+        score: score.score,
+        ..HomeSeekScoreBin::default()
+    };
+    HomeSeekRoundBin {
+        timestamp_s: round.timestamp_s,
+        scores: round.scores.iter().map(score).collect(),
+        ..HomeSeekRoundBin::default()
+    }
+}
+
+fn seek_round_from_bin(bin: HomeSeekRoundBin) -> SeekRound {
+    let score = |score: HomeSeekScoreBin| SeekScore {
+        player: player_from_bin(score.player.unwrap_or_default()),
+        score: score.score,
+    };
+    SeekRound {
+        timestamp_s: bin.timestamp_s,
+        scores: bin.scores.into_iter().map(score).collect(),
     }
 }
 
@@ -1167,11 +1251,30 @@ mod tests {
             timestamp_s: 1_700_000_000,
             players: vec![player],
         };
-        let stake = GroupRecord::Stake([play].into());
-        entity.insert(HomeGroupRecords(BTreeMap::from([(
-            GroupId(420070001),
-            stake,
-        )])));
+        let racing = RacingRecord {
+            player: play.players[0].clone(),
+            timestamp_s: 1_700_000_001,
+            use_time_s: 40,
+        };
+        let balloon = BalloonRecord {
+            player: play.players[0].clone(),
+            score: 80,
+            timestamp_s: 1_700_000_002,
+            hit_count: 2,
+        };
+        let seek = SeekRound {
+            timestamp_s: 1_700_000_003,
+            scores: vec![SeekScore {
+                player: play.players[0].clone(),
+                score: 3,
+            }],
+        };
+        entity.insert(HomeGroupRecords(BTreeMap::from([
+            (GroupId(420010001), GroupRecord::Racing(vec![racing])),
+            (GroupId(420020001), GroupRecord::Balloon(vec![balloon])),
+            (GroupId(420070001), GroupRecord::Stake([play].into())),
+            (GroupId(420080001), GroupRecord::Seek([seek].into())),
+        ])));
         entity.insert(HomeFish {
             ponds: BTreeMap::from([(1, BTreeMap::from([(30, pond)]))]),
             points: BTreeMap::from([(

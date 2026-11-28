@@ -240,7 +240,48 @@ message HomeGroupRecordBin {
   uint32 group_id = 1;
   oneof detail {
     HomeStakeRecordBin stake = 2;
+    HomeRacingRecordBin racing = 3;
+    HomeBalloonRecordBin balloon = 4;
+    HomeSeekRecordBin seek = 5;
   }
+}
+
+// Fastest first.
+message HomeRacingRecordBin {
+  repeated HomeRacingRunBin runs = 1;
+}
+
+message HomeRacingRunBin {
+  HomeGroupPlayerBin player = 1;
+  uint32 timestamp_s = 2;
+  uint32 use_time_s = 3;
+}
+
+// Highest first.
+message HomeBalloonRecordBin {
+  repeated HomeBalloonRunBin runs = 1;
+}
+
+message HomeBalloonRunBin {
+  HomeGroupPlayerBin player = 1;
+  uint32 score = 2;
+  uint32 timestamp_s = 3;
+  uint32 hit_count = 4;
+}
+
+// Newest first.
+message HomeSeekRecordBin {
+  repeated HomeSeekRoundBin rounds = 1;
+}
+
+message HomeSeekRoundBin {
+  uint32 timestamp_s = 1;
+  repeated HomeSeekScoreBin scores = 2;
+}
+
+message HomeSeekScoreBin {
+  HomeGroupPlayerBin player = 1;
+  uint32 score = 2;
 }
 
 // Newest first.
