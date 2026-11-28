@@ -4673,7 +4673,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_summon_level_delta_that_is_not_an_integer_stays_a_summon`,
     `a_summon_affix_list_skips_null_and_negative_entries`; player-core
     `a_gadget_item_makes_its_gadget`
-  - [ ] **In-game:** `spawn monster 20012301` (`Slime_Moon_01`) and fight it until it summons its
+  - [x] **In-game:** `spawn monster 20012301` (`Slime_Moon_01`) and fight it until it summons its
     small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
     20010306 lists affix 1030 (its combat `Summon`'s `affixList`) in its monster info, and not
     5656, which only the `Slimes_PreCombat` summons of a moon slime in pose 1002 carry.
