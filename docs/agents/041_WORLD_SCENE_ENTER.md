@@ -469,13 +469,21 @@ pub fn leave_world(world: &mut World, player: Entity);
    the cut. A player mid-entry is skipped, since its own entry or post-enter sync fits it, and so
    is one in another scene (official deletes entities only where `isPlayerSceneTeamIdenticalToThis`
    holds); that field keeps its size through switches until its own next entry fits it.
-   In multiplayer mode the entry keeps the player's share by the team section's step 1 rule,
-   then cuts it to `allowed` with `resized_field`: the field held in this scene (a revive, a
-   same-map waypoint), else `WorldShare`, the field held in the last non-dungeon scene left.
-   Official `initEnterSceneAvatar` takes the player's avatars in the destination's scene team
-   before the selected team in mp mode; a world's scene team serves all its non-dungeon scenes
-   from `PlayerWorld` join to leave, and a dungeon has its own, empty at entry, so a domain entry
-   ignores `WorldShare` and fields the team, and leaving the domain brings the share back.
+   In multiplayer mode the entry keeps the player's share (`entry_field`): the field held in
+   this scene (a revive, a same-map waypoint), else `WorldShare`, the field held in the last
+   non-dungeon scene left, when it is at least the share size and every avatar in it is on
+   `ActiveTeam`. It leads with the current avatar if the share holds it, else with its first
+   (official `appear_avatar` falls back to `vec[0]`), and `resized_field` cuts it to `allowed`;
+   otherwise the team fields by `field_avatars`. A lead other than `ActiveTeam`'s takes
+   `CurrentAvatar`, and the seam's `joined` hook hands it to player-core with `replace_current`,
+   so the post-enter sync keeps the share. Official `initEnterSceneAvatar` takes the player's
+   avatars in the destination's scene team before the selected team in mp mode; a world's scene
+   team serves all its non-dungeon scenes from `PlayerWorld` join to leave, and a dungeon has its
+   own, empty at entry, so a domain entry ignores `WorldShare` and fields the team, and leaving
+   the domain brings the share back. Only `DungeonScene` overrides `Scene::findSceneTeam`:
+   `PlayerRoomScene` reads the `PlayerWorld`'s team and `HomeWorldScene` and `HomeRoomScene` the
+   `HomeWorld`'s, so a Room entry reads the big world's record and a home its own (a home is
+   another world here, and `leave_world` drops the record on the way in).
 4. `set_anchor(world, player, scene, dest.pos)` (040).
 
 `leave_scene`:
@@ -1493,9 +1501,22 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `place_field_avatars` now keeps the share by `next_field`'s rule and cuts it with
   `resized_field`: the field held in the scene, else `WorldShare`, written by `leave_scene` for a
   non-dungeon scene (removed there solo and by `leave_world`). A domain entry still fields the
-  team, as a dungeon's scene team starts empty. Not built: official also keeps the share when the
-  current avatar is outside it and picks another lead; here the entry then fields the team. Tests
+  team, as a dungeon's scene team starts empty. Tests
   `a_co_op_revive_in_the_same_scene_keeps_the_share`,
   `a_co_op_move_to_another_world_scene_keeps_the_share` and
   `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back` were seen failing first.
   WLD-14, CMB-136 and DUN-48's co-op entry checks are unticked. Not run in-game.
+- [11-28-2026] L25-4 review fixes on `fix/game-coop-reborn-keeps-mp-team`: the entry keeps the
+  share when the current avatar is outside it and leads with its first, as official
+  `initEnterSceneAvatar` does (`entry_field`), and the game seam's `joined` hook moves the team's
+  lead there; a domain entered without the candidate lock and switched inside now brings the
+  share back. Room, HomeWorld and HomeRoom entries were checked against official
+  `findSceneTeam`: one team per world, as built. Not built: a quest lock or specified team held
+  over a co-op entry, where official still fields the share; player-core's `ActiveTeam` shows
+  the lock's list there, so the share fails the team check and the entry fields the lock. Tests
+  `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`,
+  `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it` and
+  `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it` were seen failing first;
+  `a_co_op_host_revived_after_its_share_died_fields_the_share_again` (a real wipe and revive,
+  host side), the candidate lock, third player, `leave_world` and solo-fallback tests cover the
+  rest. Not run in-game.
