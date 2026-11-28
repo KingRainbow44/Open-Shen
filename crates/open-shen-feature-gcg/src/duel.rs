@@ -910,7 +910,7 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     world.entity_mut(player).insert(ch);
     let business = BusinessType::from_wire(settle.business_type);
     let arena_settle = match business {
-        Some(BusinessType::Arena) => arena::on_settle(world, player, settle.is_win),
+        Some(BusinessType::Arena) if ends_active => arena::on_settle(world, player, settle.is_win),
         _ => None,
     };
     if business == Some(BusinessType::TavernChallenge) {

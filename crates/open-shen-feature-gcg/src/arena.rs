@@ -19,7 +19,8 @@ use open_shen_types::{Retcode, TimeZone, UnixMillis};
 
 use crate::deck::{self, DeckLimits};
 use crate::model::{
-    ArenaDeck, ArenaHistory, ArenaRun, DeckSlot, GcgArena, GcgCardId, GcgDeckSystem,
+    ArenaDeck, ArenaHistory, ArenaRun, BusinessType, DeckSlot, GcgActiveDuel, GcgArena, GcgCardId,
+    GcgDeckSystem,
 };
 
 /// The id of `GCGArenaValueExcelConfigData`'s only row.
@@ -249,11 +250,12 @@ pub(crate) fn on_start(
     req: GCGStartArenaChallengeReq,
 ) -> GCGStartArenaChallengeRsp {
     let in_mp = WorldFacts::of(world, ctx.player).in_mp();
+    let free = check_no_arena_duel(world, ctx.player);
     let (done, info) = edit(world, ctx.player, |arena| {
         let done = if in_mp {
             Err(Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE)
         } else {
-            start(arena, req.schedule_id)
+            free.and_then(|()| start(arena, req.schedule_id))
         };
         (done, detail(arena))
     });
@@ -269,8 +271,10 @@ pub(crate) fn on_cancel(
     ctx: &HandlerCtx,
     req: GCGCancelArenaChallengeReq,
 ) -> GCGCancelArenaChallengeRsp {
+    let free = check_no_arena_duel(world, ctx.player);
     let (done, info) = edit(world, ctx.player, |arena| {
-        (cancel(arena, req.schedule_id), detail(arena))
+        let done = free.and_then(|()| cancel(arena, req.schedule_id));
+        (done, detail(arena))
     });
     GCGCancelArenaChallengeRsp {
         schedule_detail_info: Some(info),
@@ -334,7 +338,7 @@ pub(crate) fn brief_notify(world: &mut World, player: Entity) -> GCGArenaSchedul
     })
 }
 
-/// The settle's count for `GCGSettleNotify.arena_settle`, after the roll over.
+/// The count for `GCGSettleNotify.arena_settle`, on the duel's run even past its schedule.
 pub(crate) fn on_settle(world: &mut World, player: Entity, is_win: bool) -> Option<GCGArenaSettle> {
     let data = world.resource::<GameData>().0.clone();
     let limits = ArenaLimits::of(data.gcg());
@@ -347,6 +351,19 @@ fn check_schedule(arena: &GcgArena, schedule_id: u32) -> Result<(), Retcode> {
         open if open != schedule_id => Err(Retcode::GCG_ARENA_SCHEDULE_NOT_MATCH),
         _ => Ok(()),
     }
+}
+
+/// A start or cancel mid-duel would split the run from the duel whose settle counts on it.
+fn check_no_arena_duel(world: &World, player: Entity) -> Result<(), Retcode> {
+    if in_arena_duel(world, player) {
+        return Err(Retcode::FAIL);
+    }
+    Ok(())
+}
+
+fn in_arena_duel(world: &World, player: Entity) -> bool {
+    let duel = world.get::<GcgActiveDuel>(player);
+    duel.is_some_and(|duel| duel.business == BusinessType::Arena)
 }
 
 /// The running run, if any, is kept for history with the deck it was played with.
@@ -377,7 +394,7 @@ fn card_ids(cards: &[GcgCardId]) -> Vec<u32> {
     cards.iter().map(|card| card.0).collect()
 }
 
-/// Rolls the part over to the open schedule first; a part left as it was is not inserted.
+/// Rolls over to the open schedule first, unless an arena duel still has to settle on the run.
 fn edit<T>(world: &mut World, player: Entity, edit: impl FnOnce(&mut GcgArena) -> T) -> T {
     let zone = world
         .get_resource::<DailyRules>()
@@ -388,7 +405,9 @@ fn edit<T>(world: &mut World, player: Entity, edit: impl FnOnce(&mut GcgArena) -
 
     let before = world.get::<GcgArena>(player).cloned().unwrap_or_default();
     let mut arena = before.clone();
-    roll_over(&mut arena, open);
+    if !in_arena_duel(world, player) {
+        roll_over(&mut arena, open);
+    }
     let out = edit(&mut arena);
     if arena != before {
         world.entity_mut(player).insert(arena);
@@ -406,7 +425,7 @@ mod tests {
     use super::*;
     use crate::challenge::Settle;
     use crate::duel::apply_settle;
-    use crate::model::{BusinessType, Deck, GameId, GcgActiveDuel, GcgCardId};
+    use crate::model::{Deck, GameId};
     use crate::testing::{ARENA_SCHEDULE, Harness, NOW, UID, gcg_tables};
 
     const LIMITS: ArenaLimits = ArenaLimits { wins: 5, fails: 3 };
@@ -724,39 +743,137 @@ mod tests {
         assert_eq!(arena.history[0].schedule_id, 1);
     }
 
-    #[test]
-    fn the_active_arena_duel_s_settle_carries_the_run_s_counts() {
-        let mut harness = Harness::new();
-        let player = harness.player;
-        let duel = GcgActiveDuel {
+    fn arena_duel() -> GcgActiveDuel {
+        GcgActiveDuel {
             duel_id: 5,
             verify_code: 7,
             business: BusinessType::Arena,
             game_id: GameId(10),
             custom_params: Vec::new(),
-        };
-        harness.world.entity_mut(player).insert((running(), duel));
-        let settle = Settle {
+        }
+    }
+
+    fn arena_settle(is_win: bool) -> Settle {
+        Settle {
             duel_id: 5,
             verify_code: 7,
             business_type: u32::try_from(GCGGameBusinessType::ARENA.0).unwrap(),
             game_id: GameId(10),
-            is_win: true,
+            is_win,
             ..Settle::default()
-        };
+        }
+    }
 
-        apply_settle(&mut harness.world, UID, &settle);
+    fn settled_counts(harness: &mut Harness) -> Vec<Option<Detail>> {
+        let sent = harness.sent_of::<GCGSettleNotify>();
+        sent.into_iter().map(|notify| notify.detail).collect()
+    }
 
-        let [notify] = &harness.sent_of::<GCGSettleNotify>()[..] else {
-            panic!("one settle notify");
-        };
+    #[test]
+    fn the_active_arena_duel_s_settle_carries_the_run_s_counts() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert((running(), arena_duel()));
+
+        apply_settle(&mut harness.world, UID, &arena_settle(true));
+
         let arena_settle = GCGArenaSettle {
             cur_win_count: 1,
             cur_fail_count: 0,
             ..GCGArenaSettle::default()
         };
-        assert_eq!(notify.detail, Some(Detail::ArenaSettle(arena_settle)));
+        let detail = Some(Detail::ArenaSettle(arena_settle));
+        assert_eq!(settled_counts(&mut harness), [detail]);
         let arena = harness.world.get::<GcgArena>(player).unwrap();
         assert_eq!(arena.wins, 1);
+    }
+
+    #[test]
+    fn an_arena_duel_in_flight_refuses_the_cancel_and_the_start() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let ctx = harness.ctx(1);
+        harness
+            .world
+            .entity_mut(player)
+            .insert((with_deck(), arena_duel()));
+        let start_req = GCGStartArenaChallengeReq {
+            schedule_id: ARENA_SCHEDULE,
+            ..GCGStartArenaChallengeReq::default()
+        };
+        let cancel_req = GCGCancelArenaChallengeReq {
+            schedule_id: ARENA_SCHEDULE,
+            ..GCGCancelArenaChallengeReq::default()
+        };
+
+        let started = on_start(&mut harness.world, &ctx, start_req);
+        harness.world.entity_mut(player).insert(running());
+        let cancelled = on_cancel(&mut harness.world, &ctx, cancel_req);
+
+        assert_eq!(Retcode(started.retcode), Retcode::FAIL);
+        assert!(!started.schedule_detail_info.unwrap().is_in_challenge);
+        assert_eq!(Retcode(cancelled.retcode), Retcode::FAIL);
+        assert!(cancelled.schedule_detail_info.unwrap().is_in_challenge);
+    }
+
+    #[test]
+    fn only_the_active_arena_duel_s_settle_counts_on_the_run() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert((running(), arena_duel()));
+        let stale = Settle {
+            duel_id: 6,
+            ..arena_settle(true)
+        };
+        let challenge = GcgActiveDuel {
+            business: BusinessType::WorldChallenge,
+            ..arena_duel()
+        };
+        let challenge_won = Settle {
+            business_type: u32::try_from(GCGGameBusinessType::WORLD_CHALLENGE.0).unwrap(),
+            ..arena_settle(true)
+        };
+
+        apply_settle(&mut harness.world, UID, &stale);
+        harness.world.entity_mut(player).insert(challenge);
+        apply_settle(&mut harness.world, UID, &challenge_won);
+
+        let arena = harness.world.get::<GcgArena>(player).unwrap();
+        assert_eq!((arena.wins, arena.fails, arena.in_challenge), (0, 0, true));
+        assert_eq!(settled_counts(&mut harness), [None]);
+    }
+
+    #[test]
+    fn an_arena_duel_settling_after_its_schedule_closed_counts_on_its_run() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert((running(), arena_duel()));
+        let closed = LocalTime::parse("2026-12-02 12:00:00").unwrap();
+        let closed = closed.in_zone(TimeZone::default());
+        harness.world.resource_mut::<WallClock>().set(closed);
+
+        apply_settle(&mut harness.world, UID, &arena_settle(false));
+        let brief = brief_notify(&mut harness.world, player);
+
+        let arena_settle = GCGArenaSettle {
+            cur_win_count: 0,
+            cur_fail_count: 1,
+            ..GCGArenaSettle::default()
+        };
+        let detail = Some(Detail::ArenaSettle(arena_settle));
+        assert_eq!(settled_counts(&mut harness), [detail]);
+        assert_eq!(brief.cur_schedule_id, 0);
+        let arena = harness.world.get::<GcgArena>(player).unwrap();
+        assert_eq!(arena.history[0].schedule_id, ARENA_SCHEDULE);
+        assert_eq!(arena.history[0].runs.len(), 1);
     }
 }
