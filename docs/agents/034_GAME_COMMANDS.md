@@ -980,90 +980,16 @@ Unit tests:
   `killall_unlocks_the_camp_chest_through_the_death_pipeline`,
   `killall_runs_the_pipeline_for_monsters_spawned_without_hp`.
 
-In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (1.39 to 1.44, and 10.6 for the contact) under the
+feature each proves:
 
-- [ ] **In-game:** open the friend list; a "Server" contact is at the top and online.
-- [ ] **In-game:** with `command.*` granted, send `give 202 1000` to the Server contact; a reply
-  message arrives and the Mora count rises by 1000 without a relog.
-- [ ] **In-game:** without any permission, send `give 202 1000`; the reply says no permission and
-  Mora is unchanged.
-- [ ] **In-game:** send `tp 2000 250 -1000 3`; the loading screen runs and the avatar stands at
-  that spot in Teyvat.
-- [ ] **In-game:** send `spawn monster 21010101 3`; three hilichurls appear near the avatar and
-  fight back.
-- [ ] **In-game:** send `help`; the reply lists the commands the account may run, in several
-  messages if long.
-- [ ] **In-game:** type `announce 30 Restart in five minutes` on the game server's stdin; every
-  logged-in client shows the text as a banner.
-- [ ] **In-game:** with two accounts online, the first sends `give 202 1 @<second uid>` holding
-  `command.give.others`; the second account's Mora rises by one.
-- [ ] **In-game:** send `prop player_level 60`; the Adventure Rank shows 60. Send it with 61;
-  the reply names the bound and the rank is unchanged.
-- [ ] **In-game:** send `give "Mystic Enhancement Ore" 10`; the ore count rises by ten. Send
-  `give Mystic 1`; the reply lists the candidates and nothing is granted.
-- [ ] **In-game:** with `command.*` and `-command.give.others`, send `give 202 1 @<second uid>`;
-  the reply says no permission, and `give 202 1` to yourself works.
-- [ ] **In-game:** send `unlockmap` on a fresh account; the map shows every waypoint unlocked and
-  no fog, and teleporting to a far waypoint works.
-- [ ] **In-game:** send `godmode on` and stand in a hilichurl camp; HP does not drop. `godmode off`;
-  damage lands again.
-- [ ] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals
-  appear in the wallet, with the first-purchase bonus the first time. (Not recorded in an index
-  yet: waits on 064's crystal amounts, which 7.2 obfuscates.)
-- [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says
-  `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
-- [ ] **In-game:** with a `battle-pass` calendar entry set, type `recharge battle-pass @<uid>` on
-  stdin; the reply says `granted the paid battle pass to <uid>` and the Battle Pass shows the paid
-  track unlocked without a relog.
-- [ ] **In-game:** type `relog @<uid>` on stdin; the client returns to the login screen,
-  reconnects by itself and enters the world again.
-- [ ] **In-game:** type `avatar add 10000025 @<uid>` on stdin (Xingqiu), then open Party Setup
-  without a relog; Xingqiu is listed and can be put in the team.
-- [ ] **In-game:** type `permission set <account_id> command.give` on stdin; that account's
-  `give 202 1` to the Server contact then works without a relog. From a player holding only
-  `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
-  permission.
-- [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then
-  `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says
-  `killed 3 monsters` and the three hilichurls fall and fade out.
-- [ ] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
-  group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
-  the seal's count, it reaches 10 of 10 and the seal opens.
-- [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
-  `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full,
-  the current avatar's burst castable at once.
-- [ ] **In-game:** with Skirk and Mavuika on the field team and both gauges empty, type
-  `energy @<uid>`; Skirk's Serpent's Subtlety shows 100 and Mavuika's Fighting Spirit 200, and
-  the current one's burst is castable at once.
-
-- [ ] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply
-  names the new time and, without a relog, the resin count rises by two.
-- [ ] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock
-  runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset
-  countdown is a day shorter. `time reset`; the log says the clock is back to real time.
-- [ ] **In-game:** type `time set` with one minute past the coming Monday's reset (`[game.daily]`
-  `reset_hour` in its `timezone`, as RFC 3339), log out for 30 s and log in; the weekly boss
-  reward count is full again. Then `time reset`; the reply warns that running worlds keep the
-  later time, and after another 30 s logout the clock reads real time again.
-- [ ] **In-game:** `tp -4489 369 -4250 3 @<uid>` (group 133222301, distance-loaded, its first
-  load leaves the empty suite 4), then type `suite 133222301 1 @<uid>`; the reply says `added
-  suite 1 to group 133222301` and the challenge pedestal 301002 appears with worktop 301003 on it,
-  offering its start option.
-- [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004),
-  then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in
-  scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and
-  challenge worktop 441004 appears with its start option.
-- [ ] **In-game:** with quest 7221003 accepted (`quest accept 7221003 --force @<uid>`) and
-  `suite 133217160 2 @<uid>` run, stand near group 133217160 (scene 3, near x -4730, z -3660)
-  and type `group event 133217160 EVENT_QUEST_START 7221003 0 0 7221003 @<uid>`; the reply says
-  `raised EVENT_QUEST_START on group 133217160` and gallery 9001 starts.
-- [ ] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd
-  @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again at
-  once.
-- [ ] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches
-  from day to night. As a guest in another world it answers `<uid> is not in their own world`.
-- [ ] **In-game:** type `dungeon 2110 @<uid>`; the loading screen runs and the player stands in
-  dungeon 2110; leaving it returns the player where they typed it.
+- `chat.rs`: FEA-95, ACC-209, ACC-211.
+- `args.rs`: ACC-212.
+- `commands.rs` and `exec.rs`: ACC-211, ACC-216, ACC-217, ACC-218, ACC-219, ACC-222, ACC-223,
+  ACC-227, ACC-229, ACC-237, ACC-238, ACC-239, ACC-242, ACC-272.
+- `combat.rs`: ACC-224, ACC-225.
+- `time.rs`: ACC-240.
+- `scene.rs`: ACC-232, ACC-233, ACC-291.
 
 ## References
 
@@ -1136,7 +1062,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `cooldown::clear`.
 - [x] `commands.rs`: the argument test, then the stock `gcg week` custom command over 074's
   `week::pin_guests`.
-- [ ] `exec.rs`: `unlockmap` emits each point and area event from its own deferred call (the
+- [x] `exec.rs`: `unlockmap` emits each point and area event from its own deferred call (the
   full map tripped the settle guard and left achievement 80031 at 0/23); compile and gate.
 
 ## Open questions
@@ -1619,3 +1545,11 @@ None.
   a GM affix's ability reaches the monster's abilities, and a GM affix equal to an excel one is
   kept once; seen failing with the GM affixes left out of the embryo list. ACC-223's in-game check
   is unticked, as its parser changed.
+- [11-28-2026] (07:18:36) Coverage sweep of the 32 open items against main
+  (`docs/plan-sweep-069-034-052`). No GAP, so no code changed.
+  - DONE, `unlockmap`'s deferred events: `announce` in `console/exec.rs` defers one call per
+    event (`fix(game): defer each unlockmap event past the settle guard`), and ACC-229's ticked
+    in-game check saw 80031 finish at 23/23 with no `settle guard tripped` line.
+  - STALE, the 31 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-209 to ACC-291 and FEA-95, where their state lives (one was ticked here, none
+    was run in this task). The list now names the catalogue features per file.
