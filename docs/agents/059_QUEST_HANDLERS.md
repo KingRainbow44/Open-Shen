@@ -1119,6 +1119,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
     11-23 on `feat/world-gadget-vehicle-feeds`).
   - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
+  - [ ] Execs `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE` and
+    `UNLOCK_AVATAR_TEAM_V2`: ambiguous, none recovered (Progress 11-28 07:50:38;
+    `079#post-34-quest-talk-and-watcher-server-types` records what decides them).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [x] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
@@ -2754,3 +2757,56 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   mains with an unsupported exec 438 to 436, mains blocked only by execs 396 to 394; 3038, 6015,
   6016, 6022, 6023, 6026, 6028, 7011, 7012, 7013 and 77160 lose the open state blocks but keep
   others (`UNLOCK_MIRROR_AVATAR_TEAM` in most). In-game checks under QST-217, not run.
+- [11-28-2026] (07:50:38) Client pass on the four post-3.4 execs that block the most 7.2.0-wave52
+  mains, on `feat/player-quest-post34-execs`. The 7.2 client database was not open to this task,
+  so the client reading below is static, on the 7.1 build's metadata dump and binary; the 7.2
+  client carries the same messages (its name table maps `GetGameTimeLockedQuestListRsp`). None of
+  the four is recovered and no code changed; each keeps two readings, written down here.
+  - `SET_IS_GAME_TIME_LOCKED_V2` (227 uses in 60 mains, always one param: `0` 215 times, 138 of
+    them fail execs, `1` 12 times). Its 3.4 sibling `SET_IS_GAME_TIME_LOCKED` keeps the same shape
+    in the 7.2 data (130 uses, `1` 10 times): mostly unlocks of the first-login lock, and a lock
+    set beside `SET_GAME_TIME` and released by a later step of the same main (10 of the 12 V2
+    locks sit beside `SET_GAME_TIME`; 40218 locks at 4021820 and unlocks at 4021814). The client
+    side is new since 3.4: the Paimon menu's clock entry sends an empty
+    `GetGameTimeLockedQuestListReq` (behind a client switch; with it off the entry opens its page
+    at once), and on the `GetGameTimeLockedQuestListRsp` event opens that page when
+    `game_time_locked_quest_list` is empty, else shows a hint naming each listed id through the
+    client's main quest wrapper (`MainQuestExcelConfigData`, or the random main table). So the
+    list holds main quest ids, the mains that hold the lock. Readings left: (a) V2 is the 3.4
+    exec under a new name (prop `IS_GAME_TIME_LOCKED` and the world clock, nothing per main), the
+    list coming from elsewhere; (b) V2 records or drops its own main in a per-player locked
+    list, the clock is locked while that list is non-empty, and the list answers the request.
+    Under (a) main 76096, whose 7609618 locks two steps before its end with no V2 unlock after,
+    leaves game time locked for good; under (b) it holds only while 76096 runs, which no data
+    fixes either. The server has
+    no `GetGameTimeLockedQuestListReq` handler, and the 7.2 protocol maps no cmd id for either
+    message (base gives the response command 710), so (b) would also need 009's numbering.
+  - `SET_MAP_LAYER_UNLOCK_STATE` (226 uses in 101 mains, 224 finish and 2 fail execs, always
+    two params): `params[0]` a `MapLayerExcelConfigData` id (221) or a `;` list of them (5),
+    every id a row, 156 of the 240 also a `MapLayerFloorExcelConfigData` row; `params[1]` `1`
+    (192) or `0` (34), so it unlocks or relocks map layers. The client's state is `MapLayerInfo`
+    (`unlock_map_layer_group_list`, `unlock_map_layer_list` and a third unnamed list), carried per
+    scene in `PlayerWorldSceneInfo`, `SceneDataNotify`, `PlayerEnterSceneNotify` and
+    `MirrorWorldSceneDetail` in the 7.0 numbering. Not built: base has no `MapLayerInfo` and the
+    7.2 protocol maps none of those fields, so nothing can carry the change (009's numbering
+    first); and which scene's info a layer belongs to is unread (`MapLayerGroupExcelConfigData`'s
+    list column, 11, 20, 27, 58, 1000 and so on, matches a scene row only for 11). The paired
+    `SHOW_MAP_LAYER_GROUP` (2 uses) names group rows 33104 and 33001.
+  - `UNLOCK_AVATAR_TEAM_V2` (164 uses in 45 mains, 108 fail and 56 finish execs, never a
+    param): 21 of its mains hold only `REMOVE_TRIAL_AVATAR`, 16 no trial or team exec at all, 5
+    a V2 grant or lock (`GRANT_TRIAL_AVATAR_AND_LOCK_TEAM_V2`, `_BATCH_` or
+    `LOCK_AVATAR_TEAM_V2`), 2 `UNLOCK_MIRROR_AVATAR_TEAM`, and 1029 the 3.4 unlock: 102906's fail
+    list runs both `UNLOCK_AVATAR_TEAM` and `UNLOCK_AVATAR_TEAM_V2`, which hints that they release
+    different locks. Over the 7.2 data, 801 `REMOVE_TRIAL_AVATAR` face 51 `GRANT_TRIAL_AVATAR`,
+    and 197 3.4 unlocks face 4 `LOCK_AVATAR_TEAM` and 3 3.4 grant-and-locks, so most locks come
+    from outside quest execs. Readings left as before: (a) official 3.4's
+    `unlockTeamAvatarByQuest`, releasing any quest team lock; (b) releasing only a V2 lock, which
+    nothing here takes while the V2 locks are unrecovered. The client runs no quest exec
+    (11-22 21:43:22), and its team packets after an unlock are the existing lock's.
+  - `UNLOCK_MIRROR_AVATAR_TEAM`: nothing new; the 11-22 18:19:34 and 21:43:22 readings stand.
+  - `079#post-34-quest-talk-and-watcher-server-types` gains the recordings that decide the first
+    three. quest-report's gate on the 7.2.0-wave52 pack with every plugin: startable mains 2,068
+    before and after, as no code changed. These four alone block 64 mains (25
+    `UNLOCK_MIRROR_AVATAR_TEAM`, 13 `UNLOCK_AVATAR_TEAM_V2`, 11 `SET_MAP_LAYER_UNLOCK_STATE`, 4
+    `SET_IS_GAME_TIME_LOCKED_V2`, the rest two or more of them). No in-game check is added:
+    nothing was built.
