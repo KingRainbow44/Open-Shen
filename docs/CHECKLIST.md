@@ -290,7 +290,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (5 tests): DUN-69, DUN-70, DUN-72
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (11 tests): QST-3, QST-4, QST-8, QST-10, QST-13, QST-18, QST-16
-- [ ] **QST 9.2** The quest log, variables and quest notifies (4 tests): QST-22, QST-27, QST-29
+- [ ] **QST 9.2** The quest log, variables and quest notifies (6 tests): QST-19, QST-20, QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (10 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
 - [ ] **QST 9.5** Quest effects (execs) (18 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
@@ -363,7 +363,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
 - [ ] **PRO 15.5** Game time, camera and reminders (2 tests): PRO-43, PRO-44
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
-- [ ] **PRO 15.12** Quests, talks, watchers and the codex (2 tests): PRO-87, PRO-89
+- [ ] **PRO 15.12** Quests, talks, watchers and the codex (3 tests): PRO-87, PRO-89, PRO-92
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (2 tests): PRO-168, PRO-167
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (2 tests): PRO-104
 - [ ] **PRO 15.15** Dungeons, tower and matching (5 tests): PRO-113
@@ -489,7 +489,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71
 - [ ] human decision (045 open question: special energy gauge source): CMB-52
 - [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347
-- [ ] human decision (058 progress 11-26-2026, "Quest fail counts on 7.2"): PRO-92, QST-209
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
 - [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237

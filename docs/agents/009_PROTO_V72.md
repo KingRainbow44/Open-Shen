@@ -4000,3 +4000,78 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   grouping of the Moon and Star reactions was read; world-combat names none of them and the
   challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
 
+- [11-27-2026] (20:58:30) `docs/proto-v72-field-audit-7`, PRO-148's seventh batch: the 40 most-sent
+  server-sent messages of a 7.2 client session's server log that no earlier pass had checked by
+  reader (ties at five sends taken in reverse name order), plus the nested types they carry, all
+  from static analysis of the 7.2 client. Each class was found by its cmd id; its parser (or, for
+  a jump table parser, the table's targets) gives every tag's wire type and the instance offset
+  it fills, and the class's field table gives that offset's type. A group of same-typed fields is
+  settled by a reader or by the field's obfuscated instance name against a field another class
+  maps under the same name, as in the sixth batch.
+  - Fixed, golden tests seen failing first: `Quest` `finish_progress_list` 11 -> 10 and
+    `fail_progress_list` 12 -> 11, `lacked_npc_list` unmapped; `QuestProgressUpdateNotify`
+    (4955) `finish_progress_list` 10 -> 6 and `fail_progress_list` mapped at 10. The quest
+    proxy's `initFinishProgress(i)` returns entry i of the `Quest` list at instance 0x30, which
+    the parser fills from 10. The 4955 handler (0x15349D240) looks the quest up by 14, stores the
+    list at 6 in the proxy's `_finishProgressList` and the list at 10 in its `_failProgressList`,
+    and raises a progress tip when the finish list's first entry changes, falling back to the
+    quest's 0x30 list for the old value. 6 shares its obfuscated name with `Quest`'s 10 and the
+    notify's 10 with `Quest`'s 11. The proxy takes its lacked NPC and scene lists from the message
+    at `Quest` 13 (0x14CB3A7A0, 0x14CB3A6C0), so 7.2 has no flat lacked list; the uint32 list at
+    12 is only tested for being non-empty (0x14CB3D7C0) and stays unmapped with 13 and the
+    uint32 at 14. The dump's labels (finish 11, fail 12, lacked 10, and the notify's finish 10
+    and lacked 6) are the swapped ones, and the 11-26-2026 (18:21:55) reading, which took
+    `Quest`'s numbers as official 3.4's, is wrong. Before the fix every finish counter the
+    server sent reached the 7.2 client as a fail counter, and fail counters not at all. Golden
+    tests `v72_quest_carries_the_finish_progress_at_10_and_the_fail_progress_at_11` and
+    `v72_quest_progress_update_notify_carries_the_finish_progress_at_6_and_the_fail_progress_at_10`.
+    The generator now lets an override take its number from a dump field too, so the dump's
+    `lacked_npc_list` at 10 drops out (test `an_override_vacates_the_dump_field_at_its_number`).
+  - Checked by their readers (2, plus 1 nested type): `QuestProgressUpdateNotify` (above),
+    `FinishedParentQuestUpdateNotify` and `ParentQuest` (the quest var apply at 0x1534B1520 keys
+    the parent by 5 and stores 14 beside the var list at 6, so 14 is `quest_var_seq` and
+    `parent_quest_state` 1 the last uint32; `is_finished` 10 and `is_random` 13 by name),
+    `ForgeQueueData`'s `queue_id` 7 (the `ForgeDataNotify` apply, 0x153CC8450, keys the queue
+    dictionary by it).
+  - Checked by their parsers, every tag, wire type and field type as mapped (40):
+    `QuestListUpdateNotify`, `FinishedParentQuestUpdateNotify`, `QuestDelNotify`,
+    `ServerGlobalValueChangeNotify`, `QuestProgressUpdateNotify`, `TeamMoonPhaseChangeNotify`,
+    `CompoundDataNotify`, `UgcNotify` (27319), `TowerBriefDataNotify`, `PlayerRechargeDataNotify`,
+    `PlayerFishingDataNotify`, `PlayerDataNotify`, `OpenStateUpdateNotify`, `MetNpcIdListNotify`,
+    `LevelTagDataNotify`, `ItemCdGroupTimeNotify`, `HostPlayerNotify`, `HomeMarkPointNotify`,
+    `HomeComfortInfoNotify`, `HomeBasicInfoNotify`, `HomeAvatarTalkFinishInfoNotify`,
+    `HomeAvatarRewardEventNotify`, `HomeAvatarAllFinishRewardNotify`,
+    `HomeAllUnlockedBgmIdListNotify`, `GivingRecordNotify`, `GetPlayerSocialDetailRsp`,
+    `GetPlayerBlacklistRsp`, `GadgetChainLevelUpdateNotify`, `GachaSimpleInfoNotify`,
+    `GCGWeekChallengeInfoNotify`, `GCGTCTavernChallengeDataNotify`, `GCGLevelChallengeNotify`,
+    `GCGDSDataNotify`, `GCGBasicDataNotify`, `ForgeDataNotify`, `FireworksReformDataNotify`,
+    `FireworksLaunchDataNotify`, `FinishedTalkIdListNotify`, `FinishedParentQuestNotify`,
+    `EntityTagChangeNotify`, and their nested types.
+  - Same-typed groups settled by name and elimination: `Quest` (1, 2, 4, 6, 7 and 9 by name,
+    `start_game_time` 8 the last uint32), `ChildQuest`, `ParentQuestRandomInfo`,
+    `ServerGlobalValueChangeNotify`, `ProductPriceTier`, `HostPlayerNotify`, `HomeMarkPointNPCData`,
+    `HomeMarkPointFurnitureData`, `HomeModuleComfortInfo`, `HomeAvatarRewardEventInfo`,
+    `GivingRecord`, `GCGWeekChallengeInfo` (a jump table parser), `GCGBasicDataNotify`,
+    `GCGDSCardData`'s four uint32s, and `TowerBriefDataNotify` (4, 7, 13 and 14 by name, 5 and 12
+    by the 11-19 setter reading).
+  - Not settled, no reader reached (the numbers and types match; which same-typed field is which
+    rests on the dump's labels): `InferenceWordInfo`'s bools 4, 7 and 14 (the three inference
+    replies' handlers only toast their retcodes), `CompoundQueueData` 6, 9 and 10 (the notify's
+    apply, 0x1507E4D80, keys the record by 1 and copies the three in that order), `ForgeQueueData`
+    3, 11, 14 and 15, `HomeMarkPointSceneData`'s Vectors 9 and 13 (the handler stores the notify
+    whole), `HomeLimitedShopInfo`'s `fixed32` 1, 3 and 5, `GCGDSCardData`'s lists 10 and 14,
+    `GCGDSDeckData` 3 and 12, `TowerBriefDataNotify` 6 against the unmapped 10,
+    `TeamMoonPhaseChangeNotify` 7 against the unmapped 11, and the `SocialDetail` and
+    `FriendBrief` groups no other class names (`SocialDetail` 11, 15, 18 to 20, 27, 28, 32, 34,
+    35 and 37 to 39; `FriendBrief` 12, 14, 16, 25, 26, 28 and 29).
+  - Left unmapped, none filled by the server: `Quest` 12 to 14, `ParentQuest` 4, 7, 9 and 773,
+    `TeamMoonPhaseChangeNotify` 9 and 11, `TowerBriefDataNotify` 10,
+    `GetPlayerSocialDetailRsp` 12, `GCGWeekChallengeInfoNotify` 4 and 15, `HomeBasicInfo` 12,
+    `HomeAvatarTalkFinishInfo` 9, `UgcNotify`'s bools 2, 6, 9, 12, 14 and 15, `SocialDetail` 29
+    and 40 to 44, `FriendBrief` 30, 31 and 33.
+  - Next pass, the rest of the log by count: `DailyTaskUnlockedCitiesNotify`, the coop, cook and
+    combine data notifies, `CodexDataFullNotify`, `CityReputationDataNotify`, the catalogue
+    watcher notify, `BlossomBriefInfoNotify`, `BattlePassAllDataNotify`,
+    `AvatarPriorityListNotify`, `AvatarExpeditionDataNotify`, `AranaraCollectionDataNotify`,
+    `ActivityScheduleInfoNotify`, `AchievementAllDataNotify` and the less-sent social, bargain,
+    investigation and scene replies.
