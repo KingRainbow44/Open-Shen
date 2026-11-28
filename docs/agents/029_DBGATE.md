@@ -856,28 +856,12 @@ Service tests in `tests/service.rs`, in-process broker, paused time:
 - `a_superseded_dbgate_shuts_down` (stub node)
 - `a_trim_past_the_last_issued_seq_is_answered_fail`
 
-In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `service.rs`:
+In-game checks live in `docs/CATALOGUE.md` (14.9 node and 14.10 dbgate) under the feature
+each proves:
 
-- [ ] **In-game:** log in on a new account; the avatar spawns and the dbgate log shows the uid
-  created once. Log out and in again; the same uid shows in the bottom-right corner.
-- [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in
-  different areas), log out, restart dbgate and game, log in; all three chests stay opened.
-- [ ] **In-game:** run two dbgate instances on Postgres, play for five minutes with saves going
-  through both (log lines from each), log out and in; progress from the last minute is there.
-- [ ] **In-game:** region-ban a uid through the admin CLI with a reason, log in with its account;
-  the client shows the black-uid prompt with the ban's end date and reason. Unban it; login
-  works.
-- [ ] **In-game:** delete a player through the admin CLI, try to log in (refused), reactivate it
-  and log in; the avatar spawns where it stood.
-- [ ] **In-game:** while walking, kill one of two dbgate instances; keep playing for a minute,
-  log out and in; the avatar spawns where it logged out.
-- [ ] **In-game:** with the player logged out, queue an offline op its handler rejects (an item id
-  the 7.2 data lacks) through the admin CLI, log in; the login completes, the admin dead-letter
-  list shows the op with its reason, and discarding it empties the list.
-- [ ] **In-game:** export a logged-out player, log in and open a chest in a new area, log out,
-  import the export; logging in shows the chest closed again (its block was deleted).
-- [ ] **In-game:** start the region and log in; node's `/metrics` reads
-  `open_shen_node_servers{kind="dbgate",state="live"} 1`. Stop dbgate; it reads 0.
+- `ops.rs`: PLT-111 (uid allocation), PLT-112 (block saves), PLT-116 (dead letters), PLT-117
+  (uid bans), PLT-118 (delete and reactivate), PLT-119 (import).
+- `service.rs`: PLT-114 (two instances, one killed), and PLT-100 for node's dbgate metric.
 
 ## References
 
@@ -1058,3 +1042,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   `a_uid_ban_answers_black_uid_with_its_uid_end_and_reason` (renamed from
   `a_uid_ban_answers_black_uid_with_its_end_and_reason`) and `a_banned_uid_is_answered_black_uid`
   expect the uid; both failed on a `todo!()` first. In-game under PLT-117, not run.
+- [11-28-2026] (09:18:02) Coverage sweep of the 9 open items against main
+  (`docs/plan-sweep-015-045-040-029-005-051-036`). No GAP, so no code changed.
+  - STALE, the 9 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-100, PLT-111, PLT-112, PLT-114 and PLT-116 to PLT-119, where their state lives
+    (PLT-111's new uid and PLT-112's three chests are ticked there; none was run in this task).
+    The list now names the catalogue features per file.

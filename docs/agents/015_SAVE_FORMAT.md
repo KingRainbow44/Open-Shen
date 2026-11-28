@@ -571,19 +571,9 @@ Offline ops (game binary, plain functions extracted per testing.md):
 - `a_long_rejection_reason_is_cut_at_1024_bytes_on_a_char_boundary`
 - `offline_op_kind_numbers_match_the_oneof_field_numbers`
 
-In-game checks:
-
-- [ ] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the
-  Mora counter shows 100 more than before, and a relog does not add it again.
-- [ ] **In-game:** with the player logged in, grant 10 Fragile Resin through the admin CLI; the
-  item appears in the bag without a relog.
-- [ ] **In-game:** with the player logged out, grant an item id the pack does not have through the
-  admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
-  reason. Discard it; the list is empty and a relog adds nothing.
-- [ ] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened
-  and the Mora from it is still in the bag.
-- [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a
-  chest you opened in your world before joining is still opened.
+In-game checks live in `docs/CATALOGUE.md` (1.3 Leaving, saving and offline grants) under the
+feature each proves: ACC-37 (offline and live grants), ACC-38 (a parked grant), ACC-33 (a chest
+across a restart and across a co-op visit).
 
 ## References
 
@@ -606,18 +596,21 @@ In-game checks:
 - [x] `src/open-shen-game/proto/save.proto` with the envelope messages; build wiring per 010.
 - [x] `save/envelope.rs`: tests red, then `encode_player`, `decode_player`, `seal_player`,
   `open_player`; goldens.
-- [ ] Block and home envelope functions once 046 and 052 save their roots.
+- [x] Block and home envelope functions once 046 and 052 save their roots. Built:
+  `encode_block` to `open_home` in `src/open-shen-game/src/save/envelope.rs`.
 - [x] `save/retired.rs` with `RETIRED_TAGS` and its test against the finished registry.
 - [x] `OfflineOp` `.proto` with its `schema.lock` lines, `OfflineOpKind`, `OfflineOpHandler`,
   `GrantItems` handler in the game binary; cursor tests. The `AuditResult` and `ChargeBack`
   handlers land with 054 and 055.
-- [ ] `OpOutcome::Handoff`, `OfflineOpKind::is_handoff` and the `SendMail` relay step in the
-  offline runner, tests first; lands with 065.
-- [ ] Dead-letter messages in `dbgate.proto`, the park step in the game's offline runner, park
-  tests; the dbgate handlers land with 029, the operator commands with 035.
-- [ ] Metrics above.
+- [x] `OpOutcome::Handoff`, `OfflineOpKind::is_handoff` and the `SendMail` relay step in the
+  offline runner, tests first; lands with 065. Built: `save/offline.rs` `relay` and
+  `multi/mail.rs` `relay`.
+- [x] Dead-letter messages in `dbgate.proto`, the park step in the game's offline runner, park
+  tests; the dbgate handlers land with 029, the operator commands with 035. Built:
+  `DeadLetter` in `crates/open-shen-transport/proto/dbgate.proto`, `park` in `save/offline.rs`.
+- [x] Metrics above. Built: `save/queue.rs` (the sealed size of all three kinds) and
+  `save/offline.rs` (`describe_metrics` and the three counters).
 - [x] Record the in-game checks in the owning folders' `INDEX.md` files.
-- [ ] Full gate.
 
 ## Open questions
 
@@ -731,3 +724,26 @@ None.
   `feat/player-core-level-reward-and-charge-back`: `save/offline.rs` `charge_back`, registered by
   `GameBuilder::stock` next to `AuditResult`, so a `ChargeBack` op applies instead of parking. An
   item id that is no currency, or a currency that carries no debt, still parks it.
+- [11-28-2026 (09:20:26)] Coverage sweep of the 10 open items against main
+  (`docs/plan-sweep-015-045-040-029-005-051-036`). No GAP, so no code changed.
+  - DONE, block and home envelopes: `src/open-shen-game/src/save/envelope.rs`; tests
+    `a_sealed_block_opens_to_the_same_groups`, `a_sealed_home_opens_to_the_same_envelope` and
+    their golden and newer format neighbours (they replace the planned
+    `block_and_home_envelopes_round_trip`).
+  - DONE, the handoff and `SendMail` relay: `save/offline.rs` (`relay`, `RunStop::Relay`) and
+    `multi/mail.rs`; tests `a_handoff_outcome_stops_the_run_before_the_op_for_relay`,
+    `a_send_mail_op_waits_for_multi_before_the_cursor_moves`,
+    `a_full_mailbox_parks_the_op_with_its_retcode` and
+    `multi_down_leaves_the_op_queued_and_the_retry_inserts_it_once` (065's names for the three
+    planned relay tests).
+  - DONE, dead letters: `DeadLetter` and the dead list messages in
+    `crates/open-shen-transport/proto/dbgate.proto`, the park step in `save/offline.rs`; tests
+    `a_rejected_offline_op_is_parked_before_the_cursor_passes_it`,
+    `a_failed_park_leaves_the_cursor_before_the_op`; dbgate and the operator side are PLT-116.
+  - DONE, metrics: `open_shen_game_save_sealed_bytes` for `player`, `block` and `home` in
+    `save/queue.rs`, the three offline op counters in `save/offline.rs`.
+  - STALE, removed: "Full gate". It closed the M1 slice; each later slice that built a part ran
+    its own gate.
+  - STALE, the 5 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-33, ACC-37 and ACC-38, all ticked there (none was run in this task). The list
+    now names the catalogue features.

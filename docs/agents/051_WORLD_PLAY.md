@@ -1737,23 +1737,13 @@ Unit tests:
   `the_luminance_stone_row_parses_its_scores`.
 - The ability group, back-reborn and multistage tests come with their tasks.
 
-In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (6.1 Galleries and 6.4 Seal battles) under the
+feature each proves:
 
-- `gallery/mod.rs`:
-  - [ ] **In-game:** start a world-quest timed minigame (the Stage A task found none reachable
-    in 7.2; the index names balloon gallery 1001 for when its module exists); the countdown and
-    score UI appear, scoring updates the counter, and when time runs out the result shows.
-  - [ ] **In-game:** start the same minigame and leave its area; the minigame ends with the
-    left-area message and the quest step does not complete.
-  - [ ] **In-game:** in a gallery with a revive point, let the whole party fall in combat; the
-    party revives at the gallery's revive point, not at a teleport waypoint.
-- `seal.rs`:
-  - [ ] **In-game:** at scene 3, start the seal battle of group 133001106 from worktop 1817 (x
-    1564, z -1641); the progress ring appears around the seal, fills with kills inside it, and
-    the seal opens on completion.
-- `handlers.rs`:
-  - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
-    the result screen shows the interrupt result.
+- `gallery/mod.rs`: WLD-325 (a timed minigame), WLD-326 (leaving ends it), WLD-329 and WLD-330
+  (the gallery revive point).
+- `seal.rs`: WLD-350.
+- `handlers.rs`: WLD-327.
 
 ## References
 
@@ -1799,6 +1789,7 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
+  Blocked: client recovery; v72 still maps none of the seven.
 - [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
   under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
@@ -1814,9 +1805,12 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] The mechanicus kind's init, building points and monster pool, for 053 batch 19.
 - [ ] The mechanicus stages, value setters and foundations, and the chess kind with 062's
   `CHESS` activity, once a script inits type 1 or 5 (079#tower-defense-controller-scripts).
+  Blocked: server data (079 "Tower defense controller scripts").
 - [ ] The fleur fair kind (type 2), once its controller is recovered (its dungeon params load
   from 017's `fleur_fair_dungeons`; 079#fleur-fair-dungeon-params-and-section-execs), and the Irodori chess kind (type 6) with
   062's `IRODORI` chess state, which `EnterIrodoriChessDungeonReq` sets (no 7.2 command yet).
+  Blocked: server data (079 "Fleur fair dungeon params and section execs") and client recovery
+  of `EnterIrodoriChessDungeonReq`'s 7.2 command.
 - [x] Char amusement's lent trial avatars (`switch_team`), its activity end call
   (`CharAmusementEnded`) and official `onGroupRemove`, as designed under "M8 sweep fixes"; 062
   receives the end.
@@ -2084,3 +2078,14 @@ None.
   command; official's gallery scene transfer awaiter branch has no counterpart. The harness gained
   `notify` and the control script a recorder for `EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT`. Tests
   seen failing on `todo!()` first. In-game checks under WLD-330, not run.
+- [11-28-2026 (09:19:01)] Coverage sweep of the 8 open items against main
+  (`docs/plan-sweep-015-045-040-029-005-051-036`). No GAP, so no code changed.
+  - STALE, the 5 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under WLD-325, WLD-326, WLD-327, WLD-329, WLD-330 and WLD-350, where their state lives
+    (the seal battle is ticked there; the timed minigame ones wait on 079 "Common Lua module
+    bodies"; none was run in this task). The list now names the catalogue features per file.
+  - BLOCKED, kept open, client recovery: the Stage A score notifies' 7.2 command ids (v72 maps none
+    of the seven).
+  - BLOCKED, kept open, server data: the mechanicus stages and the chess kind (079 "Tower defense
+    controller scripts"); the fleur fair and Irodori chess kinds (079 "Fleur fair dungeon params
+    and section execs", and `EnterIrodoriChessDungeonReq` has no 7.2 command).

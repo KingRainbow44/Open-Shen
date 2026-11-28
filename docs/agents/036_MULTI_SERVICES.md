@@ -1620,26 +1620,10 @@ and the offline op subjects (time paused):
 Data crate: `multi_blobs_load_all_keys_of_one_owner_in_key_order`,
 `a_multi_blob_save_with_a_lower_version_is_stale`.
 
-In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
-
-- [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon
-  badge appears without relogging, and claiming adds both items to the bag.
-- [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in again;
-  the items are in the bag once and the mail shows as claimed.
-- [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
-  request at once, accepts, and both friend lists show each other online.
-- [ ] **In-game:** with A and B friends on different game servers, A sends B a private message;
-  it appears in B's chat within a second, and after B logs out and A sends another, B sees it
-  with an unread badge at next login.
-- [ ] **In-game:** with B offline, open B's profile from A's friend list; nickname, signature,
-  name card and showcased characters match what B last had.
-- [ ] **In-game:** B blocks A; A's friend list no longer shows B and A's next request to B
-  reports sent but never reaches B.
-- [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different
-  partitions become friends and chat; both lists and both histories match, and after restarting
-  one multi both still do.
-- [ ] **In-game:** send a global mail through admin; an existing account receives it at next
-  login, and an account created afterwards does not.
+In-game checks live in `docs/CATALOGUE.md` (13.7 Region services in multi) under the feature
+each proves: MP-45 (mail to an online player), MP-50 (a claim across a game kill), MP-47 (global
+mail), MP-52 (friend requests), MP-53 (private chat), MP-54 (offline profile), MP-55 (blocking),
+MP-56 (two partitions).
 
 ## References
 
@@ -2063,3 +2047,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   overlays (pack format 2.18) are read by the game, as official gameservers read their schedule
   tables, so the calendar gains no kind; whether they become operator calendar kinds is 062's
   open question (Configuration).
+- [11-28-2026 (09:17:00)] Coverage sweep of the 8 open items against main
+  (`docs/plan-sweep-015-045-040-029-005-051-036`). No GAP, so no code changed.
+  - STALE, the 8 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under MP-45, MP-47, MP-50 and MP-52 to MP-56, where their state lives (MP-52's
+    cross-server friend request is ticked there; none was run in this task). The list now names
+    the catalogue features.

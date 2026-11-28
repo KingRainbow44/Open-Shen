@@ -1992,6 +1992,8 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
     `the_final_set_unites_the_own_set_with_each_region_set`,
     `a_held_mutex_source_hides_its_targets_from_region_sets_only`,
     `a_scene_change_resets_the_vision_types`
+  - [ ] **In-game:** reach a quest step whose script calls `SetPlayerGroupVisionType`; the groups
+    of the other vision type vanish and those of the new one appear, with no relog.
 - [x] **WLD-361** Monsters and gadgets of a group with a non-zero `vision_type` show only to players
   holding that type; its NPCs and regions carry no type, as official.
   - unit-tested: world-scene `a_vision_type_member_is_seen_only_by_a_player_holding_its_type`,

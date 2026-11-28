@@ -1457,26 +1457,15 @@ Unit tests:
   (asserts the family counts in Data so a pack change is noticed),
   `every_typed_kind_in_the_7_2_pack_parses` (each typed struct against every use in the pack).
 
-In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (7.6 to 7.18, and 4.5 and 4.6 for the gadget
+side) under the feature each proves:
 
-- `exec/actions/hp.rs`:
-  - [ ] **In-game:** use Barbara's or Bennett's healing skill on a damaged party; HP bars rise by
-    the healing numbers the client shows, on both co-op clients.
-- `exec/mixins/debt.rs`:
-  - [ ] **In-game:** with an HP-debt avatar in the team, take the debt skill and heal; the debt
-    bar fills then drains and HP does not rise until it is paid.
-- `exec/actions/elem_ball.rs`:
-  - [ ] **In-game:** use an elemental skill that makes particles on a monster; the particles fly
-    to the avatar and fill the burst bar; in co-op each player gets their own particles.
-- `exec/actions/skill.rs`:
-  - [ ] **In-game:** cast an elemental burst; the energy bar empties on the server too (switch out
-    and back in, it stays empty).
-- `exec/mixins/stamina.rs`:
-  - [ ] **In-game:** swim until stamina drops; the stamina wheel drains at the client's rate and
-    the avatar drowns only when it is empty.
-- `exec/mod.rs`:
-  - [ ] **In-game:** kill a monster whose ability spawns a gadget on death (a Slime that splits,
-    or a Ruin Guard's core); the gadget appears for both co-op players (S2, 048's executor).
+- `exec/actions/hp.rs`: CMB-104.
+- `exec/mixins/debt.rs`: CMB-67, CMB-69.
+- `exec/actions/elem_ball.rs`: WLD-255, CMB-48.
+- `exec/actions/skill.rs`: CMB-50.
+- `exec/mixins/stamina.rs`: CMB-55, CMB-59, and CMB-44 for the drown at zero.
+- `exec/mod.rs`: WLD-264, CMB-113 (the on-kill gadget, 048's executor).
 
 ## References
 
@@ -1553,7 +1542,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `AvatarShareCDSkillStart` built, 11-24-2026 entry; `CopyGlobalValue` built, 11-24-2026
   13:38:50 entry): `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and
   `SetOvergrowDamgeToGlobalValue`, each blocked as the 17:25:00 entry says (see also the
-  10:23:16 Progress entry).
+  10:23:16 Progress entry). Blocked: client recovery of the level area config official
+  `Scene::getAreaLevel` reads (the 7.2 pack holds none under that name) with the dungeon revise
+  level, for the first two; 043's server reaction damage formulas for the third.
 - [x] Special energy (design above): the fight props, the skill row keys, the gauge in `Base`,
   `add_special_energy` and `clear_special_energy`, the `AvatarSkillStart` spend, save and
   restore, the `energy` command (034).
@@ -1599,12 +1590,16 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ClampDamageReceivedMixin` and the hit predicates, tests first, with 043's `recompute.rs`.
 - [ ] S3 Snezhnaya frigid ("Snezhnaya cold"): `ChangeSnezhnayaFrigidVarMixin`'s argument 161
   tick, `ResistSnezhnayaFrigidMixin` and the zone attach, blocked on `079#snezhnaya-frigid`.
+  Blocked: server data (079 "Snezhnaya frigid").
 - [ ] S4 left (`ModifyAvatarSkillCD` and skill cooldown tracking built, 11-24-2026): the
   resistance actions, the
   shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says;
   `ElementShieldMixin`'s side built in R7, the elite and global main shields in R8; the global
   sub shield, the heal by absorbed damage and `ShieldAbsorbed` left),
-  the damage mixins 7.2 hides a field of (15:20:00).
+  the damage mixins 7.2 hides a field of (15:20:00). Split: the hidden field mixins are blocked
+  on client recovery of their unnamed keys; the resistance actions change nothing until this
+  server adds a modifier itself; the global sub shield, the heal by absorbed damage and
+  `ShieldAbsorbed` are buildable, each behind `recompute_damage` (off by default).
 - [x] M8 for 043's server-side reactions, tests first: `exec/damage.rs` fills
   `DamageHooks.hit_source` (official `fromClient`'s ability and modifier lookups, on every hit,
   not behind `recompute_damage`), and `LoseHP` and `AttackByEnergy` put their ability on
@@ -2824,3 +2819,22 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   attack and defense part of the formula was not traced, so CMB-33 stays open on that, and a hit
   whose team holds the override still keeps the client's number. Official 3.4 has no such mixin,
   so nothing was built.
+- [11-28-2026 (09:20:15)] Coverage sweep of the 9 open items against main
+  (`docs/plan-sweep-015-045-040-029-005-051-036`). No GAP built, so no code changed.
+  - STALE, the 6 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under CMB-44, CMB-48, CMB-50, CMB-55, CMB-59, CMB-67, CMB-69, CMB-104, CMB-113, WLD-255
+    and WLD-264, where their state lives (the co-op heal, particles, burst, swim and on-kill
+    gadget checks are ticked there; the HP debt ones are not; none was run in this task). The list
+    now names the catalogue features per file.
+  - BLOCKED, kept open: the S1 actions left, on client recovery of the level area config official
+    `Scene::getAreaLevel` reads (not in the 7.2 pack) and the dungeon revise level for
+    `SetSystemValueToOverrideMap` and `SetCrystalShieldHpToOverrideMap`, and on 043's server
+    reaction damage formulas for `SetOvergrowDamgeToGlobalValue`.
+  - BLOCKED, kept open, server data: Snezhnaya frigid (079 "Snezhnaya frigid").
+  - S4 left, kept open and split: the hidden field damage mixins are BLOCKED on client recovery of
+    their unnamed keys; the resistance actions are STALE in effect until this server adds a
+    modifier itself (their only official reader). GAP, not built: the global sub shield (medium,
+    its hit goes to the team's main shield), the heal by absorbed damage (medium, needs the heal
+    props and the max HP limit) and `ShieldAbsorbed` with 047's `SHEILD_ABSORB_DAMAGE_COUNT`
+    (medium, crosses into 047). All three sit behind `recompute_damage`, off by default, so no
+    player meets them; none is small enough for this sweep.
