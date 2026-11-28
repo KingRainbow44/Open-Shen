@@ -368,6 +368,7 @@ fn craft_tables() -> CraftTables {
         forges: Table::from_rows("forges", forges).unwrap(),
         forge_updates: Table::from_rows("forge updates", updates).unwrap(),
         combines: Table::from_rows("combines", combines).unwrap(),
+        reliquary_decomposes: Table::default(),
     }
 }
 

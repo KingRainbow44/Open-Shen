@@ -234,6 +234,8 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         3
     );
     assert_eq!(resources.craft().forge_updates.len(), 2);
+    let strongbox = resources.craft().reliquary_decomposes.get(1).unwrap();
+    assert_eq!(strongbox.drop_id, DropId(23100000));
     let watcher = resources.watcher();
     assert_eq!(watcher.globals.get(901).unwrap().progress, 3);
     assert!(watcher.globals.get(902).unwrap().is_disuse);
@@ -3413,6 +3415,26 @@ fn the_real_pack_craft_rows_match_the_7_2_data() {
     ] {
         let row = craft.combines.get(id).unwrap();
         assert_eq!(row.unlock_method, Some(method), "{id}");
+    }
+}
+
+#[test]
+fn the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Craft, Area::Drop]).unwrap();
+
+    let recipes = &resources.craft().reliquary_decomposes;
+    assert_eq!(recipes.len(), 40);
+    for id in 1..=14 {
+        let recipe = recipes.get(id).unwrap();
+        assert_eq!(recipe.drop_id, DropId(23100000 + 10 * (id - 1)), "{id}");
+        assert!(resources.drops().drops.contains(recipe.drop_id), "{id}");
+    }
+    for id in 15..=40 {
+        assert_eq!(recipes.get(id).unwrap().drop_id, DropId(0), "{id}");
     }
 }
 
