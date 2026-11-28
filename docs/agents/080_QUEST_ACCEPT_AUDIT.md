@@ -1750,3 +1750,11 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `FanSeed` and 161 `Inferred` rows over 44 mains, none with another comb), then a pack build.
   Not built here: the pack repository is outside this task, and 058 has the server read the rows,
   never infer them.
+- [11-28-2026] (08:46:35) L25-3 on pack 7.2.0-wave54, which gives the 329 rows of commission
+  steps their commission's `QUEST_COND_DAILY_TASK_START`, first: the forced play of the B5, B9,
+  B13 and B14 real pack tests never started a daily task, so later commission steps waited on its
+  start and 4 tests left their mains open. Their helper now first sets the daily task that names a
+  step of a commission main, as `dailytask set` does (official GM `DAILYTASK CLEAR` and `ADD`),
+  and forces the entrance only when the task start did not accept it. The four pass on
+  7.2.0-wave53 and 7.2.0-wave54. The QST-284 check on 24007 starts with
+  `dailytask set 43150 @<uid>`; L25-3 is up for rerun on wave54.
