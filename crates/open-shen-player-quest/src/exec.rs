@@ -342,6 +342,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::HideScenePoint, player::hide_scene_point),
     official(QuestExecType::UnhideScenePoint, player::unhide_scene_point),
     official(
+        QuestExecType::RefreshWorldQuestFlowGroupSuiteBuiltin,
+        world::refresh_world_quest_flow_group_suite_builtin,
+    ),
+    official(
         QuestExecType::RandomClosedQuestVar,
         quest::random_closed_quest_var,
     ),

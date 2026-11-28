@@ -5,11 +5,11 @@ use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::change_element;
 use open_shen_player_quest::intent::{
     AreaState, ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy,
-    GroupUnload, InitSuite, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
-    RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
-    RegisterDynamicGroup, ReloadTerrain, RemovePatternGroup, ReviveTeam, ScenePoint,
-    SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
-    TeamRefill, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    FlowGroupLoad, GroupUnload, InitSuite, LockGameTime, LockWeather, NotifyGroupLua, QuestLock,
+    QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
+    RegisterDailyTaskGroups, RegisterDynamicGroup, ReloadTerrain, RemovePatternGroup, ReviveTeam,
+    ScenePoint, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea,
+    TagOp, TeamRefill, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{EntityId, GroupId, LifeState, SceneId, SceneType, Uid};
@@ -19,7 +19,9 @@ use open_shen_world_combat::{
     zero_energy,
 };
 use open_shen_world_gadget::state::set_talk_state;
-use open_shen_world_group::api::{find_or_load_group, notify_lua, refresh_all_monsters};
+use open_shen_world_group::api::{
+    find_active_group, find_or_load_group, notify_lua, refresh_all_monsters,
+};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
     PatternPlace, Unload, clear_unregistered_dynamic_saves, create_pattern_group,
@@ -154,20 +156,23 @@ fn unregister_dynamic(world: &mut World, intent: UnregisterDynamicGroup) {
     }
 }
 
-/// Official `execRefreshWorldQuestFlowGroupSuite`: own world only, loaded if missing, forced.
+/// Official `execRefreshWorldQuestFlowGroupSuite` and its builtin twin, own world only.
 fn refresh_world_quest_flow(world: &mut World, intent: RefreshWorldQuestFlowSuite) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
-    let group = scene_entity(world, intent.scene_id)
-        .and_then(|scene| find_or_load_group(world, scene, intent.group_id));
+    let group = scene_entity(world, intent.scene_id).and_then(|scene| match intent.load {
+        FlowGroupLoad::IfMissing => find_or_load_group(world, scene, intent.group_id),
+        FlowGroupLoad::ActiveOnly => find_active_group(world, scene, intent.group_id),
+    });
     let Some(group) = group else {
         debug!("{intent:?} names no group, ignored");
         return;
     };
 
-    if let Err(error) = refresh_world_quest_flow_suite(world, group, intent.suite, true) {
+    let refreshed = refresh_world_quest_flow_suite(world, group, intent.suite, intent.force);
+    if let Err(error) = refreshed {
         warn!("{intent:?} refused: {error}");
     }
 }
