@@ -1830,3 +1830,26 @@ None.
   before this change; its text no longer says official keeps the client number (official
   recomputes on the modifier owner's global values, keeping is the stand-in above). PLT-172 is
   closed: 7.2 ships no `dungeonAbilities` key and `LevelEntity` reads by alias (018).
+- [11-28-2026] (11:18:53) On `fix/world-ability-level-element-durability-holder`, the second
+  reader of the flag the 10:05:30 entry left out. Official `addModifierOnIndex` hands
+  `ActorAbility::evaluate` the holder (the `AbilityComp` the modifier lands on) as its global value
+  source when the parent ability's `getIsLevelElementAbility` is set (`isLevelElementAbility` at
+  init, both lists), none otherwise, and does so for `duration` as well as `elementDurability`.
+  The modifier's `properties` (`addProperties`) and every other caller pass none. Official
+  `evaluateFloatSpecial` with a source reads the override map (server first under the switch),
+  then the source's dynamic values, a death record, `abilitySpecials`, and last the caster's
+  dynamic values and fight props: the holder's global value beats the specials, and a key the
+  holder lacks still falls through to the caster. Design: `eval_with` takes that source;
+  `meta.rs`'s modifier change sets it to the holder for a listed ability's `elementDurability`
+  and `duration`. Tests `a_level_element_or_global_value_modifier_reads_the_holder_s_global_values`
+  and `an_ordinary_modifier_reads_the_caster_s_global_values_after_the_specials`, seen failing
+  first. No in-game check: nothing reads the stored durability yet, and modifier expiry is off by
+  default (044). Official's `duration` scaling in the same function (freeze shorten, debuff ratio,
+  state and element type duration ratios) is still not built.
+  - 7.2 OverGrow: `DGMMHCBBEJK` lists `ElementAbility_OverGrow_Mushroom` and
+    `ElementAbility_OverGrow_Alter_Mushroom` but not `ElementAbility_OverGrow_Avatar_Mushroom` or
+    `ElementAbility_OverGrow_Nefer_Mushroom`, the abilities of the gadgets
+    `Element_OverGrow_Avatar_Mushroom` and `Element_OverGrow_Nefer_Mushroom`. List membership is
+    official's only test, so their modifiers evaluate on the caster like any other ability, and
+    no code singles them out. Every modifier of the four has a constant `elementDurability` and
+    `duration` in 7.2, so the source changes no number for them today.
