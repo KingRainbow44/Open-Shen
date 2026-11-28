@@ -107,13 +107,15 @@ scripts/v72/
   cmdids.ts     assign and cross-check cmd ids
   masks.ts      carry v70 masks over and check them against the hand-applied list
   shared.ts     check shared types keep their numbering in 7.2
+  audit.ts      compare every emitted field with the 7.2 client class that reads it
   emit.ts       write v72/*.proto
   report.ts     print the gap summary
   overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
                   client (runtime or static), with how it was obtained: a field number, a
                   cmd id, a 7.2 mask, the dump message a base message is renamed to, or
                   `unpaired` when the dump's message of the same name is another message
-  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto [--check]
+  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] [--export <file>]
+                  --out v72/proto [--check]
 ```
 
 `v72/proto/` is only ever the tool's output: every hand-recovered value goes into
@@ -211,6 +213,25 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
 12. **Report.** `report.ts` prints counts and lists: commands without a cmd id, base fields absent,
     dump types left unpaired, values taken from AstaPS, commands base lacks. The summary goes in
     this file's progress notes; the full list is regenerated, not committed.
+13. **Field audit** (`audit.ts`, PRO-148). Every emitted field is compared with the 7.2 client
+    class that reads it: its number must exist there with the same shape (scalar type, enum,
+    message, repeated, map key), and an enum-typed field's client enum must hold every value
+    number base emits. A run reaches the client classes from two seeds: each v72 command's cmd id
+    in the single-file export (`--export <file>`; read by the audit alone, never by the
+    generator), and each base message paired with a dump message, unless it is a command whose
+    v72 cmd id is not that dump message's (an override moved it to another class). A cmd id the
+    export gives to several classes seeds nothing. From each seed the audit follows every
+    message-typed field into the client's type at that number, so nested types are compared
+    through the field that holds them; a shared message is compared at its base numbers. The
+    dump seed only re-checks the pairing (pairing already required equal shapes), so it catches
+    override and AstaPS numbers that differ from the dump and nothing else. The report counts the
+    commands the export seeded and the emitted messages it reached, and lists each emitted field
+    that differs, each emitted message compared only against its own dump pair, each emitted
+    message and each shared message no seed reaches, and each cmd id the export shares. Not
+    compared: two same-typed fields at swapped numbers, enum value names, oneof membership (base
+    plain fields the client groups in one oneof, or the reverse), and client numbers base never
+    emits. The export is not an input (input 1): a mismatch it shows is fixed only from the
+    client (input 7), through `overrides.json`.
 
 The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool, into
 `overrides.json` or into `base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`,
@@ -578,6 +599,16 @@ Tool tests (bun, in `scripts/v72/`):
 - `an_unpaired_override_keeps_the_same_named_dump_message_off`
 - `a_generated_tree_differing_from_the_committed_one_is_listed`
 - `check_compares_against_the_committed_tree_only_with_astaps`
+- `an_emitted_field_the_client_class_lacks_or_types_differently_is_reported`
+- `a_command_is_compared_with_the_export_class_of_its_cmd_id_and_its_nested_types`
+- `a_dump_pair_on_another_cmd_id_is_not_compared`
+- `a_cmd_id_the_export_gives_to_several_classes_is_listed_and_seeds_nothing`
+- `an_emitted_message_no_client_class_reaches_is_listed`
+- `a_shared_message_is_compared_at_its_base_numbers`
+- `each_reader_kind_the_client_disagrees_on_is_reported`
+- `an_enum_value_the_client_enum_lacks_is_reported`
+- `a_nested_type_two_fields_hold_is_compared_with_both_client_classes`
+- `a_message_reached_only_through_its_own_dump_pair_is_listed_apart`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
 bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
@@ -702,6 +733,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `custom_radius`, `is_abs_follow_pos`, `disable_protect`, `blend_type`, `blend_duration`) and
   `BeginCameraSceneLookWithTemplateNotify`'s `look_pos` and `follow_pos`; until then a 053 look
   by position reaches the 7.2 client with no target.
+- [x] Write `audit.ts` (algorithm step 13, PRO-148) and its tests; run it with `--export` and
+  fix each mismatch it shows from the client, listing the rest under Progress.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -5674,3 +5707,48 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_investigation_read_quest_daily_notify_takes_22957_and_is_empty`. Generator `--check`
     clean. In-game: FEA-151, not run.
 
+- [11-28-2026] (15:52:53) `feat/proto-v72-sent-field-audit`, PRO-148's field audit: the generator
+  now compares every emitted v72 field with the 7.2 client class that reads it (algorithm step
+  13, `audit.ts`), by number and shape. Only what the export reaches is checked past the name
+  pairing; the dump seed re-checks override and AstaPS numbers alone.
+  - Tool: `--export <file>` seeds each v72 command with the single-file export's class of its cmd
+    id; every base message paired with a dump message seeds the dump's class, unless an override
+    moved its cmd id to another class; message-typed fields are followed into the client's type
+    at their number, and shared messages are read at their base numbers. The 7 bun tests were
+    seen failing on the stub first.
+  - A trial run with two overrides moved (`AddBackupAvatarTeamRsp.retcode` to 8,
+    `AvatarExpeditionGetRewardReq.avatar_guid` to 4) listed both, then the file was restored.
+- [11-28-2026] (16:49:50) `feat/proto-v72-sent-field-audit`, review fixes to PRO-148's field
+  audit (protocol `eab4b18`).
+  - Coverage: the report now keeps the export's reach apart from the dump pair's, counts the
+    commands the export seeded and the emitted messages it reached, and lists the shared
+    messages no seed reaches. Enum-typed fields are compared by value numbers: the client enum
+    must hold every number base emits. Oneof membership is not compared (step 13). New tests:
+    `each_reader_kind_the_client_disagrees_on_is_reported` (map key, map against repeated entry,
+    enum against int32, message against scalar),
+    `an_enum_value_the_client_enum_lacks_is_reported`,
+    `a_nested_type_two_fields_hold_is_compared_with_both_client_classes`,
+    `a_message_reached_only_through_its_own_dump_pair_is_listed_apart`; the two new behaviours
+    were seen failing first, and each older branch the new tests pin was seen failing with that
+    branch broken (map key dropped, nested types keyed by base message alone, repeated dropped,
+    enum values skipped).
+  - Run over the tree: 1512 commands seeded from the export, 2161 emitted messages reached
+    through it, 128 compared only against their own dump pair, 3 reached by nothing, 34 shared
+    messages reached by nothing. Of the 128, 29 are `(open_shen.payload)` types the ability and
+    combat invokes carry in bytes, 49 are commands without a 7.2 cmd id, and the other 50 are
+    `EnterSceneDoneReq` (1017, a cmd id the export gives to two classes) and types no seeded
+    command reaches through a field; for all of them nothing is checked past the name pairing.
+    The 3 reached by nothing are `AbilityMetaAddAbility`, `AbilityMetaAddSpecialEnergyValue` and
+    `AbilityMetaSetModifierApplyEntityId`, ability payloads the sorted dump leaves out. 4 fields
+    differ, all by enum value: base's `SvrMsgId` 6 (`SVR_MSG_ID_MECHANICUS_COIN_LIMIT`, absent
+    from the 7.2 enum, sent by nothing) and `ProtEntityType` 10 (open question 2), each against
+    the export's and the dump's enum.
+  - Input 1: `AbilityMetaSetModifierApplyEntityId.apply_entity_id` 14 had come from the
+    single-file export alone under a "dump" label. Now read from the 7.2 client: its invoke
+    argument switch gives argument 15 a one-uint32 class whose reader takes it under tag 0x70
+    (field 14), so 14 stays, labelled client. `AbilityMetaAddAbility.ability` 15 is relabelled
+    client the same way (the argument 13 sender's class reads it under tag 0x7A; AstaPS agrees).
+    `AbilityMetaAddSpecialEnergyValue.special_energy_delta` 5 rests on the runtime capture its
+    override cites, not on the export.
+  - Not settled by the audit: two same-typed fields at swapped numbers pass it, so the same-typed
+    groups PRO-148's partial line names stay open, as do the 128 messages above.
