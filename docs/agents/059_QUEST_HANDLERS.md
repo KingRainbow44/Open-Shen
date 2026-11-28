@@ -2672,8 +2672,12 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     `rewriteQuestScript` already turns into a pose at load, but the handler looked the raw name
     up again as a dummy point. It now moves the player to the point's resolved pose (official
     `jumpToScene` with the point config's `pos` and `rot`); a point that never resolved answers
-    `FAIL`. Unit test `a_transmit_goes_to_the_points_placed_pose_and_never_to_an_unplaced_one`,
-    seen failing first, and pack test `a_placed_transmit_point_moves_the_player_to_its_own_pose`.
+    `FAIL`. The pose and rotation are the string's own only in the six-coordinate placed form:
+    the three-coordinate form (115 points in 7.2, e.g. 1400121's
+    `[3_4745:2637.436,463.472,4278.700]`) lands at rotation (0, 0, 0), where official copies the
+    numbered dummy point's (079#server-group-block-and-scene-lua). Unit test
+    `a_transmit_goes_to_the_points_placed_pose_and_never_to_an_unplaced_one`, seen failing
+    first, and pack test `a_placed_transmit_point_moves_the_player_to_its_own_pose`.
   - 400428's finish exec `UNREGISTER_DYNAMIC_GROUP` 133405030 fails because no scene 3 block
     lists the group and the pack has no script for it (also 133405031 and 133401651 of 4004);
     official `getSceneIdByGroupId` fails on the same gap. No code change: missing server Lua,
