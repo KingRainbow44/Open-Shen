@@ -48,7 +48,8 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
   running and sleeping, idle unload, tick and timer wakes, a world call, deferred call, tick or
   timer wake slower than `slow_input_ms` warned with its own time, the AOI counter growth after each wake,
-  the panic guard and schedule rebuild, deferred calls, `supervise`; a lowered admin offset takes
+  the panic guard and schedule rebuild, deferred calls (at most `max_signals` per drain, the rest
+  in a wake of their own), `supervise`; a lowered admin offset takes
   the world's clock, wall timers and save and ping stamps back with it, and a raised one moves the
   ping stamps forward, so the ping timeout never reads the jump; an offset moved either way queues
   `WallClockShifted`, ahead of the rewind's `WallClockRewound`; a stopping world leaves every

@@ -576,7 +576,10 @@ pub fn defer(world: &mut World, f: impl FnOnce(&mut WorldCx) + Send + 'static);
 
 `defer` pushes onto a `Deferred` world resource that the task drains, in push order, after each
 flush; a deferred closure that defers again runs in the same drain, and the drain stops once the
-world is `Stopping` (a deferred call reaching the panic limit). Handlers use it to leave the
+world is `Stopping` (a deferred call reaching the panic limit). One drain runs at most
+`max_signals` calls (human, open question 5); the rest wait for the loop's last `select!` arm,
+which yields once and drains again, so inputs, timers and ticks still get their turn. A world
+that stops with calls left drops them, as it drops a panicking wake's. Handlers use it to leave the
 world (logout, 031) or to start async work, which the closure spawns through its owner (036's
 `ServerCalls`, 033's transfer driver) and which comes back with `WorldHandle::run`.
 
@@ -902,7 +905,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_world_handed_out_before_its_unload_deadline_takes_the_call`,
   `inputs_queued_before_process_shutdown_run_before_the_world_stops`,
   `a_world_stopping_on_a_deferred_panic_runs_no_more_deferred_calls`,
-  `a_closure_deferred_by_a_panicking_call_never_runs`.
+  `a_closure_deferred_by_a_panicking_call_never_runs`,
+  `a_self_deferring_closure_cannot_keep_its_world_from_its_inbox`.
 - `runtime/guard.rs`: `a_panicking_handler_does_not_stop_the_world`,
   `signals_left_by_a_panic_are_cleared`, `the_tick_schedule_runs_every_system_after_a_panic`,
   `three_panics_within_a_minute_stop_the_world`, `a_panicking_run_call_returns_panicked`,
@@ -1054,6 +1058,8 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
    Recommended: cap it at `max_signals` calls per wake and wake again at once for the rest; leave
    timers to 020's watermark, which already defers a callback's timer to the next pass.
    Alternative: keep both unbounded and treat a self-requeueing plugin as a bug.
+   Answered (human, 11-28-2026): "Cap at max_signals per wake (recommended)". Built as
+   recommended (World task, above); timers keep 020's watermark.
 
 ## Progress
 
