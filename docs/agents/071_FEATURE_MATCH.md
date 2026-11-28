@@ -858,30 +858,11 @@ Unit tests:
   `the_7_2_punish_table_bans_a_first_force_quit_for_a_minute`,
   `the_7_2_drafts_run_eleven_galleries_and_the_rest_are_activities`.
 
-In-game checks (need 037, 033 and 050):
+In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature each proves:
 
-- [ ] **In-game:** at a domain entrance choose co-op matching; the matching banner with an estimate
-  shows. Cancel; the banner disappears.
-- [ ] **In-game:** two accounts match the same domain; the single player sees the confirm prompt and
-  accepts; the guest loads into the host's world, the host opens the domain team at the entrance and
-  both enter together.
-- [ ] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's banner
-  keeps matching.
-- [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
-  still matching; the matching banner disappears and the team prompt shows.
-- [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply"; the
-  co-op setting shows "enter freely" while matching and "enter after apply" after cancelling. Start
-  card game matching; the setting does not change.
-- [ ] **In-game:** two accounts with valid decks start card game matching; both see the confirm
-  prompt, both accept, and both load into one duel table.
-- [ ] **In-game:** with `game.gcg.match_punish_secs = [60]`, refuse a card game match's confirm,
-  then start card game matching again; the start is refused with the punishment's end shown, and
-  no matching banner appears.
-- [ ] **In-game:** as host with a guest in the world, start a draft-based event at its NPC; the
-  guest gets the invite, both confirm twice, and the result shows (a failure notice while the
-  minigame is stub-only).
-- [ ] **In-game:** alone in the own world, start a gallery draft at its NPC; no invite shows and
-  the gallery starts at once (or the seam's failure notice while 051 is not built).
+- Co-op matching: FEA-207, FEA-210, FEA-209, FEA-211, FEA-208.
+- Card game matching: FEA-212, GCG-46 (the punishment).
+- Drafts: FEA-219 (co-op), FEA-218 (alone).
 
 ## References
 
@@ -925,7 +906,8 @@ In-game checks (need 037, 033 and 050):
   `checkSkipMatchAvailability`; a start with guests answers `FAIL` until the invite countdown is
   recovered (079#mp-play-and-scene-play-invite-countdown).
 - [ ] The scene play owner check, invite and guest reply handlers. Blocked: 051's scene play
-  battles and the invite countdown (079#mp-play-and-scene-play-invite-countdown).
+  battles and the invite countdown (079#mp-play-and-scene-play-invite-countdown); FEA-330,
+  WLD-352.
 - [x] `persist.rs`; record in-game items; full gate.
 - [x] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table. Built:
   `RANK_SCENE_PLAY` (4200) in the game's `login/burst.rs`, `play::notify_scene_plays`.
@@ -1130,3 +1112,13 @@ In-game checks (need 037, 033 and 050):
   `PlayerGetForceQuitBanInfoReq` is still unmapped. The senders of 375, 26756 and 7857 do not fit
   its reply's handler, and the class Starlight-Protocol's 7.0 tree gives the name is the
   `ChangeWorldToSingleModeReq` lineage. FEA-331 stays blocked.
+- [11-28-2026] (09:12:59) Coverage sweep of the 10 open items against main
+  (`docs/plan-sweep-031-025-038-067-060-071-037`). No GAP, so no code changed.
+  - BLOCKED, kept open: the scene play owner check, invite and guest reply handlers (client
+    recovery of the scene play invite and owner messages, WLD-352, and 079 "Mp play and scene
+    play invite countdown"; FEA-330).
+  - STALE, the 9 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-207 to FEA-219 and GCG-46, where their state lives (the domain matching ones
+    are ticked there, the card game and draft ones open; the draft items' stub-only notes are
+    superseded by FEA-218 and FEA-219; none was run in this task). The list now names the
+    catalogue features.
