@@ -92,7 +92,7 @@ pub(crate) fn on_start_fight(
     }
 }
 
-/// 23111 keeps the run; the client quits the dungeon on any 21673, a `FAIL` only adds a popup.
+/// 23111 without the game's dungeon seam, which also takes the player out of the act.
 pub(crate) fn on_quit_stage(
     _world: &mut World,
     _ctx: &HandlerCtx,

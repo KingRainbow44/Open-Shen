@@ -46,7 +46,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(handlers::on_select_avatar);
     r.on_request(handlers::on_set_fight_team);
     r.on_request_fallback(handlers::on_start_fight);
-    r.on_request(handlers::on_quit_stage);
+    r.on_request_fallback(handlers::on_quit_stage);
     r.login_notify(RANK_ROLE_COMBAT, handlers::notify_data);
 }
 

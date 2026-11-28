@@ -20,8 +20,9 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   open state is on, the run's season runs and the run waits on its fight.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run,
-  `RoleCombatSetFightTeamReq`, `RoleCombatStartFightReq`'s fallback (refused when the game's
-  dungeon seam is absent), `RoleCombatQuitStageReq`, and `change_coin` with `RoleCombatCoinChangeNotify`.
+  `RoleCombatSetFightTeamReq`, the fallbacks of `RoleCombatStartFightReq` (refused) and
+  `RoleCombatQuitStageReq` (answered, nothing moved) for a build without the game's dungeon seam,
+  and `change_coin` with `RoleCombatCoinChangeNotify`.
 - `src/lib.rs`: `PLUGIN` (`feature-role-combat`), `OPEN_STATE` (4700), the burst rank 7000 and
   the ids `ScheduleId`, `DifficultyId`, `TrialAvatarId`.
 - `src/persist.rs`: The `feature-role-combat/run` save part.
