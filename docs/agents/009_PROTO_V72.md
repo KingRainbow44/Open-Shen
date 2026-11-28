@@ -4270,3 +4270,17 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Next pass, from `ServerAnnounceNotify` down: `SelectWorktopOptionRsp`, the seal battle and
     scene notifies, `SaveUgcRsp`, the coop saves, `ReliquaryUpgradeRsp`, `RegionSearchNotify` and
     on through the rest of the alphabet.
+- [11-27-2026] (23:03:03) `feat/feature-reputation-72-map-entries`, PRO-97 built from the 7.2
+  client by static analysis, on the 22:21:02 reading. Base gains `CityReputationRewardType` and
+  `CityReputationRewardInfo` (`type`, `reward_city_list`, the Open Shen `reward_tribe_list`) and
+  `GetCityReputationMapInfoRsp.reward_info_list` (6, replacing the `unknown_2` placeholder); v72
+  maps the list at 1 and the entry's type at 6, cities at 5 and tribes at 4. Golden test seen
+  failing first.
+  - The entry's parser (0x151912480) reads 5 into the list the map fill keeps first and 4 into
+    the second. The red dot checks ask the first with false and the second with true; the area
+    check asks false with the city when it has no tribal reputation rows, else true with each
+    tribe id of them. So the two sets are cities and Natlan tribes, not "has reward" and "is
+    new": each entry lists who has a reward of its type waiting.
+  - Still unread: the bools 2, 10 and 3 (the model's 0x18 to 0x1A) keep no located reader, so
+    3.4's `is_new_request` and `is_new_hunting` stay unmapped. The type enum's `TOTAL` (5) has no
+    3.4 counterpart and is never sent.

@@ -1620,7 +1620,7 @@ Folder `crates/open-shen-feature-exploration`. Reputation, bounties, blossoms, o
 | `GetCityReputationInfoReq` | C->S | 26100 | city_id | mapped | id: sender match against an older client; fields: dump name, field shape (city_id) | `src/reputation.rs` `on_get_info` |
 | `GetCityReputationInfoRsp` | S->C | 21262 | city_id, retcode, city_reputation_info (CityReputationInfo: level, exp, taken_level_reward_list, next_refresh_time, explore_info, hunt_info, request_info, quest_info, total_accept_request_num*; CityReputationQuestInfo: is_open, taken_parent_quest_reward_list*, finished_parent_quest_list*) | partial | id and fields: dump name; nested fields marked `*` are not mapped | `src/reputation.rs` `on_get_info`, `info` |
 | `GetCityReputationMapInfoReq` | C->S | 29401 | none | mapped | id: cmd id getter, sender match against an older client | `src/reputation.rs` `on_get_map_info` |
-| `GetCityReputationMapInfoRsp` | S->C | 27248 | unlock_hunting_city_list*, reward_city_list*, is_new_request*, is_new_hunting* | partial | id: dump name; not mapped: unlock_hunting_city_list, reward_city_list, is_new_request, is_new_hunting | `src/reputation.rs` `on_get_map_info` |
+| `GetCityReputationMapInfoRsp` | S->C | 27248 | retcode, reward_info_list (CityReputationRewardInfo: type, reward_city_list, reward_tribe_list), unlock_hunting_city_list*, reward_city_list*, is_new_request*, is_new_hunting* | partial | id: dump name; reward_info_list: dump name, parser tags; not in 7.2: unlock_hunting_city_list, reward_city_list; not mapped: is_new_request, is_new_hunting (bools 2, 3, 10 unread) | `src/reputation.rs` `on_get_map_info` |
 | `GetHuntingOfferRewardReq` | C->S | 25097 | hunting_pair, city_id | mapped | id: cmd id getter, dump name; fields: writer tags (hunting_pair, city_id) | `src/hunting.rs` `on_get_reward` |
 | `GetHuntingOfferRewardRsp` | S->C | 20985 | city_id, hunting_pair, retcode | mapped | id and fields: dump name | `src/hunting.rs` `on_get_reward` |
 | `GetSceneAreaRsp` | S->C | 4256 | city_info_list (CityInfo: city_id, level, crystal_num), scene_id | mapped | id and fields: dump name | `src/city.rs` `fill_scene_area_rsp` (the scene code sends the reply; `scene_id` is read, not written) |
@@ -2157,7 +2157,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Exploration, crafting, codex and wishes
 
-34. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's four fields and the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
+34. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's reward entries are mapped (PRO-97), but its tribe lists stay empty and its two new flags have no 7.2 reader; the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
 35. Fishing (game): recovered in the sixth client batch: `StartFishingReq` (28310), `ExitFishingReq` (27833), the `FishCastRodReq` bait, rod and rod entity (3, 6, 4) and the `FishBattleEndRsp` drop and talent lists (6, 2). The 7.2 client never fills `StartFishingReq.rod_entity_id`.
 36. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
 37. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").

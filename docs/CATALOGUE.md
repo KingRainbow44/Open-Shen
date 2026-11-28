@@ -9543,8 +9543,9 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
 Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), script-feature-exploration (`hunting.rs`), game (`seam/exploration.rs`, `seam/hunting.rs`). Plans: 069, 053, 059, 061. Milestone: M8.
 
 - [x] **FEA-155** City reputation: every city with levels starts at level 1 (`CityReputationDataNotify`, rank 3900); exp levels it up to its last row; the info and map info requests show level, exp, claims and explore percent.
-  - unit-tested: feature-exploration `login_gives_every_city_with_levels_a_level_1_record`, `exp_levels_up_through_next_level_exp_and_notifies_an_open_city`, `exp_past_the_last_level_is_clamped_to_its_row`, `the_city_reputation_level_cond_reads_the_city_level`, `the_info_shows_level_exp_claims_and_the_explore_percent`, `the_map_info_lists_a_city_with_an_unclaimed_level_reward`, `the_login_notify_lists_every_city_level`, `city_reputation_names_resolve_to_their_ids`
-  - partial: the info replies are partly mapped on 7.2
+  - unit-tested: feature-exploration `login_gives_every_city_with_levels_a_level_1_record`, `exp_levels_up_through_next_level_exp_and_notifies_an_open_city`, `exp_past_the_last_level_is_clamped_to_its_row`, `the_city_reputation_level_cond_reads_the_city_level`, `the_info_shows_level_exp_claims_and_the_explore_percent`, `the_map_info_lists_a_city_with_an_unclaimed_level_reward`, `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`, `the_login_notify_lists_every_city_level`, `city_reputation_names_resolve_to_their_ids`
+  - partial: the info replies are partly mapped on 7.2 / the map reply's tribe lists and bools stay empty (PRO-97)
+  - see also: PRO-97
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
 - [x] **FEA-156** A city's reputation exp item (virtual items 314 to 318, `give 315`) adds that city's exp instead of a bag item, as does a reward line paying city exp.
   - unit-tested: feature-exploration `a_reward_paying_city_exp_raises_the_city_instead_of_the_bag`, `granting_a_city_s_virtual_item_adds_that_city_s_exp`
@@ -13982,10 +13983,12 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [ ] **In-game:** complete a bounty, then claim its reward; the gate trace shows `GetHuntingOfferRewardReq` on 25097 with the pair at 6 and `city_id` at 7.
   - [ ] **In-game:** once the request quests have accept rows in the pack, accept a request on Mondstadt's request board; the gate trace shows `AcceptCityReputationRequestReq` on 2948 with the request id at 15 and `city_id` 1 at 4. Cancel it; it shows `CancelCityReputationRequestReq` on 22728 with the request id at 11 and `city_id` at 15.
     - blocked: server data (079 "Quest accept data")
-- [ ] **PRO-97** `GetCityReputationMapInfoRsp` (27248) carries the map's reputation marks.
-  - partial: 1 of 7 fields is mapped / no unlocked hunting cities, reward cities or the two new flags
-  - blocked: client recovery (`GetCityReputationMapInfoRsp` city lists and new flags)
+- [x] **PRO-97** `GetCityReputationMapInfoRsp` (27248) carries the map's reputation marks: 7.2 replaced 3.4's two city lists with `reward_info_list` (1), one `CityReputationRewardInfo` per reward type (level 1, quest 2, explore 3, hunting 4 at 6) holding the cities (5) and Natlan tribes (4) with that reward waiting.
+  - unit-tested: proto-v72 `v72_city_reputation_map_info_lists_reward_entries_at_1_with_cities_at_5_and_tribes_at_4`; feature-exploration `waiting_rewards_names_each_kind_of_reward_apart`, `reward_info_list_gives_each_waiting_kind_its_cities`, `reward_info_list_is_empty_when_no_city_waits`, `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`
+  - partial: the reward entries' city lists are filled per type from official `hasReward` / the tribe lists stay empty (3.4 has no tribes), and the bools 2, 3 and 10 (3.4's new request and bounty flags in some order) have no located reader
+  - [ ] **In-game:** `openstate 800 1`, `give 315 400` so Mondstadt reaches level 2 with its level rewards unclaimed, then open the map; Mondstadt's reputation entry shows its reward mark. Claim both level rewards on the reputation page and reopen the map; the mark is gone.
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
+    - blocked: client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10)
 - [x] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.
   - unit-tested: proto-v72 `v72_city_reputation_quest_info_carries_the_finished_list_at_6_and_the_taken_list_at_8`
   - unblocked: `CityReputationQuestInfo.finished_parent_quest_list` is 6 and `taken_parent_quest_reward_list` 8, nothing left to build

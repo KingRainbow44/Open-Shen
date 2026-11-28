@@ -545,6 +545,17 @@ pub struct RequestSlot { pub quest: QuestId, pub reward_taken: bool }
 - `TakeCityReputationExploreRewardReq`: `explore::city_explore_percent` at or above
   `exploreProgress` (`CityReputationExploreNotReach`).
 - `TakeCityReputationLevelRewardReq`, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`.
+- `GetCityReputationMapInfoReq`, as official `getCityReputationMapInfo`: each open city with a
+  reward waiting joins `reward_city_list`, entrance-open hunter cities `unlock_hunting_city_list`,
+  plus the two new flags. 7.2 reads none of these and lists `reward_info_list` instead, one
+  `CityReputationRewardInfo` per reward type. `waiting_rewards` runs official `hasReward`'s four
+  checks (level, parent quest, explore, bounty) as `RewardKind`s and the plain
+  `reward_info_list` groups the cities under each kind, in kind then city order, leaving out kinds
+  nobody waits on. The tribe lists stay empty: 3.4 has no tribes. Tests:
+  `waiting_rewards_names_each_kind_of_reward_apart`,
+  `reward_info_list_gives_each_waiting_kind_its_cities`,
+  `reward_info_list_is_empty_when_no_city_waits`,
+  `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`; in-game under PRO-97.
 - Quests without pack data cannot start (human ruling): such a request slot is skipped at refresh
   with a `warn!`, never offered.
 - Built as official `CityReputation`: `addExp` loops while `exp >= nextLevelExp` below the last
@@ -2524,3 +2535,9 @@ None.
   paths. Tests `a_killed_enemy_stays_dead_until_its_refresh_once_its_group_unloads` (game, seen
   failing first) and `a_monster_killed_before_an_unload_reads_dead_from_the_saved_group`
   (world-group). FEA-152's first in-game check stays unticked for the rerun.
+- [11-27-2026] (23:03:03) On `feat/feature-reputation-72-map-entries`: PRO-97, the 7.2 map
+  reply's reward entries (009 entry of the same time). `on_get_map_info` fills
+  `reward_info_list` per reward type from official `hasReward`'s checks, as designed under
+  `reputation`; tests seen failing against `todo!()` stubs first. Agent pick: the Natlan tribe
+  lists stay empty, since official 3.4 has no tribes; a tribe's waiting rewards would come from
+  `tribal.rs`. The in-game checks under PRO-97 are not run.
