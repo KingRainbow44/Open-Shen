@@ -55,6 +55,8 @@ mod quest_exec;
 mod quest_transmit;
 mod rand_task;
 mod revive;
+#[cfg(feature = "feature-role-combat")]
+mod role_combat;
 mod routes;
 mod scene;
 #[cfg(feature = "feature-shop")]
