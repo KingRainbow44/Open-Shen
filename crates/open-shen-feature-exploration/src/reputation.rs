@@ -11,8 +11,9 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
     ActionReasonType, CityReputationDataNotify, CityReputationExploreInfo, CityReputationHuntInfo,
     CityReputationInfo, CityReputationLevelupNotify, CityReputationQuestInfo,
-    CityReputationSimpleInfo, GetCityReputationInfoReq, GetCityReputationInfoRsp,
-    GetCityReputationMapInfoReq, GetCityReputationMapInfoRsp, TakeCityReputationExploreRewardReq,
+    CityReputationRewardInfo, CityReputationRewardType, CityReputationSimpleInfo,
+    GetCityReputationInfoReq, GetCityReputationInfoRsp, GetCityReputationMapInfoReq,
+    GetCityReputationMapInfoRsp, TakeCityReputationExploreRewardReq,
     TakeCityReputationExploreRewardRsp, TakeCityReputationLevelRewardReq,
     TakeCityReputationLevelRewardRsp, TakeCityReputationParentQuestReq,
     TakeCityReputationParentQuestRsp,
@@ -238,31 +239,86 @@ fn city_parent_quests(tables: &ExplorationTables, city: CityId) -> Vec<MainQuest
         .collect()
 }
 
+/// Official `hasReward`'s four checks; 7.2's map reply lists each one apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum RewardKind {
+    Level,
+    Quest,
+    Explore,
+    Hunting,
+}
+
+impl RewardKind {
+    const fn proto(self) -> CityReputationRewardType {
+        match self {
+            Self::Level => CityReputationRewardType::LEVEL,
+            Self::Quest => CityReputationRewardType::QUEST,
+            Self::Explore => CityReputationRewardType::EXPLORE,
+            Self::Hunting => CityReputationRewardType::HUNTING,
+        }
+    }
+}
+
 /// Official `hasReward`: a reached level, quest, explore or bounty reward not taken.
-fn has_reward(world: &World, player: Entity, city: CityId, record: &CityReputation) -> bool {
+fn waiting_rewards(
+    world: &World,
+    player: Entity,
+    city: CityId,
+    record: &CityReputation,
+) -> BTreeSet<RewardKind> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
+    let mut waiting = BTreeSet::new();
+
     if (1..=record.level).any(|level| !record.level_rewards.contains(&level)) {
-        return true;
+        waiting.insert(RewardKind::Level);
     }
-    if hunting::has_reward(world, player, city) {
-        return true;
-    }
+
     let quests = city_parent_quests(tables, city);
     let quest_waiting = quests.iter().any(|main| {
         conds::parent_quest_finished(world, player, *main)
             && !record.parent_quest_rewards.contains(main)
     });
     if quest_waiting {
-        return true;
+        waiting.insert(RewardKind::Quest);
     }
 
     let percent = explore::city_explore_percent(world, player, city);
-    tables.reputation_explores.iter().any(|row| {
+    let explore_waiting = tables.reputation_explores.iter().any(|row| {
         row.city_id == city.0
             && percent >= row.explore_progress
             && !record.explore_rewards.contains(&row.explore_id)
-    })
+    });
+    if explore_waiting {
+        waiting.insert(RewardKind::Explore);
+    }
+
+    if hunting::has_reward(world, player, city) {
+        waiting.insert(RewardKind::Hunting);
+    }
+
+    waiting
+}
+
+/// One entry per kind some city waits on, cities in id order; 3.4 has no tribes to list.
+fn reward_info_list(
+    waiting: &BTreeMap<CityId, BTreeSet<RewardKind>>,
+) -> Vec<CityReputationRewardInfo> {
+    let mut cities_by_kind: BTreeMap<RewardKind, Vec<u32>> = BTreeMap::new();
+    for (city, kinds) in waiting {
+        for kind in kinds {
+            cities_by_kind.entry(*kind).or_default().push(city.0);
+        }
+    }
+
+    cities_by_kind
+        .into_iter()
+        .map(|(kind, cities)| CityReputationRewardInfo {
+            r#type: kind.proto(),
+            reward_city_list: cities,
+            ..CityReputationRewardInfo::default()
+        })
+        .collect()
 }
 
 pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
@@ -385,13 +441,16 @@ pub(crate) fn on_get_map_info(
     }
     let player = ctx.player;
     let (mut open_boards, mut new_boards) = (0, 0);
+    let mut waiting = BTreeMap::new();
     let records = world.get::<Reputation>(player).cloned().unwrap_or_default();
     for (&city, record) in &records.0 {
         if check_open(world, player, city).is_err() {
             continue;
         }
-        if has_reward(world, player, city, record) {
+        let kinds = waiting_rewards(world, player, city, record);
+        if !kinds.is_empty() {
             rsp.reward_city_list.push(city.0);
+            waiting.insert(city, kinds);
         }
         request::try_refresh(world, player, city);
         if is_entrance_open(world, player, city, ReputationEntrance::Request) {
@@ -406,6 +465,7 @@ pub(crate) fn on_get_map_info(
     }
     rsp.is_new_request = open_boards > 0 && new_boards == open_boards;
     rsp.is_new_hunting = !rsp.unlock_hunting_city_list.is_empty() && hunting::is_new(world, player);
+    rsp.reward_info_list = reward_info_list(&waiting);
 
     rsp
 }
@@ -848,6 +908,73 @@ mod tests {
         assert!(closed.reward_city_list.is_empty());
         assert_eq!(open.reward_city_list, [CITY]);
         assert!(claimed.reward_city_list.is_empty());
+    }
+
+    #[test]
+    fn waiting_rewards_names_each_kind_of_reward_apart() {
+        let mut harness = Harness::new();
+        harness.open_city();
+        let waiting = |harness: &Harness| {
+            let record = record(&harness.world, harness.player, city()).unwrap();
+            waiting_rewards(&harness.world, harness.player, city(), &record)
+        };
+
+        let level_only = waiting(&harness);
+        harness.take_level(1);
+        explore::add_points(&mut harness.world, harness.player, AREA_1, 25);
+        let explore_only = waiting(&harness);
+
+        assert_eq!(level_only, BTreeSet::from([RewardKind::Level]));
+        assert_eq!(explore_only, BTreeSet::from([RewardKind::Explore]));
+    }
+
+    #[test]
+    fn reward_info_list_gives_each_waiting_kind_its_cities() {
+        let waiting = BTreeMap::from([
+            (CityId(2), BTreeSet::from([RewardKind::Explore])),
+            (
+                CityId(1),
+                BTreeSet::from([RewardKind::Hunting, RewardKind::Level, RewardKind::Explore]),
+            ),
+        ]);
+
+        let entries: Vec<_> = reward_info_list(&waiting)
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.r#type,
+                    entry.reward_city_list,
+                    entry.reward_tribe_list,
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            entries,
+            [
+                (CityReputationRewardType::LEVEL, vec![1], vec![]),
+                (CityReputationRewardType::EXPLORE, vec![1, 2], vec![]),
+                (CityReputationRewardType::HUNTING, vec![1], vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn reward_info_list_is_empty_when_no_city_waits() {
+        assert!(reward_info_list(&BTreeMap::new()).is_empty());
+    }
+
+    #[test]
+    fn the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry() {
+        let mut harness = Harness::new();
+        harness.open_city();
+
+        let rsp = harness.call(on_get_map_info, Default::default());
+
+        assert_eq!(rsp.reward_info_list.len(), 1);
+        let entry = &rsp.reward_info_list[0];
+        assert_eq!(entry.r#type, CityReputationRewardType::LEVEL);
+        assert_eq!(entry.reward_city_list, [CITY]);
     }
 
     #[test]
