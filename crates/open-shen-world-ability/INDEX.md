@@ -43,7 +43,7 @@ authorities read.
   event by `hashed_anim_event_id`, a gadget's damage trigger action, else the hit's
   `DamageByAttackValue`, `TriggerAttackEvent` or `TriggerAttackTargetMapEvent` site by its
   `ability_identifier`, floats through `eval`, and a bullet's `bulletWane`; none for a modifier
-  attack, a level element ability, `canHitHead` or a 7.2 wane its unnamed keys leave open) and
+  attack, a level element or global value ability, `canHitHead` or a 7.2 wane its unnamed keys leave open) and
   `DamageHooks.mixins` (an actor's mixins in official `foreachMixin` order: `ModifyDamageMixin`
   on `onHittingOther`, `ModifyBeHitDamageMixin` on `onBeHittingOther`, `MonsterDefendMixin` and
   `ClampDamageReceivedMixin` on `onBeingHit`, and `ElementShieldMixin` there, which takes a hit

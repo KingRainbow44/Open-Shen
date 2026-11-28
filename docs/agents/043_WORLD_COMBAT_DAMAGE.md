@@ -1813,3 +1813,14 @@ None.
     none was run in this task). The list now names the catalogue features per file.
   - BLOCKED, kept open: the golden hits for `server_damage_matches_captured_hits` (CMB-31), which
     need a captured 7.2 session of hits with the client's numbers.
+- [11-28-2026] (10:05:30) On `fix/world-ability-global-value-abilities` (044's plan sweep
+  follow-up): official `isLevelElementAbility` counts `evaluateGlobalValueAbilities` as well as
+  `levelElementAbilities` (`JsonConfigMgr::isGlobalCombatLevelElementAbility`). Design: 017's
+  `DefaultAbilities::is_level_element_ability` holds that rule, and `exec/damage.rs`'s attack site
+  asks it in place of the level element list alone, so an attack of a global value ability (the
+  Bloom and Hyperbloom cores, quick-time combat waves, rogue balls) keeps the client's number as a
+  level element one does. Unit tests only; the in-game check is CMB-165's. Official's two other
+  readers of the flag are not modelled here for either list: `getAttackerPropertyDynimacFloat`
+  (the attack floats read the modifier owner's global values) and the modifier's
+  `elementDurability` in `addModifierOnIndex` (evaluated on the holder). Test
+  `a_level_element_or_global_value_ability_attack_keeps_the_client_damage`, seen failing first.

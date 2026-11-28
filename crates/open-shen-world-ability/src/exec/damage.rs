@@ -153,8 +153,8 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
         return kept("an attack", "its caster holds no such ability");
     };
     let data = world.resource::<GameData>().0.clone();
-    let level_element = &data.ability().defaults.level_element_abilities;
-    if level_element.contains(&config.name) {
+    let defaults = &data.ability().defaults;
+    if defaults.is_level_element_ability(&config.name) {
         return kept(&config.name, "a level element ability");
     }
     let Some(Site::Action(action)) = config.sites.get(id.local_id) else {
@@ -656,9 +656,9 @@ mod tests {
     use open_shen_proto::game::{HitCollision, ModifierSource};
     use open_shen_resources::{
         AbilityTables, ActionKind, ActionTarget, AttackProperty, BulletWane, ClampDamageParams,
-        ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, DamageWane, ElementReactions,
-        ElementShieldParams, EliteShieldRatios, EliteShieldTable, ForwardParams, ItemTables,
-        LocalId, PredicateKind, RelationalOperator, ShieldParams, key_hash,
+        ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, DamageWane, DefaultAbilities,
+        ElementReactions, ElementShieldParams, EliteShieldRatios, EliteShieldTable, ForwardParams,
+        ItemTables, LocalId, PredicateKind, RelationalOperator, ShieldParams, key_hash,
     };
     use open_shen_types::{ElementType, EntityCategory, FightProp};
     use open_shen_world_combat::hp::HpReason;
@@ -687,6 +687,11 @@ mod tests {
 
     /// An avatar of 100 attack and a monster of 1000 HP, both level 90, recompute on.
     fn stage() -> Stage {
+        stage_listing(DefaultAbilities::default())
+    }
+
+    /// `stage` whose pack lists `defaults` as its `ConfigGlobalCombat` default abilities.
+    fn stage_listing(defaults: DefaultAbilities) -> Stage {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 100.0)]);
         let mut pack = crate::testing::pack();
         let row = |name: &str, value: [&str; 3]| ConstValueRow {
@@ -733,6 +738,7 @@ mod tests {
                 ),
             ]),
             gadgets: HashMap::from([("Gadget_Rolling".to_owned(), gadget_config())]),
+            defaults,
             ..AbilityTables::default()
         });
         let world = &mut stage.harness.world;
@@ -1128,6 +1134,33 @@ mod tests {
         id.instanced_modifier_id = 1;
 
         assert_eq!(recompute_attack(&mut stage, &hit), None);
+    }
+
+    #[test]
+    fn a_level_element_or_global_value_ability_attack_keeps_the_client_damage() {
+        let listed = |defaults: DefaultAbilities| {
+            let mut stage = stage_listing(defaults);
+            let ability = abilities(&mut stage, Vec::new(), Vec::new());
+            recompute(&mut stage, ability)
+        };
+        let names = || vec!["Test_Exec".to_owned()];
+
+        let level_element = listed(DefaultAbilities {
+            level_element_abilities: names(),
+            ..DefaultAbilities::default()
+        });
+        let global_value = listed(DefaultAbilities {
+            evaluate_global_value_abilities: names(),
+            ..DefaultAbilities::default()
+        });
+        let level_default = listed(DefaultAbilities {
+            level_default_abilities: names(),
+            ..DefaultAbilities::default()
+        });
+
+        assert_eq!(level_element, None);
+        assert_eq!(global_value, None);
+        assert!(level_default.is_some());
     }
 
     #[test]
