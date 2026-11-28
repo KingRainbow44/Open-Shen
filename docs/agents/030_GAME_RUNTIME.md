@@ -956,20 +956,12 @@ session to a test-only handle whose inbox nobody reads, so it fills on paused ti
 tick test alone runs on real time over four workers: its tick has to block its worker past the
 period, and paused time cannot pass inside a synchronous system.
 
-In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.rs` unless named:
+In-game checks live in `docs/CATALOGUE.md` (1.1 and 1.4) under the feature each proves:
 
-- [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
-  rubber-banding, and the ping display stays steady.
-- [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading screen
-  clears and the avatar lands on the chosen waypoint every time.
-- [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood,
-  with the same team and HP.
-- [ ] **In-game:** `flush.rs`, (M6 co-op, M2 `ShowReminder`) host account that has not solved
-  group 133001004's seelie puzzle; with the guest already in the host's scene 3, one player walks
-  into region 4018 near (1989, 221, -1564) for the first time since the group loaded; reminder
-  1110244 shows on both clients.
-- [ ] **In-game:** `stats.rs`, log in fresh and walk across a few AOI cells while reading the
-  game's `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
+- `task.rs`, two minutes of walking and ten teleports in a row: ACC-41.
+- `task.rs`, a relog within ten seconds: ACC-13.
+- `flush.rs`, a co-op `ShowReminder` reaching both clients: ACC-44.
+- `stats.rs`, the AOI counters in `/metrics`: ACC-47.
 
 ## References
 
@@ -1001,8 +993,10 @@ In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.
 - [x] `config.rs` (`GameConfig` with every section of the table, `load_config`),
   `runtime/config.rs` and `runtime/clock.rs` with their tests; the `panic = "abort"` test.
   `[game.login_save]`, `[game.console]` and `[game.mail]` come with 031, 034 and 065.
-- [ ] `preset.rs`: tests, then `ProcessResources` and `WorldPreset`. With the first logic plan
-  whose resource it inserts (046, 052, 059, 062 or a `[game.*]` owner).
+- [x] `preset.rs`: tests, then `ProcessResources` and `WorldPreset`. With the first logic plan
+  whose resource it inserts (046, 052, 059, 062 or a `[game.*]` owner). Built:
+  `src/open-shen-game/src/preset.rs` (`WorldPreset`); `ProcessResources` is dropped, as both its
+  members sit on `WorldPreset` itself (Progress, 11-21 08:42).
   - [x] 062's `ActivityKinds` in every world, with
     `every_new_world_holds_the_builder_activity_kinds`.
 - [x] `lib.rs`: `GameServer`, `GameError`, `run` (pack load, `TunnelIdentity::generate` and
@@ -1428,3 +1422,15 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   the code. Not built, a host decision: keeping the server resident (`mlockall` needs a raised
   memlock limit; a memory cgroup floor, or running the test server away from the build load).
   No unit test, as the change is log output only. In-game check under ACC-42, not run.
+- [11-28-2026] (09:32:35) Coverage sweep of the 6 open items against main
+  (`docs/plan-sweep-022-018-065-013-061-030-014-008`). No GAP, so no code changed.
+  - DONE, `preset.rs`: `WorldPreset` carries every section resource and both process-wide
+    values, tests `every_world_of_one_preset_counts_into_one_quest_exec_failure_table` and
+    `every_new_world_holds_the_builder_activity_kinds`. STALE, its `ProcessResources` half:
+    `WorldPreset::with_activity_kinds` and `WorldPreset::new` hold the `ActivityKinds` map and the
+    `QuestExecFailures` table directly, so a wrapper type would add nothing; the design's
+    `ProcessResources` and `GameServer.process` lines are superseded by those two.
+  - STALE, the 5 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-41, ACC-13, ACC-44 and ACC-47, where their state lives (all ticked there but
+    ACC-44's co-op reminder; none was run in this task). The list now names the catalogue
+    features.

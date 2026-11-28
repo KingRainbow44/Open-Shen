@@ -9238,7 +9238,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
   - unit-tested: game `mailed_equipment_shows_the_levels_the_grant_creates_it_with`
-  - plan: 065 (task "Show mailed equipment" box still unticked; built in the game's mailbox glue)
+  - plan: 065 (built in the game's mailbox glue)
   - [x] **In-game:** mail a weapon by console (`mail` with item 11101); the mail attachment and the Obtained screen on claim show Lv. 1, and the bag holds it at level 1. Mail an artifact the same way; it shows +0 and level 1 in the bag.
 - [x] **FEA-74** A global mail refetches every mailbox in the world, so online players see it at once.
   - unit-tested: feature-mail `a_global_mail_refetches_every_mailbox_in_the_world`

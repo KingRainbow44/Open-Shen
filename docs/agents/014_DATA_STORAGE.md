@@ -979,17 +979,11 @@ after it picks its seq.
 `cargo check -p open-shen-data --no-default-features` (the game's build) must pass too; the
 workspace gate alone does not build that feature set.
 
-In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/INDEX.md`):
+In-game checks live in `docs/CATALOGUE.md` (14.10 and 14.11) under the feature each proves:
 
-- [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out,
-  restart every server, log in again; the avatar spawns where it logged out.
-- [ ] **In-game:** repeat the check above with dbgate on Postgres; same result.
-- [ ] **In-game:** repeat the first check with dbgate on MySQL; same result.
-- [ ] **In-game:** repeat the first check with dbgate on a MongoDB replica set; same result.
-- [ ] **In-game:** repeat the first check with dbgate on a standalone MongoDB server; dbgate logs
-  the standalone race warning once at connect, and the result is the same.
-- [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in
-  on account B, then on A again; A shows its original uid and B a different one.
+- A restart on SQLite and on Postgres: PLT-124.
+- A restart on MySQL, a MongoDB replica set and a standalone MongoDB server: PLT-125.
+- Two accounts keeping their own uids: PLT-111.
 
 ## References
 
@@ -1187,3 +1181,8 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   failing on a `todo!()` first; the standalone test (append, trim, purge, append) passed against
   a standalone MongoDB 8.0, and the MongoDB suite against a one-member 8.0 replica set. One new
   in-game check, unticked.
+- [11-28-2026] (09:32:35) Coverage sweep of the 6 open items against main
+  (`docs/plan-sweep-022-018-065-013-061-030-014-008`). No GAP, so no code changed.
+  - STALE, the 6 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-124, PLT-125 and PLT-111, where their state lives (all open there; none was
+    run in this task). The list now names the catalogue features.

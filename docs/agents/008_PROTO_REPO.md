@@ -777,16 +777,10 @@ In the v70 crate, `v70/tests/shift.rs`, so the default `cargo test --workspace` 
 Port script: one bun test, `port_applies_every_fix_exactly_once`, over a two-file fixture, and
 `port_marks_entity_ids_by_pattern_and_hand_list`.
 
-In-game checks:
+In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves:
 
-- [ ] **In-game:** build the gate with default features and log in with the 7.2 client; the gate
-  log shows the first packet is `GetPlayerTokenReq` and the session is detected as v72, and the
-  client receives `GetPlayerTokenRsp`.
-- [ ] **In-game:** build the gate with `all-versions` and log in again; detection still picks v72
-  with no `Ambiguous` rejection.
-- [ ] **In-game:** run a gate built from one protocol revision and a game server built from the
-  next (one added base field and command); log in with the 7.2 client; login completes and the
-  world loads.
+- Version detection with default features and with `all-versions`: PLT-190.
+- A gate and a game from neighbouring protocol revisions: PLT-188.
 
 ## References
 
@@ -822,7 +816,8 @@ In-game checks:
 
 - [ ] Create the public `Open-Shen-Protocol` repository with `README.md` (Starlight-Protocol
   credit), an `AGPL-3.0-only` `LICENSE`, the facade's `Cargo.toml`, `build.rs` and `src/lib.rs`,
-  the base crate's files, an empty `protocol.toml` and an empty `names.toml`.
+  the base crate's files, an empty `protocol.toml` and an empty `names.toml`. Every file exists in
+  the local repository; publishing it waits for the end of the project (PLT-195).
 - [x] Add it as the submodule `crates/open-shen-proto`, the workspace dependency line and the
   `members` entries.
 - [x] Write `scripts/port-starlight.ts` and its fixture tests; run it; commit the output.
@@ -834,8 +829,8 @@ In-game checks:
 - [x] Write the `detect` tests with a `todo!()` body, watch them fail, implement.
 - [x] Write `tests/versions.rs`. Built: `crates/open-shen-proto/tests/versions.rs`.
 - [x] Add `.github/workflows/ci.yml`. Built: `crates/open-shen-proto/.github/workflows/ci.yml`.
-- [ ] Add the submodule check and the cloning line to `docs/wiki/DEV_SETUP.md` (coordinate with
-  038_COMPOSE_DEPLOY, which owns the wiki stubs).
+- [x] Add the submodule check and the cloning line to `docs/wiki/DEV_SETUP.md` (coordinate with
+  038_COMPOSE_DEPLOY, which owns the wiki stubs). Built: DEV_SETUP's prerequisites.
 - [x] Report to the lead that `rust.md`'s empty crate folder rule needs its submodule exception
   written down by whoever owns that file.
 - [x] Write `scripts/compare/` (model, translation, the analyzers above, `compare`, `import`,
@@ -850,7 +845,8 @@ In-game checks:
   as far as static evidence allows: only the maintainer-supplied 7.2 version dump could be read,
   which settles five; seven stay unresolved until a source spells the 7.2 names (progress,
   11-17-2026 22:22:17).
-- [ ] After 009_PROTO_V72 lands: set `default = ["v72"]`, run the in-game checks above.
+- [x] After 009_PROTO_V72 lands: set `default = ["v72"]`, run the in-game checks above. Built:
+  `crates/open-shen-proto/Cargo.toml`; the checks are PLT-190's, still unrun.
 
 ## Open questions
 
@@ -1116,3 +1112,16 @@ In-game checks:
   the cloning line and `git submodule update --init` but not the `git submodule status` check;
   `default = ["v72"]`, which is set in `crates/open-shen-proto/Cargo.toml` while the in-game checks
   above are still unticked in `crates/open-shen-proto/INDEX.md`. Docs only.
+- [11-28-2026] (09:32:35) Coverage sweep of the 6 open items against main
+  (`docs/plan-sweep-022-018-065-013-061-030-014-008`).
+  - DONE, built in this sweep: DEV_SETUP's prerequisites now run `git submodule status
+    crates/open-shen-proto` and name the fix for a `-` line (`docs:` commit, no code).
+  - DONE: `default = ["v72"]` in `crates/open-shen-proto/Cargo.toml` (no test pins the
+    default); its in-game checks are PLT-190's.
+  - STALE, the 3 `**In-game:**` items of the Tests list: copies of PLT-190 and PLT-188 in
+    `docs/CATALOGUE.md`, where their state lives (all unticked, none run in this task). The list
+    now names the catalogue features.
+  - BLOCKED, kept open: the public repository. Every listed file is in the local repository
+    (README with the Starlight-Protocol credit, AGPL-3.0 `LICENSE`, facade, base, manifests); it
+    is published at the end of the project, and the pointer subject waits on open question 1
+    (PLT-195).

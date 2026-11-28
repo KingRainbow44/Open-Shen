@@ -11,6 +11,9 @@ it. Operators running a server for players want [USER_RUNNING.md](USER_RUNNING.m
 - **git with submodules.** The protocol definitions live in a submodule at
   `crates/open-shen-proto`, and nothing builds without it. Clone with
   `git clone --recurse-submodules`, or run `git submodule update --init` in an existing clone.
+  To check a clone, run `git submodule status crates/open-shen-proto`: a line starting with `-`
+  means the submodule is not checked out, and every cargo command fails with "failed to load
+  manifest for workspace member `crates/open-shen-proto`" until you run the update.
 - **Docker with Compose 2**, optional. Only needed for the compose stacks below.
 - **bun**, optional. Only needed for the scripts in the protocol repository.
 
