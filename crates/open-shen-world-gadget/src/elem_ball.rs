@@ -567,4 +567,56 @@ mod tests {
                 .all(|seen| matches!(seen, Visibility::OwnerOnly { uid, .. } if *uid == OWNER))
         );
     }
+
+    fn anemo_particles(harness: &mut Harness) -> usize {
+        let world = &mut harness.world;
+        let mut query = world.query::<&Trifle>();
+        query
+            .iter(world)
+            .filter(|trifle| trifle.item.item == ANEMO_PARTICLE)
+            .count()
+    }
+
+    #[test]
+    fn the_logged_7_2_hold_explosion_drop_balls_make_anemo_particles_on_the_pack() {
+        let Some(mut harness) = real_harness() else {
+            return;
+        };
+
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let id = harness.entity_id(avatar).raw();
+        invoke(
+            &mut harness,
+            vec![add_ability(id, "Avatar_Player_UziExplode_Strike_01", 22)],
+        );
+
+        // Logged 7.2 shape: both ride on the caster avatar, ONLY_SERVER, not on the hit monster.
+        let only_server = |entry: AbilityInvokeEntry| AbilityInvokeEntry {
+            forward_type: ForwardType::ONLY_SERVER,
+            ..entry
+        };
+        let drop_ball = |modifier_local: i32, instanced: u32, action: i32| {
+            let head = AbilityInvokeEntryHead {
+                modifier_config_local_id: modifier_local,
+                instanced_modifier_id: instanced,
+                instanced_ability_id: 22,
+                ..AbilityInvokeEntryHead::default()
+            };
+            let generate = AbilityInvokeEntryHead {
+                local_id: action,
+                ..head.clone()
+            };
+            vec![
+                only_server(add_modifier(id, head)),
+                only_server(entry(id, generate, payload(Vec3::ZERO))),
+            ]
+        };
+
+        invoke(&mut harness, drop_ball(1, 26, 32_779));
+        assert_eq!(anemo_particles(&mut harness), 3);
+
+        invoke(&mut harness, drop_ball(0, 27, 32_771));
+        assert_eq!(anemo_particles(&mut harness), 5);
+    }
 }

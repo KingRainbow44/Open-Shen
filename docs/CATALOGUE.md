@@ -6483,8 +6483,8 @@ Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exe
   - [ ] **In-game:** with Mavuika on the field and Fighting Spirit filled to 200 by the `energy` command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties when it starts.
 - [ ] **CMB-52** Settle whether the 7.2 client draws the special gauge from its own `ReviveSpecialEnergy` deltas or from the server's `CUR_SPECIAL_ENERGY` echo (built: the server applies each delta and sends the value back).
   - blocked: human decision (045 open question: special energy gauge source)
-- [ ] **CMB-53** The Anemo Traveler's held-skill explosion applies `DropBall_Base_1` (of `Avatar_Player_UziExplode_Strike_01`) to a hit monster, the client sends `GenerateElemBall` for it and the particles spawn. Skill particles in general are WLD-255.
-  - partial: the hit echo keeps the unnamed fields and 7.2 monsters get their crash and config abilities / no captured 7.2 session has the client send the invoke for this avatar-sourced modifier, and the in-game run after that fix is still to do
+- [x] **CMB-53** The Anemo Traveler's held-skill explosion applies `DropBall_Base_1` or `_2` (of `Avatar_Player_UziExplode_Strike_01`) for a hit monster, the client sends `GenerateElemBall` for it on the caster avatar and 2 or 3 Anemo particles spawn. Skill particles in general are WLD-255.
+  - unit-tested: world-gadget `the_logged_7_2_hold_explosion_drop_balls_make_anemo_particles_on_the_pack`
   - [ ] **In-game:** hold the Anemo Traveler's elemental skill next to a hilichurl until it ends in its explosion; Anemo particles drop from the hit hilichurl and fly to the Traveler.
 - [ ] **CMB-54** A 7.2 ball payload sent under `ABILITY_NONE` (as an `AvatarSkillStart` does) still spawns particles, as official `generateElemBallHandler` reads any argument.
   - blocked: prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body)
