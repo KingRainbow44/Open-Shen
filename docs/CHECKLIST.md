@@ -538,9 +538,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-234 (test)
 - [ ] prerequisite (a pack rebuilt with the resource pack's `Official` accept rows): QST-258 (test)
-- [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B4 accept rows): QST-92 (test)
-- [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B6 accept rows): QST-94 (test)
 - [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
+- [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 shared-anchor accept rows): QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a third 7.2 client): WLD-404 (test)

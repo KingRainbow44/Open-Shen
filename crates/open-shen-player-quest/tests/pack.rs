@@ -1086,10 +1086,10 @@ fn unlocking_albedo_s_story_spends_a_key_and_accepts_its_first_step() {
 }
 
 /// Plan 080 B3: the post-3.4 AQ mains whose `Inferred` rows apply rules R1 to R4.
-const B3_MAINS: [u32; 39] = [
-    600, 3035, 3036, 4001, 4004, 4006, 4007, 4008, 4009, 4010, 4011, 4019, 5000, 5002, 5006, 5015,
-    5016, 5017, 5031, 6003, 6007, 6008, 6009, 6014, 6017, 6018, 6020, 6027, 6034, 6035, 7006, 7008,
-    7011, 7014, 7016, 7017, 8018, 8020, 8021,
+const B3_MAINS: [u32; 40] = [
+    600, 3035, 3036, 4001, 4004, 4006, 4007, 4008, 4009, 4010, 4011, 4012, 4019, 5000, 5002, 5006,
+    5015, 5016, 5017, 5031, 6003, 6007, 6008, 6009, 6014, 6017, 6018, 6020, 6027, 6034, 6035, 7006,
+    7008, 7011, 7014, 7016, 7017, 8018, 8020, 8021,
 ];
 
 /// Its 701139 and 701138 roll 701103 and 701105 back as they finish, so forced play loops.
@@ -1132,14 +1132,14 @@ fn each_b3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
 }
 
 /// Plan 080 B4: the post-3.4 LQ mains whose `Inferred` rows apply rules R1 to R4.
-const B4_MAINS: [u32; 34] = [
+const B4_MAINS: [u32; 37] = [
     5032, 13019, 13026, 13027, 14005, 14006, 14007, 14009, 14015, 14017, 14032, 14033, 14036,
-    14037, 14038, 14039, 14044, 14046, 15003, 15004, 15010, 15011, 15028, 15038, 15039, 15044,
-    15048, 16002, 16019, 19076, 19172, 19173, 19182, 19185,
+    14037, 14038, 14039, 14044, 14046, 15003, 15004, 15006, 15010, 15011, 15028, 15038, 15039,
+    15044, 15048, 16002, 16003, 16010, 16019, 19076, 19172, 19173, 19182, 19185,
 ];
 
-/// Its 1403603 and 1403606 roll 1403601 and 1403604 back as they finish, so forced play loops.
-const B4_ROLLBACK_LOOP_MAIN: MainQuestId = MainQuestId(14036);
+/// 14036 rolls back as 1403603 and 1403606 finish, 16003 as 1600318 does, so forced play loops.
+const B4_ROLLBACK_LOOP_MAINS: [u32; 2] = [14036, 16003];
 
 #[test]
 fn the_b4_mains_keep_no_derived_finding() {
@@ -1164,17 +1164,18 @@ fn each_b4_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     };
 
     let mains = B4_MAINS.map(MainQuestId).into_iter();
-    let played = mains.filter(|&main| main != B4_ROLLBACK_LOOP_MAIN);
+    let played = mains.filter(|main| !B4_ROLLBACK_LOOP_MAINS.contains(&main.0));
 
     let open = left_open_after_forced_play(&data, played);
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
 /// Plan 080 B5: the post-3.4 IQ and EQ mains whose `Inferred` rows apply rules R1 to R4.
-const B5_MAINS: [u32; 34] = [
-    24011, 24015, 24016, 24017, 24020, 24021, 24023, 25022, 25027, 25028, 25029, 25033, 40100,
-    40111, 40114, 40129, 40130, 40135, 40139, 40163, 40164, 40167, 40186, 40191, 40195, 40196,
-    40218, 40219, 40223, 40224, 40230, 40241, 40247, 40251,
+const B5_MAINS: [u32; 44] = [
+    24008, 24011, 24015, 24016, 24017, 24018, 24020, 24021, 24022, 24023, 25018, 25019, 25022,
+    25025, 25026, 25027, 25028, 25029, 25030, 25033, 40100, 40109, 40111, 40114, 40129, 40130,
+    40135, 40139, 40140, 40163, 40164, 40167, 40186, 40191, 40195, 40196, 40218, 40219, 40223,
+    40224, 40230, 40241, 40247, 40251,
 ];
 
 #[test]
@@ -1273,9 +1274,10 @@ fn each_b6_1_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_ste
 }
 
 /// Plan 080 B6.2: WQ mains 74025 to 74716 whose `Inferred` rows apply rules R1 to R4.
-const B6_2_MAINS: [u32; 25] = [
-    74025, 74034, 74040, 74042, 74045, 74051, 74053, 74056, 74060, 74078, 74083, 74099, 74105,
-    74112, 74113, 74141, 74148, 74156, 74157, 74184, 74187, 74189, 74222, 74227, 74672,
+const B6_2_MAINS: [u32; 28] = [
+    74025, 74034, 74040, 74042, 74045, 74051, 74053, 74056, 74060, 74072, 74077, 74078, 74083,
+    74099, 74105, 74112, 74113, 74141, 74148, 74156, 74157, 74184, 74187, 74189, 74222, 74223,
+    74227, 74672,
 ];
 
 #[test]
@@ -1302,9 +1304,10 @@ fn each_b6_2_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_ste
 }
 
 /// Plan 080 B6.3: WQ mains 74800 to 75246 whose `Inferred` rows apply rules R1 to R4.
-const B6_3_MAINS: [u32; 26] = [
-    74800, 75014, 75016, 75018, 75021, 75025, 75029, 75032, 75033, 75048, 75069, 75095, 75098,
-    75106, 75107, 75130, 75132, 75136, 75177, 75178, 75179, 75180, 75209, 75230, 75240, 75246,
+const B6_3_MAINS: [u32; 28] = [
+    74800, 75014, 75016, 75018, 75021, 75025, 75029, 75032, 75033, 75048, 75064, 75069, 75095,
+    75097, 75098, 75106, 75107, 75130, 75132, 75136, 75177, 75178, 75179, 75180, 75209, 75230,
+    75240, 75246,
 ];
 
 #[test]
@@ -1331,9 +1334,9 @@ fn each_b6_3_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_ste
 }
 
 /// Plan 080 B6.4: WQ mains 75247 to 76653 whose `Inferred` rows apply rules R1 to R4.
-const B6_4_MAINS: [u32; 20] = [
-    75251, 75260, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76090, 76094, 76095,
-    76096, 76098, 76099, 76100, 76125, 76142, 76147,
+const B6_4_MAINS: [u32; 21] = [
+    75251, 75260, 75267, 75271, 75285, 75953, 76026, 76027, 76052, 76082, 76085, 76090, 76094,
+    76095, 76096, 76098, 76099, 76100, 76125, 76142, 76147,
 ];
 
 #[test]

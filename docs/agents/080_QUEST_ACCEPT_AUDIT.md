@@ -217,6 +217,11 @@ same event.
 - **R6 Rollback.** A rollback target with no row is 079's placeholder problem, not a shape
   finding; nothing here.
 
+A step with several anchors is co-accepted with all of them, and an anchor the rules move counts
+as whatever it is co-accepted with. That yields one answer only when every anchor ends on the same
+accept cond (and comb) once R0 has run (4012's 401217, anchored on 401203 and on 401216, which is
+co-accepted with 401203); anchors that end on different conds send the main to capture (11-27).
+
 How official 3.4 treats each finding in the mains it holds: the seed's findings there (7.2.0 pack
 of 11-24 with the 748 cycle rows), each step's official `finished_before` set against its
 anchor's (the last five columns count findings with an anchor; "live with" means
@@ -512,22 +517,23 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   and 39806 take official's rows over their `Inferred` ones (on 99902's finish). D8-only 306,
   351, 356, 370 and 20101: no change; their hints go to the capture queue.
 - [x] **B3 (P1).** The post-3.4 AQ mains official 3.4 does not hold, by R0 to R4 (R5 withdrawn):
-  109 `Inferred` rows over 39 mains; the 13 a rule could not settle go to C1 (Progress, 11-26).
+  112 `Inferred` rows over 40 mains (4012 on 11-27); the 12 a rule could not settle go to C1
+  (Progress, 11-26 and 11-27).
   The 7.2 reworks of mains official 3.4 holds (3022, 3031, 8009, 8011) keep the seed and go to
   C1 as well. Tests drive each main from a `force` accepted first step, as
   `a_forced_main_s_next_step_accepts_on_its_own` does.
 - [x] **B4 (P1).** LQ, 137 mains with a strong finding (82 blocking); official 3.4's rows left 51
-  (41 blocking). The post-3.4 ones, by R0 to R4: 98 `Inferred` rows over 34 mains; the 14 a rule
+  (41 blocking). The post-3.4 ones, by R0 to R4: 111 `Inferred` rows over 37 mains; the 11 a rule
   could not settle go to C1 (Progress, 11-27). 13021, a 7.2 rework of a main official 3.4 holds,
   keeps the seed and goes to C1 as well; 487 and 11103 keep official 3.4's rows.
 - [x] **B5 (P2).** IQ (129, 63 blocking) and EQ (70, 50 blocking); official 3.4's rows left 28
-  IQ (19 blocking) and 32 EQ (22 blocking). The post-3.4 ones, by R0 to R4: 105 `Inferred` rows
-  over 34 mains; the 23 a rule could not settle go to C1 (Progress, 11-27). 21034 and 21036, 7.2
+  IQ (19 blocking) and 32 EQ (22 blocking). The post-3.4 ones, by R0 to R4: 180 `Inferred` rows
+  over 44 mains; the 13 a rule could not settle go to C1 (Progress, 11-27). 21034 and 21036, 7.2
   reworks of mains official 3.4 holds, keep the seed and go to C1 as well; 40089 keeps official
   3.4's rows.
 - [x] **B6 (P3).** WQ (498, 286 blocking), in batches of about 50 by id; official 3.4's rows left
   238 (132 blocking). The 222 post-3.4 ones, by R0 to R4 in five batches
-  (B6.1 to B6.5): 289 `Inferred` rows over 124 mains; the 98 a rule could not settle go to C1
+  (B6.1 to B6.5): 308 `Inferred` rows over 130 mains; the 92 a rule could not settle go to C1
   (Progress, 11-27). Ten 7.2 reworks of mains official 3.4 holds keep the seed and go to C1 as
   well; 999, 70516, 70660, 72266 and 73007 keep official 3.4's rows, 73285 a later version's.
 - [x] **B7.** Branch talk combs (Design, "Branch talk combs"), every main type at once: 171
@@ -550,6 +556,14 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - Per-row provenance: a row field (`curatedFrom`, accepted and ignored by the server like
   `seededFrom`, behind a pack format bump) or the README sentence per batch (default until
   answered).
+- Dialog branch combs: a finish list of two or more `QUEST_CONTENT_COMPLETE_TALK`s on talks that
+  are all `nextTalks` of one talk, so its dialog plays only one of them, reads AND when no comb
+  covers it and then never holds (4012's 401203, on talks 401225 and 401226). Official 3.4 to 4.0
+  give 86 such lists `LOGIC_OR` (68 finish, 18 fail), 2 `LOGIC_AND` (1010037, 4112711) and 1
+  `LOGIC_A_AND_B_AND_ETCOR` (7081020), so B7's rule, which needs every official list to agree,
+  does not cover them. 48 post-3.4 steps with an accept row carry one (5000's 500018 and 6003's
+  600301 among the B3 mains), and 12 more wait on accept data. Default until answered: no comb,
+  and each list is a capture target (079).
 - Answered (human answer 2026-11-26): `TalkGate` (D2) stays `Derived`, as designed, though it
   fires on 1014, 1015 and 2009, whose rows official holds as they are; in the mains official 3.4
   matches its rows win over the seed, so no rule runs there (Evidence, class 2).
@@ -848,3 +862,31 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   derived finding and 121 blocking mains all stay; blocking findings 354 to 351, as the
   `TalkGate` findings on 2103606, 7712813 and 7906517 no longer block. The wiki page is
   regenerated from that pack.
+- [11-27-2026] (21:13:31) B3 to B6 again on `feat/player-quest-accept-audit-b3` and the resource
+  pack's `fix/quest-accept-audit-shared-anchors` (one commit per batch), over the C1 mains of the
+  7.2.0-gacha-next pack (B3 to B7's rows), re-run with each finding's anchors: 110 `Inferred` rows
+  over 20 mains, each checked alone and all together as the batch rule asks (no derived finding
+  left, no new finding, no accept cycle through the main; 6 cycles go). Two causes settle them:
+  several anchors that end on one accept cond once the rules have run (Offline rules, the paragraph
+  after R6), in 4012 (3 rows; its 401216 and 401217 both go with 401203), 15006, 16003 and 16010
+  (13), 24008, 25018, 25019, 40109 and 40140, and 74072, 74077, 74223, 75064, 75097 and 76085 (19);
+  and an anchor on a commission first step, which carries the build's `QUEST_COND_DAILY_TASK_START`
+  row since B5, in 24018, 24022, 25025, 25026 and 25030 (with the five above, the 75 rows of the B5
+  follow-up). 8 of the rows replace B7 comb rows (1500605, four of 25030's, three of 76085's), their
+  combs kept. Re-checked and still for C1, with the same causes as before: the other 12 B3 mains
+  (601's rows would leave its cycle through 605 to 608, whose entrances have no row; 6011's would
+  raise the `SerializedSubIdSet` hint on 601110; 6000 and 6015 keep anchors on different conds;
+  4015's 401504 has no row), 11 B4, 13 B5 and 92 B6 mains. 4012 still may not end in game: its
+  401203 finishes on talks 401225 and 401226, the two branches of talk 401203's dialog, under AND
+  (Open questions, dialog branch combs), as do 5000's 500018 and 6003's 600301 in B3. Shape check on
+  that pack with only `Server/QuestAccept.json` replaced, before and after: 5,189 findings in 1,253
+  mains to 5,017 in 1,244; mains with a derived finding 176 to 156 (AQ 19 to 18, LQ 17 to 14, IQ 16
+  to 8, EQ 10 to 8, WQ 114 to 108), blocking 121 to 102 (findings 351 to 290); accept cycles 97 to
+  91. Tests: the 20 mains join `B3_MAINS`, `B4_MAINS`, `B5_MAINS` and `B6_2_MAINS` to `B6_4_MAINS`;
+  the derived-finding and forced-play tests of those batches fail on the 7.2.0-gacha-next pack
+  (derived findings in the new mains; 4012, 16010, 24018, 24022, 25018, 25019, 25025, 25026, 40140
+  and 75064 left open) and pass with the rows; 16003 is left out of B4's forced play, since
+  1600318's finish rolls the main back to 1600306. The B4 and B6 rows are in the 7.2.0-wave43 pack,
+  so QST-92's and QST-94's checks no longer wait on a rebuild; the new checks (4012 under QST-91,
+  15006, 16003 and 16010 under QST-92, 24018 and 40140 under QST-93, 76085 under QST-94) wait on a
+  pack built with these rows, none run. The wiki page is regenerated from that pack.
