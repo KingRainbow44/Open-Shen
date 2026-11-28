@@ -4,7 +4,7 @@ use open_shen_types::{EntityCategory, EntityId, SceneId};
 use tracing::debug;
 
 use crate::aoi::{GroupVisionTypes, LoadAnchor, Visibility, reset_view, set_anchor};
-use crate::area::CurrentArea;
+use crate::area::{CurrentArea, login_area};
 use crate::authority::{self, AuthorityRule, refresh_authority};
 use crate::cutscene;
 use crate::enter::dest::{Destination, OwnWorld, scene_kind};
@@ -68,7 +68,7 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     });
     // The 7.2 client keeps its area over a same-scene jump and reports only a change.
     if entering.origin.same_scene() == SameScene::No {
-        world.entity_mut(player).remove::<CurrentArea>();
+        reset_area(world, player, &entering);
     }
     place_player(world, player, scene, dest.pos, dest.rot);
     enter_weather(world, player);
@@ -82,6 +82,20 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     follow_current(world, player);
 
     Ok(scene)
+}
+
+/// Cleared on a scene change; a login works it out from the spot, as relogs mostly go unreported.
+fn reset_area(world: &mut World, player: Entity, entering: &Entering) {
+    let held = world.entity_mut(player).take::<CurrentArea>();
+    let Origin::Login(_) = entering.origin else {
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let dest = entering.dest;
+    if let Some(area) = login_area(data.scene(), dest.scene_id, dest.pos, held) {
+        world.entity_mut(player).insert(area);
+    }
 }
 
 /// A joined hook may change `ActiveTeam`'s current, as the entry revive does for a dead one.

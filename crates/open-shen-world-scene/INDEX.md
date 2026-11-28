@@ -40,7 +40,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/vision.rs`: `VisionLevel`, `VisionSpec`, `VisionTable`, `Visibility`,
   `ActiveParentQuests`, `AoiError`.
 - `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the city check, the scene
-  and level 1 polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its
+  and level 1 polygon check behind `area_polygon_check`), `login_area` (a login entry's area from
+  the spot's level 1 polygon, else the held one), the `SceneUnlockFacts` cached fact and its
   resend on change, `InstanceForces` with `unlock_instance_force`, `lock_instance_force` and
   `reset_instance_forces` (a dungeon's or home's forces, kept on the scene entity),
   `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`) and
