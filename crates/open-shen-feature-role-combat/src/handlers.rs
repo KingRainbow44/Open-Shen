@@ -14,7 +14,7 @@ use open_shen_types::{AvatarId, Retcode};
 use tracing::debug;
 
 use crate::cast::{CastSource, validate_cast};
-use crate::fight::check_fight_team;
+use crate::fight::{check_fight_team, cur_level, level_list};
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
 use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
@@ -237,10 +237,13 @@ fn data(world: &World, player: Entity) -> RoleCombatData {
         .iter()
         .map(|source| cast_avatar(world, player, *source))
         .collect();
+    let acts = &world.resource::<GameData>().0.role_combat().acts;
     RoleCombatData {
         coin: run.coin,
         avatar_list,
         state: run.state.wire(),
+        level_list: level_list(acts, run),
+        cur_level: cur_level(acts, run),
         ..RoleCombatData::default()
     }
 }

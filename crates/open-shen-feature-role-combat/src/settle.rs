@@ -147,6 +147,25 @@ mod tests {
     }
 
     #[test]
+    fn a_won_act_s_run_goes_out_with_the_act_finished_and_the_next_one_current() {
+        let mut harness = started();
+        let player = harness.player;
+
+        on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.settle();
+
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        let data = sent.last().and_then(|notify| notify.data.clone()).unwrap();
+        let finished: Vec<_> = data
+            .level_list
+            .iter()
+            .map(|level| (level.level_id, level.is_finish))
+            .collect();
+        assert_eq!(finished, [(901, true), (902, false)]);
+        assert_eq!(data.cur_level.map(|cur| cur.level_id), Some(902));
+    }
+
+    #[test]
     fn an_act_paying_no_coin_sends_no_coin_change_but_the_moved_run() {
         let mut harness = started();
         let player = harness.player;

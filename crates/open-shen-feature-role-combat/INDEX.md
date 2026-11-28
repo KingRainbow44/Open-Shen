@@ -20,7 +20,7 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   open state is on, the run's season runs and the run waits on its fight, `begin_act`,
   `arrive_in_act`, `leave_act` and `act_under_way` (the act's fight for the seam), `act_team`
   (the kept team as cast slots, none when one has no slot), `act_row` and `act_coin` (the row's
-  entries).
+  entries), `level_list` and `cur_level` (the run's acts and current act for 312).
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run
   (a finished one replaced),

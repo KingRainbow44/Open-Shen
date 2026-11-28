@@ -1,5 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
+use open_shen_proto::game::{RoleCombatCurLevel, RoleCombatLevel};
 use open_shen_resources::{MultiTable, RoleCombatActRow};
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
@@ -157,6 +158,34 @@ pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64 {
     act.entries.iter().map(|entry| i64::from(entry.coin)).sum()
 }
 
+/// Every act of the run with a row, in order; an act before the current one is finished.
+pub(crate) fn level_list(acts: &MultiTable<RoleCombatActRow>, run: &Run) -> Vec<RoleCombatLevel> {
+    let mut levels = Vec::new();
+    for act_index in 1.. {
+        let Some(row) = act_row(acts, run, act_index) else {
+            break;
+        };
+        levels.push(RoleCombatLevel {
+            level_id: row.level_id,
+            is_finish: act_index < run.act,
+            ..RoleCombatLevel::default()
+        });
+    }
+
+    levels
+}
+
+/// The act the run stands on; none past its last act.
+pub(crate) fn cur_level(
+    acts: &MultiTable<RoleCombatActRow>,
+    run: &Run,
+) -> Option<RoleCombatCurLevel> {
+    act_row(acts, run, run.act).map(|row| RoleCombatCurLevel {
+        level_id: row.level_id,
+        ..RoleCombatCurLevel::default()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::RoleCombatAvatarPick;
@@ -298,6 +327,82 @@ mod tests {
 
         assert_eq!(act_coin(&paying), 150);
         assert_eq!(act_coin(&act(31, 1, Some(149))), 0);
+    }
+
+    fn level(level_id: u32, is_finish: bool) -> RoleCombatLevel {
+        RoleCombatLevel {
+            level_id,
+            is_finish,
+            ..RoleCombatLevel::default()
+        }
+    }
+
+    fn cur(level_id: u32) -> Option<RoleCombatCurLevel> {
+        Some(RoleCombatCurLevel {
+            level_id,
+            ..RoleCombatCurLevel::default()
+        })
+    }
+
+    fn three_acts() -> MultiTable<RoleCombatActRow> {
+        let level = |act_index, level_id, dungeon_id| RoleCombatActRow {
+            level_id,
+            ..act(31, act_index, dungeon_id)
+        };
+        acts(vec![
+            level(1, 901, None),
+            level(1, 911, Some(149)),
+            level(2, 902, Some(150)),
+            level(3, 903, Some(151)),
+        ])
+    }
+
+    #[test]
+    fn a_new_run_lists_every_act_unfinished_and_stands_on_the_first() {
+        let acts = three_acts();
+
+        let listed = level_list(&acts, &run());
+
+        let expected = [level(911, false), level(902, false), level(903, false)];
+        assert_eq!(listed, expected);
+        assert_eq!(cur_level(&acts, &run()), cur(911));
+    }
+
+    #[test]
+    fn the_acts_before_the_current_one_are_finished() {
+        let acts = three_acts();
+        let mut run = run();
+        run.act = 3;
+
+        let listed = level_list(&acts, &run);
+
+        let expected = [level(911, true), level(902, true), level(903, false)];
+        assert_eq!(listed, expected);
+        assert_eq!(cur_level(&acts, &run), cur(903));
+    }
+
+    #[test]
+    fn a_run_past_its_last_act_has_every_act_finished_and_no_current_one() {
+        let acts = three_acts();
+        let mut run = run();
+        run.act = 4;
+        run.state = RunState::AllFinish;
+
+        assert!(level_list(&acts, &run).iter().all(|level| level.is_finish));
+        assert_eq!(cur_level(&acts, &run), None);
+    }
+
+    #[test]
+    fn the_list_stops_at_the_first_act_without_a_row_and_skips_other_runs_acts() {
+        let rows = vec![
+            act(31, 1, Some(149)),
+            act(30, 2, Some(150)),
+            act(31, 3, Some(151)),
+        ];
+
+        assert_eq!(level_list(&acts(rows), &run()).len(), 1);
+        assert!(level_list(&acts(Vec::new()), &run()).is_empty());
+        assert_eq!(cur_level(&acts(Vec::new()), &run()), None);
     }
 
     #[test]
