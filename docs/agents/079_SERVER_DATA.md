@@ -1024,6 +1024,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   40197, 74228, 74246, 75104, 76004); and the rowless-anchor mains of other kinds (73351, 74014,
   74082, 75952, 77012, 77669). Recoverable per main as for B3: the `QuestListUpdateNotify` (down,
   24303) run that accepts the talk step shows which step's event accepts it.
+- [11-28-2026] plan 080 B12: 110 `Inferred` rows over 72 post-3.4 mains give a step finished on
+  an item giving nothing opens the begin exec `QUEST_EXEC_ACTIVE_ITEM_GIVING` for it (080, "Item
+  giving activation"; official 3.4 opens 393 of its 442 such givings in the step's own begin exec
+  and has no other way to open one), commissions 24018 and 25022 among them (test run L24-3).
+  Still missing: the begin execs official holds for these steps, which may open the giving a step
+  earlier or do more (24021's 2402102 also registers groups 133409386 and 133409147), and the 30
+  such steps with no accept row. Recoverable per step: the `GivingRecordChangeNotify` (down,
+  22665, `is_deactive` false) that opens the giving and the `QuestListUpdateNotify` (down, 24303)
+  in the same burst name the step whose accept or finish opened it; `GivingRecordNotify` (down,
+  27680) at login lists the open givings.
 
 ### Post-3.4 quest, talk and watcher server types
 

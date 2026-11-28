@@ -228,6 +228,8 @@ same event.
   `TalkGate`, `FailAtAccept` or `LateCounter`, the set's steps wait on
   `QUEST_COND_STATE_EQUAL [A, 2]` instead: accepted as soon as A is, in the post quest pass of
   A's own accept (B10, 11-28). Other kinds on a rowless anchor go to capture.
+- **R9 Giving activation.** A step finished on an item giving nothing activates opens it in its
+  own begin exec (Design, "Item giving activation"; B12, 11-28).
 
 A step with several anchors is co-accepted with all of them, and an anchor the rules move counts
 as whatever it is co-accepted with. That yields one answer only when every anchor ends on the same
@@ -506,6 +508,49 @@ without blocking, quiet under `LOGIC_OR`, with a talk running on into another, a
 step); real pack, in `crates/open-shen-player-quest/tests/pack.rs`, that no step reports D11 and
 that each B8 step finishes, once forced, on the last talk of its list alone. In-game: QST-276.
 
+### Item giving activation
+
+A step finished by `QUEST_CONTENT_FINISH_ITEM_GIVING [g]` needs giving g active before the hand-in
+talk (which begins on `QUEST_COND_ITEM_GIVING_ACTIVED [g]`) is offered. Official opens a quest
+giving only through `PlayerGivingComp::activeItemGiving`, called from
+`QUEST_EXEC_ACTIVE_ITEM_GIVING` in `PlayerQuestComp::execAction`, from an activity's
+`NEW_ACTIVITY_ACTION_ACTIVE_ITEM_GIVING`, and from `onItemGivingReq` to reopen a finished
+repeatable giving marked `is_reset`. `GivingExcelConfig` has no always-active field, and the
+daily task code opens no giving (hk4e-sources); `activeGadgetItemGiving` opens gadget givings
+only. So no server rule stands in for the exec, and the giving must come from the quest data.
+The 7.2 client carries finish and fail execs but no begin execs, so where the seed has no begin
+exec the giving never opens and the step never finishes (test run L24-3: 24018 at 2401805, 25022
+at 2502202, both commissions).
+
+Official 3.4's quest excel holds 442 steps finished on a giving (450 giving contents). Where it
+activates each step's giving:
+
+| Activated by | Steps | Of them in commissions |
+|---|---|---|
+| The step's own begin exec | 393 (89%) | 87 |
+| Another step's begin exec | 37 | 5 |
+| A finish exec (the step before, mostly) | 10 | 4 |
+| Nothing | 2 (7101614, 7214025) | 0 |
+
+The 7.2.0-wave49 pack holds 584 such steps (594 contents); for 142 of them (144 givings, 97
+mains) nothing activates the giving: no begin exec in any accept row, no finish or fail exec of
+any step, and no activity exec (the activity conds open other givings only).
+
+- **Rule R9, giving activation.** A step finished on giving g that nothing in the pack
+  activates gets the begin exec `QUEST_EXEC_ACTIVE_ITEM_GIVING [g]`, one per such giving in its
+  finish list order, so g opens as the step is accepted. Its row restates the seed's accept cond
+  and `seededFrom`, or keeps the earlier `Inferred` row's fields, and is `Inferred`.
+- **Left out.** A step with no accept row: an exec does not accept it, so it waits on its
+  accept data (079), 30 steps in 26 mains. 7101614 and 7214025 keep official 3.4's rows, which
+  open nothing either.
+- Activating the step's own giving instead of opening it a step earlier, as official does for the
+  other 47, offers the hand-in talk once the step is live, which is when its objective shows.
+
+Batch B12: 110 `Inferred` rows over 72 mains, 101 new (FanSeed rows restated) and 9 earlier
+`Inferred` rows that gain the exec. No unit test: the rows are data, and the exec, the cond and
+the hand-in are already built and tested (059, QST-106, QST-107); the real pack tests run on the
+pack built with them. In-game: QST-281.
+
 ## Persistence
 
 None.
@@ -652,6 +697,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **B10.** Rowless anchors (R8) over the C1 mains whose anchor has no row: 80 `Inferred` rows
   over 18 mains, 77128 with R7 too (Progress, 11-28). A `TalkGate` with no anchor has no official
   3.4 pattern and stays in C1.
+- [x] **B12.** Giving activation (R9; Design, "Item giving activation"): 110 `Inferred` rows over
+  72 post-3.4 mains give a step the begin exec that opens the item giving it finishes on; 30
+  steps with no accept row go to C1 (Progress, 11-28).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1090,3 +1138,16 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   not live with 7409101) and all 61 real pack tests pass with the rows. In-game: QST-278's two
   checks (24010 for R7, 76031 for R8), not run; they wait on a pack built with the rows. The wiki
   page is regenerated from that pack.
+- [11-28-2026] (03:52:36) B12, giving activation (Design, "Item giving activation", rule R9), on
+  `feat/player-quest-giving-activation` and the resource pack's `feat/quest-giving-activation`,
+  from test run L24-3 (24018 stops at 2401805, 25022 at 2502202). hk4e-sources opens a quest
+  giving only through an exec (quest, activity, or a reset repeatable giving's own hand-in), so
+  no server rule replaces the rows. Official 3.4 opens 393 of the 442 givings its steps finish on
+  in the step's own begin exec, all 96 commission steps by an exec. On 7.2.0-wave49, 142 of 584
+  steps finish on a giving nothing opens; B12 writes 110 rows over 72 mains (101 new, 9 earlier
+  `Inferred` rows gaining the exec) and leaves the 30 steps with no accept row and official 3.4's
+  7101614 and 7214025. Pack 7.2.0-wave50 is wave49 with only those 110 rows of
+  `Server/QuestAccept.json` changed; 31 givings stay unopened there. Shape check on wave49 and
+  wave50: 4,656 findings either way, the report unchanged, so the wiki page stays. Real pack tests
+  on wave50: player-quest 61 passed, resources load 100 passed. In-game: QST-281's two checks
+  (24018 at 2401805, 25022 at 2502202), not run.

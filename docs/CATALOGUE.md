@@ -7896,6 +7896,12 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     `quest finish 1101922`), 1101925, 1101929 and 1101923 are accepted together; finish talks
     1101925 to 1101928 at the fight traces (`tp -789 231 231 3`), and 1101929 then 1101923
     finish and 1101924 is accepted on its own.
+- [ ] **QST-281** Quest accept audit B12: a post-3.4 step finished on an item giving that nothing opens opens it as the step is accepted (begin exec `QUEST_EXEC_ACTIVE_ITEM_GIVING`, `Inferred` rows, rule R9), as official 3.4 does for 393 of its 442 such steps; 110 rows over 72 mains, commissions 24018 and 25022 among them.
+  - plan: 080 (task B12)
+  - partial: steps with an accept row / 30 steps with no accept row in 26 mains wait on their accept data (079 "Quest accept data")
+  - see also: QST-93, QST-106, QST-107
+  - [ ] **In-game:** main 24018 (Other Duties) at 2401805, on a pack built with the B12 rows: `quest accept 2401801 --force @<uid>` (2401802 to 2401804 too if no commission offers them) and talk to Semaine (npc 5085) until 2401805 is accepted; giving 2401801 opens (`GivingRecordChangeNotify`), and with one of items 101233, 101235 or 101236 in the bag Semaine offers the hand-in talk (2401810), and handing the item in finishes 2401805.
+  - [ ] **In-game:** main 25022 (Tending to a Tepetlisaurus: In Search of a Recipe) at 2502202, on a pack built with the B12 rows: `quest accept 2502201 --force @<uid>` and talk to Cazcal (npc 14267, talk 2502201); 2502202 is accepted, giving 2502001 opens, Hora (npc 14268) offers talk 2502202, and handing in one of items 101236, 101211 or 100031 finishes 2502202.
 
 ### 9.8 NPC talks
 Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
