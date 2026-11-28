@@ -19,8 +19,9 @@ map pins, gadget chain levels and tree hits a player owns.
   asked for), `set_map_layers` (the recovered `SET_MAP_LAYER_UNLOCK_STATE`: a layer the pack
   places in no scene refuses the list), `unlock_map_layer_group` and its `UnlockMapLayerGroupReq`
   handler (a group placed in no scene `FAIL`), each raising `MapLayersChanged` only when it moved
-  something, and `map_layer_scenes` and `map_layer_group_scenes` (every layer scene, with its
-  unlocked layers, and with the asked-for groups and those of the unlocked layers).
+  something, the `EnterMapLayerReq` handler (retcode 0, the layer kept nowhere), and
+  `map_layer_scenes` and `map_layer_group_scenes` (every layer scene, with its unlocked layers,
+  and with the asked-for groups and those of the unlocked layers).
 - `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
   `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler,
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry) and the

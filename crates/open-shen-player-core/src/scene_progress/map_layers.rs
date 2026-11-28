@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{Retcode, UnlockMapLayerGroupReq, UnlockMapLayerGroupRsp};
+use open_shen_proto::game::{
+    EnterMapLayerReq, EnterMapLayerRsp, Retcode, UnlockMapLayerGroupReq, UnlockMapLayerGroupRsp,
+};
 use open_shen_types::SceneId;
 
 use crate::event::{PlayerEventKind, emit_player};
@@ -80,6 +82,18 @@ pub(super) fn on_unlock_map_layer_group(
     UnlockMapLayerGroupRsp {
         retcode: retcode.0,
         ..UnlockMapLayerGroupRsp::default()
+    }
+}
+
+/// 7.2's report of the layer walked into; nothing keeps it, and the client drops the reply.
+pub(super) fn on_enter_map_layer(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: EnterMapLayerReq,
+) -> EnterMapLayerRsp {
+    EnterMapLayerRsp {
+        retcode: Retcode::SUCC.0,
+        ..EnterMapLayerRsp::default()
     }
 }
 

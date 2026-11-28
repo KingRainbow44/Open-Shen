@@ -5524,3 +5524,25 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v66_map_layer_info_carries_the_groups_at_9_and_drops_the_layers`. Generator `--check`
     clean; the `all-versions` and `runtime-schema` build and the proto tests pass. In-game:
     PRO-312, not run.
+- [11-28-2026] (12:12:50) `feat/proto-v72-enter-map-layer` (059): the map layer enter request,
+  by static analysis of the 7.2 client.
+  - Base: `EnterMapLayerReq` (command 1896, `map_layer_id` 1) and `EnterMapLayerRsp` (1897,
+    `retcode` 1). Lock blessed.
+  - `EnterMapLayerReq` is 7526 (`FDLCEOAAPBL`, cmd id getter 0x15047D510, `mov ax,1D66h`); its
+    writer (0x15047D630) emits tag 24 (3) from the uint32 at 0x18, the class's only field. The
+    map layer module's sender (0x150414B10) fills it with the uint32 at 0x3C of the layer the 2 s
+    check (0x14FCE5810) found the avatar in, or 0 when it stands in none. The check sends it on
+    a layer change (behind a client flag not identified: at 0x14FCE5A97 a call behind a static
+    flag can skip both the send and the group unlock check), right after the group unlock check
+    (0x14FCE6370), so not only for a locked group. AstaPS names 3 `_map_layer_id`; 6.6 and 7.0
+    name their one uint32 `map_layer_id`.
+  - `EnterMapLayerRsp` is 8723 (`HMINJEDEIDL`, cmd id getter 0x152D57EB0, `mov ax,2213h`); its
+    parser (0x152D58070) takes tag 96 (12, varint) alone into the int32 at 0x18, retcode's
+    obfuscated name. The map layer module registers 8723 beside 5200 (0x150414D9C); its packet
+    handler (0x150414C30) acts on 5200 alone, so the client accepts the reply and drops it.
+  - Official 3.4 has no map layer messages.
+  - `overrides.json` holds the two cmd ids and fields, all four with `source` client. Golden
+    tests, each seen failing first:
+    `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`,
+    `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
+    In-game: PRO-313, not run.

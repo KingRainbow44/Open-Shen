@@ -758,6 +758,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
     registrar.on_request(map_layers::on_unlock_map_layer_group);
+    registrar.on_request(map_layers::on_enter_map_layer);
     registrar.on_player(PlayerPhase::Login, marks::clear_deleting_scenes);
     registrar.on_player(PlayerPhase::Login, chains::init_chains);
     registrar.login_notify(CHAIN_RANK, chains::notify_all);

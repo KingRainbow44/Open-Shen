@@ -14397,6 +14397,9 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-312** The 7.2 map layer group unlock decodes and answers on its ids: `UnlockMapLayerGroupReq` (27899, the group at 2) and `UnlockMapLayerGroupRsp` (5200, the retcode at 1); 6.5 and 6.6 carry `MapLayerInfo`'s groups (`unlocked_layer_group_list`) but not its layers, whose fields are unnamed there. Behaviour: ACC-293.
   - unit-tested: proto-v72 `v72_unlock_map_layer_group_req_takes_27899_with_the_group_at_2`, `v72_unlock_map_layer_group_rsp_takes_5200_with_the_retcode_at_1`; proto-v66 `v66_map_layer_info_carries_the_groups_at_9_and_drops_the_layers`
   - [ ] **In-game:** walk into a map layer area whose group is locked; the gate trace shows `UnlockMapLayerGroupReq` (27899) decoded and answered by `UnlockMapLayerGroupRsp` (5200), neither undecodable.
+- [x] **PRO-313** The 7.2 map layer enter request decodes and answers on its ids: `EnterMapLayerReq` (7526, the layer at 3, 0 for none), sent on a layer change (behind a client flag not identified), answered by `EnterMapLayerRsp` (8723, the retcode at 12) with retcode 0, which the client accepts and drops; nothing keeps the layer, as official 3.4 has no map layers.
+  - unit-tested: proto-v72 `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`, `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`
+  - [ ] **In-game:** walk from one map layer to another (The Chasm's underground, scene 3); the gate trace shows `EnterMapLayerReq` (7526) with the layer answered by `EnterMapLayerRsp` (8723), and the debug log has no "no handler for EnterMapLayerReq" line.
 
 ### 15.14 Gadget wheel and portable waypoints
 Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M8.
