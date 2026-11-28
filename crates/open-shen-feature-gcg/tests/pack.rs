@@ -73,3 +73,16 @@ fn every_duel_kind_plays_in_the_one_card_game_dungeon_the_7_2_const_lists() {
     assert_eq!(kind(2163), Some("DUNGEON_GCG_REPLAY"));
     assert_eq!(kind(2164), Some("DUNGEON_GCG_WATCH"));
 }
+
+#[test]
+fn both_7_2_arena_tables_load_with_rows_and_the_value_row_holds_the_run_limits() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let gcg = data.gcg();
+
+    let value = gcg.arena_values.get(1).unwrap();
+
+    assert!(!gcg.arena_schedules.is_empty());
+    assert_eq!((value.fail_limit, value.win_limit), (3, 5));
+}
