@@ -1077,17 +1077,30 @@ pure over the pack:
 /// None when no `DungeonEntry` point stands at the scene and point (official `NOT_FOUND_CONFIG`).
 pub fn dungeons_at(data: &ResourcePack, scene_id: SceneId, point_id: PointId, week_day: u32,
     roster: impl Fn(u32) -> BTreeSet<DungeonId>) -> Option<Vec<DungeonId>>;
+/// The player side of a listing: the level and the dungeons passed (official `isDungeonPassed`).
+pub struct Progress<'a> { pub level: u32, pub passed: &'a BTreeSet<DungeonId> }
 /// Official `getLevelDungeonRecommendDungeonId`.
 pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
     -> Option<DungeonId>;
 ```
 
 - `dungeons_at` keeps the point's `dungeonIds` order and drops an id with no
-  `DungeonExcelConfigData` row, as official logs and skips it. Official also skips a dungeon
-  whose `prevDungeonId` is not passed; official reads that column from its own
-  `DungeonExcelConfig`, and no client export names it (obfuscated `DGINDCCGHIM` is a candidate),
-  so there is no such filter until `079#dungeon-previous-difficulty-gates` settles the values.
-  `DungeonEntryExcelConfigData` is not consulted, as official.
+  `DungeonExcelConfigData` row, as official logs and skips it. `DungeonEntryExcelConfigData` is
+  not consulted, as official.
+- The `prevDungeonId` gate: `entrance_list` and `daily_entrances` take the player's
+  `Progress { level, passed }` (`passed` is 057's `DungeonRecords::passed`) in place of the bare
+  level, and skip a dungeon whose row names a `prevDungeonId` not in `passed`. Official
+  `getDungeonEntryPointInfo` gates the `dungeonIds` part only (the live quest dungeons, the random
+  and the roster part list ungated); `onGetDailyDungeonEntryInfoReq` gates the random and
+  `dungeonIds` parts before `recommend`, so the handbook's `dungeons` drop them too. Official
+  `checkDungeonExists` and `enterDungeon` read no `prevDungeonId`, so `dungeon_exists` and the
+  enter path refuse nothing for it. 017's `DungeonRow` reads `prevDungeonId` (absent is 0, no
+  gate). It is server-only (`079#dungeon-previous-difficulty-gates`): official 3.4 sets it on no
+  dungeon and the 7.2 pack has no such column, so no pack dungeon is gated until a row carries
+  it. Tests: a gated `dungeonIds` dungeon is left off the panel until its previous one is passed,
+  a gated daily dungeon stays on the panel, the handbook drops a gated daily dungeon from its
+  list and recommendation, `dungeon_exists` still finds a gated dungeon, and the row reads the
+  field. The listing itself is checked in game (DUN-21).
 - After the `dungeonIds` part come the daily domains (official `getRandomDungeonList` through
   `checkRandomDungeonRefresh`): for each id of the point's `dungeonRandomList`, in order, the
   `DailyDungeonConfigData` row's dungeons for the weekday, in id order (official's `std::set`).
@@ -1144,7 +1157,7 @@ pub fn daily_entrances(
     data: &ResourcePack,
     scene_id: SceneId,
     week_day: u32,
-    player_level: u32,
+    progress: Progress<'_>,
     unlocked: impl Fn(PointId) -> bool,
     finished: impl Fn(QuestId) -> bool,
     roster: impl Fn(u32) -> BTreeSet<DungeonId>,
@@ -1165,7 +1178,7 @@ pub fn is_explorable(row: &DungeonEntryRow, player_level: u32, finished: impl Fn
   `getDungeonEntryPointInfo`), which changes only `recommend`'s order among equal levels at a
   point with both; no 7.2 handbook point has both. The roster part follows as in `dungeons_at` (official adds
   `getDungeonRosterSet` to the recommendation here too), so point 271 recommends from roster 1's
-  open pool. The `prevDungeonId` filter waits as in `dungeons_at`.
+  open pool. The `prevDungeonId` gate applies to the random and `dungeonIds` parts (see above).
 - A point that is no `DungeonEntry` of the scene ends the walk as `Err` (official returns
   `NOT_FOUND_CONFIG` there); official's `getRandomDungeonList` failure (`FAIL` on the day's
   first request for a random id with no row or no dungeon that day) has no stateless
@@ -1541,8 +1554,9 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   player-core's held entrances and the seam's login hold and `DungeonEntryToBeExploreNotify`.
 - [x] `entry.rs`: the to-be-explored set, the interacted set, the three `GetScenePointRsp`
   explore lists, `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq`.
-- [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
-  recovers the values. Blocked: server data (079 "Dungeon previous difficulty gates").
+- [x] `entry.rs`: the `prevDungeonId` gate (`Progress`), on the panel's `dungeonIds` part and the
+  handbook's random and `dungeonIds` parts; the values wait on
+  `079#dungeon-previous-difficulty-gates`.
 - [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
   a quest dungeon of the point, in its `dungeonIds`, in the day's random list or in its roster
   set. Planned as a fresh `dungeons_at` at entry (differs from official's stored list only across
@@ -2318,3 +2332,12 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
     holds under DUN-23 to DUN-68, where their state lives (most are ticked there; DUN-44's boss
     chest waits on 079 "Boss and blossom chests"; none was run in this task). The list now names
     the catalogue features per file.
+- [11-28-2026] (14:44:19) `prevDungeonId` gate, on `feat/world-dungeon-prev-difficulty-gate`:
+  `entrance_list` and `daily_entrances` take `Progress { level, passed }` and skip a dungeon
+  whose previous dungeon is not passed: the panel in its `dungeonIds` part, the handbook in its
+  random and `dungeonIds` parts (official `getDungeonEntryPointInfo` and
+  `onGetDailyDungeonEntryInfoReq`); `dungeon_exists` and the enter path stay ungated, as official
+  `checkDungeonExists` and `enterDungeon` read no `prevDungeonId`. 017's `DungeonRow` reads the
+  field. Official 3.4 sets it on no dungeon, so no seed is added and the stock pack gates
+  nothing; the in-game check (DUN-21) uses a pack edit. The gate and row tests seen failing
+  first.
