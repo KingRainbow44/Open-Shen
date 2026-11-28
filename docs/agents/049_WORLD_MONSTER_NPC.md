@@ -1695,15 +1695,16 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-28-2026] (09:53:22) Co-op guest drop ban (`feat/world-monster-guest-drop-ban`), the
   11-20-2026 (21:50:10) guest ban half; the daily count stays blocked (079#subfield-drops).
   Design, test first. Official 3.4 group Lua sets `guest_ban_drop` on monsters and gadgets (79
-  7.2 group files: monsters mostly 63, gadgets 63, 1 or 3; 19 monsters write 1000100, whose low
-  bits 4 and 32 are what official tests). `Group::createMonster` and `createGadget` copy it into
+  7.2 group files: monsters mostly 63, gadgets 63, 1 or 3; 19 monsters write 1000100: of the bits
+  official tests (2, 4, 8, 16, 32), only 4 and 32 are set). `Group::createMonster` and `createGadget` copy it into
   the param, then `guest_ban_drop_`; a pool tide's fresh `MonsterParam` and every non-group spawn
   carry 0. Bits, official `MonsterGuestBanDrop`: `DIE_EXP` 1 (no reader), `DIE_LUA` 2
   (`dropDie`'s script `drop_id` or `drop_tag` roll), `DIE_EXCEL` 4 (`dropDie`'s excel
   `killDropId`), `DIE_ACTIVITY` 8 (`activityDropOnMonsterDie`), `DROP_HP` 16 (`dropChangeHp`),
   `SUBFIELD` 32 (`Monster::dropSubfield`); `GadgetGuestBanDrop`: `DIE_LUA` 1 (`Gadget::dropDie`'s
   `drop_id`), `SUBFIELD` 2 (`Gadget::dropSubfield`). A set bit swaps that drop's players for
-  `owner_player_vec`: the world owner when among them, else nobody. A chest's `chest_drop_id`
+  `owner_player_vec`: the world owner when among the surround players (here: in the entity's
+  scene, the stand-in for the unrecovered range), else nobody. A chest's `chest_drop_id`
   ignores it.
   - 019: `MonsterScript::guest_ban_drop` and `GadgetScript::guest_ban_drop`, `u32`, absent 0.
     Pool tide candidates clear it with the drop.
@@ -1720,9 +1721,17 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     `GadgetGuestBanDrop` tables (no 7.2 script reads them).
   - Tests: lua `monsters_and_gadgets_read_their_guest_ban_drop_absent_as_zero`; world-gadget
     `each_guest_ban_bit_keeps_its_own_death_drop_to_the_world_owner`,
-    `a_guest_banned_death_drop_with_the_world_owner_away_goes_to_nobody`,
-    `a_guest_banned_hp_drop_goes_to_the_world_owner_only`,
+    `a_guest_killed_banned_monster_drops_for_the_idle_world_owner_beside_it`,
+    `a_guest_banned_death_drop_with_the_world_owner_out_of_the_scene_goes_to_nobody`,
+    `a_guest_banned_hp_drop_goes_to_the_world_owner_even_when_only_the_guest_is_engaged`,
     `a_guest_banned_gadget_drop_goes_to_the_world_owner_only`,
     `a_guest_banned_subfield_drops_for_the_world_owner_only`,
     `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`. Single player
     is the unchanged older tests. In-game under WLD-408.
+- [11-28-2026] (10:45:15) Guest ban review fix (`feat/world-monster-guest-drop-ban`): official
+  picks the owner from the drop's surround players, so an idle host beside the entity still gets
+  a banned drop. `drop_players` now gives a set bit's drop to the world owner whenever he is in
+  the entity's scene, whatever the engaged or killer list holds; the gadget death, monster death
+  and HP drop tests flip to the owner. New: world-group
+  `pool_candidates_leave_the_pool_rows_guest_ban_off`; game
+  `a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop`.
