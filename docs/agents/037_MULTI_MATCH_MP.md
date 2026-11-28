@@ -775,7 +775,9 @@ Official 3.4 has neither operation. What the 7.2 client holds (static, from its 
   at an activity duel mode as their source, not a card.
 - Recovered from the 7.2 client (static, 11-26-2026):
   - Op 13 is sent by the discover page's refresh button with an empty
-    `GCGOperationDiscoverRefresh`; what shows or enables the button is not located.
+    `GCGOperationDiscoverRefresh`; what shows or enables the button is not located (still open
+    after 11-28: 2 is named `is_can_refresh`, but no reader of it driving the button is located,
+    and the button may hang on the player field's refresh count, 623, instead).
   - Op 3 is sent by a move-left or move-right on a character card: the list is the side's whole
     character zone as card guids, with the moved card swapped with its neighbour, so it holds
     guids in their new order, not slot indices. The client sends it only while its own controller
@@ -798,8 +800,15 @@ Official 3.4 has neither operation. What the 7.2 client holds (static, from its 
     bool its writer fills from 7.0's unnamed 12, so 7.2's 6 is that unnamed bool and 2 is 7.0's
     `is_can_refresh` (11). What 6 means is not recovered; the check's caller is
     `HCKMGNPOMLC.LIABBPNLIKG` (0x151483ED0).
+  - The obfuscated names prove it too, as one version names a field the same in every message:
+    7.0's `is_can_refresh` name is also a bool of the two roguelike gacha messages, and 7.0's
+    unnamed 12 shares its name with `{level_id, bool}` and `{repeated uint32, bool}` messages.
+    7.2's 6 shares its name with the 7.2 twins of those two (the list's name matches 7.0's through
+    `GCGAutoBattleCardDetailInfo`), and 7.2's 2 is named in no other message, so 2 is
+    `is_can_refresh`.
   - 1 is 7.0's `extra_info`: both models keep one uint32, which 7.0 writes from its 4.
-  Still to recover: what grants a refresh count and which phases allow op 3.
+  Still to recover: what shows the refresh button, what grants a refresh count, what Discover
+  bool 6 means and which phases allow op 3.
 
 Design, pending the client recovery: `Operation::DiscoverRefresh` is allowed only in a `Discover`
 wait of its side while that side's refresh count is above 0; it draws a new offer from the same
@@ -808,8 +817,10 @@ pending discover's pool, takes one off the count, and sends `discover_refresh` t
 the list (the zone's card guids in their new order, a permutation of the current zone) and sends
 `change_character_index`. The refresh flag is the detail's `is_can_refresh` (2); the count is the
 player field's and `discover_refresh_count`'s. Still to recover from the 7.2 binary before
-either is built: what grants a refresh count, and which phases the server allows op 3 in (the
-client only checks its controller permission). Until then both stay refused (GCG-30).
+either is built: what shows the refresh button, what grants a refresh count, what Discover bool
+6 means (a server that never sets it may change the discover flow), and which phases the server
+allows op 3 in (the client only checks its controller permission). Until then both stay refused
+(GCG-30).
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1422,6 +1433,11 @@ each proves:
   (kind 5, effect 10, `is_can_refresh` 2, an unnamed bool 6, `extra_info` 1), recorded under
   "Discover refresh and character order (7.2)"; v72 maps `is_can_refresh`, so a detail that sets
   it reaches the client. `GCGMsgSkillResult`'s `before_hp` (5), `last_hp` (10) and `flag` (9) and
-  `GCGLimitsInfo` (`limit_type` 4, `limit_value` 13) are mapped in v72, so the hp and flag multi
-  already fills now reach the client. `skill_limits_list` stays empty: the engine tracks no skill
-  limits (076 stage 5). Refresh and op 3 stay refused.
+  `GCGLimitsInfo` (`limit_type` 4, `limit_value` 13) are mapped in v72, so the hp multi already
+  fills now reaches the client; multi never sets `flag`, so it stays 0. `skill_limits_list`
+  stays empty: the engine tracks no skill limits (076 stage 5). Refresh and op 3 stay refused.
+- [11-28-2026] (16:34:25) Review fixes on `feat/gcg-engine-pick-and-pve-recovery`: the entry
+  above no longer claims `flag` reaches the client; "what shows the refresh button" and "what
+  Discover bool 6 means" are back in the GCG-30 blocker and "Still to recover" (naming 2
+  `is_can_refresh` does not locate the button's reader); the name-based proof for
+  `is_can_refresh` is added under "Discover refresh and character order (7.2)".

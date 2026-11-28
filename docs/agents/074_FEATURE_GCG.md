@@ -1260,9 +1260,31 @@ lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` wit
 `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` kinds' level, score and reward tables. The client sends
 `GCGPVEStartGameReq` (7.2 330: `level_id`, `game_id`, `affix_list`) and reads the activity's
 `GCGPVEDetailInfo` (`level_data_list`: level, game, best score, affixes; `is_gcg_pve_mode_open`).
-- Start (feature-activity calls into this crate): the activity open, the level in an opened
-  challenge, the game id the level's, each affix in the challenge's lists; then a duel of the
-  game's enemy deck with business type `PVE_ACTIVITY` and the affixes in `GcgPlayerData`.
+- Start (built, 11-28-2026; official 3.4 has no PvE activity, so the shape is its
+  `startSingleGame` with this design's checks): the game seam's `seam/gcg_pve.rs` finds the
+  opening `NEW_ACTIVITY_GCG_PVE` record (`opening_of_type`, `NewActivityType::GcgPve` at its 7.2
+  client code 3705) and hands its schedule to `duel::start_pve`, which runs
+  `pve::plan_start` over `GcgTables::pve_challenges` (`ActivityGCGPVEExcelConfigData`, optional):
+  - no opening activity: `ACTIVITY_CLOSE`; `level_id` not a challenge of the opening schedule
+    (`scheduleId`), `game_id` not one of its `levelList` ids, or an affix that is neither 0 nor
+    in one of its two affix lists (`DBHGLFOFDIE`): `FAIL` (agent: no PvE retcode in base);
+  - then as a level start: a duel still being created `GCG_ALREADY_IN_DUEL`, an unknown game
+    `GCG_GAME_ID_INVALID`, the valid current deck (`GCG_CUR_DECK_INVALID`); an active duel is
+    given up first.
+  - The duel is the game's (its enemy deck, `ruleId`) with business type `PVE_ACTIVITY` (14),
+    created like a level start. It records no level to restart (`GcgPreLevel` is dropped), so
+    a restart from the settle page answers `FAIL`.
+  - No reply is sent: base gives `GCGPVEStartGameRsp` no command id and 7.2 maps none, so a
+    refusal is only logged. A success reply does nothing on the 7.2 client (client recovery
+    below), so only a refusal's toast waits on the id.
+  - Client recovery (static, 11-28-2026): the start button (0x150488490) sends `level_id` from
+    the shown challenge row (the field read beside its `scheduleId`, which also filters the tabs
+    to the activity's schedule), `game_id` from the chosen `levelList` entry, and always two
+    affixes, one from each of the row's lists, 0 for none chosen. That `level_id` is the row's
+    `id` and the entry field its game id are read from offsets, not names; the in-game check
+    settles them.
+  - Not built: the affixes' effects (carried nowhere; the challenge affix's extra challenge and
+    the skill affix wait, see below), the PvE settle and score, and `GCGPVEDetailInfo`.
 - The enemy side is a PvE monster side: its intentions come from `Server/Gcg/PveIntention.json`
   (076 "PvE intentions", built).
 - Settle: on a win the score is the level's `baseScore` plus the chosen affixes' scores;
@@ -1287,8 +1309,10 @@ lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` wit
   0x1505D1CC0) and the activity module's (`FAADFHMCNDG.HGAPJLHBOGA`, 0x14ED85190) against the
   official server; press start on a card game PvE level and read the cmd id of the first
   packet either one receives after 330 goes out.
-- Not built: `GCGPVEStartGameRsp` has no 7.2 id (live trace above), the skill affixes wait on
-  their recording, and the activity's own info block belongs to 062's activity handlers.
+- Not built: the settle (`pve_activity_settle`, the best score), the affixes' effects (the skill
+  affixes wait on their recording), and the activity's own info block, which belongs to 062's
+  activity handlers. `GCGPVEStartGameRsp` has no 7.2 id (live trace above); it only matters for
+  a refusal's toast.
 
 **Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
 `ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
@@ -1314,11 +1338,13 @@ many cards that select must carry.
     tentative choice, which the server shows the other side as `GCGPickSelectNotify`, and
     confirm locks it.
   - The replies stay unpaired. 6993's handler (0x1505D28E0) does nothing on success; on a
-    failure it toasts, copies the reply's list over the round's `cur_pick_list` when the sizes
-    match `cur_pick_num`, and raises event 1459 for whose turn it is. 24510's handler only
-    toasts. Restoring the round's list after a refusal fits select better (a refused confirm
-    leaves nothing to restore), but nothing static ties either reply to its request. 25599 and
-    21488 (detail and give up) both only toast.
+    failure it toasts, then copies the reply's list over the round's `cur_pick_list` and raises
+    event 1459 for whose turn it is when the sizes match `cur_pick_num`, or opens an error dialog
+    when they do not. 24510's handler only toasts. Nothing static ties either reply to its
+    request (the dump gives both lists the confirm's `cur_pick_list` name). 25599 and 21488
+    (detail and give up) both only toast.
+  - All four handlers do nothing on success, so the pairing matters only for a refusal: a server
+    answering success behaves the same on either id.
   - `JourneyInvitePickGameReq` is absent from 7.2: the three unmapped commands holding only `id`
     belong elsewhere. 87 is sent by the card game replay page (0x1505DB070, from
     `LIKELIPAMAE`), 8851 by the `MonoLanV6DanmakuUpgradeDialog` page (0x14ED1ABB0, from
@@ -2448,3 +2474,14 @@ proves:
     and 23771 belong to the replay page, a danmaku dialog and the clue shop), so no 7.2 request
     starts a journey pick duel: open question 5. The draft rules are server data
     (`079#gcg-pick-draft-rules`). Not built.
+- [11-28-2026] (16:34:25) `feat/gcg-engine-pick-and-pve-recovery`, review fixes:
+  - GCG-103 start built (see "PvE activity"): `NewActivityType::GcgPve` (3705),
+    `GcgTables::pve_challenges`, `BusinessType::PveActivity`, `pve::plan_start`,
+    `duel::start_pve` and the game seam's `gcg_pve.rs`; tests watched failing first. Official
+    3.4 has no PvE activity; its `startSingleGame` gives the shape. A success reply does nothing
+    on the 7.2 client, so the missing `GCGPVEStartGameRsp` id only hides a refusal's toast: the
+    blocker became partial, and no reply is sent (base has no command for it either). The settle and the affixes' effects stay unbuilt. In-game: GCG-103,
+    not run.
+  - GCG-104: the reply pairing matters only for a refusal (all four handlers do nothing on
+    success), so its blocker became partial; 6993's error dialog on a size mismatch is recorded.
+    GCG-104 stays blocked on open question 5 and the draft rules.

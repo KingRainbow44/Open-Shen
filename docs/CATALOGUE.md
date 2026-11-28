@@ -11886,17 +11886,19 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the run's wins out of 5 and three hearts, one dimmed per loss.
     - blocked: server data (079 "GCG arena match pool")
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
-  - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPVEStartGameReq` is 7.2 330) / not built
-  - blocked: client recovery (`GCGPVEStartGameRsp` has no 7.2 command id: no static reader tells the reply apart, live trace in 074)
+  - partial: the start is built (074 "Activity duels from the 7.2 client"; `GCGPVEStartGameReq` is 7.2 330): the opening `GCG_PVE` activity's challenge, one of its levels and its offered affixes (0 for none), then a `PVE_ACTIVITY` duel of the level's game, with no level kept to restart / the settle, its score and `GCGPVEDetailInfo` are not built
+  - partial: a successful start needs no reply, as the 7.2 client sets no waiting state on 330 and every candidate reply handler only toasts a refusal (074 client recovery 11-28-2026) / `GCGPVEStartGameRsp` has no 7.2 command id (nor a base one), so none is sent and a refusal's toast never shows (live trace in 074)
+  - unit-tested: feature-gcg `a_level_of_an_open_challenge_starts_a_pve_activity_duel_of_its_game`, `no_open_activity_answers_activity_close`, `a_challenge_of_another_schedule_or_none_is_refused`, `a_game_outside_the_challenges_levels_is_refused`, `zero_affixes_start_and_an_affix_the_challenge_lacks_is_refused`, `a_duel_being_created_an_unknown_game_or_no_valid_deck_is_refused`, `a_pve_start_creates_its_duel_records_no_restart_and_sends_no_reply`, `a_refused_pve_start_creates_nothing`, real pack `every_7_2_pve_challenge_offers_three_levels_that_are_games_and_two_affix_lists`; resources `a_pve_challenge_row_reads_its_levels_and_its_obfuscated_affix_lists`
   - partial: a `GCG_AFFIX_CHALLENGE` affix's `param` is a `GCGChallengeExcelConfigData` id (13 to 17, `GCG_CHALLENGE_ROUND_NUM` failed on reaching its progress, "No more than 3 to 7 rounds"), and a `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) is a skill no 7.2 table holds, described "+1 HP" to "+30 HP" (074 "Activity duels from the 7.2 client") / not built
   - blocked: server data (079 "GCG PvE affix skills")
   - see also: GCG-68 (its monsters' intentions)
+  - [ ] **In-game:** with a card game PvE activity open, press start on one of its levels with an affix chosen; the duel table opens and the activity page closes, though 7.2 gets no `GCGPVEStartGameRsp`.
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
   - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and `GCGPickGiveUpReq` have 7.2 ids) / not built
   - blocked: server data (079 "GCG pick draft rules")
   - blocked: human decision (074 open question 5: how a 7.2 player starts a pick duel; the 7.2 client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`)
-  - blocked: client recovery (which of 24510 and 6993 answers `GCGPickSelectReq` and which `GCGPickConfirmReq`, which of 25599 and 21488 answers detail and which give up; live trace in 074)
+  - partial: the four pick replies' handlers do nothing on success, so a server answering success behaves the same on either id (074 client recovery 11-28-2026) / which of 24510 and 6993 answers `GCGPickSelectReq` and which `GCGPickConfirmReq`, and which of 25599 and 21488 answers detail and which give up, is unpaired, which matters only for a refusal (live trace in 074)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
   - [ ] **In-game:** relog in the middle of a pick game; the rejoin prompt shows, yes reopens the draft page (the gate trace shows `GCGPickDetailReq` decoded) and, on a second relog, no ends the draft (`GCGPickGiveUpReq` decoded).
   - [ ] **In-game:** in a pick game, wait for the turn timer; it counts down to the round's `expire_time`, and only the player named by `cur_uid` can pick, `cur_pick_num` cards.
@@ -11952,7 +11954,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** with Kazuha, use Chihayaburu; your next character switches in on the table at once and your turn goes on.
 - [ ] **GCG-30** Technique (vehicle) operations, discover refresh and the change-character-index operation from the client.
   - partial: a Technique operation (`GCGOperationVehicle`) runs as the engine's attack with its skill and dice / discover refresh and change-character-index are refused as unsupported
-  - blocked: client recovery (037 "Discover refresh and character order (7.2)": what grants a refresh count, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539)
+  - blocked: client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, what `Discover` bool 6 means, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539)
   - unit-tested: multi `operations_map_onto_the_engines_and_a_technique_is_an_attack`; gcg-engine `a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play`, `a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card`
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
 

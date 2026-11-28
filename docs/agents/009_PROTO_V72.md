@@ -5552,7 +5552,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     result (0x15443CF40) copies 5 and 10; its text (0x15443C350) shows one value when they agree
     and 5 then 10 when they differ, and its kind (0x15443CE90) sets a flag when 10 is zero, so 5
     is the hp before the hit and 10 the hp after. 9 is the flag by elimination among the three
-    uint32s no other skill result shares. Still unplaced: `src_card_guid`, `result_seq` and
+    uint32s no other skill result shares, and read directly: the history entry builder
+    (0x15443CF40) sets a byte from 9 == 1, which makes the text (0x15443C350) skip the element
+    lookup for a fixed text, so 9 is a flag, not a guid or seq. Still unplaced: `src_card_guid`, `result_seq` and
     `from_result_seq` (7, 2 and 12 in some order); the skill result action (`MOKMNPJPNLL`,
     0x14AB1B0B0) keeps 7 behind a getter only inlined readers use.
   - `GCGLimitsInfo`: `limit_type` 4, `limit_value` 13. The client builds each entry (0x149B6B980)
@@ -5569,7 +5571,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_gcg_discover_offer_says_whether_it_can_refresh_at_2`. Generator `--check` clean.
   - Not mapped (GCG-103): `GCGPVEStartGameRsp`. 330's sender (0x14ED4DF20) sets no waiting state,
     and every unmapped retcode-only reply of the card game module (8536, 27561, 29455, 29971)
-    only toasts; the activity module holds about 60 more. Live trace in 074.
+    only toasts; the activity module holds about 60 more. Live trace in 074. A success reply
+    does nothing on the 7.2 client, so the server starts the duel without one; only a refusal's
+    toast waits on the id.
   - Not mapped (GCG-104): the select and confirm replies 24510 and 6993, and the detail and give
     up replies 25599 and 21488, stay unpaired (074 has the handlers and a live trace).
     `JourneyInvitePickGameReq` is absent: of the three unmapped commands holding only `id`, 87
