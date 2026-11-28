@@ -254,6 +254,8 @@ impl NodeStore {
     pub fn reannounce(&mut self, game: &Sender, players: &[AnnouncedPlayer],
         homes: &[AnnouncedHome]) -> ReannounceOutcome;
     pub fn locate(&self, uid: Uid) -> Option<&PlayerEntry>;
+    /// What `player.locate` answers: a pending relogin shows the entry it would replace.
+    pub fn located(&self, uid: Uid) -> Option<&PlayerEntry>;
     pub fn hold(&mut self, uid: Uid, hold: Duration, now: Instant) -> Result<(), HoldRefusal>;
 
     pub fn home_claim(&mut self, game: ServerId, owner: Uid) -> HomeClaim;
@@ -459,8 +461,10 @@ import path (029, 035): an `Online`, `SaveWait` or `Pending` entry refuses with
 and `SUCC`. A second hold extends it. `expire(now)` drops passed holds.
 
 Locating, for pushes and co-op applies: `R.node.player.locate` takes a list of uids and returns
-the entries it has, a `Pending` one as `PLAYER_PRESENCE_PENDING` (human). Node never forwards a
-push itself.
+the entries it has, a `Pending` one as `PLAYER_PRESENCE_PENDING` (human). A pending relogin
+answers with the entry it would replace (its presence, game, gate and session) while that entry
+exists, so a player still in its world reads as online until the relogin commits; only a login
+with no previous entry is `PENDING` (human, open question 3). Node never forwards a push itself.
 
 ### Command table
 
@@ -862,6 +866,7 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `commit_with_a_stale_epoch_is_superseded`, `commit_without_a_pending_login_is_refused`,
   `repeated_commit_of_the_same_epoch_succeeds`,
   `pending_login_past_its_deadline_restores_the_previous_entry`,
+  `a_pending_relogin_is_located_on_the_entry_it_replaces`,
   `abort_restores_the_previous_entry`, `status_with_a_stale_epoch_is_ignored`,
   `offline_for_the_replaced_epoch_survives_an_aborted_relogin`,
   `save_wait_for_the_replaced_epoch_is_restored_when_the_relogin_expires`,
@@ -1022,6 +1027,13 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
 4. `purge_game` on a pending login's target game drops the whole entry, including the previous
    record of a game the player is still online on. Recommended: restore the previous entry
    instead, as an expired or aborted login does.
+   Answered, 3 and 4 (human, 11-28-2026): "Yes, both (recommended)". 3 is built (`located`,
+   Locating above). 4 is not: checked on 11-28-2026, a pending login's previous entry is always
+   on the login's own target game. A fresh relogin goes back to its entry's game, and a transfer
+   over an entry still online or in save-wait on another game is refused
+   (`transfer_during_a_relogin_over_unsaved_data_elsewhere_is_refused`), so the purged game is
+   the previous entry's too, and restoring it would list the player on a game that is down. The
+   case the question describes cannot arise; asked again in the report.
 5. Should a re-announced player the announcer holds at a lower epoch than node's entry on that
    same game be reported as a conflict? Node skips it silently today, while a refused one is
    reported. Recommended: keep skipping; node's newer epoch on the same game is a relogin the

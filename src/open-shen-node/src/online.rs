@@ -204,6 +204,13 @@ impl NodeStore {
         self.players.get(&uid)
     }
 
+    /// What `player.locate` answers: a pending relogin shows the entry it would replace.
+    pub fn located(&self, uid: Uid) -> Option<&PlayerEntry> {
+        let entry = self.players.get(&uid)?;
+        let previous = entry.pending.as_ref().and_then(|pending| pending.previous.as_deref());
+        Some(previous.unwrap_or(entry))
+    }
+
     pub fn hold(&mut self, uid: Uid, hold: Duration, now: Instant) -> Result<(), HoldRefusal> {
         if self.players.contains_key(&uid) {
             return Err(HoldRefusal::Online);
@@ -497,6 +504,28 @@ mod tests {
 
         assert_eq!(store.login_commit(game, Uid(7), epoch), Ok(()));
         assert_eq!(state(&store, 7), Some((PlayerState::Online, sid(1))));
+    }
+
+    #[test]
+    fn a_pending_relogin_is_located_on_the_entry_it_replaces() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let (game, epoch) = log_in(&mut store, 7, now);
+        begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
+        let fresh = begin(&mut store, 8, LoginIntent::Fresh, now).unwrap();
+
+        let relogin = store.located(Uid(7)).unwrap();
+        let first = store.located(Uid(8)).unwrap();
+
+        assert_eq!(
+            (relogin.state, relogin.game, relogin.epoch, relogin.gate),
+            (PlayerState::Online, game, epoch, Some((GATE, 7)))
+        );
+        assert_eq!(
+            (first.state, first.epoch),
+            (PlayerState::Pending, fresh.epoch)
+        );
     }
 
     #[test]

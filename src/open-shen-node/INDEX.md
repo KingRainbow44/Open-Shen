@@ -21,7 +21,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
   hosts the hub here when `broker.hub.serve` is set.
 - `src/metrics.rs`: The `open_shen_node_*` counters and gauges.
 - `src/online.rs`: `PlayerEntry`, `PlayerState`, `LoginIntent`, the refusals and `MAX_HOLD`; login
-  begin, commit, abort, player status, locate, holds and pending expiry on `NodeStore`.
+  begin, commit, abort, player status, locate (a pending relogin as the entry it replaces), holds
+  and pending expiry on `NodeStore`.
 - `src/registry.rs`: `ServerRegistry`, `ServerRecord`, `HeartbeatOutcome`, `RegisteredCommand`,
   `CommandMatch`; register, heartbeat, unregister, `mark_down`, list, the merged command table and
   `command_servers` (names only for a `Custom` route) on `NodeStore`.

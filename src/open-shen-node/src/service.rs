@@ -642,7 +642,7 @@ impl Node {
     }
 
     fn player_location(&self, uid: Uid) -> Option<PlayerLocation> {
-        let entry = self.store.locate(uid)?;
+        let entry = self.store.located(uid)?;
         let presence = match entry.state {
             PlayerState::Online => PlayerPresence::ONLINE,
             PlayerState::SaveWait => PlayerPresence::SAVE_WAIT,
