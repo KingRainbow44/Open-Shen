@@ -146,7 +146,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **CAT-3** (MAIN73) Only four crabs came out of crab zone 260 (cap 5, a pass every 6 s) and none
   after, also none on the return with the zone count below its cap. Read statically, every ring
   point lies inside the zone and the draw always yields a crab (snow excluded), so a fifth should
-  follow; cause not found. Next: log the zone count at each admit. Tests: WLD-288.
+  follow; cause not found. The admit and draw now log the zone count (049, 11-28 entry); the
+  first pass after each teleport showed no crab, so one admit may count without a visible crab.
+  Next: rerun WLD-288's +1d crab check and grep server.log for "env animal zone 260" from the
+  teleport on. Tests: WLD-288.
 
 ## 2. Unbuilt work
 
