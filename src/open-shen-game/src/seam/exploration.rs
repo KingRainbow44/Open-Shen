@@ -1098,6 +1098,16 @@ fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigI
     !load::is_monster_dead(world, scene_id, group_id, config)
 }
 
+/// Official `PlayerWorld::createScene` makes only a world or room scene with a row.
+fn is_player_scene(world: &World, scene_id: SceneId) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.scene().scenes.get(scene_id) else {
+        return false;
+    };
+
+    SceneKind::from_type(scene_id, row.scene_type).is_ok_and(SceneKind::is_player_scene)
+}
+
 fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
     let scripts = world.resource::<SceneScripts>().0.clone();
     let weekly_bosses = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
@@ -1111,6 +1121,13 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
         else {
             continue;
         };
+        if !is_player_scene(world, scene_id) {
+            debug!(
+                "group {} of enemy {} is in scene {}, neither world nor room; skipped",
+                group_id.0, row.id, scene_id.0
+            );
+            continue;
+        }
         let Some(script) = group_script(world, scene_id, group_id) else {
             continue;
         };
@@ -1456,7 +1473,19 @@ suites = {
         }
     }
 
+    fn scene_row(scene_type: SceneType) -> SceneRow {
+        SceneRow {
+            id: BIG_WORLD,
+            scene_type,
+            ..SceneRow::default()
+        }
+    }
+
     fn pack() -> ResourcePack {
+        pack_with_scenes(vec![scene_row(SceneType::World)])
+    }
+
+    fn pack_with_scenes(scenes: Vec<SceneRow>) -> ResourcePack {
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_ability(AbilityTables::default());
         pack.set_avatar(AvatarTables::default());
@@ -1464,11 +1493,6 @@ suites = {
         pack.set_item(ItemTables::default());
         pack.set_dungeon(DungeonTables::default());
         pack.set_drops(DropTables::default());
-        let scene = SceneRow {
-            id: BIG_WORLD,
-            scene_type: SceneType::World,
-            ..SceneRow::default()
-        };
         let city = CityRow {
             city_id: CAMP_CITY.0,
             area_id_vec: vec![AREA],
@@ -1479,7 +1503,7 @@ suites = {
             time: vec![REFRESH_SECS],
         };
         pack.set_scene(SceneTables {
-            scenes: Table::from_rows("scenes", vec![scene]).unwrap(),
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
             cities: Table::from_rows("cities", vec![city]).unwrap(),
             refresh_policies: Table::from_rows("refresh policies", vec![interval]).unwrap(),
             ..SceneTables::default()
@@ -2201,6 +2225,20 @@ suites = {
         cache.evict_idle(Duration::ZERO, Instant::now());
 
         assert_eq!(harness.enemies(), [ENEMY_IN_CAMP]);
+    }
+
+    #[test]
+    fn an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out() {
+        let mut harness = Harness::new();
+        let mut listed = |scenes| {
+            let pack = pack_with_scenes(scenes);
+            harness.world.insert_resource(GameData(Arc::new(pack)));
+            harness.enemies()
+        };
+
+        assert!(listed(vec![scene_row(SceneType::Dungeon)]).is_empty());
+        assert!(listed(Vec::new()).is_empty());
+        assert_eq!(listed(vec![scene_row(SceneType::Room)]), [ENEMY_IN_CAMP]);
     }
 
     #[test]
