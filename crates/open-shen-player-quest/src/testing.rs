@@ -47,7 +47,7 @@ use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, LockGameTime,
     LockWeather, NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite,
     RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
-    RegisterQuestSceneRange, RemovePatternGroup, ReviveTeam, SetActivityCondState,
+    RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup, ReviveTeam, SetActivityCondState,
     SetAranaraCollection, SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
     SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
     UnregisterQuestSceneRange,
@@ -2026,6 +2026,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<RefreshWorldQuestFlowSuite>);
         registrar.on_intent(log_intent::<NotifyGroupLua>);
         registrar.on_intent(log_intent::<SetSceneTag>);
+        registrar.on_intent(log_intent::<ReloadTerrain>);
         registrar.on_intent(log_intent::<ChangeLevelTag>);
         registrar.on_intent(log_intent::<SetWeatherArea>);
         registrar.on_intent(log_intent::<SetClimateArea>);

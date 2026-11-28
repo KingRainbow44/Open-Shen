@@ -4384,9 +4384,12 @@ entry, set through admin):
   official 3.4 `toClient` does, each region's `current_progress` (its bin) and `goal_points` (its
   row's `tokenNum`), and the detail's `active_region_index` and `currency_num` (the schedule bin).
   `is_find_mp_spot`, `is_done_mp_spot` and `total_mp_spot_num` (official: the mp challenge bin
-  flags and the mp group count) stay unset, as no mp group exists on 7.2 data. Test
-  `the_detail_reports_region_progress_the_currency_and_the_active_region`, seen failing first;
-  in-game check under FEA-273, not run.
+  flags and the mp group count) stay unset, as no mp group exists on 7.2 data. The index counts
+  only the regions sent, as a region without a table row is skipped. Tests
+  `the_detail_reports_the_currency_and_the_active_region`,
+  `the_detail_reports_region_progress_apart_from_its_goal` and
+  `the_active_index_counts_only_the_regions_sent`; in-game check under
+  FEA-273, not run.
 - [11-27-2026] (20:29:39) FEA-362 on `feat/feature-activity-trial-avatar`: the `TRIAL_AVATAR` kind
   is built as designed under "Trial avatar activity": 017's two 7.2 tables, the detail, the
   entry and the reward request (both rows leave `stubs.rs`), the reason 2 lending and recall in

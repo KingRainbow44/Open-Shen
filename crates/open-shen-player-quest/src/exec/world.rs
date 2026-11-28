@@ -7,10 +7,10 @@ use tracing::debug;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
-    AreaState, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, GroupUnload, InitSuite,
-    NotifyGroupLua, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
-    RefreshWorldQuestFlowSuite, RegisterDynamicGroup, RemovePatternGroup, ReviveTeam,
-    SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    AreaState, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, FlowGroupLoad, GroupUnload,
+    InitSuite, NotifyGroupLua, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
+    RefreshWorldQuestFlowSuite, RegisterDynamicGroup, ReloadTerrain, RemovePatternGroup,
+    ReviveTeam, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
     UnregisterDynamicGroup,
 };
 use crate::reads::WorldReads;
@@ -215,16 +215,43 @@ pub(super) fn refresh_world_quest_flow_group_suite(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
+    let pairs = flow_pairs(ExecParams::of(exec))?;
+    refresh_flow_pairs(cx, pairs, true, FlowGroupLoad::IfMissing)
+}
+
+/// The plain exec's list in `params[0]`, then `params[1]` official's `is_force`.
+pub(super) fn refresh_world_quest_flow_group_suite_builtin(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
+    if exec.params.len() < 2 {
+        return Err(ExecError::MissingParam { index: 1 });
+    }
+    let pairs = flow_pairs(params)?;
+    let force = params.flag(1)?;
+
+    refresh_flow_pairs(cx, pairs, force, FlowGroupLoad::ActiveOnly)
+}
+
+fn flow_pairs(params: ExecParams) -> Result<Vec<[u32; 2]>, ExecError> {
     let list = params.trimmed_list(0, &[',', ';'])?;
     let (pairs, _) = list.as_chunks::<2>();
     if pairs.is_empty() {
         return Err(params.bad(0, "group,suite pairs"));
     }
+    Ok(pairs.to_vec())
+}
 
+fn refresh_flow_pairs(
+    cx: &mut ExecCx,
+    pairs: Vec<[u32; 2]>,
+    force: bool,
+    load: FlowGroupLoad,
+) -> Result<(), ExecError> {
     let data = tables(cx.world);
     let group_scene = WorldReads::of(cx.world).group_scene;
-    for &[group, suite] in pairs {
+    for [group, suite] in pairs {
         let group_id = GroupId(group);
         let player_scene = group_scene(cx.world, group_id).filter(|scene_id| {
             let row = data.scene().scenes.get(*scene_id);
@@ -238,6 +265,8 @@ pub(super) fn refresh_world_quest_flow_group_suite(
             scene_id,
             group_id,
             suite,
+            force,
+            load,
         };
         request(cx.world, refresh);
     }
@@ -398,6 +427,23 @@ fn first_group_scene(world: &World, groups: &[u32]) -> Result<SceneId, ExecError
     first
         .and_then(|group| (WorldReads::of(world).group_scene)(world, group))
         .ok_or(ExecError::Refused(Retcode::FAIL))
+}
+
+/// `params[0]` a scene with a row; no tag moves, official only reloads the terrain.
+pub(super) fn reload_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let scene_id = SceneId(ExecParams::of(exec).u32(0)?);
+    if tables(cx.world).scene().scenes.get(scene_id).is_none() {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+
+    request(
+        cx.world,
+        ReloadTerrain {
+            uid: cx.uid,
+            scene_id,
+        },
+    );
+    Ok(())
 }
 
 fn scene_tag(cx: &mut ExecCx, exec: &QuestExec, op: TagOp) -> Result<(), ExecError> {
@@ -614,6 +660,8 @@ mod tests {
                 scene_id: SceneId(3),
                 group_id: GroupId(group),
                 suite,
+                force: true,
+                load: FlowGroupLoad::IfMissing,
             };
             format!("{refresh:?}")
         };
@@ -621,6 +669,83 @@ mod tests {
         assert!(harness.intents().is_empty());
         assert!(matches!(dungeon, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+    }
+
+    #[test]
+    fn the_builtin_flow_refresh_takes_an_active_group_forced_only_by_params_1() {
+        let mut harness = with_group_scenes();
+        let builtin = refresh_world_quest_flow_group_suite_builtin;
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            builtin,
+            &["133003011,4;133003118,2", "1"],
+        )
+        .unwrap();
+        run_exec(&mut harness, QUEST, MAIN, builtin, &["133003011,4", "0"]).unwrap();
+        let first = harness.intents();
+        harness.clear_events();
+        let dungeon = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            builtin,
+            &["220299001,2;133003011,4", "1"],
+        );
+        let no_force = run_exec(&mut harness, QUEST, MAIN, builtin, &["133003011,4"]);
+        let bad_force = run_exec(&mut harness, QUEST, MAIN, builtin, &["133003011,4", "2"]);
+        let no_pair = run_exec(&mut harness, QUEST, MAIN, builtin, &["133003011", "1"]);
+
+        let flow = |group, suite, force| {
+            let refresh = RefreshWorldQuestFlowSuite {
+                uid: UID,
+                scene_id: SceneId(3),
+                group_id: GroupId(group),
+                suite,
+                force,
+                load: FlowGroupLoad::ActiveOnly,
+            };
+            format!("{refresh:?}")
+        };
+        let expected = [
+            flow(133003011, 4, true),
+            flow(133003118, 2, true),
+            flow(133003011, 4, false),
+        ];
+        assert_eq!(first, expected);
+        assert!(harness.intents().is_empty());
+        assert!(matches!(dungeon, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(
+            no_force,
+            Err(ExecError::MissingParam { index: 1 })
+        ));
+        assert!(matches!(
+            bad_force,
+            Err(ExecError::BadParam { index: 1, .. })
+        ));
+        assert!(matches!(no_pair, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn reload_scene_tag_reloads_only_a_scene_with_a_row() {
+        let mut harness = Harness::new();
+        let reload = reload_scene_tag;
+
+        run_exec(&mut harness, QUEST, MAIN, reload, &["3"]).unwrap();
+        let unknown = run_exec(&mut harness, QUEST, MAIN, reload, &["404"]);
+        let bad = run_exec(&mut harness, QUEST, MAIN, reload, &["x"]);
+        let missing = run_exec(&mut harness, QUEST, MAIN, reload, &[]);
+
+        let reloaded = ReloadTerrain {
+            uid: UID,
+            scene_id: SceneId(3),
+        };
+        assert_eq!(harness.intents(), [format!("{reloaded:?}")]);
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
 
     #[test]

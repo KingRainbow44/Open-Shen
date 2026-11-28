@@ -114,6 +114,10 @@ pub enum CondKind {
     ChildSucc = 15,
     ChildFail = 16,
     MonsterDamageCount = 18,
+    ElementReactionCount = 19,
+    FreezeEnemyInTime = 20,
+    CrystalElementReactionCount = 21,
+    SwirlElementReactionCount = 23,
     DieLess = 24,
     Lua = 25,
 }
@@ -137,7 +141,7 @@ pub struct Composition {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComposeError {
-    /// Official -1: `FatherSuccInTime`, `ElementTrial`, or a type whose inputs 043 sends.
+    /// Official -1: `FatherSuccInTime`, `ElementTrial`, or the shield count 043 cannot feed.
     Unsupported,
     /// Official -2: a condition reads past the padded params.
     MissingParams,
@@ -245,13 +249,18 @@ pub fn compose(
         ChallengeType::LuaCount => (&[(C::Lua, 1, &[0, 1, 2])], &[0, 2, 3]),
         ChallengeType::LuaInTime => (&[(C::InTime, 1, &[0]), (C::Lua, 2, &[1, 2, 3])], &[0, 1, 4]),
         ChallengeType::MonsterDamageCount => (&[(C::MonsterDamageCount, 1, &[0])], &[0]),
+        ChallengeType::ElementReactionCount => (&[(C::ElementReactionCount, 1, &[0, 1])], &[1]),
+        ChallengeType::FreezeEnemyInTime => (&[(C::FreezeEnemyInTime, 1, &[0, 1])], &[]),
+        ChallengeType::CrystalElementReactionCount => (
+            &[(C::CrystalElementReactionCount, 1, &[0, 1, 2, 3, 4])],
+            &[4],
+        ),
+        ChallengeType::SwirlElementReactionCount => {
+            (&[(C::SwirlElementReactionCount, 1, &[0, 1, 2, 3, 4])], &[4])
+        }
         ChallengeType::FatherSuccInTime
-        | ChallengeType::ElementReactionCount
-        | ChallengeType::FreezeEnemyInTime
-        | ChallengeType::CrystalElementReactionCount
         | ChallengeType::SheildAbsorbDamageCount
-        | ChallengeType::ElementTrial
-        | ChallengeType::SwirlElementReactionCount => return Err(ComposeError::Unsupported),
+        | ChallengeType::ElementTrial => return Err(ComposeError::Unsupported),
     };
     let at = |index: usize| params.get(index).copied().unwrap_or(0);
     let needed = conds
@@ -383,6 +392,22 @@ mod tests {
                 ChallengeType::MonsterDamageCount,
                 &[(CondKind::MonsterDamageCount, 1)],
             ),
+            (
+                ChallengeType::ElementReactionCount,
+                &[(CondKind::ElementReactionCount, 1)],
+            ),
+            (
+                ChallengeType::FreezeEnemyInTime,
+                &[(CondKind::FreezeEnemyInTime, 1)],
+            ),
+            (
+                ChallengeType::CrystalElementReactionCount,
+                &[(CondKind::CrystalElementReactionCount, 1)],
+            ),
+            (
+                ChallengeType::SwirlElementReactionCount,
+                &[(CondKind::SwirlElementReactionCount, 1)],
+            ),
         ];
         for (kind, conds) in expected {
             let built = compose(*kind, &params, 9).unwrap();
@@ -399,12 +424,8 @@ mod tests {
     fn every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name() {
         let refused = [
             ChallengeType::FatherSuccInTime,
-            ChallengeType::ElementReactionCount,
-            ChallengeType::FreezeEnemyInTime,
-            ChallengeType::CrystalElementReactionCount,
             ChallengeType::SheildAbsorbDamageCount,
             ChallengeType::ElementTrial,
-            ChallengeType::SwirlElementReactionCount,
         ];
         for kind in ChallengeType::ALL {
             assert_eq!(ChallengeType::from_name(kind.name()), Some(kind));
@@ -458,6 +479,38 @@ mod tests {
         assert_eq!(built.display, [5000]);
         let empty = compose(ChallengeType::MonsterDamageCount, &[], 133);
         assert_eq!(empty, Err(ComposeError::MissingParams));
+    }
+
+    #[test]
+    fn the_reaction_types_read_their_params_and_show_their_count() {
+        let count = compose(ChallengeType::ElementReactionCount, &[8, 20], 9).unwrap();
+        assert_eq!(
+            count.conds,
+            [spec(CondKind::ElementReactionCount, 1, &[8, 20])]
+        );
+        assert_eq!(count.display, [20]);
+
+        let freeze = compose(ChallengeType::FreezeEnemyInTime, &[2, 4, 0, 0], 9).unwrap();
+        assert_eq!(
+            freeze.conds,
+            [spec(CondKind::FreezeEnemyInTime, 1, &[2, 4])]
+        );
+        assert!(freeze.display.is_empty());
+
+        let crystal = [1, 0, 0, 0, 8];
+        let built = compose(ChallengeType::CrystalElementReactionCount, &crystal, 9).unwrap();
+        let kind = CondKind::CrystalElementReactionCount;
+        assert_eq!(built.conds, [spec(kind, 1, &crystal)]);
+        assert_eq!(built.display, [8]);
+
+        let swirl = [1, 0, 0, 1, 30];
+        let built = compose(ChallengeType::SwirlElementReactionCount, &swirl, 9).unwrap();
+        let kind = CondKind::SwirlElementReactionCount;
+        assert_eq!(built.conds, [spec(kind, 1, &swirl)]);
+        assert_eq!(built.display, [30]);
+
+        let short = compose(ChallengeType::SwirlElementReactionCount, &[1, 0, 0, 1], 9);
+        assert_eq!(short, Err(ComposeError::MissingParams));
     }
 
     #[test]

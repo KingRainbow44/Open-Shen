@@ -2501,3 +2501,13 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_listed_domain_won_with_a_listed_avatar_at_the_level_counts` and
   `a_listed_avatar_off_the_field_does_not_count`, seen failing first on the `todo!()` stub.
   In-game check under QST-237 in `docs/CATALOGUE.md`, on a pack edit, not run.
+- [11-27-2026] (19:33:09) on `fix/world-gadget-mined-ore-watcher` (QST-168, L23-1): a co-op
+  guest mined ore 70520018 (point type 1004, row area 2) and picked its drop; nothing stepped
+  `STEAL_FOOD_TIMES`. Official 3.4 calls `triggerMpAreaGatherTimes` only from
+  `GatherComp::interact`, the F interact on a gather point; `Gadget::onDie` of a gather gadget
+  only runs `GatherComp::setGatherTime`, and its drop is a trifle without a `GatherComp`. Ours
+  matches: only world-gadget's `gather::gather` emits `Gathered`, once per pick, and a broken
+  point records its refresh in `death.rs`. No server change; test
+  `a_gather_gadget_mined_by_an_avatar_is_no_gather` pins it (seen failing with the death routed
+  through `gather`). The in-game check now presses F on point 804002 of group 133104804 (point
+  type 2025, area 2).

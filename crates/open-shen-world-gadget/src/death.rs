@@ -110,6 +110,7 @@ mod tests {
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
+    use crate::gather::Gathered;
     use crate::testing::{CRATE, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -349,5 +350,24 @@ mod tests {
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.gather_refresh.contains_key(&ConfigId(1)));
         assert_eq!(harness.events::<GadgetDied>()[0].drop, None);
+    }
+
+    #[test]
+    fn a_gather_gadget_mined_by_an_avatar_is_no_gather() {
+        let (mut harness, _, gadget) = loaded(&format!(
+            "gadget_id = {ORE_VEIN}, point_type = {ORE_VEIN_POINT}"
+        ));
+        let avatar = current_avatar(&harness.world, harness.player(OWNER)).unwrap();
+
+        kill(
+            &mut harness.world,
+            gadget,
+            HpReason::SubAvatar,
+            Some(avatar),
+        );
+        harness.settle();
+
+        assert_eq!(harness.events::<GadgetDied>().len(), 1);
+        assert!(harness.events::<Gathered>().is_empty());
     }
 }

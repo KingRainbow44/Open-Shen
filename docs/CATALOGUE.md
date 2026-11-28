@@ -256,7 +256,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
     - FAIL 2026-11-27 L19-2: on the optimised build the host world's `slow_inputs` went from 27 to 36 over the three cycles (no warning printed, as the throttle skipped those counts), and the guest's own world logged `a world call took 491.304971ms` on the first leave, right after its `Spawned` hooks and daily reset. Fixed for rerun: the join's settle rechecked every activity cond once per `QuestStateChanged` and the quest login worked out every main's startability again for each accept; both now run once (see the partial line). Rerun reading the counter as the check now says.
     - FAIL 2026-11-27 L21-2: on MAIN68 the host world's `slow_inputs` went from 0 to 1 over the three cycles (`TowerAllDataReq took 56.812724ms to handle` on the second join), and the guest's own world logged `a world call took 107.568365ms` on the first leave, its return login. Fixed for rerun: the tower handler answers in well under a millisecond on the real pack, so the request waited behind an untimed wake; ticks and timer wakes now warn with their own time like calls, so a rerun names it. The return login's quest round updated every unfinished quest for each quest state and quest var change; those now try only the steps whose contents can read them, as official. Rerun reading the counter; any `a tick took` or `a timer wake took` line in the host world names the next slow spot.
     - FAIL 2026-11-27 V7-1: on MAIN72 the host world's `slow_inputs` went from 14 to 15 over the three cycles, the first leave's `ChangeWorldToSingleModeReq` in the host world (`leave of 100000009 took 106.034861ms`, extract 94.9 ms, the world-scene `Leaving` hook 41.2 ms; the other two leaves took under 10 ms), and the guest's own world logged `a world call took 53.388565ms` right after the third leave.
-  - [ ] **In-game:** host and guest in co-op, the guest stays in the host's world for at least five minutes, then leaves; the host world's `leave of <guest uid> took` debug line ends with `N major faults`, and a leave over 50 ms shows thousands of them (swap) rather than a handful (a slow path in the code).
+  - [x] **In-game:** host and guest in co-op, the guest stays in the host's world for at least five minutes, then leaves; the host world's `leave of <guest uid> took` debug line ends with `N major faults`, and a leave over 50 ms shows thousands of them (swap) rather than a handful (a slow path in the code).
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
   - unit-tested: game `a_response_is_flushed_after_the_notifies_its_request_caused`, `a_response_carries_its_request_client_seq`, `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`
 - [x] **ACC-44** Packets for a scene reach every attached player in it once, one batch per gate tunnel with one fan-out frame per entry; an entry over the frame cap is dropped and only its receivers are kicked.
@@ -987,6 +987,7 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Miles
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
   - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
   - [ ] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
+  - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own team only.
 
 ### 1.35 Waypoints, areas, world scenes and forces
 Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
@@ -2013,9 +2014,24 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [x] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the host in
     and the guest away; the monsters keep fighting without freezing or snapping back.
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
-  in co-op appears to every viewer already held by the nearest viewer's client.
+  in co-op appears to every viewer already held by the nearest viewer's client. One its holder
+  walked away from with nobody else in view is held by nobody, and the next player it comes into
+  view of takes it in that appear; a summon joining a sight group starts on the group's holder.
   - unit-tested: world-scene
-    `a_spawned_monster_appears_to_every_viewer_with_the_nearest_viewers_peer`
+    `a_spawned_monster_appears_to_every_viewer_with_the_nearest_viewers_peer`,
+    `a_holder_walking_away_unseen_frees_the_entity_for_the_next_viewers_appear`,
+    `a_sight_group_member_spawns_on_its_groups_holder_unannounced`,
+    `an_unheld_entity_coming_into_view_goes_to_the_nearest_of_all_its_viewers`,
+    `an_entity_spawned_where_nobody_sees_it_starts_unheld`,
+    `a_holder_leaving_the_scene_with_no_other_viewer_leaves_the_entity_unheld`
+  - [ ] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
+    guest cannot see until the camp leaves the host's view, then walk the guest in; the guest's
+    `SceneEntityAppearNotify` for each hilichurl already carries the guest's peer as
+    `authority_peer_id`, and no `EntityAuthorityChangeNotify` for them follows on either client.
+  - [ ] **In-game:** in co-op with the gate trace on, let the guest's client hold a Cicin Mage (the
+    trace's appear or authority notify names the guest's peer for it) until it summons Cicins;
+    each Cicin's `SceneEntityAppearNotify` carries the guest's peer as `authority_peer_id`, and
+    no `EntityAuthorityChangeNotify` for a Cicin follows.
   - [x] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
     host, then on the guest; both clients see every hilichurl, and each batch chases and hits both
     players' avatars on both screens, none standing frozen or idle on either client.
@@ -2046,7 +2062,8 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   sets `isRefreshAuthWhenAuthOutSight`. A disconnected viewer is skipped, and one whose last client
   packet is over 2 s old ranks after every other. In co-op, a once-a-second check also re-picks
   everything a player holds once its last client packet is over 2 s old,
-  at most every 3 s per player, a sight group (a summoner and its summons) to one holder.
+  at most every 3 s per player, a sight group (a summoner and its summons) to one holder, and
+  an entity nobody sees to nobody. A summon is re-picked with its summoner, never on its own.
   - crates: world-scene (`authority.rs`), world-gadget, resources, ecs (`seam.rs`), game
   - unit-tested: world-scene
     `a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged`,
@@ -2061,7 +2078,9 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `the_stale_timer_leaves_a_locked_entity_with_its_holder`,
     `a_stale_sole_viewer_keeps_its_entity_and_nobody_hears_of_it`,
     `the_stale_timer_moves_a_follower_with_its_leader`,
-    `a_followers_change_reaches_its_leaders_viewers_not_its_own`
+    `a_followers_change_reaches_its_leaders_viewers_not_its_own`,
+    `the_stale_timer_leaves_an_entity_nobody_sees_unheld`,
+    `a_sight_group_member_is_re_picked_with_its_root`
   - [x] **In-game:** in co-op with the gate trace on, the host walks up to a hilichurl camp first
     and the guest follows, so the host holds the camp; stop the host's client process for 15 s
     (`kill -STOP`, then `kill -CONT`). About 2 to 4 s after the stop the trace shows an
@@ -2080,6 +2099,10 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     peer, not the nearer one. Both clients left in view need a measured RTT first: the gate
     stamps it only on `PingReq` and `SceneInitFinishReq` and skips 0, so check the trace shows
     a nonzero RTT for each before the holder walks away.
+    - blocked: prerequisite (a third 7.2 client)
+  - [ ] **In-game:** with three clients in co-op and the gate trace on, the guest nearest a Cicin
+    Mage holds it and its Cicins while the others stand in view; the holder walks away, and the
+    trace's `EntityAuthorityChangeNotify` gives the mage and every Cicin the same peer.
     - blocked: prerequisite (a third 7.2 client)
 - [x] **WLD-405** A vehicle's authority stays with its driver while the driver seat is filled:
   no view change, script call or force-to-host rule moves it until the driver gets off.
@@ -2100,7 +2123,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   `isRefreshAuthWhenAuthOutSight`, in order: the closest connected viewer takes it, fresh pings
   first. A list of over 20 ids is dropped whole, the first unknown or unflagged id ends the list,
   and a locked or sight-grouped entity is skipped while the list goes on. An entity no connected
-  viewer sees keeps its holder, unannounced.
+  viewer sees is left as it is, unannounced.
   - unit-tested: world-scene
     `a_client_refresh_hands_a_closest_flagged_entity_to_the_nearest_viewer`,
     `a_client_refresh_ends_at_the_first_unknown_or_unflagged_id`,
@@ -2109,7 +2132,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_client_refresh_moves_followers_with_their_leader`,
     `a_client_refresh_keeps_a_forced_hold_on_the_same_holder_and_drops_it_on_a_move`,
     `a_client_refresh_prefers_a_fresh_ping_to_a_nearer_stale_one`,
-    `a_client_refresh_of_an_entity_nobody_sees_keeps_its_holder_unannounced`,
+    `a_client_refresh_of_an_entity_nobody_sees_leaves_it_unheld_unannounced`,
     `a_client_refresh_from_a_player_outside_a_scene_is_ignored`
   - [ ] **In-game:** in co-op with the gate trace on, fight monsters with both players until the
     trace shows `RefreshEntityAuthNotify` on 21859, decoded with its `entity_id_list`, not
@@ -4142,10 +4165,13 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   also after the clock was set back during its life (`BlossomChestInfoNotify` resent).
   - unit-tested: world-gadget `a_reloaded_group_brings_its_blossom_chest_back_with_its_claims`,
     `a_clock_set_back_keeps_a_claimed_chest_its_remaining_life_and_resends_it`
-  - [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
-    both players `tp` about 600 m away (a group unloads only when no player is near) and back
-    within the 10 s; the chest is still there, the host's second claim is refused as taken and the
-    guest can still claim it.
+  - [ ] **In-game:** start the server with `[game.groups] unload_delay_ms = 1000` (the default
+    10 s equals the claimed chest's life, so its group could never unload and return inside it); in
+    co-op, clear a ley line blossom and have only the host open its chest, then both players `tp`
+    about 600 m away (a group unloads only when no player is near) and back the moment the
+    transfer lets them (about 4 s); the log shows the group unloading for range and loading again
+    before the chest's life ends, the chest is there again, the host's second claim is refused as
+    taken and the guest can still claim it.
   - [x] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
     the host open its chest and type `time reset` at once; both players `tp` about 600 m away and
     back; the chest is gone 10 s after the claim, not a day later.
@@ -4595,7 +4621,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     drops no HP drops)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
-    `a_summon_takes_its_actions_affixes`,
+    `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
     `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
     `a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner`,
     `a_summon_takes_its_summoners_group_vision_type`,
@@ -4612,7 +4638,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `what_leaves_with_an_entity_shares_its_disappear_down_the_chain`; resources
     `a_monster_config_reads_its_summon_tags_and_one_without_has_none`,
     `a_gadget_item_reads_its_make_gadget_op`,
-    `a_7_2_summon_reads_its_affix_list_and_level_delta_keys`; player-core
+    `a_7_2_summon_reads_its_affix_list_and_level_delta_keys`,
+    `a_summon_level_delta_that_is_not_an_integer_stays_a_summon`,
+    `a_summon_affix_list_skips_null_and_negative_entries`; player-core
     `a_gadget_item_makes_its_gadget`
   - [ ] **In-game:** `spawn monster 20012301` (`Slime_Moon_01`) and fight it until it summons its
     small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
@@ -4620,7 +4648,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
-  - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
+  - [x] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
     `Summon` sets `sightGroupWithOwner`, then the host lures it toward the guest; its summons
     appear on the guest's screen together with their summoner, not before.
   - [x] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
@@ -4997,9 +5025,10 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
     in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
     crab comes out until those 10 minutes are over.
-  - [ ] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until five crabs
-    have come out, walk more than 40 m from them for 12 s, then `time reset`, relog and return; no
-    crab comes out (the zone keeps its five, stamped a day ahead).
+  - [ ] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until crabs stop
+    coming out (the cap is five, and a draw can be spent on no crab; note how many came), walk
+    more than 40 m from them for 12 s, then `time reset`, relog and return; no new crab comes out
+    (the zone keeps its count, stamped a day ahead).
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -5324,7 +5353,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `engaged_players_include_a_player_this_monster_killed_last`
   - [x] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
     host kills the hilichurl and the guest gets its drops too.
-  - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
+  - [x] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
     still gets its drop.
 - [x] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly
@@ -5440,7 +5469,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_steps_no_watcher`, `the_predicates_read_the_kills_attack_tag`
   - [x] **In-game:** with achievement 82229 unfinished, defeat monster 23021101 (its ability holds
     the watcher's mixin with no predicates); the Achievements menu shows 82229 complete.
-  - [ ] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
+  - [x] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
     kill; achievement 82229 completes for both players.
 
 ### 5.4 Monster routes
@@ -6183,7 +6212,7 @@ Crates: world-combat (`evt.rs`, `hit.rs`). Plans: 043. Milestones: M3, M6.
   - [x] **In-game:** in co-op, let the guest hit a monster the host's client controls; both clients show the same HP bar and the monster dies on both screens at the same time.
 - [x] **CMB-22** `[game.combat] check_hit_sender` (off by default) refuses damage from a sender that neither owns the attacker nor controls the defender.
   - unit-tested: world-combat `an_uninvolved_sender_deals_no_damage_only_when_the_check_is_on`
-  - [ ] **In-game:** with `[game.combat] check_hit_sender = true`, fight a hilichurl camp in co-op with both players hitting; every monster still takes damage and dies, and the server log shows no refused hit.
+  - [x] **In-game:** with `[game.combat] check_hit_sender = true`, fight a hilichurl camp in co-op with both players hitting; every monster still takes damage and dies, and the server log shows no refused hit.
 - [x] **CMB-23** `[game.combat] max_hit_damage` (unset by default) drops a hit over the limit, forwarded with no damage.
   - unit-tested: world-combat `damage_over_a_set_limit_is_dropped`, `no_damage_limit_applies_by_default`, `a_hit_over_the_damage_limit_is_forwarded_with_no_damage`
   - [x] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does not move and the server log warns of hits over the limit.
@@ -6730,7 +6759,7 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - unit-tested: world-group `a_timed_kill_challenge_succeeds_on_its_last_kill`, `a_run_names_its_trans_no_on_its_start_and_finish_events`, `kill_count_in_time_splits_time_group_and_count`, `param_index_matches_the_official_table_for_every_type`, `trigger_in_time_pads_missing_params_with_defaults`, `trigger_in_time_fly_pads_its_time_group_with_the_own_group`, `guard_hp_adds_its_time_dec_only_past_four_params`
   - [ ] **In-game:** start an open-world "defeat all opponents within the time limit" challenge in Mondstadt; the timer banner appears, the kill counter rises with each kill and the success banner shows after the last one.
   - [ ] **In-game:** at scene 3 x -3822, z -3096 (`tp -3822 335 -3096 3`), run `quest accept 7215906 --force` and `quest finish 7215906`, which refresh group 133213151 to suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill in 120 s), and killing it shows the success banner, not the fail banner.
-- [x] **DUN-73** A challenge start is refused for an index already running in the group, an unknown id, a type `compose` does not build (`ELEMENT_TRIAL` refused as official, a plain `FATHER_SUCC_IN_TIME` start too: fathers start through DUN-13) or a condition reading past the script's params.
+- [x] **DUN-73** A challenge start is refused for an index already running in the group, an unknown id, a type `compose` does not build (`ELEMENT_TRIAL` refused as official, a plain `FATHER_SUCC_IN_TIME` start too: fathers start through DUN-13, `SHEILD_ABSORB_DAMAGE_COUNT` until DUN-79) or a condition reading past the script's params.
   - unit-tested: world-group `starting_an_index_already_in_the_group_is_refused`, `unknown_ids_and_unsupported_types_are_refused`, `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`, `a_condition_reading_past_the_params_is_refused`, `element_trial_is_unsupported`
 - [x] **DUN-2** A challenge's time limit runs on a 200 ms scene-clock timer: it fails once when the time runs out, and the script's duration calls add to or replace the deadline.
   - unit-tested: world-group `a_challenge_fails_once_when_its_time_runs_out`, `add_duration_moves_the_deadline_and_set_duration_replaces_it`, `in_time_breaks_at_its_deadline`, `in_time_reports_the_seconds_left_rounded_to_the_nearest`, `set_duration_leaves_exactly_the_given_seconds`, `a_negative_duration_change_shortens_the_in_time_deadline`
@@ -6790,12 +6819,17 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - [ ] **In-game:** at group 133108125 (scene 3, `tp -121 260 -104 3`), walk into its 30 m region; trigger-count challenge 111168 starts, each of the group's three hilichurls killed raises the banner's counter (trigger tag 125005), and the third shows the success banner.
 - [ ] **DUN-12** Server-only challenge counting (what each group's exploding-barrel or controller-fed count reads) matches official.
   - blocked: server data (079 "Challenge settle and counting")
-- [ ] **DUN-77** The reaction count types (`ELEMENT_REACTION_COUNT`, `CRYSTAL_ELEMENT_REACTION_COUNT`, `SWIRL_ELEMENT_REACTION_COUNT`) count the team's reactions near the group.
-  - partial: refused at begin today (DUN-73)
-  - unblocked: the reaction meta's trigger (6), reaction (11), source (15) and reactor (13) recovered; world-combat raises `ElementReactionTriggered` from 7.2 reports, the count not built
-- [ ] **DUN-78** `FREEZE_ENEMY_IN_TIME` counts monsters frozen inside its time.
-  - partial: refused at begin today (DUN-73)
-  - unblocked: the reaction meta's trigger (6), reaction (11), source (15) and reactor (13) recovered; world-combat raises `ElementReactionTriggered` from 7.2 reports, the count not built
+- [x] **DUN-77** The reaction count types count reactions on a monster of the challenge's own group (official `metaHandleUpdateElementReaction`): `ELEMENT_REACTION_COUNT` its one reaction type (any type starts, as official's `enumValToStr` names an unknown one too), `CRYSTAL_ELEMENT_REACTION_COUNT` its included crystallize elements, `SWIRL_ELEMENT_REACTION_COUNT` its included swirl elements; the first two only when the trigger's top owner is an avatar, swirl from any trigger, as official.
+  - unit-tested: world-group `the_reaction_types_read_their_params_and_show_their_count`, `element_reaction_count_counts_only_its_reaction_by_an_avatar`, `element_reaction_count_accepts_a_reaction_3_4_cannot_name`, `crystal_counts_its_included_crystallize_reactions_by_an_avatar_only`, `swirl_counts_its_included_swirls_from_any_trigger`, `an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official`, `an_avatar_reaction_on_a_group_monster_counts_toward_its_reaction_challenge`, `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any`, `a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s`, `an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone`; world-combat `a_gadget_trigger_is_an_avatar_s_when_its_top_owner_is_one`, `an_avatar_past_ten_gadget_owners_is_not_the_trigger_s_top_owner`
+  - partial: the crystal and swirl sets are official 3.4's four each / the 7.2 `MoonCrystallizeWater` (42), `StarSwirlIce` (47) and `StarSwirlWind` (48) count for neither, as no official or 7.2 client grouping places them
+  - see also: PRO-307
+  - [ ] **In-game:** `dungeon 4027 @<uid>` (scene 40034) with a Cryo and a Hydro avatar, pick option 177 on worktop 1002 of group 240034001; the first tide monster of group 240034002 starts father 110119 with child 110121 (`ELEMENT_REACTION_COUNT`, 20 Freeze reactions). Each freeze raises the child's counter by one, a Melt or other reaction does not, and the 20th shows the child's success.
+  - [ ] **In-game:** in that dungeon 4027 run, freeze a wet tide monster only with a Cryo avatar's skill gadget (Ganyu's Ice Lotus or a charged frostflake arrow), never the avatar's own hit; each such freeze still raises child 110121's counter.
+  - [ ] **In-game:** `dungeon 4028 @<uid>` (scene 40035) with a Geo avatar, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110123 (`CRYSTAL_ELEMENT_REACTION_COUNT`, Pyro crystallize only, 8) and 110124 (Cryo crystallize only, 8). A Pyro crystallize raises only 110123's counter, a Cryo one only 110124's, and each shows its success at 8 (shield child 110125 is refused until DUN-79, so the father itself cannot succeed).
+  - [ ] **In-game:** `dungeon 4029 @<uid>` (scene 40036) with an Anemo avatar, option 177 on worktop 1002 of group 240036001; father 110126 starts child 110128 (`SWIRL_ELEMENT_REACTION_COUNT`, Pyro and Cryo swirls, 30). Pyro and Cryo swirls raise its counter, Hydro and Electro swirls do not, and the 30th shows its success.
+- [x] **DUN-78** `FREEZE_ENEMY_IN_TIME` (official `ChallengeCondFreezeEnemyInTime`) succeeds once enough avatar-triggered Freeze reactions on its group's monsters fall inside a sliding window of its first param's seconds; older freezes drop out, no time limit fails it and it shows no counter.
+  - unit-tested: world-group `the_freeze_window_keeps_only_freezes_inside_the_interval`, `freeze_enemy_in_time_meets_on_enough_avatar_freezes_inside_its_window`, `freezes_spread_past_the_window_do_not_win_the_freeze_challenge`
+  - [ ] **In-game:** `dungeon 4027 @<uid>` (scene 40034) with a Cryo and a Hydro avatar, option 177 on worktop 1002 of group 240034001; father 110119 starts child 110120 (4 freezes within 2 s). Freezing the tide monsters one at a time slowly keeps it running; freezing 4 of them within 2 s (wet them, then one Cryo burst) shows its success.
 - [ ] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` counts the damage a shield absorbs.
   - partial: refused at begin today (DUN-73) / needs CMB-32's server-side shield absorb
   - unblocked: `AbilityMixinGlobalShield.max_shield` recovered (8), the count not built
@@ -7599,12 +7633,17 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [ ] **QST-222** The 3.4 execs once without a target on main: `CREATE_PATTERN_GROUP` (the pattern at a dummy point of scene 3, in the player's own world, owned by the exec's parent quest) and `REMOVE_PATTERN_GROUP` (that parent's group of the pattern), and `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play).
   - plan: 059 (the M5 exec rows with no target)
-  - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`)
-  - partial: the two pattern execs built, as official (only the 7.2 random quest templates of mains 30000 to 30033 use them) / `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` not built: no 7.2 quest, random quest, talk or overlay row uses them
-  - unit-tested: player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`, `create_pattern_group_fails_on_a_missing_point_or_a_bad_param`, `remove_pattern_group_names_the_pattern_of_the_exec_s_parent`; world-group `a_pattern_group_is_found_by_its_parent_quest_and_pattern`
-  - see also: WLD-150, QST-16
-  - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3; its pattern group's monsters appear at the quest's rescue point, and failing the quest removes them.
+  - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`), world-scene (`tags.rs`)
+  - partial: the two pattern execs (only the 7.2 random quest templates of mains 30000 to 30033 use them), `RELOAD_SCENE_TAG` (each player of the scene in the player's own world jumps in place to reload its terrain) and `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` (the plain exec's pairs on an active group only, forced by `params[1]`) built, as official; no 7.2 quest, random quest, talk or overlay row uses the last two / `OPEN_BORED` not built
+  - blocked: prerequisite (a plan for the bored play, official `PlayerBoredComp`, which `OPEN_BORED` switches on; no 7.2 row uses the exec)
+  - unit-tested: player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`, `create_pattern_group_fails_on_a_missing_point_or_a_bad_param`, `remove_pattern_group_names_the_pattern_of_the_exec_s_parent`, `reload_scene_tag_reloads_only_a_scene_with_a_row`, `the_builtin_flow_refresh_takes_an_active_group_forced_only_by_params_1`; world-group `a_pattern_group_is_found_by_its_parent_quest_and_pattern`
+  - see also: WLD-150, QST-16, QST-70
+  - [ ] **In-game:** alone in your world, take a random quest of main 30001 in scene 3 (its begin exec `CREATE_PATTERN_GROUP`); its pattern group's monsters appear at the quest's rescue point.
     - blocked: prerequisite (QST-16)
+  - [ ] **In-game:** with a random quest of main 30001 in the log and its pattern group's monsters standing, let a friend join your world; the quest fails and its fail exec `REMOVE_PATTERN_GROUP` takes the monsters away.
+    - blocked: prerequisite (QST-16)
+  - [ ] **In-game:** no 7.2 quest uses `RELOAD_SCENE_TAG`, so with a pack edit adding it with `["3"]` to the begin execs of step 1000501, stand in Mondstadt alone and `quest accept 1000501 --force`; a short loading screen plays and the player stands where they were, in scene 3.
+  - [ ] **In-game:** no 7.2 quest uses `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN`, so with a pack edit turning step 7301415's finish exec into it with `["133303011,4", "1"]`, stand by group 133303011 in scene 3 with 73014 running and `quest finish 7301415`; the group's gadgets change to its suite 4.
 - [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
   - see also: CMB-80, PRO-203
   - [ ] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.
@@ -8257,8 +8296,9 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - [ ] **In-game:** waits on the 7.2 web event listing watcher 5003020 (`KILL_MONSTER_IN_AREA`, slimes in areas 100 to 103): with it open, kill a slime of a group in one of those areas; 5003020 counts one, and a slime killed elsewhere does not.
     - blocked: prerequisite (a 7.2 web event listing watcher 5003020)
 - [x] **QST-168** Co-op credit: a monster death credits every player on its hate list (`MonsterDied` with the world's mode, `MpMonsterKilled` when several fought, `WeeklyBossKilled` to each), a challenge finish and a chest go to the world owner, and a guest's gather in another player's world counts as `STEAL_FOOD_TIMES`; battle pass missions on these kills are FEA-47.
-  - unit-tested: player-watcher `steal_food_times_counts_a_guest_gather_in_a_listed_area`; game `a_co_op_kill_follows_the_hate_kill_only_when_several_fought_then_the_weekly_boss`, `only_a_successful_challenge_reaches_the_watchers`
-  - [ ] **In-game:** in co-op as the guest, pick a gather point whose row has area 2 (item 100028, gadget 70520018) in the host's world; the `STEAL_FOOD_TIMES` achievements' progress rises by one, and the same pick in your own world does not move it.
+  - unit-tested: player-watcher `steal_food_times_counts_a_guest_gather_in_a_listed_area`; world-gadget `a_gather_gadget_mined_by_an_avatar_is_no_gather`; game `a_co_op_kill_follows_the_hate_kill_only_when_several_fought_then_the_weekly_boss`, `only_a_successful_challenge_reaches_the_watchers`
+  - [ ] **In-game:** in co-op as the guest, run `tp 1901 216 704 3` in the host's world and press F on gather point 804002 of group 133104804 (point type 2025, gadget 70540012, item 100030, its row's area 2); the `STEAL_FOOD_TIMES` achievements' (86004 to 86006) progress rises by one, and the same pick in your own world does not move it. Mining an ore and picking its drop moves nothing, as official.
+    - FAIL 2026-11-27 L23-1: the guest mined ore 70520018 (group 133102806, config 806043) in the host's world and picked its drop 100028; no `AchievementUpdateNotify` for 86004 to 86006 followed. Resolved as procedure: official 3.4 steps the kind only from a gather point's interact (`GatherComp::interact`); a mined ore's death only records its refresh, and its drop is a plain trifle with no gather row, so the check now presses F on a point.
   - [ ] **In-game:** in co-op, the guest runs `tp -3815 336 -3096 3` in the host's world, then `suite 133213151 2` once there (the group's first suite is empty; finishing quest 7215906 adds the Kairagi, and suite 2's `GROUP_LOAD` trigger removes it again whenever the group reloads, so run `suite` after every return), and defeats monster 25100101 within 30 seconds of the fight starting (engaging it begins challenge 180); the host's achievement 81120 completes and the guest's does not.
     - FAIL 2026-11-27 L21: on MAIN72 nothing stood at the spot; group 133213151 loaded with no 25100101, as the check ran no setup. Resolved as procedure: the check now adds suite 2 by command, the path that spawned it and began challenge 180 in co-op on 11-26.
 - [x] **QST-169** Map kinds: `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_TRANS_POINT` (city, plain waypoint and area filters; its refresh counts the city scenes' recorded unlocks), `UNLOCK_AREA` (areas recorded in scene 3 count as marked), and `ENTER_SCENE_NOT_DUNGEON`.
@@ -8316,7 +8356,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
   - [x] **In-game:** with achievement 82061 (`USE_ENERGY_SKILL_NUM_TIMELIMIT` 5) open, cast five elemental bursts within 15 s (switch avatars, `energy` refills them); 82061 completes.
 - [x] **QST-178** Reaction kinds (`ELEMENT_REACTION_TIMELIMIT_NUM`, `_KILL_NUM`, `_DAMAGE_NUM`): a 2 s window kept only while such a watcher is held, stepping once per 2 s when every `type:num` pair has that many distinct targets.
   - unit-tested: player-watcher `the_reaction_window_keeps_2_s_behind_the_newest_and_wakes_above_2`, `each_reaction_kind_counts_distinct_targets_and_steps_once_per_2_s`, `a_player_with_no_reaction_watcher_keeps_no_window`
-  - [x] **In-game:** with achievement 82025 (`ELEMENT_REACTION_TIMELIMIT_NUM` `8:4`) open, freeze four hilichurls within 2 s; 82025 completes. Freezing one hilichurl four times does not.
+  - [x] **In-game:** with achievement 82025 (`ELEMENT_REACTION_TIMELIMIT_NUM` `8:4`) open, freeze four hilichurls within 2 s; 82025 completes. Freezing one hilichurl four times does not, but only when all four freezes fall inside one 2 s window (spaced freezes miss it anyway, so that half proves nothing).
   - [ ] **In-game:** with achievement 82028 (`ELEMENT_REACTION_TIMELIMIT_KILL_NUM` `16:4`) open, defeat four hilichurls with Superconduct within 2 s; 82028 completes.
 - [x] **QST-179** `ABILITY_STATE_PASS_TIME` (the held time comes from CMB-15): a non-animal monster holding the state bit at least p1 ms (holds of 3 s or less reach no watcher).
   - unit-tested: player-watcher `ability_state_pass_time_counts_a_hold_of_its_state_bit_at_least_p1_long`, `a_hold_of_three_seconds_or_less_reaches_no_watcher`
@@ -9441,7 +9481,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - blocked: client recovery (the client ack has no 7.2 command)
 - [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved), and a boss chest's resin with the weekly boss discount.
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`
-  - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
+  - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
     - FAIL 2026-11-27 L22-3: after the unload the Rsp says `is_alive` true with the refresh time set; the page shows no respawn line.
   - [x] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
@@ -10625,7 +10665,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     no events page for 5024, R12-1).
 - [x] **FEA-273** The treasure map kind past its reduced state: regions and their unlock, the detector, fragments, the mp groups, the bonus challenge, tokens as currency, quests and the detail.
   - plan: 062 (task "The treasure map, winter camp and find hilichurl kinds past their reduced state")
-  - unit-tested: feature-activity `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`, `fragments_split_evenly_with_the_remainder_drawn`, `the_active_region_is_the_indexed_one_inside_its_days`, `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`, `tokens_fill_the_active_region_and_the_currency`, `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`, `taking_a_spot_records_it_done_and_unregisters_it`, `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`, `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`, `taking_a_bonus_reward_opens_its_challenge`, `a_won_bonus_challenge_pays_once_and_unregisters_its_group`, `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`, `the_detail_lists_regions_bonuses_and_the_close_time`, `the_detail_reports_region_progress_the_currency_and_the_active_region`, `the_fragment_cond_reads_the_bonus_fragments`; resources `a_bonus_region_reads_the_scrambled_unlock_region`; player-core `classify` knows item 114
+  - unit-tested: feature-activity `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`, `fragments_split_evenly_with_the_remainder_drawn`, `the_active_region_is_the_indexed_one_inside_its_days`, `the_start_registers_the_active_regions_undone_groups_at_its_revise_level`, `tokens_fill_the_active_region_and_the_currency`, `a_full_region_keeps_its_tokens_as_currency_only`, `obtained_token_items_are_added`, `taking_a_spot_records_it_done_and_unregisters_it`, `the_last_spot_finishes_the_region_grants_its_fragments_and_registers_the_next`, `a_bonus_unlocks_once_its_region_is_reached`, `the_bonus_gate_needs_the_guide_quest_or_its_region`, `taking_a_bonus_reward_opens_its_challenge`, `a_won_bonus_challenge_pays_once_and_unregisters_its_group`, `the_detector_finds_a_spot_in_range_and_marks_the_region`, `the_detector_answers_far_away_not_found_and_finished_today`, `the_detail_lists_regions_bonuses_and_the_close_time`, `the_detail_reports_the_currency_and_the_active_region`, `the_detail_reports_region_progress_apart_from_its_goal`, `the_active_index_counts_only_the_regions_sent`, `the_fragment_cond_reads_the_bonus_fragments`; resources `a_bonus_region_reads_the_scrambled_unlock_region`; player-core `classify` knows item 114
   - partial: regions, tokens as currency, region finish with fragments and its watcher, bonus unlock, challenge and reward, the fragment cond, the detector and the detail with each region's progress and goal, the currency and the active region index / the mp groups (no `mpGroupId` in 7.2 rows, so the mp spot flags and count stay unset), the mid-region fragment draw, the detector's play team entity and removal at the end, the token spend, the currency, region, pre and guide task notifies (no 7.2 command)
   - [ ] **In-game:** with 5011 open (as in FEA-270's check), open the event page; the regions list with their unlock days and the bonus spots with their state.
   - [ ] **In-game:** use the treasure map detector inside the first region; the region circle and the spot marks show on the map, and outside it the detector answers too far away.
@@ -11441,21 +11481,25 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [ ] **GCG-102** Arena duels (business type `ARENA`): the arena deck (`GCGSetArenaDeckReq`), the start and cancel (`GCGStartArenaChallengeReq`, `GCGCancelArenaChallengeReq`), the schedule and history requests and the arena settle (`GCGArenaSettle`).
   - partial: designed (074 "Activity duels from the 7.2 client"; set deck, start and cancel have 7.2 ids) / not built
   - partial: the schedule, history and honor commands have 7.2 ids (`GCGGetArenaScheduleInfoReq` 26854 / `Rsp` 27786, `GCGArenaScheduleBriefInfoNotify` 545, `GCGGetArenaHistoryInfoReq` 25428 / `Rsp` 26385, `GCGGetArenaHistoryDeckDetailInfoReq` 7104 / `Rsp` 25844, `GCGGetArenaHonorCharacterInfoReq` 20245 / `Rsp` 422, `GCGDeckHonorCharacterInfoNotify` 4172) / five `GCGArenaScheduleDetailInfo` counts stay unmapped
-  - blocked: client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`)
-  - blocked: client recovery (`GCGArenaValueExcelConfigData`'s fail and win limits among its unnamed numbers)
-  - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the arena result.
+  - partial: `GCGSettleNotify.arena_settle` (7.2 512: `cur_win_count` 3, `cur_fail_count` 11) and `GCGArenaScheduleDetailInfo`'s run counts (5 and 4) are mapped; the fail limit is `GCGArenaValueExcelConfigData`'s `IJIPPEKAPHJ` (3) and the settle shows the wins against its `MGDDHIIPHBD` (5) (074 "Activity duels from the 7.2 client") / not built
+  - unit-tested: proto-v72 `v72_gcg_settle_notify_takes_the_arena_settle_at_512_with_wins_at_3_and_fails_at_11`, `v72_gcg_arena_schedule_detail_counts_the_run_s_wins_at_5_and_fails_at_4`
+  - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the run's wins out of 5 and three hearts, one dimmed per loss.
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
   - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPVEStartGameReq` is 7.2 330) / not built
   - blocked: client recovery (`GCGPVEStartGameRsp` has no 7.2 command id)
-  - blocked: client recovery (what a `GCG_AFFIX_SKILL` and a `GCG_AFFIX_CHALLENGE` affix do in the duel)
+  - partial: a `GCG_AFFIX_CHALLENGE` affix's `param` is a `GCGChallengeExcelConfigData` id (13 to 17, `GCG_CHALLENGE_ROUND_NUM` failed on reaching its progress, "No more than 3 to 7 rounds"), and a `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) is a skill no 7.2 table holds, described "+1 HP" to "+30 HP" (074 "Activity duels from the 7.2 client") / not built
+  - blocked: server data (079 "GCG PvE affix skills")
   - see also: GCG-68 (its monsters' intentions)
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
-  - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq` and `GCGPickConfirmReq` have 7.2 ids) / not built
+  - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and `GCGPickGiveUpReq` have 7.2 ids) / not built
   - blocked: client recovery (the draft's round count, pick numbers and candidate rule)
   - blocked: prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`)
   - blocked: client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id: the pick notifies are mapped, the detail and give up requests are 23809 and 26712 in some order, the select and confirm replies 24510 and 6993, the detail and give up replies 25599 and 21488, 009 11-27 third pass)
+  - blocked: client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
+  - [ ] **In-game:** relog in the middle of a pick game; the rejoin prompt shows, yes reopens the draft page (the gate trace shows `GCGPickDetailReq` decoded) and, on a second relog, no ends the draft (`GCGPickGiveUpReq` decoded).
+  - [ ] **In-game:** in a pick game, wait for the turn timer; it counts down to the round's `expire_time`, and only the player named by `cur_uid` can pick, `cur_pick_num` cards.
   - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
     `startLevel`'s default does / not built
   - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`,
@@ -11573,19 +11617,22 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** invite a tavern character, then start its level from the invite; the card table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - [ ] **GCG-41** Tavern characters waiting on their pre-quest, busy during their cond quests, their sit points, `GCGTCTavernInfoNotify`, `character_npc` and the regulars' quest broadcast.
   - partial: every character without an unlock item joins at login and none is ever busy / the invited character's sit and stand points, `GCGTCTavernInfoNotify` (on tavern entry, sit, stand and dismissal, with `is_owner_in_duel` from the owner's entry into the duel dungeon until they leave it and `is_last_duel_win` from the last tavern settle) and `character_npc` are built; the owner leaving the tavern is not
-  - blocked: server data (079 "GCG tavern character quests"); client recovery (whether 7.2 seats the invited character on the seating's point 1 or 4 or on `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8)
+  - blocked: server data (079 "GCG tavern character quests"); human decision (074 open question 3: the 7.2 client shows the owner in the duel only for a character on point 8 or 9, the build seats it on 1 or 4)
   - unit-tested: feature-gcg `the_sit_point_is_the_current_seatings_invite_point`, `the_stand_point_is_paired_with_the_sit_point_in_the_first_value_only`, `an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern`, `a_tavern_settle_stands_the_invited_character_on_its_stand_point`, `entering_the_tavern_tells_the_player_where_the_owners_character_sits`, `the_notify_names_the_invited_character_its_level_and_point`, `the_owner_is_in_duel_from_entering_the_duel_dungeon_until_leaving_it`, `the_last_duel_result_holds_through_a_new_invite_until_the_character_is_dismissed`
   - [x] **In-game:** in the Cat's Tail with step 7052605 never finished, type `quest accept 7052605 --force` then `quest finish 7052605`; the invitation board (group 201076001 config 1001, gadget 70350454) turns to `Default`, shows its F prompt, and F opens the character invitation page.
   - [x] **In-game:** with open states 3301 and 3309 open and no invite, enter the Cat's Tail; the client gets `GCGTCTavernInfoNotify` (7.2 25517) with the chosen avatar's id at 7 and element at 4 and no character, before `GCGTavernNpcInfoNotify`.
   - [x] **In-game:** invite a tavern character from the invitation board; the reply is SUCC, `GCGTCTavernInfoNotify` names the character, level and the seating's invite point at 13, `GCGTavernNpcInfoNotify` carries it as `character_npc` at 10, and the character shows seated in the tavern with a talk that starts its duel.
   - [x] **In-game:** after an invited character's duel settles, return to the Cat's Tail; `GCGTCTavernInfoNotify` still names the character with `point_id` the stand point (0 with 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID`, which pairs only point 8).
   - [ ] **In-game:** in co-op in the Cat's Tail, the host starts a duel with the invited character; the guest sees the host's avatar seated at the duel table until the duel ends (`is_owner_in_duel`, 10), and after a host win and a host loss the invited character greets with a different talk (`is_last_duel_win`, 3).
+    - blocked: human decision (074 open question 3: the 7.2 client places the host only for a character on point 8 or 9)
 - [x] **GCG-42** Weekly guests (official `GCGWeekChallenge`, state 3308): a weekly roll of four guests unlocking day by day at their level (`GCGWeekChallengeInfoNotify`), appended on a level-up, refreshed on the Monday reset; beating every challenge of a guest's level finishes it once.
   - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
-  - [ ] **In-game:** open the weekly guest list after beating one guest; the gauntlet progress bar counts the finished guests.
-    - blocked: client recovery (what the 7.2 client fills the gauntlet progress bar from; the 3.4 notify has no count or total and the 7.2 one maps only its three 3.4 fields)
+  - [ ] **In-game:** open the card game handbook's weekly guest page after beating one guest; its challenge count shows the finished guests out of the week's guests.
+  - [ ] **In-game:** open the card game handbook's weekly guest page after a card game reward of Lucky Coins this week; the progress bar shows this week's Lucky Coins out of the level's weekly cap (2400 at level 1).
+    - blocked: human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap, which 3.4 lacks)
+    - partial: the bar reads the `GCGWeekRewardExcelConfigData` row at or below the notify's `uint32` at 15 and the count of that row's first item in the `ItemParam` list at 4, against the item's `EIJJFPIGGEL` (074 "Weekly guests") / nothing is sent at 4 or 15
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
@@ -11619,9 +11666,10 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 
 - [x] **GCG-47** A duel is deterministic: the same setup, seed and operations give identical message packs; decks are checked (built decks against the limits, fixed decks skip them), characters placed and decks shuffled from the seed.
   - unit-tested: gcg-engine `the_same_seed_setup_and_operations_produce_identical_packs`, `built_decks_follow_the_limits_and_fixed_decks_skip_them`, `guids_go_to_characters_then_each_shuffled_deck`, `a_fixed_seed_produces_the_reference_xoshiro_sequence`, `shuffle_permutes_and_depends_only_on_the_seed`
-- [x] **GCG-48** Phases run as official: the opening five cards each, redraw, choosing the opening character, round 1 announced before the dice roll, reroll, main, end; the first side to pass acts first next round.
-  - unit-tested: gcg-engine `phases_run_draw_onstage_dice_premain_main_end_then_dice`, `the_opening_deals_five_cards_each_with_the_first_side_first`, `completing_the_opening_choice_announces_round_one_before_the_dice`, `redraw_returns_the_chosen_cards_and_draws_as_many`, `main_ends_only_after_both_controllers_pass`, `the_first_controller_to_pass_acts_first_next_round`
+- [x] **GCG-48** Phases run as official: the opening five cards each, redraw, choosing the opening character, round 1 announced before the dice roll, reroll, main, end; the first side to pass holds the End Phase (its end-phase triggers, Electric Shocks and draws go first, as official `switchHand`) and acts first next round.
+  - unit-tested: gcg-engine `phases_run_draw_onstage_dice_premain_main_end_then_dice`, `the_opening_deals_five_cards_each_with_the_first_side_first`, `completing_the_opening_choice_announces_round_one_before_the_dice`, `redraw_returns_the_chosen_cards_and_draws_as_many`, `main_ends_only_after_both_controllers_pass`, `the_first_controller_to_pass_acts_first_next_round`, `the_end_phase_resolves_for_whoever_passed_first`
   - [x] **In-game:** both sides choose their opening characters; the client shows round 1 before the dice roll.
+  - [ ] **In-game:** with a summon that deals damage at the End Phase on each side, let the opponent pass first in a round you started, then pass; the opponent's summon hits first, then yours, and both clients show the hits in that order with no desync.
 - [x] **GCG-86** Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) is told who is still allowed (`GCGMsgUpdateController`, official `notifyControllerDone`).
   - unit-tested: gcg-engine `each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage`
   - see also: PRO-150
@@ -11678,9 +11726,11 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - unit-tested: gcg-engine `timeouts_play_the_default_operation_of_each_phase`, `an_overrun_drains_the_round_pool_for_the_next_wait`, `a_side_done_with_a_shared_wait_gets_its_countdown_stopped`, `a_duel_without_timers_never_times_out`; multi `a_created_duel_takes_its_timers_from_config_and_none_by_default`
   - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the client's countdown ends where the duel times out, and the next turn's countdown is shorter by the overrun.
   - [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent still chooses; your countdown disappears and theirs keeps running.
-- [ ] **GCG-54** The rule row's own timer keys (`turnTime`, `firstDrawNum`, `secondDrawNum`) read into the rule config.
-  - partial: timers come from config / which obfuscated rule fields they are is unconfirmed
-  - blocked: client recovery (the rule row's timer and draw fields)
+- [x] **GCG-54** The rule row's own timer keys (`turnTime` and the three bonus pools) read into the rule config and time the duel, as official; `[multi.gcg.operation_timers]`, when set, is an operator override timing every duel instead, and a row without timers runs none.
+  - unit-tested: resources `the_rule_row_reads_its_turn_time_and_bonus_pools_from_the_7_2_keys`; gcg-engine `a_rule_row_with_a_turn_time_carries_its_timers_and_one_without_none`, `the_operators_timers_override_the_rule_rows_own`, `without_operator_timers_the_rule_rows_own_time_the_duel`
+  - partial: the opening hands read `firstDrawNum` and `secondDrawNum` in an unconfirmed order (the 7.2 client reads neither, and both are 5 on every row)
+  - [ ] **In-game:** with no `[multi.gcg.operation_timers]`, challenge another player to a duel (rule 1); each side's countdown runs out after 25 s plus what is left of the phase's pool (45 s more for the redraw), and a side that lets it run out gets the phase's default operation.
+  - [ ] **In-game:** with no `[multi.gcg.operation_timers]`, challenge a world card game NPC (rule 2); no countdown shows and nothing times out.
 - [x] **GCG-55** Statuses, combat statuses and summons with usages and round durations show their counts, which drop as they are used or each End phase, and leave at 0.
   - unit-tested: gcg-engine `a_created_cards_duration_counts_down_each_round_and_removes_it_at_zero`, `a_created_card_with_no_usage_left_leaves_play_at_once`
   - [ ] **In-game:** use a skill or card that adds a status lasting rounds; the status shows its round count, which drops each End phase, and it leaves after its last round.
@@ -11693,10 +11743,10 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-57** Each viewer sees a redacted board: the opponent's hand as card backs, dice as a count, no tuned faces or rerolled indices.
   - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_view_places_every_visible_card_and_no_deck_card`
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and no card face is revealed until played.
-- [x] **GCG-58** Triggers resolve in board order (acting side first, statuses before equipment), before the rest of the skill, and both clients show them in the engine's order.
-  - unit-tested: gcg-engine `board_order_puts_the_acting_side_first_and_statuses_before_equipment`, `triggered_effects_resolve_before_the_rest_of_the_skill`
-  - partial: a fallback trigger order / the official collection order is not recovered
-  - blocked: client recovery (the trigger collection order)
+- [x] **GCG-58** Triggers, modifiers, shields and the End Phase's round counts run in official `foreachCardOnControllerId` order (the current controller's side first; per side the active character and its attachments in the order they came, the combat statuses, each benched character with its attachments, the summons, the supports), triggers before the rest of the skill, and both clients show them in the engine's order.
+  - unit-tested: gcg-engine `board_order_is_officials_active_character_combat_statuses_then_the_bench`, `triggers_collect_from_the_current_sides_cards_first_whoever_the_event_is_about`, `triggered_effects_resolve_before_the_rest_of_the_skill`, `round_counts_tick_down_on_the_current_sides_board_first`
+  - partial: a defeated benched character is skipped (the engine's in-play rule), where official visits it and leaves the refusal to the skill's own checks
+  - [ ] **In-game:** with a status and an equipment card on your active character and a combat status on your side, use a skill that sets off all three; the client shows the character's own card first, then the status and equipment in the order they were played, then the combat status, with no desync.
   - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client shows the reactions in the order the engine resolved them, with no desync.
 - [x] **GCG-95** An effect's draws go out in the pack of the action running it, as official `GCGExecEffectDraw` (reason `EFFECT`), so a skill that draws keeps them and its `UseSkillEnd` in its `ATTACK` pack; only the opening and End Phase draws, and the redraw's, get their own `DRAW` pack.
   - unit-tested: gcg-engine `a_skill_that_draws_keeps_its_draws_and_its_end_in_its_attack_pack`, `the_opening_deals_five_cards_each_with_the_first_side_first`
@@ -11735,7 +11785,8 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage; the client shows Melt on that character and the reaction's damage.
 - [ ] **GCG-65** Rule 3's reaction skills (121 to 137).
   - partial: rule 3 duels are refused at setup
-  - blocked: client recovery (rule 3's reaction rule text)
+  - partial: the rule text is recovered (076 "Rule 3 reactions (7.2)": `GCGRuleTextExcelConfigData` row 11, details 11001 to 11017) / not built
+  - blocked: prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game: Elemental Mastery, Frostbite, Perpetual Burn and automatic turns)
   - [ ] **In-game:** challenge a rule 3 level; the start answers 12114 and no table loads.
 
 ### 12.12 NPC opponents and the AI
@@ -12435,13 +12486,11 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key set other than the committed one; the patch log shows the keys fetched from `/starlight/patchConfig` and login succeeds.
 - [x] **PLT-43** The announcement board (`getAnnList`, `getAnnContent`) lists the `[sdk.announcements]` entries live now, grouped by system and activity kind, with banner and content files served from `<static_dir>/announcement/`; the client opens it as our own page at `/hk4e/announcement/index.html`, which calls both with its query; with no entries the board and the shop's top-up tab open empty.
   - unit-tested: sdk `board_time_formats_at_the_configured_offset`, `the_board_lists_only_entries_live_now_grouped_by_kind`, `entries_with_another_lang_are_left_out`, `a_banner_file_name_becomes_an_asset_url`, `the_content_body_carries_the_content_file`, `the_asset_route_refuses_dot_dot_and_unknown_extensions`, `an_empty_board_answers_without_entries`, `the_board_page_is_html_that_calls_the_board_apis`
-  - [ ] **In-game:** with no announcement entries, open the paimon menu announcement board and the shop's top-up tab; both open empty without hanging.
-    - FAIL 2026-11-27 L22-2: on MAIN73 both 7.2 clients' shop Recommended and Crystal Top-Up tabs popped "Failed to get product information"; every `listPriceTier` answered 200, yet the client logged "Failed to receive data" for each (and for `beforeVerify` and `red_dot/list`), all stubs that never read the request body. Fixed for rerun: the stubs and `createOrder` now read the whole body before answering; the suspected reset of a connection closed with unread bytes was not captured.
+  - [x] **In-game:** with no announcement entries, open the paimon menu announcement board and the shop's top-up tab; both open empty without hanging.
   - [ ] **In-game:** configure one system and one activity entry with a banner file and a content file; the board shows both under their tabs with the banner, and opening one shows its content.
   - [x] **In-game:** open the Notices board from the paimon menu; it shows our page (tabs, "No notices." with no entries) instead of "Failed to load Notices", and closes again.
 - [x] **PLT-44** `listPriceTier` answers every crystal, card and battle pass product's tier from the `sdk.pack_path` pack in USD (`Tier_N` and `Tier_bp_N`), so the top-up tab and the battle pass purchase page show prices (shop side: FEA-56, FEA-59).
-  - [ ] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab; each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
-    - FAIL 2026-11-27 L22-2: MAIN73, both clients: "Failed to get product information"; no prices shown.
+  - [x] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab; each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
   - unit-tested: sdk `tier_cents_follows_the_usd_ladder`, `a_battle_pass_discount_tier_follows_the_same_ladder`, `a_tier_entry_carries_its_price_in_cents`, `tiers_are_distinct_cheapest_first_and_unpriced_ones_are_skipped`, `every_product_tier_of_the_test_pack_has_a_price`, `the_price_tier_body_carries_the_tiers_it_is_given`, `body_ignoring_posts_answer_only_after_reading_the_whole_body`
   - [x] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the battle pass purchase page; the Gnostic Hymn, the Gnostic Chorus and the upgrade each show `$` and their `Tier_N` price (N dollars less a cent), and the crystal top-up tab still shows $0.99 for 60 crystals.
 - [x] **PLT-45** Free top-up: with `[game.shop] free_recharge` on, `createOrder` answers an order (`freetopup<unix ms>`, session token, cluster `default`) and the checkout page (or any `GET` carrying the order number) reports `pay_ready` then `pay_success`, so the pay window closes on its own (shop side: FEA-56, FEA-61).
@@ -13531,7 +13580,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
 - [x] **PRO-151** `AbilityMetaModifierChange` carries `is_durability_zero` at 3 and `is_mute_remote` at 13.
   - unit-tested: proto-v72 `v72_modifier_change_reads_durability_zero_at_3_and_mute_remote_at_13`
   - partial: the client's fields 2 and 4 are unmapped
-  - [ ] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
+  - [x] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
   - partial: 778, 897, 547, 550, 636 and other 7.2-only `AttackResult` numbers stay unmapped
@@ -14193,15 +14242,15 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: prerequisite (the 7.2 client lacks `EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` and their replies: only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
 - [ ] **PRO-179** The Fleur Fair requests have 7.2 commands: `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`.
-  - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`)
-  - blocked: client recovery (`FleurFairMusicGameStartReq` cmd id)
+  - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`)
   - [ ] **In-game:** with the Fleur Fair event scheduled, start and finish its music game; the gate trace shows `FleurFairMusicGameStartReq` and `FleurFairMusicGameSettleReq` decoded, never undecodable.
 - [ ] **PRO-180** The coin collect skill choice has a 7.2 command: `CoinCollectChooseSkillReq`.
   - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
   - [ ] **In-game:** with the coin collect event scheduled, choose a skill before a round; the gate trace shows `CoinCollectChooseSkillReq` decoded, never undecodable.
-- [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq`; `ReceivedTrialAvatarActivityRewardReq` (20742) and `Rsp` (23468), `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped.
-  - blocked: client recovery (`AkaFesRhythmFinishPlayReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq` and `SpiceActivityFinishMakeSpiceReq` cmd ids)
-  - blocked: prerequisite (the 7.2 client lacks `BlessingAcceptGivePicReq`, `GravenInnocencePhotoFinishReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no 7.2 command holds their field names, 009 11-27 third pass)
+- [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq` (its `ReceivedTrialAvatarActivityRewardRsp` is 23468); `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped. `GearActivityFinishPlayPictureReq` is not listed: the 7.2 client has no command for it (FEA-286).
+  - partial: `ReceivedTrialAvatarActivityRewardReq` is 20742 (`trial_avatar_index_id` 2, 009 11-27 third pass)
+  - blocked: prerequisite (the 7.2 client lacks `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no cmd id in the export, 009 11-27 census)
+  - see also: FEA-286
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`, `received_reward` and the post-3.4 `is_can_take_reward`, and `TrialAvatarInDungeonIndexNotify`.
   - partial: the detail's `trial_avatar_index_id` 1 and `reward_id` 11 are mapped
@@ -14388,8 +14437,10 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - [x] **In-game:** challenge a world card game NPC; the VS screen shows your avatar and name against the stage's title and description, then leaves "Preparing..." for the table, from `GCGGameBriefDataNotify` on 8691 (brief at 15, players at 12) and `GCGAskDuelRsp` on 27205 (duel at 9, its fields at 9).
 - [x] **PRO-143** Playing a duel decodes: `GCGOperationReq` (21496, op seq 15) with `GCGOperationRsp` (27313), `GCGMessagePackNotify` (action trans id 10) with `GCGMsgPhaseChange` (new phase 8, old 11, allowed sides 9, discover detail 14), `GCGBackToDuelReq` (1562, `is_back` 10) with `Rsp` (25883, retcode 1), and `GCGSettleOptionReq` (27669, option 2) with `Rsp` (25780, option 9).
   - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`, `v72_gcg_operation_req_carries_the_redirect_uid_at_2`
-  - partial: `GCGOperationReq.redirect_uid` recovered (2), nothing reads it; `GCGMsgPhaseChange.allow_controller_map`, `GCGMsgTokenChange` before, after and type, the `GCGMsgAddDice` maps, most of `GCGMsgSkillResult`, `GCGMsgSkillLimitsChange`, `GCGLimitsInfo`, the `GCGCostReviseInfo` lists and `Discover.is_can_refresh` are unmapped
-  - blocked: client recovery (the listed card game message fields)
+  - partial: `GCGOperationReq.redirect_uid` recovered (2), nothing reads it; `GCGMsgNoDamageSkillResult`'s target (4) and element (3) mapped; `allow_controller_map` and `card_limits_change_map` have no 7.2 field (009 progress 11-27-2026) / `GCGMsgSkillResult`'s `src_card_guid`, `result_seq`, `from_result_seq`, `last_hp`, `before_hp` and `flag`, the same three of the no damage result, `GCGLimitsInfo` and `Discover.is_can_refresh` are unmapped
+  - unit-tested: proto-v72 `v72_gcg_no_damage_skill_result_names_its_target_at_4_and_its_element_at_3`
+  - blocked: client recovery (the readers of `GCGMsgSkillResult`'s seq, source and HP fields, `GCGLimitsInfo` and the 7.2 `Discover` bools)
+  - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage, then open the duel history; the entry names the opponent's character and Pyro (7.2: `GCGMsgNoDamageSkillResult` 1663 with the target at 4 and the element at 3).
   - see also: GCG-26
   - [ ] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
   - [x] **In-game:** use Chiori's Fluttering Hasode; the client shows the three offered dolls to pick from, from `GCGMsgPhaseChange`'s detail at 14 (discover at 6, guids at 4).

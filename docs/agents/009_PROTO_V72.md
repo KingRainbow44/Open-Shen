@@ -3889,3 +3889,114 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `AkaFesRhythmFinishPlayReq`, `GachaActivityTakeRewardReq`,
     `GearActivityFinishPlayPictureReq`, `SpiceActivityFinishMakeSpiceReq`,
     `HideAndSeekSelectAvatarRsp`, `HideAndSeekSetReadyRsp` and `BackRebornGalleryReq`.
+- [11-27-2026] (20:01:13) `fix/proto-v72-gcg-pick-fields`, the card game pick leftovers (GCG-104,
+  static, 7.2 client):
+  - Base `GCGPickFinishNotify.close_time` and `GCGPickRoundInfo.expire_time` are now `fixed32`,
+    the 7.2 wire type (agent assumption, open for the human to revisit). The lock forbids a type
+    change in place, so each old number is reserved and the field moved to the next free one
+    (`close_time` 4, `expire_time` 7). Both map: `close_time` 6 (the finish class's only fixed32;
+    the finish handler raises event 1456 with it when the force stop flag is clear) and
+    `expire_time` 8 (the round info's only fixed32). No server code writes either field yet.
+  - `GCGPickRoundInfo.cur_uid` is 12 and `cur_pick_num` 14. The select notify handler
+    (0x1512C39A0) checks 5387's uid against the round state's copy of 12 and toasts both uids on a
+    mismatch, then checks the size of 5387's list against the copy of 14 and toasts the count.
+    The client's own log lines for these checks name them "uid is inconsistent with local
+    RoundData" and "CurPickList.Count". The round state merge (0x15381BFD0) swaps the four uint32s
+    pairwise on copy, so 12 lands at state offset 0x30 and 14 at 0x34.
+  - `GCGPickDetailReq` 26712 and `GCGPickGiveUpReq` 23809 (base commands 1876 and 1877). Only one
+    callback (0x1512CCCD0) sends either: yes sends 26712 (0x1505DAFE0), no sends 23809
+    (0x1505DBD30). The module's one two-button dialog (0x1512CE8B0, its delegate on the module)
+    is armed only by the fieldless `GCGPickInfoNotify` 2783, whose handler first drops the pick
+    state. Yes rejoins, since the detail notify's handler rebuilds a missing state and opens the
+    page (the client also has a pick reconnect text key and a `RetGcgPickBackNoGame` retcode), so
+    no gives the draft up. Inferred from that wiring: the dialog's text and the delegate's method
+    are runtime values, so the in-game check on GCG-104 confirms it.
+  - Still unmapped: the pick replies (select and confirm 24510 and 6993, detail and give up 25599
+    and 21488, each pair in an unproven order) and `JourneyInvitePickGameReq`.
+- [11-27-2026] (19:35:17) `fix/proto-v72-absent-commands-census`, the remaining unmapped commands
+  of section 4 against the cmd id getter census (15:18:19 entry: one getter per `CmdId` of the
+  single-file export, so an export class without a `CmdId` has no command in 7.2). Each message's
+  3.4 shape was looked up in the export by its field names, and every class holding those names
+  was checked for a `CmdId`. A field's obfuscated name is the same in every class, so a command
+  that never holds a name cannot carry the field.
+  - Absent from 7.2 (PRO-181, PRO-179, PRO-180):
+    - `AkaFesRhythmFinishPlayReq` and `Rsp`: the export's only classes of their shapes (`level_id`
+      1, `score` 2, `is_success` 3; and the same with `retcode` and `is_new_record`) have no
+      `CmdId`. The one command holding `score`, `is_success` and `level_id` together is
+      `FungusFighterTrainingGallerySettleNotify` (28314); 29306 holds `is_succ`, another name.
+    - `GachaActivityTakeRewardReq` and `Rsp`: the classes holding only the robot map, and the map
+      with `retcode`, have no `CmdId`; the map's obfuscated name is also the robot map of
+      `GachaActivityDetailInfo`, and no command holds it.
+    - `SpiceActivityFinishMakeSpiceReq`: its class (`stage_id`, `is_success`, the turn count and
+      the material list) has no `CmdId`, nor has the named `SpiceActivityFinishMakeSpiceRsp`; no
+      command holds the list's or the count's obfuscated name.
+    - `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `Rsp`, `CoinCollectChooseSkillReq`
+      and `Rsp`: named in the export without a `CmdId`; no command holds `activity_id` with
+      `stage_id`, `challenge_type` or `choose_skill_no`.
+    - `BlessingAcceptGivePicReq`: the export's two classes holding only `uid` and `index` have no
+      `CmdId`, nor has the named `BlessingAcceptGivePicRsp`; no command holds the pair.
+    - `GravenInnocencePhotoFinishReq` and `Rsp`: only `GravenInnocencePhotoObjectInfo` holds
+      `object_id`, so no command can carry it.
+    - `FleurFairMusicGameStartReq` and `Rsp`: the export has no class of their shape. Their one
+      field's obfuscated name is fixed by the music game start classes, which hold it beside
+      `import_from_ugc_guid` and a bool (3.4's `MusicGameStartReq` shape); every class holding
+      it lacks a `CmdId`.
+    - `GearActivityFinishPlayPictureReq`: as the 15:18:19 entry found, no command has its shape
+      and its reply has no `CmdId`; PRO-181 listed it as an open id.
+  - Not settled by the census: their 3.4 shapes (empty, a retcode, one id) fit commands that do
+    have a `CmdId`, so each stays narrowed as the earlier passes left it.
+    `FurnitureMakeHelpReq` (5161 or 7994), `PlayerGetForceQuitBanInfoReq` (375),
+    `HomeUpdateFishFarmingInfoRsp` (28284), `HideAndSeekSelectAvatarRsp` (3599, 4006, 23009,
+    26801) and `HideAndSeekSetReadyRsp` (3978, 7735, 20053, 27487), `BackRebornGalleryReq`
+    (2858, 24472) and `GCGPVEStartGameRsp`. Official 3.4 answers `FurnitureMakeHelpReq` through
+    `FurnitureMake::onHelpHomeOwner`: the visitor helps the owner of the realm they stand in,
+    with no field naming the owner.
+  - `JourneyInvitePickGameReq`: the export holds `JourneyStartPickGameReq`'s shape (`id`,
+    `level_id`, a repeated uint32) without a `CmdId`, as the prerequisite says, and four classes
+    holding only `id` at 1, and one holding `retcode` at 1 and `id` at 2, also without one. Three
+    unmapped commands hold `id` alone: 23771, 8851 and 87. 23771's one sender (0x14C6AC2E0) is a
+    confirm dialog callback that sends the id at its object's 0x250; whose dialog it is was not
+    reached, so nothing is mapped (GCG-104).
+  - Nothing mapped, no protocol change, no golden test.
+- [11-27-2026] (15:14:05) `fix/world-combat-72-reaction-types`, client recovery for the reaction
+  challenges, not reached. The 7.2 `ElementReactionType` past 37: the 7.0 and 7.1 dumps number 38
+  to 48 identically (`PhlogistonSolidification` 38 to `StarSwirlWind` 48, `MoonCrystallizeWater`
+  42, `StarSwirlIce` 47), but the 7.2 database has no local type for the enum and its string
+  list cannot be built inside one small call, so neither the 7.2 numbering nor the client's
+  grouping of the Moon and Star reactions was read; world-combat names none of them and the
+  challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
+
+- [11-27-2026] (14:58:17) `fix/proto-v72-gcg-settle-and-gauntlet`, card game fields from static
+  analysis of the 7.2 client, each an `overrides.json` entry with a golden test seen failing
+  first. 7.2 field names are the same obfuscated token wherever 3.4 uses the same field name
+  (`skill_id`, `schedule_id` and `best_win_count` agree across the messages already mapped), which
+  places a field once one of its messages is read.
+  - `GCGArenaSettle`: `cur_win_count` 3, `cur_fail_count` 11, at `GCGSettleNotify.arena_settle`
+    512 (named in the dump). The settle page's arena list (0x14B5F28A0) shows the uint32 at 3 as
+    the wins and lights the fail hearts (0x14B5EA5D0) by the arena value row's fail limit minus
+    the uint32 at 11. `GCGArenaScheduleDetailInfo` takes the same names: `cur_win_count` 5,
+    `cur_fail_count` 4; its other three unmapped uint32s (12, 6 and 1) have no other message.
+    Golden tests `v72_gcg_settle_notify_takes_the_arena_settle_at_512_with_wins_at_3_and_fails_at_11`
+    and `v72_gcg_arena_schedule_detail_counts_the_run_s_wins_at_5_and_fails_at_4`; GCG-102.
+  - `GCGMsgNoDamageSkillResult` (message 1663): `target_card_guid` 4 and `effect_element` 3, the
+    7.2 names of `GCGMsgSkillResult`'s mapped target (6) and element (8); the duel history reader
+    of the no damage result (0x1499E49D0) looks the card up by 4 and compares 3 against an
+    element. Multi already fills both. Golden test
+    `v72_gcg_no_damage_skill_result_names_its_target_at_4_and_its_element_at_3`; PRO-143.
+  - PRO-143's list, narrowed: 7.2's `GCGMsgPhaseChange` has no map field (only the allowed list,
+    both phases and the detail), and 7.2's `GCGMsgSkillLimitsChange` has none either (the list at
+    3, a uint32 at 14 and a `GCGReason` at 13), so `allow_controller_map` and
+    `card_limits_change_map` are absent in 7.2. The 7.2 `Discover` has two bools (2 and 6), neither
+    under the 7.2 name of `DoRoguelikeDungeonCardGachaRsp.is_can_refresh`. Still unplaced:
+    `GCGMsgSkillResult`'s `src_card_guid`, `result_seq` and `from_result_seq` are its 7, 2 and 12
+    in some order (the three names it shares with the no damage result's 5, 2 and 7), its
+    `last_hp`, `before_hp` and `flag` are 9, 10 and 5 in some order, and `GCGLimitsInfo`'s two
+    uint32s (4 and 13) are unplaced; each needs its reader.
+- [11-27-2026] (15:14:05) `fix/world-combat-72-reaction-types`, client recovery for the reaction
+  challenges, not reached. The 7.2 `ElementReactionType` past 37: the 7.0 and 7.1 dumps number 38
+  to 48 identically (`PhlogistonSolidification` 38 to `StarSwirlWind` 48, `MoonCrystallizeWater`
+  42, `StarSwirlIce` 47), but the 7.2 database has no local type for the enum and its string
+  list cannot be built inside one small call, so neither the 7.2 numbering nor the client's
+  grouping of the Moon and Star reactions was read; world-combat names none of them and the
+  challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
+

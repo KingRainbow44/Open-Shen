@@ -448,6 +448,11 @@ Each item: intent, who pushes it, what the executor calls.
   SceneTagOp { tag: SceneTagId(tag), op: map_tag_op(op) })`, `Add` to `Add`, `Del` to `Remove`,
   `Reload` to `Reload`, then the `scene_tags` fact. `ChangeLevelTag`, `SetWeatherArea`: quest;
   world-scene (039).
+- `ReloadTerrain { uid, scene_id }` (059): quest, own world only; 039 `reload_terrain(world,
+  scene, None)` on that scene when loaded.
+- `RefreshWorldQuestFlowSuite { uid, scene_id, group_id, suite, force, load }` (059): quest, own
+  world only; `find_or_load_group` for `FlowGroupLoad::IfMissing`, `find_active_group` for
+  `ActiveOnly`, then 046 `refresh_world_quest_flow_suite(world, group, suite, force)`.
 - `LockWeather`, `LockGameTime` (059): 039 `lock_weather` and `lock_game_time`, `QuestLock::Free`
   to `WeatherLock::Free` and `TimeLock::Running`, `Locked` to `Locked`. `SetGameTime { uid,
   minute_of_day, extra_days }`: 039 `set_game_time` on the player's world. `SetClimateArea` is

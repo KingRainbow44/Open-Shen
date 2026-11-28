@@ -121,7 +121,7 @@ pub(crate) fn summon(
         monster_id: params.monster_id,
         pos,
         rot,
-        level: level.saturating_add_signed(params.level_delta),
+        level: level.saturating_add_signed(params.level_delta).max(1),
         born: MonsterBornType::DEFAULT,
         script: None,
         affixes: &params.affix_list,
@@ -550,6 +550,17 @@ mod tests {
         let world = &fixture.harness.world;
         assert!(world.get::<BanAllDrop>(dropless).is_some());
         assert!(world.get::<BanAllDrop>(*dropping).is_none());
+    }
+
+    #[test]
+    fn a_summon_never_drops_below_level_one() {
+        let mut fixture = fixture(2);
+
+        fixture.summon(&action(|params| params.level_delta = -50));
+
+        let summon = fixture.summons()[0];
+        let monster = fixture.harness.world.get::<Monster>(summon).unwrap();
+        assert_eq!(monster.level, 1);
     }
 
     #[test]

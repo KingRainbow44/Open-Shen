@@ -75,16 +75,25 @@ pub enum GroupUnload {
     WhenOutOfRange,
 }
 
-/// Official `Group::refreshWorldQuestFlowSuite`, forced, on a loaded world quest flow group.
+/// Official `Group::refreshWorldQuestFlowSuite`; `force` refreshes the current suite too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshWorldQuestFlowSuite {
     pub uid: Uid,
     pub scene_id: SceneId,
     pub group_id: GroupId,
     pub suite: u32,
+    pub force: bool,
+    pub load: FlowGroupLoad,
 }
 
 impl Intent for RefreshWorldQuestFlowSuite {}
+
+/// The plain exec loads a missing group; the builtin one takes only an active group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlowGroupLoad {
+    IfMissing,
+    ActiveOnly,
+}
 
 /// Official `Group::refreshAllMonsterInGroup` on a group of the player's current scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,6 +159,15 @@ pub struct SetSceneTag {
 }
 
 impl Intent for SetSceneTag {}
+
+/// Official `Scene::notifyClientReloadTerrain`: each player of the scene jumps in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReloadTerrain {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+}
+
+impl Intent for ReloadTerrain {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TagOp {
