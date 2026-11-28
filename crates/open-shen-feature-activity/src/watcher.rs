@@ -94,7 +94,7 @@ fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: W
     send_watcher(world, player, activity, id);
 }
 
-/// A claim request's take: the claim, then the watcher's notify and the conds.
+/// Official `takeWatcherReward`, then the conds `NOT_TAKE_ALL_WATCHER` reads; no watcher notify.
 pub(crate) fn take_watcher_reward(
     world: &mut World,
     player: Entity,
@@ -103,7 +103,6 @@ pub(crate) fn take_watcher_reward(
     reason: ActionReasonType,
 ) -> Result<Vec<ItemCount>, Retcode> {
     let items = claim(world, player, activity, watcher_id, reason)?;
-    send_watcher(world, player, activity, watcher_id);
     update_conds(world, player);
 
     Ok(items)

@@ -242,6 +242,7 @@ fn open_record(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActivityUpdateWatcherNotify;
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -320,6 +321,33 @@ mod tests {
         let items: Vec<(u32, u32)> = rsp.item_list.iter().map(|p| (p.item_id, p.count)).collect();
         assert_eq!(items, [(NOT_MATERIAL.0, 1), (GEM.0, 13)]);
         assert_eq!(harness.count(GEM), 13);
+    }
+
+    #[test]
+    fn a_claim_and_a_batch_claim_send_no_watcher_notify() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.sent();
+        let watcher = ActivityTakeWatcherRewardReq {
+            activity_id: BANNER,
+            watcher_id: WATCHER,
+            ..ActivityTakeWatcherRewardReq::default()
+        };
+        let batch = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            watcher_id_list: vec![MIXED_WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+
+        let watcher: ActivityTakeWatcherRewardRsp = harness.request(watcher.into());
+        let batch: ActivityTakeWatcherRewardBatchRsp = harness.request(batch.into());
+
+        assert_eq!(
+            (watcher.retcode, batch.retcode),
+            (Retcode::SUCC.0, Retcode::SUCC.0)
+        );
+        assert_eq!(batch.watcher_id_list, [MIXED_WATCHER]);
+        assert!(harness.sent_of::<ActivityUpdateWatcherNotify>().is_empty());
     }
 
     #[test]
