@@ -2718,3 +2718,21 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   unchanged). The sight group map and the player read are built only once a listed id qualifies.
   Five tests added: the unseen entity (seen failing first), followers, forced holds, ping ranking
   and a sender outside a scene (over existing behaviour). Not run in-game.
+- [11-27-2026] (18:54:45) `fix/world-authority-relog-notify-all-viewers`, V8-1 on WLD-404: no
+  server change. Both moves in the failed run followed a console teleport of the other player,
+  which misses that player's whole view (`reset_view`): at the host's relog the guest was being
+  teleported, so the host was the camp's only viewer and took it, and 45 s later the host was
+  teleported away, so the guest took it. Each `EntityAuthorityChangeNotify` reached every viewer
+  at the time, as official `notifyAuthorityChanged` sends to `validateAndGetViewingPlayers`; the
+  player out of view got the new holder in its re-appear's `authority_peer_id`, and the guest
+  sent no holder-only invoke for the camp afterwards. Official `onExitPlayerView` re-picks the
+  same way (peer 0 when nobody is left, claimed by the first player to come into view); our
+  relog path re-picks nothing of its own. One test over the existing behaviour pins the
+  sequence, seen failing when the notify went to every scene player. Rerun WLD-404's stale-host
+  check with no teleport of either player from the stop until the check ends. Not run in-game.
+  L22-4, same branch: no server change either. In the 23:44:54 run summoner 268437627 had been
+  on peer 2 since its re-pick at 23:44:23, and Cicins 268437643-645 since 23:44:28-30, each told
+  to every viewer then, so the host's stall had nothing of theirs to re-pick. A session closing
+  only marks the player `Disconnected`, which takes it out of the re-pick's candidates and moves
+  nothing by itself; official has no disconnect re-pick either, only `Scene::onTimer`'s stale
+  one, which goes through the same viewer notify.
