@@ -1998,6 +1998,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   client check of `DGINDCCGHIM`, settles whether the candidate is the column; if not, full for
   the entrances a recording account clears through.
 - **Recorded:** `[11-21-2026]` plan 050, `feat/game-dungeon-entry-info`.
+- `[11-28-2026]` 050 (`feat/world-dungeon-prev-difficulty-gate`): the gate is built and reads the
+  row field `prevDungeonId` (absent is 0, no gate); official 3.4 sets it on no dungeon, so a
+  value is only missing for the dungeons newer than 3.4. Official gates the entry panel's
+  `dungeonIds` part and the handbook's random and `dungeonIds` parts, and refuses no entry.
 
 ### Match punish daily recover
 

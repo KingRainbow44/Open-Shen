@@ -1,8 +1,12 @@
 //! The dungeon entry crossing: `DungeonEntryInfoReq` and the handbook's daily entrances.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_player_core::dungeon_records::{self, WeeklyBossRules, roster_dungeons};
+use open_shen_player_core::dungeon_records::{
+    self, DungeonRecords, WeeklyBossRules, roster_dungeons,
+};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::{
     hold_unexplored, interact_to_be_explored, is_point_unlocked, release_unexplored, scene_points,
@@ -21,8 +25,8 @@ use open_shen_proto::game::{
 use open_shen_resources::{DungeonEntryRow, ScenePointKind};
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, UnixMillis};
 use open_shen_world_dungeon::entry::{
-    DailyEntrance, ExploreHint, ToBeExplored, daily_entrances, entrance_list, explore_hint,
-    is_explorable, newly_explorable, to_be_explored_at_login, unexplorable,
+    DailyEntrance, ExploreHint, Progress, ToBeExplored, daily_entrances, entrance_list,
+    explore_hint, is_explorable, newly_explorable, to_be_explored_at_login, unexplorable,
 };
 use open_shen_world_scene::BIG_WORLD_MAIN_SCENE;
 use open_shen_world_scene::scene::scene_entity;
@@ -309,17 +313,29 @@ fn point_info(
     let now = world.resource::<WallClock>().now();
     let daily = *world.resource::<DailyRules>();
     let week_day = dungeon_records::week_day(now, daily);
-    let level = world.get::<PlayerLevel>(owner).map_or(0, |level| level.0);
+    let progress = progress(world, owner);
     let book = world.get::<QuestBook>(owner);
     let started = |quest| live_start(book.and_then(|book| book.quest(quest)));
     let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
-    let list = entrance_list(data, scene_id, point_id, week_day, level, started, roster)?;
+    let list = entrance_list(
+        data, scene_id, point_id, week_day, progress, started, roster,
+    )?;
     let rules = WeeklyBossRules::from_pack(data);
 
     Some(PointInfo {
         entries: dungeon_records::entry_info(world, owner, &rules, &list.dungeons),
         recommend: list.recommend,
     })
+}
+
+static NOTHING_PASSED: BTreeSet<DungeonId> = BTreeSet::new();
+
+fn progress(world: &World, player: Entity) -> Progress<'_> {
+    let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
+    let passed = world
+        .get::<DungeonRecords>(player)
+        .map_or(&NOTHING_PASSED, |records| &records.passed);
+    Progress { level, passed }
 }
 
 /// The start time of an unfinished quest; an entrance lists no other quest's dungeon.
@@ -339,13 +355,13 @@ fn daily_dungeon_entry_info(
     let now = world.resource::<WallClock>().now();
     let daily = *world.resource::<DailyRules>();
     let week_day = dungeon_records::week_day(now, daily);
-    let level = world
-        .get::<PlayerLevel>(ctx.player)
-        .map_or(0, |level| level.0);
+    let progress = progress(world, ctx.player);
     let unlocked = |point| is_point_unlocked(world, ctx.player, scene_id, point);
     let finished = |quest| is_quest_finished(world, ctx.player, quest);
     let roster = |roster_id| roster_dungeons(data, roster_id, now, daily);
-    let listed = daily_entrances(data, scene_id, week_day, level, unlocked, finished, roster);
+    let listed = daily_entrances(
+        data, scene_id, week_day, progress, unlocked, finished, roster,
+    );
     let entrances = match listed {
         Ok(entrances) => entrances,
         Err(point_id) => {

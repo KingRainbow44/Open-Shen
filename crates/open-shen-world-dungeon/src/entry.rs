@@ -27,6 +27,39 @@ pub struct EntranceList {
     pub recommend: Option<DungeonId>,
 }
 
+/// The player side of a listing: the level and the dungeons passed (official `isDungeonPassed`).
+#[derive(Clone, Copy, Debug)]
+pub struct Progress<'a> {
+    pub level: u32,
+    pub passed: &'a BTreeSet<DungeonId>,
+}
+
+impl Progress<'_> {
+    /// Official skips a dungeon whose row names a `prevDungeonId` not yet passed.
+    fn has_unlocked(&self, data: &ResourcePack, dungeon: DungeonId) -> bool {
+        let row = data.dungeon().dungeons.get(dungeon);
+        let row = row.expect("point_dungeons keeps only dungeons with a row");
+        row.prev_dungeon_id == DungeonId(0) || self.passed.contains(&row.prev_dungeon_id)
+    }
+}
+
+/// An entrance's dungeons by the part official reads them from, each with a row.
+#[derive(Clone)]
+struct PointDungeons {
+    own: Vec<DungeonId>,
+    daily: Vec<DungeonId>,
+    rostered: BTreeSet<DungeonId>,
+}
+
+impl PointDungeons {
+    fn into_list(self) -> Vec<DungeonId> {
+        let mut dungeons = self.own;
+        dungeons.extend(self.daily);
+        dungeons.extend(self.rostered);
+        dungeons
+    }
+}
+
 /// Official `findDungeonQuestConfigMap`: quests whose `ENTER_DUNGEON` finish names this point.
 pub fn quest_dungeons(
     data: &ResourcePack,
@@ -66,11 +99,16 @@ pub fn entrance_list(
     scene_id: SceneId,
     point_id: PointId,
     week_day: u32,
-    player_level: u32,
+    progress: Progress<'_>,
     started: impl Fn(QuestId) -> Option<u32>,
     roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Option<EntranceList> {
-    let own = dungeons_at(data, scene_id, point_id, week_day, roster)?;
+    let mut point = point_dungeons(data, scene_id, point_id, week_day, roster)?;
+    // Official gates `dungeonIds` alone here; the handbook gates the daily part too.
+    point
+        .own
+        .retain(|&dungeon| progress.has_unlocked(data, dungeon));
+    let own = point.into_list();
 
     let mut live: Vec<(u32, DungeonId)> = quest_dungeons(data, scene_id, point_id)
         .into_iter()
@@ -86,7 +124,7 @@ pub fn entrance_list(
     let recommend = quest_listed
         .first()
         .copied()
-        .or_else(|| recommend(data, &own, player_level));
+        .or_else(|| recommend(data, &own, progress.level));
     let mut dungeons = quest_listed;
     dungeons.extend(own);
 
@@ -123,13 +161,24 @@ pub fn dungeons_at(
     week_day: u32,
     roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Option<Vec<DungeonId>> {
+    point_dungeons(data, scene_id, point_id, week_day, roster).map(PointDungeons::into_list)
+}
+
+fn point_dungeons(
+    data: &ResourcePack,
+    scene_id: SceneId,
+    point_id: PointId,
+    week_day: u32,
+    roster: impl Fn(u32) -> BTreeSet<DungeonId>,
+) -> Option<PointDungeons> {
     let point = data.scene().points.get(&scene_id)?.get(point_id)?;
     if point.kind != ScenePointKind::DungeonEntry {
         return None;
     }
 
     let tables = data.dungeon();
-    let mut dungeons = point.dungeon_ids.clone();
+    let has_row = |dungeon: &DungeonId| tables.dungeons.get(*dungeon).is_some();
+    let mut daily = Vec::new();
     for &random_id in &point.dungeon_random_list {
         let day: BTreeSet<DungeonId> = tables
             .dailies
@@ -140,18 +189,22 @@ pub fn dungeons_at(
         if day.is_empty() {
             break;
         }
-        dungeons.extend(day);
+        daily.extend(day.into_iter().filter(has_row));
     }
 
-    let rostered: BTreeSet<DungeonId> = point
+    let rostered = point
         .dungeon_roster_list
         .iter()
         .flat_map(|&roster_id| roster(roster_id))
+        .filter(has_row)
         .collect();
-    dungeons.extend(rostered);
-    dungeons.retain(|&dungeon| tables.dungeons.get(dungeon).is_some());
+    let own = point.dungeon_ids.iter().copied().filter(has_row).collect();
 
-    Some(dungeons)
+    Some(PointDungeons {
+        own,
+        daily,
+        rostered,
+    })
 }
 
 /// Official `getLevelDungeonRecommendDungeonId`: the last unlocked by `limitLevel`, else the first.
@@ -180,7 +233,7 @@ pub fn daily_entrances(
     data: &ResourcePack,
     scene_id: SceneId,
     week_day: u32,
-    player_level: u32,
+    progress: Progress<'_>,
     unlocked: impl Fn(PointId) -> bool,
     finished: impl Fn(QuestId) -> bool,
     roster: impl Fn(u32) -> BTreeSet<DungeonId>,
@@ -189,12 +242,19 @@ pub fn daily_entrances(
     let mut listed = Vec::new();
     for row in rows.filter(|row| row.is_show_in_adv_handbook && unlocked(row.dungeon_entry_id)) {
         let point_id = row.dungeon_entry_id;
-        let dungeons = dungeons_at(data, scene_id, point_id, week_day, &roster).ok_or(point_id)?;
+        let mut point =
+            point_dungeons(data, scene_id, point_id, week_day, &roster).ok_or(point_id)?;
+        // Official 3.4 sends no list, so the 7.2 one skips the gate the recommendation takes.
+        let dungeons = point.clone().into_list();
+        let has_unlocked = |dungeon: &DungeonId| progress.has_unlocked(data, *dungeon);
+        point.own.retain(has_unlocked);
+        point.daily.retain(has_unlocked);
+
         listed.push(DailyEntrance {
             config_id: row.id,
             point_id,
-            recommend: recommend(data, &dungeons, player_level),
-            explorable: is_explorable(row, player_level, &finished),
+            recommend: recommend(data, &point.into_list(), progress.level),
+            explorable: is_explorable(row, progress.level, &finished),
             dungeons,
         });
     }
@@ -381,6 +441,16 @@ mod tests {
                 ..DungeonRow::default()
             })
             .collect();
+        rows_pack(rows, listed, random, dailies, entries)
+    }
+
+    fn rows_pack(
+        rows: Vec<DungeonRow>,
+        listed: &[u32],
+        random: &[u32],
+        dailies: Vec<DailyDungeonRow>,
+        entries: Vec<DungeonEntryRow>,
+    ) -> ResourcePack {
         let entrance = ScenePoint {
             kind: ScenePointKind::DungeonEntry,
             dungeon_ids: ids(listed),
@@ -527,6 +597,103 @@ mod tests {
         ids.iter().copied().map(DungeonId).collect()
     }
 
+    const NOTHING_PASSED: &BTreeSet<DungeonId> = &BTreeSet::new();
+
+    fn fresh(level: u32) -> Progress<'static> {
+        Progress {
+            level,
+            passed: NOTHING_PASSED,
+        }
+    }
+
+    /// 5008 and 5009 (needs 5008), Monday's 1 and 2 (needs 1), roster dungeon 4 (needs 5009).
+    fn prev_gated() -> ResourcePack {
+        let row = |id, limit_level, prev| DungeonRow {
+            id: DungeonId(id),
+            limit_level,
+            prev_dungeon_id: DungeonId(prev),
+            ..DungeonRow::default()
+        };
+        let rows = vec![
+            row(5008, 25, 0),
+            row(5009, 35, 5008),
+            row(1, 1, 0),
+            row(2, 30, 1),
+            row(4, 1, 5009),
+        ];
+        let dailies = vec![monday(17, &[1, 2])];
+        let entries = vec![entrance(11, DAILY_DOMAIN, true)];
+        rows_pack(rows, &[5008, 5009], &[17], dailies, entries)
+    }
+
+    fn panel(data: &ResourcePack, passed: &[u32]) -> EntranceList {
+        let passed = ids(passed).into_iter().collect();
+        let progress = Progress {
+            level: 60,
+            passed: &passed,
+        };
+        entrance_list(
+            data,
+            SCENE,
+            TRIAL,
+            MONDAY,
+            progress,
+            started(&[]),
+            open(&[(1, &[4])]),
+        )
+        .unwrap()
+    }
+
+    fn handbook_row(data: &ResourcePack, passed: &[u32]) -> DailyEntrance {
+        let passed = ids(passed).into_iter().collect();
+        let progress = Progress {
+            level: 60,
+            passed: &passed,
+        };
+        let listed = daily_entrances(
+            data,
+            SCENE,
+            MONDAY,
+            progress,
+            everywhere,
+            nothing_finished,
+            closed,
+        );
+        listed.unwrap().remove(0)
+    }
+
+    #[test]
+    fn an_entrance_hides_a_dungeon_until_its_previous_one_is_passed() {
+        let data = prev_gated();
+
+        let before = panel(&data, &[]);
+        let after = panel(&data, &[5008]);
+
+        assert_eq!(before.dungeons, ids(&[5008, 1, 2, 4]));
+        assert_eq!(before.recommend, Some(DungeonId(2)));
+        assert_eq!(after.dungeons, ids(&[5008, 5009, 1, 2, 4]));
+        assert_eq!(after.recommend, Some(DungeonId(5009)));
+    }
+
+    #[test]
+    fn the_handbook_recommends_past_gated_dungeons_but_lists_them_all() {
+        let data = prev_gated();
+
+        let before = handbook_row(&data, &[]);
+        let after = handbook_row(&data, &[5008, 1]);
+
+        assert_eq!(before.dungeons, ids(&[5008, 5009, 1, 2]));
+        assert_eq!(before.recommend, Some(DungeonId(5008)));
+        assert_eq!(after.recommend, Some(DungeonId(5009)));
+    }
+
+    #[test]
+    fn a_gated_dungeon_is_still_admitted() {
+        let data = prev_gated();
+
+        assert!(admits(&data, DAILY_DOMAIN, 5009, &[]));
+    }
+
     #[test]
     fn an_entrance_lists_its_dungeons_in_order_without_those_lacking_a_row() {
         let data = pack(&[(5010, 35), (5008, 25)], &[5010, MISSING.0, 5008]);
@@ -628,7 +795,7 @@ mod tests {
             &data,
             SCENE,
             MONDAY,
-            35,
+            fresh(35),
             everywhere,
             nothing_finished,
             closed,
@@ -653,7 +820,7 @@ mod tests {
             &data,
             SCENE,
             MONDAY,
-            35,
+            fresh(35),
             |point| point == DAILY_DOMAIN,
             nothing_finished,
             closed,
@@ -678,7 +845,7 @@ mod tests {
                 &data,
                 SCENE,
                 week_day,
-                level,
+                fresh(level),
                 everywhere,
                 nothing_finished,
                 closed,
@@ -705,7 +872,7 @@ mod tests {
                 &data,
                 SCENE,
                 week_day,
-                35,
+                fresh(35),
                 everywhere,
                 nothing_finished,
                 closed,
@@ -735,7 +902,7 @@ mod tests {
                 &data,
                 SCENE,
                 MONDAY,
-                35,
+                fresh(35),
                 everywhere,
                 nothing_finished,
                 closed
@@ -747,7 +914,7 @@ mod tests {
                 &data,
                 SceneId(5),
                 MONDAY,
-                35,
+                fresh(35),
                 not_404,
                 nothing_finished,
                 closed
@@ -767,7 +934,7 @@ mod tests {
             &data,
             SCENE,
             MONDAY,
-            35,
+            fresh(35),
             |point| point != PointId(404),
             nothing_finished,
             closed,
@@ -877,7 +1044,7 @@ mod tests {
                 &data,
                 SCENE,
                 MONDAY,
-                level,
+                fresh(level),
                 everywhere,
                 nothing_finished,
                 closed,
@@ -1036,7 +1203,7 @@ mod tests {
             SCENE,
             ENTRANCE,
             MONDAY,
-            60,
+            fresh(60),
             started(&[(30602, 100)]),
             closed,
         );
@@ -1062,7 +1229,7 @@ mod tests {
             SCENE,
             ENTRANCE,
             MONDAY,
-            60,
+            fresh(60),
             started(&[(1, 100), (2, 100), (3, 50)]),
             closed,
         );
@@ -1086,7 +1253,7 @@ mod tests {
             SCENE,
             ENTRANCE,
             MONDAY,
-            60,
+            fresh(60),
             started(&[(1, 90), (2, 10), (3, 50)]),
             closed,
         );
@@ -1101,7 +1268,15 @@ mod tests {
             vec![enter_dungeon(30602, 1001, ENTRANCE, "3")],
         );
 
-        let list = entrance_list(&data, SCENE, ENTRANCE, MONDAY, 30, started(&[]), closed);
+        let list = entrance_list(
+            &data,
+            SCENE,
+            ENTRANCE,
+            MONDAY,
+            fresh(30),
+            started(&[]),
+            closed,
+        );
 
         let expected = EntranceList {
             dungeons: ids(&[5008, 5009]),
@@ -1122,7 +1297,7 @@ mod tests {
             SCENE,
             ENTRANCE,
             MONDAY,
-            60,
+            fresh(60),
             started(&[(30602, 1)]),
             closed,
         );
@@ -1139,7 +1314,7 @@ mod tests {
             SCENE,
             WAYPOINT,
             MONDAY,
-            60,
+            fresh(60),
             started(&[(1, 1)]),
             closed,
         );
@@ -1271,13 +1446,21 @@ mod tests {
         let data = with_quests(data, vec![enter_dungeon(1, 111, TRIAL, "3")]);
         let roster = || open(&[(1, &[110, 111])]);
 
-        let idle = entrance_list(&data, SCENE, TRIAL, MONDAY, 50, started(&[]), roster());
+        let idle = entrance_list(
+            &data,
+            SCENE,
+            TRIAL,
+            MONDAY,
+            fresh(50),
+            started(&[]),
+            roster(),
+        );
         let live = entrance_list(
             &data,
             SCENE,
             TRIAL,
             MONDAY,
-            50,
+            fresh(50),
             started(&[(1, 5)]),
             roster(),
         );
@@ -1294,7 +1477,15 @@ mod tests {
     fn a_handbook_trial_recommends_from_its_open_pool() {
         let data = handbook(vec![entrance(23, TRIAL, true)]);
         let tuesday = |roster: &dyn Fn(u32) -> BTreeSet<DungeonId>| {
-            daily_entrances(&data, SCENE, 2, 35, everywhere, nothing_finished, roster)
+            daily_entrances(
+                &data,
+                SCENE,
+                2,
+                fresh(35),
+                everywhere,
+                nothing_finished,
+                roster,
+            )
         };
 
         let opened = tuesday(&open(&[(2, &[2, 3])])).unwrap();
