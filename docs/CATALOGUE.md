@@ -9999,14 +9999,14 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     resets it to 0.
 - [x] **FEA-171** Group link bundles: an open activity registers its bundles (or the `grouplink` console command), each with its map mark and groups; the owner and a joining guest get `GroupLinkAllNotify` (rank 5800, after the owner's first scene init); a settled or removed activity drops its bundles and their marks.
   - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
-  - partial: the mark shown at register reads an unconfirmed `isDefaultShowMark` column; `isDefaultActivate` comes only from the optional `Server/GroupLinksBundleDefault.json` overlay, so other bundles start deactivated
+  - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069); `isDefaultActivate` comes only from the optional `Server/GroupLinksBundleDefault.json` overlay, so other bundles start deactivated
   - blocked: server data (079 "Group link bundle server fields")
   - see also: ACC-241, PLT-175
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog, then `grouplink register 20160112 2016
     @<uid>` (scene 3) and relog again; the Vintage camp mark near `tp 2031 230 -686 3` still shows
-    on the map. The mark shown at register is unverified: it reads the 7.2 `isDefaultShowMark`,
-    which AstaPS-Resource names `showAreaOnMap` (017).
+    on the map. The mark shown at register reads the 7.2 `isDefaultShowMark`, which matches
+    official 3.4's default mark column row for row (017).
   - [x] **In-game:** with bundle 20160112 registered as above, run `open-shen-cli activity calendar
     remove activity 2016001`; the camp mark goes (`GroupLinkDeleteNotify`). Teleport out of the
     camp's range (`tp 1291 300 -1049 3`), then back to `tp 2031 230 -686 3`; group 133001184 no
@@ -13456,7 +13456,6 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - unit-tested: resources `a_row_sets_its_bundle_either_way_and_the_rest_keep_theirs`, `a_bundle_listed_twice_names_file_and_row`, `a_bundle_the_excel_lacks_fails_the_load`, `a_row_without_its_flag_or_with_another_field_is_refused`
   - see also: FEA-171
   - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open activity registers, log in and reach that activity's area; the bundle shows active on the map at once, with no group script activating it first.
-  - blocked: client recovery (which 7.2 `GroupLinksBundle` column is `isDefaultShowMark`)
   - blocked: server data (079 "Group link bundle server fields")
   - plan: 017, 069
 - [x] **PLT-176** The pack build tool turns the extracted 7.2 data into a pack: excel merge, rename and normalisation, binout with real path hashes, name indexes from both text map sets, scripts with a compile check and scene point arrays, placeholder file names recovered, `build --zip`, format 2, and a `validate` command against `open-shen-resources`.

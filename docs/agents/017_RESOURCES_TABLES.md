@@ -966,8 +966,8 @@ character's stats at level 1 and after a level and ascension).
   from AstaPS `data/ChestDrop.json` (AstaPS-Resource's `GadgetMapping.json` holds no drop tag),
   tests first.
 - [x] Count drop table cycles in 016's validation for `validate --strict`.
-- [ ] Recovery (069's owner): confirm from the 7.2 client binary which `GroupLinksBundle` column
-  is `isDefaultShowMark`. The 7.2 export names four flags `isDefaultShowMark` (469 rows),
+- [x] Recovery (069's owner): confirm from the 7.2 client binary which `GroupLinksBundle` column
+  is `isDefaultShowMark`. Settled by official 3.4 data instead (Progress, 11-28-2026). The 7.2 export names four flags `isDefaultShowMark` (469 rows),
   `trackShowMarkOnly` (49), `showAreaOnMap` (18) and `alwaysShowArea` (18); AstaPS-Resource names
   the same columns, row for row, `showAreaOnMap`, `isDefaultShowMark`, `alwaysShowArea` and an
   obfuscated key. Official 3.4 reads by column position, so it does not settle the names. The
@@ -1805,3 +1805,11 @@ character's stats at level 1 and after a level and ascension).
   template without `climateType` reads as `Normal` (official's default); an absent file loads
   empty. `ResourcePack::try_dungeon`, like `try_gadget`, for 059's typed
   dungeon contents on a test pack without dungeon tables. Tests seen failing first.
+- [11-28-2026] (16:50:00) `GroupLinksBundle` columns on `feat/world-ability-client-recovery`:
+  official 3.4's own bundle table names its columns, and its default mark column agrees with the
+  7.2 `isDefaultShowMark` on every one of the 209 bundles both carry (167 set, 42 not); its two
+  yellow circle columns agree with `showAreaOnMap` (6 rows) and `alwaysShowArea` (3), and its
+  auto track after activate column is set on none. So the 7.2 names stand and AstaPS-Resource's
+  `isDefaultShowMark` is a column off; `trackShowMarkOnly` and `guestShow` are post-3.4. No code
+  changed. The same table holds 3.4's `isDefaultActivate` (set on 153 of the 209), which is
+  `079#group-link-bundle-server-fields`'s gap for those bundles.

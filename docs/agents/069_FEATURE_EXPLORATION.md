@@ -1071,8 +1071,8 @@ pub struct DropBundleReward { pub uid: Uid, pub items: Vec<ItemCount>, pub hint_
   `isOpening`, the record's phase and its time window) and the bundle not yet registered; the new
   bundle takes the activity's schedule, `isDefaultActivate` (server-only, absent in 7.2, so
   false unless 017's `Server/GroupLinksBundleDefault.json` sets it:
-  `079#group-link-bundle-server-fields`) and `isDefaultShowMark` (the 7.2 name;
-  AstaPS-Resource names that column `showAreaOnMap`, a recovery task below), sends
+  `079#group-link-bundle-server-fields`) and `isDefaultShowMark` (the 7.2 name, which official
+  3.4's default mark column confirms, 017's 11-28-2026 entry), sends
   `GroupLinkChangeNotify` and asks for its `groupList` at its `reviseLevel` (`GroupRequest`).
 - `unregister` (official `unregisterGroupBundle`) needs the bundle registered and its row (a
   bundle whose row is gone is erased and refused), unregisters its groups (`force` unloads them
@@ -1898,9 +1898,10 @@ feature each proves:
 - [x] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
   refuses dropped on the ground, `GroupBundleFinishEvent`, 062's `GROUP_BUNDLE_FINISHED` cond
   (Lantern Rite's salvage bundles stay a 062 task).
-- [ ] Recovery: which `GroupLinksBundle` column is `isDefaultShowMark` (017's task holds the
+- [x] Recovery: which `GroupLinksBundle` column is `isDefaultShowMark` (017's task holds the
   evidence). The 7.2 name is read; AstaPS-Resource's `isDefaultShowMark` is the 7.2
-  `trackShowMarkOnly`. The mark shown at register stays unverified in-game until then.
+  `trackShowMarkOnly`. Settled: official 3.4's default mark column matches the 7.2
+  `isDefaultShowMark` on all 209 shared bundles (017, 11-28-2026).
 - [x] Write `requestNum` (`LBPGCPBMBBK`) and `requestAcceptNum` (`OOHICIKJAHN`) into 018's name
   map on the Open-Shen-Resources branch `feat/pack-reputation-request-names`; the rows read both
   keys meanwhile, and the aranara `type` is already there.
@@ -2625,3 +2626,7 @@ None.
     fields (FEA-315) and a zone id against `deathZoneId` (FEA-174), each a runtime read of the
     7.2 client; Natlan bounty fights and donations (079 "Natlan bounty fights and rewards" and
     "Natlan donation rules", FEA-352, FEA-353).
+- [11-28-2026] (16:50:00) The `isDefaultShowMark` recovery task is closed by official 3.4 data
+  (017's entry of the same date); PLT-175 loses its client recovery blocker and keeps the server
+  data one. Docs only.
+

@@ -2350,6 +2350,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   twice, fails the load. The drops and the photo variable still have none.
 
 ### Expedition content duration
+- [11-28-2026] Official 3.4 data sets `isDefaultActivate` on 153 of the 209 bundles it shares
+  with 7.2 (017's entry of that date), which can seed the overlay for those; the post-3.4
+  bundles still need a recording.
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `expedition.rs`).
 - **Missing:** official `ConstValueExcelConfig`'s `activity_expedition_content_duration_`, the
