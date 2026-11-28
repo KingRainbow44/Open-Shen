@@ -94,12 +94,12 @@ Recovering the next message mechanically:
 | [open-shen-feature-gcg](#open-shen-feature-gcg) | 64 | 63 | 1 | 0 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 11 | 1 | 0 |
 | [open-shen-feature-match](#open-shen-feature-match) | 37 | 31 | 5 | 1 |
-| [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 33 | 1 | 0 |
+| [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 34 | 0 | 0 |
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1244 | 43 | 129 |
-| **Distinct messages** | 1338 | 1173 | 37 | 128 |
+| **All rows** | 1416 | 1245 | 42 | 129 |
+| **Distinct messages** | 1338 | 1174 | 36 | 128 |
 
 ## open-shen-game
 
@@ -1953,7 +1953,7 @@ Folder `crates/open-shen-feature-shop`. Shops, the battle pass and recharge.
 | `GetShopRsp` | S->C | 6040 | shop, retcode | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_get_shop` |
 | `GetShopmallDataReq` | C->S | 27698 | none | mapped | id: cmd id getter, sender match against an older client | `src/shop/handlers.rs` `on_get_shopmall_data` |
 | `GetShopmallDataRsp` | S->C | 23106 | shop_type_list | mapped | id and fields: dump name | `src/shop/handlers.rs` `on_get_shopmall_data` |
-| `OrderFinishNotify` | S->C | 28788 | product_id, card_product_remain_days, add_mcoin* | partial | id and fields: dump name; not mapped: add_mcoin | `src/recharge.rs` `finish_order` |
+| `OrderFinishNotify` | S->C | 28788 | product_id, card_product_remain_days, add_mcoin | mapped | id and fields: dump name; add_mcoin: field shape (009, 11-27, batch 12) | `src/recharge.rs` `finish_order` |
 | `PlayerRechargeDataNotify` | S->C | 2678 | product_price_tier_list, card_product_remain_days | mapped | id and fields: dump name | `src/recharge.rs` `notify_all`, `recharge_data` |
 | `RechargeReq` | C->S | 7780 | card_product, concert_product, mcoin_product, play_product | mapped | id: cmd id getter, AstaPS, logged packets; fields: writer tags (card_product, concert_product, mcoin_product); writer tags, sender match against an older client (play_product) | `src/recharge.rs` `on_recharge` (the stub answers `FEATURE_CLOSED`) |
 | `RechargeRsp` | S->C | 27370 | retcode, product_id | mapped | id and fields: dump name | `src/recharge.rs` `on_recharge` |
@@ -2171,7 +2171,7 @@ Missing or partial messages across every component, the ones a player hits in no
 42. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
 43. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, no candidate sender fits (009 11-27; 079 "Match punish daily recover").
 44. `GetActivityShopSheetInfoReq` (feature-shop) was recovered (26076, shop type at 1). `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server fills, and the schedule's product info maps only the normal and upgrade ids (064).
-45. `RechargeReq`, `OrderFinishNotify` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design; `add_mcoin` is unmapped.
+45. `RechargeReq` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design.
 46. `AllWidgetDataNotify` (feature-widget): lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`. `AnchorPointDataNotify` (feature-widget, game) maps the anchor list (2) and the per-material usable times (13); only its single `next_usable_time`, which 7.2 replaces with that list, stays off the wire.
 47. `UgcNotify` and the UGC dungeon messages (feature-ugc): the publish and link flags are unmapped and all nine UGC dungeon messages have no 7.2 id; every answer is a stub.
 48. `GetAllMailReq` (feature-mail): mapped (3607) but not a player gap: the 7.2 client has no caller for it and opens the mailbox with `GetAllMailNotify`.
