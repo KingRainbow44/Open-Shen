@@ -1711,7 +1711,7 @@ mod tests {
     }
 
     #[test]
-    fn character_defeated_fires_before_the_win_check_so_a_revive_saves_the_side() {
+    fn a_character_defeated_revive_cannot_save_the_last_character() {
         let body = r#""triggers": [{"point": "CharacterDefeated", "then": [{"type": "Revive",
             "hp": 1, "target": "EventCharacter"}]}]"#;
         let catalog = holding(GcgCardType::OnStage, body);
@@ -1733,10 +1733,8 @@ mod tests {
             controller: Controller::B,
             card: foes[0]
         }));
-        assert_eq!(duel.outcome(), None);
-        assert_eq!(duel.character(foes[0]).unwrap().hp, 1);
-        assert_eq!(duel.life(foes[0]), Some(Life::Alive));
-        assert_eq!(duel.field(Controller::B).round_vars.defeats, 1);
+        assert_eq!(duel.outcome().unwrap().winner, Some(Controller::A));
+        assert_eq!(duel.life(foes[0]), Some(Life::Defeated));
     }
 
     #[test]

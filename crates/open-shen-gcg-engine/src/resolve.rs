@@ -104,6 +104,9 @@ impl Duel {
                 return;
             }
             let triggered = self.run(catalog, action);
+            if self.finish_if_beaten(catalog) {
+                return;
+            }
             for action in triggered.into_iter().rev() {
                 queue.push_front(action);
             }
@@ -323,18 +326,30 @@ impl Duel {
         fired
     }
 
-    /// The win check, then whose active character must be replaced.
-    fn settle_defeats(&mut self) {
+    /// Official `onCardDie`: a side with no living character ends the duel, dropping the queue.
+    fn finish_if_beaten(&mut self, catalog: &CardCatalog) -> bool {
+        if self.fresh_defeats.is_empty() {
+            return false;
+        }
         let beaten: Vec<Controller> = Controller::ALL
             .into_iter()
             .filter(|controller| self.all_defeated(*controller))
             .collect();
-        match beaten.as_slice() {
-            [] => {}
-            [loser] => return self.finish(Some(loser.other()), EndReason::Defeated),
-            _ => return self.finish(None, EndReason::Defeated),
-        }
+        let winner = match beaten.as_slice() {
+            [] => return false,
+            [loser] => Some(loser.other()),
+            _ => None,
+        };
 
+        // Official `toFinPhase` clears every queued action, the defeat's own triggers included.
+        self.defeat_fresh(catalog);
+        self.finish(winner, EndReason::Defeated);
+
+        true
+    }
+
+    /// Whose active character must be replaced.
+    fn settle_defeats(&mut self) {
         for controller in [self.current.other(), self.current] {
             let fallen = self
                 .active(controller)
@@ -411,8 +426,11 @@ mod tests {
     use crate::error::OpError;
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
-    use crate::script::{Place, Target};
+    use crate::script::{Place, Side, Target};
     use crate::testing::{T0, create, give_omni, in_main, msgs, set_hp, with_card};
+
+    const HITTING: u32 = 900_001;
+    const GUARD: u32 = 900_002;
 
     fn normal_attack() -> Operation {
         Operation::Attack {
@@ -573,6 +591,78 @@ mod tests {
             })
         );
         assert_eq!(duel.awaiting(), &Awaiting::Nothing);
+    }
+
+    #[test]
+    fn the_first_lethal_end_phase_hit_wins_the_duel() {
+        let hitting = r#""triggers": [{"point": "EndPhase", "then": [{"type": "Damage",
+            "element": "Piercing", "amount": 1, "target": "OpponentActive"}]}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            HITTING,
+            GcgCardType::Summon,
+            hitting,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let summon = Place::Summon { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, HITTING, summon);
+        let theirs = create(&mut duel, &catalog, Controller::B, HITTING, summon);
+        give_omni(&mut duel, Controller::A, 8);
+        let switch = Operation::SelectOnStage {
+            character: duel.field(Controller::A).characters[1],
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+        for side in Controller::ALL {
+            let characters = duel.field(side).characters.clone();
+            let active = duel.active(side).unwrap();
+            for character in characters {
+                set_hp(&mut duel, character, u32::from(character == active));
+            }
+        }
+
+        let mut packs = duel
+            .apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        packs.extend(
+            duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+                .unwrap(),
+        );
+
+        let hits: Vec<CardGuid> = msgs(&packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::SkillResult { source, .. } => Some(*source),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hits, [theirs]);
+        let outcome = duel.outcome().unwrap();
+        assert_eq!(outcome.winner, Some(Controller::B));
+        assert_eq!(outcome.reason, EndReason::Defeated);
+    }
+
+    #[test]
+    fn a_would_be_defeated_trigger_on_the_last_character_lets_the_duel_go_on() {
+        let guard = r#""triggers": [{"point": "WouldBeDefeated", "then": [
+            {"type": "Heal", "amount": 2, "target": "Character"}]}]"#;
+        let catalog = with_card(CardCatalog::for_tests(), GUARD, GcgCardType::State, guard).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let foes = duel.field(Controller::B).characters.clone();
+        let on = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::B, GUARD, on);
+        set_hp(&mut duel, foes[1], 0);
+        set_hp(&mut duel, foes[2], 0);
+        set_hp(&mut duel, foes[0], 2);
+
+        duel.apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        assert_eq!(duel.outcome(), None);
+        let saved = duel.character(foes[0]).unwrap();
+        assert_eq!((saved.life, saved.hp), (Life::Alive, 2));
     }
 
     #[test]
