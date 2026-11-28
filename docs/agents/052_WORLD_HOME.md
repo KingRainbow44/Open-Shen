@@ -781,9 +781,9 @@ pub(crate) fn on_arranged(world: &mut World);
   of three poses, but no capacity can be read back from a misdecode and no raw copy of the file
   is at hand, so only a runtime read settles it.
 - Not built: `HomeGetFishFarmingInfoReq` (no command id in base or 7.2) and the fish tanks'
-  monsters (official `fillHomeFishtankMonsterInfo` reads `Fishtank.json`, unreadable above). The 7.2 protocol has no
-  `HomeUpdateFishFarmingInfoRsp` command id, so the reply is dropped until a capture maps it; the
-  notify carries the result.
+  monsters (official `fillHomeFishtankMonsterInfo` reads `Fishtank.json`, unreadable above).
+  `HomeUpdateFishFarmingInfoRsp` is 7.2 21303 and is sent beside the notify (Progress 11-28-2026
+  00:32:02).
 
 #### Fish monsters and scene point fish
 
@@ -1161,8 +1161,8 @@ pub enum GroupRecord {
 and 25578, see Packets). Until this section is built, `handlers.rs` answers them as official
 `onHomeGetGroupRecordReq` and `onHomeClearGroupRecordReq` with no record: outside a home world
 both answer `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`, a get answers no `group_record` and
-`record_type` 0 (`GROUP_RECORD_TYPE_NONE`; official reads the type off the furniture that placed
-the group, a server-only link, `079#home-furniture-group-configs`), and a clear by anyone but the
+the `groupRecordType` of the piece whose `Server/HomeworldGroup` config names the group
+(`groups::record_type`, 0 for a group no config names), and a clear by anyone but the
 owner answers `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`, else succeeds, echoing the group id.
 The settle notifies (`HomeRacingGallerySettleNotify`,
 `HomeBalloonGallerySettleNotify`) are sent by the kind.
@@ -1172,10 +1172,9 @@ The stake record has no gallery: Lua `UpdateStakeHomePlayRecord(uid_list)` adds 
 listed uids standing in it, duplicates skipped), the group's record (created on first use from `groupRecordType` of the furniture
 that placed the group, `GROUP_RECORD_TYPE_STAKE` on 376161 in the 7.2 table), then pushes a play
 of the current time and the engaged players to the front and trims to
-`CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` (20 in 7.2). The group to furniture link is
-the server-only group config (`079#home-furniture-group-configs`), so no record can be created;
-053's `open-shen-script-world-home` answers official's -1 until `groups.rs` and this section are
-built.
+`CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` (20 in 7.2). `groups.rs` now links the
+group to 376161 through the pack's `HomeworldGroup_0007`, but no record is kept, so 053's
+`open-shen-script-world-home` answers official's -1 until this section is built.
 
 ### Companion summon events (`summon.rs`)
 
@@ -1587,70 +1586,21 @@ Unit tests:
   `a_visitor_leaving_the_home_is_announced_to_the_owner`,
   `a_world_enter_tells_everyone_in_the_home_who_is_here_and_a_room_move_does_not`.
 
-In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature each proves:
 
-- `module.rs`:
-  - [ ] **In-game:** open the Serenitea Pot for the first time and choose a realm layout; the
-    realm loads with the default furniture and the teapot spirit stands at its spot.
-  - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
-    animals and teapot spirit each appear once, nothing doubled.
-- `edit.rs`:
-  - [ ] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
-    mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
-    shows the new adeptal energy.
-  - [ ] **In-game:** with a friend visiting, try to enter edit mode; the client reports that a
-    guest is present and edit mode does not start.
-- `validate.rs`:
-  - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and
-    the server refuses the save without changing the realm.
-  - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
-    refuses the save.
-- `arrangement.rs`:
-  - [ ] **In-game:** swap the main house for another house piece and save; walking through its
-    door loads the new house's interior with its default furniture.
-- `scenes.rs`:
-  - [ ] **In-game:** walk through the main house door; the interior loads, and walking out
-    returns to the door outside.
-- `spawn.rs`:
-  - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
-    for the owner and for a visiting friend.
-- `frames.rs`:
-  - [ ] **In-game:** place a customisable flower pot or flower shelf, save, open its customise
-    page and put flowers in its slots; the flowers show at once, stay after leaving and
-    re-entering the realm, and the page's owned counts drop by the flowers used.
-  - [ ] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is
-    used, then try to put that flower in a second pot; the client or the server refuses it, and
-    the first pot keeps its flowers.
-- `plant.rs`:
-  - [ ] **In-game:** sow seeds in a field, log out for the sprout time, log back in and enter the
-    realm; the field shows sprouts, and after the full time the crop can be harvested.
-  - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client
-    offers no gather, or the server refuses it, and the owner can still harvest it.
-- `visitors.rs`:
-  - [ ] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and
-    can keep walking around it.
-  - [ ] **In-game:** with the owner away, let three friends try to enter the realm in turn; the
-    third is refused as full, and with the owner inside a third and fourth player can enter.
-  - [ ] **In-game:** with the owner in the realm, a friend enters and later leaves; the owner's
-    client shows the friend's arrival and departure.
-- `shop.rs`:
-  - [ ] **In-game:** on a weekend, open the realm merchant's shop as the owner and as a visitor;
-    the goods count matches the trust rank's shop slots, a buy lowers the remaining count for
-    both, and a visitor cannot open it before Saturday 04:00.
-  - [ ] **In-game:** enter the realm before the shop's Friday 04:00 opening and stay; every
-    `HomeBasicInfoNotify` in the realm carries `djinn_pos` and `djinn_rot`, at 04:00 exactly one
-    merchant appears there without leaving the realm, and it is gone after the Monday 04:00 close.
-  - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
-    the realm layout; the merchant stands in the realm both times.
-- `root.rs`:
-  - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
-    realm screen does not change (the official server adds none for a placement).
-- `comfort.rs`:
-  - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
-    energy the client shows equals the server's module comfort.
-- `galleries.rs`:
-  - [ ] **In-game:** run a home racing track gallery; the timer runs, and the best time shows on
-    the track record afterwards.
+- `module.rs`: HOM-4, HOM-18.
+- `edit.rs`: HOM-24.
+- `validate.rs`: HOM-25.
+- `arrangement.rs`: HOM-20.
+- `scenes.rs`: HOM-19.
+- `spawn.rs`: HOM-43.
+- `frames.rs`: HOM-59.
+- `plant.rs`: HOM-47, HOM-48.
+- `visitors.rs`: HOM-68, HOM-69, HOM-70.
+- `shop.rs`: HOM-60, HOM-62.
+- `root.rs`: HOM-35.
+- `comfort.rs`: HOM-29.
+- `galleries.rs`: HOM-81.
 
 ## References
 
@@ -1730,13 +1680,15 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   runtime read of the client's tank config.
 - [x] Scene point fish: a loader for the fishpond scene points, then
   `HomeUpdateScenePointFishFarmingInfoReq` (22050, 6433) and its notify (2070).
-- [ ] `HomeUpdateFishFarmingInfoRsp` and `HomeGetFishFarmingInfoReq`: command ids from a capture
-  (the base request has none either).
+- [ ] `HomeGetFishFarmingInfoReq`: its command id from a capture (the base request has none
+  either); the 7.2 client handles no `HomeGetFishFarmingInfoRsp` (HOM-57).
+  `HomeUpdateFishFarmingInfoRsp` is 7.2 21303 and sent (Progress 11-28-2026 00:32:02).
 - [x] `frames.rs`: picture frames.
 - [x] Custom furniture in `frames.rs`.
 - [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
   `world-home/group-record` tag (official clears a group's record when its piece's guid changes
-  on a save, `onHomeUpdateArrangementInfoReq`); `groups.rs` now loads the groups.
+  on a save, `onHomeUpdateArrangementInfoReq`); `groups.rs` now loads the groups and names each
+  group's record type (HOM-81).
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq`: recover their command ids from the
   7.2 client (the 7.2 version dump has only the responses).
 - [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
@@ -1758,7 +1710,7 @@ In-game checks, on the entries in `crates/open-shen-world-home/INDEX.md`:
   `HomeAvatarSummonFinishReq`, the clear on a save or realm change, the init notify; tests first.
 - [x] `HomeChangeBgmReq` handler (`bgm.rs`): official's checks, the scene's `bgm_id` stored,
   `HomeChangeBgmNotify` to the scene's players; tests first.
-- [ ] The music's room and exterior usability (9795): client recovery of the two 7.2 keys.
+- [x] The music's room and exterior usability (9795): client recovery of the two 7.2 keys.
 - [x] The music check on a saved arrangement (official `checkArrangementData`), the seam passing
   the owner's unlocked bgms; tests first.
 - [x] `HomeTransferReq` by guid to the transfer map's point (block centre, offset, yaw), as
@@ -2383,3 +2335,26 @@ None.
   is 7.2 21303 (`retcode` 13): the fish page registers its own packet listener for it rather than
   the home dispatcher, so 28284 is not it. The existing handler's reply now reaches the client;
   HOM-57 keeps only the get request's prerequisite and gains an in-game check.
+- [11-28-2026] (07:18:36) Coverage sweep of the 28 open items against main
+  (`docs/plan-sweep-069-034-052`). No small GAP, so no code changed.
+  - DONE, the music's room and exterior usability: `HLMIJBGKOCO` and `NKMBDGCHEMA` recovered and
+    read (11-27-2026 13:25:42), tests `the_exterior_takes_only_music_its_row_allows_outside` and
+    `the_room_takes_only_music_its_row_allows_indoors` in `bgm.rs`.
+  - STALE in part, `HomeUpdateFishFarmingInfoRsp`: mapped at 21303 and sent (00:32:02 above); the
+    item now names `HomeGetFishFarmingInfoReq` alone, and the fish design and HOM-52 no longer
+    say the reply is dropped.
+  - STALE, the 22 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under HOM-4 to HOM-81, where their state lives (most are ticked there, none here, as
+    none was run in this task). The list now names the catalogue features per file.
+  - BLOCKED, kept open: `pos_follow_config_id_map` (079 "Home group follow members", HOM-100);
+    the fish tank capacities (client recovery, a runtime read, HOM-56); `HomeGetFishFarmingInfoReq`
+    and `HomePlantInfoReq` (no 7.2 command id, and the 7.2 client handles neither reply, HOM-57
+    and HOM-51).
+  - GAP, not built: `galleries.rs` (HOM-81), large: the racing, balloon and seek gallery kinds on
+    051's base, `HomeGroupRecords` with its save part and the guid change clear, the settle
+    notifies, the records in `HomeGetGroupRecordReq` and the clear, and the stake record behind
+    `UpdateStakeHomePlayRecord` (itself medium: the record, its save part, the engaged players'
+    `HomeGroupPlayerInfo` and the script binding). No longer blocked: the pack's
+    `HomeworldGroup_0001` to `_0008` link the racing, balloon, stake and seek pieces to their
+    groups, so the record type is known; only the explosion record (`_0009`) still lacks its
+    config. HOM-81 moves from the blocked list to the unbuilt work in `docs/CHECKLIST.md`.

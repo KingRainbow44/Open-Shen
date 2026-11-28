@@ -11474,7 +11474,6 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
 
 - [x] **HOM-52** Stocking a furniture pond (`HomeUpdateFishFarmingInfoReq`) checks every pond's fish against the owner's items (`HOME_FISH_COUNT_NOT_ENOUGH`) and the pond's capacity, in official order, and keeps the fish.
   - unit-tested: world-home `the_owner_may_fill_a_pond_and_needs_the_fish_of_every_other_pond_too`, `a_fish_update_is_refused_in_official_order`, `an_applied_update_fills_the_pond_and_the_notify_lists_every_pond`, `the_7_2_ponds_take_their_fish_and_hold_five`
-  - partial: the update applies / its 7.2 reply has no id and is dropped
   - [x] **In-game:** in your realm, place the Fishpond (373601), save, open it and put in two owned fish; the fish stay listed in the pond after leaving and re-entering the realm.
   - [x] **In-game:** with the same pond, try to put in more of one fish than owned; the client or the server refuses it and the pond keeps its earlier fish.
 - [x] **HOM-53** Stocked fish swim in the pond as monsters at its born points, refreshed at once on a change.
@@ -11626,10 +11625,10 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
   - [x] **In-game:** `time shift +7d` (past the next Monday reset) and convert one wood up to 50/50, then `time reset` and relog; Convert Wood still shows that wood at 50/50 and refuses another conversion.
 
 ### 11.15 Home galleries and group records
-Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
+Crates: world-home (`handlers.rs`, `groups.rs`, unbuilt `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
 
-- [x] **HOM-79** A home gallery piece's record board (`HomeGetGroupRecordReq` 26657, `HomeClearGroupRecordReq` 25578) answers as official with no record (type 0); outside a home both are refused, and only the owner clears.
-  - unit-tested: world-home `a_home_answers_no_group_record_of_type_none`, `a_group_record_request_outside_a_home_world_is_refused`, `only_the_owner_clears_a_group_record`
+- [x] **HOM-79** A home gallery piece's record board (`HomeGetGroupRecordReq` 26657, `HomeClearGroupRecordReq` 25578) answers with no record and the group's record type (the naming piece's `groupRecordType`, 0 for a group no piece config names); outside a home both are refused, and only the owner clears.
+  - unit-tested: world-home `a_home_answers_no_group_record_of_type_none`, `the_record_type_is_the_naming_pieces_and_none_for_an_unknown_group`, `a_group_record_request_outside_a_home_world_is_refused`, `only_the_owner_clears_a_group_record`
   - [x] **In-game:** in the realm, open the record board of a placed home gallery piece (the racing track or the balloon range); the board opens empty, with no error.
 - [x] **HOM-80** Home block groups: group furniture (racing, balloon, stake, seek pieces) loads its home group from the home group set, so the placed piece and its gadget stand in the realm.
   - blocked: server data (079 "Home furniture group configs")
@@ -11643,8 +11642,7 @@ Crates: world-home (`handlers.rs`, unbuilt `groups.rs`, `galleries.rs`), script-
     from the realm and a save of any change to its block is accepted (no 9781). After that save the
     piece can be placed again from the inventory, and saving it is accepted.
 - [ ] **HOM-81** Home galleries (racing, balloon, seek furniture, stake) run, settle and keep their records; `UpdateStakeHomePlayRecord` adds stake plays.
-  - partial: `UpdateStakeHomePlayRecord` is bound and answers official's -1 / nothing can create a record without the group link
-  - blocked: server data (079 "Home furniture group configs")
+  - partial: `UpdateStakeHomePlayRecord` is bound and answers official's -1, and the record board answers the group's record type from the pack's `HomeworldGroup_0001` to `_0008` / no gallery kind, record or save part (052's `galleries.rs`)
   - [ ] **In-game:** run a home racing track gallery; the timer runs, and the best time shows on the track record afterwards.
 - [ ] **HOM-100** Home racing and seek groups' following members take official `pos_follow_config_id_map`.
   - blocked: server data (079 "Home group follow members")
