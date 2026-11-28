@@ -513,7 +513,7 @@ pub fn record_reaction(world: &mut World, report: ReactionReport);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ElementReactionTriggered { pub target: Entity, pub source: Entity,
-    pub reaction: ReactionType, pub source_uid: Option<Uid> }
+    pub reaction: ReactionType, pub source_uid: Option<Uid>, pub by_avatar: bool }
 ```
 
 An element on a creature is an applied modifier whose config names an `elementType`; 044 calls
@@ -528,7 +528,9 @@ ability component handles it, the trigger is looked up in the monster's scene by
 `trigger_entity_id`, and the reaction goes to the scene (`onMonsterTriggerElementReaction`, the
 mist trial stats, not built) and the monster's group challenge (`ChallengeComp::
 onTriggerElementReaction`). Here it emits `ElementReactionTriggered` for those consumers, with
-`source_uid` from `original_player`. A target that is not a monster, a trigger the scene does not
+`source_uid` from `original_player` and `by_avatar` (the trigger's top owner, official
+`findTopOwnerOrSelf`, is an avatar) decided at once, as official's conditions decide it inside
+the meta handler, so a gadget gone before the event is read still counts. A target that is not a monster, a trigger the scene does not
 hold and a reaction code of 0 emit nothing. The last is an agent pick: only 7.2 maps
 `element_reaction_type` (at 11, 009), so the older clients' reactions arrive as 0, and a 0 would
 only tell consumers nothing happened.
@@ -902,7 +904,7 @@ Published (world-side subscribers register directly; player-side ones through 03
   element: ElementType, critical: bool }` (049 hate lists, 047 challenges, 061's critical damage
   record). 051 assumed the name `CreatureHurt`; this plan keeps 049's name.
 - `ElementReactionTriggered { target, source: Entity, reaction: ReactionType,
-  source_uid: Option<Uid> }` (047 challenges, watchers through the seam; no subscriber yet).
+  source_uid: Option<Uid>, by_avatar: bool }` (047 challenges, watchers through the seam).
 - `SkillCast { avatar: Entity, skill_id: u32 }` (not emitted until a consumer is built),
   There is no `ServerBuffRemoved` (buff.rs) and no `DieAnimationEnded`: official emits
   nothing on a die animation's end.
@@ -1822,3 +1824,15 @@ None.
   Tests `a_server_buff_goes_where_its_row_type_says` and
   `a_server_buff_of_no_type_or_no_row_is_refused`, seen failing first; CMB-164, its in-game
   check blocked until something pushes the intent.
+- [11-27-2026] (15:10:57) On `fix/world-combat-72-reaction-types`, review fixes for 047's
+  reaction challenges: `ElementReactionTriggered` gains `by_avatar`, decided in `record_reaction`
+  from the trigger's top owner (official `findTopOwnerOrSelf`: past ten gadget owners, the trigger
+  itself), so 047 no longer walks owners when the queue drains, after the gadget may be gone.
+  `top_owner` moves from `mist_trial.rs` to `kill.rs` beside `gadget_owner` for both callers,
+  and `ReactionType` names `CRYSTALLIZE_FIRE` to `CRYSTALLIZE_ICE` (27 to 30). Tests
+  `a_gadget_trigger_is_an_avatar_s_when_its_top_owner_is_one` and
+  `an_avatar_past_ten_gadget_owners_is_not_the_trigger_s_top_owner`, seen failing first on a
+  `todo!()` stub. The 7.2 codes past 37 are not named: the 7.0 and 7.1 dumps agree on 38 to 48
+  (`PhlogistonSolidification` to `StarSwirlWind`), but the 7.2 numbering was not confirmed (the
+  7.2 database holds no type or string for the enum that small calls reach), so nothing counts
+  them yet.

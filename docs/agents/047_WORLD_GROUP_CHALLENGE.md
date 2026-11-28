@@ -1135,3 +1135,20 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   its `todo!()` stub. In-game checks under DUN-77 and DUN-78, unticked. Dungeon 4028's father
   also attaches the shield child 110125, which stays refused (DUN-79), so that father cannot
   reach its three successes; its crystal children still count and settle.
+- [11-27-2026] (15:12:30) Review fixes on `fix/world-combat-72-reaction-types`:
+  - `ElementReactionCount` takes any type at init, as official (above); test
+    `element_reaction_count_accepts_a_reaction_3_4_cannot_name`, seen failing first.
+  - Who counts is decided when world-combat reports the reaction: `ElementReactionTriggered`
+    carries `by_avatar` (043), so a gadget despawned before the event queue drains still counts
+    for its avatar, and a chain past ten gadget owners falls back to the trigger itself as
+    official `findTopOwnerOrSelf` does (this module's own walk returned the tenth owner and is
+    gone). The routing tests now report through `record_reaction`, with the test world's gadget
+    owner hook installed: `an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone`
+    and `a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s`, seen failing
+    first on a `todo!()` stub; `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any`
+    now tells its two challenges apart by index. New unticked in-game check under DUN-77 (a skill
+    gadget's freeze).
+  - The 7.2 reactions past 37 (`MoonCrystallizeWater` 42, `StarSwirlIce` 47 and `StarSwirlWind`
+    48 in the 7.0 and 7.1 dumps) are not added to the crystal or swirl sets: the 7.2 numbering and
+    how the 7.2 client groups them were not confirmed, so the sets stay official 3.4's four each.
+
