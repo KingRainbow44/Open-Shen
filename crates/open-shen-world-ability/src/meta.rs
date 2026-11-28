@@ -898,8 +898,12 @@ mod tests {
         assert_eq!(modifier.parent_ability, parent);
     }
 
-    /// `E_Element` from the monster's `Test_Guarded` on the avatar; caster `Gauge` 4, holder 2.
-    fn holder_element(defaults: DefaultAbilities) -> AppliedModifier {
+    /// The monster's `E_Element` on the avatar; caster `Gauge` 4, `BuffRatio` 7.
+    fn holder_element(
+        defaults: DefaultAbilities,
+        holder: &[(&str, f32)],
+        overrides: &[(&str, f32)],
+    ) -> AppliedModifier {
         let mut meta = Meta::new();
         let mut pack = crate::testing::pack();
         pack.set_ability(AbilityTables {
@@ -914,8 +918,16 @@ mod tests {
         let parent =
             add_ability(world, monster, GUARDED, DEFAULT_OVERRIDE, Origin::Config).unwrap();
         set_dynamic_value(world, monster, key_hash("Gauge"), 4.0);
-        set_dynamic_value(world, meta.avatar, key_hash("Gauge"), 2.0);
-        set_dynamic_value(world, meta.avatar, key_hash("BuffRatio"), 3.0);
+        set_dynamic_value(world, monster, key_hash("BuffRatio"), 7.0);
+        for (key, value) in holder {
+            set_dynamic_value(world, meta.avatar, key_hash(key), *value);
+        }
+
+        let mut abilities = world.get_mut::<Abilities>(monster).unwrap();
+        let instance = abilities.get_mut(parent).unwrap();
+        for (key, value) in overrides {
+            instance.overrides.set(key_hash(key), *value);
+        }
 
         let head = AbilityInvokeEntryHead {
             target_id: meta.harness.entity_id(monster),
@@ -932,17 +944,23 @@ mod tests {
         meta.modifier(5).unwrap()
     }
 
+    fn level_element() -> DefaultAbilities {
+        DefaultAbilities {
+            level_element_abilities: vec!["Test_Guarded".to_owned()],
+            ..DefaultAbilities::default()
+        }
+    }
+
+    const HOLDER: [(&str, f32); 2] = [("Gauge", 2.0), ("BuffRatio", 3.0)];
+
     #[test]
     fn a_level_element_or_global_value_modifier_reads_the_holder_s_global_values() {
-        let names = || vec!["Test_Guarded".to_owned()];
-        let level_element = holder_element(DefaultAbilities {
-            level_element_abilities: names(),
+        let level_element = holder_element(level_element(), &HOLDER, &[]);
+        let global_value = DefaultAbilities {
+            evaluate_global_value_abilities: vec!["Test_Guarded".to_owned()],
             ..DefaultAbilities::default()
-        });
-        let global_value = holder_element(DefaultAbilities {
-            evaluate_global_value_abilities: names(),
-            ..DefaultAbilities::default()
-        });
+        };
+        let global_value = holder_element(global_value, &HOLDER, &[]);
 
         for modifier in [level_element, global_value] {
             assert_eq!(modifier.element, Some((AbilityHash::of("Fire"), 2.0)));
@@ -951,8 +969,25 @@ mod tests {
     }
 
     #[test]
+    fn the_override_map_beats_the_holder_s_global_values() {
+        let overrides = [("Gauge", 6.0), ("BuffRatio", 5.0)];
+        let modifier = holder_element(level_element(), &HOLDER, &overrides);
+
+        assert_eq!(modifier.element, Some((AbilityHash::of("Fire"), 6.0)));
+        assert_eq!(modifier.duration, Some(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_key_the_holder_lacks_falls_through_to_the_specials_then_the_caster() {
+        let modifier = holder_element(level_element(), &[("Range", 1.0)], &[]);
+
+        assert_eq!(modifier.element, Some((AbilityHash::of("Fire"), 4.0)));
+        assert_eq!(modifier.duration, Duration::try_from_secs_f32(0.1).ok());
+    }
+
+    #[test]
     fn an_ordinary_modifier_reads_the_caster_s_global_values_after_the_specials() {
-        let modifier = holder_element(DefaultAbilities::default());
+        let modifier = holder_element(DefaultAbilities::default(), &HOLDER, &[]);
 
         assert_eq!(modifier.element, Some((AbilityHash::of("Fire"), 4.0)));
         assert_eq!(modifier.duration, Duration::try_from_secs_f32(0.1).ok());
