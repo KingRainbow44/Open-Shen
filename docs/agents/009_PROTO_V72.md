@@ -160,7 +160,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    that carries an entity id, moves to base by a hand edit (below, "Shared types moved to
    base"), and the fix for a new mismatch is the same move. Shared enums are compared by number
    only, since the dump spells values its own way. A shared type the dump has no counterpart for
-   cannot be compared and is listed as such in the report (open question 2).
+   cannot be compared and is listed as such in the report; it stays shared, since nothing shows
+   its numbers differ (open question 2). A shared enum number 7.2 lacks is additive, not a
+   mismatch: the enum stays shared and the report lists the number apart (open question 2).
    `RegionInfo` and `QueryCurrRegionHttpRsp` are base already (008), so the dump's copies
    correlate like any other base message and land in `v72/proto/dispatch.proto`; the region list
    bodies and the messages they reference stay shared and go through this check. Their existing
@@ -727,7 +729,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    `ProtEntityType.PROT_ENTITY_TYPE_MASSIVE_ENTITY` (10) and 434 `Retcode` numbers the dump's
    `Retcode` does not list. Do the unpaired types stay shared until shown to differ, and does an
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
-   until answered.
+   until answered. Answered (human, 11-28-2026), no option picked, note: "Some messages, like
+   protentitytype and retcode, are additive and belong in base. If the underlying field numbers
+   of a message change, that is grounds to keep per-version". Read with this plan's words, the
+   note's "base" is the one numbering every version shares and "per-version" is
+   `define_base.proto`: an enum only grows, so `ProtEntityType` and `Retcode` stay shared and a
+   number 7.2 lacks is reported apart, not as a mismatch; a type moves to `define_base.proto`
+   only when its field numbers are shown to change. None of the 36 messages and 48 enums the dump
+   has no counterpart for shows that, so all stay shared (PRO-149).
 3. Which `AvatarInfo` field carries the extra level state that the `AvatarExtraLevelUpgradeReq`
    handler (056) must update? Settled from the 7.2 client (11-22-2026 progress entry): none.
    The client's extra level check reads only `PROP_LEVEL` and `PROP_BREAK_LEVEL` with the
