@@ -5244,3 +5244,73 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     trace effect avatar replies and notifies, `AnchorPointOpRsp`, `AddRandTaskInfoNotify` and the
     activity watcher batch, score reward, sale and coin replies and notifies, which end the
     alphabet; `AnimatorForceSetAirMoveNotify` and `ActivityPlayOpenAnimNotify` are client-sent.
+- [11-28-2026] (03:00:08) `fix/proto-v72-field-audit-batch-21`, PRO-148's batch 21, the long
+  tail's end: the last 17 server-sent messages the server can send that a 7.2 client session's
+  server log never shows, in reverse name order from `BattlePassSetRewardPlanRsp`, where batch 20
+  stopped, to `ActivityCoinInfoNotify`, plus the nested types they carry, all from static
+  analysis of the 7.2 client by batch 8's method. Skipped as read by earlier passes (62): the
+  battle pass mission, schedule and buy notifies, `BatchBuyGoodsRsp`, the three bargain replies
+  and notifies, `BackMyWorldRsp`, 32 avatar replies and notifies (upgrade, talent, team, skill,
+  satiation, prop, promote, life state, gain, follow route, fight prop, fetter, expedition, equip,
+  die animation, delete, weapon skin, trace effect, costume and add),
+  `AssociateInferenceWordRsp`, the ask add friend reply and notify, `AnchorPointDataNotify`,
+  `AllWidgetBackgroundActiveStateNotify`, `AdjustWorldLevelRsp`, the no gacha avatar card,
+  friend, blacklist, backup team and Aranara collection replies and notifies,
+  `ActivityTakeWatcherRewardRsp`, `ActivitySelectAvatarCardRsp`, `ActivityInfoNotify`,
+  `ActivityCondStateChangeNotify`, `ActivityBannerClearRsp`, `AcceptCityReputationRequestRsp` and
+  the four ability notifies; skipped as client-sent (their classes have a writer and no reader):
+  `AnimatorForceSetAirMoveNotify` and `ActivityPlayOpenAnimNotify`. This ends the never-logged
+  list.
+  - No wrong number or type in the batch: every mapped field sits at the tag, wire type and field
+    type the parser and the field table give, and no shared instance name pairs with a different
+    v72 field.
+  - Fixed, golden test seen failing first (q277, the head 15 batch 20 found):
+    `AbilityInvokeEntryHead.is_serverbuff_modifier` becomes base's `ModifierSource` enum
+    (`NORMAL` 0, `SERVER_BUFF` 1, `SERVER` 2) at base number 8, with 5 reserved since the lock
+    refuses a type change in place; v72 keeps it at 15 and `names.toml` pairs the enum with the
+    7.2 enum `NALBPNMLHMD`. A forwarded head the client sends with `SERVER` went out as 1 and now
+    goes out as 2. Official 3.4 has only the bool, and world-ability's `modifier_key` takes every
+    source but `NORMAL` as the server buff space, as the bool read did (044's 11-28 entry).
+    Golden test `v72_invoke_head_forwards_the_server_modifier_source_at_15_unchanged`.
+  - Already client-pinned, the parser agrees (5): `BattlePassSetRewardPlanRsp`,
+    `AvatarExtraLevelUpgradeRsp`, `AvatarChangeTraceEffectNotify`, `AnchorPointOpRsp`,
+    `ActivityTakeWatcherRewardBatchRsp`.
+  - Checked by its parser's jump table (1): `ActivityTakeScoreRewardRsp`. The parser
+    (0x148A7F1D0) dispatches on the tag rotated right by 4 through the table at 0x148A7F30C: 4
+    into the uint32 at 0x18, 8 into the uint32 at 0x1C and 10 into the int32 at 0x20;
+    `activity_id` 4 by name (as `ActivityBannerClearRsp`'s 7 and 15 more), `reward_config_id` 8 as
+    the request's 4.
+  - Settled by name and elimination, no change (2, plus 3 nested types):
+    `BatchGetGameplayRecommendationRsp` (`reason` 8 and `avatar_id` 12 by name, `source_page` 7 the
+    last uint32, as `overrides.json` has them from the dump), `ActivityCoinInfoNotify`
+    (`schedule_id` 6 and `activity_id` 9 by name); `GetGameplayRecommendationRsp` (`type` 3 as the
+    request's 6, `avatar_id` 9 by name; its seven member oneof sits at the case enum's numbers,
+    `SkillResponse` 128 to `WeaponResponse` 1872), `GameplayRecommendationElementReliquaryResponse`
+    (`equip_type` 3 and `element_type` 7 by name) and `AvatarSkillInfo` (`max_charge_count` 3 as
+    `AvatarSkillMaxChargeCountNotify`'s 12, `pass_cd_time` 1, as the 11-24 entry's golden test
+    pins).
+  - Checked by their parsers, single fields or one field per type (9, plus 7 nested types):
+    `BartenderCompleteOrderRsp`, `AvatarWearFlycloakRsp` (`avatar_guid_list` 9 by name, the other
+    uint64 list at 14 unmapped), `AvatarSkillInfoNotify`, `AvatarRenameInfoNotify`,
+    `AvatarGainFlycloakNotify`, `AvatarFlycloakChangeNotify`, `AvatarEscoffierSkillCookRsp`,
+    `AddRandTaskInfoNotify`, `ActivitySaleChangeNotify`; `AvatarRenameInfo` and the gameplay
+    recommendation skill, reliquary, reliquary set, element reliquary set, element weapon and
+    weapon responses and main prop data.
+  - Shared types at base's numbering, as earlier passes read them: `SceneEntityInfo` (the trace
+    effect notify's) and `ItemParam`.
+  - Base fields with no 7.2 counterpart, filled by the server: `AvatarWearFlycloakRsp.avatar_guid`
+    and `AvatarFlycloakChangeNotify.avatar_guid`; the server fills `avatar_guid_list` beside each,
+    which v72 maps at 9 and 13, so the 7.2 client still gets the guid.
+  - Left unmapped, none filled by the server: `BattlePassSetRewardPlanRsp`'s bools 12 and 15,
+    `BartenderCompleteOrderRsp` 2, 3, 8, 10 and 13 (the reply is a stub with only its retcode),
+    `AvatarWearFlycloakRsp` 14, `AvatarEscoffierSkillCookRsp` 8 and 11 (base's
+    `finished_weekly_cook_num` and `last_refresh_time`, which the server leaves 0),
+    `GameplayRecommendationReliquaryResponse` 7 and 12,
+    `GameplayRecommendationElementReliquaryResponse` 9 and 13,
+    `GameplayRecommendationReliquaryMainPropData` 4, 5, 6 and 14 and
+    `GameplayRecommendationWeaponData` 11, 13 and 15.
+  - Seen outside the batch: `AbilityAppliedModifier` 16, `AbilityAttachedModifier` 6,
+    `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 carry the same enum and stay bools in
+    base, so a `SERVER` there still reads as true and is re-encoded as 1.
+  - Next pass: none of the never-logged list is left; the less-sent messages and the groups
+    PRO-148's partial line names stay paired by name only.

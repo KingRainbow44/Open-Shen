@@ -1931,3 +1931,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   loaded avatar its `AbilityChangeNotify` after the team update. Told first, the 7.2 client added
   a stayer's new resonance ability before the update named the resonance, so its `AttackRatio`
   stayed 0.
+- [11-28-2026] (03:00:03) On `fix/proto-v72-field-audit-batch-21` (q277, 045's open question on
+  the head's 15): base types `AbilityInvokeEntryHead.is_serverbuff_modifier` as the 7.2
+  `ModifierSource` enum (`NORMAL` 0, `SERVER_BUFF` 1, `SERVER` 2), so a head the client sends
+  with `SERVER` is forwarded as 2, not 1 (009's batch 21 entry). `modifier_key` takes every
+  source but `NORMAL` as the server buff space, as the bool read did; official 3.4 has only the
+  bool. Test `a_head_from_any_server_source_keys_the_server_buff_space`, seen failing first.

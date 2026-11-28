@@ -3,7 +3,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
-    AbilityMetaModifierChange, ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
+    AbilityMetaModifierChange, ModifierAction, ModifierSource, PropChangeReason,
+    ability_invoke_entry::AbilityData,
 };
 use open_shen_resources::DynamicFloat;
 use open_shen_types::{AbilityHash, EntityId};
@@ -265,11 +266,12 @@ pub(crate) fn parent_of(
     }
 }
 
+/// 7.2's `SERVER` source has no 3.4 counterpart; it reads as the bool's true did.
 pub(crate) fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
-    let scope = if head.is_serverbuff_modifier {
-        ModifierScope::ServerBuff
-    } else {
+    let scope = if head.is_serverbuff_modifier == ModifierSource::NORMAL {
         ModifierScope::Ability
+    } else {
+        ModifierScope::ServerBuff
     };
     (scope, InstancedModifierId(head.instanced_modifier_id))
 }
@@ -592,6 +594,32 @@ mod tests {
             ..AbilityMetaModifierChange::default()
         };
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+    }
+
+    #[test]
+    fn a_head_from_any_server_source_keys_the_server_buff_space() {
+        let sources = [
+            ModifierSource::NORMAL,
+            ModifierSource::SERVER_BUFF,
+            ModifierSource::SERVER,
+        ];
+
+        let scopes = sources.map(|source| {
+            let head = AbilityInvokeEntryHead {
+                instanced_modifier_id: 7,
+                is_serverbuff_modifier: source,
+                ..AbilityInvokeEntryHead::default()
+            };
+            modifier_key(&head)
+        });
+
+        let expected = [
+            ModifierScope::Ability,
+            ModifierScope::ServerBuff,
+            ModifierScope::ServerBuff,
+        ]
+        .map(|scope| (scope, InstancedModifierId(7)));
+        assert_eq!(scopes, expected);
     }
 
     #[test]
