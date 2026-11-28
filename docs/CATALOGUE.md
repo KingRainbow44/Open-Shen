@@ -14662,7 +14662,12 @@ Crates: all. Plans: 002 (each milestone names its plans). A milestone is closed 
 Plans: 002 (After the roadmap), 079. Taken up only once every milestone is closed; each needs its rules recovered from the 7.2 client and its server-only values listed in 079 before a plan is written. Milestones: After the roadmap.
 
 - [ ] **FUT-11** Imaginarium Theater: the season's rules, the cast and support characters, the acts and the `RoleCombatCoin` prop (sent as 0 today).
-  - blocked: client recovery (Imaginarium Theater rules and messages)
+  - plan: 082
+  - blocked: client recovery (Imaginarium Theater base names and request-reply pairs, 082 open questions)
+  - blocked: server data (079 "Imaginarium Theater acts and scenes")
+  - [ ] **In-game:** with `OPEN_STATE_ROLE_COMBAT` (4700) open and no run, open the Imaginarium Theater page; it shows the current season (schedule 31 in November 2026) with its difficulties, not a blank page.
+  - [ ] **In-game:** pick a difficulty and four characters (own, a trial guest, a friend's support character) and confirm; the run starts and the page moves on to the first act.
+  - [ ] **In-game:** finish the first act; the Theater's act result screen shows the act cleared and the coin it paid, and the page offers the next act.
 - [ ] **FUT-12** Stygian Onslaught: its stages, difficulties, scoring and rewards.
   - blocked: client recovery (Stygian Onslaught rules and messages)
 - [ ] **FUT-13** Stellar Reunion as 7.2 has it: eligibility, sign-in, missions and their watchers, privileges such as the resin discount.
