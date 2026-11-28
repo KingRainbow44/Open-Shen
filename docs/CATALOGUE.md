@@ -5645,11 +5645,22 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     group 133003795, let the whole party fall; the party revives at that point, not at a teleport
     waypoint.
     - blocked: server data (079 "Common Lua module bodies")
-- [ ] **WLD-330** `BackRebornGalleryReq` sends the player back to the gallery's revive point.
-  - partial: not built; needs a gallery transfer reason (051 task); the request is 7.2 2858
-    (009 11-28)
+- [x] **WLD-330** `BackRebornGalleryReq` (7.2 2858) sends the player back to the running gallery's
+  revive point (`GALLERY_BACK`, 83) and raises `EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT` on its
+  control group; mid-transfer or with no revive point it does nothing (official
+  `onBackRebornGalleryReq`, `backRevivePoint`). Nothing answers: `BackRebornGalleryRsp` has no
+  command.
+  - unit-tested: world-play `back_reborn_sends_the_player_to_the_revive_point_and_tells_the_control_group`,
+    `back_reborn_of_an_unknown_or_stopped_gallery_moves_nobody`,
+    `back_reborn_without_a_revive_point_or_mid_transfer_does_nothing`; world-scene
+    `reason_codes_match_the_enter_reason_values`, `every_reason_comes_back_from_its_code`
+  - plan: 051, 041
   - [ ] **In-game:** in a gallery with a revive point, fall and pick the gallery's return option;
     the player is sent back to the revive point.
+  - [ ] **In-game:** in a running gallery with a revive point, confirm its reset or stop dialog (the
+    wind field reset, the island party stop); the gate trace shows `BackRebornGalleryReq` (2858)
+    decoded with the gallery id at 4, the loading screen clears at the revive point, and no
+    reply follows the request.
 - [x] **WLD-331** A gallery's ability groups go on its players at the start and come off at the stop
   or on leaving; scripts attach and detach the selectable groups (`AttachGalleryAbilityGroup`,
   `DelGalleryAbilityGroup`, `AttachGalleryTeamAbilityGroup`, `DelGalleryTeamAbilityGroup`).
@@ -10879,8 +10890,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: script-feature-activity `invaild_graven_photo_bundle_mark_answers_nil`
   - blocked: server data (079 "Group link bundle server fields")
 - [x] **FEA-362** Character trials (`TRIAL_AVATAR`, 5002): the detail lists each index of the schedule's row with its reward, passed and taken flags; `EnterTrialAvatarActivityDungeonReq` enters the index's trial dungeon with its battle trial avatars lent as the team (reason 2, its `trialAvatarId` leading), recalled on leaving; a won trial dungeon marks its index passed once and the settle notify carries the first pass; `ReceivedTrialAvatarActivityRewardReq` pays a passed index's reward once (official `TrialAvatarActivity`).
-  - unit-tested: feature-activity `the_detail_lists_each_index_with_its_reward_and_state`, `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`, `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`, `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`, `the_lent_team_leads_with_the_rows_trial_avatar`, `a_start_refuses_an_index_whose_lent_team_cannot_be_read`, `a_start_refuses_an_opening_activity_of_another_type`; resources `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`, `a_trial_row_reads_its_dungeon_and_battle_avatars`, `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`, `a_saved_trial_avatar_activity_grant_is_dropped_on_load`, `an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not`, `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`; game `the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back`, `a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing`, `a_quest_trial_of_a_lent_avatar_refuses_the_start`, `a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing`, `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`
-  - partial: the detail, entry, lending, first pass and reward / `TrialAvatarInDungeonIndexNotify` at login in the dungeon, the full revive in it and the post-3.4 training steps
+  - unit-tested: feature-activity `the_detail_lists_each_index_with_its_reward_and_state`, `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`, `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`, `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`, `the_lent_team_leads_with_the_rows_trial_avatar`, `a_start_refuses_an_index_whose_lent_team_cannot_be_read`, `a_start_refuses_an_opening_activity_of_another_type`; resources `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`, `a_trial_row_reads_its_dungeon_and_battle_avatars`, `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`, `a_saved_trial_avatar_activity_grant_is_dropped_on_load`, `an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not`, `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`; game `the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back`, `a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing`, `a_quest_trial_of_a_lent_avatar_refuses_the_start`, `a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing`, `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`, `a_login_inside_the_trial_dungeon_names_its_index_and_elsewhere_nothing`
+  - partial: the detail, entry, lending, first pass, reward and `TrialAvatarInDungeonIndexNotify` at a relogin in the dungeon / the full revive in it and the post-3.4 training steps
   - plan: 062 ("Trial avatar activity")
   - see also: PRO-159, PRO-181, PRO-308
   - [ ] **In-game:** schedule activity 5002 as schedule 5002001 for a week in the calendar, log in and open the character trial event page; it lists the trials of indexes 1 to 3 and the gate trace shows `GetActivityInfoRsp` with `trial_avatar_info` listing indexes 1, 2 and 3 with rewards 480001 to 480003.
@@ -11394,6 +11405,8 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
   - blocked: server data (079 "Home blueprint cooldown slots")
   - partial: `PlayerApplyCreateBlueprintNotify` is 7.2 9827 (`src_player_info` 3, `src_app_id` 8; 009 11-28) / nothing sends it yet
+  - blocked: prerequisite (a friend's create in a home allowing copies: `check_create` refuses every create outside the own home and reads the requester's snapshot, 075)
+  - blocked: client recovery (how the 7.2 visitor learns the owner's answer: `PlayerApplyCreateBlueprintResultNotify` has no base or 7.2 command, and whether `HomeCreateBlueprintRsp` waits for it with 9817 or 9819 is not read)
   - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`
   - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
   - [ ] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
@@ -14378,9 +14391,11 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`, `received_reward` and the post-3.4 `is_can_take_reward`, and `TrialAvatarInDungeonIndexNotify`.
   - partial: the detail's `trial_avatar_index_id` 1 and `reward_id` 11 are mapped
-  - partial: `TrialAvatarInDungeonIndexNotify` is 7.2 27918 with the index at 12 (009 11-28)
+  - partial: `TrialAvatarInDungeonIndexNotify` is 7.2 27918 with the index at 12 (009 11-28), sent at a relogin inside the trial dungeon (official `PlayerTrialAvatarComp::onLogin`, FEA-362)
   - blocked: client recovery (the 7.2 numbers of `passed_dungeon`, `received_reward` and `is_can_take_reward`)
+  - unit-tested: game `a_login_inside_the_trial_dungeon_names_its_index_and_elsewhere_nothing`
   - see also: FEA-362
+  - [ ] **In-game:** with activity 5002 scheduled, start trial index 1, then close the client inside dungeon 6131 and log in again while the server still holds the player; the gate trace shows `TrialAvatarInDungeonIndexNotify` (27918) sent with 1 at field 12 before the entry, and the client shows no error (neither 7.2 nor 7.0 handles it).
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
   - blocked: client recovery (`cur_challenge_id` and `expedition_count` are `ExpeditionActivityDetailInfo` 2 and 6, order unread)

@@ -578,7 +578,10 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   friend's create in a home whose owner allows copies (official reads the owner's
   `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
   create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` is 7.2
-  9827, 009 11-28); the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
+  9827, 009 11-28), which needs that friend's create first and then a client read of how the
+  visitor learns the answer: `PlayerApplyCreateBlueprintResultNotify` has no base or 7.2 command,
+  and whether `HomeCreateBlueprintRsp` waits for the owner with 9817
+  (`HOME_BLUEPRINT_OWNER_REJECT_COPY`) or 9819 (`HOME_BLUEPRINT_REPLY_TIMEOUT`) is not read; the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
   `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are server data (079 "Home blueprint
   cooldown slots"); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
   service.
@@ -1405,3 +1408,7 @@ marked blocked in the crate's `INDEX.md`.
   is 7.2 9827 (`src_player_info` 3, `src_app_id` 8; the bool at 6, as in `PlayerApplyEnterHomeNotify`,
   stays unmapped), base command 1879. The owner-confirm apply is now unbuilt work rather than
   blocked (HOM-77); `FurnitureMakeHelpReq` stays unplaced (HOM-42).
+- [11-28-2026] On `feat/recovered-id-behaviours`: the owner-confirm apply (HOM-77) is not built.
+  3.4 has no such flow, a friend's create in a home allowing copies is still refused by
+  `check_create`, and the visitor's side of the answer is not recovered (Blueprints, "Not
+  built"). Nothing changed in `blueprint.rs`.

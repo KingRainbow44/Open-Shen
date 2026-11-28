@@ -547,7 +547,8 @@ and info hooks, and the moderation callout.
   `TrialGrant::TrialAvatarActivity` as the entry team (one already lent is reused; when one
   fails all are taken back and the scene loses its trial context, so a win marks nothing),
   recalled on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's
-  creator into `DungeonSettleNotify`.
+  creator into `DungeonSettleNotify`; a login standing in a `TrialAvatar` scene (a relogin)
+  gets `TrialAvatarInDungeonIndexNotify` with its index.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into

@@ -3171,8 +3171,14 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   it is registered with feature-activity alone, no dungeon plugin needed. The settle keys the
   index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
   rows give each index its own dungeon, so both agree.
-- Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (7.2 27918, 009
-  11-28; the 7.2 client does not handle it); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
+- `TrialAvatarInDungeonIndexNotify` (7.2 27918), official `PlayerTrialAvatarComp::onLogin`: a
+  login hook of the game seam (`seam/trial_avatar.rs`) sends it to a player whose current scene
+  still holds the `TrialAvatar` context, with that context's index. Only a relogin to a held
+  player can stand in such a scene (a fresh login has no scene yet); the entry that follows
+  resumes outside the dungeon, as 041's `Resume` does. Official sends it nowhere else, so a plain
+  dungeon entry sends none. Neither the 7.2 nor the 7.0 client handles the notify (009 11-28).
+  Test: the login sends the index inside the trial scene and nothing elsewhere.
+- Not built: the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
   rows' own `triggerConfig` watchers, which no 7.2 activity lists; the post-3.4 training steps.
   The trial loadouts follow 056's reduced build (`079#trial-avatar-loadouts`); schedules are the
   operator's calendar (`079#activity-schedules-and-conditions`).
@@ -4789,7 +4795,13 @@ entry, set through admin):
   seelie region chests (`TRIGGER_TREASURE_SEELIE_DONE_REGION`, under "Treasure seelie region
   chests"). Tests seen failing on `todo!()` first; in-game checks under FEA-366 and FEA-365, not
   run.
+=======
 - [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `TrialAvatarInDungeonIndexNotify`
   is 7.2 27918 (`trial_avatar_index_id` 12), so sending it at login inside the dungeon is no longer
   blocked on a command id; PRO-308 keeps the reward detail's three field numbers. The vintage camp
   notifies stay without a 7.2 command id (FEA-263).
+- [11-28-2026] PRO-308 on `feat/recovered-id-behaviours`: `TrialAvatarInDungeonIndexNotify`
+  (27918) from a login hook of the game seam, as official `PlayerTrialAvatarComp::onLogin`, for a
+  relogin standing in a scene with the `TrialAvatar` context ("Trial avatar activity"). Agent
+  pick: no send on a plain dungeon entry, since official has none. Test seen failing on `todo!()`
+  first. In-game check under PRO-308, not run.
