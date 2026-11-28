@@ -11,6 +11,7 @@ use open_shen_player_core::item::{ActionReason, Exceeded, grant, loose_exceeded}
 use open_shen_player_quest::api::state as quest_state;
 use open_shen_player_quest::state::QuestState;
 use open_shen_proto::Packet;
+use open_shen_proto::game::gcg_settle_notify::Detail as SettleDetail;
 use open_shen_proto::game::{
     ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
     GCGDSCardProficiencyNotify, GCGDuelPrepareReq, GCGDuelPrepareRsp, GCGEndReason,
@@ -35,7 +36,7 @@ use crate::model::{
     TavernScene, WeekState,
 };
 use crate::week::{self, WeekFinish};
-use crate::{scene, tavern, unlock, watchers};
+use crate::{arena, scene, tavern, unlock, watchers};
 
 /// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry; 2163 and 2164 are replay and watch.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
@@ -907,7 +908,12 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .unwrap_or_default();
     let (result, week_finish) = settle_challenges(world, player, &mut ch, settle, data.gcg());
     world.entity_mut(player).insert(ch);
-    if BusinessType::from_wire(settle.business_type) == Some(BusinessType::TavernChallenge) {
+    let business = BusinessType::from_wire(settle.business_type);
+    let arena_settle = match business {
+        Some(BusinessType::Arena) => arena::on_settle(world, player, settle.is_win),
+        _ => None,
+    };
+    if business == Some(BusinessType::TavernChallenge) {
         let mut entity = world.entity_mut(player);
         let mut tavern = entity.entry::<GcgTavern>().or_default().into_mut();
         tavern.last_duel_won = settle.is_win;
@@ -939,7 +945,8 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         week::send_info(world, player, uid, false);
     }
     if ends_active {
-        end_duel(world, player, uid, settle, &result, &rewarded);
+        let detail = arena_settle.map(SettleDetail::ArenaSettle);
+        end_duel(world, player, uid, settle, &result, &rewarded, detail);
     }
     if settle.is_win {
         tavern::on_win(world, player, uid, settle.game_id);
@@ -1005,6 +1012,7 @@ fn end_duel(
     settle: &Settle,
     result: &SettleResult,
     rewarded: &[ItemCount],
+    detail: Option<SettleDetail>,
 ) {
     world
         .entity_mut(player)
@@ -1032,6 +1040,7 @@ fn end_duel(
         ),
         is_win: settle.is_win,
         win_controller_id: settle.winner_controller,
+        detail,
         ..GCGSettleNotify::default()
     };
     send(world, Recipient::Player(uid), notify);

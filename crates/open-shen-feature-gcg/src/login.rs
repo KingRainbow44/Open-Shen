@@ -11,7 +11,7 @@ use open_shen_resources::GcgTables;
 
 use crate::deck::{self, DeckLimits};
 use crate::model::{GameId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern};
-use crate::{progress, tavern, unlock};
+use crate::{arena, progress, tavern, unlock};
 
 /// The official GCG component's slot, after the open state notify.
 pub const RANK: LoginRank = LoginRank(6800);
@@ -42,6 +42,8 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, to(), ds_data_notify(&sys, data.gcg(), &limits));
     send(world, to(), tavern_notify(&tavern));
     crate::week::on_login(world, player, uid);
+    let arena = arena::brief_notify(world, player);
+    send(world, to(), arena);
 }
 
 fn level_challenge_notify(ch: &GcgChallenges) -> GCGLevelChallengeNotify {

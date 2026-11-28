@@ -1,4 +1,4 @@
-//! The five `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
+//! The six `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
 
 use std::collections::BTreeSet;
 
@@ -7,15 +7,15 @@ use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
 
 use crate::model::{
-    BusinessType, ChallengeId, Deck, DeckSlot, GameId, GcgActiveDuel, GcgCardId, GcgChallenges,
-    GcgDeckSystem, GcgProgress, GcgTavern, MatchRecord, OwnedCard, TavernScene, WeekGuest,
-    WeekState,
+    ArenaDeck, ArenaHistory, ArenaRun, BusinessType, ChallengeId, Deck, DeckSlot, GameId,
+    GcgActiveDuel, GcgArena, GcgCardId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern,
+    MatchRecord, OwnedCard, TavernScene, WeekGuest, WeekState,
 };
 use crate::proto::{
-    GcgActiveDuelCompBin, GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin,
-    GcgDeckSystemCompBin, GcgGuideBin, GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin,
-    GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin, GcgTavernSceneBin,
-    GcgWeekChallengeBin, GcgWeekGuestBin,
+    GcgActiveDuelCompBin, GcgArenaCompBin, GcgArenaDeckBin, GcgArenaHistoryBin, GcgArenaRunBin,
+    GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin, GcgDeckSystemCompBin, GcgGuideBin,
+    GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin, GcgTavernCharacterBin, GcgTavernCompBin,
+    GcgTavernRegularBin, GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
 };
 
 macro_rules! part {
@@ -85,6 +85,14 @@ part!(
     GcgActiveDuelCompBin,
     active_duel_bin,
     active_duel
+);
+part!(
+    ARENA,
+    "feature-gcg/arena",
+    GcgArena,
+    GcgArenaCompBin,
+    arena_bin,
+    arena
 );
 
 fn deck_system_bin(sys: &GcgDeckSystem) -> GcgDeckSystemCompBin {
@@ -391,6 +399,82 @@ fn active_duel(bin: GcgActiveDuelCompBin) -> GcgActiveDuel {
     }
 }
 
+fn arena_bin(arena: &GcgArena) -> GcgArenaCompBin {
+    GcgArenaCompBin {
+        schedule_id: arena.schedule_id,
+        deck: arena.deck.as_ref().map(arena_deck_bin),
+        is_in_challenge: arena.in_challenge,
+        win_count: arena.wins,
+        fail_count: arena.fails,
+        best_win_count: arena.best_wins,
+        runs: arena.runs.iter().map(arena_run_bin).collect(),
+        history: arena.history.iter().map(arena_history_bin).collect(),
+        ..GcgArenaCompBin::default()
+    }
+}
+
+fn arena_deck_bin(deck: &ArenaDeck) -> GcgArenaDeckBin {
+    GcgArenaDeckBin {
+        name: deck.name.clone(),
+        character_cards: ids(&deck.characters),
+        cards: ids(&deck.cards),
+        ..GcgArenaDeckBin::default()
+    }
+}
+
+fn arena_run_bin(run: &ArenaRun) -> GcgArenaRunBin {
+    GcgArenaRunBin {
+        deck: Some(arena_deck_bin(&run.deck)),
+        win_count: run.wins,
+        ..GcgArenaRunBin::default()
+    }
+}
+
+fn arena_history_bin(past: &ArenaHistory) -> GcgArenaHistoryBin {
+    GcgArenaHistoryBin {
+        schedule_id: past.schedule_id,
+        best_win_count: past.best_wins,
+        runs: past.runs.iter().map(arena_run_bin).collect(),
+        ..GcgArenaHistoryBin::default()
+    }
+}
+
+fn arena(bin: GcgArenaCompBin) -> GcgArena {
+    GcgArena {
+        schedule_id: bin.schedule_id,
+        deck: bin.deck.map(arena_deck),
+        in_challenge: bin.is_in_challenge,
+        wins: bin.win_count,
+        fails: bin.fail_count,
+        best_wins: bin.best_win_count,
+        runs: bin.runs.into_iter().map(arena_run).collect(),
+        history: bin.history.into_iter().map(arena_history).collect(),
+    }
+}
+
+fn arena_deck(bin: GcgArenaDeckBin) -> ArenaDeck {
+    ArenaDeck {
+        name: bin.name,
+        characters: cards(bin.character_cards),
+        cards: cards(bin.cards),
+    }
+}
+
+fn arena_run(bin: GcgArenaRunBin) -> ArenaRun {
+    ArenaRun {
+        deck: bin.deck.map(arena_deck).unwrap_or_default(),
+        wins: bin.win_count,
+    }
+}
+
+fn arena_history(bin: GcgArenaHistoryBin) -> ArenaHistory {
+    ArenaHistory {
+        schedule_id: bin.schedule_id,
+        best_wins: bin.best_win_count,
+        runs: bin.runs.into_iter().map(arena_run).collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -526,6 +610,44 @@ mod tests {
             0x08, 0x03, 0x10, 0x04, 0x18, 0x06, 0x20, 0xFA, 0x55, 0x2A, 0x01, 0x01,
         ];
         round_trip(&duel, active_duel_bin, active_duel, &golden);
+    }
+
+    #[test]
+    fn the_arena_part_encoding_matches_the_golden_bytes() {
+        let deck = ArenaDeck {
+            name: "a".into(),
+            characters: vec![GcgCardId(1301)],
+            cards: vec![GcgCardId(311)],
+        };
+        let run = ArenaRun {
+            deck: ArenaDeck {
+                characters: vec![GcgCardId(1301)],
+                ..ArenaDeck::default()
+            },
+            wins: 4,
+        };
+        let past = ArenaHistory {
+            schedule_id: 6,
+            best_wins: 1,
+            runs: Vec::new(),
+        };
+        let part = GcgArena {
+            schedule_id: 7,
+            deck: Some(deck),
+            in_challenge: true,
+            wins: 2,
+            fails: 1,
+            best_wins: 4,
+            runs: vec![run],
+            history: vec![past],
+        };
+
+        let golden = [
+            0x08, 0x07, 0x12, 0x0B, 0x0A, 0x01, 0x61, 0x12, 0x02, 0x95, 0x0A, 0x1A, 0x02, 0xB7,
+            0x02, 0x18, 0x01, 0x20, 0x02, 0x28, 0x01, 0x30, 0x04, 0x3A, 0x08, 0x0A, 0x04, 0x12,
+            0x02, 0x95, 0x0A, 0x10, 0x04, 0x42, 0x04, 0x08, 0x06, 0x10, 0x01,
+        ];
+        round_trip(&part, arena_bin, arena, &golden);
     }
 
     #[test]

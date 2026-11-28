@@ -1,0 +1,731 @@
+//! The card game arena from the 7.2 client: the arena deck, runs, their settle count and history.
+
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_proto::game::{
+    GCGArenaDeckInfo, GCGArenaHistoryDeckBriefInfo, GCGArenaHistoryDeckDetailInfo,
+    GCGArenaHistoryScheduleInfo, GCGArenaScheduleBriefInfoNotify, GCGArenaScheduleDetailInfo,
+    GCGArenaSettle, GCGCancelArenaChallengeReq, GCGCancelArenaChallengeRsp,
+    GCGGetArenaHistoryDeckDetailInfoReq, GCGGetArenaHistoryDeckDetailInfoRsp,
+    GCGGetArenaHistoryInfoReq, GCGGetArenaHistoryInfoRsp, GCGGetArenaHonorCharacterInfoReq,
+    GCGGetArenaHonorCharacterInfoRsp, GCGGetArenaScheduleInfoReq, GCGGetArenaScheduleInfoRsp,
+    GCGSetArenaDeckReq, GCGSetArenaDeckRsp, GCGStartArenaChallengeReq, GCGStartArenaChallengeRsp,
+};
+use open_shen_resources::GcgTables;
+use open_shen_types::{Retcode, TimeZone, UnixMillis};
+
+use crate::deck::{self, DeckLimits};
+use crate::model::{
+    ArenaDeck, ArenaHistory, ArenaRun, DeckSlot, GcgArena, GcgCardId, GcgDeckSystem,
+};
+
+/// The id of `GCGArenaValueExcelConfigData`'s only row.
+const VALUE_ROW: u32 = 1;
+/// A schedule's `endTime` names its last second, not the instant it closes.
+const LAST_SECOND: Duration = Duration::from_secs(1);
+
+/// The wins and losses that end a run; a pack without the value row never ends one by count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArenaLimits {
+    pub wins: u32,
+    pub fails: u32,
+}
+
+impl ArenaLimits {
+    pub fn of(tables: &GcgTables) -> Self {
+        let row = tables.arena_values.get(VALUE_ROW);
+        Self {
+            wins: row.map_or(u32::MAX, |row| row.win_limit),
+            fails: row.map_or(u32::MAX, |row| row.fail_limit),
+        }
+    }
+}
+
+/// The schedule whose wall clock window holds `now`.
+pub fn open_schedule(tables: &GcgTables, zone: TimeZone, now: UnixMillis) -> Option<u32> {
+    let open = tables.arena_schedules.iter().find(|row| {
+        let end = row.end_time.in_zone(zone).saturating_add(LAST_SECOND);
+        row.start_time.in_zone(zone) <= now && now < end
+    });
+    open.map(|row| row.schedule_id)
+}
+
+/// A part of another schedule ends its run, goes to history if it holds a run, and starts afresh.
+pub fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
+    let open = open.unwrap_or_default();
+    if arena.schedule_id == open {
+        return;
+    }
+
+    end_run(arena);
+    let mut history = std::mem::take(&mut arena.history);
+    if !arena.runs.is_empty() {
+        history.push(ArenaHistory {
+            schedule_id: arena.schedule_id,
+            best_wins: arena.best_wins,
+            runs: std::mem::take(&mut arena.runs),
+        });
+    }
+
+    *arena = GcgArena {
+        schedule_id: open,
+        history,
+        ..GcgArena::default()
+    };
+}
+
+pub fn set_deck(
+    arena: &mut GcgArena,
+    schedule_id: u32,
+    sys: &GcgDeckSystem,
+    slot: DeckSlot,
+    tables: &GcgTables,
+    limits: &DeckLimits,
+) -> Result<(), Retcode> {
+    check_schedule(arena, schedule_id)?;
+    if arena.in_challenge {
+        return Err(Retcode::GCG_ARENA_IN_CHALLENGE_CANNOT_SET_DECK);
+    }
+    let saved = sys.decks.get(&slot);
+    let Some(saved) = saved.filter(|saved| deck::is_valid(saved, tables, limits)) else {
+        return Err(Retcode::GCG_ARENA_DECK_INVALID);
+    };
+
+    arena.deck = Some(ArenaDeck {
+        name: saved.name.clone(),
+        characters: saved.characters.clone(),
+        cards: saved.cards.clone(),
+    });
+
+    Ok(())
+}
+
+/// Zeroes the last run's counts.
+pub fn start(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
+    check_schedule(arena, schedule_id)?;
+    if arena.deck.is_none() {
+        return Err(Retcode::GCG_ARENA_DECK_NOT_SET);
+    }
+    if arena.in_challenge {
+        return Err(Retcode::FAIL);
+    }
+
+    arena.in_challenge = true;
+    arena.wins = 0;
+    arena.fails = 0;
+
+    Ok(())
+}
+
+/// Ends the run as it stands.
+pub fn cancel(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
+    check_schedule(arena, schedule_id)?;
+    if !arena.in_challenge {
+        return Err(Retcode::FAIL);
+    }
+    end_run(arena);
+    Ok(())
+}
+
+/// An `ARENA` settle on a running run; `None` outside one, where nothing counts.
+pub fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<GCGArenaSettle> {
+    if !arena.in_challenge {
+        return None;
+    }
+
+    if is_win {
+        arena.wins += 1;
+    } else {
+        arena.fails += 1;
+    }
+    arena.best_wins = arena.best_wins.max(arena.wins);
+    if arena.wins >= limits.wins || arena.fails >= limits.fails {
+        end_run(arena);
+    }
+
+    Some(GCGArenaSettle {
+        cur_win_count: arena.wins,
+        cur_fail_count: arena.fails,
+        ..GCGArenaSettle::default()
+    })
+}
+
+pub fn detail(arena: &GcgArena) -> GCGArenaScheduleDetailInfo {
+    GCGArenaScheduleDetailInfo {
+        deck_info: Some(deck_info(arena)),
+        is_in_challenge: arena.in_challenge,
+        cur_win_count: arena.wins,
+        schedule_id: arena.schedule_id,
+        cur_fail_count: arena.fails,
+        best_win_count: arena.best_wins,
+        ..GCGArenaScheduleDetailInfo::default()
+    }
+}
+
+pub fn history(arena: &GcgArena) -> Vec<GCGArenaHistoryScheduleInfo> {
+    let brief = |run: &ArenaRun| GCGArenaHistoryDeckBriefInfo {
+        character_card_list: card_ids(&run.deck.characters),
+        win_count: run.wins,
+        ..GCGArenaHistoryDeckBriefInfo::default()
+    };
+    let schedule = |past: &ArenaHistory| GCGArenaHistoryScheduleInfo {
+        deck_brief_info_list: past.runs.iter().map(brief).collect(),
+        schedule_id: past.schedule_id,
+        best_win_count: past.best_wins,
+        ..GCGArenaHistoryScheduleInfo::default()
+    };
+    arena.history.iter().map(schedule).collect()
+}
+
+/// The run at `index` (0-based, as the briefs are listed) of a past schedule.
+pub fn deck_detail(
+    arena: &GcgArena,
+    schedule_id: u32,
+    index: u32,
+) -> Option<GCGArenaHistoryDeckDetailInfo> {
+    let past = arena
+        .history
+        .iter()
+        .find(|past| past.schedule_id == schedule_id)?;
+    let run = past.runs.get(usize::try_from(index).ok()?)?;
+    Some(GCGArenaHistoryDeckDetailInfo {
+        card_list: card_ids(&run.deck.cards),
+        character_card_list: card_ids(&run.deck.characters),
+        win_count: run.wins,
+        ..GCGArenaHistoryDeckDetailInfo::default()
+    })
+}
+
+pub(crate) fn on_schedule_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GCGGetArenaScheduleInfoReq,
+) -> GCGGetArenaScheduleInfoRsp {
+    let arena = edit(world, ctx.player, |arena| arena.clone());
+    if arena.schedule_id == 0 {
+        return GCGGetArenaScheduleInfoRsp {
+            retcode: Retcode::GCG_ARENA_SCHEDULE_INACTIVE.0,
+            ..GCGGetArenaScheduleInfoRsp::default()
+        };
+    }
+    GCGGetArenaScheduleInfoRsp {
+        detail_info: Some(detail(&arena)),
+        ..GCGGetArenaScheduleInfoRsp::default()
+    }
+}
+
+pub(crate) fn on_set_deck(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGSetArenaDeckReq,
+) -> GCGSetArenaDeckRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
+    let sys = world
+        .get::<GcgDeckSystem>(ctx.player)
+        .cloned()
+        .unwrap_or_default();
+    let slot = DeckSlot(req.deck_id);
+
+    let (done, info) = edit(world, ctx.player, |arena| {
+        let done = set_deck(arena, req.schedule_id, &sys, slot, data.gcg(), &limits);
+        (done, deck_info(arena))
+    });
+
+    GCGSetArenaDeckRsp {
+        deck_info: Some(info),
+        retcode: done.err().unwrap_or(Retcode::SUCC).0,
+        schedule_id: req.schedule_id,
+        ..GCGSetArenaDeckRsp::default()
+    }
+}
+
+pub(crate) fn on_start(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGStartArenaChallengeReq,
+) -> GCGStartArenaChallengeRsp {
+    let (done, info) = edit(world, ctx.player, |arena| {
+        (start(arena, req.schedule_id), detail(arena))
+    });
+    GCGStartArenaChallengeRsp {
+        schedule_detail_info: Some(info),
+        retcode: done.err().unwrap_or(Retcode::SUCC).0,
+        ..GCGStartArenaChallengeRsp::default()
+    }
+}
+
+pub(crate) fn on_cancel(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGCancelArenaChallengeReq,
+) -> GCGCancelArenaChallengeRsp {
+    let (done, info) = edit(world, ctx.player, |arena| {
+        (cancel(arena, req.schedule_id), detail(arena))
+    });
+    GCGCancelArenaChallengeRsp {
+        schedule_detail_info: Some(info),
+        retcode: done.err().unwrap_or(Retcode::SUCC).0,
+        ..GCGCancelArenaChallengeRsp::default()
+    }
+}
+
+pub(crate) fn on_history(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GCGGetArenaHistoryInfoReq,
+) -> GCGGetArenaHistoryInfoRsp {
+    let listed = edit(world, ctx.player, |arena| history(arena));
+    GCGGetArenaHistoryInfoRsp {
+        schedule_info_list: listed,
+        ..GCGGetArenaHistoryInfoRsp::default()
+    }
+}
+
+pub(crate) fn on_history_deck(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGGetArenaHistoryDeckDetailInfoReq,
+) -> GCGGetArenaHistoryDeckDetailInfoRsp {
+    let found = edit(world, ctx.player, |arena| {
+        deck_detail(arena, req.schedule_id, req.deck_index)
+    });
+    let retcode = if found.is_some() {
+        Retcode::SUCC
+    } else {
+        Retcode::FAIL
+    };
+    GCGGetArenaHistoryDeckDetailInfoRsp {
+        deck_detail_info: found,
+        deck_index: req.deck_index,
+        retcode: retcode.0,
+        schedule_id: req.schedule_id,
+        ..GCGGetArenaHistoryDeckDetailInfoRsp::default()
+    }
+}
+
+/// No honor characters: what the page counts for them is not recovered.
+pub(crate) fn on_honor(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: GCGGetArenaHonorCharacterInfoReq,
+) -> GCGGetArenaHonorCharacterInfoRsp {
+    GCGGetArenaHonorCharacterInfoRsp {
+        schedule_id: req.schedule_id,
+        ..GCGGetArenaHonorCharacterInfoRsp::default()
+    }
+}
+
+/// The login burst's entry, after the roll over.
+pub(crate) fn brief_notify(world: &mut World, player: Entity) -> GCGArenaScheduleBriefInfoNotify {
+    edit(world, player, |arena| GCGArenaScheduleBriefInfoNotify {
+        cur_schedule_id: arena.schedule_id,
+        is_in_challenge: arena.in_challenge,
+        ..GCGArenaScheduleBriefInfoNotify::default()
+    })
+}
+
+/// The settle's count for `GCGSettleNotify.arena_settle`, after the roll over.
+pub(crate) fn on_settle(world: &mut World, player: Entity, is_win: bool) -> Option<GCGArenaSettle> {
+    let data = world.resource::<GameData>().0.clone();
+    let limits = ArenaLimits::of(data.gcg());
+    edit(world, player, |arena| count(arena, is_win, limits))
+}
+
+fn check_schedule(arena: &GcgArena, schedule_id: u32) -> Result<(), Retcode> {
+    match arena.schedule_id {
+        0 => Err(Retcode::GCG_ARENA_SCHEDULE_INACTIVE),
+        open if open != schedule_id => Err(Retcode::GCG_ARENA_SCHEDULE_NOT_MATCH),
+        _ => Ok(()),
+    }
+}
+
+/// The running run, if any, is kept for history with the deck it was played with.
+fn end_run(arena: &mut GcgArena) {
+    if !arena.in_challenge {
+        return;
+    }
+    arena.in_challenge = false;
+    let run = ArenaRun {
+        deck: arena.deck.clone().unwrap_or_default(),
+        wins: arena.wins,
+    };
+    arena.runs.push(run);
+}
+
+fn deck_info(arena: &GcgArena) -> GCGArenaDeckInfo {
+    let deck = arena.deck.clone().unwrap_or_default();
+    GCGArenaDeckInfo {
+        card_list: card_ids(&deck.cards),
+        character_card_list: card_ids(&deck.characters),
+        name: deck.name,
+        is_set: arena.deck.is_some(),
+        ..GCGArenaDeckInfo::default()
+    }
+}
+
+fn card_ids(cards: &[GcgCardId]) -> Vec<u32> {
+    cards.iter().map(|card| card.0).collect()
+}
+
+/// Rolls the part over to the open schedule first; a part left as it was is not inserted.
+fn edit<T>(world: &mut World, player: Entity, edit: impl FnOnce(&mut GcgArena) -> T) -> T {
+    let zone = world
+        .get_resource::<DailyRules>()
+        .map_or_else(TimeZone::default, |rules| rules.timezone);
+    let now = world.resource::<WallClock>().now();
+    let data = world.resource::<GameData>().0.clone();
+    let open = open_schedule(data.gcg(), zone, now);
+
+    let before = world.get::<GcgArena>(player).cloned().unwrap_or_default();
+    let mut arena = before.clone();
+    roll_over(&mut arena, open);
+    let out = edit(&mut arena);
+    if arena != before {
+        world.entity_mut(player).insert(arena);
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::gcg_settle_notify::Detail;
+    use open_shen_proto::game::{GCGGameBusinessType, GCGSettleNotify};
+    use open_shen_resources::LocalTime;
+
+    use super::*;
+    use crate::challenge::Settle;
+    use crate::duel::apply_settle;
+    use crate::model::{BusinessType, Deck, GameId, GcgActiveDuel, GcgCardId};
+    use crate::testing::{ARENA_SCHEDULE, Harness, NOW, UID, gcg_tables};
+
+    const LIMITS: ArenaLimits = ArenaLimits { wins: 5, fails: 3 };
+
+    fn ids(list: &[u32]) -> Vec<GcgCardId> {
+        list.iter().copied().map(GcgCardId).collect()
+    }
+
+    /// Slot 1 holds a valid deck of the test pack, slot 2 one card short.
+    fn decks() -> GcgDeckSystem {
+        let valid = Deck {
+            name: "arena".into(),
+            characters: ids(&[1, 2]),
+            cards: ids(&[101, 102, 103, 104]),
+            ..Deck::default()
+        };
+        let short = Deck {
+            cards: ids(&[101, 102, 103]),
+            ..valid.clone()
+        };
+        let mut sys = GcgDeckSystem::default();
+        sys.decks.insert(DeckSlot(1), valid);
+        sys.decks.insert(DeckSlot(2), short);
+
+        sys
+    }
+
+    fn limits() -> DeckLimits {
+        let tables = gcg_tables();
+        DeckLimits::load(&tables, &open_shen_resources::ConstValues::default())
+    }
+
+    fn fresh() -> GcgArena {
+        GcgArena {
+            schedule_id: ARENA_SCHEDULE,
+            ..GcgArena::default()
+        }
+    }
+
+    fn with_deck() -> GcgArena {
+        let mut arena = fresh();
+        let set = set_deck(
+            &mut arena,
+            ARENA_SCHEDULE,
+            &decks(),
+            DeckSlot(1),
+            &gcg_tables(),
+            &limits(),
+        );
+        assert_eq!(set, Ok(()));
+        arena
+    }
+
+    fn running() -> GcgArena {
+        let mut arena = with_deck();
+        assert_eq!(start(&mut arena, ARENA_SCHEDULE), Ok(()));
+        arena
+    }
+
+    #[test]
+    fn the_arena_deck_is_a_copy_that_later_edits_of_the_saved_deck_leave_alone() {
+        let mut harness = Harness::new();
+        harness.world.entity_mut(harness.player).insert(decks());
+        let set = GCGSetArenaDeckReq {
+            deck_id: 1,
+            schedule_id: ARENA_SCHEDULE,
+            ..GCGSetArenaDeckReq::default()
+        };
+
+        let ctx = harness.ctx(1);
+        let rsp = on_set_deck(&mut harness.world, &ctx, set);
+        let mut sys = harness
+            .world
+            .get_mut::<GcgDeckSystem>(harness.player)
+            .unwrap();
+        sys.decks.get_mut(&DeckSlot(1)).unwrap().cards = ids(&[105, 106, 107, 108]);
+        let info = on_schedule_info(
+            &mut harness.world,
+            &ctx,
+            GCGGetArenaScheduleInfoReq::default(),
+        );
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
+        assert_eq!(rsp.schedule_id, ARENA_SCHEDULE);
+        let kept = info.detail_info.unwrap().deck_info.unwrap();
+        assert_eq!(kept.card_list, [101, 102, 103, 104]);
+        assert_eq!(kept.character_card_list, [1, 2]);
+        assert_eq!(kept.name, "arena");
+        assert!(kept.is_set);
+    }
+
+    #[test]
+    fn setting_the_deck_refuses_another_schedule_a_running_run_and_an_invalid_deck() {
+        let (sys, tables, limits) = (decks(), gcg_tables(), limits());
+        let set = |arena: &mut GcgArena, schedule_id, slot| {
+            set_deck(arena, schedule_id, &sys, DeckSlot(slot), &tables, &limits)
+        };
+
+        let mut closed = GcgArena::default();
+        assert_eq!(
+            set(&mut closed, ARENA_SCHEDULE, 1),
+            Err(Retcode::GCG_ARENA_SCHEDULE_INACTIVE)
+        );
+        assert_eq!(
+            set(&mut fresh(), ARENA_SCHEDULE + 1, 1),
+            Err(Retcode::GCG_ARENA_SCHEDULE_NOT_MATCH)
+        );
+        assert_eq!(
+            set(&mut running(), ARENA_SCHEDULE, 1),
+            Err(Retcode::GCG_ARENA_IN_CHALLENGE_CANNOT_SET_DECK)
+        );
+        assert_eq!(
+            set(&mut fresh(), ARENA_SCHEDULE, 2),
+            Err(Retcode::GCG_ARENA_DECK_INVALID)
+        );
+        assert_eq!(
+            set(&mut fresh(), ARENA_SCHEDULE, 3),
+            Err(Retcode::GCG_ARENA_DECK_INVALID)
+        );
+    }
+
+    #[test]
+    fn a_start_needs_a_set_deck_and_no_run_and_zeroes_the_last_run_s_counts() {
+        let mut bare = fresh();
+        assert_eq!(
+            start(&mut bare, ARENA_SCHEDULE),
+            Err(Retcode::GCG_ARENA_DECK_NOT_SET)
+        );
+        let mut arena = with_deck();
+        arena.wins = 2;
+        arena.fails = 3;
+        arena.best_wins = 2;
+
+        assert_eq!(start(&mut arena, ARENA_SCHEDULE), Ok(()));
+
+        assert!(arena.in_challenge);
+        assert_eq!((arena.wins, arena.fails, arena.best_wins), (0, 0, 2));
+        assert_eq!(start(&mut arena, ARENA_SCHEDULE), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_cancel_outside_a_run_fails_and_inside_one_keeps_the_run_for_history() {
+        let mut idle = with_deck();
+        assert_eq!(cancel(&mut idle, ARENA_SCHEDULE), Err(Retcode::FAIL));
+        let mut arena = running();
+        count(&mut arena, true, LIMITS);
+
+        assert_eq!(cancel(&mut arena, ARENA_SCHEDULE), Ok(()));
+
+        assert!(!arena.in_challenge);
+        assert_eq!(arena.runs.len(), 1);
+        assert_eq!(arena.runs[0].wins, 1);
+        assert_eq!(arena.runs[0].deck.cards, ids(&[101, 102, 103, 104]));
+    }
+
+    #[test]
+    fn the_settle_counts_wins_and_fails_and_the_third_loss_ends_the_run() {
+        let mut arena = running();
+
+        let won = count(&mut arena, true, LIMITS).unwrap();
+        count(&mut arena, false, LIMITS);
+        count(&mut arena, false, LIMITS);
+        assert!(arena.in_challenge);
+        let last = count(&mut arena, false, LIMITS).unwrap();
+
+        assert_eq!((won.cur_win_count, won.cur_fail_count), (1, 0));
+        assert_eq!((last.cur_win_count, last.cur_fail_count), (1, 3));
+        assert!(!arena.in_challenge);
+        assert_eq!(arena.runs.len(), 1);
+        assert_eq!(arena.runs[0].wins, 1);
+        assert_eq!(arena.best_wins, 1);
+    }
+
+    #[test]
+    fn the_fifth_win_ends_the_run_and_the_best_win_count_keeps_the_most() {
+        let mut arena = running();
+        for _ in 0..5 {
+            count(&mut arena, true, LIMITS);
+        }
+        assert!(!arena.in_challenge);
+        assert_eq!(arena.best_wins, 5);
+
+        assert_eq!(start(&mut arena, ARENA_SCHEDULE), Ok(()));
+        count(&mut arena, true, LIMITS);
+
+        assert_eq!((arena.wins, arena.best_wins), (1, 5));
+        assert_eq!(arena.runs.len(), 1);
+    }
+
+    #[test]
+    fn a_settle_outside_a_run_counts_nothing() {
+        let mut arena = with_deck();
+        assert_eq!(count(&mut arena, true, LIMITS), None);
+        assert_eq!(arena, with_deck());
+    }
+
+    #[test]
+    fn a_new_schedule_moves_a_played_one_to_history_and_an_unplayed_one_leaves_none() {
+        let mut played = running();
+        count(&mut played, true, LIMITS);
+        cancel(&mut played, ARENA_SCHEDULE).unwrap();
+        assert_eq!(start(&mut played, ARENA_SCHEDULE), Ok(()));
+        count(&mut played, true, LIMITS);
+        count(&mut played, true, LIMITS);
+
+        roll_over(&mut played, Some(ARENA_SCHEDULE + 1));
+        let mut unplayed = with_deck();
+        roll_over(&mut unplayed, None);
+
+        assert_eq!(played.schedule_id, ARENA_SCHEDULE + 1);
+        assert_eq!((played.deck.as_ref(), played.in_challenge), (None, false));
+        assert_eq!(played.history.len(), 1);
+        let past = &played.history[0];
+        assert_eq!((past.schedule_id, past.best_wins), (ARENA_SCHEDULE, 2));
+        let wins: Vec<_> = past.runs.iter().map(|run| run.wins).collect();
+        assert_eq!(wins, [1, 2]);
+        assert_eq!(unplayed, GcgArena::default());
+    }
+
+    #[test]
+    fn history_lists_past_runs_and_details_a_run_by_its_index() {
+        let mut arena = running();
+        count(&mut arena, true, LIMITS);
+        cancel(&mut arena, ARENA_SCHEDULE).unwrap();
+        roll_over(&mut arena, Some(ARENA_SCHEDULE + 1));
+
+        let listed = history(&arena);
+        let detail = deck_detail(&arena, ARENA_SCHEDULE, 0).unwrap();
+
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].schedule_id, ARENA_SCHEDULE);
+        assert_eq!(listed[0].best_win_count, 1);
+        let brief = &listed[0].deck_brief_info_list;
+        assert_eq!(brief.len(), 1);
+        assert_eq!(
+            (brief[0].character_card_list.clone(), brief[0].win_count),
+            (vec![1, 2], 1)
+        );
+        assert_eq!(detail.card_list, [101, 102, 103, 104]);
+        assert_eq!(detail.character_card_list, [1, 2]);
+        assert_eq!(detail.win_count, 1);
+        assert_eq!(deck_detail(&arena, ARENA_SCHEDULE, 1), None);
+        assert_eq!(deck_detail(&arena, ARENA_SCHEDULE + 1, 0), None);
+    }
+
+    #[test]
+    fn the_open_schedule_runs_from_its_start_to_the_end_of_its_last_second() {
+        let tables = gcg_tables();
+        let zone = TimeZone::default();
+        let at = |text: &str| LocalTime::parse(text).unwrap().in_zone(zone);
+        let open = |now| open_schedule(&tables, zone, now);
+
+        assert_eq!(open(at("2026-11-16 03:59:59")), Some(1));
+        assert_eq!(open(at("2026-11-16 04:00:00")), Some(ARENA_SCHEDULE));
+        assert_eq!(open(at("2026-12-01 03:59:59")), Some(ARENA_SCHEDULE));
+        assert_eq!(open(at("2026-12-01 04:00:00")), None);
+        assert_eq!(open(at("2026-11-01 03:59:59")), None);
+        assert_eq!(open(NOW), Some(ARENA_SCHEDULE));
+    }
+
+    #[test]
+    fn the_limits_come_from_the_value_row_and_without_it_never_end_a_run() {
+        let none = GcgTables::default();
+        assert_eq!(ArenaLimits::of(&gcg_tables()), LIMITS);
+        assert_eq!(
+            ArenaLimits::of(&none),
+            ArenaLimits {
+                wins: u32::MAX,
+                fails: u32::MAX
+            }
+        );
+    }
+
+    #[test]
+    fn login_names_the_open_schedule_and_whether_a_run_is_on() {
+        let mut harness = Harness::new();
+        let stale = GcgArena {
+            schedule_id: 1,
+            in_challenge: true,
+            deck: Some(ArenaDeck::default()),
+            ..GcgArena::default()
+        };
+        harness.world.entity_mut(harness.player).insert(stale);
+
+        let notify = brief_notify(&mut harness.world, harness.player);
+
+        assert_eq!(notify.cur_schedule_id, ARENA_SCHEDULE);
+        assert!(!notify.is_in_challenge);
+        let arena = harness.world.get::<GcgArena>(harness.player).unwrap();
+        assert_eq!(arena.history.len(), 1);
+        assert_eq!(arena.history[0].schedule_id, 1);
+    }
+
+    #[test]
+    fn the_active_arena_duel_s_settle_carries_the_run_s_counts() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let duel = GcgActiveDuel {
+            duel_id: 5,
+            verify_code: 7,
+            business: BusinessType::Arena,
+            game_id: GameId(10),
+            custom_params: Vec::new(),
+        };
+        harness.world.entity_mut(player).insert((running(), duel));
+        let settle = Settle {
+            duel_id: 5,
+            verify_code: 7,
+            business_type: u32::try_from(GCGGameBusinessType::ARENA.0).unwrap(),
+            game_id: GameId(10),
+            is_win: true,
+            ..Settle::default()
+        };
+
+        apply_settle(&mut harness.world, UID, &settle);
+
+        let [notify] = &harness.sent_of::<GCGSettleNotify>()[..] else {
+            panic!("one settle notify");
+        };
+        let arena_settle = GCGArenaSettle {
+            cur_win_count: 1,
+            cur_fail_count: 0,
+            ..GCGArenaSettle::default()
+        };
+        assert_eq!(notify.detail, Some(Detail::ArenaSettle(arena_settle)));
+        let arena = harness.world.get::<GcgArena>(player).unwrap();
+        assert_eq!(arena.wins, 1);
+    }
+}

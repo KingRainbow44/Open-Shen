@@ -1,5 +1,6 @@
 //! The card game, player side: cards, decks, level and exp, challenges, the duel link to multi.
 
+pub mod arena;
 pub mod challenge;
 pub mod deck;
 pub mod duel;
@@ -51,6 +52,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::CHALLENGES);
     r.persist(persist::TAVERN);
     r.persist(persist::ACTIVE_DUEL);
+    r.persist(persist::ARENA);
     r.init_world(init);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);
@@ -68,6 +70,13 @@ fn build(r: &mut Registrar) {
     r.on_request(tavern::on_invite);
     r.on_request(invite::on_invite_guest);
     r.on_request(invite::on_apply_invite);
+    r.on_request(arena::on_schedule_info);
+    r.on_request(arena::on_set_deck);
+    r.on_request(arena::on_start);
+    r.on_request(arena::on_cancel);
+    r.on_request(arena::on_history);
+    r.on_request(arena::on_history_deck);
+    r.on_request(arena::on_honor);
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
     r.on_request(duel::on_init_finish);
