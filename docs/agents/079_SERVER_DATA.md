@@ -3613,3 +3613,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   skill id (eleven ids).
 - **Recoverable:** full, while a card game PvE activity is open on the official server.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-client-recovery`.
+
+### GCG arena match pool
+
+- **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", Arena; `matching.rs`).
+- **Missing:** the card game arena's match row: `GCGArenaValueExcelConfigData` names `matchId`
+  201, which `GCGMatchExcelConfigData` lacks, so the arena pool's size, level band and punish
+  times are unknown. `check_can_match` refuses 201 for want of its row, so no arena run reaches a
+  duel today.
+- **Why server-side:** the 7.2 client's match table holds rows 1, 101 and 102 with only `id`;
+  the pool's rules only ever ran on the official server.
+- **Packets:**
+  - `GCGStartArenaChallengeReq` (up, 29268) and `GCGStartArenaChallengeRsp` (down, 27846): the
+    start of a run, then the client's next match request.
+  - `PlayerStartMatchReq` (up, 20106) and `PlayerStartMatchRsp` (down, 21663): whether the arena
+    queues through the shared match request, and under which `match_id`.
+  - `PlayerMatchInfoNotify` (down, 29576), `PlayerMatchSuccNotify` (down, 20579) and
+    `PlayerGCGMatchConfirmNotify` (down, 37): the pool's estimate and the formed team's
+    members.
+  - `GCGGameBriefDataNotify` (down, 8691) and `GCGSettleNotify` (down, 2722): the opponent's
+    Invokation level (through its profile) and the duel's `business_type`.
+- **Derivation:** the match request names how a run queues; the opponents' Invokation levels
+  across many matches bound the level band; the time from queueing to `PlayerMatchSuccNotify`
+  only hints at the pool size. Dozens of recorded matches at a few Invokation levels.
+- **Recoverable:** partial: the request and business type are full, the level band and pool size
+  stay a guess.
+- **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.
