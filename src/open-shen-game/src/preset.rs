@@ -14,7 +14,7 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_player_core::team::TeamLimits;
-use open_shen_player_quest::{QuestExecFailures, QuestScripts};
+use open_shen_player_quest::{QuestConfig, QuestExecFailures, QuestScripts};
 use open_shen_resources::{Area, GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
@@ -73,6 +73,7 @@ pub struct WorldPreset {
     combat: CombatConfig,
     limits: CombatLimits,
     dungeon: DungeonConfig,
+    quest: QuestConfig,
     quest_exec_failures: QuestExecFailures,
     mail: MailSettings,
     coop: CoopTimes,
@@ -173,6 +174,9 @@ impl WorldPreset {
             dungeon: DungeonConfig {
                 single_only_in_co_op: game.dungeon.single_only_in_co_op,
                 forbid_restart: game.dungeon.forbid_restart,
+            },
+            quest: QuestConfig {
+                strict_unsupported_cond: game.quest.strict_unsupported_cond,
             },
             ability: AbilityConfig {
                 max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
@@ -292,6 +296,7 @@ impl WorldPreset {
         world.insert_resource(self.combat);
         world.insert_resource(self.limits);
         world.insert_resource(self.dungeon);
+        world.insert_resource(self.quest);
         world.insert_resource(self.ability);
         world.insert_resource(self.quest_exec_failures.clone());
         world.insert_resource(self.mail.clone());

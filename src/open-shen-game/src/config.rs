@@ -57,6 +57,8 @@ pub struct GameSections {
     #[serde(default)]
     pub dungeon: DungeonSection,
     #[serde(default)]
+    pub quest: QuestSection,
+    #[serde(default)]
     pub player: PlayerSection,
     #[serde(default)]
     pub shop: ShopSection,
@@ -117,6 +119,13 @@ impl Default for WorldSection {
 pub struct DungeonSection {
     pub single_only_in_co_op: bool,
     pub forbid_restart: bool,
+}
+
+/// Player-quest's switch, stricter than official.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct QuestSection {
+    pub strict_unsupported_cond: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -993,6 +1002,7 @@ mod tests {
         assert_eq!(game.shop.rotate_anchor, None);
         assert!(game.gcg.match_punish_secs.is_empty());
         assert!(!game.gacha.general_restrict);
+        assert!(!game.quest.strict_unsupported_cond);
         assert!(game.activity.retired_page_stand_in);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));

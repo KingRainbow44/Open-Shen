@@ -127,6 +127,28 @@ free_recharge = true   # the default
 - With `free_recharge = false`, every purchase is refused and nothing is granted. Products can
   still be granted with the `recharge` console command or the admin API.
 
+## Quest conditions the server cannot read (`[game.quest]`)
+
+Some quest steps wait on a condition the server has no reading for yet (a newer condition type,
+or one tied to a system that is not built). The official server lets such a condition pass, and
+so does Open Shen by default.
+
+```toml
+[game.quest]
+strict_unsupported_cond = false   # the default
+```
+
+- With the default, a step whose accept conditions include one the server cannot read is
+  accepted once its other conditions hold. The server logs the condition's type once per process
+  at debug level.
+- With `strict_unsupported_cond = true`, such a condition never holds, so the step is never
+  accepted on its own. Stricter than the official server; a step can still be started with
+  `quest accept <id> --force`.
+- Only accept conditions are affected. A step's finish and fail objectives of a type the server
+  cannot read never move, as on the official server.
+- A main quest that uses a type the server cannot read is still held back by the startability
+  gate and listed by `quest-report`.
+
 ## Skipping the born screen (`[game.debug]`)
 
 For testing with fresh accounts, the game server can skip the character choice screen.
