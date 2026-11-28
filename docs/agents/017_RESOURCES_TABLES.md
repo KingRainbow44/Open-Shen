@@ -1767,3 +1767,9 @@ In-game checks:
   `TrialAvatarActivityExcelConfigData` (15 rows in 7.2, PascalCase keys) and
   `TrialAvatarActivityDataExcelConfigData` (122 rows), both optional, for 062's trial avatar kind
   (`feat/feature-activity-trial-avatar`).
+- [11-28-2026] (06:09:31) For 080's static chain check (`feat/player-quest-chain-check-group-vars`):
+  `QuestGlobalVarRow` gains `groups`, read from the scrambled 7.2 key `HHPODGKCNCF` (018's entries
+  table), the scene groups whose Lua writes the var; empty when absent. The pack already carries
+  the key, so no rebuild. Tests `a_7_2_global_var_row_reads_its_groups_from_the_scrambled_key`,
+  seen failing first, and 7006702's group 610301006 in
+  `the_real_pack_quest_rows_match_the_7_2_data`.
