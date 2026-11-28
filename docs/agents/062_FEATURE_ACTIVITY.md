@@ -722,9 +722,10 @@ Rules (official 3.4, agent reading):
   DUN-96), the timers re-sending both notifies when a window opens or closes mid-session
   (official 60 s `op_activity_timer` and `refresh_op_activity_timer_`), `GetOpActivityInfoReq`
   (no 7.2 command id) and login reward mails.
-- Client recovery: the 7.2 `SignInInfo` has two bools no schema maps (3 and 13), one of them
-  official's `is_cond_satisfied`, so the flag is set but not yet sent; the 7.2 `OpActivityInfo`
-  has a `repeated uint32` at 4 with no 3.4 counterpart, left empty. The 7.2
+- Client recovery: the 7.2 `SignInInfo` carries `is_cond_satisfied` at 13, and the 7.2
+  client's `SignInInfoRsp` handler keeps only the infos with it set; its bool at 3 stays
+  unmapped. The 7.2 `OpActivityInfo` has a `repeated uint32` at 4 with no 3.4 counterpart, which
+  the client copies into its bonus activity model next to the left count; left empty. The 7.2
   `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so their infos carry no
   days; official also caps the days at `SignInCondExcelConfigData`'s total day count, a
   scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
@@ -4642,5 +4643,6 @@ entry, set through admin):
   dropped before the config, activity and overlap checks (official `rewriteDb*Config`), a
   repeated schedule id is reported as a duplicate, a typed sign-in cond without params is unmet,
   unknown cond types warn at load, the open sign-ins carry `is_cond_satisfied`, and the op
-  activity overlay reads `ActivityScheduleRow`. The 7.2 slot of `is_cond_satisfied` (bool 3 or
-  13) is not yet told apart, so the flag is not sent (Operation activities, client recovery).
+  activity overlay reads `ActivityScheduleRow`. `is_cond_satisfied` is mapped at 13 in the
+  protocol (the 7.2 client drops a sign-in without it); the `OpActivityInfo` list at 4 stays
+  unknown and empty (Operation activities, client recovery).
