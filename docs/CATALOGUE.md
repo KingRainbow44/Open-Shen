@@ -10759,7 +10759,14 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - partial: their requests answer `RET_ACTIVITY_CLOSE` / most have no 7.2 type
   - plan: 062 ("Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177)
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
+  - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec and the GM `chess finishmap|clearmap|level` / the rounds, card picks, building, settle, exp, coins and punish window (the type 5 play, WLD-388)
+  - unit-tested: feature-activity `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - blocked: server data (079 "Tower defense controller scripts")
+  - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
+  - see also: WLD-388, PRO-159
+  - [ ] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
+  - [ ] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
+  - [ ] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
 - [ ] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
   - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`)
 - [ ] **FEA-346** The gacha activity kind's quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`).
