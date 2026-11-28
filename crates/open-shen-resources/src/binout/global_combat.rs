@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 pub(crate) const GLOBAL_COMBAT: &str = "BinOutput/Common/ConfigGlobalCombat.json";
 
-/// `ConfigGlobalCombat.defaultAbilities` by name; a list the pack leaves obfuscated reads empty.
+/// `ConfigGlobalCombat.defaultAbilities` by name; an obfuscated list without an alias reads empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DefaultAbilities {
@@ -13,7 +13,7 @@ pub struct DefaultAbilities {
     #[serde(rename = "defaultMPLevelAbilities")]
     pub default_mp_level_abilities: Vec<String>,
     pub level_element_abilities: Vec<String>,
-    /// 7.2's key by alias, for packs built before the pack named it.
+    /// 7.2's key by alias, for packs built before the pack's rename row.
     #[serde(alias = "DGMMHCBBEJK")]
     pub evaluate_global_value_abilities: Vec<String>,
     pub level_default_abilities: Vec<String>,
@@ -137,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_lists_read_only_under_the_names_the_pack_gives_them() {
+    fn the_unaliased_7_2_lists_read_only_under_the_names_the_pack_gives_them() {
         let renamed: GlobalCombatFile = serde_json::from_str(
             r#"{ "defaultAbilities": { "nonHumanoidMoveAbilities": ["Unique_AbilityCrash"],
                  "defaultTeamAbilities": ["TeamAbility_MoonPhase"] } }"#,
