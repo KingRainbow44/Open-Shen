@@ -39,6 +39,7 @@ pub fn start_trial_avatar(
     let tables = &data.activity().trial_avatar;
     tables.reward(schedule.0, index).ok_or(Retcode::FAIL)?;
     let trial = tables.trials.get(index).ok_or(Retcode::FAIL)?;
+    lent_trials(&data, index).ok_or(Retcode::FAIL)?;
 
     Ok(DungeonStart {
         dungeon_id: trial.dungeon_id,
@@ -263,7 +264,7 @@ mod tests {
     fn a_start_needs_the_opening_activity_the_owners_world_and_a_known_index() {
         let harness = Harness::open(TRIAL_AVATAR);
         let closed = Harness::open(IRODORI);
-        let [first, second] = TRIAL_INDEXES;
+        let first = TRIAL_INDEXES[0];
 
         let started = start(&harness, UID, TRIAL_AVATAR, first).unwrap();
 
@@ -273,12 +274,6 @@ mod tests {
             revise_level: None,
         };
         assert_eq!(started, expected);
-        assert_eq!(
-            start(&harness, UID, TRIAL_AVATAR, second)
-                .unwrap()
-                .dungeon_id,
-            TRIAL_DUNGEONS[1]
-        );
         assert_eq!(
             start(&closed, UID, TRIAL_AVATAR, first),
             Err(Retcode::ACTIVITY_CLOSE)
@@ -292,6 +287,15 @@ mod tests {
             Err(Retcode::FAIL)
         );
         assert_eq!(start(&harness, UID, TRIAL_AVATAR, 0), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_start_refuses_an_index_whose_lent_team_cannot_be_read() {
+        let harness = Harness::open(TRIAL_AVATAR);
+
+        let started = start(&harness, UID, TRIAL_AVATAR, TRIAL_INDEXES[1]);
+
+        assert_eq!(started, Err(Retcode::FAIL));
     }
 
     #[test]
