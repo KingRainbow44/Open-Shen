@@ -13,6 +13,7 @@ use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
 use tracing::warn;
 
+use crate::client::ClientGadget;
 use crate::gadget::{DIE, record_left};
 use crate::monster::{Monster, leaving_with};
 
@@ -25,6 +26,10 @@ pub(crate) fn kill_self(
     let ActionParams::KillSelf(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+    // Official leaves a client gadget to its creator's destroy; its hits in this union need it.
+    if world.get::<ClientGadget>(ctx.target).is_some() {
+        return Ok(());
+    }
     // Official truncates to whole milliseconds and kills at once when that is 0.
     let delay_ms = (params.duration * 1000.0) as i64;
     if params.duration <= 0.0 || delay_ms == 0 {
@@ -113,19 +118,25 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
+    use open_shen_proto::game::{
+        EvtCreateGadgetNotify, ForwardType, LifeStateChangeNotify, SceneEntityDisappearNotify,
+        Vector, VisionType,
+    };
     use open_shen_resources::{ActionKind, ConfigTypeName, KillSelfParams};
-    use open_shen_types::{ConfigId, Vec3};
+    use open_shen_types::{ConfigId, EntityId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::Life;
     use open_shen_world_group::group::{FromGroup, MemberKind};
     use open_shen_world_group::records::GroupRecords;
+    use open_shen_world_scene::ids::entity_by_id;
 
     use super::*;
     use crate::monster::death::MonsterDied;
-    use crate::testing::{HILI, Harness, OWNER, PLAIN};
+    use crate::testing::{CRATE, HILI, Harness, OWNER, PLAIN};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    /// A 7.2 client gadget's id as the client sends it: category 4 under the client's top bit.
+    const CLIENT_GADGET: u32 = 0xA030_0444;
 
     fn camp() -> String {
         format!(
@@ -274,6 +285,34 @@ mod tests {
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].1.entity_list, [id.raw()]);
         assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
+    fn kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator() {
+        let (mut harness, _, _, _) = loaded();
+        let scene = harness.big_world();
+        let create = EvtCreateGadgetNotify {
+            init_pos: Some(Vector {
+                x: AT.x,
+                y: AT.y,
+                z: AT.z + 2.0,
+                ..Vector::default()
+            }),
+            config_id: CRATE.0,
+            entity_id: CLIENT_GADGET,
+            forward_type: ForwardType::ONLY_SERVER,
+            ..EvtCreateGadgetNotify::default()
+        };
+        harness.notify(OWNER, create);
+        let id = EntityId::from_raw(CLIENT_GADGET);
+        let gadget = entity_by_id(&harness.world, scene, id).expect("the client created it");
+
+        run(&mut harness, gadget, KillSelfParams::default());
+
+        assert_eq!(entity_by_id(&harness.world, scene, id), Some(gadget));
+        assert_eq!(harness.world.get::<Life>(gadget), Some(&Life::ALIVE));
+        assert!(harness.sent::<LifeStateChangeNotify>().is_empty());
+        assert!(harness.sent::<SceneEntityDisappearNotify>().is_empty());
     }
 
     #[test]
