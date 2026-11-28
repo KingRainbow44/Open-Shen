@@ -1519,3 +1519,9 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   by B13), leaving 53 and 7308708's. Tests: `the_b13_mains_keep_no_derived_finding` and
   `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`. In-game:
   QST-284's checks (24007, 74149, 6011), not run. The wiki pages are regenerated from wave51.
+- [11-28-2026] (05:25:21) 70067's `GlobalVarNeverSet` stall on global var 7006702 (B13) is
+  server-only data: no exec in the pack, official 3.4 or the 7.2 client writes it, and the
+  7.2 protocol has no up message that sets a global var. The 7.2 client's
+  `QuestGlobalVarConfigData` names group 610301006 against it, whose script the pack lacks
+  (`079_SERVER_DATA.md#server-group-block-and-scene-lua`). No code or rows changed; the stall
+  stays until a recording supplies the group's script.

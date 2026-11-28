@@ -297,6 +297,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   share configs land at rotation (0, 0, 0). The own avatar's `SceneEntityAppearNotify` (down,
   4469) `motion_info.rot` after each such point's `QuestTransmitRsp` (down, 3380) gives the
   rotation.
+- [11-28-2026] 080: main quest 70067's step 7006731 finishes on Lua key `Q7006700901` and
+  `QUEST_CONTENT_QUEST_GLOBAL_VAR_EQUAL` on global var 7006702 = 1, and nothing in the pack or the
+  7.2 client writes 7006702: no quest, talk, activity or offering exec names it (its sibling
+  7006701 is set by 7006721's finish exec), official 3.4 holds neither the main nor the var (its
+  only writers are quest and talk execs, the offline op and the GM command, no ScriptLib),
+  and the 7.2 protocol has no up message that sets a global var. The 7.2 client's
+  `QuestGlobalVarConfigData` lists group 610301006 (scene 103) against the var (field
+  `HHPODGKCNCF`), a group whose script the pack lacks, so its Lua is the likely writer. The
+  `QuestGlobalVarNotify` (down, 2810) carrying 7006702 while 7006730 to 7006731 run, with the
+  `GroupSuiteNotify` (down, 22857) and `SceneEntityAppearNotify` (down, 4469) of group 610301006
+  around it, gives the value and the player action that sets it; the `QuestListUpdateNotify`
+  (down, 24303) finishing 7006731 shows whether it waits on both contents or one.
 
 ### Common Lua module bodies
 
