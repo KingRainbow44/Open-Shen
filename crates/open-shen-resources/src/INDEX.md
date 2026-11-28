@@ -498,7 +498,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
-  official schedule windows), by schedule, read by multi as pack calendar entries.
+  official schedule windows), by schedule, read by multi as pack calendar entries; also the
+  row of `Server/OpActivitySchedule.json`, whose `activityId` is an `opActivityId`.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
@@ -558,8 +559,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MaterialDeleteExcelConfig`: `id`, `expireType`, `expireTimeParam`, `returnItemMap`,
   `roundType`), read into `ItemTables::material_deletes`; a non-material, a zero count down, a
   delay outside 1 to 54 weeks, a bad date, a seed with returns or a bad return fails the load.
-- `server/op_activity_schedule.rs`: `OpActivityScheduleRow`, a row of the optional
-  `Server/OpActivitySchedule.json` (official op activity windows in UTC), read by the game.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
   maintainer-confirmed, `Inferred` hand-written and unchecked, `Extracted` server-only overlay
   rows), the optional

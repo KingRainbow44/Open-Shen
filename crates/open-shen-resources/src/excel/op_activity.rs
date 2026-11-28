@@ -9,7 +9,7 @@ use crate::excel::quest::{Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
-use crate::server::op_activity_schedule::OpActivityScheduleRow;
+use crate::server::activity_schedule::ActivityScheduleRow;
 use crate::server::sign_in_schedule::SignInScheduleRow;
 use crate::table::{MultiTable, Row, Table};
 
@@ -100,8 +100,8 @@ impl Row for OpActivityRow {
 pub struct OpActivityTables {
     /// Empty when the pack has no `Server/SignInSchedule.json`.
     pub sign_in_schedules: Table<SignInScheduleRow>,
-    /// Empty when the pack has no `Server/OpActivitySchedule.json`.
-    pub op_activity_schedules: Table<OpActivityScheduleRow>,
+    /// Empty without `Server/OpActivitySchedule.json`; `activity_id` is an `opActivityId`.
+    pub op_activity_schedules: Table<ActivityScheduleRow>,
     pub sign_in_conds: Table<SignInCondRow>,
     /// By `ConfigId`, each config's days in file order.
     pub sign_in_days: MultiTable<SignInDayRow>,
@@ -177,9 +177,9 @@ fn check_sign_in_schedules(
 /// Official `rewriteDbOpActivityConfig` and `checkDbOpActivityConfig`: no overlap per activity.
 fn check_op_activity_schedules(
     path: &str,
-    rows: Vec<OpActivityScheduleRow>,
+    rows: Vec<ActivityScheduleRow>,
     activities: &Table<OpActivityRow>,
-) -> Result<Table<OpActivityScheduleRow>, PackError> {
+) -> Result<Table<ActivityScheduleRow>, PackError> {
     for (row, schedule) in rows.iter().enumerate() {
         check_window(path, row, schedule.begin_time, schedule.end_time)?;
         if !activities.contains(schedule.activity_id) {
@@ -220,7 +220,7 @@ fn check_window(
     })
 }
 
-fn overlap(first: &OpActivityScheduleRow, second: &OpActivityScheduleRow) -> bool {
+fn overlap(first: &ActivityScheduleRow, second: &ActivityScheduleRow) -> bool {
     first.activity_id == second.activity_id
         && first.begin_time < second.end_time
         && second.begin_time < first.end_time
@@ -242,8 +242,8 @@ mod tests {
         }
     }
 
-    fn op(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> OpActivityScheduleRow {
-        OpActivityScheduleRow {
+    fn op(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> ActivityScheduleRow {
+        ActivityScheduleRow {
             schedule_id,
             activity_id,
             begin_time: UnixMillis(begin),

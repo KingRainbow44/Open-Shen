@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     SignInData, SignInInfo, SignInInfoReq, SignInInfoRsp, op_activity_info,
 };
 use open_shen_resources::{
-    OpActivityScheduleRow, OpActivityTables, SignInCondType, SignInDayRow, SignInScheduleRow,
+    ActivityScheduleRow, OpActivityTables, SignInCondType, SignInDayRow, SignInScheduleRow,
     TypeName,
 };
 use open_shen_types::{Retcode, UnixMillis};
@@ -157,7 +157,7 @@ pub(crate) fn op_activity_infos(tables: &OpActivityTables, now: UnixMillis) -> V
 
 fn op_activity_info(
     tables: &OpActivityTables,
-    row: &OpActivityScheduleRow,
+    row: &ActivityScheduleRow,
 ) -> Option<OpActivityInfo> {
     let activity = tables.op_activities.get(row.activity_id)?;
     let bonus = BonusOpActivityInfo {
@@ -248,8 +248,8 @@ mod tests {
         }
     }
 
-    fn op(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> OpActivityScheduleRow {
-        OpActivityScheduleRow {
+    fn op(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> ActivityScheduleRow {
+        ActivityScheduleRow {
             schedule_id,
             activity_id,
             begin_time: UnixMillis(begin),
@@ -281,10 +281,7 @@ mod tests {
     }
 
     /// Config 1001 needs level 10, 1002 level 40; 1003 has a 3.4 cond type 7.2 never uses.
-    fn tables(
-        sign_ins: Vec<SignInScheduleRow>,
-        ops: Vec<OpActivityScheduleRow>,
-    ) -> OpActivityTables {
+    fn tables(sign_ins: Vec<SignInScheduleRow>, ops: Vec<ActivityScheduleRow>) -> OpActivityTables {
         let unknown = SignInCond {
             kind: TypeName::Unknown("SIGN_IN_COND_AVATAR_NUM".into()),
             param_list: vec![4],

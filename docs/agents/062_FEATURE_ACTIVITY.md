@@ -672,7 +672,7 @@ overrides them (Open questions).
 // open-shen-resources excel/op_activity.rs, ActivityTables::op
 pub struct OpActivityTables {
     pub sign_in_schedules: Table<SignInScheduleRow>,
-    pub op_activity_schedules: Table<OpActivityScheduleRow>,
+    pub op_activity_schedules: Table<ActivityScheduleRow>, // activityId is the opActivityId
     pub sign_in_conds: Table<SignInCondRow>,      // SignInCondExcelConfigData
     pub sign_in_days: MultiTable<SignInDayRow>,   // SignInDayExcelConfigData by ConfigId
     pub op_activities: Table<OpActivityRow>,      // OpActivityExcelConfigData, bonusValue

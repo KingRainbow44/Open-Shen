@@ -18,7 +18,6 @@ pub(crate) mod home_auto_gen;
 pub(crate) mod home_group;
 pub(crate) mod home_wood;
 pub(crate) mod material_delete;
-pub(crate) mod op_activity_schedule;
 pub(crate) mod quest_accept;
 pub(crate) mod reliquary_weight;
 pub(crate) mod reward_plan;
