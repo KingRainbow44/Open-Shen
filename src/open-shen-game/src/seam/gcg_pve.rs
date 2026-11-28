@@ -10,7 +10,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_notify(start_pve);
 }
 
-/// Answered once multi creates the duel, or at once on a refusal.
+/// Never answered: no version maps `GCGPVEStartGameRsp`, so a refusal is only logged.
 fn start_pve(world: &mut World, ctx: &HandlerCtx, req: GCGPVEStartGameReq) {
     let opening = opening_of_type(world, ctx.player, NewActivityType::GcgPve);
     let schedule = opening.map(|(_, schedule)| schedule.0);
