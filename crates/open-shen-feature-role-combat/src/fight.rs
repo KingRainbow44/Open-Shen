@@ -175,11 +175,14 @@ pub(crate) fn level_list(acts: &MultiTable<RoleCombatActRow>, run: &Run) -> Vec<
     levels
 }
 
-/// The act the run stands on; none past its last act.
+/// The act the run stands on; none once the run is finished.
 pub(crate) fn cur_level(
     acts: &MultiTable<RoleCombatActRow>,
     run: &Run,
 ) -> Option<RoleCombatCurLevel> {
+    if run.is_finished() {
+        return None;
+    }
     act_row(acts, run, run.act).map(|row| RoleCombatCurLevel {
         level_id: row.level_id,
         ..RoleCombatCurLevel::default()
@@ -391,6 +394,15 @@ mod tests {
         let expected = [level(911, true), level(902, true), level(903, true)];
         assert_eq!(level_list(&acts, &run), expected);
         assert_eq!(cur_level(&acts, &run), None);
+    }
+
+    #[test]
+    fn a_finished_run_has_no_current_act_even_where_its_act_has_a_row() {
+        let mut run = run();
+        run.act = 2;
+        run.state = RunState::AllFinish;
+
+        assert_eq!(cur_level(&three_acts(), &run), None);
     }
 
     #[test]
