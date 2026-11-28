@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     ActionReasonType, TrialAvatarActivityDetailInfo, TrialAvatarActivityRewardDetailInfo,
     TrialAvatarFirstPassDungeonNotify,
 };
-use open_shen_resources::{NewActivityType, ResourcePack, reward};
+use open_shen_resources::{NewActivityType, ResourcePack, TypeName, reward};
 use open_shen_types::{DungeonId, Retcode, Uid};
 use tracing::{debug, warn};
 
@@ -36,6 +36,9 @@ pub fn start_trial_avatar(
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
     let data = world.resource::<GameData>().0.clone();
+    if !is_trial_avatar_activity(&data, activity) {
+        return Err(Retcode::FAIL);
+    }
     let tables = &data.activity().trial_avatar;
     tables.reward(schedule.0, index).ok_or(Retcode::FAIL)?;
     let trial = tables.trials.get(index).ok_or(Retcode::FAIL)?;
@@ -76,6 +79,12 @@ pub fn first_pass(
     }
 
     Some(notify)
+}
+
+/// Official finds the request's activity by id alone; a schedule of another type has no rewards.
+fn is_trial_avatar_activity(data: &ResourcePack, activity: ActivityId) -> bool {
+    let row = data.activity().activities.get(activity.0);
+    row.is_some_and(|row| row.activity_type == TypeName::Known(NewActivityType::TrialAvatar))
 }
 
 /// Official `isTrialAvatarActivityDungeon`.
@@ -185,6 +194,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 #[cfg(test)]
 mod tests {
     use open_shen_protobuf::Message;
+    use open_shen_types::UnixMillis;
 
     use super::*;
     use crate::testing::*;
@@ -263,7 +273,8 @@ mod tests {
     #[test]
     fn a_start_needs_the_opening_activity_the_owners_world_and_a_known_index() {
         let harness = Harness::open(TRIAL_AVATAR);
-        let closed = Harness::open(IRODORI);
+        let mut closed = Harness::open(TRIAL_AVATAR);
+        closed.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
         let first = TRIAL_INDEXES[0];
 
         let started = start(&harness, UID, TRIAL_AVATAR, first).unwrap();
@@ -274,6 +285,7 @@ mod tests {
             revise_level: None,
         };
         assert_eq!(started, expected);
+        assert!(closed.records().get(ActivityId(TRIAL_AVATAR)).is_some());
         assert_eq!(
             start(&closed, UID, TRIAL_AVATAR, first),
             Err(Retcode::ACTIVITY_CLOSE)
@@ -294,6 +306,15 @@ mod tests {
         let harness = Harness::open(TRIAL_AVATAR);
 
         let started = start(&harness, UID, TRIAL_AVATAR, TRIAL_INDEXES[1]);
+
+        assert_eq!(started, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_start_refuses_an_opening_activity_of_another_type() {
+        let irodori = Harness::open(IRODORI);
+
+        let started = start(&irodori, UID, IRODORI, TRIAL_INDEXES[0]);
 
         assert_eq!(started, Err(Retcode::FAIL));
     }
