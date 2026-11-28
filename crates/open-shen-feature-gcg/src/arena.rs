@@ -459,7 +459,7 @@ fn card_ids(cards: &[GcgCardId]) -> Vec<u32> {
 }
 
 /// Rolls over to the open schedule first, unless an arena duel still has to settle on the run.
-fn edit<T>(world: &mut World, player: Entity, edit: impl FnOnce(&mut GcgArena) -> T) -> T {
+fn edit<T>(world: &mut World, player: Entity, change: impl FnOnce(&mut GcgArena) -> T) -> T {
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
@@ -470,7 +470,7 @@ fn edit<T>(world: &mut World, player: Entity, edit: impl FnOnce(&mut GcgArena) -
     if !in_arena_duel(world, player) {
         roll_over(&mut arena, open);
     }
-    let out = edit(&mut arena);
+    let out = change(&mut arena);
     if arena != before {
         world.entity_mut(player).insert(arena);
     }
