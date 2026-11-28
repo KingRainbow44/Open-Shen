@@ -281,3 +281,17 @@ message TrialAvatarDetailBin {
   // Indexes whose first pass reward was taken, in claim order.
   repeated uint32 received = 2;
 }
+
+// The `feature-activity/sign-ins` part; modelled on the official `PlayerSignInCompBin`.
+message SignInsCompBin {
+  // Ascending schedule id.
+  repeated SignInRecordBin records = 1;
+}
+
+message SignInRecordBin {
+  uint32 schedule_id = 1;
+  uint32 sign_in_count = 2;
+  uint64 last_sign_in_ms = 3;
+  // Claimed days, in claim order.
+  repeated uint32 reward_days = 4;
+}

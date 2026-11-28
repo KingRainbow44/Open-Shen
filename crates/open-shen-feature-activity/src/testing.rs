@@ -2115,8 +2115,22 @@ impl Harness {
         Self::restored(&SaveEnvelope::default())
     }
 
+    /// `new`, with `op` for the pack's sign-in and op activity tables.
+    pub(crate) fn with_op(op: OpActivityTables) -> Self {
+        let mut pack = test_pack();
+        pack.set_activity(ActivityTables {
+            op,
+            ..activity_tables()
+        });
+        Self::restored_in(&SaveEnvelope::default(), pack)
+    }
+
     /// A fresh world with no calendar; the player restored from `envelope`, level 30, logged in.
     pub(crate) fn restored(envelope: &SaveEnvelope) -> Self {
+        Self::restored_in(envelope, test_pack())
+    }
+
+    fn restored_in(envelope: &SaveEnvelope, pack: ResourcePack) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
         registrar.add(CATCHER);
@@ -2125,7 +2139,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(pack),
             now: NOW,
         };
         let parts = registry.new_world(&init, &|_| {});

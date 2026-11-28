@@ -26,7 +26,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`, the Irodori's
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
-  indexes); pinned by
+  indexes), the sign-ins' `SignInsCompBin` and `SignInRecordBin`; pinned by
   `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
@@ -243,8 +243,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
   exec's row), `take_score_reward` and `take_all_score_rewards`.
-- `src/sign_in.rs`: Sign-in schedules from the pack: `OpActivityStateNotify` and
-  `SignInInfoReq`; the reward request answers not open.
+- `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
+  the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
+  auto sign-in at login, the daily refresh, a level up and the refresh timer,
+  `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts and the trial avatar reward are the game seam's.

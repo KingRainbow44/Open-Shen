@@ -1,6 +1,7 @@
 //! Op activity schedules from the pack; no bonus record is kept.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_proto::game::{
     BonusActivityInfoReq, BonusActivityInfoRsp, BonusOpActivityInfo, GetBonusActivityRewardReq,
     GetBonusActivityRewardRsp, OpActivityDataNotify, OpActivityInfo, op_activity_info,
@@ -82,13 +83,15 @@ pub(crate) fn is_open(begin: UnixMillis, end: UnixMillis, now: UnixMillis) -> bo
     begin <= now && now < end
 }
 
+/// Official `isSameDay` over the region's reset, either way round.
+pub(crate) fn same_day(first: UnixMillis, second: UnixMillis, rules: DailyRules) -> bool {
+    boundaries_crossed(first, second, rules) == 0 && boundaries_crossed(second, first, rules) == 0
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::GetSignInRewardReq;
-
     use super::*;
     use crate::sign_in::RANK_SIGN_IN;
-    use crate::sign_in::on_get_sign_in_reward;
     use crate::testing::*;
 
     #[test]
@@ -129,19 +132,13 @@ mod tests {
     }
 
     #[test]
-    fn sign_in_and_bonus_rewards_answer_not_open() {
+    fn bonus_rewards_answer_not_open() {
         let mut harness = Harness::new();
+
         let ctx = harness.ctx();
+        let req = GetBonusActivityRewardReq::default();
+        let bonus = on_get_bonus_activity_reward(&mut harness.world, &ctx, req);
 
-        let sign_in =
-            on_get_sign_in_reward(&mut harness.world, &ctx, GetSignInRewardReq::default());
-        let bonus = on_get_bonus_activity_reward(
-            &mut harness.world,
-            &ctx,
-            GetBonusActivityRewardReq::default(),
-        );
-
-        assert_eq!(sign_in.retcode, Retcode::OP_ACTIVITY_NOT_OPEN.0);
         assert_eq!(bonus.retcode, Retcode::OP_ACTIVITY_NOT_OPEN.0);
     }
 
