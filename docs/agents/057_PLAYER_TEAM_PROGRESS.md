@@ -1429,3 +1429,25 @@ None.
   entry. Shared by the mist trial and the trial avatar activity. Test
   `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`, seen failing first;
   in-game checks under FEA-250 and FEA-362, not run.
+- [11-28-2026] (11:27:00) ACC-186 on `fix/player-core-mp-team-over-quest-lock` (041's L25-4 entries):
+  official 3.4's `initEnterSceneAvatar` checks a scene's specified avatars (and the dungeon and
+  activity teams) first, then in mp mode the player's scene team share when it is not empty, then
+  the quest lock, then the selected team. `lockTeamAvatarByQuest` has no mp check and writes the
+  lock into the scene team through `setSceneTeamAndAddToScene`, `onChangeMpTeamAvatarReq` does not
+  check the lock, and a host's world scene team survives the start of mp. A quest lock can start
+  in mp: only the gallery lock (`lockTeamAvatar`, `lock_team_avatar_guid_vec_`) blocks mp mode, the quest side
+  blocks it only for quests in `mp_block_quest_set_`, and in mp only the world owner's quests
+  that are not single-mode progress. So `mode` now ranks `Mp` above `QuestLock` while `MpTeam` is
+  held; `lock_guids` in co-op also writes the lock as `MpTeam` and keeps the share it replaced,
+  which `unlock_without_sync` (the seam's candidate team stand-in) puts back; co-op starts on a
+  held lock instead of the preset snapshot. `Specified` stays first, as official: the scene
+  teams `set_scene_team` writes are dropped by `specified::enter_scene` before an entry places
+  the field, and what is left at an entry is a specified scene or a lent activity team.
+  Tests `a_quest_lock_taken_in_co_op_becomes_the_share` (replacing
+  `a_quest_lock_wins_over_the_co_op_team`), `a_co_op_team_set_over_a_quest_lock_is_fielded` and
+  `a_quest_lock_held_when_co_op_starts_is_the_share` were seen failing first. Not built: official
+  `syncCurAvatarTeamToSceneTeam` and `lockTeamAvatarByQuest` write no scene team while the player
+  is between scenes (`getCurScene` is empty from `playerLeaveScene` to `Scene::playerEnter`), so
+  a trial made lead or a lock taken then leaves the share and the current avatar as they were;
+  here `lead_with` and `lock_guids` replace `MpTeam` at once, as player-core has no
+  between-scenes signal. Not run in-game.

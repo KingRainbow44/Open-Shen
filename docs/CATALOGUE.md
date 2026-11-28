@@ -958,8 +958,8 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
 Crates: player-core (`team/active.rs`), game (seam `team.rs`, `facts.rs`). Plans: 057, 033. Milestone: M6.
 
 - **ACC-185** Co-op team share: see MP-22.
-- [x] **ACC-186** A trial character granted in co-op joins the player's share and leads it; a quest lock wins over the co-op team.
-  - unit-tested: player-core `a_trial_granted_in_co_op_joins_the_field_and_leads`, `a_quest_lock_wins_over_the_co_op_team`, `unlocking_in_co_op_fields_the_selected_team_led_by_the_unlock_pick`
+- [x] **ACC-186** A trial character granted in co-op joins the player's share and leads it; a quest lock taken in co-op, or held when co-op starts, becomes the share, and a co-op team set over the lock fields over it (official ranks the share before the quest lock).
+  - unit-tested: player-core `a_trial_granted_in_co_op_joins_the_field_and_leads`, `a_quest_lock_taken_in_co_op_becomes_the_share`, `a_co_op_team_set_over_a_quest_lock_is_fielded`, `a_quest_lock_held_when_co_op_starts_is_the_share`, `unlocking_in_co_op_fields_the_selected_team_led_by_the_unlock_pick`
   - see also: WLD-32, QST-69
   - [ ] **In-game:** in co-op, reach a quest step that grants a trial avatar; the trial avatar joins your share of the field and leads it.
 

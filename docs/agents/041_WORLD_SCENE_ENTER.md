@@ -1520,3 +1520,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_co_op_host_revived_after_its_share_died_fields_the_share_again` (a real wipe and revive,
   host side), the candidate lock, third player, `leave_world` and solo-fallback tests cover the
   rest. Not run in-game.
+- [11-28-2026] (11:27:00) L25-4 follow-up on `fix/player-core-mp-team-over-quest-lock` (057, same
+  date): the quest lock held over a co-op entry, listed above as not built, is built in
+  player-core. `ActiveTeam` now shows the held share before the quest lock in co-op, so the entry
+  keeps it by `entry_field`'s rule; a lock taken in co-op, or held when co-op starts, is the share,
+  as official. A specified team still wins: official checks a scene's specified avatars before
+  the share. A trial made lead in co-op while the player is between scenes: official writes no
+  scene team then (no current scene), so the entry keeps the old share, as here; official leads
+  it with the unchanged current avatar, here with the share's first avatar, since `lead_with`
+  already moved the lead to the trial. That lead difference is not built (057's entry). Not run
+  in-game.
