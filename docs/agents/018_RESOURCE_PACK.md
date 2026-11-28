@@ -495,7 +495,8 @@ bun run src/main.ts --dump <dir> --wiki-cache <dir> --out <file> [--lang EN]
 ```
 
 `--dump` is a raw 7.2 dump root in animegamedata2's layout (`ExcelBinOutput/`,
-`BinOutput/GCG/Gcg_DeclaredValueSet/`, `TextMap/`); the pack carries no text maps. The keys it
+`BinOutput/GCG/Gcg_DeclaredValueSet/`, `TextMap/`); the pack carries no text maps. A `--lang`
+that names no text map file is refused. The keys it
 reads are plain in the 7.2 dump. `--wiki-cache` is a folder of Fandom wiki pages, `pages/<slug>.json`
 per page (`{ title, wikitext }`, or `{ title, missing: true }`) and `meta/cat_<slug>.json` per
 category (a title list), the slug being the title with every run of characters outside
@@ -531,23 +532,31 @@ Placeholders, read from the 7.2 rows (every reference of a letter names a row of
 | `$[G<id>]`, anything else | left as written (`G` is a live counter on the table tooltip) |
 
 A `GCGDeclaredValueDamage` writes its `value`; a `GCGDeclaredValueElement` writes the title of
-its element's `GCGElementExcelConfigData` `keywordId` (no element: the row with no `type`,
-Physical DMG). Other declared kinds are left as written; no 7.2 description uses one. 1,280 of
-the 1,287 `$[D` placeholders in 7.2 resolve; the other 7 name keys their set lacks. After
-resolving, `<color=…>`, `</color>` and `{SPRITE_PRESET#<n>}` are dropped and the text maps'
-literal `\n` becomes a newline.
+its element's `GCGElementExcelConfigData` `keywordId`. An element declared with no `value` is
+left as written rather than read as the typeless Physical row, since nothing in 7.2 says so (202
+skills; the wiki says Physical DMG for each of the 142 it fills). Other declared kinds are left
+as written; no 7.2 description uses one. 1,081 of the 1,287 `$[D` placeholders in 7.2 resolve;
+the other 206 are 199 valueless elements and 7 keys their set lacks. After resolving, `<color=…>`, `</color>` and
+`{SPRITE_PRESET#<n>}` are dropped and the text maps' literal `\n` becomes a newline. Every
+placeholder or template still in an entry's text, the player-named `#{REALNAME[..]}` of the
+Wanderer included, is listed once under `unresolved`, with no guess.
 
 Wiki: 7.2 text wins and the wiki fills its gaps. Only an English run looks an entry up, only a
 card or a skill (a character card's page has no effect; its skills have pages of their own), and
 only when its description is empty or still holds a `$[` after resolving. The page title comes
 from the cached category listings, `Genius Invokation TCG Cards` for cards and
 `Character Card Skills` for skills: the one title equal to the name or starting with
-`<name> (`, or, when a skill fits several, the one that is `<name> (<its character's name>)`.
-No single title, no lookup. The page's infobox `effect` is written raw (wikitext) under `wiki`,
+`<name> (`, or, when a skill fits several, the one that is `<name> (<its character's name>)`
+(a skill several character cards list takes the lowest card id's name). No single title, no
+lookup. An entry another entry of its kind shares a name with is not looked up at all: 7.2's
+same-named rows are often variants with other effects (PvE and boss copies), so the page would
+be a guess. It carries `sameName`, the other ids, instead. The page's infobox `effect` is written raw (wikitext) under `wiki`,
 beside the 7.2 text, never merged into it. A page or listing missing from the cache is fetched
 from the wiki's API with a generic user agent, at most one request a second shared with other
-users of the cache through `meta/.rate` (the last request's Unix time), and cached; a missing page
-is cached as missing.
+users of the cache through `meta/.rate` (the last request's Unix time, read and written under the
+exclusive `flock` the other cache users take), with a 30 second timeout and one retry on a 5xx,
+and cached by writing a temporary file and renaming it. Only a `missingtitle` reply is cached as
+a missing page; any other API error stops the run and caches nothing.
 
 Output: a JSON array sorted by `kind` (`card`, `character`, `skill`), then `id`, empty fields
 left out:
@@ -562,25 +571,34 @@ left out:
 ]
 ```
 
-An entry the wiki filled also carries `"wiki": { "title": "<page>", "effect": "<wikitext>" }`.
+An entry the wiki filled also carries `"wiki": { "title": "<page>", "effect": "<wikitext>" }`;
+one it skipped for a namesake carries `"sameName": [<id>, ..]`, and one whose text kept a
+placeholder `"unresolved": ["$[D__KEY__ELEMENT]"]`.
 
 Unit-tested with `bun test` on hand-written rows (no in-game check: the client never sees the
 output): `merges the split and medium text maps of one language and no other`,
+`refuses a language no text map file has, reading it literally`,
 `hashes a declared value key as the 7.2 sets do`,
 `resolves card, character, skill and keyword references to their names`,
 `picks a keyword title's variant when the reference names it`,
 `writes a declared damage value and its element's keyword title`,
+`leaves an element the set declares without a value as written`,
 `leaves a live counter and an unknown key as written`,
 `drops colour tags and sprites and turns literal newlines into newlines`,
 `writes only card game rows that carry text, with their skills`,
+`lists the placeholders and templates it left as written, once each`,
 `sorts entries by kind then id`, `names a cache file as the shared cache does`,
 `finds the one fitting title, or the one naming the skill's character`,
 `reads the effect from a card game infobox`,
 `looks up the wiki only for cards and skills whose 7.2 text leaves a gap`,
+`skips the wiki for a gap entry whose name another entry of its kind carries, naming them`,
+`titles a skill two character cards list after the first of them`,
 `reads a cached page without fetching`,
 `fetches a missing page once and caches it as missing`,
+`refuses an API error other than a missing page and caches nothing`,
 `caches a fetched page under the title asked and the one it redirects to`,
-`fetches every batch of a category listing once`.
+`fetches every batch of a category listing once`,
+`retries a request the wiki answered with a 5xx once, a second later`.
 
 ### `Server/` overlay format
 
@@ -1467,3 +1485,14 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   same skill; the misses were wording, a skill the wiki holds at another version, and 7.2 texts
   that carry no number themselves (`Deals $[K150].`). The output is not committed (game text).
   PLT-179 is done.
+- [11-28-2026] (18:55:40) `gcg-text` review fixes: an element declared with no value is left as
+  written, not read as Physical; placeholders and templates left as written (the Wanderer's
+  `#{REALNAME[..]}` included) are listed under `unresolved`; a gap entry with a same-named 7.2
+  row of its kind skips the wiki and lists the namesakes under `sameName`; a skill several
+  character cards list takes the first card's name; JSON reads go through one documented cast; a
+  `--lang` with no text map is refused; requests take the shared cache's `flock` on
+  `meta/.rate`, time out after 30 seconds and retry a 5xx once; only a `missingtitle` reply is
+  cached as missing, and cache files are written then renamed. 24 `bun test` tests, the new ones
+  seen failing first; prettier, `tsc --noEmit` and the tests pass. Run on the 7.2 dump: 3,641
+  entries, 142 with wiki text (every one a valueless-element skill the wiki gives as Physical
+  DMG), 178 with `sameName` (all 21 earlier wiki matches among them), 205 with `unresolved`.
