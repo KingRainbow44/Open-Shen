@@ -485,7 +485,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 
-- [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags: 7.2 sends a reward-type entry list with two city sets each, 009 11-27-2026 22:21:02): PRO-97
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader): PRO-97
 - [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)

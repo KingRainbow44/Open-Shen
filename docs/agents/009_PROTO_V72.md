@@ -5546,3 +5546,50 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`,
     `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
     In-game: PRO-313, not run.
+- [11-28-2026] (15:50:44) `feat/protocol-field-meaning-recovery`, CHECKLIST section 4's client
+  recovery items, by static analysis of the 7.2 client. Where the 7.2 code loads a text whose key
+  is only filled in at run time, the 7.1 client's code for the same branch (found by its bytes)
+  names the key.
+  - Mapped: `InvestigationMonsterInfo.is_area_locked` 3 (FEA-152). The Enemies page fill
+    (0x14B931880) copies the bool at 0x4A (3) into its record at 0x45 and 0x49 (4) at 0x44. The
+    track button (0x14B96F530) reads 0x45 when the place's scene is not unlocked (0x153A506D0, the
+    scene dictionary at the manager's 0x1F8) and shows the "rest of the map locked" hint on true,
+    "not discovered" on false (`INVESTIGATION_REST_MAP_LOCKED` and `INVESTIGATION_NOT_DISCOVER`
+    in the 7.1 code). Official 3.4 sets the flag to `!isAreaUnlocked` of the group's area, which
+    the server already fills. 4 stays unmapped (no reader; Starlight-Protocol's 7.0 names the
+    7.0 class's other new bool `is_respawning`). Golden test
+    `v72_investigation_monster_info_carries_the_area_lock_at_3`.
+  - Mapped: `ChapterStateNotify.need_begin_time` 8 (nested `is_limit` 14, `config_need_begin_time`
+    12) and `need_player_level` 11 (nested `config_need_player_level` 7, `is_limit` 11) (PRO-164).
+    The 21105 handler (0x153490C80) opens the unable-to-begin notice (0x150A91400, state 1:
+    `ChapterNoticeDialog`, state 2 `ChapterBeginDialog`, state 3 `ChapterCompleteDialog` in the
+    7.1 code) with the chapter id and the negation of 8's bool. The notice dialog (0x14B4750F0,
+    flag stored at 0x234 by 0x14B4756A0) shows the chapter row's begin time string only while the
+    flag is clear (`QUEST_DIALOG_DETAIL_TIME_NEED` in the 7.1 code), and compares the player's
+    level with the row's itself (`QUEST_DIALOG_DETAIL_PLAYERLEVEL_NEED`). So 8 is the begin time,
+    11 the level by elimination; 11's bool, when set, opens the quest page (0x150A942C0). The
+    two nested types are paired by field overrides. Golden tests
+    `v72_chapter_state_notify_carries_the_begin_time_at_8` and
+    `v72_chapter_state_notify_carries_the_player_level_at_11`.
+  - Not settled, live trace wanted: `GetCityReputationMapInfoRsp`'s bools 2, 10 and 3 (PRO-97).
+    Their getters on the map model (0x14AF96E50 for 0x18, 0x14AF96E70 for 0x19, 0x14AF96E90 for
+    0x1A) and the any-of-three check (0x14AF96EB0) are reached only from the method table
+    (0x142CB0D60 to 0x142CB0D90), and the 7.1 client's counterparts have no code caller either,
+    so the map page reads them from script. Trace: hook the four getters, open the map with the
+    server sending only 2 set, then only 10, then only 3, and note which mark each one lights on
+    the reputation entry (new request, new bounty, or the third).
+  - Not settled, live trace wanted: `ExpeditionActivityDetailInfo` 2 and 6 (PRO-182). The detail
+    getter (0x14ED53F10) has no code caller. Trace: with the expedition event open, hook the
+    detail getter and read which uint32 the page shows as the current challenge and which as
+    the count. The commands stay blocked on the client lacking `ExpeditionStartReq`, so nothing
+    is built either way.
+  - Not settled: `PlayerEyePointStateNotify` 13 and 14 (PRO-34, WLD-360). The client never reads
+    them, so no trace can order them; a capture of the notify for a region with known config and
+    group ids would.
+  - Not settled: `GetPlayerTokenRsp`'s white list and watchdog bools among 74, 646 and 1352
+    (PLT-92). The reply's handler is virtualized; a trace of it shows nothing a static read could
+    not. A live try that sets each bool in turn through the gate's live remap and compares the
+    login would only show an effect the 7.2 client may not have.
+  - Not settled: the real stop reminder notify (PRO-45, WLD-160) and `SetLimitOptimizationNotify`
+    (WLD-365): no new reader beyond the 11-20 entries. `TrialAvatarActivityRewardDetailInfo`'s
+    five bools (PRO-308) and the `TribalReputation` fields (FEA-315) were not reached this pass.

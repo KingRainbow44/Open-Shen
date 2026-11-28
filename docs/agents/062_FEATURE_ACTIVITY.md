@@ -5120,3 +5120,9 @@ most need an operator calendar entry, set through admin:
   settle of `playerLeave`: it counts the try, raises no finish event on a cancel and sends nothing
   of its own, and the gallery goes with the scene, so no `MistTrialSettleNotify`; only
   `DungeonSettleNotify` result 3. FEA-252 gains an unticked in-game check.
+- [11-28-2026] (15:50:44) `feat/protocol-field-meaning-recovery` (PRO-182, PRO-308): still open.
+  Live trace wanted for `ExpeditionActivityDetailInfo` 2 and 6: with the expedition event open,
+  hook the detail getter (0x14ED53F10, no code caller) and read which uint32 the page shows as the
+  current challenge and which as the count. `TrialAvatarActivityRewardDetailInfo`'s five bools
+  were not reached; the class's size calculator is 0x149DAD130 (bools at 0x28, 0x29, 0x30, 0x31
+  and 0x32), the place to start for their readers.
