@@ -4753,9 +4753,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [11-28-2026] (00:25:20) `fix/proto-v72-field-audit-batch-17`, PRO-148's batch 17, the long tail:
   the next 40 server-sent messages the server can send that a 7.2 client session's server log never
   shows, in reverse name order from `GetAuthkeyRsp`, where batch 16 stopped, to
-  `GCGDSChangeFieldRsp`, plus the nested types they carry, all from static analysis of the 7.2
-  client by batch 8's method. Skipped: `GetAllMailRsp`, read by the 11-26 batch, and
-  `GadgetTalkChangeNotify`, which the log now shows.
+  `GCGDSChangeDeckNameRsp`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. Skipped: `GetAllMailRsp`, read by the 11-26 batch,
+  `GadgetTalkChangeNotify`, which the log now shows, and `GetAllMailNotify`, which the 7.2 client
+  only writes (its class has no reader) and the server only receives.
   - No wrong number or type: every mapped field sits at the tag, wire type and field type the
     parser and the field table give, and no shared instance name pairs with a different v72
     field, so no override, proto line or golden test changes.
@@ -4767,18 +4768,18 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     it, and its sort, 0x147ACA8A0, puts mails whose bool at 12 is set or whose item list is empty
     last, then mails with a nonzero 10 first, then the larger 8 first, so `is_attachment_got` 12,
     `importance` 10 and `send_time` 8).
-  - Already client-pinned, the parser agrees (19, plus 30 nested types):
+  - Already client-pinned, the parser agrees (18, plus 30 nested types):
     `GCGWorldChallengeUnlockNotify`, `GCGStartArenaChallengeRsp`, `GCGSkillPreviewNotify`,
     `GCGSettleOptionRsp`, `GCGSettleNotify` (its oneof at the case enum's arena 512 and PvE
     activity 1481), `GCGSetArenaDeckRsp`, `GCGOperationRsp`, `GCGLevelChallengeDeleteNotify`,
     `GCGInitFinishRsp`, `GCGGrowthLevelTakeRewardRsp`, `GCGGetArenaScheduleInfoRsp`,
     `GCGGetArenaHonorCharacterInfoRsp`, `GCGGetArenaHistoryInfoRsp`,
     `GCGGetArenaHistoryDeckDetailInfoRsp`, `GCGGameBriefDataNotify`, `GCGDSFieldUnlockNotify`,
-    `GCGDSDeleteDeckRsp`, `GCGDSChangeFieldRsp`, `GetAllMailNotify`; the eight arena infos the
-    replies carry, `GCGArenaSettle`, `GCGPVEActivitySettle`, `GCGGameBriefData`,
-    `GCGPlayerBriefData`, the twelve skill preview and onstage change types,
-    `GCGMsgPhaseChange`, `GCGPhaseDetail`, `Discover` (4 a packed uint32 list),
-    `GCGMsgUpdateController`, `GCGMsgAddDice` and `GCGCostReviseInfo`.
+    `GCGDSDeleteDeckRsp`, `GCGDSChangeFieldRsp`; the eight arena infos the replies carry,
+    `GCGArenaSettle`, `GCGPVEActivitySettle`, `GCGGameBriefData`, `GCGPlayerBriefData`, the
+    twelve skill preview and onstage change types, `GCGMsgPhaseChange`, `GCGPhaseDetail`,
+    `Discover` (4 a packed uint32 list), `GCGMsgUpdateController`, `GCGMsgAddDice` and
+    `GCGCostReviseInfo`.
   - Settled by name and elimination, no change (7, plus 7 nested types and the duel messages
     below): `GetAuthkeyRsp` (`game_biz` 5 and `auth_appid` 12 by name, `authkey` 1 the last
     string; the field table holds only the dump's six fields), `GCGTCTavernInfoNotify` (five
@@ -4797,13 +4798,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     up 2040), none of which the server builds.
   - Shared types at base's numbering, as earlier passes read them (6): `ItemParam`,
     `ProfilePicture`, `EquipParam`, `MailItem`, `MaterialDeleteInfo` and `Uint32Pair`.
-  - Checked by their parsers, single fields or one field per type (13, plus their nested types):
+  - Checked by their parsers, single fields or one field per type (14, plus their nested types):
     `GetAllUnlockNameCardRsp`, `GetActivityShopSheetInfoRsp`, `GCGTCTavernChallengeUpdateNotify`,
     `GCGTCInviteRsp`, `GCGMessagePackNotify`, `GCGLevelChallengeFinishNotify`,
     `GCGInviteBattleNotify`, `GCGHeartBeatNotify`, `GCGGrowthLevelRewardNotify`,
     `GCGDuelPrepareRsp`, `GCGDSDeckUpdateNotify`, `GCGDSDeckSaveRsp` (`create_time` 11 read as a
-    fixed32), `GCGDSDeckCodeRsp`; `GCGTCTavernChallengeData` and the other duel messages and cost
-    infos the pack carries (`GCGMsgDiceReroll`'s side list at 10 read packed or not).
+    fixed32), `GCGDSDeckCodeRsp`, `GCGDSChangeDeckNameRsp`; `GCGTCTavernChallengeData` and the
+    other duel messages and cost infos the pack carries (`GCGMsgDiceReroll`'s side list at 10
+    read packed or not).
   - Left unmapped, the server fills them, as earlier passes left them: `GCGGameBriefData`'s
     `game_uid` and `verify_code` (the uint32s at 3 and 15, whose instance names only two unmapped
     7.2 commands share), and `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s sequence,
@@ -4817,7 +4819,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `festival_mode_type` is a candidate for each), `GCGGrowthLevelTakeRewardRsp` 2,
     `GCGPlayerBriefData` 2, `GCGDSChangeFieldRsp` 1, `GCGMsgSkillLimitsChange` 13 and 14 and
     `GCGLimitsInfo` 4 and 13.
-  - Next pass, from `GCGDSChangeDeckNameRsp` down: the deck, card face and card back replies and
+  - Next pass, from `GCGDSChangeCurDeckRsp` down: the deck, card face and card back replies and
     notifies, `GCGCancelArenaChallengeRsp`, `GCGBossChallengeUpdateNotify`, `GCGBackToDuelRsp`,
     `GCGAskDuelRsp`, the invite battle reply and notify, `GalleryPreStartNotify`, the gadget
     notifies and on through the rest of the alphabet.
