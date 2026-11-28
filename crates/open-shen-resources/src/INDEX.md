@@ -344,7 +344,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
 - `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window and
-  dungeon list), `LeyLineLevelRow` (the obfuscated difficulty, `reviseLevel`), `LeyLineDungeonRow`.
+  dungeon list), `LeyLineLevelRow` (the obfuscated difficulty, `reviseLevel`), `LeyLineDungeonRow`,
+  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3).
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
