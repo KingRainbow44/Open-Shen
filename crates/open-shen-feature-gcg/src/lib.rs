@@ -13,6 +13,7 @@ pub mod model;
 mod persist;
 pub mod progress;
 pub mod proto;
+pub mod pve;
 pub mod scene;
 pub mod tavern;
 #[cfg(test)]

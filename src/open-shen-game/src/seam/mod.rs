@@ -31,6 +31,8 @@ mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 pub(crate) mod gacha;
 mod game_time_lock;
+#[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
+mod gcg_pve;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) mod hide_and_seek;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
@@ -237,6 +239,10 @@ fn build(r: &mut Registrar) {
         {
             tavern::register(r);
         }
+    }
+    #[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
+    if r.has(open_shen_feature_activity::PLUGIN.name) && r.has(open_shen_feature_gcg::PLUGIN.name) {
+        gcg_pve::register(r);
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {

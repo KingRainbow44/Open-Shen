@@ -62,7 +62,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   duel up, forgets it and is answered at once, as official. A start whose checks pass gives an
   active duel up first (official `startSingleGame`); one still being created refuses it. A
   forwarded ask is answered by multi's reply, a forwarded back by none yet (`on_back_reply` sets
-  state).
+  state). `start_pve`, the 7.2 PvE activity start the game seam calls with the opening activity's
+  schedule (`pve::plan_start`, then created like a level start, recording no level to restart);
+  unanswered, as no version maps `GCGPVEStartGameRsp`, a refusal only logged.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
@@ -98,8 +100,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its
   `WeekState` and `TavernScene`, the runtime `GcgTavernRefreshed` and `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, the runtime `GcgPreLevel` (the last level started, for a restart),
-  `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `BusinessType` (with `Arena`)
-  and its proto number.
+  `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `BusinessType` (with `Arena`
+  and `PveActivity`) and its proto number.
 - `src/persist.rs`: The six `feature-gcg/*` save parts with golden tests.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
@@ -112,6 +114,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   checks) and the `GCGGrowthLevelTakeRewardReq` handler (bag check, mark taken, grant,
   `GCGGrowthLevelRewardNotify`).
 - `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the opening
+  schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
+  affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel.
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
   then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
@@ -132,7 +137,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `RefreshTavernCats` and the two
   tavern broadcasts captured, the tavern unlock item 107020, a tavern of three regulars on
-  two seatings with their invite points, and two arena schedules with 7.2's value row;
+  two seatings with their invite points, two arena schedules with 7.2's value row, and one PvE
+  challenge playing game 1;
   `advance_to` moves the wall clock and fires the timers due.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
@@ -158,4 +164,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
   dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons, and
-  both arena tables load with rows, the value row with its fail and win limits (3, 5).
+  both arena tables load with rows, the value row with its fail and win limits (3, 5), and every
+  PvE challenge offers three levels that are game rows and two affix lists.

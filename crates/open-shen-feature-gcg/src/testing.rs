@@ -11,10 +11,10 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgArenaScheduleRow, GcgArenaValueRow,
     GcgCardFaceRow, GcgCardRow, GcgCharRow, GcgDeckCosmeticRow, GcgDeckStorageRow,
-    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgSceneConstNpcRow,
-    GcgSceneDistributionRow, GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse,
-    ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table,
-    WeaponTables,
+    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveChallengeRow,
+    GcgPveLevel, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgTables,
+    GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, LocalTime, MaterialRow, OpenStateRow,
+    QuestTables, ResourcePack, Table, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -43,6 +43,9 @@ pub(crate) const INVITE_SIT: u32 = 104;
 pub(crate) const INVITE_STAND: u32 = 105;
 /// The arena schedule `NOW` falls in; schedule 1 ended before it.
 pub(crate) const ARENA_SCHEDULE: u32 = 2;
+/// PvE challenge 1001 of this schedule plays game 1.
+pub(crate) const PVE_SCHEDULE: u32 = 5_143_001;
+pub(crate) const PVE_CHALLENGE: u32 = 1001;
 
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
@@ -148,6 +151,7 @@ pub(crate) fn gcg_tables() -> GcgTables {
         scene_const_npcs: Table::from_rows("regulars", tavern_regulars()).unwrap(),
         arena_schedules: Table::from_rows("arena schedules", arena_schedules()).unwrap(),
         arena_values: Table::from_rows("arena values", vec![arena_value()]).unwrap(),
+        pve_challenges: Table::from_rows("pve challenges", vec![pve_challenge()]).unwrap(),
         limits: GcgLimits {
             deck_size: 4,
             character_count: 2,
@@ -168,6 +172,15 @@ fn arena_schedules() -> Vec<GcgArenaScheduleRow> {
         schedule(1, "2026-11-01 04:00:00", "2026-11-16 03:59:59"),
         schedule(ARENA_SCHEDULE, "2026-11-16 04:00:00", "2026-12-01 03:59:59"),
     ]
+}
+
+fn pve_challenge() -> GcgPveChallengeRow {
+    GcgPveChallengeRow {
+        id: PVE_CHALLENGE,
+        schedule_id: PVE_SCHEDULE,
+        level_list: vec![GcgPveLevel { id: 1 }],
+        affix_lists: vec![vec![101], vec![100_121]],
+    }
 }
 
 /// 7.2's row: three losses or five wins end a run.
