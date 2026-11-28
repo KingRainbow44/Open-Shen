@@ -562,11 +562,13 @@ mod tests {
     };
     use crate::equip::check_wear;
     use crate::proto::AvatarCompBin;
+    use crate::team::specified::set_entry_team;
     use crate::team::tests::born;
     use crate::team::{Teams, change_avatar};
     use open_shen_protobuf::Message;
     use open_shen_resources::{Area, ResourcesConfig};
 
+    const LENT: TrialGrant = TrialGrant::TrialAvatarActivity;
     const MAIN: MainQuestId = MainQuestId(306);
     const GRANT: TrialGrant = TrialGrant::Quest {
         main: MAIN,
@@ -966,6 +968,30 @@ mod tests {
         let preset = &teams.presets[&teams.current];
         assert_eq!(preset.last_current, Some(traveler));
         assert!(!preset.avatars.contains(&guid));
+    }
+
+    #[test]
+    fn leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        let player = harness.player;
+        let mut lend = |trial_id| {
+            let mode = GrantMode::Force;
+            let lent = grant(&mut harness.world, player, trial_id, LENT, mode);
+            lent.unwrap().unwrap()
+        };
+        let first = lend(TRIAL);
+        let second = lend(LUMINE_TRIAL);
+        set_entry_team(&mut harness.world, player, &[first, second]);
+        harness.set_now(NOW.saturating_add(std::time::Duration::from_secs(5)));
+
+        change_avatar(&mut harness.world, player, second, |_| true).unwrap();
+        let teams = harness.world.get::<Teams>(player).unwrap();
+        let lead = teams.presets[&teams.current].last_current;
+        let led = harness.world.get::<ActiveTeam>(player).unwrap().current;
+
+        assert_eq!(lead, Some(traveler));
+        assert_eq!(Some(led), by_guid(&harness.world, player, second));
     }
 
     #[test]
