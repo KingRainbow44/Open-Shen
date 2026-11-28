@@ -257,16 +257,20 @@ with a refusal at once (step 3).
 
 Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on_request`):
 
-1. `judge::guest_can_apply(world, guest, host) -> Result<(), Retcode>`: host is not self
-   (`RET_FAIL`); multiplayer open state is open (`RET_MP_OPEN_STATE_FAIL`); the guest does not
-   block the host (`RET_MP_PLAYER_IN_BLACKLIST`, official's place: after the self check and the
-   1226 mp block, which has no fact here, before `checkMpModeAvailability`); the guest is in its own
-   big world's main scene, not a dungeon or home (`RET_MP_NOT_IN_MY_WORLD`,
+1. `judge::guest_can_apply(world, guest, host) -> Result<(), Retcode>`: multiplayer open state
+   is open (`RET_MP_OPEN_STATE_FAIL`); host is not self (`RET_FAIL`); the guest does not block the
+   host (`RET_MP_PLAYER_IN_BLACKLIST`, official's place: after the self check and the 1226 mp
+   block, which has no fact here, before `checkMpModeAvailability`); co-op is available
+   (`checkMpModeAvailability`); the guest is in its own big world's main scene, not a dungeon or home (`RET_MP_NOT_IN_MY_WORLD`,
    `RET_MP_PLAYER_IN_DUNGEON`); the own world is not in multiplayer mode, so it has no other
    player and its flag is off (official `isInMpMode` reads the flag, which outlives the last
    guest; `RET_MP_IN_MP_MODE`); no apply in flight (`RET_MP_OTHER_ENTERING`); not entering a
    scene (`RET_MP_TARGET_ENTERING_OTHER`). The notify sent on carries the guest's `PlayerCard`
-   with its own blacklist as `blacklist_uid_list`, as official's card does.
+   with its own blacklist as `blacklist_uid_list`, as official's card does. The agreed-result
+   and match-join rechecks run `judge::guest_can_still_join`, the same checks without the
+   blacklist and the apply in flight, as official's rechecks read neither. A block is not seen
+   while the player's social cache is still loading (066: the cache refuses only once `Ready`),
+   so an apply sent in the first moments after login or a co-op transfer passes a blacklist.
 2. Insert `Applying { host, since }` on the guest; `runtime::defer` the async apply; respond
    `PlayerApplyEnterMpRsp { retcode: 0, target_uid }`. `Applying` blocks another apply for
    `applying_window` (10 s, the official `mp_apply_timer_` started in `onApplyEnterMpBegin`) and
@@ -573,8 +577,9 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   (`RET_MP_PLAYER_NOT_ALLOW_ENTER`). A dungeon or mp play host's agreed guest gets none: as
   official, the host's own answer below lets it in, so no join can arrive before its allowance.
 - `JoinHostWorld` is executed on the guest's world as official `onGuestUnitAgreedResultNotify`:
-  `guest_can_apply` without the in-flight check, refused with 071's `join::agreed_result`
-  (`PlayerMatchAgreedResultNotify` `REASON_SELF_MP_UNAVAILABLE`, the guest stays home); else the
+  `guest_can_still_join` (the apply checks without the blacklist and the in-flight check),
+  refused with 071's `join::agreed_result` (`PlayerMatchAgreedResultNotify`
+  `REASON_SELF_MP_UNAVAILABLE`, the guest stays home); else the
   host's game is located (`player.locate`) and asked over `R.game.{id}.mp.match_join`
   (`MpMatchJoinReq { guest_uid, host_uid, match_type, guest_world_level }`, 5 s), the official
   `PlayerApplyEnterMpAfterMatchAgreedNotify`. A host not online, no world holding it there, or no
@@ -590,7 +595,7 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   the match server id check (one multi), the data version check (official config, off) and the
   host unit removal with `MATCH_UNIT_REMOVE_OP_MP_UNAVAILABLE` on an unenterable world (multi has
   no such remove reason; 037).
-- Back on the guest's world (`answered`): a `REASON_SUCC` for a guest `guest_can_apply` now
+- Back on the guest's world (`answered`): a `REASON_SUCC` for a guest `guest_can_still_join` now
   refuses turns into `REASON_SELF_MP_UNAVAILABLE`, as an agreed apply is checked again; the
   reason goes out through `agreed_result`, and only a success moves the guest:
   `leave_world(uid, Transfer(player_uid = host))` with `CoopReason::MatchJoin`. The reason picks
@@ -1175,6 +1180,8 @@ Unit tests:
   `an_applicant_whose_card_blocks_anyone_in_the_world_is_refused`,
   `the_blacklist_refuses_after_the_host_lookup_and_before_the_scene_and_slots`,
   `applying_to_a_player_you_block_is_refused_after_the_self_check`,
+  `applying_to_a_player_you_block_is_refused_after_the_open_state_check`,
+  `a_no_enter_host_refuses_a_blocked_applicant_with_blacklist`,
   `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`,
   `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
 - `apply.rs` (two worlds, in-process broker, paused time):
@@ -1183,7 +1190,9 @@ Unit tests:
   `a_result_after_the_applying_window_still_reaches_the_guest`,
   `the_applying_window_blocks_a_second_apply_for_ten_seconds`,
   `a_pending_host_is_refused_like_an_absent_one`,
-  `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`.
+  `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`,
+  `an_apply_forwards_the_applicants_blacklist_on_its_card`,
+  `an_agreed_result_admits_a_guest_who_blocked_the_host_after_applying`.
 - `admit.rs`: `coop_reason_maps_joins_to_team_join_and_returns_to_team_back`,
   `coop_reason_uses_enter_home_and_exit_home_for_homes`,
   `a_host_target_arrives_at_the_hosts_position`, `an_allowed_guest_is_admitted_once`,
@@ -2351,8 +2360,11 @@ the feature each proves:
   the applicant or is on the applicant card's `blacklist_uid_list`. Both are built in that
   order (Applying and accepting, above), and the apply notify's card now carries the applicant's
   blacklist. The blacklists are 066's cache, so without `feature-social` only the card's list
-  refuses. The guest check sits in `guest_can_apply`, so the agreed-result and match-join
-  rechecks refuse a blocked host too, which official's own rechecks do not read. Tests listed
-  under Tests, plus `an_applicant_whose_card_blocks_the_host_is_refused_without_asking` and
-  `the_apply_notify_carries_the_applicants_blacklist`, seen failing first. In-game: MP-5's
-  blacklist check (rerun) and MP-9's new 1224 check, not run.
+  refuses. Tests listed under Tests, plus
+  `an_applicant_whose_card_blocks_the_host_is_refused_without_asking`, seen failing first.
+  In-game: MP-5's blacklist check (rerun) and MP-9's new 1224 check, not run.
+- [11-28-2026] (13:18:31) On the same branch, after review: the 1224 check moved out of the checks the
+  agreed-result and match-join rechecks share, so those run as `guest_can_still_join` and admit
+  a guest who blocked its host after applying or matching, as official's rechecks do (they read
+  only the scene, `checkMpModeAvailability` and `isInMpMode`).
+  `an_agreed_result_admits_a_guest_who_blocked_the_host_after_applying` seen failing first.

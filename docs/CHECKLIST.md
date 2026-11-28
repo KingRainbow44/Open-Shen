@@ -203,7 +203,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   neither side read a blacklist. Official 3.4 refuses on both, and now so does the server: the
   applicant's own block of the target answers 1224, and the host's world refuses with reason
   `PLAYER_IN_BLACKLIST` when any of its players blocks the applicant or is on the applicant
-  card's blacklist (033, 11-28 entry). Tests: MP-5, MP-9.
+  card's blacklist (033, 11-28 entry). Tests: MP-5 (the in-game rerun), MP-9 (the 1224 unit
+  tests and a new in-game check), MP-12 (the host side's unit tests).
 
 ## 2. Unbuilt work
 
