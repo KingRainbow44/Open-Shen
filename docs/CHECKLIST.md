@@ -478,13 +478,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the detail's record fields, the boss's dungeon and difficulty unlock, 083 open questions): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 - [ ] client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout): PLT-282
-- [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (which `ChapterStateNotify` nested message is the level, which the begin time): PRO-164
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`): PRO-182
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
 - [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
-- [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id): GCG-103
+- [ ] client recovery (`GCGPVEStartGameRsp` has no 7.2 command id: no static reader tells the reply apart, live trace in 074): GCG-103
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags: 7.2 sends a reward-type entry list with two city sets each, 009 11-27-2026 22:21:02): PRO-97
@@ -492,8 +491,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
 - [ ] client recovery (`InvestigationMonsterInfo` bools 3 and 4: which one is `is_area_locked`, no located reader): FEA-152
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
-- [ ] client recovery (`JourneyInvitePickGameReq`, and which of 23809 and 26712, 24510 and 6993, 25599 and 21488 is which `GCGPick*` request and reply): GCG-104
-- [ ] client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
+- [ ] client recovery (which of 24510 and 6993 answers `GCGPickSelectReq` and which `GCGPickConfirmReq`, which of 25599 and 21488 answers detail and which give up; live trace in 074): GCG-104
 - [ ] client recovery (`PlayerApplyCreateBlueprintResultNotify` has no 7.2 command id, and whether the 7.2 create reply waits on the owner's answer): HOM-77
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): PRO-34
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): WLD-360
@@ -579,6 +577,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (072 Q1): FEA-195
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
+- [ ] human decision (074 open question 5: how a 7.2 player starts a pick duel; the 7.2 client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`): GCG-104
 - [ ] human decision (075 open question 1: which empty slot a save takes, and whether a saved slot holds the searched code or a new publish of its layout): HOM-76
 
 - [ ] human decision (080 open question "Per-row provenance": a row field or the README sentence): QST-96
@@ -648,7 +647,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`): FEA-286
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58, FEA-358
-- [ ] prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`): GCG-104
 - [ ] prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`): PRO-177
 - [ ] prerequisite (the 7.2 client lacks `QuestUpdateQuestTimeVarNotify`): PRO-165
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263
@@ -708,6 +706,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
 - [ ] server data (079 "GCG card preview flags"): GCG-68
 - [ ] server data (079 "GCG match punish times"): GCG-46
+- [ ] server data (079 "GCG pick draft rules"): GCG-104
 - [ ] server data (079 "GCG PvE affix skills"): GCG-103
 - [ ] server data (079 "GCG PvE intentions"): GCG-68
 - [ ] server data (079 "GCG skill configs"): GCG-81

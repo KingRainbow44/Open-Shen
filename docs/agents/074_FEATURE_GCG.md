@@ -1276,7 +1276,18 @@ lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` wit
   `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) names a skill in no 7.2 table, client or
   `BinOutput/GCG`, with the text "+1 HP" to "+30 HP"; which side's characters gain the HP is
   server data (`079#gcg-pve-affix-skills`).
-- Not built: `GCGPVEStartGameRsp` has no 7.2 id (being recovered), the skill affixes wait on
+- Client recovery of `GCGPVEStartGameRsp` (static, 11-28-2026), not settled. 330's one sender is
+  the activity module's start method (0x14ED4DF20: level, game and affix list); it sets no
+  waiting state a reply would clear. Every retcode-only reply the card game module dispatches
+  and 7.2 leaves unmapped only toasts its retcode: 8536, 27561, 29455 and 29971, beside the pick
+  replies 21488 and 25599 and the replay reply 2093 (its handler names `GCG_REPLAY_EXPIRE`). The
+  activity module's dispatcher (0x14ED85190) holds about 60 more unmapped retcode-only replies.
+  Nothing static tells which one answers 330.
+  Live trace wanted: trace the card game module's packet dispatcher (`EFKFMKDLOLG.HPOPEGPLJIP`,
+  0x1505D1CC0) and the activity module's (`FAADFHMCNDG.HGAPJLHBOGA`, 0x14ED85190) against the
+  official server; press start on a card game PvE level and read the cmd id of the first
+  packet either one receives after 330 goes out.
+- Not built: `GCGPVEStartGameRsp` has no 7.2 id (live trace above), the skill affixes wait on
   their recording, and the activity's own info block belongs to 062's activity handlers.
 
 **Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
@@ -1286,11 +1297,6 @@ lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` wit
 (NPC to map mark), `GCGPickGroupExcelConfigData` (682 rows: a character card and the four action
 cards that come with it, a weight of 100), and `ActivityGCGFestivalPickExcelConfigData` (another
 activity's per-element character pools). The 7.2 client sends `GCGPickSelectReq` (23608:
-`pick_list`) and `GCGPickConfirmReq` (8159: `cur_pick_list`), and takes the draft's notifies
-(`GCGPickInfoNotify` 2783, `GCGPickDetailNotify` 25716, `GCGPickRoundInfoUpdateNotify` 23317,
-`GCGPickSelectNotify` 5387, `GCGPickFinishNotify` 25013; 009 11-27 third pass). The replies,
-`GCGPickDetailReq`, `GCGPickGiveUpReq` (23809 and 26712 in some order) and the journey's
-`JourneyInvitePickGameReq` have no 7.2 id yet; the 7.2 client lacks `JourneyStartPickGameReq`.
 `pick_list`), `GCGPickConfirmReq` (8159: `cur_pick_list`), `GCGPickDetailReq` (26712) and
 `GCGPickGiveUpReq` (23809), and takes the draft's notifies (`GCGPickInfoNotify` 2783,
 `GCGPickDetailNotify` 25716, `GCGPickRoundInfoUpdateNotify` 23317, `GCGPickSelectNotify` 5387,
@@ -1298,18 +1304,42 @@ activity's per-element character pools). The 7.2 client sends `GCGPickSelectReq`
 state and arms a two-button prompt: yes sends `GCGPickDetailReq` (rejoin; the detail notify
 rebuilds the state and opens the page), no sends `GCGPickGiveUpReq`. The round's `cur_uid` is
 whose turn it is (a `GCGPickSelectNotify` from another uid is refused) and `cur_pick_num` how
-many cards that select must carry. The replies and the journey's `JourneyInvitePickGameReq`
-have no 7.2 id yet; the 7.2 client lacks `JourneyStartPickGameReq`.
+many cards that select must carry.
+- Client recovery (static, 11-28-2026):
+  - Select and confirm both carry exactly `cur_pick_num` card ids and both go out only on the
+    player's own turn (the round's `cur_uid` is the player's uid). Select (`BDMOOHDGOMG`,
+    0x1512CE2F0) is sent by the pick page's slot callback (0x149BE60D0), zeros for empty slots
+    allowed; confirm (`KBJBAFKMHHA`, 0x1505D65F0) by the page's confirm button (0x14B3F9390),
+    which first toasts and sends nothing while a slot is still 0. So select is the turn's
+    tentative choice, which the server shows the other side as `GCGPickSelectNotify`, and
+    confirm locks it.
+  - The replies stay unpaired. 6993's handler (0x1505D28E0) does nothing on success; on a
+    failure it toasts, copies the reply's list over the round's `cur_pick_list` when the sizes
+    match `cur_pick_num`, and raises event 1459 for whose turn it is. 24510's handler only
+    toasts. Restoring the round's list after a refusal fits select better (a refused confirm
+    leaves nothing to restore), but nothing static ties either reply to its request. 25599 and
+    21488 (detail and give up) both only toast.
+  - `JourneyInvitePickGameReq` is absent from 7.2: the three unmapped commands holding only `id`
+    belong elsewhere. 87 is sent by the card game replay page (0x1505DB070, from
+    `LIKELIPAMAE`), 8851 by the `MonoLanV6DanmakuUpgradeDialog` page (0x14ED1ABB0, from
+    `DLGJBGMDOJB`), 23771 by the in-level clue shop page (`PIGKDIMKACI`). With
+    `JourneyStartPickGameReq` absent too, no 7.2 request starts a journey pick duel; the
+    detail notify carries `match_id` and `business_type`, so 7.2 may open a draft from a match
+    instead (human decision, open question 5).
+  - The round count, the pick numbers and the candidates are the server's: the client takes
+    `cur_pick_num` and the candidate list from the notifies and holds no rule of its own
+    (`079#gcg-pick-draft-rules`).
+  - Live trace wanted: trace `EFKFMKDLOLG.NLFKBENHJHA` (0x1505D28E0, 6993) and
+    `EFKFMKDLOLG.MHFDGBNHOAF` (0x1512C4260, 24510) against the official server during a draft;
+    the one that fires right after a slot change answers select. Then `JCGOJPDPKGP`
+    (0x1505D2D60, 25599) and `CPGDGKFLEEN` (0x1505CD1E0, 21488) after answering the rejoin
+    prompt yes and no.
 - Design: the journey start opens a draft room in multi beside the duel rooms: rounds of
   candidates from `GCGPickGroup` rows, each side picking `cur_pick_num` per round within
   `expire_time`, the NPC side picking by weight; the confirmed picks become a fixed deck (each
   picked character with its group's cards) and the duel starts on the stage's level game.
-- Not built: the draft's requests other than select and confirm and all its replies lack their
-  7.2 ids, and the draft's round count, pick numbers and candidate rule are in none of the 7.2
-  tables (unnamed lists aside); recover them with the ids.
-- Not built: the draft's replies lack their 7.2 ids, and the draft's round count, pick
-  numbers and candidate rule are in none of the 7.2 tables (unnamed lists aside); recover them
-  with the ids.
+- Not built: no 7.2 request starts the draft, the four replies are unpaired, and the draft rules
+  are server data (`079#gcg-pick-draft-rules`).
 
 ### Stages
 
@@ -1693,6 +1723,11 @@ proves:
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
    official 3.4 has no arena to show the check. Keep the refusal?
+5. How does a 7.2 player start a pick duel? The 7.2 client has neither `JourneyStartPickGameReq`
+   nor `JourneyInvitePickGameReq` (see "Pick duels", client recovery 11-28-2026), while
+   `GCGPickDetailNotify` carries a `match_id` and a business type. Open the draft from a card
+   game match (which pool and which business type), from another request, or leave pick duels
+   unbuilt for the 7.2 client?
 
 ## Progress
 
@@ -2403,3 +2438,13 @@ proves:
   - BLOCKED, kept open: the arena run duels (`079#gcg-arena-match-pool`, GCG-102), the PvE
     activity (no 7.2 id for `GCGPVEStartGameRsp`, `079#gcg-pve-affix-skills`, GCG-103) and the
     pick duels (the draft rules and `JourneyStartPickGameReq`, GCG-104).
+- [11-28-2026] (15:58:49) `feat/gcg-engine-pick-and-pve-recovery`, static client recovery
+  for GCG-103 and GCG-104 (see "Activity duels from the 7.2 client"):
+  - GCG-103: `GCGPVEStartGameRsp` not settled; every unmapped retcode-only reply of the card game
+    module only toasts, so a live trace is written into the plan. Not built.
+  - GCG-104: select is the turn's tentative choice (zeros allowed) and confirm locks it (no
+    zeros); the four replies stay unpaired (6993 restores the round's list on a refusal, 24510
+    only toasts), live trace written. `JourneyInvitePickGameReq` is absent from 7.2 (87, 8851
+    and 23771 belong to the replay page, a danmaku dialog and the clue shop), so no 7.2 request
+    starts a journey pick duel: open question 5. The draft rules are server data
+    (`079#gcg-pick-draft-rules`). Not built.

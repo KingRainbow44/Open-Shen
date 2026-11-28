@@ -11887,17 +11887,16 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
     - blocked: server data (079 "GCG arena match pool")
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
   - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPVEStartGameReq` is 7.2 330) / not built
-  - blocked: client recovery (`GCGPVEStartGameRsp` has no 7.2 command id)
+  - blocked: client recovery (`GCGPVEStartGameRsp` has no 7.2 command id: no static reader tells the reply apart, live trace in 074)
   - partial: a `GCG_AFFIX_CHALLENGE` affix's `param` is a `GCGChallengeExcelConfigData` id (13 to 17, `GCG_CHALLENGE_ROUND_NUM` failed on reaching its progress, "No more than 3 to 7 rounds"), and a `GCG_AFFIX_SKILL` affix's `param` (102001 to 102012) is a skill no 7.2 table holds, described "+1 HP" to "+30 HP" (074 "Activity duels from the 7.2 client") / not built
   - blocked: server data (079 "GCG PvE affix skills")
   - see also: GCG-68 (its monsters' intentions)
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
   - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and `GCGPickGiveUpReq` have 7.2 ids) / not built
-  - blocked: client recovery (the draft's round count, pick numbers and candidate rule; not reached by the 009 11-27 22:46 pass either)
-  - blocked: prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`)
-  - blocked: client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id: the pick notifies are mapped, the detail and give up requests are 23809 and 26712 in some order, the select and confirm replies 24510 and 6993, the detail and give up replies 25599 and 21488, 009 11-27 third pass)
-  - blocked: client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id)
+  - blocked: server data (079 "GCG pick draft rules")
+  - blocked: human decision (074 open question 5: how a 7.2 player starts a pick duel; the 7.2 client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`)
+  - blocked: client recovery (which of 24510 and 6993 answers `GCGPickSelectReq` and which `GCGPickConfirmReq`, which of 25599 and 21488 answers detail and which give up; live trace in 074)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
   - [ ] **In-game:** relog in the middle of a pick game; the rejoin prompt shows, yes reopens the draft page (the gate trace shows `GCGPickDetailReq` decoded) and, on a second relog, no ends the draft (`GCGPickGiveUpReq` decoded).
   - [ ] **In-game:** in a pick game, wait for the turn timer; it counts down to the round's `expire_time`, and only the player named by `cur_uid` can pick, `cur_pick_num` cards.
