@@ -967,10 +967,11 @@ character's stats at level 1 and after a level and ascension).
   tests first.
 - [x] Count drop table cycles in 016's validation for `validate --strict`.
 - [x] Recovery (069's owner): confirm from the 7.2 client binary which `GroupLinksBundle` column
-  is `isDefaultShowMark`. Settled by official 3.4 data instead (Progress, 11-28-2026). The 7.2 export names four flags `isDefaultShowMark` (469 rows),
-  `trackShowMarkOnly` (49), `showAreaOnMap` (18) and `alwaysShowArea` (18); AstaPS-Resource names
-  the same columns, row for row, `showAreaOnMap`, `isDefaultShowMark`, `alwaysShowArea` and an
-  obfuscated key. Official 3.4 reads by column position, so it does not settle the names. The
+  is `isDefaultShowMark`. Settled by official 3.4 data instead (Progress, 11-28-2026). The 7.2
+  export names four flags `isDefaultShowMark` (469 rows), `trackShowMarkOnly` (49),
+  `showAreaOnMap` (18) and `alwaysShowArea` (18); AstaPS-Resource names the same columns, row for
+  row, `showAreaOnMap`, `isDefaultShowMark`, `alwaysShowArea` and an obfuscated key. Official 3.4
+  code reads by column position, so only its own bundle table, which names them, settles it. The
   7.2 names are kept: the 7.2 `isDefaultShowMark` rows are the ones with a mark `icon` (466 of
   469), and official 3.4 code shows a hidden mark only for Lantern Rite and Graven Innocence
   (the one 7.2 script call is commented out), so the AstaPS-Resource reading would leave about
