@@ -1,4 +1,4 @@
-//! With feature-activity, the 7.2 card game PvE activity start (GCG-103).
+//! With feature-activity, the 7.2 card game PvE activity start.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::dungeon_context::opening_of_type;

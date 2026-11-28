@@ -1,4 +1,4 @@
-//! Card game PvE activity duels from the 7.2 client: the start's checks (GCG-103).
+//! Card game PvE activity duels from the 7.2 client: the start's checks.
 
 use open_shen_proto::game::GCGPVEStartGameReq;
 use open_shen_resources::{GcgPveChallengeRow, GcgTables};
