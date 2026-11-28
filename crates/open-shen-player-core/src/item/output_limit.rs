@@ -83,7 +83,7 @@ pub(super) fn limit_output(
     })
 }
 
-/// Official `isNeedCheckItemLimit` then `findOutputLimitConfig`.
+/// Official `isNeedCheckItemLimit` then `findOutputLimitConfig`; one capping nothing is skipped.
 fn output_limit(data: &ResourcePack, limit: ItemLimitType) -> Option<&OutputLimit> {
     let unchecked = [
         ItemLimitType::NONE,
@@ -93,7 +93,8 @@ fn output_limit(data: &ResourcePack, limit: ItemLimitType) -> Option<&OutputLimi
     if unchecked.contains(&limit) {
         return None;
     }
-    data.item().item_limits.get(limit)
+    let limit = data.item().item_limits.get(limit)?;
+    (!limit.caps.is_empty()).then_some(limit)
 }
 
 /// Official `getItemIndexKey`, kept only when the limit type caps it.
@@ -171,6 +172,7 @@ mod tests {
     use super::*;
     use crate::basic::testing::{
         DAILY_LIMIT, DULL_BLADE, FINE_ORE, Harness, MYSTIC_ORE, NOW, ORE, PERSISTENT_LIMIT, UID,
+        UNCAPPED_LIMIT,
     };
     use crate::intent::SendOverflowMail;
     use crate::item::{GrantOrMail, check_grant, count, grant, grant_or_mail};
@@ -288,12 +290,18 @@ mod tests {
     }
 
     #[test]
-    fn no_limit_type_and_an_uncapped_one_neither_cut_nor_count() {
+    fn no_limit_type_an_unknown_one_and_one_capping_nothing_neither_cut_nor_record() {
         let mut harness = Harness::spawned();
         let player = harness.player;
+        let unrecorded = [ItemLimitType::NONE, ItemLimitType(99_999), UNCAPPED_LIMIT];
 
-        for reason in [ActionReason::new(REASON), limited(ItemLimitType(99_999))] {
-            let report = grant(&mut harness.world, player, &[line(ORE, 1000)], reason);
+        for limit in unrecorded {
+            let report = grant(
+                &mut harness.world,
+                player,
+                &[line(ORE, 1000)],
+                limited(limit),
+            );
             assert!(report.lost.is_empty());
         }
         let report = grant(
@@ -304,7 +312,10 @@ mod tests {
         );
         assert!(report.lost.is_empty());
 
-        assert_eq!(count(&harness.world, player, ORE), 2000);
+        assert_eq!(count(&harness.world, player, ORE), 3000);
+        let records = harness.world.get::<ItemLimitRecords>(player).unwrap();
+        let recorded = |limit: &ItemLimitType| records.0.contains_key(limit);
+        assert!(!unrecorded.iter().any(recorded));
         assert_eq!(
             counted(&harness, PERSISTENT_LIMIT, material(MYSTIC_ORE)),
             None

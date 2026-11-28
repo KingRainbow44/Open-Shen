@@ -78,6 +78,8 @@ pub(crate) const MYSTIC_ORE: ItemId = ItemId(104_013);
 pub(crate) const PERSISTENT_LIMIT: ItemLimitType = ItemLimitType(7);
 /// Made-up output caps, kept for the day: ore 10, forbidding.
 pub(crate) const DAILY_LIMIT: ItemLimitType = ItemLimitType(22);
+/// Refreshed daily and capping nothing, as gathering's 3.4 type.
+pub(crate) const UNCAPPED_LIMIT: ItemLimitType = ItemLimitType(40);
 /// The 7.2 Sanctifying Unction: `ITEM_USE_ADD_RELIQUARY_EXP` 2500.
 pub(crate) const UNCTION: ItemId = ItemId(105_003);
 /// Made-up promote materials of the Aquila Favonia's first ascension.
@@ -463,9 +465,15 @@ fn item_limits() -> ItemLimits {
         forbiddable: HashSet::from([material(ORE)]),
     };
 
+    let uncapped = OutputLimit {
+        refresh: ItemLimitRefresh::Daily,
+        ..OutputLimit::default()
+    };
+
     ItemLimits(HashMap::from([
         (PERSISTENT_LIMIT, persistent),
         (DAILY_LIMIT, daily),
+        (UNCAPPED_LIMIT, uncapped),
     ]))
 }
 
