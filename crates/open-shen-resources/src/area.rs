@@ -85,9 +85,9 @@ use crate::excel::reward::RewardRow;
 use crate::excel::role_combat::{RoleCombatAvatarConfigRow, RoleCombatScheduleRow};
 use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
-    CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow,
-    SceneRow, SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WeatherTemplateRow,
-    WorldAreaRow, WorldAreaType, WorldLevelRow,
+    CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapLayerFloorRow,
+    MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, SceneRow, SceneTagRow, TeamResonanceRow,
+    TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -296,6 +296,9 @@ const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigDa
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const WEATHER_TEMPLATE_EXCEL: &str = "ExcelBinOutput/WeatherTemplateExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
+const MAP_LAYER_EXCEL: &str = "ExcelBinOutput/MapLayerExcelConfigData.json";
+const MAP_LAYER_FLOOR_EXCEL: &str = "ExcelBinOutput/MapLayerFloorExcelConfigData.json";
+const MAP_LAYER_GROUP_EXCEL: &str = "ExcelBinOutput/MapLayerGroupExcelConfigData.json";
 const CITY_EXCEL: &str = "ExcelBinOutput/CityConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
@@ -706,6 +709,10 @@ pub struct SceneTables {
     /// Keyed by series id.
     pub level_tag_groups: Table<LevelTagGroupsRow>,
     pub map_areas: Table<MapAreaRow>,
+    /// The three map layer tables are optional: packs before 7.2 lack them.
+    pub map_layers: Table<MapLayerRow>,
+    pub map_layer_floors: Table<MapLayerFloorRow>,
+    pub map_layer_groups: Table<MapLayerGroupRow>,
     /// Keyed by city id.
     pub cities: Table<CityRow>,
     pub triggers: Table<TriggerRow>,
@@ -1681,6 +1688,9 @@ impl SceneTables {
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
         let level_tag_groups = load.read_table(LEVEL_TAG_GROUPS_EXCEL);
         let map_areas = load.read_table(MAP_AREA_EXCEL);
+        let map_layers = load.optional_table(MAP_LAYER_EXCEL);
+        let map_layer_floors = load.optional_table(MAP_LAYER_FLOOR_EXCEL);
+        let map_layer_groups = load.optional_table(MAP_LAYER_GROUP_EXCEL);
         let cities = load.read_table(CITY_EXCEL);
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
@@ -1753,6 +1763,9 @@ impl SceneTables {
             level_tags,
             level_tag_groups,
             map_areas,
+            map_layers,
+            map_layer_floors,
+            map_layer_groups,
             cities,
             triggers,
             weathers,
@@ -1855,6 +1868,19 @@ impl SceneTables {
             .iter()
             .position(|group| group.level_tag_id_list.contains(&tag))?;
         Some((row.id, index))
+    }
+
+    /// The 7.2 client's map layer manager: the layer's floor, its group, the group's first area.
+    pub fn map_layer_scene(&self, layer: u32) -> Option<SceneId> {
+        let floor = self.map_layers.get(layer)?.floor_id;
+        let group = self.map_layer_floors.get(floor)?.group_id;
+        let area = *self.map_layer_groups.get(group)?.area_id_list.first()?;
+        let row = self
+            .world_areas
+            .iter()
+            .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area)?;
+
+        Some(row.scene_id)
     }
 
     /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
@@ -2014,6 +2040,47 @@ mod tests {
         ];
         assert_eq!(codes.map(MonsterCategory::code), [1, 2, 3]);
         assert_eq!(MonsterCategory::Unknown.code(), 0);
+    }
+
+    #[test]
+    fn a_map_layer_lies_in_the_scene_of_its_group_s_first_level_one_area() {
+        let tables = SceneTables {
+            world_areas: Table::from_rows(
+                "areas",
+                parse(
+                    r#"[{"id": 1100, "sceneID": 3, "areaType": "LEVEL_1", "areaID1": 60},
+                        {"id": 1101, "sceneID": 3, "areaType": "LEVEL_2", "areaID1": 600},
+                        {"id": 2000, "sceneID": 11, "areaType": "LEVEL_1", "areaID1": 600}]"#,
+                ),
+            )
+            .unwrap(),
+            map_layers: Table::from_rows(
+                "layers",
+                parse(
+                    r#"[{"id": 3701, "FIKANFFDGGJ": 3701}, {"id": 3702, "FIKANFFDGGJ": 3701},
+                        {"id": 606, "FIKANFFDGGJ": 602}, {"id": 900, "FIKANFFDGGJ": 999}]"#,
+                ),
+            )
+            .unwrap(),
+            map_layer_floors: Table::from_rows(
+                "floors",
+                parse(r#"[{"id": 3701, "KDDJALFKDCH": 37}, {"id": 602, "KDDJALFKDCH": 6}]"#),
+            )
+            .unwrap(),
+            map_layer_groups: Table::from_rows(
+                "groups",
+                parse(r#"[{"id": 37, "FGPPGFADOCH": [60, 600]}, {"id": 6, "FGPPGFADOCH": [600]}]"#),
+            )
+            .unwrap(),
+            ..SceneTables::default()
+        };
+        let scene = |layer| tables.map_layer_scene(layer);
+
+        assert_eq!(scene(3701), Some(SceneId(3)));
+        assert_eq!(scene(3702), Some(SceneId(3)));
+        assert_eq!(scene(606), Some(SceneId(11)));
+        assert_eq!(scene(900), None);
+        assert_eq!(scene(1), None);
     }
 
     #[test]

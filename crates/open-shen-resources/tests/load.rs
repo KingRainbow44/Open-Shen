@@ -4691,6 +4691,27 @@ fn the_real_pack_deletes_map_marks_on_scenes_4_7_and_9() {
 }
 
 #[test]
+fn the_real_pack_places_every_map_layer_in_one_world_scene() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let scene = resources.scene();
+    let place = |layer| scene.map_layer_scene(layer).map(|scene| scene.0);
+    assert_eq!(place(3701), Some(3));
+    assert_eq!(place(606), Some(103));
+    assert_eq!(place(1029000202), Some(102));
+    assert!(scene.map_layers.len() > 400);
+    let unplaced = scene
+        .map_layers
+        .iter()
+        .filter(|row| scene.map_layer_scene(row.id).is_none());
+    assert_eq!(unplaced.count(), 0);
+}
+
+#[test]
 fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let Some(config) = real_pack() else {
         return;
