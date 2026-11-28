@@ -553,21 +553,10 @@ Unit tests:
   `verify_accepts_the_right_password`, `verify_rejects_a_wrong_password`,
   `verify_reports_a_malformed_hash_as_an_error`, `two_hashes_of_one_password_differ_by_salt`.
 
-In-game checks, recorded on `crates/open-shen-crypto/src/INDEX.md` under `rsa.rs`, `ec2b/mod.rs`
-and `mt64.rs` (they run once 025, 026 and 027 exist):
-
-- [ ] **In-game:** with the default `keys_dir` and the patched 7.2 client (077, M0), start the
-  client against dispatch; the region list loads and the login screen offers the region (the
-  client accepted the Ec2b blob and the signed region payload).
-- [ ] **In-game:** log in fresh; the gate log shows the first frame after `GetPlayerTokenRsp`
-  decoding under the session pad, and the avatar spawns.
-- [ ] **In-game:** with `[gate] strict_seed_exchange = true`, log in fresh; the login gets past
-  `GetPlayerTokenRsp` and the avatar spawns (this checks whether the 7.2 client sends one
-  block and an 8-byte seed).
-- [ ] **In-game:** with two gates in one region, log in until each gate has been chosen once;
-  both logins get past `GetPlayerTokenReq` (every server derived the same region Ec2b).
-- [ ] **In-game:** register an account through the sdk page, log out, log in with the same
-  password; the login succeeds, and a wrong password is refused with the client's error prompt.
+In-game checks live in `docs/CATALOGUE.md` under the feature each proves: in 14.2 Keys and
+crypto, PLT-13 (the committed keys and the region list), PLT-16 (strict seed exchange), PLT-14
+(two gates deriving one region Ec2b), PLT-18 (password registration and login); in 14.7 Gate
+sessions, PLT-70 (the first frame under the session pad).
 
 ## References
 
@@ -657,3 +646,9 @@ None.
   config side already matches (026's `strict_seed_exchange` is a `bool` beside `pin_peer_address`),
   `RsaKeys` has no config to carry it, and `rust.md` puts enums over boolean arguments. No code
   change.
+- [11-28-2026] (09:57:37) Coverage sweep of the 5 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 5 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-13, PLT-14, PLT-16, PLT-18 and PLT-70, where their state lives (PLT-13's,
+    PLT-16's and PLT-70's are ticked there; none was run in this task). The list now names the
+    catalogue features.
