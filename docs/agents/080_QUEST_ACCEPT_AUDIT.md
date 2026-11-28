@@ -1471,4 +1471,4 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   lines broken since B6 into their own blocks (6 by the shared-anchor reruns, 27 by B9 and B10, 10
   by B13), leaving 53 and 7308708's. Tests: `the_b13_mains_keep_no_derived_finding` and
   `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`. In-game:
-  QST-283's checks (24007, 74149, 6011), not run. The wiki pages are regenerated from wave51.
+  QST-284's checks (24007, 74149, 6011), not run. The wiki pages are regenerated from wave51.
