@@ -531,7 +531,8 @@ pub mod combat_invoke_entry {
   typed when mapped, as if the bytes were absent.
 - A later chunk of the same message that carries the selector without the payload, with the
   argument the payload already has, keeps the payload, as proto3 keeps a `bytes` field a chunk
-  leaves out. The same chunk with another argument is Open questions 3.
+  leaves out. The same chunk with another argument starts an empty payload of that argument,
+  typed when mapped (human, Open questions 3).
 - `Raw` bytes keep the sender's numbering, so they are delivered only to receivers on the same
   version (human: "Drop for other-version receivers"). A version codec leaves out every entry
   that is not `deliverable_to` its own origin: a repeated field skips the entry, a map skips the
@@ -1193,7 +1194,9 @@ Numbering is kept so the references above and in the progress notes stay valid.
    earlier bytes and re-reads them under the new argument, but a typed payload no longer holds
    its bytes: re-encode it in the decoding numbering and decode that, or start an empty payload
    of the new argument, as the decoders do now? Recommended: the empty payload, since no client
-   splits a payload-bearing message.
+   splits a payload-bearing message. Answered (human, 11-28-2026): "Empty payload (recommended)",
+   no note. Kept as built; `selector_only_chunk_with_another_argument_starts_an_empty_payload`
+   pins it.
 
 ## Progress
 
@@ -1378,3 +1381,7 @@ Numbering is kept so the references above and in the progress notes stay valid.
   `client_entity_mark(version: &str) -> Option<u32>` over every manifest version, and
   `ENTITY_CLIENT_MARK` is now only the fallback for a sender of unknown version. The rule that every
   non-zero mark be equal stays: `ENTITY_MAX_INDEX` and the gate's id conversion still assume one.
+- [11-28-2026] (16:40:00) Open question 3 answered (human): a selector re-sent with another
+  argument and no payload starts an empty payload, as built. Fixture test
+  `selector_only_chunk_with_another_argument_starts_an_empty_payload` pins it on the compiled and
+  the reflective decoder (it passes as written, the behaviour predates the answer).
