@@ -526,3 +526,6 @@ entering act 1 wait on the act's dungeon).
   the coin order and the no-op change. The 6.5, 6.6 and 7.0 mappings keep `role_combat_settle_info`
   (1463, 1752, 373): each dump names the field and its `difficulty_id`, `coin_num` and `use_time`,
   and their proto tests pass.
+- [11-28-2026 (03:47:55)] Second review on `feat/feature-role-combat-round-2`: its outcome, cast, version gate,
+  coin and checklist items were already covered by the entry above; added a fight team test for a
+  guest whose trial row is missing from the pack (it fills no slot).
