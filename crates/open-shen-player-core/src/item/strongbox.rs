@@ -408,6 +408,8 @@ mod tests {
         let guids = artifacts(&mut harness, 3);
 
         let dropless = decompose_with(&mut harness, DROPLESS_RECIPE, 1, &guids);
+        assert_refused(&mut harness, &dropless, Retcode::FAIL);
+
         set_lock(
             &mut harness.world,
             player,
@@ -419,7 +421,6 @@ mod tests {
         harness.sent();
         let dropless_locked = decompose_with(&mut harness, DROPLESS_RECIPE, 1, &guids);
 
-        assert_refused(&mut harness, &dropless, Retcode::FAIL);
         assert_refused(&mut harness, &dropless_locked, Retcode::EQUIP_IS_LOCKED);
         assert!(guids.iter().all(|&guid| held(&harness, guid)));
     }
