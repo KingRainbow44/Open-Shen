@@ -970,9 +970,7 @@ mod tests {
     use open_shen_ecs::prelude::{Outbox, SignalQueue, WallClock, spawn_player};
     use open_shen_player_core::basic::daily::DailyRules;
     use open_shen_player_core::basic::resin::{ResinRecord, ResinRules};
-    use open_shen_player_core::dungeon_records::{
-        DungeonRecords, SceneBossChests, SerialBossChest,
-    };
+    use open_shen_player_core::dungeon_records::{DungeonRecords, SceneBossChests};
     use open_shen_player_core::item::BagLimits;
     use open_shen_proto::game::GadgetBornType;
     use open_shen_proto::{MessageKind, Packet};
@@ -2304,22 +2302,22 @@ mod tests {
     #[test]
     fn a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing() {
         let (mut world, player, claim) = dungeon_boss_world();
+        let reason = ActionReason::new(ActionReasonType::GM);
         let take = |world: &mut World| take_boss_chest(world, player, &claim, InteractOp::Finish);
+        grant(&mut world, player, &[line(RESIN, 60)], reason);
+        let first = take(&mut world);
+        let rest = Cost(vec![line(RESIN, 30)]);
+        let token = check_cost(&world, player, &rest, ActionReasonType::GM).unwrap();
+        pay(&mut world, token);
 
-        let short = take(&mut world);
-        let mut records = DungeonRecords::default();
-        let serial = SerialBossChest {
-            takes: 1,
-            last_take: world.resource::<WallClock>().now(),
-        };
-        records.boss_chests.serials.insert(1003, serial);
-        world.entity_mut(player).insert(records);
-        let taken = take(&mut world);
+        let broke = take(&mut world);
+        grant(&mut world, player, &[line(RESIN, 60)], reason);
+        let held_resin = take(&mut world);
 
-        assert_eq!(short, Err(Retcode::RESIN_NOT_ENOUGH));
-        assert_eq!(taken, Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT));
-        assert_eq!(held(&world, player, ORE), 0);
-        let chest = world.get::<BossChest>(claim.gadget).unwrap();
-        assert!(chest.remain.contains(&STATUE_UID));
+        assert_eq!(first, Ok(()));
+        assert_eq!(broke, Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT));
+        assert_eq!(held_resin, Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT));
+        assert_eq!(held(&world, player, RESIN), 60);
+        assert_eq!(held(&world, player, ORE), 2);
     }
 }
