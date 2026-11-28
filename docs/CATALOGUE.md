@@ -14287,8 +14287,11 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-92** `QuestProgressUpdateNotify` carries `fail_progress_list`, so the quest failure counter shows: finish at 6 and fail at 10, and `Quest` finish at 10 and fail at 11 (009 field audit batch 7).
   - unit-tested: proto-v72 `v72_quest_progress_update_notify_carries_the_finish_progress_at_6_and_the_fail_progress_at_10`, `v72_quest_carries_the_finish_progress_at_10_and_the_fail_progress_at_11`
   - [ ] **In-game:** fail a timed quest step once (let a quest challenge's timer run out) and look at the quest tracker; it shows the failure count, from `QuestProgressUpdateNotify`'s fail list.
-- [ ] **PRO-164** `ChapterStateNotify` (21105) carries `need_player_level` and `need_begin_time`, so a locked chapter names its requirement.
-  - blocked: client recovery (which of `ChapterStateNotify` 8 and 11 is the level and which the begin time; the 7.2 handler reads only their two bools, never the uint32s)
+- [x] **PRO-164** `ChapterStateNotify` (21105) carries `need_player_level` and `need_begin_time`, so a locked chapter names its requirement.
+  - unblocked: `need_begin_time` is 8 (`is_limit` 14, `config_need_begin_time` 12) and `need_player_level` 11 (`config_need_player_level` 7, `is_limit` 11), from the unable-to-begin notice dialog (009 11-28-2026 15:50:44)
+  - unit-tested: proto-v72 `v72_chapter_state_notify_carries_the_begin_time_at_8`, `v72_chapter_state_notify_carries_the_player_level_at_11`; player-quest `an_under_level_chapter_names_the_level_it_needs`, `a_begun_chapter_names_no_requirement`
+  - partial: the level lock is sent on `UnableToBegin` / the begin time lock never is (every 7.2 `needBeginTimeStr` is in 2020) and the activity pre-open level is not read (058 11-28-2026)
+  - [ ] **In-game:** at Adventure Rank below 28, run `quest accept 102001 --force` (chapter 1103's begin quest); the chapter notice dialog opens and names Adventure Rank 28, and the gate trace shows `ChapterStateNotify` (21105) with state 1 and field 11 holding 28 at 7 and the bool at 11 set.
   - [ ] **In-game:** open a story chapter whose Adventure Rank requirement is not met; the quest page shows the rank it needs.
 - [ ] **PRO-165** `QuestUpdateQuestTimeVarNotify` has a 7.2 command, so a quest time var change reaches the client without a quest update.
   - partial: time vars reach the client only in `ParentQuest.time_var_map` / the 7.2 client has no such notify

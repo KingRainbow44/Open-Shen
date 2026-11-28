@@ -1855,3 +1855,13 @@ its permission node).
     scene encounter, not an entrance (QST-16). The list now names the catalogue features.
   - DONE, `random.rs`: `crates/open-shen-player-quest/src/random.rs`, its eleven tests (QST-16's
     unit tests); the pattern group templates stay on 079 "Random tasks and encounter quests".
+- [11-28-2026] (15:50:44) `feat/protocol-field-meaning-recovery` (PRO-164): 009 mapped
+  `ChapterStateNotify.need_begin_time` 8 and `need_player_level` 11 from the 7.2 client, so
+  `send_chapter` now names the level lock as official `Chapter::notifyChapter` does. Design: on
+  `UnableToBegin`, a chapter row whose `need_player_level` exceeds the player's level fills
+  `need_player_level` (`is_limit` set, the row's level); any other state, or a met level, leaves
+  it out. Not built: the begin time lock (the pack's six `needBeginTimeStr` rows are all in 2020,
+  so official's `now < need_begin_time` never holds) and the activity pre-open level
+  (`inActivityNeedPlayerLevel`, as `can_start_parent` already skips it). Unit tests
+  `an_under_level_chapter_names_the_level_it_needs` and `a_begun_chapter_names_no_requirement`,
+  seen failing first; in-game check under PRO-164, not run.

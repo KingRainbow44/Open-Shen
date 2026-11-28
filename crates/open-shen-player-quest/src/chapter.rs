@@ -121,16 +121,42 @@ fn send_chapter(world: &mut World, player: Entity, chapter: ChapterId) {
     let notify = wire::ChapterStateNotify {
         chapter_id: chapter.0,
         chapter_state: wire::ChapterState(state.code() as i32),
+        need_player_level: need_player_level(world, player, chapter, state),
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyChapter` names the level lock only while the chapter cannot begin.
+fn need_player_level(
+    world: &World,
+    player: Entity,
+    chapter: ChapterId,
+    state: ChapterState,
+) -> Option<wire::chapter_state_notify::NeedPlayerLevel> {
+    if state != ChapterState::UnableToBegin {
+        return None;
+    }
+
+    let need = tables(world)
+        .quest()
+        .chapters
+        .get(chapter)?
+        .need_player_level;
+    let level = open_shen_player_core::basic::level(world, player);
+
+    (need > level).then(|| wire::chapter_state_notify::NeedPlayerLevel {
+        is_limit: true,
+        config_need_player_level: need,
+        ..Default::default()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::notify::Refreshing;
-    use crate::testing::{CHAPTER, Harness};
+    use crate::testing::{CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, Harness};
 
     #[test]
     fn a_chapter_moving_back_takes_the_new_state_and_is_told_again() {
@@ -188,5 +214,30 @@ mod tests {
         notify_unsent(&mut harness.world, player);
 
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn an_under_level_chapter_names_the_level_it_needs() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        set_state(world, player, HIGH_CHAPTER, ChapterState::UnableToBegin);
+
+        let notify: wire::ChapterStateNotify = harness.only_sent();
+        let need = notify.need_player_level.expect("the level lock is named");
+        assert!(need.is_limit);
+        assert_eq!(need.config_need_player_level, HIGH_LEVEL);
+        assert_eq!(notify.need_begin_time, None);
+    }
+
+    #[test]
+    fn a_begun_chapter_names_no_requirement() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        set_state(world, player, HIGH_CHAPTER, ChapterState::Begin);
+
+        let notify: wire::ChapterStateNotify = harness.only_sent();
+        assert_eq!(notify.need_player_level, None);
     }
 }
