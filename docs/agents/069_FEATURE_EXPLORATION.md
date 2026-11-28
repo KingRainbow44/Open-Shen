@@ -2662,3 +2662,5 @@ None.
   (every finished transfer) instead of `EnteredScene` (a scene change only). Added tests for a
   refresh before the first scene entry and a same-scene transfer; the in-game check now enters a
   domain and expects the ack once the page is shown.
+- [11-28-2026] (18:20:00) PRO-97 live trace: opening the map with the reply's bools set calls none
+  of the four getters, so the reader is still unknown (009, same time).

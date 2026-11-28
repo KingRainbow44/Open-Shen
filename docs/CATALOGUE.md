@@ -14358,7 +14358,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [ ] **In-game:** `openstate 800 1`, `give 315 400` so Mondstadt reaches level 2 with its level rewards unclaimed, then open the map; Mondstadt's reputation entry shows its reward mark. Claim both level rewards on the reputation page and reopen the map; the mark is gone.
   - [ ] **In-game:** in Natlan, `openstate 5006 1`, `give 319 500` so the Hookwalker tribe (1) reaches level 1 with its level reward unclaimed, then open the map; the Natlan reputation entry shows its reward mark. Claim the level reward on the tribe page and reopen the map; the mark is gone.
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
-    - blocked: client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10)
+    - blocked: client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10; live trace 11-28: opening the map calls none of their getters, 009)
 - [x] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.
   - unit-tested: proto-v72 `v72_city_reputation_quest_info_carries_the_finished_list_at_6_and_the_taken_list_at_8`
   - unblocked: `CityReputationQuestInfo.finished_parent_quest_list` is 6 and `taken_parent_quest_reward_list` 8, nothing left to build

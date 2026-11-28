@@ -5673,4 +5673,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - `overrides.json` holds the cmd id. Golden test, seen failing first:
     `v72_investigation_read_quest_daily_notify_takes_22957_and_is_empty`. Generator `--check`
     clean. In-game: FEA-151, not run.
-
+- [11-28-2026] (18:20:00) Live trace result, PRO-97 (a runtime trace of the 7.2 client on
+  MAIN101-OPT): hooked `DNLMFKCMIND/EPFCEMGDKAP`'s getters `DJPFJMGPGAA` (0x14AF96E50),
+  `FBIFFLBNKGK` (0x14AF96E70), `FPCEBOJCKKH` (0x14AF96E90) and the any-of-three `PMGHLFICIDH`
+  (0x14AF96EB0) on uid 12, then opened the map; `GetCityReputationMapInfoRsp` (27248) arrived with
+  `is_new_request` and `is_new_hunting` set. Opening the map, the Mondstadt city mark's list and the
+  region panel called none of the four. Not settled: the page that reads them was not reached, so no
+  bool was set alone. Log (session scratch `agents/trace632/`): pro97-traces.json.
