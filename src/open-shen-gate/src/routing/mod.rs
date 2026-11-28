@@ -23,7 +23,7 @@ use open_shen_transport::tunnel::{
     FrameFlags, OutboundBatch, TunnelConnector, TunnelError, TunnelTx,
 };
 use open_shen_transport::{Broker, BrokerError, Context, ServerId};
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid};
+use open_shen_types::{ClientSeq, CloseReason, Uid};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
@@ -425,6 +425,7 @@ pub(crate) mod testing {
         BackendConfig, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Route,
         Scope, ServiceKind,
     };
+    use open_shen_types::AccountId;
     use tokio::sync::mpsc;
     use tokio::task::JoinHandle;
     use tokio_util::sync::CancellationToken;
