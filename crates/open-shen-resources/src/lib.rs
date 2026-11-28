@@ -24,7 +24,8 @@ mod weather_area;
 pub use area::{
     AchievementTables, Area, AvatarTables, CraftTables, DropTables, DungeonTables,
     ExplorationTables, GachaTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
-    SceneTables, TowerTables, VISION_OVERLAY, WatcherTables, WeaponTables, WorldSpawnTables,
+    RoleCombatTables, SceneTables, TowerTables, VISION_OVERLAY, WatcherTables, WeaponTables,
+    WorldSpawnTables,
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams,
@@ -263,6 +264,7 @@ pub use excel::random_quest::{
 pub use excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reward::RewardRow;
+pub use excel::role_combat::{RoleCombatAvatarConfigRow, RoleCombatScheduleRow};
 pub use excel::routine::{
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
 };
