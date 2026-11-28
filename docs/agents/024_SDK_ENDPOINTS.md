@@ -1211,3 +1211,12 @@ files:
   our own board page over `getAnnList` and `getAnnContent`; route test seen failing on `todo!()`
   first. In-game check added, not run. Not built: a close button (the official page's close
   signal is not recovered).
+- [11-27-2026] (18:02:05) L22-2 on `fix/sdk-drain-stub-request-body`: on MAIN73 the shop's
+  Recommended and Crystal Top-Up tabs popped "Failed to get product information" on both 7.2
+  clients. Every `listPriceTier` answered 200, yet the client logged "Failed to receive data" 3 ms
+  later, as on `beforeVerify` and `red_dot/list`; all are stubs that never read the request body,
+  while the handlers that read it never failed. The stubs, `createOrder` and the `unknown` and pay
+  page fallbacks now read the whole body (`Bytes`, under the 1 MiB limit) before answering. Test
+  `body_ignoring_posts_answer_only_after_reading_the_whole_body` (a raw request whose body never
+  comes is answered 400, not 200) seen failing first. The suspected reset was not captured; PLT-44's
+  top-up check is unticked with a FAIL line, PLT-43's carries one too; rerun both.

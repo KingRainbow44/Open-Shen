@@ -498,8 +498,9 @@ told apart and the statue does not wait for it, so a refusal is logged. The new 
 constellations, as `AvatarBin.depot_map` does. Sends `AvatarSkillDepotChangeNotify`, rebuilds
 `SkillDepot` and `Talent` sources, emits `SkillDepotChanged`. As official `clearSkill`, it drops
 every `SkillCooldowns` entry, then sends `AvatarSkillInfoNotify` after the depot notify when the
-new depot lists a skill (`notify_skill_info`). Depots needing an obfuscated quest
-condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 names the field.
+new depot lists a skill (`notify_skill_info`). A depot's special proud skills, opened by a
+finished sub quest (`LHFOOPMJHBN`, located by 018 on 11-27-2026), are not granted: the opens are
+post-3.4, so no official rule says when or in which list they are sent (Open questions).
 
 ### Costumes and wings (`fashion.rs`)
 
@@ -1440,6 +1441,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - Should the statue let 7.2's normal avatars with candidate depots (10000117, 10000118) change
   element? Official 3.4 `avatarChangeElementType` refuses any avatar but
   `AVATAR_IDENTITY_MASTER`, and `check_change_element` does too.
+- How are a depot's special proud skills granted? 7.2's `AvatarSkillDepotExcelConfigData` lists
+  them (`LHFOOPMJHBN`), each opened by finished sub quests, and `AvatarInfo`, `SceneAvatarInfo`
+  and `AvatarSkillDepotChangeNotify` carry a `special_proud_skill_list`, but official 3.4 has
+  neither, so when the server adds one (at the quest's finish, at login, at a depot change) and
+  whether it also goes in `inherent_proud_skill_list` is undecided.
 - Answered (human, "recover now statically"): the 7.2 client sends `AvatarExpeditionAllDataReq`
   on 8434, `AvatarExpeditionCallBackReq` on 6802 and the reward request on 20594 (the dump's
   25701 label is wrong), all mapped in 009. Still open: `AvatarChangeElementTypeRsp`, since its
@@ -1460,14 +1466,21 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   at 11 under the same obfuscated name as `SceneAvatarInfo.weapon_skin_id`; base and v72 now map
   it and `scene_weapon` fills it. Still open: what refreshes a field avatar's weapon model when
   the skin changes. No official server has skins; AstaPS replaces the entity and flashes a fake
-  weapon change, which is not built here. Recover the 7.2 client's reaction to
-  `AvatarWeaponSkinDataNotify`, or decide on a refresh.
-- `AvatarWeaponSkinDataNotify` timestamp: AstaPS's 7.1 notify has a `uint64 timestamp` at field
-  20000 that base lacks. Recover from the 7.2 client whether it reads one and what it holds.
+  weapon change, which is not built here. Narrowed (11-27-2026): the 7.2 notify handler only
+  replaces the skin list and the record list, and `AvatarChangeWeaponSkinRsp`'s handler only
+  writes the skin into each listed avatar's data and its weapon's; neither touches the scene
+  entity, so the field model refresh must come from a scene packet. Which one, or decide on a
+  refresh.
+- `AvatarWeaponSkinDataNotify` timestamp: recovered (11-27-2026). It is 7.2 field 7, a uint64 the
+  avatar module keeps and reads only to print, as a date in seconds since the epoch, in the
+  message `AvatarChangeWeaponSkinRsp` shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin with
+  `RET_BAN_WEAPON_SKIN`: the end of a skin ban. Nothing here bans a skin, so it stays unmapped
+  and unsent (009's 11-27 14:40 entry).
 - `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
   pick (AstaPS's), and how a `USE_TIME_TYPE_LEY_LINE` skin expires is unknown.
 - The use time type key: `OHIOEHOEJMI` holds the `USE_TIME_TYPE_*` enum in the 7.2 client but has
-  no recovered name, so 018 lists it to locate; the expiry above waits on both.
+  no recovered name, so 018 lists it to locate; the expiry above waits on both. Its one 7.2 use
+  found (11-27-2026): the change reply's ban message above reads it from the skin's row.
 - `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` (7.2 only, 212 `PhotographPosenameExcelConfigData` open
   conds): its param is the pose's own `fetterId`, and `MATERIAL_PHOTOGRAPH_POSE` items unlock it
   through `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`. Building it needs an owned pose set in the save, that
@@ -2235,3 +2248,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `notifySkillInfo`, sent only when the new depot lists a cooldown or a charge delta), so the
   statue and quest paths both match official 3.4 `changeSkillDepotId`. Tests seen failing first;
   the in-game check under ACC-149, not run.
+- [11-27-2026] (14:51:05) 018 located the special proud skill open keys (`LHFOOPMJHBN`, its
+  entries' `FINHFCNILNN` condition type and `HGNPCIHMABD` sub quest ids); nothing reads them, since
+  the grant is an open question. The glider pair stays on `FBBOPPGICOK`, the same id either way.

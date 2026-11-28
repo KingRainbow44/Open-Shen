@@ -1473,6 +1473,49 @@ mod tests {
     }
 
     #[test]
+    fn a_holder_out_of_view_loses_the_entity_to_whoever_returns_first_and_only_viewers_hear_it() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_authority);
+        let scene = harness.big_world();
+        let host = harness.player(harness.owner);
+        harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        let id = harness.world.get::<InScene>(monster).unwrap().id.raw();
+        let held = |harness: &testing::Harness| harness.world.get::<Authority>(monster).copied();
+        assert_eq!(held(&harness), Some(Authority(PeerId(2))));
+
+        crate::aoi::reset_view(&mut harness.world, host);
+        crate::aoi::reset_view(&mut harness.world, guest);
+        harness.tick();
+        assert_eq!(held(&harness), Some(Authority(PeerId(2))));
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+
+        crate::aoi::activate_view(&mut harness.world, host, None);
+        harness.tick();
+        assert_eq!(held(&harness), Some(Authority(PeerId(1))));
+        let told: Vec<(Recipient, Vec<(u32, u32)>)> = harness
+            .sent::<EntityAuthorityChangeNotify>()
+            .into_iter()
+            .map(|(to, notify)| (to, changed_peers(&notify)))
+            .collect();
+        assert_eq!(told, [(Recipient::Player(harness.owner), vec![(id, 1)])]);
+        harness.sent::<SceneEntityAppearNotify>();
+
+        crate::aoi::activate_view(&mut harness.world, guest, None);
+        harness.tick();
+        assert_eq!(held(&harness), Some(Authority(PeerId(1))));
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+        let shown = appeared_authority(&mut harness, monster);
+        assert_eq!(shown, [(Recipient::Player(Uid(20)), 1)]);
+    }
+
+    #[test]
     fn a_locked_entity_keeps_its_holder_against_every_move_until_unlocked() {
         let (mut harness, _, guest, monster) = guest_held_monster();
         harness

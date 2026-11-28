@@ -2510,10 +2510,9 @@ pub fn on_challenge_finished(world: &mut World, player: Entity, group: GroupId, 
   never runs on 7.2 data), the fragment drawn mid-region (its probability is lost in the
   hk4e-sources decompile), the detector's play team entity and its timer, the detector's removal
   once the treasure ends (official `checkAndRemoveDetector`, which clears the widget slot), the
-  token spend (shop costs, 064), the currency, region active, pre and guide task notifies (no
-  7.2 command), and the detail's progress, goal, currency and active index (client recovery:
-  `TreasureMapRegionInfo` 6, 7, 9 and 10 and `TreasureMapActivityDetailInfo` 2, 6 and 9 are
-  unnamed in the maintainer-supplied 7.2 version dump).
+  token spend (shop costs, 064), and the currency, region active, pre and guide task notifies
+  (no 7.2 command). The detail's progress, goal, currency and active index are built since
+  11-27 (progress); the mp spot flags and `total_mp_spot_num` stay unset with the mp groups.
 - Tests (`treasure_map.rs`): `regions_and_bonuses_get_their_bins_and_fragment_shares_at_start`,
   `fragments_split_evenly_with_the_remainder_drawn`,
   `the_active_region_is_the_indexed_one_inside_its_days`,
@@ -2725,10 +2724,10 @@ entry (agent, pending review) and runs on the base; `IRODORI` (2012) has one sin
   and the `fleur_fair_info` detail wait on a `FLEUR_FAIR` kind. Its `initDungeonParam` for 051's
   fleur fair play needs the same entry's columns, which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
-  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; only the second has a 7.2
-  command id (22129, 009 11-27 second pass) and nothing handles it, so 051's Irodori chess play
-  is never inited. Its flowers, poetry and master galleries are out of this batch; the flowers
-  are designed under "Irodori flower themes".
+  through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; neither has a 7.2 command
+  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass), so
+  051's Irodori chess play is never inited. Its flowers, poetry and master galleries are out of
+  this batch; the flowers are designed under "Irodori flower themes".
 
 ### Irodori flower themes (`irodori.rs`, agent, QST-58)
 
@@ -2824,11 +2823,12 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
   confused with feature-widget's fireworks (`ReformFireworksReq`, FEA-203), a different system.
 - Bartender orders and formula (`NEW_ACTIVITY_BARTENDER`, 2502): official `BartenderActivity`'s
   `completeOrder`, `getFormulaAndAffix`, `startLevel`, `finishLevel` and `cancelLevel`. 7.2 maps
-  `BartenderCompleteOrderRsp` (22650) and `BartenderGetFormulaRsp` (3364), keeps
-  `BartenderGetFormulaReq`, `BartenderCancelOrderRsp` and `BartenderLevelProgressNotify` as types
-  with no command id, and pairs nothing with `BartenderCompleteOrderReq`,
-  `BartenderCancelOrderReq` or the level requests (PRO-173). Its `bartender_info` detail (7.2
-  field 162) is left to the kind that builds the orders, since its unlocks only matter to them.
+  `BartenderCompleteOrderRsp` (22650), keeps `BartenderGetFormulaReq`, `BartenderCancelOrderRsp`
+  and `BartenderLevelProgressNotify` as types with no command id, and pairs nothing with
+  `BartenderGetFormulaRsp` (3364, once taken for it, is the tower defense enter reply, 009 11-27
+  third pass), `BartenderCompleteOrderReq`, `BartenderCancelOrderReq` or the level requests
+  (PRO-173). Its `bartender_info` detail (7.2 field 162) is left to the kind that builds the
+  orders, since its unlocks only matter to them.
 
 When those ids are recovered (009), each becomes a `KINDS` entry built from the official class
 above, and its rows leave `stubs.rs` in the same change.
@@ -2867,9 +2867,10 @@ gacha kinds and vintage hunting. The first two are built, cultivation through it
 (official `cultivateByGm` counts the same task as `fungusCultivate`); the other three kinds are
 not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
 the rest wait on their kinds. Each of the other three counts only from a client request that has
-no 7.2 command id, so none can be reached from the 7.2 client until it is recovered (009): gear
-from `GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
-`quest_state_trigger_id`; 7.2 names only the response), gacha from `GachaActivityCreateRobotReq`
+no 7.2 command id, so none can be reached from the 7.2 client: gear from
+`GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
+`quest_state_trigger_id`; the 7.2 client has no command for the request or its reply, 009's
+11-27-2026 15:18:19 entry), gacha from `GachaActivityCreateRobotReq`
 (official `calcWeightAndProduct`'s `task_content_id`; no 7.2 message) and vintage hunting from
 the scene entry `VintageHuntingStartGalleryReq` sets up (official `onPostEnterSceneEvent` with
 enter reason 87 counts the hunting row's `quest_trigger_id` once its gallery starts; no 7.2
@@ -3002,8 +3003,10 @@ All `on_request`, so notifies precede the response (020).
   `ActivityTakeAllScoreRewardReq` waits on its 7.2 command id.
 - `ActivityPlayOpenAnimNotify` comes from the client once it has played the opening animation;
   an `Open` record goes from `OpenAnim::Pending` to `Played` (official `playOpenAnim`). 7.2 sends
-  it on 1920; whether 7.2's `ActivityInfo` reports `Played` back at field 10 is 009 open
-  question 8.
+  it on 1920 and reads `Played` back from `ActivityInfo` field 10 (009 open question 8). 7.2's
+  `ActivityInfo` has no `is_banner_cleared`; official keeps the cleared banner on the server
+  (`tryNotifyBanner` skips a cleared one). Not built: official delivery and salesman clear the
+  played opening on their day refresh, so their opening plays again each day.
 - `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
   cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
 - `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`
@@ -3497,7 +3500,7 @@ entry, set through admin):
     under "Delivery finished quests"; tests first.
   - [ ] The runtime cultivation's cultivate row `taskId` (needs a runtime value).
   - [ ] The gear, gacha and vintage hunting callers, each with its kind, once their requests'
-    7.2 command ids are recovered (009).
+    7.2 command ids are recovered (009); the 7.2 client lacks the gear request.
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [x] The best hit avatar, `try_times` and `FinishMistTrialDungeonEvent`, as designed under
@@ -4285,3 +4288,11 @@ entry, set through admin):
   `findLevelByChallengeIndex` over the level watchers' `TRIGGER_FINISH_CHALLENGE` place),
   `ends_opening_level` and `is_arena`, which the game seam uses to stop the arena gallery on a
   level's finish, the arena's settle and login. `is_finish_any_level` stays unbuilt (FEA-285).
+- [11-27-2026] (14:40:00) FEA-273 on `fix/proto-v72-combat-avatar-activity-fields`: 009 maps the
+  treasure map detail's seven 7.2 fields from the client's readers. The detail now fills, as
+  official 3.4 `toClient` does, each region's `current_progress` (its bin) and `goal_points` (its
+  row's `tokenNum`), and the detail's `active_region_index` and `currency_num` (the schedule bin).
+  `is_find_mp_spot`, `is_done_mp_spot` and `total_mp_spot_num` (official: the mp challenge bin
+  flags and the mp group count) stay unset, as no mp group exists on 7.2 data. Test
+  `the_detail_reports_region_progress_the_currency_and_the_active_region`, seen failing first;
+  in-game check under FEA-273, not run.

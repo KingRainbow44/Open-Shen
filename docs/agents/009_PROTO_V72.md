@@ -763,6 +763,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    opening (11-27-2026 second pass). Nothing found reads it for the banner, which
    `ActivityBannerNotify` drives. Remapping 10 makes a cleared banner stop the opening and
    leaves `is_banner_cleared` unmapped; 062's played state has no 7.2 field until answered.
+   Settled from the 7.2 client (11-27-2026 third pass entry): 10 is `is_play_open_anim`. No
+   banner path reads an `ActivityInfo` field, so `is_banner_cleared` stays unmapped and the
+   banner state lives on the server alone, as official `tryNotifyBanner` keeps it.
 
 ## Progress
 
@@ -3616,3 +3619,228 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     page shows for state 2 was not reached. Official 3.4's `HomeBlueprintSlotData::toClient`
     never sets `is_save_from_other`, and neither does the server, so nothing on the wire waits
     on it.
+- [11-27-2026] (14:51:05) Client recovery on `fix/proto-v72-excel-keys-and-framing`, not settled:
+  - FEA-286: the version dump has `GearActivityFinishPlayPictureRsp` (`is_success` 1, `retcode`
+    2) without a cmd id and neither request; every dump command whose only field is a `bool` is
+    named, so the finish request is not in the dump under its 3.4 shape. Official 3.4's flow is `GearActivityStartPlayPictureReq`
+    (empty: the jigsaw must be open, the server stamps the start time), then
+    `GearActivityFinishPlayPictureReq { is_success }`, whose success records the duration and
+    counts the gear config's jigsaw `quest_state_trigger_id` once. Both ids and the request's
+    field number wait on the client's command classes.
+  - PLT-78: the chunking rule and whether the client compresses its own frames wait on the
+    client's packet sender (026).
+  - The disassembly session closed partway through this task and was not reopened (other agents
+    share it), so neither was read; nothing was mapped and no golden test changed.
+- [11-27-2026] (14:40:06) `fix/proto-v72-activity-open-anim-field`, the two re-checks the second
+  pass raised, from static analysis of the 7.2 client. Golden tests seen failing first.
+  - Remapped: `ActivityInfo` field 10 is `is_play_open_anim`, not `is_banner_cleared` (open
+    question 8). The 1920 sender sets the bool at 10 (offset 0x88) and the pages' opening check
+    (0x1482A2F10) plays only while it is clear, the state official `playOpenAnim` stores. No
+    banner path reads an `ActivityInfo` field: the banner close (0x1504D8630) sends 26842
+    through 0x14ED5E490 and raises event 722, the 28239 handler (0x14ED17CC0) only toasts its
+    retcode, and the `ActivityBannerNotify` handler (0x14ED57370) queues the page from the
+    notify's own pair. AstaPS's 10 for `is_banner_cleared` is dropped, so the 7.2 wire no
+    longer carries a cleared banner as a played opening; the generator now lets an override
+    take a number from the AstaPS field holding it. The unmapped bools 11, 1750 and 2035 stay
+    unnamed (the info notify handler 0x14ED5ED30 raises event 718 when 2035 turns true and
+    0x14ED18AC0 reads it for type 5004; nothing ties any of them to the banner). Golden test
+    `v72_activity_info_carries_the_played_opening_at_10_and_no_banner_cleared_flag`.
+  - Unmapped: 3364 is no `BartenderGetFormulaRsp`. Its uint32 carries the 7.2 name of
+    `level_id` (`BartenderLevelProgressNotify`'s and hundreds of others), which no version of
+    that reply has, and its list and bool carry the names 2703 holds. 2703's two senders
+    (0x14BC25FE0, 0x14BC27BA0) are methods of the tower defense helper class (its other methods
+    take the tower defense camera data): one sends a level and a skill list, the other a level
+    with the bool set and no list. Starlight-Protocol V70 holds the same pair as
+    `TowerDefenseEnterDungeonReq` 20734 and `Rsp` 28278 (`skill_id_list`, `level_id`,
+    `is_restart`) beside a separate `BartenderGetFormulaRsp` (9341, affix list, `is_new`,
+    formula id). No 7.2 dispatcher compares against 3364. The pair stays out of base, as no plan
+    handles it. The comparer's `name_translation.toml` pairing is dropped with it.
+  - Unmapped, relied on 3364: `EnterIrodoriChessDungeonReq` 22129 and `Rsp` 2275. The
+    `is_hard_map` reading came from the bool name 22129 shares with 2703 and 3364, which is the
+    tower defense restart flag. 22129's sender (0x151E0F0C0) is called from the puzzle fighter
+    pages (the PVE dialog with false, the end dialog's restart with true), and Starlight-Protocol
+    V70 holds a 20439 and 5369 pair of the same shapes with the restart bool. Base keeps
+    commands 1868 and 1869; the Irodori chess entry has no 7.2 command again. Golden test
+    `v72_tower_defense_and_puzzle_fighter_enter_commands_stay_unmapped`.
+  - Server: no change. `ActivityInfo` already reports the played opening and the cleared banner
+    as official `toClient` does, and `ActivityPlayOpenAnimNotify` stores the played state; a
+    test now pins both (062). Official delivery and salesman kinds clear the played opening on
+    their day refresh; neither reset is built (062).
+- [11-27-2026] (14:06:50) `fix/proto-v72-quest-chapter-fields`, the section 4 quest and chapter
+  field recoveries (QST-122, QST-125, QST-239, PRO-164, PRO-167, PRO-182). Nothing mapped: the 7.2
+  client database was not open for static analysis, and every item below needs a reader to tell
+  two candidates apart. What the version dump and the 6.5, 6.6 and 7.0 schemas settle:
+  - `DailyAttendanceDataNotify` (QST-122) has seven uint32s; 1 and 13 have no 3.4 counterpart.
+    The 6.5, 6.6 and 7.0 schemas carry the same seven, Starlight-Protocol naming one
+    `daily_attendance_reward_id` with nothing to show the client reads it.
+    `DailyAttendanceTakeRewardRsp`'s 9 is a uint32 with no 3.4 counterpart, unnamed since 6.5.
+  - The "Use Long-Term Encounter Points" button (QST-125): the dump has no attendance class
+    beyond the notify, the claim pair and `TakeDailyTaskScoreRewardReq`, and the logged sessions
+    with the commission page open show no undecodable request tied to it.
+  - The coop var maps (QST-239) are `SaveMainCoopReq` 4 and 5 and `MainCoop` 2 and 7: their only
+    `map<uint32, int32>` fields, 4 sharing an obfuscated name with 2 and 5 with 7. Which pair is
+    `normal_var_map` and which `temp_var_map` is open.
+  - `ChapterStateNotify` (PRO-164): 8 holds a nested bool 14 and uint32 12, 11 a uint32 7 and
+    bool 11; the two bools share one obfuscated name, as base's two `is_limit`. Which nested
+    message is the level and which the begin time is open.
+  - The parent quest lists (PRO-167) are `CityReputationQuestInfo`'s 6 and 8, its only repeated
+    fields; `CityReputationInfo` holds them only through `quest_info`. Their order is open.
+  - `cur_challenge_id` and `expedition_count` (PRO-182) are `ExpeditionActivityDetailInfo`'s 2
+    and 6, its only unmapped uint32s. Their order is open.
+- [11-27-2026] (14:51:49) `fix/proto-v72-quest-chapter-fields`, the same six items from the 7.2
+  client by static analysis, once the database was open again. A repeated or map field's dump
+  offset is its codec's static slot, so the class's parser or writer ties each slot to its tags
+  and its instance offset; the scalars' dump offsets are instance offsets.
+  - Mapped: `DailyAttendanceDataNotify.reward_id` 1, a new base field (QST-122). The daily task
+    module's 7297 handler (0x1501B8480, from its dispatcher 0x1501B8620) copies 1 to the module's
+    0x170; the commission page (0x14B9635B0) looks it up in the same table, the same way, as the
+    score reward's `score_reward_id` (0x14B9683E0) and lists that preview's items. The server
+    sends the attendance reward row's preview for the player's level. The notify's 13 (module
+    0x188) has only an uncalled getter, and the 4259 handler reads only the reply's retcode, so
+    13 and the reply's 9 stay unmapped.
+  - Mapped: `CityReputationQuestInfo.finished_parent_quest_list` 6 and
+    `taken_parent_quest_reward_list` 8 (PRO-167). The class's parser (0x152143580) reads tags 48
+    and 50 into 0x18 and 64 and 66 into 0x20; the city module's parent quest state (0x14EBACAB0)
+    gives taken for a quest in 0x20, claimable for one in 0x18 only and not finished otherwise,
+    the states its level reward check (0x14EBA9120) gives `taken_level_reward_list`, and its
+    reward dot (0x14EBAB760) compares the two counts.
+  - Settled, nothing to build (QST-125, 060 open questions 2 and 3): the module has three
+    senders, the claim (0x1501B3630), `TakeDailyTaskScoreRewardReq` (0x1501B30E0) and the
+    commission city choice (0x1501B7050, answered by 27919's retcode and city id). The score claim
+    (0x1501B5EB0) opens a dialog when stages are claimable; the dialog shows those stages and the
+    long-term store's and its confirm sends the score request with `is_claim_daily_attendance`
+    set; with none claimable it sends the request with the flag clear. No request carries the
+    long-term store.
+  - Narrowed, not decided: the coop var maps (QST-239). The `SaveMainCoopReq` writer (0x14A962820)
+    puts 4 from the client coop data's 0x28 dictionary and 5 from its 0x20 one (sender
+    0x14EA53970); which is the temp var map needs the coop action runner, not located.
+    `ChapterStateNotify` (PRO-164): the handler (0x153490C80) passes 8's bool to a debug toast
+    with the chapter state and shows a fixed tip on 11's; it never reads either uint32, so nothing
+    tells the level from the begin time. `ExpeditionActivityDetailInfo` 2 and 6 (PRO-182): no
+    reader located.
+- [11-27-2026] (15:01:59) `docs/proto-v72-field-audit-6`, PRO-148's sixth batch: the 40 most-sent
+  server-sent messages of a 7.2 client session's server log that no earlier pass had checked by
+  reader (ties at two sends taken in reverse name order), plus the nested types their handlers
+  reach, all from static analysis of the 7.2 client. Each class was found by its cmd id; its
+  parser gives every tag's wire type and the instance offset it fills, and the class's field
+  table gives that offset's type. A group of same-typed fields is settled by a handler, by the
+  copy into a client record, or by the field's obfuscated instance name, which one real name
+  keeps in every class, against a field another class maps under the same name.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes.
+  - Checked by their readers (4, plus 1 nested type): `MailChangeNotify` (the 1675 handler,
+    0x15008A940, adds or updates each mail of the list at 14 by its `MailData` id 1; the
+    unmapped list at 1 only updates mails the client already holds; 5 the only uint32 list),
+    `QueryCodexMonsterBeKilledNumRsp` (0x14A923840 pairs each id of 9 with the count at the same
+    index of 3; 10 is not read there, as the pinned evidence has it), `GetAreaExplorePointRsp`
+    (0x153A3FB20 shows the error for a nonzero 8, then keys the module's dictionary by each id
+    of 1 with the value at the same index of 4; 1 shares its name with `GetSceneAreaRsp`'s
+    `area_id_list` 11), `GetShopRsp` (0x148993740 reads only the shop at 15 on success; the
+    uint32 at 10, the version dump's `shop_type`, which base lacks, is read only on
+    `RETCODE_SHOP_NOT_OPEN` for shop type 105000, a post-3.4 shop, so it stays out),
+    `BlossomBriefInfo` (the record copy at 0x14F9B1E50 takes 1, 3, 4, 7, 8, 10, 11, 12 and the
+    position at 14, with 4 copied beside the reward id 8; the other uint32 at 9 and the bool 13
+    are not read there, so `monster_level` stays at 4 and 9 stays unmapped).
+  - Checked by their parsers, single fields or one field per type (36):
+    `AchievementUpdateNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
+    `AllMarkPointNotify`, `GetSceneAreaRsp`, `GetWidgetSlotRsp`, `GroupLinkAllNotify`,
+    `GroupLinkChangeNotify`, `PlayerInvestigationAllInfoNotify`, `PlayerLevelRewardUpdateNotify`,
+    `PlayerNicknameAuditDataNotify`, `PlayerOfferingDataNotify`, `PlayerRoutineDataNotify`,
+    `PlayerSignatureAuditDataNotify`, `PlayerStoreNotify`, `PlayerWorldSceneInfoListNotify`,
+    `PullRecentChatRsp`, `PushTipsAllDataNotify`, `QuestGlobalVarNotify`, `QuestListNotify`,
+    `ReliquaryPendingDataNotify`, `SceneDataNotify`, `SceneForceUnlockNotify`,
+    `ScenePlayInfoListNotify`, `ServerTimeNotify`, `TaskVarNotify`, `ToTheMoonEnterSceneRsp`,
+    `TribalReputationDataNotify`, `UnlockedFurnitureFormulaDataNotify`,
+    `UnlockedFurnitureSuiteDataNotify`, `WatcherAllDataNotify`, `WidgetGadgetAllDataNotify`,
+    `WorldAllRoutineTypeNotify`, `WorldDataNotify`, `WorldOwnerBlossomBriefInfoNotify`,
+    `WorldPlayerInfoNotify`.
+  - Nested types settled by name and elimination: `GroupLinkBundle` (`is_activated` 1,
+    `bundle_id` 5, `center` 9, `radius` 10 and `scene_id` 15 by name, `is_show_mark` 14 the
+    other bool), `ScenePlayInfo` (`play_type` 1, `is_open` 2 and `play_id` 4 by name, `entry_id`
+    15 the last uint32), `CityInfo` (`level` 7 and `city_id` 14 by name, `crystal_num` 12 the
+    last uint32), `PushTipsData` (both by name), `PlayerOfferingData` (`offering_id` 7, `level`
+    11 and `is_first_interact` 5 by name, `is_new_max_level` 14 the other bool).
+  - Left unmapped, none filled by the server: `MailChangeNotify` 1, `GetShopRsp` 10,
+    `WorldPlayerInfoNotify`'s `BeyondPlayerInfo` list 15, `SceneDataNotify` 3, 6 and 7 (the
+    dump's `scene_id`), `PlayerWorldSceneInfoListNotify` 693, `PlayerWorldSceneInfo` 3 and 9,
+    `GroupLinkBundle` 7 (the `GroupLinkShowAreaState` enum, which base names `show_area_state`)
+    and 12, `PlayerOfferingData`'s uint32 map at 2, and `ReliquaryPendingDataNotify`'s uint32 at
+    1 and its list at 4 (entries of a uint64 at 5 and uint32 lists at 7 and 10); the server sends
+    the last one empty, which is all its arrival needs.
+  - Not reached: `ActivityInfo` (it stays on the 11-26-2026 (16:10:00) list) and the shared
+    types the batch carries (`MailData`, `Item`, `OnlinePlayerInfo`, `MapMarkPoint`,
+    `PropValue`, `ContentAuditInfo`), whose numbers match the client's but whose same-typed groups
+    were not read.
+  - Next pass, the rest of the log by count: `PlayerFishingDataNotify`, `PlayerDataNotify`,
+    `PlatformStartRouteNotify`, `PathfindingEnterSceneRsp`, `OpenStateUpdateNotify`,
+    `MetNpcIdListNotify`, `LevelTagDataNotify`, `ItemCdGroupTimeNotify`, `HostPlayerNotify`,
+    `HomeMarkPointNotify`, the home avatar and bgm notifies, `GivingRecordNotify`, the social,
+    blacklist, emoji, bargain and investigation monster replies, the GCG data notifies,
+    `GadgetChainLevelUpdateNotify`, `GachaSimpleInfoNotify`, `ForgeDataNotify`, the fireworks
+    notifies, the finished talk and parent quest notifies, `DailyTaskUnlockedCitiesNotify`, the
+    coop, cook, compound and combine data notifies, `CodexDataFullNotify`,
+    `CityReputationDataNotify`, the catalogue watcher notify, `BlossomBriefInfoNotify`, the
+    battle pass notifies, `AvatarPriorityListNotify`, `AvatarExpeditionDataNotify`,
+    `AranaraCollectionDataNotify`, `ActivityScheduleInfoNotify` and `AchievementAllDataNotify`.
+- [11-27-2026] (14:40:00) `fix/proto-v72-combat-avatar-activity-fields`, the avatar and activity
+  blockers of CHECKLIST section 4, from static analysis of the 7.2 client. Each mapping is an
+  `overrides.json` entry with a golden test seen failing first.
+  - `TeamHexenzirkelChangeNotify` (base command 1870, 7.2 25838): `info` 9 holding
+    `TeamHexenzirkelInfo.hexenzirkel_level` 1. The team counter module that handles 29960
+    handles 25838 (0x151AADF00) and builds its state from it (0x150EA75E0); both read only the
+    sum of the nested uint32s at 1 and 4 and compare it with a config threshold, so 057's single
+    level at 1 reads the same as any split. 7.2 field 4 stays unmapped. Golden test
+    `v72_team_hexenzirkel_change_notify_is_25838_with_the_level_at_9_1`; ACC-191.
+  - `TreasureMapRegionInfo`: `current_progress` 6, `goal_points` 7, `is_find_mp_spot` 9,
+    `is_done_mp_spot` 10. The region notify handler (0x14ED630A0) toasts the stored 7 with the new
+    6 and its rise when 6 grows short of 7; the map mark refresh (0x14ED71220) marks a region's mp
+    spot once its start time has passed, 9 is set and 10 is clear.
+    `TreasureMapActivityDetailInfo`: `active_region_index` 2 (the end check at 0x1520FB6B0 ends
+    the play once 2 passes the last region), `currency_num` 6 (the currency notify's handler
+    writes its only uint32 there, and the dump gives both the same obfuscated name),
+    `total_mp_spot_num` 9 by elimination (the last of the nine 3.4 fields; no 7.2 reader found).
+    Golden test `v72_treasure_map_detail_reads_its_progress_currency_and_active_region`; FEA-273.
+  - `AvatarWeaponSkinDataNotify` field 7 (uint64): the notify handler (0x1507FE9B0) stores it on
+    the avatar module, whose only reader formats it as seconds since the epoch into the message
+    the change reply handler (0x1508008F0) shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin
+    (the row's use time type, `OHIOEHOEJMI`, at offset 0x6C) with `RET_BAN_WEAPON_SKIN` (188):
+    a skin ban end. Not mapped: base has no such field and nothing here bans a skin, so the
+    unset field already reads as no ban (056, ACC-156).
+  - Not settled here: what refreshes the field weapon model after a skin change (056), the 7.2
+    `Summon` keys of `hasDrop` and `isElite` (045, 048) and whether CMB-33's overridden area
+    level reaches the non-reaction damage (045; the reaction coefficient reads it).
+- [11-27-2026] (15:18:19) Client recovery on `fix/proto-v72-gear-picture-and-framing`, static
+  analysis of the 7.2 client, finishing the two items the 14:51:05 entry left open.
+  - FEA-286: the 7.2 client has no command for the gear picture flow. Every command class overrides
+    the cmd id getter with a 16-byte-aligned `mov ax, imm16; ret`. The client holds 4023 such
+    functions: one per `CmdId` of the version dump's single-file export (4012, with two classes each
+    for 1004, 1017, 1027, 1028 and 2002, as the export has them), and 11 that are not command
+    getters (18, 47, 59, 92, 256 three times, 257, 65535, a second 58 beside the 47 to 92 run, and
+    21589 in a stream reader). The export's `GearActivityFinishPlayPictureRsp` (`retcode` 2 at 0x18,
+    `is_success` 1 at 0x1C) has no `CmdId`, and no command class carries its pair of obfuscated
+    field names, so the reply has no cmd id getter. The two 7.2 messages whose only field is
+    `is_success` at 1 (the request's 3.4 shape) have none either. The empty start request cannot be
+    told from the export's other empty commands by shape. The 7.1 client still had both: its getters
+    return 24010 for the reply and 24411 for the request (Genshin-Reverse's 7.1 ids), so 7.2 dropped
+    the flow and kept the classes. The activity dispatcher (0x14ED85190) routes 346 cmd ids, each
+    with a class in the export. Nothing to map; FEA-286 is blocked on the 7.2 client lacking the
+    request, and the server side stays unbuilt with the gear kind (062).
+  - PLT-78, the client's send path: the KCP session send (0x147E01FE0) takes a pooled packet, sets
+    the head's `client_sequence_id`, `sent_ms` and `flags` (a value the message gives) and hands it
+    to the frame writer (0x14A44CA20). The writer emits `0x4567`, the cmd id, the head size, the
+    head, the body size, the body from the message's own `WriteTo` and `0x89AB`, then XORs the frame
+    with the session key. The head writer (0x14CD895B0) emits field 3 from 0x30, 6 from 0x20, 7 from
+    0x34, `decompressed_len` 8 from 0x28, `chunk_id` 9 from 0x2C and `total_chunks_count` 10 from
+    0x18; the send path never sets the last three, and the pool drops a packet's head when it takes
+    the packet back, so they go out as 0. The writer calls no encoder and never splits: one message
+    is one frame. A frame over 299 999 bytes is not sent at all (the send returns before queueing
+    it); any other is copied and queued for the native KCP thread (0x141DF7FE0). The client never
+    compresses or chunks its own frames.
+  - The receive side, for 026: the frame reader (0x14A44D6F0) parses the body as one fixed message
+    class instead of the cmd id's when `total_chunks_count` is not 0, and when `decompressed_len` is
+    not 0 decodes the body into a buffer of that size with a shared-dictionary decoder whose
+    signature is the Oodle Network TCP decoder's (state, dictionary, source, source size, target,
+    target size), reporting client error 4009 when it fails. The chunk reassembly after that was not
+    followed, so outbound chunking stays unbuilt.
+  - Nothing mapped, no golden test changed, no protocol change.

@@ -437,7 +437,7 @@ fn fail(
         _ => CloseReason::ServerKick,
     };
     if let (Some(retcode), Some(seq)) = (error.retcode(), req_seq) {
-        let rsp: Packet = login_rsp(retcode.0, false, false, DataVersion(0)).into();
+        let rsp: Packet = login_rsp(retcode.0, false, DataVersion(0)).into();
         let mut batch = OutboundBatch::default();
         batch.frames(session.key.session, &[OutFrame::encode(&rsp, seq)]);
         if let Err(error) = session.tunnel.send(batch) {
@@ -478,7 +478,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_data::SealedBlob;
-    use open_shen_ecs::prelude::{LastPing, PlayerIndex, SaveEnvelope};
+    use open_shen_ecs::prelude::{LastPing, PlayerIndex, SaveEnvelope, WallClock};
     use open_shen_transport::TraceId;
     use open_shen_transport::proto::{
         AccountInfo, BlockData, LoadPlayerRsp, LoginCommitRsp, TunnelSessionOpen,
@@ -1041,28 +1041,36 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_rebind_forgets_the_old_session_s_last_ping() {
+    async fn a_rebind_restamps_the_last_ping_and_forgets_the_old_ping_clock() {
         let mut harness = harness().await;
         harness.log_in_new(7, 10001).await;
         let world = harness.world(10001);
         let pinged = |cx: &mut crate::runtime::WorldCx<'_>| {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
-            cx.world.get::<LastPing>(player).is_some()
-                || cx.world.get::<PingClock>(player).is_some()
+            let last = cx.world.get::<LastPing>(player).copied();
+            (last, cx.world.get::<PingClock>(player).is_some())
         };
-        world
+        let before = world
             .run(|cx| {
                 let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
                 let pinged = (LastPing(UnixMillis(1)), PingClock::default());
                 cx.world.entity_mut(player).insert(pinged);
+                cx.world.resource::<WallClock>().now()
             })
             .await
             .unwrap();
-        assert!(world.run(pinged).await.unwrap());
+        assert_eq!(
+            world.run(pinged).await.unwrap(),
+            (Some(LastPing(UnixMillis(1))), true)
+        );
+
         harness.start_login(8, 10001);
         harness.node.commit().await;
         harness.gate.login_rsp(8).await;
-        assert!(!world.run(pinged).await.unwrap());
+
+        let (last, clock) = world.run(pinged).await.unwrap();
+        assert!(last.is_some_and(|LastPing(at)| at >= before), "{last:?}");
+        assert!(!clock);
         harness.shutdown().await;
     }
 

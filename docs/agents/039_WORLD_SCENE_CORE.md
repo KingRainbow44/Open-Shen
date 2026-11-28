@@ -620,8 +620,9 @@ pub fn unlock_authority(world: &mut World, entity: Entity);
   official `isConnected`) are skipped, and a viewer whose `LastPing` is more than 2 whole seconds
   old ranks after every fresh one (official `getIsValidForAuthority`, which `Scene::onTimer`
   sets); one that never pinged counts as fresh. The game crate writes both seam components.
-  `LastPing` is official `last_recv_ping_time_`: the game's dispatch stamps it on every client
-  packet in a world (030), so a client that is still talking stays fresh between its pings.
+  `LastPing` is official `last_recv_ping_time_`: the game stamps it at login and on a rebind
+  (031) and its dispatch on every client packet in a world (030), so a client that is still
+  talking stays fresh between its pings.
 - In co-op (`WorldMode::Multi`, official `Scene::isInMpMode`), a 1 s wall timer (official
   `Scene::onTimer`, the scene's 1 s `UnixTimer`) finds each player in a scene whose `LastPing` is
   over 2 whole seconds old and re-picks every unlocked `Viewer` entity it holds there, followers
@@ -2734,6 +2735,24 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   unchanged). The sight group map and the player read are built only once a listed id qualifies.
   Five tests added: the unseen entity (seen failing first), followers, forced holds, ping ranking
   and a sender outside a scene (over existing behaviour). Not run in-game.
+- [11-27-2026] (18:54:45) `fix/world-authority-relog-notify-all-viewers`, V8-1 on WLD-404: no
+  server change. Both moves in the failed run followed a console teleport of the other player,
+  which misses that player's whole view (`reset_view`): at the host's relog the guest was being
+  teleported, so the host was the camp's only viewer and took it, and 45 s later the host was
+  teleported away, so the guest took it. Each `EntityAuthorityChangeNotify` reached every viewer
+  at the time, as official `notifyAuthorityChanged` sends to `validateAndGetViewingPlayers`; the
+  player out of view got the new holder in its re-appear's `authority_peer_id`, and the guest
+  sent no holder-only invoke for the camp afterwards. Official `onExitPlayerView` re-picks the
+  same way (peer 0 when nobody is left, claimed by the first player to come into view); our
+  relog path re-picks nothing of its own. One test over the existing behaviour pins the
+  sequence, seen failing when the notify went to every scene player. Rerun WLD-404's stale-host
+  check with no teleport of either player from the stop until the check ends. Not run in-game.
+  L22-4, same branch: no server change either. In the 23:44:54 run summoner 268437627 had been
+  on peer 2 since its re-pick at 23:44:23, and Cicins 268437643-645 since 23:44:28-30, each told
+  to every viewer then, so the host's stall had nothing of theirs to re-pick. A session closing
+  only marks the player `Disconnected`, which takes it out of the re-pick's candidates and moves
+  nothing by itself; official has no disconnect re-pick either, only `Scene::onTimer`'s stale
+  one, which goes through the same viewer notify.
 - [11-27-2026] (19:14:26) `fix/world-scene-authority-official-claim`, two official 3.4 authority
   rules. (a) A holder no longer keeps an entity nobody sees: when it stops seeing a `Viewer`
   entity and no other player does, the tick removes `Authority` (peer 0, told to no viewer), and

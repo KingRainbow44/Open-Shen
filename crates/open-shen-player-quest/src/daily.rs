@@ -1151,7 +1151,13 @@ fn send_attendance(world: &mut World, player: Entity) {
     if !attendance_open(world, player) {
         return;
     }
-    let rules = attendance_rules(&tables(world));
+    let data = tables(world);
+    let rules = attendance_rules(&data);
+    let reward = data
+        .quest()
+        .daily
+        .reward_drop(ATTENDANCE_REWARD, level(world, player));
+
     let Some(tasks) = world.get::<DailyTasks>(player) else {
         return;
     };
@@ -1160,6 +1166,7 @@ fn send_attendance(world: &mut World, player: Entity) {
         point: tasks.attendance.points,
         taken_reward_num: tasks.attendance.taken,
         long_term_point: tasks.attendance.long_term,
+        reward_id: reward.map_or(0, |stage| stage.preview_reward_id.0),
         ..Default::default()
     };
 
@@ -2048,6 +2055,17 @@ mod tests {
         assert_eq!(rsp.item_list.len(), 1);
         let notify = harness.last_sent::<wire::DailyAttendanceDataNotify>();
         assert_eq!((notify.point, notify.taken_reward_num), (400, 1));
+    }
+
+    #[test]
+    fn the_bar_names_the_stage_reward_preview_for_the_player_level() {
+        let mut harness = refreshed();
+        open_page(&mut harness);
+
+        earn(&mut harness, PointSource::Quest, 1);
+
+        let notify = harness.last_sent::<wire::DailyAttendanceDataNotify>();
+        assert_eq!(notify.reward_id, DAILY_PREVIEW.0);
     }
 
     #[test]

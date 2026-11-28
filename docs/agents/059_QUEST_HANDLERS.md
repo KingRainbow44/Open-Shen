@@ -2625,3 +2625,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `Unfinished`) and pass on that pack with the 18 rows applied, as does the rest of player-quest.
   A forced 1403406 needs adventure rank 40, chapter 2050's `needPlayerLevel`, or it stays
   `Unstarted`. In-game check added under QST-59 (a forced 1403406 failing at once), not run.
+- [11-27-2026] (19:20:29) QST-59's Waverider check (no `CreateVehicleReq` on F at waypoint 1003, two
+  runs) checked on `fix/game-waverider-summon-and-aster-prompt`. No server change: both runs had a
+  boat on the summon spot, the summoner's own one restored from its save (official
+  `initVehicleEntity`, WLD-399) or the co-op host's kept one. The 7.2 summon handler checks every
+  born point of the point (1003's four are one spot) for any entity within `vehicleRadius` (6 m,
+  plane distance), with no owner test, and on none free says "No space to summon" and sends
+  nothing, so official does the same. The check now says to clear the spot first; still not run.

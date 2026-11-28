@@ -1226,6 +1226,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** `unknown`; partial if server-side: a bound on each maximum. Settled by
   decoding the 7.2 `misc.gear` block (e.g. 70900006 `JDELNJFEIPI`) through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-27-2026] (14:51:05) Decoded (048): 70900006's `JDELNJFEIPI: 8` is `stopLastTime`, no
+  maximum, and no 7.2 or official 3.4 gadget config sets a non-zero `startValue` or `stopValue`.
+  So the config gives 0 and the maxima are server Lua (`ChangeGroupGadget`, the gadget
+  controllers); the packets above still bound them.
 
 ### Scene point arrays
 

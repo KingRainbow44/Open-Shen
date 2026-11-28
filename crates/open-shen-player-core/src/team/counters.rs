@@ -1,10 +1,12 @@
-//! The team's moon phase and Hexenzirkel counters; the Hexenzirkel notify has no 7.2 id.
+//! The team's moon phase and Hexenzirkel counters.
 
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
-use open_shen_proto::game::TeamMoonPhaseChangeNotify;
+use open_shen_proto::game::{
+    TeamHexenzirkelChangeNotify, TeamHexenzirkelInfo, TeamMoonPhaseChangeNotify,
+};
 use open_shen_resources::{FeatureTagGroups, HexenzirkelTopicRow, Table};
 use open_shen_types::AvatarId;
 
@@ -76,7 +78,7 @@ pub(super) fn insert_lists(world: &mut World, _: &WorldInit) {
     world.insert_resource(lists);
 }
 
-/// The active team's moon phase count; the Hexenzirkel notify waits on its 7.2 shape.
+/// 7.2 sums the Hexenzirkel info's two counts, so the level goes in the first alone.
 pub fn notify_counters(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -89,13 +91,24 @@ pub fn notify_counters(world: &mut World, player: Entity) {
         .get_resource::<TeamCounterAvatars>()
         .cloned()
         .unwrap_or_default();
+    let levels = counter_levels(&lists, &team);
 
-    let notify = TeamMoonPhaseChangeNotify {
+    let moon_phase = TeamMoonPhaseChangeNotify {
         moon_phase_type: MOON_PHASE_TEAM_TYPE,
-        moon_phase_level: counter_levels(&lists, &team).moon_phase,
+        moon_phase_level: levels.moon_phase,
         ..TeamMoonPhaseChangeNotify::default()
     };
-    send(world, Recipient::Player(uid), notify);
+    send(world, Recipient::Player(uid), moon_phase);
+
+    let info = TeamHexenzirkelInfo {
+        hexenzirkel_level: levels.hexenzirkel,
+        ..TeamHexenzirkelInfo::default()
+    };
+    let hexenzirkel = TeamHexenzirkelChangeNotify {
+        info: Some(info),
+        ..TeamHexenzirkelChangeNotify::default()
+    };
+    send(world, Recipient::Player(uid), hexenzirkel);
 }
 
 #[cfg(test)]
@@ -149,6 +162,35 @@ mod tests {
         };
         assert_eq!(without, [notify(0)]);
         assert_eq!(with, [notify(1)]);
+    }
+
+    #[test]
+    fn the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars() {
+        let mut harness = Harness::spawned();
+        set_born_data(&mut harness.world, harness.player, AETHER, "Aether").unwrap();
+        harness.settle();
+        harness.sent();
+        harness.world.insert_resource(TeamCounterAvatars {
+            moon_phase: BTreeSet::new(),
+            hexenzirkel: BTreeSet::from([AETHER]),
+        });
+
+        notify_counters(&mut harness.world, harness.player);
+
+        let sent: Vec<TeamHexenzirkelChangeNotify> = harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| packet.try_into().ok())
+            .collect();
+        let info = TeamHexenzirkelInfo {
+            hexenzirkel_level: 1,
+            ..TeamHexenzirkelInfo::default()
+        };
+        let notify = TeamHexenzirkelChangeNotify {
+            info: Some(info),
+            ..TeamHexenzirkelChangeNotify::default()
+        };
+        assert_eq!(sent, [notify]);
     }
 
     #[test]

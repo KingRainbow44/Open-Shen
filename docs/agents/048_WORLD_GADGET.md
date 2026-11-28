@@ -1172,12 +1172,12 @@ pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value
 - The values start at 0, and so do the maxima and last times. Official `GearComp::initByConfig`
   copies six fields of the gadget json's `misc.gear`: `startElemType`, `startValue` (as the
   maximum), `startLastTime`, `stopElemType`, `stopValue` (as the maximum) and `stopLastTime`.
-  None is read here, deliberately: 018 has no `BinOutput/Gadget` reader yet (017's unbuilt binout
-  task), nothing in official reads the elem types or last times after init, and no 7.2 config
-  names `startValue` or `stopValue`. The only 7.2 block with more than `startElemType` is
-  70900006 `SceneObj_Gear_Combat_Shooter_Elec`, with `startLastTime: 16` and an obfuscated
-  `JDELNJFEIPI: 8` (Open questions), so that gadget spawns with `start_last_time` 0 where official
-  gives 16. `ChangeGroupGadget` sets the maxima and last times (`start_value`, `start_last_time`,
+  None is read here, deliberately: nothing in official reads the elem types or last times after
+  init, and no 7.2 config sets a maximum, as no official 3.4 config sets a non-zero one. The only
+  7.2 block with more than `startElemType` is 70900006 `SceneObj_Gear_Combat_Shooter_Elec`, with
+  `startLastTime: 16` and an obfuscated `JDELNJFEIPI: 8`, which is `stopLastTime` (Open
+  questions), so that gadget spawns with last times 0 where official gives 16 and 8, which nothing
+  reads. `ChangeGroupGadget` sets the maxima and last times (`start_value`, `start_last_time`,
   `stop_value`, `stop_last_time`, as official).
 - `set_gear_value` is official `setStartValue` and `setStopValue`: the current value is
   `Unchanged` (official 1) with no notify; otherwise the value is stored, clamped to its maximum
@@ -2410,8 +2410,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `ability.rs` remainder: `Summon`, `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   alive-by-owner sub creatures leaving with their owner, and the caller of `spawn_at_avatar`
   (11-26-2026 progress). `MoveStateMixin` needs nothing: official has no hook for it.
-- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `hasDrop`, `isElite`, `levelDelta`
-  and `affixList`, then apply `isElite` and `affixList` at the spawn.
+- [x] `Summon`'s 7.2 `affixList` and `levelDelta` keys, and `affixList` applied at the spawn
+  (11-27-2026 progress).
+- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `hasDrop` and `isElite`, then apply
+  `isElite` at the spawn.
 - [ ] `WindSeedSpawnerMixin` with the scene's wind seed play (no 7.2 site).
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
@@ -2581,10 +2583,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - Resolved by 042's gadget HP (agent, 11-19-2026): death drops on a script kill. A script kill
   takes a living gadget's HP to zero, so it drops through `Gadget::onDie` as official; an HP-less
   gadget drops nothing (Death).
-- 70900006 `SceneObj_Gear_Combat_Shooter_Elec` carries an obfuscated `misc.gear.JDELNJFEIPI: 8`.
-  Official `ConfigGear` has `startValue`, `stopElemType`, `stopValue` and `stopLastTime` besides
-  the three named keys, so it is one of those, possibly a maximum. Until it is recovered the
-  gadget's values clamp to 0 where official may allow 8. Which field is it?
+- Resolved by client recovery (agent, 11-27-2026): 70900006 `SceneObj_Gear_Combat_Shooter_Elec`'s
+  obfuscated `misc.gear.JDELNJFEIPI: 8` is `stopLastTime`. The official 3.4 config of the same
+  gadget reads `gearType: Ray`, `startElemType: Electric`, `startValue: 0`, `startLastTime: 16`
+  and `stopLastTime: 8`; 7.2 keeps `gearType`, `startElemType` and `startLastTime` under their
+  names, drops the default `startValue` and holds the 8 under the obfuscated key. So it is no
+  maximum, and official clamps this gadget's values to 0 too until a script sets one (Gears).
 
 - Which mark should the v72 manifest record for the ids the 7.2 client allocates? Human answer
   (11-19-2026): the index bits 0x300000, required on client gadget ids, unless the client's own
@@ -3984,3 +3988,19 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   - Open: whether the host's empty boat after the guest got off (L21-3's board half) draws once
     the seated guest stops throwing; if not, it has a second cause. All three checks stay
     unticked, not run.
+- [11-27-2026] (14:51:05) Client recovery on `fix/proto-v72-excel-keys-and-framing` (WLD-215):
+  70900006's `JDELNJFEIPI` is `stopLastTime` (Open questions), matched against the official 3.4
+  config of the same gadget. No official 3.4 gadget config sets a non-zero `startValue` or
+  `stopValue`, and no 7.2 config carries either, so a gear's maxima come only from scripts and the
+  config needs no reader (Gears). No code changed.
+- [11-27-2026] (14:40:00) On `fix/proto-v72-combat-avatar-activity-fields` (WLD-265): 7.2's
+  `Summon` class (the one action config class holding all six obfuscated keys of the pack's
+  `Summon` rows) has exactly one uint array, `DBHGLFOFDIE`, and one `DynamicInt`,
+  `PGPKECLLGBH`, as the 2.8 client's named `Summon` has only `affixList` and `levelDelta`; every
+  `DBHGLFOFDIE` value in the pack is a `MonsterAffixExcelConfigData` id, and no 7.2 row sets
+  `PGPKECLLGBH`. 017 reads them as `affix_list` and `level_delta`, and `summon` hands the list to
+  `spawn_monster_as` as the official `summonHandler` adds it to the new monster's affix set. The
+  class holds twelve bools (3.4 has five, two of them default true in 7.2's constructor) and its
+  own methods read none, so `hasDrop` and `isElite` stay unrecovered. Tests
+  `a_7_2_summon_reads_its_affix_list_and_level_delta_keys` and `a_summon_takes_its_actions_affixes`,
+  seen failing first; in-game check under WLD-265, not run.

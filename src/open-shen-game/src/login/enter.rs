@@ -143,6 +143,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         ClientToken(input.req.client_token),
         input.protocol_version.clone(),
         LastSave(now),
+        LastPing(now),
     ));
     mp::begin_session(cx.world, player, input.epoch);
     if input.is_new {
@@ -187,7 +188,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     };
     let retcode = enter_or_await_born(cx, &input, player, call);
     laps.lap("burst and entry");
-    let mut rsp = login_rsp(retcode.0, input.is_new, false, input.versions.player);
+    let mut rsp = login_rsp(retcode.0, input.is_new, input.versions.player);
     if let Some(transfer) = &input.transfer {
         rsp.is_transfer = true;
         match transfer.target {
@@ -215,16 +216,16 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
             .kick_session(&old, CloseReason::ServerRelogin);
     }
     let token = ClientToken(input.req.client_token);
-    let is_relogin = cx.world.get::<ClientToken>(player) == Some(&token);
     let info = LoginInfo {
         kind: LoginKind::Relogin,
         is_new: false,
     };
-    // The old session's ping times would time the new one out or fail its timescale check.
+    let now = cx.world.resource::<WallClock>().now();
+    // Restamped as official `Player::login` does; the old `PingClock` fails the timescale check.
     cx.world
         .entity_mut(player)
-        .insert((info, token, input.protocol_version.clone()))
-        .remove::<(LastPing, PingClock)>();
+        .insert((info, token, input.protocol_version.clone(), LastPing(now)))
+        .remove::<PingClock>();
     let online = OnlineEntry {
         world: input.world.clone(),
         session: Some(input.session.clone()),
@@ -249,12 +250,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         .world
         .get::<SaveVersions>(player)
         .map_or(DataVersion(0), |versions| versions.player);
-    respond(
-        cx,
-        &input,
-        player,
-        login_rsp(retcode.0, false, is_relogin, version),
-    );
+    respond(cx, &input, player, login_rsp(retcode.0, false, version));
     Ok(())
 }
 
@@ -389,16 +385,11 @@ fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, mut rsp: Pl
     cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-pub(crate) fn login_rsp(
-    retcode: i32,
-    is_new: bool,
-    is_relogin: bool,
-    data_version: DataVersion,
-) -> PlayerLoginRsp {
+/// Leaves `is_relogin` unset on every reply, as official 3.4 `sendLoginRspToPlayer` does.
+pub(crate) fn login_rsp(retcode: i32, is_new: bool, data_version: DataVersion) -> PlayerLoginRsp {
     PlayerLoginRsp {
         retcode,
         is_new_player: is_new,
-        is_relogin,
         player_data_version: data_version.0,
         ..PlayerLoginRsp::default()
     }
@@ -869,6 +860,25 @@ mod tests {
         harness.shutdown().await;
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_fresh_login_stamps_the_last_ping_at_the_login_time() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(7, UID).await;
+
+        let stamps = harness
+            .world(UID)
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                let last_ping = cx.world.get::<LastPing>(player).map(|last| last.0);
+                let last_save = cx.world.get::<LastSave>(player).map(|last| last.0);
+                (last_ping, last_save)
+            })
+            .await
+            .unwrap();
+        assert!(stamps.0.is_some() && stamps.0 == stamps.1, "{stamps:?}");
+        harness.shutdown().await;
+    }
+
     async fn protocol_version(harness: &Harness) -> Option<ProtocolVersion> {
         let world = harness.world(UID);
         let read = world.run(|cx| {
@@ -903,6 +913,28 @@ mod tests {
             let carried = protocol_version(&harness).await;
             assert_eq!(carried, Some(ProtocolVersion(name.to_owned())));
         }
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_rebind_with_the_same_client_token_leaves_is_relogin_unset() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        for session in [7, 8] {
+            harness.gate.open_login(session, UID, u64::from(session));
+            let req = PlayerLoginReq {
+                client_token: 7,
+                ..PlayerLoginReq::default()
+            };
+            harness.gate.send_packet(session, req.into(), 1);
+            harness.node.commit().await;
+            if session == 7 {
+                harness.answer_load(None, 0).await;
+            }
+
+            let (rsp, _) = harness.gate.login_rsp(session).await;
+            assert!(!rsp.is_relogin);
+        }
+
         harness.shutdown().await;
     }
 
