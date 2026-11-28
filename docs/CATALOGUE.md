@@ -14008,7 +14008,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** finish quest 35725 (it enables global watcher row 1026, `ENTER_AIRFLOW`) and ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` on 682 with 1026 at 4, then the client's `WatcherEventNotify` on 29994 for 1026.
 - [x] **PRO-83** Quest item givings and bargains decode: `ItemGivingReq` (3192, giving 2, guid map 7, items 10) with `Rsp` (4706), and `BargainOfferPriceReq` (29926, price 11, bargain 15) answered on 3140.
   - unit-tested: proto-v72 `v72_item_giving_req_is_3192_with_the_items_at_10_the_guid_map_at_7_and_the_giving_at_2`, `v72_bargain_offer_price_req_is_29926_with_the_price_at_11_and_the_bargain_at_15`
-  - [ ] **In-game:** hand the asked items to an NPC in a quest giving; the gate trace shows `ItemGivingReq` on 3192 with the giving at 2 and the items at 10, answered by `ItemGivingRsp` on 4706, and the quest step finishes.
+  - [x] **In-game:** hand the asked items to an NPC in a quest giving; the gate trace shows `ItemGivingReq` on 3192 with the giving at 2 and the items at 10, answered by `ItemGivingRsp` on 4706, and the quest step finishes.
   - [ ] **In-game:** offer a price in a quest bargain; the gate trace shows `BargainOfferPriceReq` on 29926 with the bargain at 15 and the price at 11, answered on 3140.
 - [x] **PRO-84** Story quest lines decode: `PersonalLineAllDataRsp` (unlockable lines 10, ongoing 13) and `UnlockPersonalLineReq` (28530, line 13) answered on 27915.
   - unit-tested: proto-v72 `v72_personal_line_all_data_rsp_lists_the_unlockable_lines_at_10_and_the_ongoing_at_13`, `v72_unlock_personal_line_req_is_28530_with_the_line_at_13`
