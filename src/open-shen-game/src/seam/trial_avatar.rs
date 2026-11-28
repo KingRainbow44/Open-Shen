@@ -1,4 +1,4 @@
-//! With feature-activity and world-dungeon, the trial avatar activity's lent team, settle and reward.
+//! The trial avatar activity's reward; with world-dungeon too, its lent team and settle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
@@ -20,8 +20,12 @@ use tracing::{debug, warn};
 
 const GRANT: TrialGrant = TrialGrant::TrialAvatarActivity;
 
-pub(super) fn register(r: &mut Registrar) {
+/// The reward needs no dungeon, and its stub is gone.
+pub(super) fn register_reward(r: &mut Registrar) {
     r.on_request(received_trial_avatar_activity_reward);
+}
+
+pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });

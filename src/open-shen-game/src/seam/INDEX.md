@@ -537,12 +537,13 @@ and info hooks, and the moderation callout.
   under `HIT_TREE_DROP`; landed items add the type to `ObtainedWoodTypes` and, with
   feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count; `mark_obtained`
   and `wood_count` serve `widget/hit_tree.rs` too.
-- `trial_avatar.rs`: With feature-activity and world-dungeon, the trial avatar activity
-  (FEA-362): `ReceivedTrialAvatarActivityRewardReq` through feature-activity's `receive_reward`
-  with the world's owner; on joining a scene whose context is `TrialAvatar`, the index's battle
-  trial avatars lent through player-core's reason 2 `TrialGrant::TrialAvatarActivity` as the
-  entry team (all taken back when one fails), recalled on leaving any scene; `settle_detail`
-  puts `first_pass` of a won trial dungeon's creator into `DungeonSettleNotify`.
+- `trial_avatar.rs`: With feature-activity, the trial avatar activity (FEA-362):
+  `ReceivedTrialAvatarActivityRewardReq` through feature-activity's `receive_reward` with the
+  world's owner. With world-dungeon too, on joining a scene whose context is `TrialAvatar`, the
+  index's battle trial avatars lent through player-core's reason 2
+  `TrialGrant::TrialAvatarActivity` as the entry team (all taken back when one fails), recalled
+  on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's creator into
+  `DungeonSettleNotify`.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
