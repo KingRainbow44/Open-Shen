@@ -746,6 +746,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - [x] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the traveler's level 1 base HP, ATK and DEF.
   - [x] **In-game:** finish the born screen and open the traveler's attributes page; the ATK shown includes the Dull Blade's 23 base ATK.
   - [x] **In-game:** equip two artifacts of one set; the set's two-piece bonus shows as active and its prop is on the attributes page.
+  - [ ] **In-game:** equip four artifacts of one set; both set bonuses show as active and their props are on the attributes page.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats match the new level and the worn equipment.
   - [x] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins, which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed value, as official.
 - [x] **ACC-143** Talents, passives and each skill's proud skill feed the talent source in official `foreachMyTalent` order: `addProps`, ability hashes and open configs with params; the current depot's ability group feeds the skill depot source.
@@ -852,6 +853,7 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
   - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
+  - [ ] **In-game:** `prop player_level 36`, then open Expeditions at Katheryne; five avatars can be out on expeditions at once.
 - [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back, keeping the time it had left and resent at once), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
   - unit-tested: player-core `a_clock_set_back_keeps_a_running_expedition_its_remaining_time_and_resends_it`, `an_expedition_finishes_after_its_hours_even_across_a_relog`, `an_expedition_the_timer_finishes_tells_the_watchers`, `a_running_expedition_is_rescheduled_on_load`, `an_expedition_started_before_the_clock_went_back_restarts_on_load`, `an_expedition_still_running_when_the_clock_went_back_finishes_at_its_end`
   - [x] **In-game:** with the admin clock offset at +1 hour, send an avatar on a four hour expedition, wait a minute and set the offset back to 0; the avatar shows as done when the page's countdown ends, and its reward can be collected without a relog.
@@ -4148,6 +4150,9 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears as
     the script's gadget 70210106. Open it with at least 20 Original Resin; the resin drops by 20,
     the rewards reach the bag once and the chest fades.
+  - [ ] **In-game:** at the same blossom, with under 20 Original Resin and no Condensed Resin,
+    defeat its monsters and try to claim; the claim is refused, the resin count is unchanged and
+    the chest stays.
 - [x] **WLD-234** Condensed, Fragile or Transient Resin, or the day's resin price in Primogems,
   claims a blossom three times where it stands in for 20 Original Resin.
   - unit-tested: world-gadget
@@ -7549,6 +7554,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-54** Domain objectives: `ENTER_DUNGEON` (on the loading screen's end, for an entry of enter type `ENTER_DUNGEON` only, as official `onEnterDungeon`), `FINISH_DUNGEON` and `FAIL_DUNGEON` (the settle, also read from the recorded last settle in the login refresh, outside that dungeon) and `FINISH_TOWER_LEVEL` (no 7.2 quest uses it).
   - unit-tested: player-quest `dungeon_contents_count_their_own_dungeon_and_event`, `a_dungeon_entered_stays_unsettled_until_its_settle_or_another_scene`, `a_recorded_settle_counts_only_in_the_login_refresh_and_outside_the_dungeon`, `a_settle_is_recorded_and_the_login_refresh_clears_it`, `a_quest_started_inside_the_login_refresh_ignores_the_recorded_settle`, `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, `finish_tower_level_matches_its_floor_and_level`, `the_tower_content_is_official_and_needs_its_plugin`; game `only_a_dungeon_entry_counts_as_a_dungeon`, `only_an_enter_dungeon_entry_into_a_dungeon_raises_the_dungeon_content`
   - [ ] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry step ticks on the loading screen's end and the next objective shows.
+  - [ ] **In-game:** clear a domain the current quest step asks for (`FINISH_DUNGEON`); the step completes, and the result screen still opens with its rewards without stalling on the settle countdown.
 - [x] **QST-55** Activity objective `ACTIVITY_TRIGGER_UPDATE` (with feature-activity): exactly the activity and key; refreshed to the record's count while it is opening.
   - unit-tested: player-quest `an_update_adds_1_only_for_its_activity_and_key`, `an_update_content_without_exactly_two_params_never_steps`, `an_update_content_refreshes_to_the_record_s_count_while_opening`
   - [ ] **In-game:** with activity 2017 scheduled as in feature-activity's fungus checks, accept the quest whose step waits on `ACTIVITY_TRIGGER_UPDATE` [2017, 4008106], in chat `fungus capture <id>` for every fungus of camp 1, then relog; the step finishes after the relog and not before.
