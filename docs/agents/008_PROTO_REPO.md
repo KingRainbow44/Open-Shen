@@ -67,6 +67,7 @@ Open-Shen-Protocol/                 checked out at crates/open-shen-proto
   Cargo.toml                        open-shen-proto, the facade
   build.rs                          Part::Facade
   protocol.toml
+  package.json  bun.lock  .prettierrc.json   bun workspace over scripts/
   names.toml                        Open Shen names and their aliases (below)
   README.md                         provenance, licence, how to add a version
   LICENSE
@@ -95,7 +96,7 @@ Open-Shen-Protocol/                 checked out at crates/open-shen-proto
     client_codes.toml               7.2 enum codes recovered from the client (009)
     tests/golden.rs                 009's golden tests
   scripts/
-    package.json  bun.lock  tsconfig.json  .prettierrc.json
+    package.json  tsconfig.json
     port-starlight.ts               the one-off port
     v72/                            009_PROTO_V72 tooling
   .github/workflows/ci.yml

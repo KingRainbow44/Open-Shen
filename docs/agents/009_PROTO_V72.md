@@ -119,7 +119,8 @@ scripts/v72/
 `v72/proto/` is only ever the tool's output: every hand-recovered value goes into
 `overrides.json` first, then the tree is regenerated whole. `--check` writes nothing; it lists
 each file a fresh run would change and exits 1, so a hand edit or a dump change shows before
-commit. Run `bun install` once from the protocol repository's root, the bun workspace over
+commit. It refuses to run without `--astaps`, since the committed tree holds AstaPS values, and a
+missing `--out` folder reads as empty. Run `bun install` once from the protocol repository's root, the bun workspace over
 `scripts/`.
 
 Check protobufjs's `parse` options against its 8.8.1 documentation before writing `load.ts`; if it
@@ -572,6 +573,7 @@ Tool tests (bun, in `scripts/v72/`):
 - `an_override_pairs_a_base_command_with_a_renamed_dump_command`
 - `an_unpaired_override_keeps_the_same_named_dump_message_off`
 - `a_generated_tree_differing_from_the_committed_one_is_listed`
+- `check_compares_against_the_committed_tree_only_with_astaps`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
 bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
@@ -4309,3 +4311,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - The protocol repository's root is now a bun workspace over `scripts/` (one `bun.lock` at
     the root), so `bun install && bun test` work from a fresh checkout; CI's install in
     `scripts/` still uses the root lock.
+- [11-27-2026] (23:35:48) `fix/proto-v72-generator-drift`, review fixes: overrides that would
+  silently do nothing now fail the run: a `number` on an entry that sets no field, `unpaired`
+  beside a `dump` rename of the same message (in either order), and an `unpaired` entry whose
+  same-named dump message is gone. `--check` needs `--astaps` (without it a correct tree reads as
+  24 stale files) and reads a missing `--out` folder as empty. The prettier config moved to the
+  protocol root so the root `package.json` is checked too. Bun tests in
+  `an_unpaired_override_keeps_the_same_named_dump_message_off` and
+  `check_compares_against_the_committed_tree_only_with_astaps`, seen failing first.
