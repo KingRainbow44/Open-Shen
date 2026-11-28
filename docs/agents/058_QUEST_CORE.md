@@ -1845,3 +1845,22 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   fail counts on 7.2" no longer has a premise (PRO-92, QST-209).
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ChapterStateNotify` 8 and 11 retried from the handler's deferred
   path; it only replays the notify, so no reader of either uint32 exists and PRO-164 stays blocked.
+- [11-28-2026] (08:00:09) `fix/player-quest-no-reaccept-after-parent-finish` (L25-3, QST-284):
+  after commission 24007 finished, 2400702 was accepted again and the main stayed open past a
+  relog. The lifecycle matches official 3.4, so no server change. `canAcceptQuest` and
+  `tryAcceptQuestByCond` skip a finished parent only when it is not repeatable;
+  `internalFinishParentQuest` records the child states, then removes every config child with log
+  type 1, whose `internalRemoveQuest` runs `triggerPostQuest`; `getQuestState` reads a removed
+  child from the record. So the removal of 2400701 queues its post quests 2400702 to 2400705
+  behind the removals, 2400702's seed row (`STATE_EQUAL [2400701, 3]` alone) holds, and its
+  accept clears the record, which leaves 2400703 to 2400705 out. Official keeps a commission shut
+  through its rows: each of its 1,757 rows of a step of a commission main (one a quest daily task
+  names) also carries that task's `DAILY_TASK_START`, false once `NOTIFY_DAILY_TASK` in the end
+  step's finish execs has finished the task, before the parent's removals run. The seed's 168
+  `FanSeed` and 161 `Inferred` rows over 44 post-3.4 commission mains (21033, 21034, 21036, 24000
+  to 24023, 25018 to 25022 and 25025 to 25036) lack it; 080 names the pack rule they need. A
+  same-day login would reopen such a main the same way (`tryAcceptQuestByCond` over a repeatable
+  parent's children reads the same record) and the same rows close it; the login rollback reaches
+  only mains with a live step. Unit tests pin both shapes:
+  `a_finished_commission_whose_steps_wait_on_its_task_accepts_none_again_past_a_relog` and
+  `a_finished_commission_whose_steps_wait_only_on_its_entrance_accepts_the_first_again`.

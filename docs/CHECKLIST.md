@@ -164,6 +164,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
   official 3.4 drops such progress as the server does, so their accept waits on a recording (079);
   7608503's finish list still reads AND. Tests: QST-94.
+- [ ] **L25-3** (not fixed, needs a pack build) Main 24007 finished, then 2400702 was accepted
+  again 2 ms later and the main was open again after a relog. Official 3.4 does the same with
+  these rows: ending a repeatable parent removes its steps, each removal runs its post quests, and
+  2400702's seed row (`STATE_EQUAL [2400701, 3]` alone) still holds on the parent's child record.
+  Official keeps a commission shut through its rows instead: each of its 1,757 rows of a
+  commission step also needs that commission's `DAILY_TASK_START`, false once the task is
+  finished, and the seed's 329 rows over 44 post-3.4 commission mains lack it. The resource
+  pack's commission rule must give it to them (058 and 080, 11-28 entries). Rerun once the pack
+  carries them, starting with `dailytask set 43150 @<uid>` instead of the forced accept, which
+  then leaves the main at 2400701 as official does. Tests: QST-284.
 
 ## 2. Unbuilt work
 

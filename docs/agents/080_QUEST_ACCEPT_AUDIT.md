@@ -1739,3 +1739,14 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
     7011801 to 7011815, finish `EQUAL 1`, 7011801 `EQUAL 0`; stalls 77160 and 77203). Those five
     stalls and the six above make wave51's 11 `GlobalVarNeverSet` stalls.
 
+- [11-28-2026] (08:00:09) L25-3 (058, same date): the seed's rows of commission steps lack the
+  commission's `QUEST_COND_DAILY_TASK_START`, so a finished commission accepts a step again when
+  its parent's removals run the entrance's post quests (24007's 2400702). Official 3.4 gives it to
+  all 1,757 of its rows of a step of a commission main (a main whose step a quest daily task
+  names), under AND (1,700, first in 1,276), `LOGIC_A_AND_ETCOR` (45, first) or
+  `LOGIC_A_AND_B_AND_ETCOR` (12, among the first two); the pack build gives it only to each
+  commission's first step. Needed in the resource pack: the same cond, first, on every `FanSeed`
+  and `Inferred` row of a step of a commission main that lacks it and reads AND or no comb (168
+  `FanSeed` and 161 `Inferred` rows over 44 mains, none with another comb), then a pack build.
+  Not built here: the pack repository is outside this task, and 058 has the server read the rows,
+  never infer them.
