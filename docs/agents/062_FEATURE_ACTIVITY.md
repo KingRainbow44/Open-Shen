@@ -766,7 +766,9 @@ Rules (official 3.4, agent reading):
   `OP_ACTIVITY_NOT_OPEN`. After the grant and its item notifies the seam spends it
   (`addUseBonusCount`), and `OpActivityUpdateNotify` (4670) carries that schedule's info, not
   sent when the schedule or activity row is gone (official `notifyScheduleUpdate`). 7.2's
-  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only the two.
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows (artifact domains), absent from 3.4, go into the dungeon
+  map like `SOURCE_TYPE_DUNGEON` ones, open level included, as the 7.2 client's dungeon pick
+  takes both.
 - Daily double limit (official `PlayerItemComp::checkDropBonus` with `buildDropBonusParam`, source
   op activity, config the schedule's activity): the extra rolls taken today by the activity's
   records (`bonus_drops`, official `SingleBonusRecord.bonus_count` per activity, kept here per
@@ -4947,3 +4949,9 @@ entry, set through admin):
   activity id, the left count and the bonus rows. The list stays unmapped and empty, and DUN-96
   and WLD-397 no longer wait on it. The client's dungeon pick also takes
   `SOURCE_TYPE_RELIQUARY_DUNGEON` rows, which the server does not read (3.4 maps only the two).
+- [11-28-2026] On `fix/feature-handbook-monster-flags-and-reliquary-bonus`: the 7.2 pack has 22
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` bonus rows (1019 to 1035, 1042, 1043 and 1050 to 1052, listed by
+  op activities 501 and 502), so a double drop claim the client offered in an artifact domain
+  answered `FAIL`. Official 3.4 has no such source type; its rows now enter the dungeon map as
+  `SOURCE_TYPE_DUNGEON` rows do (`a_reliquary_dungeon_bonus_lists_its_dungeons_and_no_blossom`,
+  seen failing first), DUN-96 carries the in-game check.
