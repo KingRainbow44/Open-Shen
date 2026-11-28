@@ -3333,7 +3333,7 @@ Crates: script (`fns/region.rs`, `fns/entity.rs`, `fns/authority.rs`). Plans: 05
     `reallocate_is_0_unchanged_for_a_player_without_the_authority`,
     `reallocate_is_minus_one_on_a_miss_or_with_nobody_else_in_the_region`,
     `reallocate_is_minus_one_for_a_creature_that_cannot_change`
-  - [ ] **In-game:** in co-op, both players enter the Andrius arena of group 133002259 (scene 3,
+  - [x] **In-game:** in co-op, both players enter the Andrius arena of group 133002259 (scene 3,
     near x 1990, z -262) and the host picks option 2902 to start the fight (a guest cannot); the
     guest then walks out of region 259008 while the host stays, and the fight carries on for the
     host without the arena freezing.
