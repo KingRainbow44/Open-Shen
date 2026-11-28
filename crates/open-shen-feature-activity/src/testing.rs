@@ -72,7 +72,7 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
-/// A `GENERAL_BANNER` whose two watchers have 1517701's shape: no `progress`, so done at add.
+/// Real 5177 is a `NEW_ACTIVITY_FURNITURE_BROADCAST` holding only 1517701, which lacks `progress`.
 pub(crate) const ZERO_BANNER: u32 = 5177;
 /// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
 pub(crate) const SUMMER: u32 = 2014;
@@ -100,7 +100,7 @@ pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
 pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
 pub(crate) const ZERO_WATCHER: u32 = 1_517_701;
-/// Auto-grant.
+/// Test-only auto-grant twin of 1517701.
 pub(crate) const ZERO_AUTO_WATCHER: u32 = 1_517_702;
 /// The `PLAYER_LEVEL` both `ZERO_BANNER` watchers name.
 pub(crate) const ZERO_WATCHER_LEVEL: u32 = 5;
