@@ -155,6 +155,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen::feature::gcg`: the card game's cards, decks, Invokation level and challenges, and
   duels hosted by multi over `R.multi.p<n>.gcg.duel.*` and `R.game.{id}.push.gcg`, with the
   `GcgSettle` offline op (kind 2) applied by the game.
+- `[sdk] max_requests_in_flight` (`OPEN_SHEN__SDK__MAX_REQUESTS_IN_FLIGHT`, 32, refused at 0):
+  how many `G.sdk.*` rpcs sdk answers at once, for `token.verify` and for every other rpc.
 
 ### Removed
 

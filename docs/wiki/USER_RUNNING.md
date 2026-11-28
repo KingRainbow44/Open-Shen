@@ -44,7 +44,8 @@ Keep every host's clock synced (NTP or chrony). Node orders logins and server re
 wall clock: a node restarted on a clock more than about 71 minutes behind the one it replaces
 refuses every login epoch its games re-announce, so they kick everyone, and a server restarted
 within node's 15 s server TTL on a clock behind its dead process is told it is superseded and
-shuts down.
+shuts down. sdk hosts count too: with several sdk instances, gates and games order account
+changes (bans, deletes, permission changes) by the stamp each instance writes from its own clock.
 
 ## Configuration
 
