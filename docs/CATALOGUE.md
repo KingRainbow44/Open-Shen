@@ -8678,7 +8678,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - crates: player-watcher (`table.rs`), feature-activity (`fungus_fighter.rs`), game (`console/commands.rs`)
   - see also: ACC-278, FEA-266, QST-181, QST-272
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`, `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in; in chat `fungus capture 1` and `fungus cultivate 1 9`; the gate trace shows `ActivityUpdateWatcherNotify` with watcher 1201711 at 1 of 1 and none for 1201721 (step limit 7). Then `fungus cultivate 1 7`; 1201721 goes to 1 of 1.
-  - [ ] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
+  - [x] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
   - blocked: client recovery (who counts a `TRIGGER_ELEMENT_REACTION` target and what its params mean: the 7.2 version dump has no Theater level, target or reaction message, and no 7.2 database was open to read the client's target code; 061 "`ELEMENT_REACTION`")
@@ -11043,8 +11043,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: feature-activity, resources
   - unit-tested: feature-activity `the_close_exec_closes_the_content_on_its_day`, `the_assignment_quests_go_by_day_then_index`, `the_detail_lists_each_day_from_its_open_time`; resources `a_find_hilichurl_level_reads_its_day_and_group`, `a_find_hilichurl_assignment_reads_its_day_order_and_quest`
   - partial: built / `FindHilichurlAcceptQuestNotify` and `FindHilichurlFinishSecondQuestNotify` (no 7.2 command) are not sent, and the set game time group event is not built
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
-    <today>T00:00:00Z 2027-01-01T00:00:00Z` and log in; the gate trace's `GetActivityInfoRsp`
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
+    <the last 04:00 region reset> 2027-01-01T00:00:00Z` and log in; the gate trace's `GetActivityInfoRsp`
     entry for 5024 carries `find_hilichurl_info` with seven day entries a day apart from the
     begin, `day_index` and `player_day_index` 1, and `content_close_time` the start of day 11
     (cond 5024003) (the 7.2 client has no events page for 5024, R12-1).
@@ -11165,9 +11165,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: server data (079 "Tower defense controller scripts")
   - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
   - see also: WLD-388, PRO-159
-  - [ ] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
-  - [ ] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
-  - [ ] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
+  - [x] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
+  - [x] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
+  - [x] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
 - [x] **FEA-366** Chess (5037) exp and level: chess exp (item 129) obtained while the chess is open adds up to the summed `expUpLimit` of the schedule's days so far, levels the chess by each level's `expToNext` (exp clamped at the highest level) and moves the `TRIGGER_CHESS_REACH_LEVEL` watchers (battle pass mission 75703, level 6) once per level-up to p0 or above; the detail shows the exp, and `chess level` zeroes it.
   - unit-tested: feature-activity `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`, `chess_exp_is_capped_at_the_days_limits_so_far`, `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`, `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`; player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`; player-watcher `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`
   - partial: built / in official only the chess play's rewards grant item 129, and the play is not built (FEA-345), so `give 129 <n>` is its source on main; the item hint shows the count given, official's the capped count
