@@ -7,9 +7,9 @@ use open_shen_player_quest::intent::{
     AreaState, ChangeAvatarElement, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy,
     GroupUnload, InitSuite, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
     RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
-    RegisterDynamicGroup, RemovePatternGroup, ReviveTeam, ScenePoint, SetClimateArea,
-    SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
-    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    RegisterDynamicGroup, ReloadTerrain, RemovePatternGroup, ReviveTeam, ScenePoint,
+    SetClimateArea, SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    TeamRefill, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{EntityId, GroupId, LifeState, SceneId, SceneType, Uid};
@@ -48,6 +48,7 @@ use crate::login::{LoginInfo, LoginKind};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(set_scene_tag);
+    r.on_intent(reload_scene_terrain);
     r.on_intent(change_level_tag);
     r.on_intent(set_weather_area);
     r.on_intent(set_climate_area);
@@ -417,6 +418,20 @@ fn set_scene_tag(world: &mut World, intent: SetSceneTag) {
     if let Err(error) = tags::set_scene_tag(world, intent.scene_id, op) {
         warn!("{intent:?} refused: {error}");
     }
+}
+
+/// Official `execAction` finds the scene in the player's own world; one not loaded is skipped.
+fn reload_scene_terrain(world: &mut World, intent: ReloadTerrain) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let Some(scene) = scene_entity(world, intent.scene_id) else {
+        debug!("{intent:?} with its scene not loaded, ignored");
+        return;
+    };
+
+    tags::reload_terrain(world, scene, None);
 }
 
 fn change_level_tag(world: &mut World, intent: ChangeLevelTag) {

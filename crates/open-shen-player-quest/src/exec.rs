@@ -288,6 +288,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::IncQuestVar, quest::inc_quest_var),
     official(QuestExecType::DecQuestVar, quest::dec_quest_var),
     official(QuestExecType::RandomQuestVar, quest::random_quest_var),
+    official(QuestExecType::ReloadSceneTag, world::reload_scene_tag),
     official(
         QuestExecType::RegisterDynamicGroupOnly,
         world::register_dynamic_group_only,

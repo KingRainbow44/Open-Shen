@@ -344,7 +344,7 @@ fn loads_terrain(world: &World, scene_id: SceneId, ops: &[(SceneId, SceneTagOp)]
 }
 
 /// Official `notifyClientReloadTerrain`: each player jumps in place, or to its `jump` spot.
-fn reload_terrain(world: &mut World, scene: Entity, jump: Option<&TerrainJump>) {
+pub fn reload_terrain(world: &mut World, scene: Entity, jump: Option<&TerrainJump>) {
     let mut index = 0;
     for uid in players_in_scene(world, scene) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {

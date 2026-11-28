@@ -9,8 +9,8 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
     AreaState, ChangeLevelTag, CreatePatternGroup, FillCurAvatarEnergy, GroupUnload, InitSuite,
     NotifyGroupLua, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
-    RefreshWorldQuestFlowSuite, RegisterDynamicGroup, RemovePatternGroup, ReviveTeam,
-    SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    RefreshWorldQuestFlowSuite, RegisterDynamicGroup, ReloadTerrain, RemovePatternGroup,
+    ReviveTeam, SetClimateArea, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
     UnregisterDynamicGroup,
 };
 use crate::reads::WorldReads;
@@ -400,6 +400,23 @@ fn first_group_scene(world: &World, groups: &[u32]) -> Result<SceneId, ExecError
         .ok_or(ExecError::Refused(Retcode::FAIL))
 }
 
+/// `params[0]` a scene with a row; no tag moves, official only reloads the terrain.
+pub(super) fn reload_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let scene_id = SceneId(ExecParams::of(exec).u32(0)?);
+    if tables(cx.world).scene().scenes.get(scene_id).is_none() {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+
+    request(
+        cx.world,
+        ReloadTerrain {
+            uid: cx.uid,
+            scene_id,
+        },
+    );
+    Ok(())
+}
+
 fn scene_tag(cx: &mut ExecCx, exec: &QuestExec, op: TagOp) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
@@ -621,6 +638,26 @@ mod tests {
         assert!(harness.intents().is_empty());
         assert!(matches!(dungeon, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+    }
+
+    #[test]
+    fn reload_scene_tag_reloads_only_a_scene_with_a_row() {
+        let mut harness = Harness::new();
+        let reload = reload_scene_tag;
+
+        run_exec(&mut harness, QUEST, MAIN, reload, &["3"]).unwrap();
+        let unknown = run_exec(&mut harness, QUEST, MAIN, reload, &["404"]);
+        let bad = run_exec(&mut harness, QUEST, MAIN, reload, &["x"]);
+        let missing = run_exec(&mut harness, QUEST, MAIN, reload, &[]);
+
+        let reloaded = ReloadTerrain {
+            uid: UID,
+            scene_id: SceneId(3),
+        };
+        assert_eq!(harness.intents(), [format!("{reloaded:?}")]);
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
 
     #[test]

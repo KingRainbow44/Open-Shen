@@ -439,7 +439,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 59] = [
+    const M5_EXECS: [QuestExecType; 60] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -499,13 +499,12 @@ mod tests {
         QuestExecType::GrantTrialAvatarBatchAndLockTeam,
         QuestExecType::CreatePatternGroup,
         QuestExecType::RemovePatternGroup,
+        QuestExecType::ReloadSceneTag,
     ];
 
     /// Plan 059's M5 exec rows whose target is missing on main.
-    const M5_EXECS_WAITING: [QuestExecType; 2] = [
-        QuestExecType::ReloadSceneTag,
-        QuestExecType::RefreshWorldQuestFlowGroupSuiteBuiltin,
-    ];
+    const M5_EXECS_WAITING: [QuestExecType; 1] =
+        [QuestExecType::RefreshWorldQuestFlowGroupSuiteBuiltin];
 
     fn level_at_least_two(_: &CondCx, cond: &QuestCond) -> bool {
         cond.params.first() == Some(&2)

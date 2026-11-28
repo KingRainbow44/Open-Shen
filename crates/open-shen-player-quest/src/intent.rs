@@ -151,6 +151,15 @@ pub struct SetSceneTag {
 
 impl Intent for SetSceneTag {}
 
+/// Official `Scene::notifyClientReloadTerrain`: each player of the scene jumps in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReloadTerrain {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+}
+
+impl Intent for ReloadTerrain {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TagOp {
     Add,
