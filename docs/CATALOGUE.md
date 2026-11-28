@@ -3334,9 +3334,9 @@ Crates: script (`fns/region.rs`, `fns/entity.rs`, `fns/authority.rs`). Plans: 05
     `reallocate_is_minus_one_on_a_miss_or_with_nobody_else_in_the_region`,
     `reallocate_is_minus_one_for_a_creature_that_cannot_change`
   - [ ] **In-game:** in co-op, both players enter the Andrius arena of group 133002259 (scene 3,
-    near x 1990, z -262) and the guest picks option 2902 to start the fight; the guest then walks
-    out of region 259008 while the host stays, and the fight carries on for the host without the
-    arena freezing.
+    near x 1990, z -262) and the host picks option 2902 to start the fight (a guest cannot); the
+    guest then walks out of region 259008 while the host stays, and the fight carries on for the
+    host without the arena freezing.
 
 ### 3.12 ScriptLib: client notifies
 Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
@@ -9383,8 +9383,8 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
   - see also: WLD-233, WLD-237
   - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it and
     kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
-    375006)` and the chest appears at config 375006 with its resin prompt, as the script's gadget
-    70210106.
+    375006)` and the chest appears at config 375006 with its resin prompt, as gadget 70210110 of
+    the camp's blossom chest row (it replaces the script's 70210106).
 - **FEA-133** Blossom chest double claim: see WLD-235.
 - [x] **FEA-134** A claimed camp moves once its claims reach the count, otherwise it starts its next round (`RefreshBlossomGroup`, `RefreshBlossomDropRewardByGroupId`); a replaced camp group moves its camp.
   - unit-tested: feature-exploration `a_camp_moves_once_its_claims_reach_the_count`, `a_camp_not_due_to_move_starts_its_next_round`, `a_replaced_camp_group_moves_its_camp_to_the_next_camp`, `a_replaced_group_of_no_camp_moves_nothing`; script-feature-exploration `refresh_blossom_group_refreshes_the_group_and_starts_the_next_round`, `refresh_blossom_drop_reward_and_refresh_group_are_minus_one_without_a_camp`
@@ -13613,6 +13613,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [ ] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
 - [x] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields (`invoke1st` to `invoke6th` at 13, 11, 15, 12, 7 and 10).
   - unit-tested: proto-v72 `v72_ability_invocation_fixed_notify_carries_its_six_invokes`
+  - blocked: prerequisite (the 7.2 client never sent 6391 in any recorded session)
   - [ ] **In-game:** fight a group of monsters with skills and bursts for a minute; every `AbilityInvocationFixedNotify` on 6391 in the gate trace decodes with its invoke entries, none empty.
 - [x] **PRO-51** `EntityFightPropChangeReasonNotify` (2257) carries `change_hp_debts`.
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
@@ -13948,7 +13949,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-98** Offerings and blossoms decode: `OfferingInteractReq` (8367, offering 2), `PlayerOfferingReq` (148, offering 3), `GetBlossomBriefInfoListReq` (27168, cities 9), `OpenBlossomCircleCampGuideNotify` (26611, camps 4, refresh 14) and `BlossomChestInfo` in the shared numbering (resin 1, uid lists 2 and 3).
   - unit-tested: proto-v72 `v72_gallery_blossom_and_offering_messages_take_their_7_2_cmd_ids`, `v72_blossom_chest_info_keeps_the_shared_numbering`
   - [x] **In-game:** interact with a sacred tree and offer to it; the gate trace shows `OfferingInteractReq` on 8367 with the offering at 2 and `PlayerOfferingReq` on 148 with it at 3.
-  - [ ] **In-game:** open the map at adventure rank 12 or more; the gate trace shows `GetBlossomBriefInfoListReq` on 27168 with the city list at 9, and following a blossom from the handbook sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14.
+  - [ ] **In-game:** open the map at adventure rank 12 or more; the gate trace shows `GetBlossomBriefInfoListReq` on 27168 with the city list at 9, and after quest 7065101's talk the client sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14.
   - [x] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375, `tp 1561 268 -1325 3` and clear it; the chest appears with an open prompt, and the gate trace of its appear shows `BlossomChestInfo` with `resin` at 1 and the player's uid packed at 2 and 3.
 - [x] **PRO-99** `GadgetInteractReq` (1891) carries `claim_times` at 1 and `resin_cost_type` at 6 with the fragile, transient (7) and primogem (8) cost types.
   - unit-tested: proto-v72 `v72_gadget_interact_req_carries_the_claim_times_at_1`, `v72_gadget_interact_req_reads_the_fragile_transient_and_primogem_cost_types`
