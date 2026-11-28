@@ -39,6 +39,7 @@ mod retired_page;
 mod sale;
 mod save;
 pub mod score;
+mod sign_in;
 mod stubs;
 mod summer_time;
 #[cfg(test)]
@@ -135,6 +136,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_select_avatar_card);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
+    sign_in::register(r);
     stubs::register_stubs(r);
     r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
 }

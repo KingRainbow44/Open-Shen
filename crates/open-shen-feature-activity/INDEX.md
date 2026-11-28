@@ -217,8 +217,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
-- `src/op.rs`: Sign-in and op activity schedules from the pack: `OpActivityStateNotify`,
-  `OpActivityDataNotify` and `SignInInfoReq`; the reward and bonus requests answer not open.
+- `src/op.rs`: Op activity schedules from the pack: `OpActivityDataNotify`; the bonus requests
+  answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -243,6 +243,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
   exec's row), `take_score_reward` and `take_all_score_rewards`.
+- `src/sign_in.rs`: Sign-in schedules from the pack: `OpActivityStateNotify` and
+  `SignInInfoReq`; the reward request answers not open.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts and the trial avatar reward are the game seam's.
