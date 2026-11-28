@@ -5798,7 +5798,8 @@ fn bringer_of_blessing_bursts_on_equip_adds_one_to_a_plunge_and_heals_two_on_his
 
     assert!(elsewhere);
     assert_eq!((burst, plunge), (2, 3));
-    assert_eq!(hp(&duel, A, 0), 5);
+    // Official order: the card equipped first heals to 5, then 113162 sees 5 HP and pierces 1.
+    assert_eq!(hp(&duel, A, 0), 4);
 }
 
 /// Mika with Hydro Barbara and Pyro Diluc.

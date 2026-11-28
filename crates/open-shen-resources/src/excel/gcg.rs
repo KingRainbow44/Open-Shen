@@ -314,7 +314,7 @@ impl Row for GcgDeckRow {
     }
 }
 
-/// Hand sizes read 7.2's scrambled keys, located by value; the timer keys are not read.
+/// 7.2's scrambled keys, located by value; `turnTime` is named by the 7.2 client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgRuleRow {
@@ -330,6 +330,15 @@ pub struct GcgRuleRow {
     pub second_draw_num: u32,
     #[serde(alias = "GGMHGAOOLCH")]
     pub hand_card_limit: u32,
+    /// Not `PPHOAOPGFGF`, the other 25: that is the client's `clientProgressBarTailScaleTime`.
+    #[serde(alias = "PNKOHBGIJPM")]
+    pub turn_time: u32,
+    #[serde(alias = "FENBFAOFJHF")]
+    pub start_bonus_time: u32,
+    #[serde(alias = "EEHLFDDJNBH")]
+    pub roll_bonus_time: u32,
+    #[serde(alias = "CNPONNEIBDM")]
+    pub round_time: u32,
 }
 
 impl Row for GcgRuleRow {
@@ -1225,6 +1234,20 @@ mod tests {
         assert_eq!(row.skill_list, [3110001]);
         assert_eq!(row.tag_list, ["GCG_TAG_WEAPON", "GCG_TAG_WEAPON_CATALYST"]);
         assert!(row.is_can_obtain);
+    }
+
+    #[test]
+    fn the_rule_row_reads_its_turn_time_and_bonus_pools_from_the_7_2_keys() {
+        let rule: GcgRuleRow = serde_json::from_str(
+            r#"{"CNPONNEIBDM": 60, "EEHLFDDJNBH": 40, "FENBFAOFJHF": 45, "id": 1,
+                "PNKOHBGIJPM": 25, "PPHOAOPGFGF": 26}"#,
+        )
+        .unwrap();
+        assert_eq!(rule.turn_time, 25);
+        assert_eq!(
+            (rule.start_bonus_time, rule.roll_bonus_time, rule.round_time),
+            (45, 40, 60)
+        );
     }
 
     #[test]

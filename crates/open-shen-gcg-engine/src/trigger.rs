@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use tracing::debug;
 
-use crate::catalog::{CardCatalog, CardKind, SkillTag};
+use crate::catalog::{CardCatalog, SkillTag};
 use crate::damage::DamageElement;
 use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
@@ -100,31 +100,21 @@ impl ScriptCtx {
 }
 
 impl Duel {
-    /// Cards in play in trigger order (the fallback order in 076), `first`'s field first.
-    pub(crate) fn board(&self, catalog: &CardCatalog, first: Controller) -> Vec<CardGuid> {
+    /// Official `foreachCardOnControllerId` for `first`, then the other side.
+    pub(crate) fn board(&self, first: Controller) -> Vec<CardGuid> {
         let mut board = Vec::new();
         for side in [first, first.other()] {
             let field = &self.fields[side.index()];
-            let mut characters: Vec<CardGuid> = self.active(side).into_iter().collect();
-            characters.extend(
-                field
-                    .characters
-                    .iter()
-                    .filter(|guid| Some(**guid) != self.active(side)),
-            );
-            for character in characters {
-                let Some(state) = self.character(character) else {
-                    continue;
-                };
-                if state.life != Life::Alive {
-                    continue;
-                }
-                let mut attachments = state.attachments.clone();
-                attachments.sort_by_key(|card| self.kind(catalog, *card) != Some(CardKind::State));
-                board.push(character);
-                board.extend(attachments);
+            let active = self.active(side);
+            if let Some(active) = active {
+                self.push_character(&mut board, active);
             }
             board.extend(&field.combat_statuses);
+            for character in &field.characters {
+                if Some(*character) != active {
+                    self.push_character(&mut board, *character);
+                }
+            }
             board.extend(&field.summons);
             board.extend(&field.supports);
         }
@@ -132,8 +122,15 @@ impl Duel {
         board
     }
 
-    fn kind(&self, catalog: &CardCatalog, card: CardGuid) -> Option<CardKind> {
-        catalog.card(self.cards[&card].id).map(|def| def.kind)
+    /// A living character, then what is attached to it in the order it came.
+    fn push_character(&self, board: &mut Vec<CardGuid>, character: CardGuid) {
+        let Some(state) = self.character(character) else {
+            return;
+        };
+        if state.life == Life::Alive {
+            board.push(character);
+            board.extend(&state.attachments);
+        }
     }
 
     /// The skills of `card` that have a script, in its row's order.
@@ -165,7 +162,8 @@ impl Duel {
 
     /// Every trigger on the board for `event`, in board order, then the hands' `in_hand` ones.
     pub(crate) fn collect(&self, catalog: &CardCatalog, event: &Event) -> Vec<Action> {
-        let mut board = self.board(catalog, event.side);
+        // Official `GCGSkillLogic::trigger` starts from the current controller, not the event's.
+        let mut board = self.board(self.current);
         if let Some(card) = event.card.filter(|card| !board.contains(card)) {
             board.push(card);
         }
@@ -297,7 +295,7 @@ impl Duel {
         };
         let attachments = self.character(character)?.attachments.clone();
         let elsewhere: Vec<CardGuid> = self
-            .board(catalog, owner)
+            .board(owner)
             .into_iter()
             .filter(|card| self.owner(*card) == owner && !attachments.contains(card))
             .collect();
@@ -1383,7 +1381,7 @@ mod tests {
     }
 
     #[test]
-    fn board_order_puts_the_acting_side_first_and_statuses_before_equipment() {
+    fn board_order_is_officials_active_character_combat_statuses_then_the_bench() {
         let catalog = with_card(
             with_card(CardCatalog::for_tests(), CARD, GcgCardType::Modify, ""),
             OTHER,
@@ -1394,13 +1392,39 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         let equipment = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
         let status = create(&mut duel, &catalog, Controller::A, OTHER, ON_CHARACTER);
+        let combat = create(&mut duel, &catalog, Controller::A, OTHER, COMBAT);
         let own = duel.field(Controller::A).characters.clone();
         let foes = duel.field(Controller::B).characters.clone();
 
-        let board = duel.board(&catalog, Controller::B);
+        let board = duel.board(Controller::B);
 
         assert_eq!(board[..3], foes);
-        assert_eq!(board[3..], [own[0], status, equipment, own[1], own[2]]);
+        assert_eq!(
+            board[3..],
+            [own[0], equipment, status, combat, own[1], own[2]]
+        );
+    }
+
+    #[test]
+    fn triggers_collect_from_the_current_sides_cards_first_whoever_the_event_is_about() {
+        let body = r#""triggers": [{"point": "AfterSkill", "either_side": true, "then": []}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let theirs = create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let ours = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let event = Event::at(TriggerPoint::AfterSkill, Controller::B);
+
+        let cards: Vec<CardGuid> = duel
+            .collect(&catalog, &event)
+            .into_iter()
+            .filter_map(|action| match action {
+                Action::Trigger { card, .. } => Some(card),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(duel.current(), Controller::A);
+        assert_eq!(cards, [ours, theirs]);
     }
 
     #[test]
