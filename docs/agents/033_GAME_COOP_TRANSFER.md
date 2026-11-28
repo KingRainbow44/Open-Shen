@@ -916,25 +916,17 @@ Tests (`availability.rs`, on the co-op test world): `the_login_burst_sends_mp_mo
 `applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`; `apply.rs`:
 `the_availability_probe_answers_the_refusal_with_its_params`. In-game (`coop/INDEX.md`): the
 Co-Op Mode button after a fresh login, and inside and after a story domain.
-### Mp play host requests (`mp_play.rs`)
 
-Official `MpHandler::onMpPlayOwnerCheckReq` and `onMpPlayOwnerStartInviteReq` (human, 009 open
-question 5: "Recover all four now", handlers built). Both run official
-`PlayerMpPlayComp::checkInviteFlowCond`, whose `checkMpPlayOpenForAllPlayer` answers
-`RET_MP_PLAY_NOT_ACTIVE` (1219) with the requester as `wrong_uid` when the requester holds no
-open mp play. Open Shen holds none: official creates mp plays only from activities
-(`createMpPlayPtr`), and no activity here starts one. So:
+### Mp play host requests and the PlayStation pair
 
-- `owner_check(req, uid) -> MpPlayOwnerCheckRsp`: 1219, `wrong_uid` the requester, `mp_play_id`
-  and `is_skip_match` echoed.
-- `start_invite(req) -> MpPlayOwnerStartInviteRsp`: 1219, the same two echoed.
-- Unit tests on the two functions; the send is an in-game check (PRO-81). The invite flow itself
-  (`startInviteFlow`, `MpPlayOwnerInviteNotify`, the guests' replies) waits on an activity that
-  opens an mp play.
-- `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` get no handler: no client
-  version here has their ids (009 open question 5). Official answers both with
-  `RET_MP_NOT_PS_PLAYER` (1218) for every non-PlayStation player, so that is their handler
-  once an id is recovered.
+`MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` (human, 009 open question 5: "Recover all
+four now") are feature-match's (071, FEA-215), which answers them as official 3.4: `mp_play_id`
+and `is_skip_match` echoed, `RET_MP_PLAY_NOT_ACTIVE` (1219) naming the requester while it holds
+no open mp play. The co-op plugin registers neither; a second handler fails the build.
+
+`PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` get no handler: no client version
+here has their ids (009 open question 5). Official answers both with `RET_MP_NOT_PS_PLAYER`
+(1218) for every non-PlayStation player, so that is their handler once an id is recovered.
 
 ### Searching and listing online players (`search.rs`, `multi/mp.rs`)
 

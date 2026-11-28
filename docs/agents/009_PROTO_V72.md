@@ -722,7 +722,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    673, 831 and 1669 were settled; no 6.5 or 6.6 binary was read, and v70's 904 was not read.
    Until then those versions lack the fields or write them as today. Answered (human,
    11-28-2026): "Yes, as the mask tables give them (recommended)", no note. Built as above
-   ("Base additions decided for M1"); PRO-26.
+   ("Base additions decided for M1"); PRO-26. v70's 904 mask rests on the 6.6 table alone:
+   Starlight-Protocol's V70 `mask.json` is byte for byte V66's, so it is no 7.0 evidence; the
+   port's fix table keeps the rename and mask, so a re-port holds them.
 2. The shared check cannot compare shared types the dump has no counterpart for: 36 messages
    (`ClientMassiveEntity`, `ServerMassiveEntity`, `AbilityFloatValue`, `HashedString`, the
    `*MuipData` family, ...) and 48 enums. Of the compared enums, 7.2 lacks
@@ -755,9 +757,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    each when a plan handles it? `PlayerApplyEnterHomeResultReq` was mapped in batch 7 (7623,
    `apply_uid` 3, `is_agreed` 10); 033 still registers no handler. Answered (human, 11-28-2026):
    "Recover all four now", no note. `MpPlayOwnerCheckReq` (29037) and `MpPlayOwnerStartInviteReq`
-   (8549) were already mapped and 033 now answers them. `PSPlayerApplyEnterMpReq` and
-   `PlayerSetOnlyMPWithPSPlayerReq` are not recovered (11-28-2026 progress entry): client
-   recovery, PRO-81.
+   (8549) were already mapped, and 071's feature-match already answers them (FEA-215).
+   `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` are not recovered (11-28-2026
+   progress entry): client recovery, PRO-81. Live trace wanted: whether 25607 or 26588 (each a
+   lone string under `target_psn_id`'s key) is the PlayStation apply.
 6. Is 4838 `StopReminderNotify`? It is mapped on the maintainer's 2026-11-21 ruling, but its 7.2
    handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
@@ -5570,9 +5573,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
     In-game: PRO-313, not run.
 - [11-28-2026] (16:55:00) q133 re-check, from static analysis of the 7.2 client; changes nothing:
-  - The co-op menu's leave button handler (0x14B8D81E0) calls the mp module's 6686 sender
-    (0x148DD0D00) on both branches: at once when the player is in another player's world, and for
-    the host only past the stored quit time. No path from it reaches the 28289 sender.
+  - The co-op menu's leave button handler (0x14B8D81E0) has one call to the mp module's 6686
+    sender (0x148DD0D00), behind four checks (0x151F5D4B0, 0x151F378B0, 0x153A09BC0,
+    0x14B8D1F80). A player not in another player's world may get a dialog (0x14A1FC7D0) instead,
+    and the sender itself holds the host back until the stored quit time. No path from the
+    handler reaches the 28289 sender.
   - 6686's sender returns while the mp module's quit time at 0x394 is in the future. Only the
     20525 reply handler (0x148DE2A10) writes 0x394, from the reply's uint32, and it special-cases
     retcode 1230: official 3.4 `onChangeWorldToSingleModeReq` answers 1230 and sets
@@ -5603,3 +5608,16 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     bool-only requests, 19 of them unmapped; none was tied to a PS sender. No 6.5, 6.6 or 7.0 dump
     has either request's id. Official answers both with 1218 to every non-PlayStation player, so
     033 gives them that handler once an id is recovered.
+- [11-28-2026] (17:59:01) Review fixes to the 17:10 answers:
+  - `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` already had feature-match's handlers
+    (FEA-215), so the second pair this branch put in 033's co-op plugin failed the default build
+    with a duplicate handler; it is removed. Checked against official 3.4
+    `onMpPlayOwnerCheckReq`, `onMpPlayOwnerStartInviteReq` and `checkInviteFlowCond`:
+    feature-match echoes `mp_play_id` and `is_skip_match`, answers -1 with no world and 1219
+    with the requester's uid while the requester holds no open mp play, and the start answer
+    has no `wrong_uid`. Nothing changed there. The feature switch's 142 is not modelled.
+  - v70's 904 joins the port's fix table (question 1). PRO-26's in-game check now reads the
+    decoded values on a 7.0 client, since the server never fills the four fields and always
+    writes the masked zeros.
+  - PRO-81's in-game check waits on an activity that opens an mp play. 25607 and 26588 are
+    recorded under question 5 as live traces wanted.
