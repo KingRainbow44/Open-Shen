@@ -703,8 +703,9 @@ Rules (official 3.4, agent reading):
   whose conds hold; with none open, every schedule open at the next begin or end after now, conds
   unchecked. Each `SignInInfo` carries the schedule, config, begin and end (seconds) and one
   `SignInData` per `SignInDayExcelConfigData` row of the config in `DayCount` order with its
-  non-empty rewards; `sign_in_count`, `last_sign_in_time` and `reward_day_list` stay empty, since
-  no record is kept.
+  non-empty rewards, and `is_cond_satisfied` true on the open ones (official
+  `scheduleRecordToClient`), false on the next ones (`scheduleConfigToClient`);
+  `sign_in_count`, `last_sign_in_time` and `reward_day_list` stay empty, since no record is kept.
 - Conds (official `isOpenCondSatisfied`): `SIGN_IN_COND_PLAYER_LEVEL` holds at player level >=
   param 1; padding entries are dropped at load and a typed entry without params is unmet (and
   fails the whole list, official "cond.param_list is empty"); any other 3.4 type (quest, parent

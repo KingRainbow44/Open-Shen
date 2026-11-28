@@ -133,7 +133,11 @@ pub(crate) fn sign_in_infos(
         let held = open
             .into_iter()
             .filter(|row| conds_hold(tables, row.config_id, level));
-        return held.map(|row| sign_in_info(tables, row)).collect();
+        let held = held.map(|row| SignInInfo {
+            is_cond_satisfied: true,
+            ..sign_in_info(tables, row)
+        });
+        return held.collect();
     }
 
     let changes = schedules
@@ -388,6 +392,7 @@ mod tests {
             begin_time: secs(UnixMillis(begin)),
             end_time: secs(UnixMillis(end)),
             signin_data_list: vec![data(1, 104_002), data(2, 104_012)],
+            is_cond_satisfied: true,
             ..SignInInfo::default()
         };
         assert_eq!(infos, [info]);
@@ -425,6 +430,7 @@ mod tests {
 
         let ids: Vec<u32> = infos.iter().map(|info| info.schedule_id).collect();
         assert_eq!(ids, [2, 3]);
+        assert!(infos.iter().all(|info| !info.is_cond_satisfied));
         assert!(after_all.is_empty());
     }
 
