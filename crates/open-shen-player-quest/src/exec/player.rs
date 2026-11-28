@@ -173,6 +173,32 @@ pub(super) fn set_open_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Ex
     Ok(())
 }
 
+/// Recovered: `SET_OPEN_STATE` with any value, as 6001 takes 2.
+pub(super) fn set_open_state_v2(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let id = OpenStateId(params.u32(0)?);
+    let value = params.u32(1)?;
+
+    open_state::set(cx.world, cx.player, id, value);
+    Ok(())
+}
+
+/// Recovered: `"6310,6309"` open states and `"1,0"` values, each pair a `SET_OPEN_STATE_V2`.
+pub(super) fn batch_set_open_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let ids = params.list(0, &[','])?;
+    let values = params.list(1, &[','])?;
+    if ids.len() != values.len() {
+        return Err(params.bad(1, "one value per open state"));
+    }
+
+    for (id, value) in ids.into_iter().zip(values) {
+        open_state::set(cx.world, cx.player, OpenStateId(id), value);
+    }
+
+    Ok(())
+}
+
 pub(super) fn set_is_flyable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     set_flag(cx, exec, PlayerProp::IsFlyable)?;
     Ok(())
@@ -278,10 +304,11 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_player_core::avatar::AvatarDepots;
+    use open_shen_player_core::basic::open_state::OpenStates;
     use open_shen_player_core::basic::props::prop;
 
     use super::*;
-    use open_shen_proto::game::ScenePointUnlockNotify;
+    use open_shen_proto::game::{OpenStateChangeNotify, ScenePointUnlockNotify};
 
     use crate::testing::{
         COMMON_DEPOT, Harness, MAIN, MAP_AREA, QUEST, SCENE_POINT, TRAVELER, UID, of, run_exec,
@@ -555,5 +582,81 @@ mod tests {
         };
         assert_eq!(harness.intents(), [format!("{lock:?}")]);
         assert!(matches!(empty, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    fn open_state(harness: &Harness, id: u32) -> u32 {
+        let states = harness.world.get::<OpenStates>(harness.player).unwrap();
+        states.get(OpenStateId(id))
+    }
+
+    fn changed_states(harness: &mut Harness) -> Vec<BTreeMap<u32, u32>> {
+        let notifies: Vec<OpenStateChangeNotify> = of(&harness.sent());
+        notifies
+            .into_iter()
+            .map(|notify| notify.open_state_map.into_iter().collect())
+            .collect()
+    }
+
+    #[test]
+    fn set_open_state_v2_sets_any_value_with_a_change_notify() {
+        let mut harness = Harness::new();
+        harness.sent();
+
+        run_exec(&mut harness, QUEST, MAIN, set_open_state_v2, &["6001", "2"]).unwrap();
+        let after_two = open_state(&harness, 6001);
+        let notified = changed_states(&mut harness);
+        run_exec(&mut harness, QUEST, MAIN, set_open_state_v2, &["6001", "0"]).unwrap();
+        let short = run_exec(&mut harness, QUEST, MAIN, set_open_state_v2, &["6001"]);
+        let bad = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            set_open_state_v2,
+            &["6001", "-1"],
+        );
+
+        assert_eq!((after_two, open_state(&harness, 6001)), (2, 0));
+        assert_eq!(notified, [BTreeMap::from([(6001, 2)])]);
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 1, .. })));
+    }
+
+    #[test]
+    fn batch_set_open_state_sets_each_pair_in_order_with_a_notify_each() {
+        let mut harness = Harness::new();
+        harness.sent();
+
+        let params = ["6310,6309,6303", "1,2,1"];
+        run_exec(&mut harness, QUEST, MAIN, batch_set_open_state, &params).unwrap();
+
+        let held = [6310, 6309, 6303].map(|id| open_state(&harness, id));
+        assert_eq!(held, [1, 2, 1]);
+        let wanted = [(6310, 1), (6309, 2), (6303, 1)].map(|pair| BTreeMap::from([pair]));
+        assert_eq!(changed_states(&mut harness), wanted);
+    }
+
+    #[test]
+    fn batch_set_open_state_writes_nothing_on_an_uneven_or_bad_list() {
+        let mut harness = Harness::new();
+        let mut batch =
+            |params: &[&str]| run_exec(&mut harness, QUEST, MAIN, batch_set_open_state, params);
+
+        let uneven = batch(&["6001,6002", "1"]);
+        let bad_state = batch(&["6001,x", "1,1"]);
+        let bad_value = batch(&["6001,6002", "1,-1"]);
+
+        assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
+        assert!(matches!(
+            bad_state,
+            Err(ExecError::BadParam { index: 0, .. })
+        ));
+        assert!(matches!(
+            bad_value,
+            Err(ExecError::BadParam { index: 1, .. })
+        ));
+        assert_eq!(
+            (open_state(&harness, 6001), open_state(&harness, 6002)),
+            (0, 0)
+        );
     }
 }

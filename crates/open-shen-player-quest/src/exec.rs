@@ -354,6 +354,11 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         world::optional_revival_team,
     ),
     recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
+    recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
+    recovered(
+        QuestExecType::BatchSetOpenState,
+        player::batch_set_open_state,
+    ),
 ];
 
 /// One per process: the game's world preset clones it into every world, so all share one table.

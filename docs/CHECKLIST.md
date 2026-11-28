@@ -164,6 +164,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
   official 3.4 drops such progress as the server does, so their accept waits on a recording (079);
   7608503's finish list still reads AND. Tests: QST-94.
+- [ ] **L25-1** (fixed for rerun) Main 6008 never started after 600713 finished: the gate refused
+  its exec `SET_OPEN_STATE_V2` (600802, open state 6001 to 1), which had no handler. It and
+  `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. Still
+  unrecovered on 600713: `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` (QST-76, 079).
+  Tests: QST-280, QST-217.
 
 ## 2. Unbuilt work
 
@@ -323,7 +328,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.2** The quest log, variables and quest notifies (6 tests): QST-19, QST-20, QST-22, QST-27, QST-29
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32
 - [ ] **QST 9.4** Quest objectives (contents) (10 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
-- [ ] **QST 9.5** Quest effects (execs) (18 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
+- [ ] **QST 9.5** Quest effects (execs) (21 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (66 tests): QST-85, QST-88, QST-258, QST-282, QST-286
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257

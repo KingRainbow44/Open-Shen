@@ -1754,3 +1754,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   or arrival into a dungeon scene no longer counts; every in-world dungeon transfer is
   `ENTER_DUNGEON`, so no shipped step changes. QST-279's playthrough check is removed, superseded
   by QST-286's per-kind checks. In-game: QST-287's two pack edit checks, not run.
+- [11-28-2026] (07:14:35) L25-1, QST-280's 6008 check: 600713 finished but 6008 never started,
+  though B11's `Inferred` 600801 row (`STATE_EQUAL` 600713 3) held. Not an accept row fault: the
+  gate refused 6008 for 600802's finish exec `SET_OPEN_STATE_V2`, which had no handler. 059
+  recovers it and `BATCH_SET_OPEN_STATE` (059, 11-28 06:59:43), so 6008 and 6024 are startable on
+  the 7.2.0-wave52 pack (2,066 to 2,068 startable mains). 600713's own forced accept still passes
+  `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES`, both unrecovered (059, 079). The B11 rows
+  stand; QST-280's check is marked fixed for rerun.
