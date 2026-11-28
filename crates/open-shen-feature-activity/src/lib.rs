@@ -135,6 +135,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);
     r.on_request(handlers::on_take_score_reward);
+    r.on_request(handlers::on_take_all_score_reward);
     r.on_request(handlers::on_banner_clear);
     r.on_request(handlers::on_select_avatar_card);
     r.on_notify(handlers::on_play_open_anim);

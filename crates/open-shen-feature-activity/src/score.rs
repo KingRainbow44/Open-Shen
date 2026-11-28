@@ -95,20 +95,24 @@ pub(crate) fn take_score_reward(
     Ok(())
 }
 
-/// Every claimable row in id order; returns their ids.
+/// Every claimable row in id order; returns their ids. No score rows `FAIL`, as official.
 pub fn take_all_score_rewards(
     world: &mut World,
     player: Entity,
     activity: ActivityId,
 ) -> Result<Vec<u32>, Retcode> {
     let record = open_record(world, player, activity)?;
-    let data = world.resource::<GameData>().0.clone();
-    let tables = data.activity();
     let ids = world
         .resource::<ActivityIndex>()
         .score_rewards(activity)
-        .iter();
-    let rows = ids.filter_map(|&id| tables.score_rewards.get(id));
+        .to_vec();
+    if ids.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.activity();
+    let rows = ids.iter().filter_map(|&id| tables.score_rewards.get(id));
     let claimable: Vec<u32> = claimable(rows, &record).map(|row| row.id).collect();
 
     grant(world, player, activity, &claimable);
