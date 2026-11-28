@@ -1771,37 +1771,14 @@ Integration, `src/open-shen-game/tests/groups.rs`, against a hand-written pack w
 `a_room_group_keeps_its_chest_state_after_the_room_despawns`,
 `a_room_group_unloading_when_the_room_despawns_keeps_its_chest_state`.
 
-In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 
-- `load.rs`:
-  - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
-    gadgets appear as you approach and the server log shows the groups loading, with no group
-    loading twice.
-  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
-    loading screen clears.
-  - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose
-    gadget 73172047 is a `VISION_LEVEL_HALF_REMOTE` row; with the default `half_remote_level` it
-    appears as you approach, and the server log holds exactly one half-remote fallback warning.
-  - [ ] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
-    gadgets react to the player as on the first try.
-- `suite.rs`:
-  - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
-    visible) and can be opened.
-  - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot;
-    once the step finishes only the one opened chest stands there.
-  - [ ] **In-game:** after that, walk away until group 133001249 unloads and return; the opened
-    quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
-- `persist.rs`:
-  - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
-    chest stays opened. Log out and in; it is still opened.
-- `region.rs`:
-  - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
-- `timer.rs`:
-  - [ ] **In-game:** start a timed puzzle (torch puzzle); the timer gadget expires and the torches
-    reset when the time runs out.
-- `trigger.rs`:
-  - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
-    fires. The host walking in fires it.
+- `load.rs`: WLD-106, WLD-108, WLD-119.
+- `suite.rs`: WLD-227, WLD-125.
+- `persist.rs`: WLD-146.
+- `region.rs`: WLD-136.
+- `timer.rs`: WLD-135.
+- `trigger.rs`: WLD-131.
 
 ## References
 
@@ -1844,8 +1821,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] `group.rs`: `Group`, `GroupIndex` hook, `FromGroup`, `GroupMembers`, `GroupViewers`
   through 040's `ViewHooks`.
 - [x] `PatternGroupIndex` and its hooks, with the pattern groups (M5), on fixtures.
-- [ ] A pack path for the pattern group scripts (079#random-tasks-and-encounter-quests) and their
-  chunk loader in 019, filling `PatternScripts` in the game.
+- [x] A pack path for the pattern group scripts (079#random-tasks-and-encounter-quests) and their
+  chunk loader in 019, filling `PatternScripts` in the game. Built: `load_pattern_scripts` in
+  `dynamic.rs` reads `Scripts/RandTask/pattern_<id>.lua` through 019's `load_group_at`, and
+  `src/open-shen-game/src/preset.rs` fills `PatternScripts`; the scripts stay server data.
 - [x] `trigger.rs`: matching and two-phase tests with a recorder host, then `evaluate`.
 - [x] `vm.rs` and `event.rs`: queue, `CurrentCall`, first-build, budget, panic and nested-use
   tests, then `ScriptInputs`, `ensure_vm`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `raise`,
@@ -1861,15 +1840,17 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   040 to rewrite `LoadAnchor.pos` on every eye position change (Loading and unloading): 019
   reads `vision_level` and tasks the reload flag, 040 moves the anchor on every eye move.
 - [x] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
-- [ ] Recovery: `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel`
-  lacks. Read its code, grid width and range from the 7.2 client, then a reference, verify
-  in-game, and retire `half_remote_level` once 040 carries the level.
+- [ ] `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel` lacks.
+  Record its grid width and range (079#vision-level-grid-widths-and-ranges), verify in-game, and
+  retire `half_remote_level` once 040 carries the level. Blocked: server data, since official
+  reads the widths and ranges from its own design config and the client knows only the code.
 - [x] `persist.rs` and `proto/save.proto`: round-trip and dirty tests, then the two entries and
   `GroupSeeds`.
 - [x] `dynamic.rs`: dynamic, daily task and replacement tests.
 - [x] Pattern groups and their id counter (M5): `create_pattern_group`, `remove_pattern_group`,
   `GroupOrigin::Pattern`, the three `GroupError` variants; tests first.
-- [ ] Official `createPatternGroup`'s `position` and `revise_level` arguments.
+- [x] Official `createPatternGroup`'s `position` and `revise_level` arguments. Built:
+  `PatternPlace { pos, revise_level }` on `create_pattern_group` (`dynamic.rs`).
 - [x] `ability.rs`: the `ServerLuaTriggerEvent` executor.
 - [x] Tell 032 that `PlayerEnteredRegion` is world-group's and that executors call
   `snapshot_groups` and `load_instance_groups`; tell 053 about `CurrentCall` and `VmInstallers`
@@ -2667,3 +2648,15 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `hiding_the_avatar_leaves_its_regions_before_the_next_pass`,
   `leaving_the_scene_inside_a_region_raises_leave_region`, and the goto test now checks the
   vision types and `PlayerEnteredRegion`; seen failing first. In-game: WLD-136.
+- [11-28-2026] (09:02:05) Coverage sweep of the 14 open items against main
+  (`docs/plan-sweep-046-042-026-023-058-053-044`). No GAP, so no code changed.
+  - STALE, the 11 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under WLD-106, WLD-108, WLD-119, WLD-125, WLD-131, WLD-135, WLD-136, WLD-146 and
+    WLD-227, where their state lives (none was run in this task). The list now names the
+    catalogue features per file.
+  - DONE, the pattern script pack path: `load_pattern_scripts` (`dynamic.rs`), test
+    `pattern_scripts_load_from_their_folder_and_a_pattern_with_npcs_is_refused`.
+  - DONE, `createPatternGroup`'s `position` and `revise_level`: `PatternPlace` (`dynamic.rs`), test
+    `a_pattern_group_sits_at_its_place_with_its_revise_level_and_runs_its_own_chunk`.
+  - BLOCKED, kept open: the half remote vision level, on 079 "Vision level grid widths and
+    ranges"; the task said client recovery, but official holds the values server-side.

@@ -777,45 +777,16 @@ Unit tests:
 - `persist.rs`: `avatar_combat_state_round_trips_hp_energy_and_life`,
   `avatars_are_saved_in_ascending_guid_order`, `stamina_round_trips_both_values`.
 
-In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (7, Combat and abilities) under the feature each
+proves:
 
-- `props/recalc.rs`:
-  - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
-    crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
-    level and gear (the base values are 017's check).
-  - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
-    the attributes page and the HP bar keeps the same fraction.
-  - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
-    every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
-- `hp.rs`:
-  - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
-    heal number shows (the update notify, then its reason notify).
-  - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
-    its HP bar stops at the threshold during that phase and drops again after it.
-- `guard.rs`:
-  - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
-    Run `godmode off`; the next hit lowers it.
-- `life.rs`:
-  - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
-    party bar greys it out and a co-op partner sees the death animation.
-  - [ ] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
-    the death.
-  - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
-    dish's HP and can be switched in.
-- `energy.rs`:
-  - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
-    same element and an off-field one; the on-field burst bar fills about three times as much per
-    particle as the off-field bar of an avatar of another element.
-  - [ ] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
-    recharge avatar on the field; the on-field bar rises more than the off-field ones and the
-    high recharge avatar gains more than the others.
-- `stamina.rs`:
-  - [ ] **In-game:** sprint and climb until stamina runs out, then stand still; the stamina wheel
-    drains while moving, waits about 1.5 s, then refills, and is never corrected by a jump.
-  - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
-    in the wheel starts from the same value.
-- `persist.rs`:
-  - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged.
+- `props/recalc.rs`: CMB-1, CMB-2, CMB-3.
+- `hp.rs`: CMB-12, CMB-13.
+- `guard.rs`: CMB-17, with the console's check under ACC-227.
+- `life.rs`: CMB-34, CMB-38.
+- `energy.rs`: CMB-48, CMB-49.
+- `stamina.rs`: CMB-137, CMB-56.
+- `persist.rs`: CMB-11.
 
 ## References
 
@@ -1096,3 +1067,8 @@ None.
   order tests in `notify.rs`, `hp.rs` and `debt.rs` were flipped first and seen failing. Revive's
   own HP notify (`revive.rs`) is not `send_diff` and is unchanged. In-game check under CMB-120
   reworded, not run.
+- [11-28-2026] (09:04:30) Coverage sweep of the 14 open items against main
+  (`docs/plan-sweep-046-042-026-023-058-053-044`). No GAP, so no code changed.
+  - STALE, the 14 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under CMB-1 to CMB-137 and ACC-227, where their state lives (most are ticked there, none
+    here, as none was run in this task). The list now names the catalogue features per file.
