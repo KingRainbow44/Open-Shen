@@ -1315,7 +1315,7 @@ impl Harness {
 
     pub(crate) async fn shutdown(self) {
         self.env.shutdown.cancel();
-        within(self.env.directory.wait()).await;
+        within(self.env.directory.wait_all()).await;
     }
 }
 
@@ -1329,7 +1329,7 @@ pub(crate) struct Peer {
 impl Peer {
     pub(crate) async fn shutdown(self) {
         self.env.shutdown.cancel();
-        within(self.env.directory.wait()).await;
+        within(self.env.directory.wait_all()).await;
     }
 }
 

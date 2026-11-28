@@ -264,8 +264,13 @@ impl GameServer {
         }
         env.login.stop().await;
         worlds.cancel();
-        env.directory.wait().await;
-        let audits = drain_audits(&env.audits, env.login.config.save_drain_timeout());
+        let drain_timeout = env.login.config.save_drain_timeout();
+        if let Err(stuck) = env.directory.wait(drain_timeout).await {
+            for key in stuck {
+                error!("world {key:?} still running after {drain_timeout:?}, stopping without it");
+            }
+        }
+        let audits = drain_audits(&env.audits, drain_timeout);
         let (flushed, ()) = tokio::join!(save::shutdown::flush(&env), audits);
         if let Err(left) = flushed {
             error!("{} saves were still unacknowledged at shutdown", left.len());

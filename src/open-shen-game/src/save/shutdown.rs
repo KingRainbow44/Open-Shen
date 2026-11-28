@@ -61,7 +61,7 @@ mod tests {
     async fn shutdown_moves_every_present_player_to_save_wait() {
         let mut harness = two_players(60_000).await;
         harness.env.shutdown.cancel();
-        within(harness.env.directory.wait()).await;
+        within(harness.env.directory.wait_all()).await;
         assert_eq!(harness.env.login.waits.len(), 2);
         assert!(harness.env.login.locator.is_empty());
         for _ in 0..2 {
@@ -89,7 +89,7 @@ mod tests {
         let mut harness = Harness::new(login_registry(), config).await;
         harness.log_in_new(7, 10001).await;
         harness.env.shutdown.cancel();
-        within(harness.env.directory.wait()).await;
+        within(harness.env.directory.wait_all()).await;
         let first = harness.dbgate.next_save().await;
         first
             .fail(FailStatus::Unavailable, "database down")
@@ -136,7 +136,7 @@ mod tests {
     async fn shutdown_reports_aggregates_still_unsaved_at_the_deadline() {
         let harness = two_players(1_000).await;
         harness.env.shutdown.cancel();
-        within(harness.env.directory.wait()).await;
+        within(harness.env.directory.wait_all()).await;
         let mut left = within(flush(&harness.env)).await.unwrap_err();
         left.sort();
         let expected = [

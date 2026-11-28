@@ -13329,8 +13329,9 @@ Crates: ecs. Plans: 020, 021, 030. Milestones: M1, M6.
   - unit-tested: ecs `fly_and_the_split_glide_states_are_gliding`, `powered_flight_drops_and_swimming_are_not_gliding`
   - [ ] **In-game:** glide off a cliff for ten seconds; the stamina bar drains while gliding and the avatar lands without a fall-damage hit.
 - [ ] **PLT-156** A wedged world cannot hold the game's shutdown forever, and a deferred closure or zero-delay timer that requeues itself cannot keep its world busy.
-  - partial: timers defer a callback's timer to the next pass / the shutdown wait for the worlds has no bound and a self-deferring closure runs in the same drain
-  - blocked: human decision (030 open questions 2 and 5: bound the world wait by the save drain timeout, cap the deferred drain per wake)
+  - partial: timers defer a callback's timer to the next pass, and the shutdown waits for the worlds up to the save drain timeout, naming each world still running / a self-deferring closure runs in the same drain
+  - blocked: human decision (030 open question 5: cap the deferred drain per wake)
+  - unit-tested: game `the_shutdown_wait_gives_up_on_a_wedged_world_and_names_it`
   - plan: 030
 
 ### 14.15 The Lua VM

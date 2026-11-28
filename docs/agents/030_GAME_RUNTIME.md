@@ -348,7 +348,9 @@ The M1 slice loads the pack and skips the script preload: its only consumer is 0
 `ScriptInputs` in the preset, and compiling every script at startup for nobody is waste (agent).
 On `shutdown`, or when the listener ends on its own, it drains the listener, cancels the worlds'
 token (`RuntimeEnv::shutdown`, which every world task watches), waits for the directory's
-`TaskTracker`, then cancels the readers' token and joins the readers. Both tokens are `run`'s own,
+`TaskTracker` for at most 031's `save_drain_timeout_ms` (60 s; `WorldDirectory::wait` returns
+the listed worlds still running past it, each logged at `error!` and left behind, human, open
+question 2), then cancels the readers' token and joins the readers. Both tokens are `run`'s own,
 not children of the process token, so a signal cannot stop a world before the drain or a reader
 before the worlds have queued their `ServerShutdown` kicks. A reader whose token is cancelled
 calls `TunnelTx::close` and keeps reading until `Lost`: dropping its `TunnelRx` would end the
@@ -395,6 +397,8 @@ impl WorldDirectory {
     pub fn len(&self) -> usize;
     /// Only while the entry still carries `id`.
     pub(crate) fn remove(&self, key: WorldKey, id: WorldTaskId);
+    /// Waits up to `within` for every world task; past it, the listed worlds still running.
+    pub(crate) async fn wait(&self, within: Duration) -> Result<(), Vec<WorldKey>>;
 }
 
 /// What every world task needs from the process.
@@ -920,7 +924,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_new_world_holds_the_registry_and_the_pack`,
   `a_stopping_task_does_not_remove_its_successor_entry`, `a_call_on_a_stopped_world_is_gone`,
   `a_world_whose_init_panics_stops_without_failing_the_caller`,
-  `get_or_start_starts_a_fresh_world_once_shutdown_is_requested`.
+  `get_or_start_starts_a_fresh_world_once_shutdown_is_requested`,
+  `the_shutdown_wait_gives_up_on_a_wedged_world_and_names_it`.
 - `runtime/config.rs`: `no_profile_sets_panic_abort` (reads the root `Cargo.toml`),
   `an_empty_runtime_section_loads_the_defaults`, `an_unknown_runtime_key_is_rejected`.
 - `config.rs`: `a_game_table_with_only_the_tunnel_loads_every_section_default`,
@@ -1034,6 +1039,8 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
    timeout (`[game.login_save] save_drain_timeout_ms`, 60 s) when 031 lands, log the worlds still
    running at `error!`, then stop the readers anyway. Alternative: a `[game.runtime]` key of its
    own now, or leave it to the orchestrator's kill (038's `stop_grace_period`).
+   Answered (human, 11-28-2026): "Bound by save drain timeout (recommended)". Built as
+   recommended (The game server, above); the save flush that follows keeps its own 60 s.
 3. Rebuilding both schedules after a panic (Panic isolation, step 4) also resets every system's
    `Local` state and its change ticks, so the first run after it sees every component as
    `Added` and `Changed`. Keep the rebuild and accept that resync burst? Recommended: keep it;
