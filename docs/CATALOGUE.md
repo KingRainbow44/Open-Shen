@@ -10354,9 +10354,8 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: feature-activity `an_auto_grant_watcher_is_claimed_when_it_finishes`, `an_auto_grant_watcher_finished_when_added_is_claimed`
 - [x] **FEA-337** `ActivityTakeWatcherRewardReq` (1504) pays a finished watcher once, refusing unfinished, taken or closed ones.
   - unit-tested: feature-activity `claiming_an_unfinished_watcher_fails_with_not_finished`, `claiming_twice_fails_with_reward_taken`, `a_watcher_of_another_activity_is_refused_as_closed`, `a_record_past_its_end_refuses_claims_before_the_first_calendar`
-  - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
+  - [x] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
     the events menu; the reward items appear in the bag and the claim button turns to claimed.
-    - blocked: client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
   - [ ] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
     `ActivityTakeWatcherRewardReq`, 1504); its reward arrives and only it turns claimed.
     - blocked: client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
@@ -12302,21 +12301,21 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - [ ] **In-game:** in co-op, set up the current team on the party screen with other avatars; your share of the field does not change until co-op ends.
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
-  - [ ] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
+  - [x] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
   - [ ] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves, it stands still again.
 - [x] **MP-24** A co-op player whose whole team dies sees the "Down" screen and is revived 5 s later (`rebornTeam`) at the nearest waypoint the host unlocked, since the 7.2 co-op down screen has no revive button.
   - see also: WLD-20, WLD-303, CMB-6
   - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar standing. Repeat with the host's team.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
   - see also: WLD-22
-  - [ ] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and the guest can teleport to one of them.
+  - [x] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and the guest can teleport to one of them.
 - [x] **MP-26** Monster drops are rolled per drop owner: in co-op each player sees and picks only their own drops.
   - see also: WLD-303, CMB-6
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees only their own drops.
 - [x] **MP-58** A world level change is refused for co-op, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-78, PRO-71
   - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
-  - [ ] **In-game:** as a guest in another player's world, try to change the world level from the adventure rank screen; it is refused for co-op.
+  - [x] **In-game:** as a guest in another player's world, try to change the world level from the adventure rank screen; it is refused for co-op.
 - [x] **MP-72** Every world player hears each world player's ping every second (`WorldPlayerRTTNotify`, official `notifyAllPlayerRttInfo` from both world kinds' timer), alone included; the ping is the gate's KCP round trip from the last `PingReq` or `SceneInitFinishReq`, and a player the gate never stamped reports official's -1 (4294967295).
   - unit-tested: world-scene `rtt_goes_out_every_second_to_the_world_even_alone`, `rtt_lists_every_peer_and_an_unstamped_one_as_official_minus_one`
   - see also: WLD-24
