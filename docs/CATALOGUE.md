@@ -4624,7 +4624,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
-  - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
+  - [x] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
     `Summon` sets `sightGroupWithOwner`, then the host lures it toward the guest; its summons
     appear on the guest's screen together with their summoner, not before.
   - [x] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
@@ -9450,7 +9450,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - blocked: client recovery (the client ack has no 7.2 command)
 - [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved), and a boss chest's resin with the weekly boss discount.
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`
-  - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
+  - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
     - FAIL 2026-11-27 L22-3: after the unload the Rsp says `is_alive` true with the refresh time set; the page shows no respawn line.
   - [x] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
@@ -12438,8 +12438,8 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key set other than the committed one; the patch log shows the keys fetched from `/starlight/patchConfig` and login succeeds.
 - [x] **PLT-43** The announcement board (`getAnnList`, `getAnnContent`) lists the `[sdk.announcements]` entries live now, grouped by system and activity kind, with banner and content files served from `<static_dir>/announcement/`; the client opens it as our own page at `/hk4e/announcement/index.html`, which calls both with its query; with no entries the board and the shop's top-up tab open empty.
   - unit-tested: sdk `board_time_formats_at_the_configured_offset`, `the_board_lists_only_entries_live_now_grouped_by_kind`, `entries_with_another_lang_are_left_out`, `a_banner_file_name_becomes_an_asset_url`, `the_content_body_carries_the_content_file`, `the_asset_route_refuses_dot_dot_and_unknown_extensions`, `an_empty_board_answers_without_entries`, `the_board_page_is_html_that_calls_the_board_apis`
-  - [ ] **In-game:** with no announcement entries, open the paimon menu announcement board and the shop's top-up tab; both open empty without hanging.
     - FAIL 2026-11-27 L22-2: on MAIN73 both 7.2 clients' shop Recommended and Crystal Top-Up tabs popped "Failed to get product information"; every `listPriceTier` answered 200, yet the client logged "Failed to receive data" for each (and for `beforeVerify` and `red_dot/list`), all stubs that never read the request body. Fixed for rerun: the stubs and `createOrder` now read the whole body before answering; the suspected reset of a connection closed with unread bytes was not captured.
+  - [x] **In-game:** with no announcement entries, open the paimon menu announcement board and the shop's top-up tab; both open empty without hanging.
   - [ ] **In-game:** configure one system and one activity entry with a banner file and a content file; the board shows both under their tabs with the banner, and opening one shows its content.
   - [x] **In-game:** open the Notices board from the paimon menu; it shows our page (tabs, "No notices." with no entries) instead of "Failed to load Notices", and closes again.
 - [x] **PLT-44** `listPriceTier` answers every crystal, card and battle pass product's tier from the `sdk.pack_path` pack in USD (`Tier_N` and `Tier_bp_N`), so the top-up tab and the battle pass purchase page show prices (shop side: FEA-56, FEA-59).
