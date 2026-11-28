@@ -147,11 +147,10 @@ fn update(
     send_info(world, player, activity);
 }
 
+/// Official `onStart` sets only the level: the opening execs ran with the conds before it.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
-    let detail = ChessDetailBin {
-        level: 1,
-        ..ChessDetailBin::default()
-    };
+    let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
+    detail.level = 1;
     write_detail(world, player, activity, &detail);
 }
 
@@ -290,6 +289,19 @@ mod tests {
         let close = NewActivityActionType::CloseChessContent;
         assert!(on_exec(&mut harness.world, player, activity, close));
         assert!(harness.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_record_opened_on_the_close_day_starts_closed_at_level_one() {
+        let mut harness = Harness::new();
+        at_day(&mut harness, CHESS_CLOSE_DAY);
+
+        harness.apply_next(vec![month(1, CHESS)]);
+
+        let info = chess_info(&harness);
+        assert!(info.is_content_closed);
+        assert_eq!(info.level, 1);
+        assert_eq!(check(&harness, CHESS_DUNGEON), Err(Retcode::ACTIVITY_CLOSE));
     }
 
     #[test]

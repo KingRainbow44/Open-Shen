@@ -2758,7 +2758,8 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   finished maps ascending (official's `std::set`). Official's exp, daily obtained exp, coin and
   punish end stay out: only the play's settle, its reward items (virtual items 129 and 130) and
   leaving a running play write them.
-- `on_start`: level 1 (official `onStart`). A new schedule starts a fresh record, which stands
+- `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
+  close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
   in for official `onClear`.
 - `on_exec`: `NEW_ACTIVITY_ACTION_CLOSE_CHESS_CONTENT` (the 7.2 pack's cond 50370104) sets
   `is_content_closed` once and resends the info (official `execAction` and `closeContent`); 017's
@@ -2800,6 +2801,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
   `a_closed_content_refuses_every_map`, `the_close_exec_closes_the_content_once`,
+  `a_record_opened_on_the_close_day_starts_closed_at_level_one`,
   `start_chess_needs_the_opening_activity_and_a_map_row`,
   `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`,
   `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources
