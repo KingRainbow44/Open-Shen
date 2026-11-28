@@ -2016,14 +2016,20 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
 - [x] **WLD-70** An unheld entity claims its authority before its first appear, so a monster spawned
   in co-op appears to every viewer already held by the nearest viewer's client. One its holder
   walked away from with nobody else in view is held by nobody, and the next player it comes into
-  view of takes it in that appear; a summon joining a sight group starts on the group's holder.
+  view of takes it in that appear; a summon joining a sight group starts on the group's holder,
+  and any summon or ability-made gadget starts on its summoner's or owner's holder.
   - unit-tested: world-scene
     `a_spawned_monster_appears_to_every_viewer_with_the_nearest_viewers_peer`,
     `a_holder_walking_away_unseen_frees_the_entity_for_the_next_viewers_appear`,
     `a_sight_group_member_spawns_on_its_groups_holder_unannounced`,
     `an_unheld_entity_coming_into_view_goes_to_the_nearest_of_all_its_viewers`,
     `an_entity_spawned_where_nobody_sees_it_starts_unheld`,
-    `a_holder_leaving_the_scene_with_no_other_viewer_leaves_the_entity_unheld`
+    `a_holder_leaving_the_scene_with_no_other_viewer_leaves_the_entity_unheld`,
+    `a_seeded_spawn_appears_on_its_seed_unannounced`,
+    `a_seed_that_does_not_see_its_spawn_keeps_it_until_it_has_seen_it`
+  - unit-tested: world-gadget
+    `a_guest_held_summoners_summon_appears_held_by_the_guest_unannounced`,
+    `a_guest_created_gadget_appears_held_by_the_guest_unannounced`
   - [ ] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
     guest cannot see until the camp leaves the host's view, then walk the guest in; the guest's
     `SceneEntityAppearNotify` for each hilichurl already carries the guest's peer as
@@ -2032,6 +2038,16 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     trace's appear or authority notify names the guest's peer for it) until it summons Cicins;
     each Cicin's `SceneEntityAppearNotify` carries the guest's peer as `authority_peer_id`, and
     no `EntityAuthorityChangeNotify` for a Cicin follows.
+  - [ ] **In-game:** in co-op with the gate trace on, stand the host nearer a hilichurl camp than
+    the guest and let the guest's client hold a monster that summons outside its sight group (the
+    trace names the guest's peer for the summoner); the summon's `SceneEntityAppearNotify` on both
+    clients carries the guest's peer as `authority_peer_id`, and no `EntityAuthorityChangeNotify`
+    for the summon follows.
+  - [ ] **In-game:** in co-op with the gate trace on, stand the host a few metres in front of the
+    guest and let the guest use a skill whose ability makes a server gadget ahead of it
+    (`CreateGadget` with `byServer`); the gadget's `SceneEntityAppearNotify` on both clients
+    carries the guest's peer as `authority_peer_id`, and no `EntityAuthorityChangeNotify` for it
+    follows.
   - [x] **In-game:** in co-op with both players 2 m apart, `spawn monster 21010101 3 90` on the
     host, then on the guest; both clients see every hilichurl, and each batch chases and hits both
     players' avatars on both screens, none standing frozen or idle on either client.
