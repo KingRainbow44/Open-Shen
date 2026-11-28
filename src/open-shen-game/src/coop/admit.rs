@@ -325,12 +325,14 @@ async fn admit_home(
 pub(crate) fn host_admits(world: &mut World, guest: Uid) -> Result<Arrival, Retcode> {
     let now = world.resource::<WallClock>().now();
     let host = world.resource::<WorldState>().owner;
-    let player = world.resource::<PlayerIndex>().get(host);
-    let presence = player.and_then(|player| world.get::<ScenePresence>(player).copied());
-    let (Some(player), Some(presence)) = (player, presence) else {
+    let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         return Err(Retcode::MP_OWNER_NOT_ENTER);
     };
     host_takes_guests(world, player)?;
+    // Mid-transfer between big world scenes there is no spot to join the host at yet.
+    let Some(presence) = world.get::<ScenePresence>(player).copied() else {
+        return Err(Retcode::MP_OWNER_NOT_ENTER);
+    };
     let allowed = world.get_resource_or_init::<AllowedGuests>();
     if !allowed.has_allowance(guest, now) {
         return Err(Retcode::MP_PLAYER_NOT_ALLOW_ENTER);
@@ -553,22 +555,27 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use open_shen_ecs::prelude::{Entity, Registry};
+    use open_shen_ecs::prelude::{Entity, GameData, Registry};
     use open_shen_proto::game::chat_info::Content;
     use open_shen_proto::game::{
-        EnterSceneDoneReq, EnterSceneReadyReq, MpSettingType, PlayerApplyEnterMpReq,
-        PlayerChatNotify, PostEnterSceneReq, SceneInitFinishReq,
+        EnterSceneDoneReq, EnterSceneReadyReq, EnterType, MpSettingType, PlayerApplyEnterMpReq,
+        PlayerChatNotify, PostEnterSceneReq, SceneInitFinishReq, VisionType,
     };
     use open_shen_proto::{MessageKind, Packet};
+    use open_shen_resources::{SceneMpType, SceneRow, SceneTables, Table};
     use open_shen_transport::tunnel::TunnelEvent;
-    use open_shen_types::{SceneId, Vec3};
-    use open_shen_world_scene::enter::{LeavingWorld, set_return_location};
+    use open_shen_types::{DungeonId, SceneId, SceneType, Vec3};
+    use open_shen_world_scene::enter::{
+        EnterToken, LeavingWorld, Origin, SameScene, set_return_location,
+    };
+    use open_shen_world_scene::entity::VisionContext;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::team::field_players;
 
     use super::*;
     use crate::coop::Return;
     use crate::coop::testing::{self, GUEST, HOST, NOW};
+    use crate::runtime::testing::fixture_pack;
 
     fn host_world() -> (Arc<Registry>, World, Entity) {
         let registry = testing::registry();
@@ -634,6 +641,83 @@ mod tests {
         assert_eq!(leaving, Err(Retcode::MP_TARGET_ENTERING_OTHER));
         world.entity_mut(host).remove::<LeavingWorld>();
         assert!(host_admits(&mut world, GUEST).is_ok());
+    }
+
+    const DUNGEON_SCENE: SceneId = SceneId(1001);
+
+    /// The host between its `PlayerEnterSceneNotify` into a dungeon and `PostEnterSceneReq`.
+    fn bound_for_dungeon(world: &mut World, host: Entity) {
+        let dest = Destination {
+            scene_id: DUNGEON_SCENE,
+            kind: SceneKind::Dungeon,
+            pos: Vec3::default(),
+            rot: Vec3::default(),
+            dungeon: Some(DungeonId(1)),
+        };
+        let origin = Origin::InWorld {
+            scene_id: SceneId(3),
+            pos: Vec3::default(),
+            same_scene: SameScene::No,
+        };
+        let vision = VisionContext {
+            kind: VisionType::TRANSPORT,
+            param: 0,
+        };
+        let entering = Entering {
+            token: EnterToken(1000),
+            state: EnterState::Notified,
+            dest,
+            reason: TransferReason::DungeonEnter,
+            enter_type: EnterType::ENTER_DUNGEON,
+            origin,
+            vision,
+        };
+        world.entity_mut(host).insert(entering);
+    }
+
+    /// Swaps in a pack whose only scene is `scene_id`, a single player dungeon.
+    fn single_player_scene(world: &mut World, scene_id: SceneId) {
+        let row = SceneRow {
+            id: scene_id,
+            scene_type: SceneType::Dungeon,
+            mp_type: SceneMpType::SinglePlayerSingleMode,
+            ..SceneRow::default()
+        };
+        let scenes = SceneTables {
+            scenes: Table::from_rows("scenes", vec![row]).unwrap(),
+            ..SceneTables::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_scene(scenes);
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    #[test]
+    fn a_host_bound_for_a_dungeon_alone_fails_the_join_as_in_dungeon() {
+        let (_, mut world, host) = host_world();
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        bound_for_dungeon(&mut world, host);
+        let in_dungeon = Err(Retcode::MP_PLAYER_IN_DUNGEON);
+        assert_eq!(host_admits(&mut world, GUEST).map(|_| ()), in_dungeon);
+
+        world.entity_mut(host).remove::<ScenePresence>();
+        assert_eq!(host_admits(&mut world, GUEST).map(|_| ()), in_dungeon);
+    }
+
+    #[test]
+    fn a_host_in_or_bound_for_a_single_player_scene_fails_the_join_as_single_scene() {
+        let (_, mut world, _) = host_world();
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        single_player_scene(&mut world, SceneId(3));
+        let single = Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
+        assert_eq!(host_admits(&mut world, GUEST).map(|_| ()), single);
+
+        let (_, mut world, host) = host_world();
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        bound_for_dungeon(&mut world, host);
+        single_player_scene(&mut world, DUNGEON_SCENE);
+        world.entity_mut(host).remove::<ScenePresence>();
+        assert_eq!(host_admits(&mut world, GUEST).map(|_| ()), single);
     }
 
     #[test]

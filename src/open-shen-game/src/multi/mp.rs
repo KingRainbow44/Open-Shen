@@ -204,7 +204,7 @@ fn gallery_running(_: &World) -> bool {
     false
 }
 
-fn single_player(world: &World, scene_id: SceneId) -> bool {
+pub(crate) fn single_player(world: &World, scene_id: SceneId) -> bool {
     let scenes = &world.resource::<GameData>().0.scene().scenes;
     let row = scenes.get(scene_id);
     row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
