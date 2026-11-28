@@ -3966,3 +3966,29 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   grouping of the Moon and Star reactions was read; world-combat names none of them and the
   challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
 
+- [11-27-2026] (14:58:17) `fix/proto-v72-gcg-settle-and-gauntlet`, card game fields from static
+  analysis of the 7.2 client, each an `overrides.json` entry with a golden test seen failing
+  first. 7.2 field names are the same obfuscated token wherever 3.4 uses the same field name
+  (`skill_id`, `schedule_id` and `best_win_count` agree across the messages already mapped), which
+  places a field once one of its messages is read.
+  - `GCGArenaSettle`: `cur_win_count` 3, `cur_fail_count` 11, at `GCGSettleNotify.arena_settle`
+    512 (named in the dump). The settle page's arena list (0x14B5F28A0) shows the uint32 at 3 as
+    the wins and lights the fail hearts (0x14B5EA5D0) by the arena value row's fail limit minus
+    the uint32 at 11. `GCGArenaScheduleDetailInfo` takes the same names: `cur_win_count` 5,
+    `cur_fail_count` 4; its other three unmapped uint32s (12, 6 and 1) have no other message.
+    Golden tests `v72_gcg_settle_notify_takes_the_arena_settle_at_512_with_wins_at_3_and_fails_at_11`
+    and `v72_gcg_arena_schedule_detail_counts_the_run_s_wins_at_5_and_fails_at_4`; GCG-102.
+  - `GCGMsgNoDamageSkillResult` (message 1663): `target_card_guid` 4 and `effect_element` 3, the
+    7.2 names of `GCGMsgSkillResult`'s mapped target (6) and element (8); the duel history reader
+    of the no damage result (0x1499E49D0) looks the card up by 4 and compares 3 against an
+    element. Multi already fills both. Golden test
+    `v72_gcg_no_damage_skill_result_names_its_target_at_4_and_its_element_at_3`; PRO-143.
+  - PRO-143's list, narrowed: 7.2's `GCGMsgPhaseChange` has no map field (only the allowed list,
+    both phases and the detail), and 7.2's `GCGMsgSkillLimitsChange` has none either (the list at
+    3, a uint32 at 14 and a `GCGReason` at 13), so `allow_controller_map` and
+    `card_limits_change_map` are absent in 7.2. The 7.2 `Discover` has two bools (2 and 6), neither
+    under the 7.2 name of `DoRoguelikeDungeonCardGachaRsp.is_can_refresh`. Still unplaced:
+    `GCGMsgSkillResult`'s `src_card_guid`, `result_seq` and `from_result_seq` are its 7, 2 and 12
+    in some order (the three names it shares with the no damage result's 5, 2 and 7), its
+    `last_hp`, `before_hp` and `flag` are 9, 10 and 5 in some order, and `GCGLimitsInfo`'s two
+    uint32s (4 and 13) are unplaced; each needs its reader.

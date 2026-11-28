@@ -668,7 +668,17 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   `inviteScenePoint` is still 1 or 4 (3.4's const was `["1:2,4:5", "1:3,4:6"]`). Built as
   official over the 7.2 rows: the character sits on 1 or 4 and stands on point 0, since neither
   is paired, which the human confirmed (11-26-2026). Which point the 7.2 client expects is not
-  recovered.
+  recovered. Recovered (static, 11-27-2026): the 7.2 tavern manager (the class whose
+  `GCGTCTavernInfoNotify` handler is 0x1505DA040) parses `CONST_VALUE_GCG_TAVERN_POINT_ID` itself
+  (0x1505CC160): the first value into sit:stand pairs, the second into sit:pairs. While the tavern
+  info's `is_owner_in_duel` is set, its refresh (0x1512C5E70) places the owner's avatar at the
+  point 0x1512C2DE0 returns for the last `GCGTavernNpcInfoNotify`'s `character_npc.scene_point_id`:
+  the first-value pair holding that point as sit or stand, then the second-value pair with the
+  same sit, whose other point (10) is a `GCGScenePointExcelConfigData` row giving the position and
+  rotation. Over 7.2's `["8:9", "8:10"]` only a character on point 8 or 9 gets the owner shown at
+  10; on 1 or 4 the lookup misses and the owner's avatar takes the default position. So the 7.2
+  client expects the invited character on 8 (stand 9). Not changed: the human's 11-26-2026
+  confirmation of 1 or 4 stands until the human rules on it (GCG-41).
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
@@ -1017,10 +1027,22 @@ The gauntlet progress bar (GCG-42, client recovery, static, 11-27-2026): 7.2's
 `uint32` at 15. Its handler (0x1505CCC10) stores the refresh time, the `uint32`, each guest as a
 state (2 when `is_finished`, 1 while `unlock_time` is set, else 0) and the item list in one block
 of the card game manager, raises client event 1441 and runs the guest refresh (0x1505CF550,
-which reads neither new field). No reader of the `uint32` or the items was located (the page's
-reward lists bind through inlined getters), so whether the bar counts the finished states or
-reads the field at 15 stays unproven; `GCGWeekRewardExcelConfigData` (per Invokation level, two
-items with four counts each) is the likely source of the item list. Nothing is sent at 4 or 15.
+which reads neither new field). Nothing is sent at 4 or 15.
+
+Recovered (static, 11-27-2026): both are read by the card game handbook's weekly page
+(`MonoGcgHandbookWeeklySubPage`, refreshed by 0x150B6CB20 and drawn by 0x150B6D160):
+- Its challenge count (`_challengeProcessTxt`) is the guests in state 2 (finished) out of all the
+  week's guests, so it counts `is_finished` and needs nothing new.
+- Its progress bar (`_progressTxt`, `_progressMask`) takes the `GCGWeekRewardExcelConfigData` row
+  with the highest `gcgLevel` at or below the `uint32` at 15 (a card game level), the first item
+  of that row's list (Lucky Coins 107021 on every row), and shows the `count` of that item in the
+  `ItemParam` list at 4 out of the item's `EIJJFPIGGEL` (the largest of its four counts, 2400 on
+  the first row). The bar is the week's gain of that reward item against its weekly cap.
+- 7.2's `GCGSettleNotify` carries the same pair under the same 7.2 names (a message at 13 holding
+  the list at 2 and the `uint32` at 13), so a settle refreshes the bar too.
+- Official 3.4 has no weekly reward cap: no `GCGWeekReward` table and no field to send. Filling
+  the bar needs the server to count each week's card game reward items, which no plan designs
+  (open question 2). Not built.
 
 ### Tavern scene (`scene.rs`, stage 3)
 
@@ -1156,16 +1178,19 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   zeroes the run's counts. The duels of a run are random PvP matches with the arena deck through
   071's GCG matching under `matchId` 201 (`check_can_match` reads the arena deck, not the current
   one). `GCGCancelArenaChallengeReq` ends the run as it stands.
-- Settle (`ARENA`): a win or a loss counts on the run; the run ends at the fail or win limit,
-  which of `GCGArenaValue`'s unnamed numbers they are is not recovered (3 and 10 are the likely
-  pair), and the best win count updates. `GCGSettleNotify.arena_settle` waits on its 7.2 field.
-  Client recovery (static, 11-27-2026): 7.2's `GCGArenaSettle` (`PBALDFMHBHG`) holds two
-  `uint32`s whose tokens (`JBINPJPPAFH`, `JKCOFFLICHH`) are also two of
-  `GCGArenaScheduleDetailInfo`'s five unmapped counts, so they are the run's current win and fail
-  counts as 3.4 names in both; which is which is not read, since the settle class has no getter
-  and its reader on the settle model (getter 0x151021750) is inlined everywhere. The arena value
-  row's native config (`EHCFLODNOBK`) exposes five getters whose property tokens appear nowhere
-  else in 7.2, so the limits stay unnamed too.
+- Settle (`ARENA`): a win or a loss counts on the run; the run ends at the fail limit
+  (`IJIPPEKAPHJ`, 3) or the win limit (`MGDDHIIPHBD`, 5, agent: the count the settle shows the
+  wins against), and the best win count updates. `GCGSettleNotify.arena_settle` (7.2 512) carries
+  the run's `cur_win_count` (3) and `cur_fail_count` (11).
+  Client recovery (static, 11-27-2026): the settle page's arena list (0x14B5F28A0, items of
+  `MonoGcgArenaSettleItem`) reads the settle model's `arena_settle` (model offset 0x30). Its first
+  row formats the settle's `uint32` at 3 against the arena value row's `MGDDHIIPHBD`; its second
+  row is a list of hearts as long as `IJIPPEKAPHJ`, whose item callback (0x14B5EA5D0) lights
+  `IJIPPEKAPHJ` minus the settle's `uint32` at 11 and animates the next one, so 11 is the fail
+  count and 3 the win count. 7.2's `GCGArenaScheduleDetailInfo` carries both under the same 7.2
+  names, so its `cur_win_count` is 5 and `cur_fail_count` 4; its `last_get_win_count`,
+  `last_get_fail_count` and `schedule_end_time` (7.2 12, 6 and 1) stay unplaced. Official 3.4 has
+  no arena and never fills the settle, so nothing is sent until the arena is built.
 - Not designed further until recovered: the honour characters (`GCGDeckHonorCharacterInfoNotify`,
   `GCGGetArenaHonorCharacterInfoReq`) and the rank icons' thresholds.
 - Dark until their 7.2 ids exist: `GCGGetArenaScheduleInfoReq`/`Rsp` (the page opens on it),
@@ -1560,8 +1585,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   and clear broadcasts with `character_npc`; tests first.
 - [x] Recover from the 7.2 client which of `GCGTCTavernInfoNotify` fields 3 and 10 is
   `is_owner_in_duel` and which `is_last_duel_win` (Progress 11-26-2026), then set both.
-- [ ] Recover from the 7.2 client which scene point the invited character takes (seating
-  `inviteScenePoint` 1 or 4, or `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8).
+- [x] Recover from the 7.2 client which scene point the invited character takes (seating
+  `inviteScenePoint` 1 or 4, or `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8): 8 (Progress
+  11-27-2026); moving the seat waits on open question 3.
 - [x] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained. The client reads none of them; the order is
@@ -1602,6 +1628,17 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 1. ~~Official 3.4 has no card game arena, PvE activity or pick duel; each needs a design.~~
    Answered (human, 11-26-2026): "Design and build them from the 7.2 client now". Designed under
    "Activity duels from the 7.2 client"; building waits on the client recovery listed there.
+2. The 7.2 weekly guest page's progress bar shows the week's gain of a card game reward item
+   against `GCGWeekRewardExcelConfigData`'s weekly cap (see "Weekly guests"), which 3.4 lacks.
+   Should the server count each week's card game reward items, per item and reset on the
+   Monday reset, and send them in `GCGWeekChallengeInfoNotify` (4, with the card game level at
+   15) and `GCGSettleNotify` (13)? Counting alone changes no reward; capping the rewards by it
+   would be stricter than 3.4, so off by default. Which card game rewards count, and whether 15
+   is the current level or the level of the week's refresh, are not recovered.
+3. The 7.2 client places the owner's avatar in a tavern duel only when the invited character
+   sits on point 8 or 9 (see "Tavern characters", client recovery 11-27-2026), while the build
+   seats it on the seating's `inviteScenePoint` 1 or 4 as official reads the 7.2 rows (human,
+   11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
 
 ## Progress
 
@@ -2254,3 +2291,20 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   client what a PvE affix is (`079#gcg-pve-affix-skills` for the skill affixes), the arena
   settle's two counts (order still unread) and the gauntlet notify's two extra fields (reader not
   located). Nothing built here.
+- [11-27-2026] (14:58:17) `fix/proto-v72-gcg-settle-and-gauntlet`, static pass over the 7.2
+  client:
+  - Arena: `GCGArenaSettle` is `cur_win_count` 3 and `cur_fail_count` 11, at
+    `GCGSettleNotify.arena_settle` 512, and `GCGArenaScheduleDetailInfo` carries the same counts at
+    5 and 4 (golden tests seen failing first); the fail limit is `IJIPPEKAPHJ` (3) and the settle
+    shows the wins against `MGDDHIIPHBD` (5). See "Activity duels from the 7.2 client". Official
+    3.4 fills no arena settle and the arena is not built, so nothing is sent yet (GCG-102).
+  - Weekly guests: the handbook page's challenge count is the finished guests over the week's
+    guests (already sent); its progress bar is the week's gain of the first reward item of the
+    level's `GCGWeekRewardExcelConfigData` row against its cap, from the notify's fields 4 and 15.
+    Not built: open question 2 (GCG-42).
+  - Tavern: the 7.2 client shows the owner in the duel at point 10 only when the invited
+    character's `scene_point_id` is 8 or 9 (`CONST_VALUE_GCG_TAVERN_POINT_ID`'s pairs), so it
+    expects the character on 8. The seat stays on 1 or 4 as the human confirmed; open question 3
+    (GCG-41).
+  - Not recovered: the draft's rounds, pick numbers and candidates (GCG-104); the static pass did
+    not reach the pick UI.
