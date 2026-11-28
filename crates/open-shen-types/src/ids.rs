@@ -73,7 +73,9 @@ impl ItemLimitType {
     pub const ENV_ANIMAL: Self = Self(39);
     pub const GATHER: Self = Self(40);
     pub const BLOSSOM_CHEST_DROP: Self = Self(56);
+    pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
     pub const HOME_RESOURCE: Self = Self(1512);
+    pub const ACTIVITY_SUMMER_TIME_REWARD: Self = Self(1601);
 }
 
 impl AbilityHash {

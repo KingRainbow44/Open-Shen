@@ -3996,6 +3996,10 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(wealth.drop_vec.len(), 9);
     let island = tables.blossom_refreshes.get(17).unwrap();
     assert_eq!(island.reward_type, BlossomRewardType::ToBag);
+    let limit = |id| tables.blossom_refreshes.get(id).unwrap().item_limit_type;
+    assert_eq!(limit(1), ItemLimitType::NONE);
+    assert_eq!(limit(13), ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP);
+    assert_eq!(limit(17), ItemLimitType::ACTIVITY_SUMMER_TIME_REWARD);
     let camp = tables.blossom_camps.get(101001001).unwrap();
     assert_eq!(camp.new_group_vec, [GroupId(133001374)]);
     assert_eq!(camp.refresh_type_vec, [1, 3]);
