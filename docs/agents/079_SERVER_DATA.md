@@ -1089,6 +1089,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   up, 28616, for a talk gate) shows which steps it accepts and which are already live; a relog
   mid-main gives the live set in `QuestListNotify` (down, 7876). For 4014013, the burst after the
   chosen branch's talk shows whether it finishes on that branch alone (`LOGIC_OR`).
+- [11-28-2026] plan 080 B14: 498 `Inferred` rows over 133 post-3.4 mains: R7 and R8 over 13
+  non-blocking mains whose anchors B11 gave rows, and R10 over every other `subIdSet` set the rows
+  split, each co-accepted on the accept cond of its first step (080, Offline rules; official 3.4
+  co-accepts 188 of the 197 sets the seed serializes, but gives the steps after a set R0
+  re-anchors that cond in only 129 of 187). Still missing: the accept conds official holds for
+  those sets and the steps after them, and the 22 mains whose split sets keep the seed (a rowless
+  set step in 15025, 19080, 75169, 76095 and 77160; 601, 4015, 6026, 11034, 15019, 40190, 40192,
+  70065, 74000, 74001, 74043, 74140, 74150, 74151, 75006, 75104 and 76653). Recoverable per main
+  as for B13: the `QuestListUpdateNotify` (down, 24303) run after the step before the set
+  finishes shows whether the whole set and the step after it are accepted in it.
 
 ### Post-3.4 quest, talk and watcher server types
 

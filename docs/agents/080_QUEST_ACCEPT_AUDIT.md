@@ -233,7 +233,8 @@ same event.
 - **R10 `subIdSet`.** When the rules move a step of a `subIdSet` (or anchor one on it), every step
   of the set moves with it: the set is co-accepted with the anchor outside it, or, when the
   anchors loop back inside the set, on the accept cond of the set's first step by `order` once R0
-  has run (B13, 11-28).
+  has run (B13, 11-28). A set the rows split with no rule moving a step of it is co-accepted the
+  same way, on the accept cond of its first step (B14, 11-28).
 - **R11 Late producer.** A step whose finish or begin exec feeds a
   `QUEST_CONTENT_ADD_QUEST_PROGRESS` counter, which the rows accept only once that counter has
   finished, is co-accepted with the counter: the producer the rows order after its consumer, the
@@ -263,7 +264,11 @@ in those mains, every other row as built):
 - R10: of the 216 `subIdSet` sets of two or more steps in those mains, official co-accepts 207
   (96%); of the 197 the seed serializes, 188 (95%), 110 of them on the seed's accept cond of the
   set's first step and 78 on another. Its first use is where R2 to R7 split a set and raise a
-  `SerializedSubIdSet` hint (6011, 24007, 70067, 74081).
+  `SerializedSubIdSet` hint (6011, 24007, 70067, 74081); B14 takes every other set the rows
+  split. Run alone over the seed of the 162 such mains official 3.4 holds that it can rewrite,
+  it gives 234 of 402 set steps official's exact accept cond; of the 187 steps after a set that
+  R0 then re-anchors, official co-accepts 129 with the set, accepts 25 only once a step of the
+  set has finished and 33 on other conds.
 - R11: the seed accepts 456 producers only once the counter they feed has finished, which closes
   an accept cycle. Official accepts 452 of them (99%) before the counter finishes (165
   co-accepted with it, 50 while it runs, 237 on conds that order neither) and 4 only after. Like
@@ -875,6 +880,9 @@ B9's and B10's: `the_b9_mains_keep_no_derived_finding`,
 `a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live` (74091's 7409112 on 7409101).
 B13's: `the_b13_mains_keep_no_derived_finding` and
 `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`.
+B14's: `the_b14_mains_keep_no_derived_finding`,
+`no_b14_sub_id_set_main_keeps_a_serialized_sub_id_set` and
+`each_b14_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`.
 
 T3's (Design, "Finish execs in the accept rows"), written against `todo!()` stubs first: in
 `open-shen-resources`, `an_accept_row_reads_finish_execs_and_drops_their_padding`,
@@ -967,6 +975,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   an accept cycle or with a new `SerializedSubIdSet` hint: 65 `Inferred` rows over 9 mains; the
   anchor-loop, rowless-step and rowless-anchor mains, the no-anchor talk gates and 601, 70065,
   74131 and 76101 stay in C1 (Progress, 11-28).
+- [x] **B14.** Follow-ups to B13: 37 `Inferred` rows over 13 non-blocking mains that R7 and R8
+  settle now that B11 gave their anchors rows, and R10 over every other `subIdSet` set the rows
+  split, 461 rows over 120 mains; 22 mains with a split set stay as they are (Progress, 11-28).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1535,3 +1546,28 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `QuestGlobalVarConfigData` names group 610301006 against it, whose script the pack lacks
   (`079_SERVER_DATA.md#server-group-block-and-scene-lua`). No code or rows changed; the stall
   stays until a recording supplies the group's script.
+- [11-28-2026] (05:47:16) B14 on `feat/player-quest-accept-audit-b14` and the resource pack's
+  `feat/quest-accept-audit-b14`, measured on 7.2.0-wave51. R7 and R8 now settle 13 non-blocking
+  mains B13 left, since B11 gave their anchors rows: 37 `Inferred` rows (40113, 75001, 75086,
+  75262, 75268, 75270, 76029, 76038, 76093, 76197, 77014, 77159 and 77208), the same rows as on
+  wave50. R10 then runs over every `SerializedSubIdSet` hint left in a post-3.4 main official 3.4
+  does not hold, 142 mains, with no other rule: each split set is co-accepted on the accept cond
+  of its first step by `order`, and R0 re-anchors the steps after it. Each main was checked alone
+  and all together; 120 mains keep their rows (461 rows, no derived finding, no new finding, no
+  accept cycle through them, no chain check stall earlier than before), and 22 keep the seed: a
+  set step with no row in 5 (15025, 19080, 75169, 76095, 77160), a new `FailOnCoAccepted` in 2
+  (11034, 40190), an accept cycle through the main, there before the rows, in 13 (601, 4015,
+  15019, 40192, 70065, 74000, 74001, 74043, 74140, 74150, 74151, 75006, 75104) and a derived
+  finding left in 2 (6026, 76653). Official 3.4 for the extension in Offline rules, R10. Pack
+  7.2.0-wave52 is wave51 with only those 498 rows of `Server/QuestAccept.json` changed. Shape
+  check, wave51 to wave52: 4,590 findings in 1,224 mains to 3,903 in 1,168; derived findings 384
+  to 352, mains with one 104 to 91; blocking unchanged (130 in 51 mains); `SerializedSubIdSet`
+  421 in 155 mains to 114 in 35 (13 official 3.4 holds, the 22 above), `LateWatcher` 784 to 528;
+  accept cycles unchanged at 54. Chain check, wave51 to wave52: 3.4 mains unchanged (1,836 reach
+  their end, 160 stall); later mains 1,965 to 1,977 (546 to 534 stall): 5014, 6020, 13037, 14005,
+  16009, 19185, 40139, 40230 and 74077 (R10) and 75086, 76197 and 77159 (R7 and R8) now reach
+  their end, none stops reaching it, 4024, 5001 and 6018 stall at a later step, and 75001 still
+  stalls at 7500119, now on its accept (7500107's Lua notify, live with 7500101 by R8, fails
+  7500101 first in the walk) where it stopped on the missing talk 7500102 before. Tests:
+  B14's three (Tests). In-game: QST-285's checks (76197, 5014), not run. The wiki pages are
+  regenerated from wave52.
