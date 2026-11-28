@@ -105,6 +105,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
 
+- [ ] **V8-1** (ready for rerun, no server change) After the co-op host's relog the camp went
+  back to the host and each move was told to one player only: both followed a console teleport
+  of the other player, which empties that player's view, so the one viewer left took the camp and
+  was the only one to hear it, as official 3.4; the other got the holder in its re-appear (039,
+  11-27 entry). Rerun with no teleport of either player after the stop. Tests: WLD-404.
 - [ ] **L22-1** (fixed for rerun) An accepted co-op card game duel invite seated only the host:
   each seat's duel table entry went through the world's request check, so the guest's was
   refused with `MP_IN_MP_MODE` and it stayed in the tavern. Official 3.4 seats each player
