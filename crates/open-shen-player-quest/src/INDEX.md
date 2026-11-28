@@ -239,7 +239,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
   (official `getVideoKeyByParentQuestId`: a running parent's key, 0 when its main has none, -1
-  for a parent not running or a main without a row).
+  for a parent not running or a main without a row); 7.2's `GetGameTimeLockedQuestListReq`,
+  always an empty list, so the Paimon menu clock opens.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
