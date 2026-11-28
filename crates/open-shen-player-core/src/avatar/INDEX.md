@@ -153,7 +153,7 @@ the avatar save part and the avatar login notifies.
   the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, `MistTrial`, reason 4, or `TrialAvatarActivity`, reason 2, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, or `RoleCombat`, reason 0, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
   team's `AvatarTeamUpdateNotify`, then it leads), `taken_by_another` (official `addTrialAvatar`'s

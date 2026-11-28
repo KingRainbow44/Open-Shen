@@ -272,7 +272,10 @@ fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
     let trial = object.get::<TrialAvatar>()?;
     let lent_by_a_dungeon = matches!(
         trial.grant,
-        TrialGrant::Activity | TrialGrant::MistTrial | TrialGrant::TrialAvatarActivity
+        TrialGrant::Activity
+            | TrialGrant::MistTrial
+            | TrialGrant::TrialAvatarActivity
+            | TrialGrant::RoleCombat
     );
     if lent_by_a_dungeon {
         return None;
