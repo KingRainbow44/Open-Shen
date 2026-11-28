@@ -460,8 +460,8 @@ impl FightStatistic {
   lower avatar id first; official sorts unstably), the highest hit as kept, and for each other
   count its largest, the lower avatar id on a tie (official `max_element`); an empty count leaves
   its pair as it was. The statistic is saved and cleared on a schedule change, as official clears
-  it when a schedule ends. The five single pairs go out under the base field names only: the
-  7.2 `TowerMonthlyCombatRecord` has no numbers for them (Progress 11-19 23:15:41).
+  it when a schedule ends. The five single pairs reach a 7.2 client at the numbers 009 read from
+  its record book (Progress 11-27 21:57:02).
 - `DONE_TOWER_UNHURT` (leaf), after the stars: a pass with 050's hurt mark clear reports the
   floor and level index, matched as `FINISH_TOWER_LEVEL` (official `DoneTowerUnhurtWatcher`).
 - `DONE_TOWER_GADGET_UNHURT` (leaf), after it on every pass: `params[0]` the floor index,
@@ -905,3 +905,8 @@ None.
   clock set back since) were due again. They are due only when `cleared` falls before today's
   boundary, as the daily clear above says. Test
   `offers_cleared_at_a_later_clock_stay_until_that_day_has_passed`, seen failing first; gate green.
+- [11-27-2026] (21:57:02) 009's field audit batch 10 (`fix/proto-v72-field-audit-batch-10`) maps
+  `TowerMonthlyCombatRecord`'s five single pairs from the 7.2 client's record book: most kills 11,
+  strongest hit 10, most damage taken 6, most skills 12, most bursts 1, so every summary pair the
+  handbook sends now reaches a 7.2 client. Golden test in v72's `golden.rs`; DUN-55 gains an
+  unticked in-game check.
