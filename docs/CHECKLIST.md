@@ -310,7 +310,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.4** Quest objectives (contents) (10 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248
 - [ ] **QST 9.5** Quest effects (execs) (18 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (4 tests): QST-79, QST-81, QST-84
-- [ ] **QST 9.7** The startability gate and quest accept data (4 tests): QST-85, QST-88
+- [ ] **QST 9.7** The startability gate and quest accept data (5 tests): QST-85, QST-88, QST-258
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
@@ -549,10 +549,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-234 (test), FEA-363 (test)
-- [ ] prerequisite (a pack rebuilt with the resource pack's `Official` accept rows): QST-258 (test)
-- [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 B8 dialog branch comb rows): QST-276 (test)
 - [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
-- [ ] prerequisite (a pack rebuilt with the resource pack's plan 080 shared-anchor accept rows): QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
 - [ ] prerequisite (a third 7.2 client): WLD-404 (test)

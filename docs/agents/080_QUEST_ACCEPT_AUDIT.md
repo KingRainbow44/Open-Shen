@@ -950,3 +950,12 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   steps open, and the B2 to B6 derived-finding tests trip on D11 in their mains) and all 54 real
   pack tests pass with the rows. In-game: 4012 under QST-276, not run; it waits on a pack built with
   the shared-anchor and B8 rows. The wiki page is regenerated from that pack.
+- [11-27-2026] (22:00:00) Pack 7.2.0-wave45 (also live as 7.2.0-gacha-next) carries the shared-anchor rows
+  (110 `Inferred` rows, 108 equal to the overlay's and 2401809 and 2501903 already in wave43) and
+  B8's 49 `LOGIC_OR` rows (48 equal, 7323521 differs only by its extracted begin exec), 157 rows
+  changed against wave44 in all. `quest-accept-shape.md` regenerated from it: unchanged, 5,017
+  findings, as the wave43 run with these rows gave. `quest-accept.md` regenerated too (it was
+  from an older pack): 3,416 of the 34,249 sub quests in 2,314 mains have no row, 5,952 in 4,389
+  before. Unblocked, no longer waiting on a pack: 4012 under QST-91 and QST-276, 15006, 16003 and
+  16010 under QST-92, 24018 and 40140 under QST-93, 76085 under QST-94, and QST-258's 11019
+  check (its `Official` rows are in the pack). Still blocked: 24021 under QST-93 (079). None run.
