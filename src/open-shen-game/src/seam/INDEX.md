@@ -310,8 +310,9 @@ and info hooks, and the moderation callout.
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
   `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
-  feature-activity's `pick_op_bonus` for an op activity claim (its ratio as the rolls, the bonus
-  spent by `use_op_bonus` after the grant; not open without feature-activity), the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
+  feature-activity's `pick_op_bonus` for an op activity claim (its ratio as the rolls, one roll
+  and no spend past `over_double_limit`, the bonus spent by `use_op_bonus` after the grant's
+  item notifies; without feature-activity `FAIL` for an uncovered source, else not open), the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
   `check_loose`, then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
   drop reason shows it) and `statue::apply`; a `Start` op only checks.

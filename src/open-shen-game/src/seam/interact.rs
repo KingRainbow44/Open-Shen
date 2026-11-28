@@ -235,8 +235,8 @@ fn claim_blossom_chest(
         pay_claim(world, player, payment);
     }
     grant(world, player, &items, reason);
-    spend_op_bonus(world, player, rolls);
     flush_item_notifies(world, player);
+    spend_op_bonus(world, player, rolls);
     blossom_chest::apply(world, &plan);
 
     Ok(())
@@ -564,8 +564,8 @@ fn claim_statue(
 
     pay_claim(world, player, payment);
     let report = grant(world, player, &items, reason);
-    spend_op_bonus(world, player, rolls);
     flush_item_notifies(world, player);
+    spend_op_bonus(world, player, rolls);
     let shown = auto_pick_drop_info(world, player, &report.obtained);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), shown);
@@ -1779,6 +1779,38 @@ mod tests {
         assert_eq!(started, Ok(()));
         assert_eq!(held(&world, player, ONE_PER_STACK), 1);
         assert!(world.get::<StatueClaims>(statue).is_none());
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn an_op_activity_statue_claim_rolls_twice_and_notifies_the_bonus_after_the_items() {
+        let (mut world, player, statue) = statue_world();
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<DailyRules>();
+        world.resource_mut::<Outbox>().take();
+
+        let claimed = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::OP_ACTIVITY,
+            1,
+        );
+
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, ORE), 4);
+        let sent: Vec<&str> = world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .filter_map(|outbound| match outbound.packet {
+                Packet::StoreItemChangeNotify(_) => Some("items"),
+                Packet::OpActivityUpdateNotify(_) => Some("bonus"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, ["items", "bonus"]);
     }
 
     #[cfg(not(feature = "feature-activity"))]
