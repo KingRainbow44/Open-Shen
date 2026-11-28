@@ -542,7 +542,7 @@ Initial tables:
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default; an entry may carry `refreshId` (046's refresh policy), which the seed lacks, so seeded kills never come back | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
-| `ActivitySchedule` | `scheduleId` | none | blocked | 062, read by multi (036) |
+| `ActivitySchedule` | `scheduleId` | none: official schedule windows, `{"scheduleId", "activityId", "beginTime", "endTime"}` (`079#activity-schedules-and-conditions`) | seeded empty (pack format 2.17); read by multi as pack calendar entries (036) | 062, 036 |
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
 | `DailyAttendanceConfig` | none: one object, not rows, an exception to rule 2 (human) | none: hand-authored; the built-in defaults are guesses (`079#encounter-point-amounts`) | optional; an absent file or key keeps its default | 017, 060 |
 | `BattlePassRewardPlan` | `scheduleId` | none: hand-authored (`079#battle-pass-reward-plans`) | optional | 017, 064 |
@@ -1316,3 +1316,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   offset and keep no field names in its code; the names are only in its encrypted metadata, which
   no local dump holds, so tying a key to an offset takes a runtime read of the client's class
   layout. The disassembly session closed partway through this task, so no reader was decompiled.
+- [11-27-2026] (21:01:37) Pack format 2.17 on the pack repository's `feat/pack-activity-schedule`:
+  the `Server/ActivitySchedule` overlay, keyed by `scheduleId` in the build and SPEC.md's rule 3,
+  seeded empty (`overlay/common/ActivitySchedule.json` is `[]`), listed in `overlay/README.md`
+  with its gap. 017 reads it as `ActivityTables::schedules`, multi as pack calendar entries (036).

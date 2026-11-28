@@ -3132,7 +3132,7 @@ settled.
 | `VintageMarketDealExcelConfigData` | present, 11 rows, named (`itemId`, `traderConfig`) | the vintage market's trader demands |
 | `LuminanceStoneChallengeStageExcelConfigData` | present, 5 rows, named (`stageId`, `bundleID`, `dayIndex`) | the luminance kind's stage track |
 | `Fungus`, `FungusCamp`, `FungusBase`, `FungusTrainingDungeon`, `FungusPlotDungeon` excel | present, 10, 5, 1, 10 and 6 rows, named | the fungus fighter kind (`fungus_fighter.rs`) |
-| `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
+| `Server/ActivitySchedule` | overlay, seeded empty (pack format 2.17) | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
 `Server/ActivitySchedule` row, key `scheduleId` (018 format):
@@ -3143,8 +3143,10 @@ settled.
 ```
 
 The official schedules lived in database tables (`t_activity_schedule_config`: schedule id,
-begin and end time), so the 7.2 data has none: the calendar is empty until an operator sets
-entries through admin (036). Content close times before the end (official `isContentClosed`) have
+begin and end time), so the 7.2 data has none: the table ships empty and the calendar is empty
+until an operator sets entries through admin (036) or rows land (079). Multi serves each row as a
+pack `Activity` entry, after the operator entries; an operator entry on the same schedule id
+replaces it, and the game's `normalise` checks pack entries as it does operator ones. Content close times before the end (official `isContentClosed`) have
 no source either; the end is used.
 
 Activity type codes. `ActivityInfo.activity_type` is a number, so `NewActivityType` (a 003

@@ -108,15 +108,25 @@ pub async fn run(
     served
 }
 
-/// The item area for its const table, the dungeon area for the match sizes, the gacha banner ids.
+/// The item and dungeon areas for the caps, the gacha banner ids, the activity area's schedules.
 async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
     let resources = config.resources.clone();
-    let areas = [Area::Item, Area::Dungeon, Area::Gacha];
+    let areas = [Area::Item, Area::Dungeon, Area::Gacha, Area::Activity];
     let load = tokio::task::spawn_blocking(move || ResourcePack::load(&resources, &areas));
     let pack = load.await??;
     let limits = Limits::read(&pack.item().const_values, pack.dungeon(), &config.social)?;
     let banners = pack.gacha().banners.iter().map(|row| row.id).collect();
-    Ok(Limits { banners, ..limits })
+
+    let (pack_calendar, rejects) = activity::pack_entries(pack.activity());
+    for reject in rejects {
+        warn!("pack calendar entry dropped: {reject}");
+    }
+
+    Ok(Limits {
+        banners,
+        pack_calendar,
+        ..limits
+    })
 }
 
 /// Registers with node only once every subject is served; drops them after unregistering.
@@ -149,7 +159,9 @@ async fn serve(
     let offline = served_by(assignments, MultiService::Offline);
     offline::start(broker, config, &offline, &mut tasks).await?;
     if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
-        activity::start(broker, config, limits.banners.clone(), &mut tasks).await?;
+        let banners = limits.banners.clone();
+        let pack = limits.pack_calendar.clone();
+        activity::start(broker, config, banners, pack, &mut tasks).await?;
     }
     if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
         blueprint::start(broker, config, &clock, &mut tasks).await?;

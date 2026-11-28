@@ -22,6 +22,7 @@ use crate::server::activity_cond_server::{
     ActivityCondDefaultState, ActivityCondExec, apply_cond_server_rows,
 };
 use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
+use crate::server::activity_schedule::ActivityScheduleRow;
 use crate::table::{MultiTable, Row, Table};
 
 const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json";
@@ -67,6 +68,7 @@ const ARENA_CHALLENGE_PREVIEW_EXCEL: &str =
 const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
 const COND_SERVER_OVERLAY: &str = "Server/NewActivityCondExcelConfigData.json";
+const SCHEDULE_OVERLAY: &str = "Server/ActivitySchedule.json";
 
 macro_rules! new_activity_enum {
     (
@@ -967,6 +969,8 @@ pub struct ActivityTables {
     pub op_activity_bonuses: Table<OpActivityBonusRow>,
     /// Empty when the pack has no `Server/NewActivityExec.json`.
     pub day_execs: MultiTable<ActivityDayExec>,
+    /// Empty when the pack has no `Server/ActivitySchedule.json`; read by multi's calendar.
+    pub schedules: Table<ActivityScheduleRow>,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub sales: Table<ActivitySaleRow>,
@@ -1035,6 +1039,7 @@ impl ActivityTables {
             aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
             op_activity_bonuses: table(pack, OP_ACTIVITY_BONUS_EXCEL, &mut errors),
             day_execs,
+            schedules: table(pack, SCHEDULE_OVERLAY, &mut errors),
             fleur_fair_dungeons,
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             sales,
@@ -1087,6 +1092,7 @@ impl ActivityTables {
             self.aster_mid_difficulties.len(),
             self.op_activity_bonuses.len(),
             self.day_execs.len(),
+            self.schedules.len(),
             self.fleur_fair_dungeons.len(),
             self.irodori_flower_themes.len(),
             self.sales.len(),

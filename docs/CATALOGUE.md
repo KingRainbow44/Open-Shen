@@ -13111,9 +13111,11 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - partial: overlay keys are settled (the build keys each table by its server row's key fields, SPEC.md rule 3) and so are group script fixes (human, 048: `Server/ChestDropFix.json`, keyed by scene, group and config id) / the two report shapes are not
   - blocked: human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape)
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
-- [ ] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand (calendar: MP 13.7, FEA events menu).
-  - partial: operator calendar entries work / there is no `Server/ActivitySchedule` table and no pack in multi
+- [x] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand; an operator entry on a pack schedule id replaces the row, and removing that entry restores it (calendar: MP 13.7, FEA events menu).
+  - unit-tested: resources `a_schedule_row_reads_its_window_as_utc_instants`, `an_empty_table_reads_as_no_schedules`, `a_zone_less_time_or_an_unknown_field_is_refused`, `a_schedule_id_given_twice_fails_the_load`; multi `a_schedule_row_is_a_pack_activity_entry`, `a_row_naming_an_unknown_activity_or_an_empty_window_is_returned_not_loaded`, `an_operator_entry_on_a_pack_schedule_id_replaces_it_and_its_removal_restores_it`, `an_operator_entry_of_another_kind_leaves_the_pack_entry_with_its_id`, `pack_entries_are_served_until_an_operator_entry_takes_their_id`
+  - partial: the table (pack format 2.17), multi's pack entries and the operator override / the table has no rows
   - blocked: server data (079 "Activity schedules and conditions")
+  - [ ] **In-game:** add a `Server/ActivitySchedule.json` row `{"scheduleId": 5357001, "activityId": 5357, "beginTime": <a day ago>, "endTime": <a month ahead>}` (times like `2026-11-26T04:00:00Z`) to the pack, restart multi and the game with no operator entry for schedule 5357001, log in; the events menu lists Wavebinder. Run `open-shen-cli activity calendar set activity 5357001 5357 <two days ago> <a minute ago>`; it leaves the menu without a restart. Run `open-shen-cli activity calendar remove activity 5357001`; it is back.
   - plan: 036, 062
   - see also: FEA 10.19
 

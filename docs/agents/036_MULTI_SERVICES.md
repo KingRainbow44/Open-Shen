@@ -1128,7 +1128,14 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
 
 - Pack entries (`Origin::Pack`), loaded from the pack at start, come only from
   `Server/ActivitySchedule` (`scheduleId` as `id`, `activityId` as `ref_id`, `beginTime`,
-  `endTime`; no 7.2 rows). `GachaBanner` rows define banners and carry no window (063), and no
+  `endTime`; no 7.2 rows). They are rebuilt at every start and never stored: `activity.global.get`
+  serves the stored operator entries, then each pack entry no operator entry shares a kind and
+  id with, so an operator entry on a pack schedule id replaces the row (an ended one closes it)
+  and removing it restores the row, as 063 does for permanent banners (agent). A row whose
+  activity the pack's excel lacks or whose end is not after its begin is dropped with a warning
+  (062's `UnknownActivity` and `EmptyWindow`); the game's `normalise` checks the rest (client
+  code, overlap) as it does operator entries. A changed pack keeps the stored revision, so a
+  world that holds that revision keeps its copy until the next change or a game restart. `GachaBanner` rows define banners and carry no window (063), and no
   data holds a battle pass season window (064), so those two kinds are operator entries only. With
   no rows the calendar is empty and nothing opens until an operator adds entries.
 - Operator entries (`Origin::Operator`) are runtime settings, stored as `BlobKind::Calendar`, set
@@ -1161,11 +1168,9 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
   next call, a stale save evicts it, and a save failing on the broker (its reply may be lost after
   dbgate stored it) evicts it and publishes `activity.changed`, as mail's global send does. A failed `activity.changed` publish is logged and the change
   stands. `ActivityChangedNotify { uint64 revision = 1; }` lives in `multi.proto`.
-- Not built in slice D: pack entries (no `Server/ActivitySchedule` table in
-  `open-shen-resources` yet, and multi loads no pack, the `Area::Item` task), so the calendar
-  holds operator entries only, as it would on the 7.2 pack, which has no rows; with them
-  `Calendar::merge` and `open_at`, which nothing in multi reads; `activity.data.get` and
-  `.update`, whose messages no plan defines.
+- Not built in slice D: `Calendar::open_at`, which nothing in multi reads; `activity.data.get`
+  and `.update`, whose messages no plan defines. Pack entries and the merge are built (Progress,
+  11-27).
 
 ```proto
 // common.proto: transport's requests and multi's CalendarBin both carry these
@@ -1455,8 +1460,9 @@ the social caps come from the same table (above), and the dungeon area gives 037
 as arguments (`MailService::new(broker, config, caps)`, `SocialService::new(broker, config,
 limits)`), so their tests pass caps directly. Not loaded yet, though the human answer names them:
 the rest of the match rules (037's dungeon sub types and `MatchNewRuleExcelConfigData`, whose
-field names are unconfirmed) and the `Server/ActivitySchedule` overlay (no reader in
-`open-shen-resources`).
+field names are unconfirmed). `run` also loads `Area::Activity` for the
+`Server/ActivitySchedule` rows (017's `ActivityTables::schedules`, checked against its
+`activities`).
 
 ### Metrics
 
@@ -1705,7 +1711,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] The glue's `GachaBanner` split into 063's raw entries, `feature_gacha::apply_banner_windows`
   at world creation, on each player's spawn and on `activity.changed`
   (`src/open-shen-game/src/multi/calendar.rs`).
-- [ ] The `ActivitySchedule` pack entries (no `Server/ActivitySchedule` table, no pack in multi).
+- [x] The `ActivitySchedule` pack entries: `calendar::pack_entries`, `calendar::merged`, served by
+  `activity.global.get` (Progress, 11-27-2026, PLT-288).
 - [x] The glue's `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`,
   beside the banners in `multi/calendar.rs`'s `split`.
 - [x] The glue's `Activity` split into 062's `feature_activity::apply_calendar`.
@@ -2041,3 +2048,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   option); `brief_update` goes through `brief::merge`, which keeps the `(login_epoch, sequence)`
   drop rule and where a publish without `home` keeps the stored one as `show_avatars` does, and
   the game judging a visit to an offline owner's home calls `brief.peek`. Common's schema lock re-blessed; tests seen failing on `todo!()` first.
+- [11-27-2026] (21:01:37) Pack calendar entries on `feat/multi-pack-activity-schedule`: 017's
+  optional `Server/ActivitySchedule.json` (`ActivityScheduleRow`, UTC times, keyed by
+  `scheduleId`) in `ActivityTables::schedules`; multi loads `Area::Activity`, turns each row into a
+  pack `Activity` entry (`calendar::pack_entries`, dropping 062's `UnknownActivity` and
+  `EmptyWindow` rows with a warning) and serves them after the operator entries, an operator
+  entry on the same kind and id replacing the row (`calendar::merged`). The pack side is format
+  2.17 on the pack repository's `feat/pack-activity-schedule`, the table seeded empty. Tests seen
+  failing on `todo!()` first.
