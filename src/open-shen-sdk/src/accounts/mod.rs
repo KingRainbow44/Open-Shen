@@ -403,7 +403,7 @@ impl Accounts {
         let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
         self.store
-            .set_account_ban(account, Some(until.stored()), reason)
+            .set_account_ban(account, Some(until.stored()), reason, now)
             .await?;
         // Logins and combo tokens survive a ban; the gate refuses the combo instead.
         let revoked = self.store.delete_tokens(account, TokenKind::Authkey).await;
@@ -418,11 +418,11 @@ impl Accounts {
     pub async fn unban(
         &self,
         account: AccountId,
-        _now: UnixMillis,
+        now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
         let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
-        self.store.set_account_ban(account, None, "").await?;
+        self.store.set_account_ban(account, None, "", now).await?;
         self.get(AccountKey::Id(account)).await
     }
 
@@ -461,7 +461,7 @@ impl Accounts {
         {
             return Err(AccountError::UnknownAccount);
         }
-        self.store.reactivate_account(account).await?;
+        self.store.reactivate_account(account, now).await?;
         self.get(AccountKey::Id(account)).await
     }
 

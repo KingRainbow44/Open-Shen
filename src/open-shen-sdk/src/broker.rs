@@ -797,6 +797,7 @@ fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
         banned_until_ms,
         ban_reason,
         deleted_at_ms: row.deleted_at.map_or(0, |at| at.0),
+        updated_at_ms: row.updated_at.0,
         ..AccountInfo::default()
     }
 }
@@ -832,6 +833,12 @@ mod tests {
             password_changed_at: UnixMillis(0),
             country: String::new(),
         }
+    }
+
+    #[test]
+    fn account_info_carries_the_row_s_last_write() {
+        let info = account_info(&row(None), UnixMillis(500));
+        assert_eq!(info.updated_at_ms, 6);
     }
 
     #[test]

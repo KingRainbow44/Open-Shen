@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use crate::routing::refuse::Refusal;
+use crate::routing::token::Verified;
 use crate::session::inbound::ClientHead;
 use crate::session::outbound::Outbound;
 use crate::table::SessionHandle;
@@ -147,7 +148,7 @@ pub(crate) type StepFuture = Pin<Box<dyn Future<Output = Step> + Send>>;
 
 /// The result of the one broker or tunnel step a session has in flight.
 pub(crate) enum Step {
-    Verified(Result<AccountId, Refusal>),
+    Verified(Result<Verified, Refusal>),
     UidFound(Result<Uid, Refusal>),
     LoginAnswered(Result<LoginBeginRsp, BrokerError>),
     /// `None`: refused for good or the broker failed; only the session deadline ends retries.

@@ -88,6 +88,8 @@ pub struct OnlineEntry {
     /// From sdk at login, replaced on `AccountChangedNotify`; what chat commands check.
     pub permissions: PermissionSet,
     pub created_at: UnixMillis,
+    /// sdk's `AccountInfo.updated_at_ms` last applied, shared with the login that entered it.
+    pub account_updated_at: Arc<AtomicU64>,
 }
 
 /// Every uid present in a world of this process. Std lock, never held across an await.
@@ -137,10 +139,15 @@ impl PlayerLocator {
     }
 
     /// Returns how many online players of `account` now hold `permissions`.
-    pub(crate) fn set_permissions(&self, account: AccountId, permissions: &PermissionSet) -> usize {
+    pub(crate) fn set_permissions(
+        &self,
+        account: AccountId,
+        permissions: &PermissionSet,
+        updated_at: u64,
+    ) -> usize {
         let mut updated = 0;
         for entry in self.write().values_mut() {
-            if entry.account == account {
+            if entry.account == account && take_newer(&entry.account_updated_at, updated_at) {
                 entry.permissions = permissions.clone();
                 updated += 1;
             }
@@ -211,6 +218,8 @@ struct Attempt {
     kick: Arc<Mutex<Option<CloseReason>>>,
     /// The latest permissions change before the player is in the locator; `attach` applies it.
     granted: Arc<Mutex<Option<PermissionSet>>>,
+    /// Raised by sdk's answer at login and by each account notify applied since.
+    account_updated_at: Arc<AtomicU64>,
 }
 
 /// Logins in progress, the online directory, save-wait players and reconnect holds.
@@ -402,17 +411,18 @@ impl LoginService {
         }
     }
 
-    /// Uids of `account` logging in or present here, each once.
-    pub(crate) fn uids_of(&self, account: AccountId) -> Vec<Uid> {
+    /// Uids of `account` logging in or present here, each once; with a stamp, only those behind it.
+    pub(crate) fn uids_of(&self, account: AccountId, updated_at: Option<u64>) -> Vec<Uid> {
+        let behind = |held: &AtomicU64| updated_at.is_none_or(|stamp| take_newer(held, stamp));
         let mut uids: Vec<Uid> = lock(&self.attempts)
             .iter()
-            .filter(|attempt| attempt.account == account)
+            .filter(|attempt| attempt.account == account && behind(&attempt.account_updated_at))
             .map(|attempt| attempt.uid)
             .collect();
         let entries = self.locator.entries();
         let online = entries
             .into_iter()
-            .filter(|(_, entry)| entry.account == account);
+            .filter(|(_, entry)| entry.account == account && behind(&entry.account_updated_at));
         uids.extend(online.map(|(uid, _)| uid));
         uids.sort_unstable();
         uids.dedup();
@@ -420,15 +430,23 @@ impl LoginService {
     }
 
     /// Logins still entering keep it for their attach; returns how many present players took it.
-    pub(crate) fn set_permissions(&self, account: AccountId, permissions: &PermissionSet) -> usize {
+    pub(crate) fn set_permissions(
+        &self,
+        account: AccountId,
+        permissions: &PermissionSet,
+        updated_at: u64,
+    ) -> usize {
         for attempt in lock(&self.attempts)
             .iter()
             .filter(|attempt| attempt.account == account)
         {
-            *lock(&attempt.granted) = Some(permissions.clone());
+            if take_newer(&attempt.account_updated_at, updated_at) {
+                *lock(&attempt.granted) = Some(permissions.clone());
+            }
         }
 
-        self.locator.set_permissions(account, permissions)
+        self.locator
+            .set_permissions(account, permissions, updated_at)
     }
 
     /// Cancels a login of `uid` before its commit, or makes it leave as it enters; true if any.
@@ -489,6 +507,7 @@ pub fn on_session_open(
         reason: Arc::default(),
         kick: Arc::default(),
         granted: Arc::default(),
+        account_updated_at: Arc::default(),
     };
     let span = info_span!(
         "login",
@@ -507,6 +526,7 @@ pub fn on_session_open(
         reason: attempt.reason.clone(),
         kick: attempt.kick.clone(),
         granted: attempt.granted.clone(),
+        account_updated_at: attempt.account_updated_at.clone(),
         committed: attempt.committed.clone(),
     };
     let mut attempts = lock(&env.login.attempts);
@@ -594,6 +614,11 @@ pub fn describe_metrics() {
     );
 }
 
+/// Raises `held` to `updated_at`; false when it already held a newer stamp, a stale notify.
+fn take_newer(held: &AtomicU64, updated_at: u64) -> bool {
+    held.fetch_max(updated_at, Ordering::Relaxed) <= updated_at
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -617,6 +642,7 @@ mod tests {
             account: AccountId(1),
             permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         env.login.locator.insert(Uid(10001), entry);
         assert!(

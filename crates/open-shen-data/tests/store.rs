@@ -457,6 +457,7 @@ suite!(
         a_retried_trim_parks_each_dead_seq_once,
         appending_past_the_pending_limit_returns_offline_queue_full,
         a_timed_account_ban_is_active_until_it_expires,
+        every_standing_write_stamps_updated_at,
         a_region_ban_is_returned_by_uid_for_account_and_leaves_the_account_untouched,
         reactivating_within_the_grace_clears_the_delete_columns,
         purge_due_removes_only_accounts_past_purge_after,
@@ -771,7 +772,7 @@ async fn updating_an_account_from_a_stale_row_keeps_its_ban_and_delete(db: &Test
     let store = db.store().await;
     let mut stale = account(&store, "keqing").await;
     store
-        .set_account_ban(stale.id, Some(BAN_PERMANENT), "botting")
+        .set_account_ban(stale.id, Some(BAN_PERMANENT), "botting", UnixMillis(10))
         .await
         .unwrap();
     store
@@ -1307,23 +1308,55 @@ async fn a_timed_account_ban_is_active_until_it_expires(db: &TestDb) {
     let store = db.store().await;
     let id = account(&store, "diluc").await.id;
     store
-        .set_account_ban(id, Some(UnixMillis(2000)), "spam")
+        .set_account_ban(id, Some(UnixMillis(2000)), "spam", UnixMillis(10))
         .await
         .unwrap();
     let banned = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(banned.banned_until, Some(UnixMillis(2000)));
     assert_eq!(banned.ban_reason.as_deref(), Some("spam"));
 
-    store.set_account_ban(id, None, "").await.unwrap();
+    store
+        .set_account_ban(id, None, "", UnixMillis(20))
+        .await
+        .unwrap();
     let lifted = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!((lifted.banned_until, lifted.ban_reason), (None, None));
+}
+
+async fn updated_at(store: &Store, id: AccountId) -> UnixMillis {
+    store.account_by_id(id).await.unwrap().unwrap().updated_at
+}
+
+async fn every_standing_write_stamps_updated_at(db: &TestDb) {
+    let store = db.store().await;
+    let id = account(&store, "kaeya").await.id;
+
+    let ban = store.set_account_ban(id, Some(BAN_PERMANENT), "botting", UnixMillis(2010));
+    ban.await.unwrap();
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2010));
+    store
+        .set_account_ban(id, None, "", UnixMillis(2020))
+        .await
+        .unwrap();
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2020));
+
+    let delete = store.mark_account_deleted(id, UnixMillis(2030), UnixMillis(9000));
+    delete.await.unwrap();
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2030));
+    assert!(
+        store
+            .reactivate_account(id, UnixMillis(2040))
+            .await
+            .unwrap()
+    );
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2040));
 }
 
 async fn a_permanent_ban_is_stored_as_i64_max(db: &TestDb) {
     let store = db.store().await;
     let id = account(&store, "dainsleif").await.id;
     store
-        .set_account_ban(id, Some(BAN_PERMANENT), "cheating")
+        .set_account_ban(id, Some(BAN_PERMANENT), "cheating", UnixMillis(10))
         .await
         .unwrap();
     let row = store.account_by_id(id).await.unwrap().unwrap();
@@ -1371,11 +1404,26 @@ async fn reactivating_within_the_grace_clears_the_delete_columns(db: &TestDb) {
     assert_eq!(deleted.deleted_at, Some(UnixMillis(1000)));
     assert_eq!(deleted.purge_after, Some(UnixMillis(5000)));
 
-    assert!(store.reactivate_account(id).await.unwrap());
+    assert!(
+        store
+            .reactivate_account(id, UnixMillis(2000))
+            .await
+            .unwrap()
+    );
     let back = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!((back.deleted_at, back.purge_after), (None, None));
-    assert!(!store.reactivate_account(id).await.unwrap());
-    assert!(!store.reactivate_account(AccountId(999)).await.unwrap());
+    assert!(
+        !store
+            .reactivate_account(id, UnixMillis(2000))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .reactivate_account(AccountId(999), UnixMillis(2000))
+            .await
+            .unwrap()
+    );
 
     let uid = store
         .allocate_uid(id, FIRST_UID, UnixMillis(1))

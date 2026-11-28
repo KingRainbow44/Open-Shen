@@ -717,6 +717,7 @@ message AccountInfo {
   uint64 banned_until_ms = 6; // 0: not banned, u64::MAX: permanent
   string ban_reason = 7;
   uint64 deleted_at_ms = 8;   // 0: not deleted
+  uint64 updated_at_ms = 9;   // the last write; receivers drop a notify older than they hold
 }
 
 message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
@@ -896,7 +897,15 @@ Each account write that publishes (permissions, replace, ban, delete) queues its
 row it committed, and unban and reactivate take the same lock, so one sdk instance publishes its
 changes in commit order. A `BANNED` or `DELETED` is queued only while its row still shows the ban
 or the deletion, since gate and game kick on the kind alone. Instances do not order their
-publishes against each other (open question).
+publishes against each other, so `AccountInfo.updated_at_ms` orders them for the receivers
+(human, open question 2): it is the row's `updated_at`, which every account write stamps with its
+`now` (014's `set_account_ban` and `reactivate_account` take one; `mark_account_deleted` stamps
+the delete's). A receiver keeps the stamp of what it last applied for each player and drops an
+older notify: the gate per session, from `VerifyTokenRsp.account` (027), kicking only sessions
+whose verified stamp is not newer; the game per login attempt and online player, from
+`GetAccountRsp` at login and from each notify it applies, for the permission cache (034) and the
+ban and delete kicks (031). An equal stamp is applied, since two instances can write in one
+millisecond and synced clocks are required (028). 025 subscribes to no account notify.
 
 ### Runtime settings (`settings.rs`)
 
@@ -1320,6 +1329,8 @@ In-game checks live in `docs/CATALOGUE.md` (14, Platform) under the feature each
   instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a
   version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
   than what they hold. Alternative: document that sdk runs as a single instance.
+  Answered (human, 11-28-2026): "Add updated_at/version to AccountInfo (recommended)". Built as
+  `updated_at_ms` from the row's `updated_at` (Broker operations, above).
 
 ## Progress
 

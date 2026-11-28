@@ -10,6 +10,7 @@ message AccountInfo {
   uint64 banned_until_ms = 6; // 0: not banned, u64::MAX: permanent
   string ban_reason = 7;
   uint64 deleted_at_ms = 8;   // 0: not deleted
+  uint64 updated_at_ms = 9;   // the last write; receivers drop a notify older than they hold
 }
 
 message VerifyTokenReq {

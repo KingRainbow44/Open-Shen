@@ -1,6 +1,7 @@
 //! Kicks: a game's own, node declaring a game down, and sdk banning or deleting an account.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use open_shen_proto::game::ServerDisconnectClientNotify;
@@ -112,15 +113,22 @@ pub(crate) async fn watch_account_changes(
         let Some(account) = closed_account(&change.message) else {
             continue;
         };
+        let info = change.message.account.as_ref();
+        let updated_at = info.map_or(0, |info| info.updated_at_ms);
         debug!("sdk closed account {account}, kicking its sessions");
-        kick_account(&table, account, &driver);
+        kick_account(&table, account, updated_at, &driver);
     }
 }
 
 /// A full inbox gets a KCP close only with no game yet; once pointed at a game it is the game's.
-fn kick_account(table: &SessionTable, account: AccountId, driver: &mpsc::Sender<DriverCmd>) {
+fn kick_account(
+    table: &SessionTable,
+    account: AccountId,
+    updated_at: u64,
+    driver: &mpsc::Sender<DriverCmd>,
+) {
     for handle in table.snapshot() {
-        if handle.account.get() != Some(&account) {
+        if !closes(&handle, account, updated_at) {
             continue;
         }
         if handle.inbox.try_send(SessionInput::AccountKick).is_ok() {
@@ -135,6 +143,12 @@ fn kick_account(table: &SessionTable, account: AccountId, driver: &mpsc::Sender<
         }
         close(&handle, CloseReason::ServerKick, driver);
     }
+}
+
+/// A session of `account` whose token check did not read a newer row than the change.
+fn closes(handle: &SessionHandle, account: AccountId, updated_at: u64) -> bool {
+    let checked = handle.account_updated_at.load(Ordering::Relaxed);
+    handle.account.get() == Some(&account) && checked <= updated_at
 }
 
 /// The account a `BANNED` or `DELETED` change names.
@@ -434,9 +448,14 @@ mod tests {
         }
 
         async fn publish(&self, account: u32, change: AccountChange) {
+            self.publish_at(account, change, 0).await;
+        }
+
+        async fn publish_at(&self, account: u32, change: AccountChange, updated_at_ms: u64) {
             let notify = AccountChangedNotify {
                 account: Some(AccountInfo {
                     account_id: account,
+                    updated_at_ms,
                     ..AccountInfo::default()
                 }),
                 change,
@@ -472,6 +491,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_ban_older_than_the_session_s_token_check_kicks_nothing() {
+        let bus = InProcessBus::new();
+        let watch = AccountWatch::start(&bus).await;
+        let (checked, mut later) = account_session(&watch.table, 7);
+        checked.account_updated_at.store(20, Ordering::Relaxed);
+        let (_other, mut other) = account_session(&watch.table, 8);
+
+        watch.publish_at(7, AccountChange::BANNED, 10).await;
+        watch.publish_at(8, AccountChange::BANNED, 10).await;
+        account_kicked(&mut other).await;
+        assert!(later.try_recv().is_err());
+        watch.publish_at(7, AccountChange::BANNED, 20).await;
+
+        account_kicked(&mut later).await;
+        watch.stop().await;
+    }
+
+    #[tokio::test]
     async fn a_permissions_change_closes_nothing() {
         let bus = InProcessBus::new();
         let watch = AccountWatch::start(&bus).await;
@@ -494,7 +531,7 @@ mod tests {
         for lease in [&pointed, &unpointed] {
             while lease.inbox.try_send(SessionInput::AccountKick).is_ok() {}
         }
-        kick_account(&table, AccountId(7), &driver);
+        kick_account(&table, AccountId(7), 0, &driver);
         let closes: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok()).collect();
         assert!(
             matches!(

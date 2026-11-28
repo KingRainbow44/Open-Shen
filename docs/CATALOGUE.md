@@ -12861,8 +12861,8 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-245** A game may write only its own region's `clock/<region>` setting, which multi lists.
   - unit-tested: sdk `a_game_puts_only_its_own_region_s_clock_and_multi_lists_it`
 - [ ] **PLT-35** With several sdk instances, account and setting notifies reach receivers in version order (a stale notify is dropped).
-  - partial: notifies are ordered per sdk instance / no version on `AccountInfo`, so a receiver can apply an older notify after a newer one
-  - blocked: human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance)
+  - partial: `AccountInfo.updated_at_ms` is the row's last write (every standing write stamps it), and the gate (per session, from the token check) and the game (per login and online player, for the permission set and the ban and delete kicks) drop an account notify older than what they hold / setting notify receivers (dispatch's maintenance windows, the region clock) do not compare `Setting.updated_at_ms`
+  - unit-tested: data `every_standing_write_stamps_updated_at`; sdk `account_info_carries_the_row_s_last_write`; gate `a_verified_account_carries_its_row_s_updated_at`, `a_ban_older_than_the_session_s_token_check_kicks_nothing`; game `an_account_notify_older_than_what_the_login_read_is_dropped`
 - [x] **PLT-36** Runtime settings (`setting` table, JSON values up to 16 KiB, slash-separated keys) are listed by prefix and published on change; they carry the region clock and maintenance windows.
   - unit-tested: sdk `setting_keys_accept_slash_separated_segments_only`, `a_value_that_is_not_json_or_over_16_kib_is_refused`, `a_setting_put_is_listed_by_prefix_and_published_as_changed`, `an_empty_setting_value_deletes_it`, `a_delete_says_whether_the_setting_existed`
 - [x] **PLT-37** Admin audit rows are appended through sdk, listed newest first (limit up to 1000) and swept after `audit_keep_days`.

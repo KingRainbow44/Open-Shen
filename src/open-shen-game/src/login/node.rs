@@ -504,6 +504,7 @@ mod tests {
             account: AccountId(10001),
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         harness.env.login.locator.insert(Uid(10001), online);
         harness.start_login(7, 10001);

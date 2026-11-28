@@ -292,10 +292,12 @@ impl MongoStore {
         account: AccountId,
         until: Option<UnixMillis>,
         reason: &str,
+        now: UnixMillis,
     ) -> Result<(), DataError> {
         let set = doc! {
             "banned_until": until.map(stored_millis),
             "ban_reason": until.map(|_| reason),
+            "updated_at": stored_millis(now),
         };
         self.table(ACCOUNT)
             .update_one(doc! { "_id": i64::from(account.0) }, doc! { "$set": set })
@@ -313,6 +315,7 @@ impl MongoStore {
         let set = doc! {
             "deleted_at": stored_millis(now),
             "purge_after": stored_millis(purge_after),
+            "updated_at": stored_millis(now),
         };
         self.table(ACCOUNT)
             .update_one(filter, doc! { "$set": set })
@@ -320,9 +323,17 @@ impl MongoStore {
         Ok(())
     }
 
-    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError> {
+    pub async fn reactivate_account(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
         let filter = doc! { "_id": i64::from(account.0), "deleted_at": { "$ne": Bson::Null } };
-        let set = doc! { "deleted_at": Bson::Null, "purge_after": Bson::Null };
+        let set = doc! {
+            "deleted_at": Bson::Null,
+            "purge_after": Bson::Null,
+            "updated_at": stored_millis(now),
+        };
         let updated = self
             .table(ACCOUNT)
             .update_one(filter, doc! { "$set": set })

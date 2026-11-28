@@ -13,6 +13,7 @@ message AccountInfo
   field 6 banned_until_ms uint64 implicit
   field 7 ban_reason string implicit
   field 8 deleted_at_ms uint64 implicit
+  field 9 updated_at_ms uint64 implicit
 message AccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit

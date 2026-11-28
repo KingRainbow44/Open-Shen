@@ -12,7 +12,8 @@ node bookkeeping, kicks, ping and the client language.
 - `account.rs`: sdk's `account.get` ban and delete check at login (a ban refused `BLACK_UID`, a
   delete `ACCOUNT_VEIRFY_ERROR`, an unreached sdk logs in unchecked) that also reads the
   account's permission set; `kick_account`, the `AccountChangedNotify` ban and delete kicks and
-  the permissions refresh.
+  the permissions refresh, each dropped for a login or player that already read a newer
+  `updated_at_ms`.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
   response, then the offline ops the born screen held; `AutoBorn` (`[game.debug] auto_born`) and

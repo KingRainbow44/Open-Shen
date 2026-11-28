@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
@@ -41,6 +41,8 @@ pub struct SessionHandle {
     pub uid: OnceLock<Uid>,
     /// Set once by routing to the claimed account, before sdk verifies the token.
     pub account: OnceLock<AccountId>,
+    /// sdk's `AccountInfo.updated_at_ms` at the token check; an older ban or delete kicks nothing.
+    pub account_updated_at: AtomicU64,
     /// Set once by the udp task at connect; the game gets it as the login's `client_token`.
     pub kcp_token: OnceLock<Token>,
     /// 0 is none; `ServerId` is never 0.
@@ -136,6 +138,7 @@ impl SessionTable {
             client_version: OnceLock::new(),
             uid: OnceLock::new(),
             account: OnceLock::new(),
+            account_updated_at: AtomicU64::new(0),
             kcp_token: OnceLock::new(),
             rtt_ms: AtomicU32::new(0),
             game: AtomicU32::new(0),

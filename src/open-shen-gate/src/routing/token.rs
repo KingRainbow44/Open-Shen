@@ -1,5 +1,6 @@
 //! `GetPlayerTokenReq`: sdk token check, dbgate uid lookup, the seed exchange and the key switch.
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use metrics::counter;
@@ -72,16 +73,22 @@ impl Routing {
 
     pub(super) fn on_verified(
         &mut self,
-        verified: Result<AccountId, Refusal>,
+        verified: Result<Verified, Refusal>,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         let Phase::Verifying { client_seq, .. } = self.phase else {
             return None;
         };
-        let account = match verified {
-            Ok(account) => account,
+        let Verified {
+            account,
+            updated_at_ms,
+        } = match verified {
+            Ok(verified) => verified,
             Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
+        out.handle()
+            .account_updated_at
+            .store(updated_at_ms, Ordering::Relaxed);
         let (deps, context) = (self.deps.clone(), self.context.clone());
         self.pending = Some(Box::pin(async move {
             Step::UidFound(find_uid(&deps, &context, account).await)
@@ -229,13 +236,20 @@ pub(crate) fn sdk_retry_window(token_deadline: Duration, idle_timeout: Duration)
     token_deadline.min(idle_timeout.saturating_sub(SDK_RETRY_INTERVAL))
 }
 
+/// The account sdk verified the combo token for, as of its row's last write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Verified {
+    pub account: AccountId,
+    pub updated_at_ms: u64,
+}
+
 /// sdk's combo token check, asked again while sdk is unreached, `FAIL` when the window ends.
 async fn verify_token(
     deps: &RoutingDeps,
     context: &Context,
     account: AccountId,
     token: &str,
-) -> Result<AccountId, Refusal> {
+) -> Result<Verified, Refusal> {
     static FAILED: Throttle = Throttle::new();
     static GAVE_UP: Throttle = Throttle::new();
     let request = VerifyTokenReq {
@@ -271,7 +285,7 @@ async fn verify_token(
 }
 
 /// The account sdk verified, or the retcode the client is answered.
-fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<AccountId, Refusal> {
+fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<Verified, Refusal> {
     static REFUSED: Throttle = Throttle::new();
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
@@ -281,7 +295,10 @@ fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<Acco
         return Err(refuse::sdk_refusal(&response, UnixMillis::now()));
     }
     match &response.account {
-        Some(verified) if verified.account_id == account.0 => Ok(account),
+        Some(verified) if verified.account_id == account.0 => Ok(Verified {
+            account,
+            updated_at_ms: verified.updated_at_ms,
+        }),
         _ => {
             warn!("sdk verified account {account} but answered for another or none");
             Err(refuse::sdk_refusal(&response, UnixMillis::now()))
@@ -413,8 +430,33 @@ mod tests {
     async fn token_flow(harness: &mut Harness, packet: Packet) -> Option<CloseReason> {
         assert_eq!(harness.client(packet, ClientSeq(4)), None);
         harness.routing.pending = None;
-        assert_eq!(harness.step_with(Step::Verified(Ok(AccountId(7)))), None);
+        let verified = Verified {
+            account: AccountId(7),
+            updated_at_ms: 0,
+        };
+        assert_eq!(harness.step_with(Step::Verified(Ok(verified))), None);
         harness.step().await
+    }
+
+    #[test]
+    fn a_verified_account_carries_its_row_s_updated_at() {
+        let response = VerifyTokenRsp {
+            retcode: Retcode::SUCC.0,
+            account: Some(AccountInfo {
+                account_id: 7,
+                updated_at_ms: 30,
+                ..AccountInfo::default()
+            }),
+            ..VerifyTokenRsp::default()
+        };
+
+        let verified = verified_account(response, AccountId(7)).ok();
+
+        let expected = Verified {
+            account: AccountId(7),
+            updated_at_ms: 30,
+        };
+        assert_eq!(verified, Some(expected));
     }
 
     fn only_response(packets: Vec<(Packet, ClientSeq)>) -> (Box<GetPlayerTokenRsp>, ClientSeq) {

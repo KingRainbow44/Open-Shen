@@ -36,7 +36,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices,
   `watch_account_changes` and `Routing::on_account_kick` for sdk's `BANNED` and `DELETED`
   (unrouted sessions closed with `ServerKick`, routed ones left to their game, a full inbox
-  closed by KCP only while the session has no game).
+  closed by KCP only while the session has no game, a change older than the session's token
+  check skipped).
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
   overwritten (the client's transfer fields pass unless `zero_fresh_transfer_fields`), node's
   `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch, current peer
@@ -89,7 +90,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `log_packets`, a fan-out body is decoded back for its log line, kind and body included.
 - `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
   entry) and `SessionHandle` (session id from 1 skipping live ids, the current peer, version,
-  the ticket's client version, uid, account, KCP token, routed game, last KCP rtt).
+  the ticket's client version, uid, account and its `updated_at_ms` at the token check, KCP
+  token, routed game, last KCP rtt).
 - `src/throttle.rs`: `Throttle`, the power-of-two gate for hot-path log lines.
 - `src/udp.rs`: `UdpDriver`: the socket and `KcpServer`, connects to session tasks with their KCP
   token, peer address moves, full inbox closes, `DriverCmd`s, rejection counters, connects

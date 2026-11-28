@@ -452,6 +452,7 @@ mod tests {
             account: open_shen_types::AccountId(1),
             permissions: PermissionSet::parse(permissions).unwrap(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         env.login.locator.insert(UID, entry);
     }

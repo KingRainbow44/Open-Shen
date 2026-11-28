@@ -1107,6 +1107,7 @@ mod tests {
             account: open_shen_types::AccountId(1),
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         env.login.locator.insert(Uid(10001), online);
         within(world.finished()).await;
@@ -1139,6 +1140,7 @@ mod tests {
                 account: open_shen_types::AccountId(uid),
                 permissions: open_shen_types::PermissionSet::empty(),
                 created_at: UnixMillis(0),
+                account_updated_at: Default::default(),
             };
             harness.env.login.locator.insert(Uid(uid), online);
         }
@@ -1181,6 +1183,7 @@ mod tests {
             account: open_shen_types::AccountId(10001),
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         harness.env.login.locator.insert(Uid(10001), online);
         within(world.finished()).await;
