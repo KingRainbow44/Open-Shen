@@ -1283,39 +1283,13 @@ Unit tests:
 - `save/shutdown.rs`: `shutdown_moves_every_present_player_to_save_wait`,
   `shutdown_reports_aggregates_still_unsaved_at_the_deadline`.
 
-In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
-`src/open-shen-game/src/save/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the feature each proves:
 
-- [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
-  the saved position, and the inventory and party match the last session.
-- [ ] **In-game:** log in on a new account; the character choice screen appears; pick a traveler
-  and a name; the intro plays to its end and the avatar spawns in the world with that name,
-  without a reconnect and without the intro being cut short.
-- [x] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
-  choice screen appears, the client goes from the login door straight into the world as Aether
-  named Traveler, and the party shows him with his starting sword.
-- [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is
-  where it stood and the server log shows a rebind, not a load.
-- [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
-  where it stood and the server log shows a load, not a rebind.
-- [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
-  display keeps updating.
-- [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five
-  minutes; the session stays open and the log shows no `ue_time` or `tick_time` failure.
-- [ ] **In-game:** queue a mail-carrying offline op for an offline player through admin, log in;
-  the mail is in the mailbox once and the log shows the cursor passing the op after multi's
-  reply.
-- [ ] **In-game:** log in on the same account from a second client; the first client shows the
-  relogin prompt and the second spawns where the first stood.
-- [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log
-  in; the chest is opened and its rewards are in the bag.
-- [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in
-  again; progress from just before the kick is there.
-- [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
-  disconnected, and the next attempt passes the account login but stops at the gate's black-uid
-  prompt with the ban's end date and reason.
-- [ ] **In-game:** ban the account through the admin CLI while its client shows the loading
-  screen after pressing enter; the client is disconnected and never enters the world.
+- Login, rebind and load: ACC-1, ACC-12.
+- Born: ACC-22; `auto_born` is ACC-27.
+- Ping and its checks: ACC-14, ACC-16.
+- Relogin, kicks and bans: ACC-11, ACC-19, ACC-8.
+- Saving and offline ops: ACC-34, ACC-40.
 
 ## References
 
@@ -1391,7 +1365,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] `login/ping.rs`: ping tests, then the handler, the timeout check on the cadence timer and
   the three ping checks behind `ping_checks`; port the security channel check from the official
   `SecurityUtils::verifySecurityChannelReportOnPingReq` (hk4e-sources
-  `hk4e_common/src/security_utils.cpp`).
+  `hk4e_common/src/security_utils.cpp`). Built: everything but the security channel check
+  (ACC-14, ACC-16). Blocked: server data (079 "Security channel decrypt tables"), ACC-17.
 - [x] `login/language.rs`: tests, then `ClientLanguage`, `PlayerCreatedAt` and the
   `PlayerSetLanguageReq` handler.
 - [x] `save/offline.rs`: the offline op driver tests (park, relay, 60 s retry), then the driver.
@@ -2003,3 +1978,11 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   auto born (nickname Traveler, avatar 10000005 in the burst), as ACC-27 describes. Official 3.4
   sends the notify to a player with no avatar, as step 9 does with `auto_born` off. ACC-89's
   unticked check now names `auto_born` off; not run.
+- [11-28-2026] (09:12:59) Coverage sweep of the 13 open items against main
+  (`docs/plan-sweep-031-025-038-067-060-071-037`). No GAP, so no code changed.
+  - BLOCKED, kept open, server data: `login/ping.rs`'s security channel check (079 "Security
+    channel decrypt tables", ACC-17); the handler, the timeout and the `ue_time` and tick time
+    checks are built and tested in `login/ping.rs`.
+  - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-1 to ACC-40, where their state lives (ACC-12's two and ACC-40's are open
+    there; none was run in this task). The list now names the catalogue features.
