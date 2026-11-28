@@ -1331,3 +1331,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   overlays, keyed by `scheduleId` in the build and SPEC.md's rule 3, seeded empty
   (`overlay/common/SignInSchedule.json` and `OpActivitySchedule.json` are `[]`), listed in
   `overlay/README.md` with their gap. 017 reads them as `ActivityTables::op` (062).
+- [11-28-2026] (09:12:38) The strongbox drop column seeded (resource pack repository branch
+  `feat/resources-reliquary-decompose-drop`, unmerged): `ReliquaryDecomposeExcelConfigData` rows
+  the new `seeds/ReliquaryDecomposeDropId.json` lists (the official 3.4 recipes 1 to 14, drops
+  23100000 to 23100130 in steps of 10) take its `dropId`; the 7.2-only recipes 15 to 40 get no
+  column, and a dump's own value wins. Pack format 2.19; other pack branches may take the number
+  first, so it may move at merge. Pack `7.2.0-wave55` is `7.2.0-wave54` with that file and
+  `pack.toml` regenerated (055, `079#strongbox-output-pools`).

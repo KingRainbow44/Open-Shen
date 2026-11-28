@@ -773,11 +773,20 @@ Grasscutter's `GameItem.addAppendProp`, which matches the official structure
 (`ReliquaryExcelConfigMgr::generateAppendPropId`, `randomPowerUpRate`); the official weights are
 server-only.
 
-`ReliquaryDecomposeReq` (strongbox, 7.2 24368) is this crate's (`strongbox.rs`), and blocked: the
-7.2 decompose rows name no output pool. As official `processReliquaryDecomposeReq` it answers
-`OPEN_STATE_NOT_OPEN` while open state 1600 is closed; past it, it answers
-`RELIQUARY_DECOMPOSE_PARAM_ERROR` and changes nothing until the overlay provides a pool. 068 does
-not register it.
+`ReliquaryDecomposeReq` (strongbox, 7.2 24368) is this crate's (`strongbox.rs`), official
+`processReliquaryDecomposeReq` check for check: open state 1600 closed `OPEN_STATE_NOT_OPEN`; an
+unknown recipe `NOT_FOUND_CONFIG`; a zero `target_count`, a guid count other than
+`needReliquaryCount` times it, or a guid named twice `FAIL`; then each guid in list order, one
+not an artifact in the bag `ITEM_NOT_EXIST`, one below `needReliquaryRankLevel`
+`RELIQUARY_DECOMPOSE_PARAM_ERROR`; then `check_equipment_cost` (official `checkSubItemBatch`: a
+locked or worn artifact). The recipe's `dropId` rolls `target_count` times; a failed roll (a
+recipe without a drop id included), a rolled item that is not an artifact, or as many pieces
+rolled as taken is `FAIL`. Only then are the artifacts paid and the rolled ones granted unchecked
+(official `addItemBatch`, reason `RELIQUARY_DECOMPOSE`); `guid_list` holds the new artifacts'
+guids in guid order. Every refusal takes nothing. The drop id is 017's
+`ReliquaryDecomposeRow.drop_id`, the pack's 3.4-seeded column: recipes 1 to 14 carry it, the
+7.2-only recipes 15 to 40 read 0 and answer `FAIL` at the drop step
+(`079#strongbox-output-pools`). 068 does not register it.
 
 ### Item use (`use_item.rs`)
 
@@ -1072,7 +1081,7 @@ whole reward batch (mechanism 2; executor in the game, 065). Applies the `Charge
 ## Packets
 
 Handled here: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
-`WeaponAwakenReq`, `ReliquaryUpgradeReq`, `ReliquaryDecomposeReq` (blocked reply),
+`WeaponAwakenReq`, `ReliquaryUpgradeReq`, `ReliquaryDecomposeReq`,
 `SetEquipLockStateReq`, `SetIsAutoUnlockSpecificEquipReq`, `DestroyMaterialReq`,
 `McoinExchangeHcoinReq`, `DropItemReq`, `TakeMaterialDeleteReturnReq`. The game seam registers the upgrade handlers, `SetEquipLockStateReq`
 and `UseItemReq`, each behind official `isCurAvatarOnScene`.
@@ -1138,7 +1147,11 @@ allowed:
   `[{"affixId": 101021, "weight": 150, "upgradeWeight": 1000}]`. 017 writes the weights onto
   `ReliquaryMainPropRow.weight` and `ReliquaryAffixRow.weight`, `upgrade_weight` (0 without a
   row).
-- Strongbox output pools: none; `ReliquaryDecomposeReq` blocked.
+- Strongbox recipes: `ReliquaryDecomposeExcelConfigData` (017's `CraftTables::reliquary_decomposes`,
+  `excel/craft.rs`): `id`, `needReliquaryCount`, `needReliquaryRankLevel` and `dropId`, which the
+  7.2 data strips and the pack seeds from the official 3.4 rows (recipes 1 to 14, drops 23100000
+  to 23100130 in steps of 10, whose trees `Server/DropTable.json` already holds); recipes 15 to 40
+  have none (`079#strongbox-output-pools`).
 - Expiring materials: overlay `Server/MaterialDelete.json` (key `id`; `expireType`,
   `expireTimeParam[3]`, `returnItemMap`, `roundType`, the 3.4 columns), empty until rows are
   recovered from recorded play (`079#expiring-material-delete-rows`).
@@ -1337,10 +1350,11 @@ gadgets) under the feature each proves:
   Built: `crates/open-shen-player-core/src/item/notify.rs`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
 - [x] Weapon and artifact handlers; lock, destroy and exchange handlers.
-  - [x] `ReliquaryDecomposeReq` (7.2 24368): the open state, then the blocked
-    `RELIQUARY_DECOMPOSE_PARAM_ERROR`, in `crates/open-shen-player-core/src/item/strongbox.rs`.
-  - [ ] The strongbox's artifacts. Blocked: server data (`079#strongbox-output-pools`,
-    ACC-264).
+  - [x] `ReliquaryDecomposeReq` (7.2 24368): official's checks in order, the drop roll, the
+    artifacts taken and the rolled ones given, in
+    `crates/open-shen-player-core/src/item/strongbox.rs` (ACC-264).
+  - [ ] The strongbox's artifacts for the 7.2-only recipes 15 to 40. Blocked: server data
+    (`079#strongbox-output-pools`).
   - [x] `McoinExchangeHcoinReq` (7.2 6708, recovered from the client), in
     `crates/open-shen-player-core/src/item/exchange.rs`.
   - [x] `DropItemReq` (7.2 3858), the official no-op answer, in `destroy.rs`.
@@ -1902,3 +1916,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
     `an_open_strongbox_refuses_every_recipe_and_keeps_the_artifacts`, seen failing on `todo!()`
     first. The artifacts it makes stay BLOCKED (`079#strongbox-output-pools`). In-game check
     under ACC-264, not run.
+- [11-28-2026] (09:22:22) The strongbox built (`feat/player-core-reliquary-decompose`), replacing the blocked
+  refusal after two reviews found it wrong: 699 only means an artifact below the recipe's rank,
+  and recipes 1 to 14 have official 3.4 drops. `strongbox.rs` now runs official
+  `processReliquaryDecomposeReq`'s checks in order (the Design paragraph under artifact stat
+  rolls), rolls the recipe's `dropId` `target_count` times through 017's `drop::roll`, pays the
+  artifacts and grants the rolled ones, listing their guids. The pack seeds `dropId` on recipes 1
+  to 14 (018, pack `7.2.0-wave55`); 15 to 40 answer `FAIL` at the drop step
+  (`079#strongbox-output-pools`). Thirteen tests, each seen failing on `todo!()` first; the
+  in-game check under ACC-264 is reworded for recipe 1 and a 7.2-only recipe, not run.

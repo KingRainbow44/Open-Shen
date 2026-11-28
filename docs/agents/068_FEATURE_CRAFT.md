@@ -1165,3 +1165,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `a_row_without_the_seeded_method_still_unlocks_by_formula`, the first seen failing before the
   check; resources' loader tests and the real pack craft test. In-game check under FEA-100, not
   run.
+- [11-28-2026] (09:12:38) The strongbox (`ReliquaryDecomposeReq`, 055's `strongbox.rs`) is built for recipes 1
+  to 14, whose drop ids the pack now seeds; only the 7.2-only recipes 15 to 40 stay blocked
+  (`079#strongbox-output-pools`). 017 reads `ReliquaryDecomposeExcelConfigData` into
+  `CraftTables::reliquary_decomposes`, so the "Not read here" and "blocked on data" lines above
+  are out of date.

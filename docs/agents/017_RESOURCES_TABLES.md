@@ -1779,3 +1779,9 @@ In-game checks:
   the key, so no rebuild. Tests `a_7_2_global_var_row_reads_its_groups_from_the_scrambled_key`,
   seen failing first, and 7006702's group 610301006 in
   `the_real_pack_quest_rows_match_the_7_2_data`.
+- [11-28-2026] (09:12:38) `CraftTables::reliquary_decomposes` (`excel/craft.rs`'s `ReliquaryDecomposeRow`, keyed by
+  `id`): `needReliquaryCount`, `needReliquaryRankLevel` and the pack's 3.4-seeded `dropId`, 0 on
+  the 7.2-only recipes 15 to 40 and on a pack without the column (055's strongbox). The minimal
+  fixture pack carries one row. Tests `a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column`
+  and `the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one`, the second seen failing on
+  pack `7.2.0-wave54` (no seeded column) first.
