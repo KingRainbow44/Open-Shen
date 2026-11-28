@@ -7507,7 +7507,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - blocked: client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** on an account that never ran main 14032 (global var 1403201 still 0), `quest accept 1403405 --force`; the step fails at once (its fail content `QUEST_GLOBAL_VAR_NOT_EQUAL` 1403201 1 holds). Then `quest accept 1403404 --force`; it stays open (its fail content waits on a value other than 0).
-  - [ ] **In-game:** `quest accept 7508310 --force`, summon a Waverider at a Waverider waypoint, board it and get off; step 7508310 (`LEAVE_VEHICLE` 0, any vehicle) finishes as the rider steps off, and not on boarding.
+  - [ ] **In-game:** `quest accept 7508310 --force`, summon a Waverider at a Waverider waypoint with no boat within 6 m of its summon spot (a kept, restored or co-op host's boat there makes the 7.2 client say "No space to summon" and send nothing, as official; sail it off first), board it and get off; step 7508310 (`LEAVE_VEHICLE` 0, any vehicle) finishes as the rider steps off, and not on boarding.
   - [ ] **In-game:** on a pack with the post-3.4 fail combs, on an account that never ran main 14032 (global vars 1403201 and 1403203 still 0), `quest accept 1403406 --force`; the step fails at once (its `LOGIC_OR` fail list holds through `QUEST_GLOBAL_VAR_NOT_EQUAL` 1403201 2 alone).
 
 ### 9.5 Quest effects (execs)
