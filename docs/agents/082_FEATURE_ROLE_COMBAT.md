@@ -39,8 +39,9 @@ nothing here has an official reference.
 
 Round 1 is built: the season, the 4700 gate, the cast pick starting a saved run, the data notify
 and the coin prop. Round 2 adds the act team, the start fight and stage quit requests, coin
-changes with 7853 and the act settle's field 677 (see "Progress"). Rewards, rentals, cards and
-settings are later rounds.
+changes with 7853 and the act settle's field 677. Round 3 loads the act table
+`Server/RoleCombatAct.json` and enters an act's dungeon from it (see "Progress"). Rewards,
+rentals, cards and settings are later rounds.
 
 ## The client module
 
@@ -199,7 +200,8 @@ support character): every Theater character is a mirror of a source, like the to
 - **Act team and fight.** The team page's start button sends 24372 with up to four avatar ids at
   7; its reply 1375 (retcode at 8) posts event 1799, whose animation coroutine then sends the
   empty 29804; its reply 3556 (retcode at 4) posts event 1794, which closes the page. Which act
-  dungeon the fight then enters is not in the tables (079).
+  dungeon the fight then enters is not in the tables (079); Open Shen reads it from the
+  server resource `Server/RoleCombatAct.json` (round 3).
 - **Stage quit.** The dungeon quit hook sends the empty 23111 and keeps a callback that the reply
   21673 (retcode at 11) runs. 20120 sets the surrender page's pending flag (shown on event 474)
   and carries the run-end summary; the request that asks for it was not found.
@@ -252,6 +254,23 @@ loaded by obfuscated column where the pack keeps it, each column pinned by a loa
 loads `RoleCombatScheduleRow` (`scheduleId`, `beginTimeStr`, the end time `LDIDGKJFPFA`, the
 difficulty ids `OAAHLKHCGIO`, `avatarConfigId`) and `RoleCombatAvatarConfigRow` (the guests'
 trial ids `ENHOLEPEJOE`, each a trial of the matching `OMCLHELACMN` avatar in every 7.2 row).
+Round 3 adds `RoleCombatTables::acts`, a `MultiTable<RoleCombatActRow>` over the optional server
+resource `Server/RoleCombatAct.json` (absent: empty; rows parsed with `deny_unknown_fields`, 018's
+overlay rule 4), keyed by (`scheduleId`, `difficultyId`, `actIndex`) with each key's rows in file
+order, since a season's act may roll one of several levels:
+
+```json
+[{"scheduleId": 31, "difficultyId": 127, "actIndex": 1, "levelId": 901, "sceneId": 48001,
+  "dungeonId": 149,
+  "waves": [{"wave": 1, "monsters": [{"groupId": 248001001, "configId": 1001,
+             "monsterId": 21010101, "level": 90, "affixIds": []}]}],
+  "entries": [{"key": 1, "coin": 120}]}]
+```
+
+`actIndex` is 1-based; `dungeonId` is optional (an act whose dungeon was never seen cannot be
+entered); `waves` are the monsters the act spawned and `entries` a won act's settle entries
+(the current act's field 13: key at 10, coin at 4) with the coin each paid. Waves and entries are
+loaded but not read yet.
 
 ### Types
 
@@ -341,6 +360,13 @@ pub(crate) fn check_fight_team(
     trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
 ) -> Result<Vec<AvatarId>, Retcode>;
 
+/// Round 3, for the game's seam: 29804's dungeon, the run's current act in the act table.
+pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode>;
+
+/// The first row of the run's season, difficulty and `act_index` that names a dungeon.
+fn dungeon_of_act(acts: &MultiTable<RoleCombatActRow>, run: &Run, act_index: u32)
+    -> Option<DungeonId>;
+
 /// The act's dungeon outcome, mapped by the game's seam from 050's.
 pub enum ActOutcome { Success, Fail, Cancel }
 
@@ -369,8 +395,19 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   a run or for an empty, repeated or fifth slot, `CAN_NOT_FIND_AVATAR` for an avatar outside the
   cast. The team is checked, not stored: nothing reads it until an act runs.
 - **Act.** Entering an act enters the act's dungeon (149 to 151) through 050, with mirror avatars
-  as in the tower. Which dungeon an act loads is server-only (079), so round 2 answers 29804 with
-  3556 `FAIL` and enters nothing (agent pick). When the act's dungeon settles, the game's seam
+  as in the tower. Which dungeon an act loads is server-only (079), so round 2 answered 29804 with
+  3556 `FAIL`. Round 3: the game's seam answers 29804 (feature-role-combat keeps a `FAIL`
+  fallback for a build without world-dungeon). `act_dungeon` takes the run's season, difficulty
+  and current act, always act 1 while nothing moves a run on (open question 9), and the first act
+  row of that key naming a `dungeonId`; the seam then enters that dungeon alone through 050's
+  `enter`, with no entrance point (quitting returns where the player stood) and the scene's born
+  point, and answers `SUCC`. No run, no matching row (another season's or difficulty's rows do not
+  count), a row without a dungeon or 050's refusal answer `FAIL` or 050's retcode and enter
+  nothing. The act's team (24372) is not fielded and no mirror avatars are made yet: the player
+  fights with their current team. The monsters come from the act scene's group scripts; the 7.2
+  pack has none for scenes 48001 to 48003 (only `scene4800N.lua`, no block or group), so an
+  entered act is an empty scene until those scripts land (079), and the row's `waves` are not
+  turned into spawns. When the act's dungeon settles, the game's seam
   asks `on_act_settled` for field 677 on a `DUNGEON_ROLE_COMBAT` dungeon whose detail is still
   empty: the run's difficulty (in the info and its act result), its coin and the use time. Only
   a `Success` pays the act's coin and attaches 677; a `Fail` or a `Cancel` (a quit, a teardown)
@@ -396,7 +433,10 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   `Run` state transitions and coin bounds, and each table loader against a fixture row.
 - Unit, the game's seam: a won act in a `DUNGEON_ROLE_COMBAT` dungeon attaches 677, a lost or
   cancelled one does not, and the rest dungeon 156, a tower, a trial and a plain dungeon get no
-  Theater detail. Coin changes: 7853, the prop and 312 in that order; a zero or refused change
+  Theater detail. Round 3: 29804 with the run's act row enters its dungeon and answers `SUCC`;
+  without a row or a run, or with only another season's row, it answers `FAIL` and enters
+  nothing. `dungeon_of_act` picks the first row naming a dungeon and ignores other seasons and
+  difficulties; the resources fixture and load tests pin the act table's columns and its absence. Coin changes: 7853, the prop and 312 in that order; a zero or refused change
   sends none and leaves the run unmarked.
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
@@ -439,7 +479,8 @@ that asks whether it is one of the current schedule's difficulty ids, so field 1
 
 The Theater's act scenes and their scripts, the dungeon each act enters, the monster roll per act,
 the opening coin, each act's coin and the rewards actually paid are only on the official server:
-`079#imaginarium-theater-acts-and-scenes`.
+`079#imaginarium-theater-acts-and-scenes`. The dungeon, scene, waves and coin entries per act land
+in `Server/RoleCombatAct.json`; a pack without it enters no act.
 
 ## In-game checks
 
@@ -447,8 +488,9 @@ Recorded unticked under FUT-11 in `docs/CATALOGUE.md`: the page opening on the c
 with the empty run of the login burst, the cast pick starting a run that 312 carries, an act
 settling with the Theater's result screen, and from round 2: exiting a run through the stage
 quit with no act result page, losing an act with no 677, entering act 1 (the team accepted, then
-the refused start fight) and finishing act 1 with the result screen showing the coin (all but
-entering act 1 wait on the act's dungeon).
+the refused start fight) and finishing act 1 with the result screen showing the coin. From round
+3: entering act 1 enters its dungeon on a pack whose `Server/RoleCombatAct.json` has the act, and
+the finish, quit and loss checks need such a pack.
 
 ## Open questions
 
@@ -476,8 +518,9 @@ entering act 1 wait on the act's dungeon).
    act ends the run. Round 2 leaves the run unchanged after a settle.
 10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
     Round 2 builds no give-up; the stage quit (23111) is the only way out of an act.
-11. Which dungeon (149 to 151) each act enters, and 7853's field 11, which the 7.2 handler never
-    reads.
+11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
+    `Server/RoleCombatAct.json` when present. Still open: 7853's field 11, which the 7.2 handler
+    never reads.
 12. The season reset while online: round 1 drops a stale run at login; nothing in the client
     shows a push at the schedule boundary, so round 2 keeps that.
 13. Assumed (orchestrator, round 2 review): the act settle takes the dungeon's outcome. Only a
@@ -529,3 +572,11 @@ entering act 1 wait on the act's dungeon).
 - [11-28-2026 (03:47:55)] Second review on `feat/feature-role-combat-round-2`: its outcome, cast, version gate,
   coin and checklist items were already covered by the entry above; added a fight team test for a
   guest whose trial row is missing from the pack (it fills no slot).
+- [11-28-2026] (05:04:44) Round 3 on `feat/feature-role-combat-round-3`: the optional server
+  resource `Server/RoleCombatAct.json` (`RoleCombatActRow` with its waves and entries, a
+  `MultiTable` keyed by season, difficulty and act index, fixture and load tests), `act_dungeon`
+  for the run's current act (act 1, open question 9), and 29804 answered by the game's seam:
+  `SUCC` and an entry into the row's dungeon at its born point, else `FAIL` (the feature keeps a
+  `FAIL` fallback). Not built: fielding the act team and mirror avatars, moving the run to the
+  next act, spawning the rows' waves (the 7.2 pack has no group scripts for scenes 48001 to
+  48003, so an entered act is empty), and reading the entries' coin; later rounds.

@@ -3748,14 +3748,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Imaginarium Theater acts and scenes
 
-- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, rounds 1 and 2 built).
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, rounds 1 to 3 built).
 - **Missing:** what an Imaginarium Theater act runs on the server: the block and group scripts of
   scenes 48001 to 48003 (dungeons 149 to 151; the pack holds only `scene4800N.lua`), which
   `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, which
   of the three dungeons each act enters (no table maps an act to one), the coin a run opens with
   and each act and card pays, and the reward items each round, medal and one-off row actually
-  grants. A run starts on a cast pick with 0 coin, an act pays 0 (`LEVEL_REWARD`) and the start
-  fight request is refused, so no act dungeon is entered yet.
+  grants. A run starts on a cast pick with 0 coin and an act pays 0 (`LEVEL_REWARD`). The act
+  table is the server resource `Server/RoleCombatAct.json`, one row per act of a season and
+  difficulty (`scheduleId`, `difficultyId`, `actIndex`, `levelId`, `sceneId`, `dungeonId`,
+  `waves`, `entries`); the start fight request enters the row's dungeon, and a pack without the
+  file, or without a row naming a dungeon for the run's act, refuses it.
 - **Why server-side:** official 3.4 has no Theater; the 7.2 client holds the tables (schedule,
   difficulty, pools, rewards) but never the scene scripts or the server's rolls and payouts, which
   reach it only as results.
@@ -3778,9 +3781,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     (down, 25787).
   - `ItemAddHintNotify` (down) with `ACTION_REASON_ROLE_COMBAT_REWARD` (117),
     `_ONEOFF_REWARD` (118) and `_MEDAL_REWARD` (131) after taking a reward.
-- **Derivation:** the appear notifies per act against `RoleCombatLevel` and the difficulty's pool
-  ids give the monster roll per act and difficulty (one recording per act, per difficulty, per
-  season); the scene scripts come from the group block entry
+- **Derivation:** the scene entry after a successful start fight gives an act row's `sceneId` and
+  `dungeonId`, the run's level list its `levelId` and `actIndex`, the settle info's entries its
+  `entries`; the appear notifies per act against `RoleCombatLevel` and the difficulty's pool
+  ids give the monster roll per act and difficulty, the row's `waves` (one recording per act, per
+  difficulty, per season); the scene scripts come from the group block entry
   (`079#server-group-block-and-scene-lua`); the 7853 sequence gives the opening coin and each
   payout; the hint items per reward row give the paid rewards (one take of each row).
 - **Recoverable:** partial: the rolls' weights and the scripts' logic beyond what the notifies
