@@ -1402,3 +1402,13 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   wave50: 4,656 findings either way, the report unchanged, so the wiki page stays. Real pack tests
   on wave50: player-quest 61 passed, resources load 100 passed. In-game: QST-281's two checks
   (24018 at 2401805, 25022 at 2502202), not run.
+- [11-28-2026] (05:05:32) On `fix/player-quest-forced-step-survives-login`, from test run L24-7
+  (4014001, forced with no accept row, gone after a relog). The save keeps a forced rowless step
+  and its progress; the login rollback drops it because 4014001 is `isRewind` and the main's
+  last live rewind step. hk4e-sources' `internalRollbackParentQuest` removes the target and
+  calls `acceptQuest` unforced, and `canAcceptQuest` checks the accept conds, so official drops a
+  rewind step whose conds fail the same way; the human answer of 11-26 in 058's open questions
+  keeps that for rowless steps. No behaviour change: the console's `quest accept` reply now adds
+  `quest <id> is a rewind step with no accept row: a relog or rollback drops it`
+  (`api::rollback_removes`), QST-93's 40140 check says to force 4014001 again after each relog,
+  and QST-207 and ACC-234 list the new tests.
