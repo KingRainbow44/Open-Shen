@@ -6968,7 +6968,7 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
   - see also: DUN-14, PLT-309
   - [ ] **In-game:** on a pack of format 2.14, in co-op at the temari ball of group 133220185 (`tp -3040 204 -4232 3`), the host starts the hide ball round (child challenge 236) with the guest standing near, then walks out of the group's range while the guest stays; the round fails at once (its banner goes, `DungeonChallengeFinishNotify` 5786 in the trace) though the guest still sees the group.
 - [ ] **DUN-15** Settle which 7.2 row byte is `isSuccessWhenNotSettled` and what the client does with a father ending over a running flagged child, to confirm or replace the best guess.
-  - blocked: client recovery (the row reader's byte for the flag)
+  - blocked: client recovery (the row reader's byte for the flag; live trace 11-28: the flag is byte 0x59 and the client holds the pack's values, the father-over-child half not traced, 047)
 
 ### 8.4 Challenge records
 Crates: world-group (`challenge/record.rs`). Plans: 047. Milestones: M2.
