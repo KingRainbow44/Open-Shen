@@ -1679,68 +1679,19 @@ Unit tests per module:
   `routine_rows_read_their_7_2_keys`, `hunting_rows_read_their_7_2_keys`,
   `tribe_rows_read_their_7_2_keys`.
 
-In-game checks, recorded in the crate's `INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (10.8 to 10.15, and 4.3 for the chest) under the
+feature each proves:
 
-- [ ] **In-game:** offer an oculus at a Statue of the Seven; the statue level rises, max stamina
-  rises, and the level reward arrives.
-- [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
-  level shows as met.
-- [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
-  around it disappears or flickers, and the server log's debug line for the `CityActionRequested`
-  names 0 gadgets of the old id (no 7.2 script places 70220012).
-- [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom shows
-  at its camp, and after the next 04:00 it may show at another. (Activating, the resin claim and
-  the move after the claim count wait for the blossom world side, Tasks.)
-- [ ] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
-  Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
-  Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
-  be claimed from the offering menu, one time only.
-- [ ] **In-game:** run `openstate 2000 1` and `give 304 75`, then offer at the Sacred Sakura at
-  the Grand Narukami Shrine; it climbs to level 3, the client gets `GadgetChainLevelChangeNotify`
-  with chain 100002 at 2, and after a relog `GadgetChainLevelUpdateNotify` still carries it.
-- [ ] **In-game (stage 2):** once player-quest has `QUEST_COND_CITY_REPUTATION_REQUEST` and the
-  request cmd ids are in the 7.2 schema, accept a reputation request at the city's bulletin
-  board; the quest starts; finishing it pays its reward and raises reputation exp.
-- [ ] **In-game (stage 2):** in Natlan, open an unlocked tribe's reputation page; its level and
-  exp show. Claim an explore reward once the tribe's area percent is met; the reward arrives once
-  and the tribe's exp rises.
-- [ ] **In-game (stage 2):** open a tribe page the client shows as unlocked and claim a reached
-  level reward; it arrives once.
-- [ ] **In-game (stage 2):** once the seam installs `HuntingReads` and feeds the clue and monster
-  calls, take a bounty; the clue marker appears;
-  following clues reveals the bounty target; defeating it completes the bounty and its reward can
-  be claimed.
-- [ ] **In-game (stage 2):** once the seam installs `HuntingReads`, take a bounty and relog; the
-  bounty still shows as taken and its tracker returns.
-- [ ] **In-game (stage 2):** blocked as above. Defeat three bounties; achievement 81026 shows as
-  complete. Let a fourth time out in its region; achievement 81032 shows as complete. A give-up
-  completes neither. The seam's own bounty checks (ability group, `EVENT_HUNTING_FINISH_FINAL`,
-  a co-op guest's ability group) are in `src/open-shen-game/src/seam/INDEX.md`.
-- [ ] **In-game (stage 2):** take a bounty and walk into its region so its clue shows, then
-  enter a domain; the bounty fails and the board offers it again. Take one, enter a domain before
-  reaching its region and come back; walking into the region still starts the chase.
-- [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
-  arrives once.
-- [ ] **In-game:** with a ley line blossom on the host's Mondstadt map, have a second account join
-  the world in co-op; the guest's map shows the same blossom at once.
-- [ ] **In-game:** claim a ley line blossom of Wealth or Revelation; achievement 80023's progress
-  moves by one.
-- [ ] **In-game:** in co-op, clear a ley line blossom and have only the host open its chest, then
-  the host walks away until the camp's group unloads and returns within the 10 s; the chest is
-  still there, the host's second claim is refused as taken and the guest can still claim it
-  (world-gadget's index).
-- [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
-  raise the Dragonspine tree to its routine level; the routine markers show and clearing one pays
-  its reward.
-- [ ] **In-game (stage 3):** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
-  `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and use
-  Aranyaka from the bag without relogging; the Aranara catalog shows entry 1.
-- [ ] **In-game (stage 3):** with Aranara collection 1 finished as above, relog, then use Aranyaka
-  from the bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the
-  Aranara catalog shows entry 1.
-- [ ] **In-game (stage 3):** cast with a second rod and relog; that rod is preselected.
-- [ ] **In-game (stage 3):** fish in Inazuma with the talent's avatar owned; some catches pay one
-  extra fish.
+- `city.rs`: FEA-121, FEA-123, FEA-125.
+- `blossom.rs`: FEA-128, FEA-130, FEA-137; the chest's reload, WLD-238.
+- `offering.rs`: FEA-140, FEA-142.
+- `reputation.rs`: QST-36, FEA-306, FEA-307.
+- `tribal.rs`: FEA-169.
+- `hunting.rs`: FEA-308, FEA-164, FEA-166.
+- `investigation.rs`: FEA-304.
+- `routine.rs`: FEA-145.
+- `aranara.rs`: FEA-170.
+- `fishing.rs`: FEA-179, FEA-180.
 
 ## References
 
@@ -1922,7 +1873,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: `region_search.rs`, pari search; the pack validation report lists the
-  groups these stages need whose scripts are missing.
+  groups these stages need whose scripts are missing. Blocked: a play opens only through the
+  server-only `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` (`079#activity-schedules-and-conditions`,
+  FEA-173), and pari search on client recovery (no 7.2 command id for `OfferingPariSearchReq` or
+  its replies, and the 7.2 `OfferingPariDetailData` has no field mapped).
 - [x] `region_search.rs`: `plays_of_region` only, for 053's two region names; the plays stay
   unbuilt.
 - [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
@@ -1980,8 +1934,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   3900; their in-game items; full gate.
 - [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
   5900 and 6700; their in-game items; full gate.
-- [ ] `persist.rs` for region search and group link with their modules. The tribe data notify at
-  6900 is built (Progress 11-25-2026 23:30:00).
+- [ ] `persist.rs` for region search, with its plays (blocked as the stage 3 item above). Group
+  link's save part is built (`group_links_round_trip`, FEA-317), and the tribe data notify at
+  6900 (Progress 11-25-2026 23:30:00).
 - [x] `isDefaultActivate` from 017's optional `Server/GroupLinksBundleDefault.json` overlay, read
   onto the bundle rows at load, so `register` needs no change.
 - [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
@@ -2626,3 +2581,21 @@ None.
   never read either value. Pinning test (seam)
   `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, green on its first run since
   no behaviour changed. The new FEA-152 check is not run.
+- [11-28-2026] (07:18:36) Coverage sweep of the 34 open items against main
+  (`docs/plan-sweep-069-034-052`). Nothing was DONE but unticked and nothing is a GAP, so no code
+  changed.
+  - STALE, the 22 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-121 to FEA-308, QST-36 and WLD-238, where their state lives (several are
+    ticked there, none here, as none was run in this task). The list now names the catalogue
+    features per file.
+  - STALE in part, `persist.rs` for region search and group link: group link's save part is built
+    (FEA-317); the item now names region search alone.
+  - BLOCKED, kept open: `next_boss_chest_refresh_time` (client recovery: field 11 has no located
+    reader, FEA-152); the daily investigation notify (client recovery: its ack has no 7.2 command,
+    FEA-151); region search plays and pari search (079 "Activity schedules and conditions" and
+    "Death zone and regional play configs", FEA-173; pari search on client recovery) and so region
+    search's save part; `isDefaultShowMark` (client recovery, PLT-175); `RoutineType`'s and
+    `ReputationLevel`'s paired columns, open state 5016's params, the unused `TribalReputation`
+    fields (FEA-315) and a zone id against `deathZoneId` (FEA-174), each a runtime read of the
+    7.2 client; Natlan bounty fights and donations (079 "Natlan bounty fights and rewards" and
+    "Natlan donation rules", FEA-352, FEA-353).
