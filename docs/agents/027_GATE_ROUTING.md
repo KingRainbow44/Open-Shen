@@ -428,7 +428,10 @@ pub(crate) enum TunnelInput {
 - Client quits or times out (`KcpEvent::Closed`, 005): `on_closed` sends, in `Routed`,
   `session_close(session, reason)` on the tunnel; in `Opening`, `LoginAbortNotify`; then the
   session task ends and its lease drop removes the table entry. A session closing while node is
-  still being asked (`LoggingIn`, `Transferring`) has no epoch to abort (open question 3).
+  still being asked (`LoggingIn`, `Transferring`) awaits the in-flight `login.begin` (bounded by
+  the broker request timeout) and aborts a grant it returns (human, open question 3). A transfer
+  between retries asks node no more: `begin_transfer` watches the session's `closing` token,
+  which `on_closed` cancels first, and gives up in its retry sleep.
 - Gate limit (rate, bad frames, deadline; 026): as above, then KCP `Close` with the reason, at
   once.
 - Game kicks (tunnel `SessionClose(r)`): `ServerDisconnectClientNotify` if the version has it
@@ -654,6 +657,7 @@ Unit tests:
   `session_open_carries_the_current_peer_address`,
   `failed_tunnel_aborts_the_login_at_node`,
   `client_leaving_while_opening_sends_login_abort`,
+  `client_leaving_while_logging_in_aborts_the_late_grant`,
   `an_account_ban_while_opening_aborts_the_grant_at_node`,
   `login_deadline_closes_with_login_unfinished`
   (paused time, through the session task), `a_malformed_grant_is_refused_and_aborted_at_node`,
@@ -676,6 +680,8 @@ Unit tests:
   `a_tunnel_is_remembered_once_and_never_after_it_closed`.
 - `transfer.rs`: `transfer_reopens_on_the_target_game_with_the_cached_login`,
   `still_online_elsewhere_is_retried_until_granted`,
+  `a_client_leaving_mid_transfer_aborts_the_grant_node_returns`,
+  `a_client_leaving_between_transfer_retries_asks_node_no_more`,
   `target_offline_closes_with_transfer_failed`, `transfer_deadline_closes_with_transfer_failed`,
   `transfer_to_the_same_game_reuses_its_tunnel`, `client_packets_during_transfer_are_dropped`,
   `pings_during_transfer_are_dropped`, `replayed_login_carries_is_transfer_and_the_target`,
@@ -778,7 +784,8 @@ proves:
    epoch, which the gate has only once node answers. Recommended: `on_closed` awaits the
    in-flight `login.begin` (bounded by the broker request timeout) and aborts a grant it returns.
    Alternative: leave it to node's `pending_login_ttl` expiry (60 s), during which a relogin of
-   that uid lands on the same game.
+   that uid lands on the same game. Answered (human, 11-28-2026): "Await and abort it
+   (recommended)". Built as recommended (Closing and kicks, above).
 
 ## Progress
 

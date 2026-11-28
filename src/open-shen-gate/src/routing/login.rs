@@ -848,6 +848,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn client_leaving_while_logging_in_aborts_the_late_grant() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert!(matches!(harness.routing.phase, Phase::LoggingIn));
+
+        let handle = harness.core.handle.clone();
+        harness
+            .routing
+            .on_closed(&handle, CloseReason::ClientClose)
+            .await;
+
+        let abort = next_message(&mut aborts).await.message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+    }
+
+    #[tokio::test]
     async fn an_account_ban_while_opening_aborts_the_grant_at_node() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);

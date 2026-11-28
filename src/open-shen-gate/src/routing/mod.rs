@@ -25,6 +25,7 @@ use open_shen_transport::tunnel::{
 use open_shen_transport::{Broker, BrokerError, Context, ServerId};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid};
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use crate::routing::refuse::Refusal;
@@ -225,6 +226,8 @@ pub(crate) struct Routing {
     parked: Vec<(Packet, ClientHead)>,
     /// One trace for every broker message this session's login sends; the uid joins once found.
     context: Context,
+    /// Cancelled by `on_closed`, so a transfer stops asking node between retries.
+    closing: CancellationToken,
 }
 
 impl Routing {
@@ -238,6 +241,7 @@ impl Routing {
             login: None,
             parked: Vec::new(),
             context: Context::new_trace(),
+            closing: CancellationToken::new(),
         }
     }
 
@@ -321,7 +325,8 @@ impl Routing {
 
     /// The client side is gone; tells the game or node, then the session's lease drops.
     pub async fn on_closed(&mut self, handle: &SessionHandle, reason: CloseReason) {
-        self.pending = None;
+        let pending = self.pending.take();
+        self.closing.cancel();
         match std::mem::replace(&mut self.phase, Phase::Closed) {
             Phase::Routed { tunnel } => {
                 let mut batch = OutboundBatch::default();
@@ -333,6 +338,12 @@ impl Routing {
             Phase::Opening { grant, .. } => {
                 let uid = logged_in_uid(handle);
                 login::abort_login(&self.deps, &self.context, uid, grant.epoch).await;
+            }
+            Phase::LoggingIn | Phase::Transferring { .. } => {
+                if let Some(grant) = late_grant(pending).await {
+                    let uid = logged_in_uid(handle);
+                    login::abort_login(&self.deps, &self.context, uid, grant.epoch).await;
+                }
             }
             _ => {}
         }
@@ -375,6 +386,15 @@ impl Routing {
             }
             None => std::future::pending().await,
         }
+    }
+}
+
+/// The grant of a `login.begin` still in flight when the session closed; node holds it pending.
+async fn late_grant(pending: Option<StepFuture>) -> Option<Grant> {
+    match pending?.await {
+        Step::LoginAnswered(Ok(answer)) => login::grant(&answer),
+        Step::TransferAnswered(grant) => grant,
+        _ => None,
     }
 }
 

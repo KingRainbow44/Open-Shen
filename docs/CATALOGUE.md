@@ -13104,9 +13104,8 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - unit-tested: gate `held_uid_answers_wait_other_login`
 - [x] **PLT-260** A second login request in flight answers `REPEAT_LOGIN`, and a login with another token `FAIL`; a login past its deadline closes with `LoginUnfinished`.
   - unit-tested: gate `second_login_request_in_flight_is_refused_with_repeat_login`, `login_with_another_token_is_refused_with_fail`, `login_deadline_closes_with_login_unfinished`
-- [x] **PLT-261** A failed tunnel or a client leaving while its session opens aborts the grant at node.
-  - unit-tested: gate `failed_tunnel_aborts_the_login_at_node`, `client_leaving_while_opening_sends_login_abort`
-  - blocked: human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry)
+- [x] **PLT-261** A failed tunnel or a client leaving while its session opens aborts the grant at node; a client leaving while node is still asked (a fresh login or a transfer) awaits the answer and aborts the grant it returns, and a transfer stops retrying.
+  - unit-tested: gate `failed_tunnel_aborts_the_login_at_node`, `client_leaving_while_opening_sends_login_abort`, `client_leaving_while_logging_in_aborts_the_late_grant`, `a_client_leaving_mid_transfer_aborts_the_grant_node_returns`, `a_client_leaving_between_transfer_retries_asks_node_no_more`
 - [x] **PLT-91** The client's transfer fields on a fresh login pass through unless `zero_fresh_transfer_fields` (off by default) zeroes them.
   - unit-tested: gate `fresh_login_keeps_the_clients_transfer_fields_by_default`, `the_switch_zeroes_a_fresh_logins_transfer_fields`, `zero_fresh_transfer_fields_is_off_by_default_and_loads`
 - [ ] **PLT-92** The 7.2 `PlayerLoginReq` and `GetPlayerTokenRsp` carry every official field (`client_token`, the reply's `is_new_player`, `gm_uid`, `account_type`, `reg_platform` and the white list flags).
