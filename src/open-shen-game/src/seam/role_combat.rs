@@ -81,6 +81,7 @@ mod tests {
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
+            ..RoleCombatTables::default()
         });
 
         let dungeon = |id, dungeon_type: &str| DungeonRow {

@@ -52,6 +52,7 @@ fn role_combat_tables() -> RoleCombatTables {
     RoleCombatTables {
         schedules: Table::from_rows("schedules", schedules).unwrap(),
         avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
+        ..RoleCombatTables::default()
     }
 }
 

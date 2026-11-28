@@ -348,6 +348,9 @@ pub use server::home_group::HomeGroupConfig;
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
+pub use server::role_combat_act::{
+    RoleCombatActEntry, RoleCombatActMonster, RoleCombatActRow, RoleCombatActWave,
+};
 pub use server::sign_in_schedule::SignInScheduleRow;
 pub use server::subfield::{
     DropSubfieldId, DropSubfieldRow, EntitySubfieldRow, SubfieldDrops, SubfieldEntityType,
