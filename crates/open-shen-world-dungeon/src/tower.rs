@@ -893,7 +893,15 @@ fn is_settled(world: &World, scene: Entity) -> bool {
 
 /// Official `onDungeonSettle` starts with `delAllBuffs`, then the level's combat end.
 pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
-    let Some(uid) = settled_run_uid(world, settled.scene) else {
+    let uid = settled_run_uid(world, settled.scene);
+    // The seam takes a kept outcome only from a settle that reaches players.
+    if settled.players.is_empty() {
+        world
+            .resource_mut::<DespawnedLevels>()
+            .0
+            .remove(&settled.scene);
+    }
+    let Some(uid) = uid else {
         return;
     };
     if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
@@ -1362,6 +1370,19 @@ mod tests {
         let outcome = settled_outcome(&mut harness.world, scene);
         let handed = outcome.map(|outcome| (outcome.uid, outcome.attempt));
         assert_eq!(handed, Some((OWNER, 1)));
+        assert_eq!(settled_outcome(&mut harness.world, scene), None);
+    }
+
+    #[test]
+    fn a_level_despawned_with_no_players_left_keeps_no_outcome() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let mut instance = harness.world.get_mut::<DungeonScene>(scene).unwrap();
+        instance.players.clear();
+
+        open_shen_world_scene::scene::despawn_scene(&mut harness.world, scene);
+        harness.settle();
+
         assert_eq!(settled_outcome(&mut harness.world, scene), None);
     }
 
