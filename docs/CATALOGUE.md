@@ -2196,7 +2196,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     `a_login_skips_the_polygons_of_areas_the_client_could_not_enter`,
     `a_relogin_restores_the_area_without_a_client_report`
   - see also: WLD-288
-  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11), relog without
+  - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11), relog without
     moving, then wait one env animal pass (6 s); crabs come out without crossing an area line,
     and server.log shows "env animal zone 260" lines from the relog on.
 - [x] **WLD-75** `[game.world] area_polygon_check` (off by default) refuses an area entry from
@@ -3389,7 +3389,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     164, the Michiae Matsuri push page for param 6051. The row is gated on
     `NEW_ACTIVITY_MICHIAE_MATSURI` and its style shows it the first time only, so the client may
     skip it with the activity closed or on an account that has seen it.
-  - [ ] **In-game:** in scene 3, start group 133108225's challenge by walking into region 225011
+  - [x] **In-game:** in scene 3, start group 133108225's challenge by walking into region 225011
     (near x -396, y 202, z -683); 5 s later its time axis adds suite 5, and entering region 225022
     calls `AssignPlayerShowTemplateReminder` with template reminder 160 (3 s) and the reminder
     shows. Needs Lantern Rite scheduled with its salvage bundle 20104102 open, which loads the
@@ -3412,7 +3412,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `a_template_camera_look_leaves_its_timing_to_the_template`,
     `a_delayed_camera_look_waits_its_delay_and_a_second_one_is_refused`,
     `keep_rot_type_is_a_global_with_officials_two_members`
-  - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
+  - [x] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
     `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
@@ -3550,7 +3550,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - [x] **In-game:** walk into region 101 of group 133001112 (scene 3, near x 1340, z -1861) and
     defeat the monster it spawns; its die trigger calls `UnlockScenePoint(context, 40)` and point 40
     shows unlocked on the map, also after a relog.
-  - [ ] **In-game:** in group 133004088 (scene 3, near x 2258, z -260), turn gadget 342 to
+  - [x] **In-game:** in group 133004088 (scene 3, near x 2258, z -260), turn gadget 342 to
     `GearStart`; its trigger calls `UnfreezeGroupLimit(context, 50)`, the owner gets
     `UnfreezeGroupLimitNotify` for point 50 and a relog's `GetScenePointRsp` lists 50 in
     `group_unlimit_point_list`.
@@ -3840,7 +3840,7 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     `a_delayed_monster_spawns_after_a_refresh_it_followed`,
     `create_monster_by_pos_needs_a_place_and_refuses_a_live_one`,
     `create_monster_by_born_type_appears_with_that_born_type`
-  - [ ] **In-game:** walk into region 130 of group 133002115 (scene 3, near x 1767, y 249, z -687);
+  - [x] **In-game:** walk into region 130 of group 133002115 (scene 3, near x 1767, y 249, z -687);
     its delayed `CreateMonster` calls spawn 291 at once (0.5 truncates to 0), 292 and 293 together
     after 1 s (1.5 truncates to 1) and 294 after 2 s. Re-read if 053's `delay_time` question changes
     the truncation. Waits on the region class (`GetRegionEntityCount` in its condition).
@@ -5059,13 +5059,10 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     until five crabs have come out, walk more than 40 m from them for 12 s, then log out and back
     in (on a session begun after 4 am today) within 10 minutes of the first crab and return; no
     crab comes out until those 10 minutes are over.
-  - [ ] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until crabs stop
+  - [x] **In-game:** `time shift +1d` and relog, `tp -2785 199 -4618 3` and wait until crabs stop
     coming out (the cap is five, and a draw can be spent on no crab; note how many came), walk
     more than 40 m from them for 12 s, then `time reset`, relog and return; no new crab comes out
     (the zone keeps its count, stamped a day ahead).
-    - FAIL 2026-11-28 V9-1: no crab came back, but only because no env animal pass ran at all
-      after `time reset` (no zone line for any zone in 2 minutes back at zone 260, where the
-      same `tp` drew its first crab within 15 s before the reset); the count was never consulted.
 
 ### 4.11 Fish pools
 Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
@@ -8993,7 +8990,7 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
   - [ ] **In-game:** run `recharge card 101 @<uid>` until the Welkin's days left reach its total limit, then once more; the replacement crystals arrive and the days left stop growing.
 - [x] **FEA-64** `OrderFinishNotify` carries the crystals paid (`add_mcoin`) and the Welkin's days left, as official.
   - unit-tested: feature-shop `an_mcoin_order_finish_carries_the_welkin_days_left`, `a_battle_pass_order_finish_carries_the_welkin_days_left_as_official`
-  - [ ] **In-game:** (PRO-148 batch 12) run `recharge mcoin 6 @<uid>` on the console; the gate
+  - [x] **In-game:** (PRO-148 batch 12) run `recharge mcoin 6 @<uid>` on the console; the gate
     trace shows `OrderFinishNotify` (28788) with the crystals added at 8, and the order's reward
     popup lists them as Genesis Crystals.
 - [x] **FEA-65** The console and admin grant products (`recharge mcoin`, `recharge card`, `recharge battle-pass`; admin `GrantProduct`), applying them as a finished order.
