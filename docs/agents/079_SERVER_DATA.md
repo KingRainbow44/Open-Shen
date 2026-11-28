@@ -220,12 +220,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-home-client-recovery`): the 7.2 client holds no follow field, so it is server data.
 - [11-27-2026] (13:24:00) The home blueprint cooldown slots entry (075,
   `feat/world-home-client-recovery`): the 7.2 client never reads the constant.
-- [11-27-2026] (13:17:55) The GCG PvE affix skills entry (074,
-  `feat/feature-gcg-client-recovery`).
-- [11-27-2026] (13:17:55) The GCG PvE affix skills entry (074,
-  `feat/feature-gcg-client-recovery`).
->>=======
->>>>>>> fix/gcg-engine-win-check-on-defeat
 
 ## Entries
 
