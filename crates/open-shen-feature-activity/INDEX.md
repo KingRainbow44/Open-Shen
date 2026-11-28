@@ -23,7 +23,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
-  amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`, the Irodori's
+  amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`
+  (with its exp and each day's obtained exp), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes); pinned by
@@ -59,9 +60,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
   time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
   every stage row with its open flag and record, resent at the daily refresh.
-- `src/chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, finished
-  maps and teach flag in `ChessDetailBin`, the detail, the content close exec, `check_enter_dungeon`
-  for the candidate team, `start_chess` for the console's entry and the GM map and level calls.
+- `src/chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, exp,
+  finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
+  `check_enter_dungeon` for the candidate team, `start_chess` for the console's entry and the GM
+  map and level calls; chess exp (item 129) obtained while open, capped by the days'
+  `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, and the post-3.4 ones matched by
   name), `eval_group` (a cond starts from its server `defaultState`, else the OR stand-in),

@@ -256,7 +256,13 @@ pub(crate) const CHESS_LATE_DUNGEON: DungeonId = DungeonId(7402);
 /// A `DUNGEON_CHESS` dungeon no map names.
 pub(crate) const CHESS_UNMAPPED_DUNGEON: DungeonId = DungeonId(7499);
 pub(crate) const CHESS_MAX_LEVEL: u32 = 3;
+/// Each level's `expToNext`, from level 1.
+pub(crate) const CHESS_EXP_TO_NEXT: [u32; 3] = [500, 2000, 1000];
+/// Days 1, 2 and `CHESS_LAST_DAY`'s `expUpLimit`.
+pub(crate) const CHESS_DAY_EXP: [u32; 3] = [1200, 1000, 2000];
 pub(crate) const CHESS_LAST_DAY: u32 = 14;
+/// A `TRIGGER_CHESS_REACH_LEVEL` watcher of the chess: level 2, once.
+pub(crate) const CHESS_LEVEL_WATCHER: u32 = 5_037_901;
 /// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
 pub(crate) const COND_CHESS_CLOSE: u32 = 50_370_104;
 pub(crate) const CHESS_CLOSE_DAY: u32 = 3;
@@ -755,6 +761,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         params: Default::default(),
     };
     let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
+    let chess_level = WatcherTriggerType::ChessReachLevel;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -783,6 +790,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..watcher_row(DELIVERY_FINISH_WATCHER, "", false)
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
+        exhibition_watcher(CHESS_LEVEL_WATCHER, chess_level, [2, 0], 1),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
@@ -954,7 +962,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Irodori,
             vec![IRODORI_THEME_WATCHER],
         ),
-        with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE]),
+        NewActivityRow {
+            watchers: vec![CHESS_LEVEL_WATCHER],
+            ..with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE])
+        },
         kind(TRIAL_AVATAR, NewActivityType::TrialAvatar),
     ];
     let level =
@@ -1507,8 +1518,17 @@ fn chess_tables() -> ChessTables {
         map(CHESS_FIRST_MAP, CHESS_FIRST_DUNGEON, 1, CHESS_TEACH_MAP),
         map(CHESS_LATE_MAP, CHESS_LATE_DUNGEON, 2, CHESS_FIRST_MAP),
     ];
-    let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow { level });
-    let schedules = [1, 2, CHESS_LAST_DAY].map(|day| ChessScheduleRow { day });
+    let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow {
+        level,
+        exp_to_next: CHESS_EXP_TO_NEXT[level as usize - 1],
+    });
+    let schedule = |day, exp_up_limit| ChessScheduleRow { day, exp_up_limit };
+    let [first_day, second_day, last_day] = CHESS_DAY_EXP;
+    let schedules = [
+        schedule(1, first_day),
+        schedule(2, second_day),
+        schedule(CHESS_LAST_DAY, last_day),
+    ];
 
     ChessTables {
         maps: Table::from_rows("chess maps", maps).unwrap(),

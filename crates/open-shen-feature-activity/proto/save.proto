@@ -228,6 +228,9 @@ message ChessDetailBin {
   repeated uint32 finished_maps = 2;
   bool is_teach_dungeon_finished = 3;
   bool is_content_closed = 4;
+  uint32 exp = 5;
+  // Day index from 1 to the exp obtained that day.
+  map<uint32, uint32> daily_obtained_exp = 6;
 }
 
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.

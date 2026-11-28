@@ -31,6 +31,8 @@ message ChessDetailBin
   field 2 finished_maps uint32 repeated
   field 3 is_teach_dungeon_finished bool implicit
   field 4 is_content_closed bool implicit
+  field 5 exp uint32 implicit
+  field 6 daily_obtained_exp map<uint32,uint32> repeated
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit
