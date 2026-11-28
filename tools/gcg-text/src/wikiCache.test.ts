@@ -48,7 +48,12 @@ it("fetches a missing page once and caches it as missing", async () => {
     let requests = 0;
     const request: WikiRequest = async () => {
         requests += 1;
-        return { error: { info: "The page you specified doesn't exist." } };
+        return {
+            error: {
+                code: "missingtitle",
+                info: "The page you specified doesn't exist."
+            }
+        };
     };
 
     const first = await page({ root, request }, "Ice Lotus");
@@ -59,6 +64,20 @@ it("fetches a missing page once and caches it as missing", async () => {
     );
     expect([first, second, requests]).toEqual([undefined, undefined, 1]);
     expect(cached).toMatchObject({ title: "Ice Lotus", missing: true });
+});
+
+it("refuses an API error other than a missing page and caches nothing", async () => {
+    const root = await tempDir();
+    const request: WikiRequest = async () => ({
+        error: { code: "ratelimited", info: "You've exceeded your rate limit." }
+    });
+
+    await expect(page({ root, request }, "Ice Lotus")).rejects.toThrow(
+        "You've exceeded your rate limit."
+    );
+    expect(await Bun.file(join(root, "pages", "Ice_Lotus.json")).exists()).toBe(
+        false
+    );
 });
 
 it("caches a fetched page under the title asked and the one it redirects to", async () => {

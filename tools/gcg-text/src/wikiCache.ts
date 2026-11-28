@@ -1,5 +1,11 @@
 import { FFIType, dlopen } from "bun:ffi";
-import { type FileHandle, mkdir, open, writeFile } from "node:fs/promises";
+import {
+    type FileHandle,
+    mkdir,
+    open,
+    rename,
+    writeFile
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { readJson } from "./json.ts";
@@ -23,7 +29,7 @@ interface CachedPage {
 }
 
 interface ParseReply {
-    error?: { info?: string };
+    error?: { code?: string; info?: string };
     parse?: {
         title: string;
         wikitext: { "*": string };
@@ -80,10 +86,15 @@ export async function page(
         redirects: "1"
     })) as ParseReply;
     const fetched = Math.floor(Date.now() / 1000);
-    if (reply.parse === undefined) {
-        const error = reply.error?.info;
+    if (reply.error?.code === "missingtitle") {
+        const error = reply.error.info;
         await writeCached(path, { title, missing: true, error, fetched });
         return undefined;
+    }
+    if (reply.parse === undefined) {
+        throw new Error(
+            `wiki API refused ${title}: ${reply.error?.info ?? "no parse"}`
+        );
     }
 
     const found: CachedPage = {
@@ -203,7 +214,10 @@ async function readCached<T>(path: string): Promise<T | undefined> {
     return readJson<T>(path);
 }
 
+/** Writes beside `path`, then renames, so a reader never sees half a file. */
 async function writeCached(path: string, value: unknown): Promise<void> {
+    const partial = `${path}.${process.pid}.tmp`;
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, JSON.stringify(value, null, 1));
+    await writeFile(partial, JSON.stringify(value, null, 1));
+    await rename(partial, path);
 }
