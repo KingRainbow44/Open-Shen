@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    EnterWorldAreaReq, EnterWorldAreaRsp, PlayerWorldSceneInfo, PlayerWorldSceneInfoListNotify,
-    SceneForceLockNotify, SceneForceUnlockNotify,
+    EnterWorldAreaReq, EnterWorldAreaRsp, MapLayerInfo, PlayerWorldSceneInfo,
+    PlayerWorldSceneInfoListNotify, SceneForceLockNotify, SceneForceUnlockNotify,
 };
 use open_shen_resources::{SceneTables, Table, WorldAreaRow, WorldAreaType};
 use open_shen_types::{Retcode, SceneId, SceneType, Uid, Vec3};
@@ -52,6 +52,14 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
         .map(|scene_id| {
             let unlocked = state.main_scene == Some(scene_id)
                 || facts.is_some_and(|facts| facts.unlocked_scenes.contains(&scene_id));
+            // The 7.2 client replaces the scene's layer state with this and skips a missing one.
+            let map_layer_info =
+                facts
+                    .and_then(|facts| facts.map_layers.get(&scene_id))
+                    .map(|layers| MapLayerInfo {
+                        unlock_map_layer_list: layers.iter().copied().collect(),
+                        ..MapLayerInfo::default()
+                    });
             PlayerWorldSceneInfo {
                 scene_id: scene_id.0,
                 is_locked: !unlocked,
@@ -59,6 +67,7 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
                     .into_iter()
                     .map(|tag| tag.0)
                     .collect(),
+                map_layer_info,
                 ..PlayerWorldSceneInfo::default()
             }
         })
@@ -82,6 +91,8 @@ pub(crate) fn broadcast_world_scene_list(world: &mut World, except: Option<Uid>)
 pub struct SceneUnlockFacts {
     pub unlocked_scenes: BTreeSet<SceneId>,
     pub forces: BTreeMap<SceneId, BTreeSet<u32>>,
+    /// Every scene holding a map layer, with its unlocked ones; empty before a quest set any.
+    pub map_layers: BTreeMap<SceneId, BTreeSet<u32>>,
 }
 
 /// Official `Scene::unlock_info_.unlocked_force_set` of a scene no save keeps; dies with it.
@@ -276,9 +287,10 @@ pub(crate) fn resend_unlock_facts(
     let shown = shown.unwrap_or_default().0;
     world.entity_mut(player).insert(ShownUnlocks(now.clone()));
 
-    // Official sends the list only for scene locks and unlocks, never on entry or force change.
+    // Official resends only on scene (un)locks, not entry or force; 7.2 layers ride along.
     let big = world.resource::<WorldOwner>().kind == WorldKind::Big;
-    if big && !first && now.unlocked_scenes != shown.unlocked_scenes {
+    let moved = now.unlocked_scenes != shown.unlocked_scenes || now.map_layers != shown.map_layers;
+    if big && !first && moved {
         let except = world
             .get::<ScenePresence>(player)
             .is_none()
@@ -810,6 +822,57 @@ mod tests {
             .map(|(to, notify)| (to, notify.force_id_list))
             .collect();
         assert_eq!(locks, [(in_scene(big_world), vec![4])]);
+    }
+
+    #[test]
+    fn scene_info_list_carries_the_unlocked_map_layers_of_every_layer_scene() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let layers = |world: &World| -> Vec<(u32, Option<Vec<u32>>)> {
+            world_scene_info_list(world)
+                .info_list
+                .into_iter()
+                .map(|info| {
+                    let layers = info.map_layer_info.map(|info| info.unlock_map_layer_list);
+                    (info.scene_id, layers)
+                })
+                .collect()
+        };
+        assert_eq!(layers(&harness.world), [(3, None), (5, None)]);
+
+        let mut facts = SceneUnlockFacts::default();
+        facts.map_layers.insert(SceneId(3), [3701, 2901].into());
+        facts
+            .map_layers
+            .insert(testing::LOCKED_WORLD, BTreeSet::new());
+        harness.world.entity_mut(owner).insert(facts);
+
+        assert_eq!(
+            layers(&harness.world),
+            [(3, Some(vec![2901, 3701])), (5, Some(Vec::new()))]
+        );
+    }
+
+    #[test]
+    fn a_map_layer_change_resends_the_scene_list() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(SceneUnlockFacts::default());
+        harness.settle();
+        harness.clear_sent();
+
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
+        facts.map_layers.insert(SceneId(3), [3701].into());
+        harness.settle();
+
+        let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
+        assert_eq!(lists.len(), 1);
+        let main = lists[0].1.info_list.iter().find(|info| info.scene_id == 3);
+        let layers = main.and_then(|info| info.map_layer_info.clone());
+        assert_eq!(layers.unwrap().unlock_map_layer_list, [3701]);
     }
 
     #[test]

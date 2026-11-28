@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_match::facts::MatchFacts;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::scene_progress::{ScenePoints, SceneProgress};
+use open_shen_player_core::scene_progress::{ScenePoints, SceneProgress, map_layer_scenes};
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_core::team::resonance;
 use open_shen_types::{SceneId, Uid};
@@ -70,6 +70,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::SceneUnlocked { .. }
             | PlayerEventKind::SceneLocked { .. }
             | PlayerEventKind::ForceChanged { .. }
+            | PlayerEventKind::MapLayersChanged
     ) {
         write_scene_unlocks(world, event.player);
     }
@@ -77,10 +78,11 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
 
 /// Written on spawn even with no `SceneProgress`, as world-scene's first write sends no list.
 fn write_scene_unlocks(world: &mut World, player: Entity) {
-    let facts = world
+    let mut facts = world
         .get::<SceneProgress>(player)
         .map(|progress| scene_unlock_facts(progress.iter()))
         .unwrap_or_default();
+    facts.map_layers = map_layer_scenes(world, player);
     if world.get::<SceneUnlockFacts>(player) != Some(&facts) {
         world.entity_mut(player).insert(facts);
     }
@@ -297,6 +299,7 @@ pub(crate) mod tests {
         let expected = SceneUnlockFacts {
             unlocked_scenes: [SceneId(101)].into(),
             forces: [(SceneId(3), [7].into()), (SceneId(101), [4, 5].into())].into(),
+            ..SceneUnlockFacts::default()
         };
         assert_eq!(scene_unlock_facts(scenes), expected);
     }
