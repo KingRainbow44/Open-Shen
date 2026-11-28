@@ -1,20 +1,30 @@
 //! Stygian Onslaught's team confirm into its dungeon, and its settled fights back to 062.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
-use open_shen_feature_activity::ley_line::{fight_lost, fight_won, start_ley_line};
+use open_shen_feature_activity::ley_line::{LeyLineFight, fight_lost, fight_won, start_ley_line};
 use open_shen_proto::game::{LeyLineChallengeConfirmTeamReq, LeyLineChallengeConfirmTeamRsp};
 use open_shen_types::{PointId, Retcode};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, dungeon_of};
+use open_shen_world_dungeon::{
+    DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, dungeon_of,
+};
 use open_shen_world_group::challenge::ChallengeStarted;
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::debug;
 
 use super::dungeon::enter_activity_dungeon;
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.init_resource::<DespawnedFights>();
+        // Ahead of world-dungeon's hook, whose settle event arrives once the scene is gone.
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.despawning.insert(0, keep_despawned_fight);
+    });
     r.on_request(confirm_team);
     r.on_event(on_challenge_started);
     r.on_event(on_dungeon_settled);
@@ -23,6 +33,10 @@ pub(super) fn register(r: &mut Registrar) {
 /// The scene clock at the first challenge start of the instance's current attempt.
 #[derive(Component, Clone, Copy, Debug)]
 struct FightStartedMs(u64);
+
+/// Fights of scenes that despawned mid-run, a teleport or logout out, kept for their settle.
+#[derive(Resource, Default)]
+struct DespawnedFights(HashMap<Entity, LeyLineFight>);
 
 /// Point 0, so leaving returns where the player stood.
 fn confirm_team(
@@ -99,10 +113,32 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
     }
 }
 
+fn keep_despawned_fight(world: &mut World, scene: Entity) {
+    let running = world
+        .get::<DungeonScene>(scene)
+        .is_some_and(|instance| instance.phase == DungeonPhase::Running);
+    let context = world.get::<ActivityDungeon>(scene).filter(|_| running);
+    let Some(ActivityDungeon::LeyLine(fight)) = context.cloned() else {
+        return;
+    };
+
+    world
+        .resource_mut::<DespawnedFights>()
+        .0
+        .insert(scene, fight);
+}
+
 /// Only the confirming player settles until co-op is designed.
 fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
-    let context = world.get::<ActivityDungeon>(event.scene);
-    let Some(ActivityDungeon::LeyLine(fight)) = context.cloned() else {
+    let kept = world
+        .resource_mut::<DespawnedFights>()
+        .0
+        .remove(&event.scene);
+    let fight = match world.get::<ActivityDungeon>(event.scene) {
+        Some(ActivityDungeon::LeyLine(fight)) => Some(fight.clone()),
+        _ => kept,
+    };
+    let Some(fight) = fight else {
         return;
     };
     let creator = event.result.creator;
@@ -135,7 +171,6 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_feature_activity::ley_line::LeyLineFight;
     use open_shen_feature_activity::{ActivityId, RawActivityEntry, apply_calendar};
     use open_shen_proto::game::LeyLineChallengeSettleNotify;
     use open_shen_resources::{
@@ -148,6 +183,7 @@ mod tests {
     };
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::runtime::testing::{LEVEL, fixture_pack};
@@ -339,6 +375,29 @@ mod tests {
             [(to_owner(), false, false, 0), (to_owner(), false, false, 0)]
         );
         assert_eq!(settles(&mut fixture), [(to_owner(), true, true, 90)]);
+    }
+
+    #[test]
+    fn a_fight_whose_scene_goes_with_its_last_player_settles_unsuccessful() {
+        let mut fixture = fixture();
+        let mut instance = fixture
+            .world
+            .get_mut::<DungeonScene>(fixture.scene)
+            .unwrap();
+        instance.phase = DungeonPhase::Running;
+        instance.players = vec![OWNER];
+        let mut react = fixture.registry.build_react();
+
+        despawn_scene(&mut fixture.world, fixture.scene);
+        let routes = fixture.registry.routes();
+        settle(
+            &mut fixture.world,
+            routes,
+            &mut react,
+            SettleLimits::default(),
+        );
+
+        assert_eq!(settles(&mut fixture), [(to_owner(), false, false, 0)]);
     }
 
     #[test]
