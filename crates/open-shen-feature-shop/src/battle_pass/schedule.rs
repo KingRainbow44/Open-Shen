@@ -953,6 +953,16 @@ mod tests {
     }
 
     #[test]
+    fn a_mission_with_no_progress_starts_finished() {
+        let mut harness = Harness::new();
+
+        harness.open_season(SEASON, TWO_PLAN_SCHEDULE);
+
+        let missions = harness.pass().missions;
+        assert_eq!(missions[&ZERO_MISSION], MissionStatus::Finished);
+    }
+
+    #[test]
     fn cycles_count_from_the_monday_of_the_season_begin() {
         let season = Season {
             schedule_id: SCHEDULE,

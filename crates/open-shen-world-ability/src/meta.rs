@@ -3,8 +3,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
-    AbilityMetaModifierChange, ModifierAction, ModifierSource, PropChangeReason,
-    ability_invoke_entry::AbilityData,
+    AbilityMetaModifierChange, ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
 };
 use open_shen_resources::DynamicFloat;
 use open_shen_types::{AbilityHash, EntityId};
@@ -266,13 +265,8 @@ pub(crate) fn parent_of(
     }
 }
 
-/// 7.2's `SERVER` source has no 3.4 counterpart; it reads as the bool's true did.
 pub(crate) fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
-    let scope = if head.is_serverbuff_modifier == ModifierSource::NORMAL {
-        ModifierScope::Ability
-    } else {
-        ModifierScope::ServerBuff
-    };
+    let scope = ModifierScope::from(head.is_serverbuff_modifier);
     (scope, InstancedModifierId(head.instanced_modifier_id))
 }
 
@@ -478,7 +472,7 @@ mod tests {
         AbilityMetaSetModifierApplyEntityId, AbilityMetaSetPoseParameter,
         AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction,
         AbilityScalarValueEntry, AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
-        ability_scalar_value_entry, ability_string,
+        ModifierSource, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::{FightProp, Vec3};

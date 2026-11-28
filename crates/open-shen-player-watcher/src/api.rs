@@ -361,7 +361,7 @@ fn live(world: &World, player: Entity, id: WatcherId) -> Option<WatcherState> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::TypeName;
+    use open_shen_resources::{TriggerConfig, TypeName};
 
     use super::*;
     use crate::testing::{Harness, ITEM, config};
@@ -467,6 +467,22 @@ mod tests {
 
         let progressed = harness.take_progressed();
         assert_eq!(progressed.len(), 1);
+        assert_eq!(progressed[0].status, crate::WatcherStatus::Finished);
+    }
+
+    #[test]
+    fn a_watcher_added_with_a_zero_target_reports_it_finished_at_once() {
+        let mut harness = Harness::new();
+        let trigger = TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::ObtainMaterialNum),
+            params: ["900001", "", "", "", ""].map(Box::from),
+        };
+
+        harness.add(ACHIEVEMENT, &WatcherConfig::new(&trigger, 0));
+
+        let progressed = harness.take_progressed();
+        assert_eq!(progressed.len(), 1);
+        assert_eq!((progressed[0].cur, progressed[0].total), (0, 0));
         assert_eq!(progressed[0].status, crate::WatcherStatus::Finished);
     }
 

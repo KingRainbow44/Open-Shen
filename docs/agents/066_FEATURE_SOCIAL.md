@@ -423,7 +423,9 @@ only when it rebuilds its rows (11-27-2026 entry).
   them, as official `onServerGetSocialDetailReq` sets it). `is_mp_mode_available` is the brief's
   `mp_available`, as that function reads it. No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
   brief as a `BriefStat` of kind 1 (`SHOW_AVATAR_DETAILS`, value 1 when shown, agent), so
-  multi's schema stays as built.
+  multi's schema stays as built. Kinds 2 to 4 (`LEY_LINE_DIFFICULTY`, `LEY_LINE_BEST_TIME_S`,
+  `LEY_LINE_SCHEDULE_ID`) are the Stygian Onslaught record the game adds at publish (083), filled
+  into `SocialDetail` 37 to 39, 0 when absent.
 - `GetFriendShowAvatarInfoReq` (7.2 5651), official `onGetFriendShowAvatarInfoReq`: the own uid
   answers from this world, each showcase avatar in order through `showcase::show_avatar_info`
   (official `Avatar::toShowAvatarInfo`: `avatar_info`'s avatar id, props, talents, fight props,

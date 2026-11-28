@@ -37,6 +37,9 @@ pub(crate) struct QuestAcceptRow {
     pub accept_cond: Vec<QuestCond>,
     #[serde(default, deserialize_with = "drop_padding")]
     pub begin_exec: Vec<QuestExec>,
+    /// Server-only finish execs, run after the binout's own; official keeps one list.
+    #[serde(default, deserialize_with = "drop_padding")]
+    pub finish_exec: Vec<QuestExec>,
     /// Written onto the sub quest only while the binout's own comb is `LOGIC_NONE`.
     #[serde(default)]
     pub finish_cond_comb: LogicType,
@@ -85,7 +88,7 @@ impl QuestAcceptRow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::excel::quest_type::{QuestCondType, TypeName};
+    use crate::excel::quest_type::{QuestCondType, QuestExecType, TypeName};
 
     #[test]
     fn an_accept_row_parses_and_drops_begin_exec_padding() {
@@ -116,6 +119,24 @@ mod tests {
         assert_eq!(data.conds[0].params, [0, 3, 0, 0, 0]);
         assert!(data.begin_exec.is_empty());
         assert_eq!(data.source, OverlaySource::FanSeed);
+    }
+
+    #[test]
+    fn an_accept_row_reads_finish_execs_and_drops_their_padding() {
+        let rows: Vec<QuestAcceptRow> = serde_json::from_str(
+            r#"[{"subId": 2402101, "finishExec": [{"type": "QUEST_EXEC_ACTIVE_ITEM_GIVING",
+                  "param": ["2402102"]}, {"param": [], "param_str": ""}], "source": "Inferred"},
+                {"subId": 2402102, "source": "Inferred"}]"#,
+        )
+        .unwrap();
+
+        let [giving, plain] = &rows[..] else {
+            panic!("two rows");
+        };
+        let kinds: Vec<_> = giving.finish_exec.iter().map(|exec| &exec.kind).collect();
+        assert_eq!(kinds, [&TypeName::Known(QuestExecType::ActiveItemGiving)]);
+        assert_eq!(&*giving.finish_exec[0].params[0], "2402102");
+        assert!(plain.finish_exec.is_empty());
     }
 
     #[test]

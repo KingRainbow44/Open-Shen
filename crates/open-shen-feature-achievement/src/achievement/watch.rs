@@ -254,7 +254,7 @@ mod tests {
 
     use crate::testing::{
         CAPPED_A, COLLECT, DISUSED, GOAL, Harness, NOW, ONE_ORE, STAGE_ONE, STAGE_ORE, STAGE_TWO,
-        STUCK, achievement_tables,
+        STUCK, ZERO, achievement_tables,
     };
 
     fn status(harness: &Harness, id: AchievementId) -> Option<Status> {
@@ -308,6 +308,13 @@ mod tests {
         let taken = harness.achievements().entries[&COLLECT];
         assert_eq!(taken.status, Status::RewardTaken);
         assert_eq!(taken.finished_at_secs, 1);
+    }
+
+    #[test]
+    fn an_achievement_with_no_progress_finishes_at_spawn() {
+        let harness = Harness::new();
+
+        assert_eq!(status(&harness, ZERO), Some(Status::Finished));
     }
 
     #[test]
@@ -460,7 +467,7 @@ mod tests {
         assert_eq!(
             ids,
             [
-                81_001, 81_002, 81_003, 81_004, 81_005, 81_006, 81_007, 81_008
+                81_001, 81_002, 81_003, 81_004, 81_005, 81_006, 81_007, 81_008, 81_011
             ]
         );
         let taken = &all[0].achievement_list[1];

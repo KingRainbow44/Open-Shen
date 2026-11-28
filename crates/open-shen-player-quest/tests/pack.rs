@@ -1669,6 +1669,29 @@ fn a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live() {
     assert_eq!(state, Some(QuestState::Unfinished));
 }
 
+/// Plan 080 B13: mains whose rows co-accept a `subIdSet` (R10) or a late counter producer (R11).
+const B13_MAINS: [u32; 9] = [6011, 24007, 70067, 74026, 74081, 74121, 74149, 74153, 74164];
+
+#[test]
+fn the_b13_mains_keep_no_derived_finding() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let left = derived_findings_in(&data, &B13_MAINS);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let open = left_open_after_forced_play(&data, B13_MAINS.map(MainQuestId).into_iter());
+    assert!(open.is_empty(), "mains left open: {open:?}");
+}
+
 /// `step`, forced past every chapter's level, finishes on `talk` alone, or ends its main with it.
 fn finished_by_talk(data: &Arc<ResourcePack>, step: QuestId, talk: TalkId) -> bool {
     let (registry, mut world, mut react) = server(data.clone());

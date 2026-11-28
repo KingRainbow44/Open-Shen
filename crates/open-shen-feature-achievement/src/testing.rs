@@ -42,6 +42,8 @@ pub(crate) const CAPPED_B: AchievementId = AchievementId(81_006);
 /// A two-stage chain on `STAGE_ORE`: one finishes the first stage, three the second.
 pub(crate) const STAGE_ONE: AchievementId = AchievementId(81_007);
 pub(crate) const STAGE_TWO: AchievementId = AchievementId(81_008);
+/// No `progress`, so finished the moment its watcher is added.
+pub(crate) const ZERO: AchievementId = AchievementId(81_011);
 
 /// `COLLECT`, `ONE_ORE` and the disused one.
 pub(crate) const GOAL: GoalId = GoalId(1);
@@ -121,6 +123,7 @@ pub(crate) fn achievement_tables() -> AchievementTables {
         achievement(CAPPED_B, BARE_GOAL, obtain, 1, CAPPED_REWARD),
         stage(STAGE_ONE, None, 1),
         stage(STAGE_TWO, Some(STAGE_ONE), 3),
+        achievement(ZERO, GoalId(0), obtain, 0, ACHIEVEMENT_REWARD),
     ];
     let goal = |id: GoalId, finish_reward_id| AchievementGoalRow {
         id: id.0,

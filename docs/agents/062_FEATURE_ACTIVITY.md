@@ -766,7 +766,9 @@ Rules (official 3.4, agent reading):
   `OP_ACTIVITY_NOT_OPEN`. After the grant and its item notifies the seam spends it
   (`addUseBonusCount`), and `OpActivityUpdateNotify` (4670) carries that schedule's info, not
   sent when the schedule or activity row is gone (official `notifyScheduleUpdate`). 7.2's
-  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only the two.
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows (artifact domains), absent from 3.4, go into the dungeon
+  map like `SOURCE_TYPE_DUNGEON` ones, open level included, as the 7.2 client's dungeon pick
+  takes both.
 - Daily double limit (official `PlayerItemComp::checkDropBonus` with `buildDropBonusParam`, source
   op activity, config the schedule's activity): the extra rolls taken today by the activity's
   records (`bonus_drops`, official `SingleBonusRecord.bonus_count` per activity, kept here per
@@ -4984,3 +4986,31 @@ entry, set through admin):
   `a_save_from_before_the_finished_set_loads_a_watcher_at_its_total_as_finished`. The drop and
   climb back test was seen failing first; the others assert the set the old gate lacked, and the
   auto claim at add is a guard the old gate already met.
+- [11-28-2026] On `fix/player-watcher-zero-total`: the engine floor the entry above kept is gone
+  (061): official 3.4 has no floor, so 1517701 (activity 5177, the only in-use 7.2 activity
+  watcher with no `progress`) is finished the moment it is added and goes through
+  `on_progressed` as any first finish: the finished set, `ActivityUpdateWatcherNotify` at 0 of 0
+  (official `fillWatcherProto` shows a finished watcher at its total) and, for an auto-grant row,
+  the claim. `watcher_info` and `restore_finished` read the row's `progress` directly. The two add
+  tests now use 1517701's shape (`PLAYER_LEVEL` 5, no `progress`, the player below level 5 so no
+  refresh can finish it): `a_watcher_finished_when_added_reaches_the_client_once` and
+  `an_auto_grant_watcher_finished_when_added_is_claimed`, both seen failing first. In-game check
+  under FEA-233, not run.
+- [11-28-2026] Review fix on `fix/player-watcher-zero-total`: `restore_finished` marked a watcher
+  with no `progress` finished on any save holding it (`cur >= 0`), so a save made under the old
+  floor (1517701 at 0 of 1, outside the finished set) lost its `ActivityUpdateWatcherNotify` and,
+  for an auto-grant row, its claim. It now skips a total of 0, which finishes through its add.
+  Test `a_save_from_before_the_finished_set_finishes_a_watcher_with_no_progress_through_its_add`,
+  seen failing first. The fixture comment names 5177's real type
+  (`NEW_ACTIVITY_FURNITURE_BROADCAST`, base kind here, as no kind module claims it) and 1517702
+  as a test-only twin. The 7.2 pack holds no schedule for 5177 (`ActivitySchedule` is empty and
+  no client table names one), so FEA-233's `5177001` is a free calendar id in the house pattern.
+  Left as is: an auto-grant watcher's first finish sends `ActivityUpdateWatcherNotify` twice, once
+  from `on_progressed` and once from `take_watcher_reward` (follow-up).
+
+- [11-28-2026] On `fix/feature-handbook-monster-flags-and-reliquary-bonus`: the 7.2 pack has 22
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` bonus rows (1019 to 1035, 1042, 1043 and 1050 to 1052, listed by
+  op activities 501 and 502), so a double drop claim the client offered in an artifact domain
+  answered `FAIL`. Official 3.4 has no such source type; its rows now enter the dungeon map as
+  `SOURCE_TYPE_DUNGEON` rows do (`a_reliquary_dungeon_bonus_lists_its_dungeons_and_no_blossom`,
+  seen failing first), DUN-96 carries the in-game check.

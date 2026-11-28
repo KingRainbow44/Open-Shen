@@ -915,8 +915,9 @@ impl Row for AsterMidDifficultyRow {
     }
 }
 
-/// The two sources official 3.4 maps; 7.2's `SOURCE_TYPE_RELIQUARY_DUNGEON` is newer.
 const DUNGEON_BONUS: &str = "SOURCE_TYPE_DUNGEON";
+/// Newer than 3.4; the 7.2 client's dungeon double drop pick reads it with `SOURCE_TYPE_DUNGEON`.
+const RELIQUARY_DUNGEON_BONUS: &str = "SOURCE_TYPE_RELIQUARY_DUNGEON";
 const BLOSSOM_BONUS: &str = "SOURCE_TYPE_BLOSSOM";
 
 /// `OpActivityBonusExcelConfigData`: a double drop bonus and the sources it covers.
@@ -937,7 +938,7 @@ pub struct OpActivityBonusRow {
 impl OpActivityBonusRow {
     /// Official `rewriteOpActivityBonusExcelConfig`'s `dungeon_id_bonus_map` entries of this row.
     pub fn dungeons(&self) -> Vec<DungeonId> {
-        self.source_ids(DUNGEON_BONUS)
+        self.source_ids(&[DUNGEON_BONUS, RELIQUARY_DUNGEON_BONUS])
             .into_iter()
             .map(DungeonId)
             .collect()
@@ -945,11 +946,11 @@ impl OpActivityBonusRow {
 
     /// The same rewrite's `refresh_id_bonus_map` entries: blossom chest refresh ids.
     pub fn blossom_refreshes(&self) -> Vec<u32> {
-        self.source_ids(BLOSSOM_BONUS)
+        self.source_ids(&[BLOSSOM_BONUS])
     }
 
-    fn source_ids(&self, source_type: &str) -> Vec<u32> {
-        if self.source_type != source_type {
+    fn source_ids(&self, source_types: &[&str]) -> Vec<u32> {
+        if !source_types.contains(&self.source_type.as_str()) {
             return Vec::new();
         }
         self.source_param
@@ -1480,6 +1481,21 @@ mod tests {
             [DungeonId(4200), DungeonId(4201), DungeonId(4202)]
         );
         assert!(blossom.dungeons().is_empty());
+    }
+
+    #[test]
+    fn a_reliquary_dungeon_bonus_lists_its_dungeons_and_no_blossom() {
+        let json = r#"{"bonusId": 1019, "bonusRatio": 2, "openLevel": 20,
+            "sourceParam": "5000,5001,5002", "sourceType": "SOURCE_TYPE_RELIQUARY_DUNGEON",
+            "tabId": 3}"#;
+
+        let row: OpActivityBonusRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            row.dungeons(),
+            [DungeonId(5000), DungeonId(5001), DungeonId(5002)]
+        );
+        assert!(row.blossom_refreshes().is_empty());
     }
 
     #[test]
