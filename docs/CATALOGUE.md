@@ -8780,9 +8780,11 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     last entry.
 - [ ] **FEA-7** Rows for Mitya and the six five-star weapons without one: each prefab from `GachaShowPanel_A309` on opened in the 7.2 client, its art, four-stars and weapon five-stars noted, then rows added.
   - plan: 063 (task "Mitya and the six five-star weapons")
+  - blocked: client recovery (each prefab from `A309` rendered in the 7.2 client)
   - [ ] **In-game:** with a test row on prefab `A309`, set its calendar entry and open the wish menu; the panel loads with its own art, title and featured items.
 - [ ] **FEA-8** The four-star up lists of banners `304` and `305` name the three four-stars their art shows.
   - partial: Flins' and Ineffa's rows list Lan Yan, Iansan and Aino / not checked against the art
+  - blocked: client recovery (the four-stars show only in the panel art the 7.2 client renders)
 - [x] **FEA-9** Permanent banners (`permanentScheduleId` rows) are open with no calendar entry; an operator entry on that schedule id replaces the default, an ended one closes it and removing it restores it, through `activity calendar disable-banner` and `enable-banner`.
   - unit-tested: feature-gacha `a_permanent_banner_is_open_at_any_time_without_a_calendar_entry`, `a_rotating_banner_beside_permanent_ones_is_open_only_inside_its_window`, `a_calendar_entry_on_a_permanent_schedule_id_replaces_its_default`, `an_ended_entry_closes_a_permanent_banner_until_the_entry_is_removed`, `an_entry_that_fails_its_checks_keeps_its_permanent_schedule_closed`, `an_ended_entry_closes_its_permanent_schedule_without_the_row_checks`, `an_entry_on_a_permanent_schedule_id_keeps_the_row_s_sort_id`, `a_second_permanent_row_on_a_taken_schedule_id_stays_closed`
   - [x] **In-game:** with a player in the world, run `open-shen-cli activity calendar disable-banner
