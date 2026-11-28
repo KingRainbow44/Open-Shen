@@ -229,3 +229,80 @@ message HomeCustomNodeBin {
   uint32 config_id = 2;
   string slot_identifier = 3;
 }
+
+// Tag `world-home/group-record`, official `HomeGroupRecordCompBin`.
+message HomeGroupRecordCompBin {
+  // Ascending `group_id`.
+  repeated HomeGroupRecordBin records = 1;
+}
+
+message HomeGroupRecordBin {
+  uint32 group_id = 1;
+  oneof detail {
+    HomeStakeRecordBin stake = 2;
+    HomeRacingRecordBin racing = 3;
+    HomeBalloonRecordBin balloon = 4;
+    HomeSeekRecordBin seek = 5;
+  }
+}
+
+// Fastest first.
+message HomeRacingRecordBin {
+  repeated HomeRacingRunBin runs = 1;
+}
+
+message HomeRacingRunBin {
+  HomeGroupPlayerBin player = 1;
+  uint32 timestamp_s = 2;
+  uint32 use_time_s = 3;
+}
+
+// Highest first.
+message HomeBalloonRecordBin {
+  repeated HomeBalloonRunBin runs = 1;
+}
+
+message HomeBalloonRunBin {
+  HomeGroupPlayerBin player = 1;
+  uint32 score = 2;
+  uint32 timestamp_s = 3;
+  uint32 hit_count = 4;
+}
+
+// Newest first.
+message HomeSeekRecordBin {
+  repeated HomeSeekRoundBin rounds = 1;
+}
+
+message HomeSeekRoundBin {
+  uint32 timestamp_s = 1;
+  repeated HomeSeekScoreBin scores = 2;
+}
+
+message HomeSeekScoreBin {
+  HomeGroupPlayerBin player = 1;
+  uint32 score = 2;
+}
+
+// Newest first.
+message HomeStakeRecordBin {
+  repeated HomeStakePlayBin plays = 1;
+}
+
+message HomeStakePlayBin {
+  uint32 timestamp_s = 1;
+  repeated HomeGroupPlayerBin players = 2;
+}
+
+// Official `HomeGroupPlayerInfoBin`, as the player's card read when the entry was written.
+message HomeGroupPlayerBin {
+  uint32 uid = 1;
+  string nickname = 2;
+  uint32 player_level = 3;
+  uint32 avatar_id = 4;
+  uint32 costume_id = 5;
+  uint32 picture_id = 6;
+  uint32 frame_id = 7;
+  string online_id = 8;
+  string psn_id = 9;
+}

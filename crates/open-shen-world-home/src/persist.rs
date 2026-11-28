@@ -2,9 +2,10 @@
 
 use open_shen_common::proto::{CountBin, VecBin};
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{HomeGroupPlayerInfo, ProfilePicture};
 use open_shen_protobuf::Message;
 use open_shen_resources::{HomeTables, ResourcePack};
-use open_shen_types::{AvatarId, ItemId, SceneId, UnixMillis, Vec3};
+use open_shen_types::{AvatarId, GroupId, ItemId, SceneId, UnixMillis, Vec3};
 
 use crate::arrangement::{
     BlockArrangement, CustomSuite, DotPattern, Furniture, FurnitureGroup, FurnitureSuite,
@@ -15,14 +16,20 @@ use crate::fish::{HomeFish, Pond};
 use crate::frames::{CustomFurniture, HomeCustomFurniture, HomePictureFrames};
 use crate::module::{HomeModules, ModuleState};
 use crate::plant::{Field, HomeFields, SubField, sown_gathers};
+use crate::proto::home_group_record_bin::Detail;
 use crate::proto::{
-    HomeAnimalBin, HomeBasicCompBin, HomeBlockBin, HomeCustomFurnitureBin,
-    HomeCustomFurnitureCompBin, HomeCustomNodeBin, HomeCustomSuiteBin, HomeDjinnSpotBin,
-    HomeDotPatternBin, HomeFieldBin, HomeFishCompBin, HomeFurnitureBin, HomeFurnitureGroupBin,
+    HomeAnimalBin, HomeBalloonRecordBin, HomeBalloonRunBin, HomeBasicCompBin, HomeBlockBin,
+    HomeCustomFurnitureBin, HomeCustomFurnitureCompBin, HomeCustomNodeBin, HomeCustomSuiteBin,
+    HomeDjinnSpotBin, HomeDotPatternBin, HomeFieldBin, HomeFishCompBin, HomeFurnitureBin,
+    HomeFurnitureGroupBin, HomeGroupPlayerBin, HomeGroupRecordBin, HomeGroupRecordCompBin,
     HomeLimitedShopCompBin, HomeModuleBin, HomeNpcBin, HomePictureFrameBin,
     HomePictureFrameCompBin, HomePlantCompBin, HomePlantFieldBin, HomePlantSubFieldBin,
-    HomePondBin, HomePoseBin, HomeSceneArrangementBin, HomeSceneCompBin, HomeScenePointFishBin,
-    HomeShopPoolRecordBin, HomeSuiteBin,
+    HomePondBin, HomePoseBin, HomeRacingRecordBin, HomeRacingRunBin, HomeSceneArrangementBin,
+    HomeSceneCompBin, HomeScenePointFishBin, HomeSeekRecordBin, HomeSeekRoundBin, HomeSeekScoreBin,
+    HomeShopPoolRecordBin, HomeStakePlayBin, HomeStakeRecordBin, HomeSuiteBin,
+};
+use crate::records::{
+    BalloonRecord, GroupRecord, HomeGroupRecords, RacingRecord, SeekRound, SeekScore, StakePlay,
 };
 use crate::root::{HomeClock, HomeLevel, HomeOwnerCard};
 use crate::shop::{DjinnSpot, HomeLimitedShop};
@@ -101,7 +108,17 @@ pub const CUSTOM_FURNITURE: PersistEntry = PersistEntry {
     load: load_custom,
 };
 
-pub const ENTRIES: [PersistEntry; 7] = [
+pub const GROUP_RECORD: PersistEntry = PersistEntry {
+    tag: "world-home/group-record",
+    scope: PersistScope::Home,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<HomeGroupRecords>(cx),
+    save: save_records,
+    load: load_records,
+};
+
+pub const ENTRIES: [PersistEntry; 8] = [
     BASIC,
     SCENE,
     PLANT,
@@ -109,6 +126,7 @@ pub const ENTRIES: [PersistEntry; 7] = [
     LIMITED_SHOP,
     PICTURE_FRAME,
     CUSTOM_FURNITURE,
+    GROUP_RECORD,
 ];
 
 fn save_basic(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -799,6 +817,192 @@ fn vec3(bin: Option<VecBin>) -> Vec3 {
     bin.map(Vec3::from).unwrap_or_default()
 }
 
+fn save_records(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let records = cx
+        .root()
+        .get::<HomeGroupRecords>()
+        .cloned()
+        .unwrap_or_default();
+    let records = records
+        .0
+        .iter()
+        .map(|(group, record)| HomeGroupRecordBin {
+            group_id: group.0,
+            detail: Some(record_to_bin(record)),
+            ..HomeGroupRecordBin::default()
+        })
+        .collect();
+    HomeGroupRecordCompBin {
+        records,
+        ..HomeGroupRecordCompBin::default()
+    }
+    .encode(out);
+    Ok(())
+}
+
+/// A record saved without its kind is dropped.
+fn load_records(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let bin = HomeGroupRecordCompBin::decode(bytes)?;
+    let records = bin
+        .records
+        .into_iter()
+        .filter_map(|record| Some((GroupId(record.group_id), record_from_bin(record.detail?))))
+        .collect();
+    cx.world()
+        .entity_mut(root)
+        .insert(HomeGroupRecords(records));
+    Ok(())
+}
+
+fn record_to_bin(record: &GroupRecord) -> Detail {
+    match record {
+        GroupRecord::Racing(runs) => Detail::Racing(HomeRacingRecordBin {
+            runs: runs.iter().map(racing_run_to_bin).collect(),
+            ..HomeRacingRecordBin::default()
+        }),
+        GroupRecord::Balloon(runs) => Detail::Balloon(HomeBalloonRecordBin {
+            runs: runs.iter().map(balloon_run_to_bin).collect(),
+            ..HomeBalloonRecordBin::default()
+        }),
+        GroupRecord::Stake(plays) => Detail::Stake(HomeStakeRecordBin {
+            plays: plays.iter().map(stake_play_to_bin).collect(),
+            ..HomeStakeRecordBin::default()
+        }),
+        GroupRecord::Seek(rounds) => Detail::Seek(HomeSeekRecordBin {
+            rounds: rounds.iter().map(seek_round_to_bin).collect(),
+            ..HomeSeekRecordBin::default()
+        }),
+    }
+}
+
+fn record_from_bin(detail: Detail) -> GroupRecord {
+    match detail {
+        Detail::Racing(racing) => {
+            GroupRecord::Racing(racing.runs.into_iter().map(racing_run_from_bin).collect())
+        }
+        Detail::Balloon(balloon) => {
+            GroupRecord::Balloon(balloon.runs.into_iter().map(balloon_run_from_bin).collect())
+        }
+        Detail::Stake(stake) => {
+            GroupRecord::Stake(stake.plays.into_iter().map(stake_play_from_bin).collect())
+        }
+        Detail::Seek(seek) => {
+            GroupRecord::Seek(seek.rounds.into_iter().map(seek_round_from_bin).collect())
+        }
+    }
+}
+
+fn racing_run_to_bin(run: &RacingRecord) -> HomeRacingRunBin {
+    HomeRacingRunBin {
+        player: Some(player_to_bin(&run.player)),
+        timestamp_s: run.timestamp_s,
+        use_time_s: run.use_time_s,
+        ..HomeRacingRunBin::default()
+    }
+}
+
+fn racing_run_from_bin(bin: HomeRacingRunBin) -> RacingRecord {
+    RacingRecord {
+        player: player_from_bin(bin.player.unwrap_or_default()),
+        timestamp_s: bin.timestamp_s,
+        use_time_s: bin.use_time_s,
+    }
+}
+
+fn balloon_run_to_bin(run: &BalloonRecord) -> HomeBalloonRunBin {
+    HomeBalloonRunBin {
+        player: Some(player_to_bin(&run.player)),
+        score: run.score,
+        timestamp_s: run.timestamp_s,
+        hit_count: run.hit_count,
+        ..HomeBalloonRunBin::default()
+    }
+}
+
+fn balloon_run_from_bin(bin: HomeBalloonRunBin) -> BalloonRecord {
+    BalloonRecord {
+        player: player_from_bin(bin.player.unwrap_or_default()),
+        score: bin.score,
+        timestamp_s: bin.timestamp_s,
+        hit_count: bin.hit_count,
+    }
+}
+
+fn seek_round_to_bin(round: &SeekRound) -> HomeSeekRoundBin {
+    let score = |score: &SeekScore| HomeSeekScoreBin {
+        player: Some(player_to_bin(&score.player)),
+        score: score.score,
+        ..HomeSeekScoreBin::default()
+    };
+    HomeSeekRoundBin {
+        timestamp_s: round.timestamp_s,
+        scores: round.scores.iter().map(score).collect(),
+        ..HomeSeekRoundBin::default()
+    }
+}
+
+fn seek_round_from_bin(bin: HomeSeekRoundBin) -> SeekRound {
+    let score = |score: HomeSeekScoreBin| SeekScore {
+        player: player_from_bin(score.player.unwrap_or_default()),
+        score: score.score,
+    };
+    SeekRound {
+        timestamp_s: bin.timestamp_s,
+        scores: bin.scores.into_iter().map(score).collect(),
+    }
+}
+
+fn stake_play_to_bin(play: &StakePlay) -> HomeStakePlayBin {
+    HomeStakePlayBin {
+        timestamp_s: play.timestamp_s,
+        players: play.players.iter().map(player_to_bin).collect(),
+        ..HomeStakePlayBin::default()
+    }
+}
+
+fn stake_play_from_bin(bin: HomeStakePlayBin) -> StakePlay {
+    StakePlay {
+        timestamp_s: bin.timestamp_s,
+        players: bin.players.into_iter().map(player_from_bin).collect(),
+    }
+}
+
+fn player_to_bin(player: &HomeGroupPlayerInfo) -> HomeGroupPlayerBin {
+    let picture = player.profile_picture.clone().unwrap_or_default();
+    HomeGroupPlayerBin {
+        uid: player.uid,
+        nickname: player.nickname.clone(),
+        player_level: player.player_level,
+        avatar_id: picture.avatar_id,
+        costume_id: picture.costume_id,
+        picture_id: picture.picture_id,
+        frame_id: picture.frame_id,
+        online_id: player.online_id.clone(),
+        psn_id: player.psn_id.clone(),
+        ..HomeGroupPlayerBin::default()
+    }
+}
+
+fn player_from_bin(bin: HomeGroupPlayerBin) -> HomeGroupPlayerInfo {
+    let picture = ProfilePicture {
+        avatar_id: bin.avatar_id,
+        costume_id: bin.costume_id,
+        picture_id: bin.picture_id,
+        frame_id: bin.frame_id,
+        ..ProfilePicture::default()
+    };
+    HomeGroupPlayerInfo {
+        uid: bin.uid,
+        nickname: bin.nickname,
+        player_level: bin.player_level,
+        profile_picture: Some(picture),
+        online_id: bin.online_id,
+        psn_id: bin.psn_id,
+        ..HomeGroupPlayerInfo::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -1028,6 +1232,49 @@ mod tests {
             furniture_id: ItemId(373601),
             fish: vec![ItemId(379001), ItemId(379001)],
         };
+        let player = HomeGroupPlayerInfo {
+            uid: 2,
+            nickname: "Guest".to_owned(),
+            player_level: 40,
+            profile_picture: Some(ProfilePicture {
+                avatar_id: 10000007,
+                costume_id: 3,
+                picture_id: 4,
+                frame_id: 5,
+                ..ProfilePicture::default()
+            }),
+            online_id: "online".to_owned(),
+            psn_id: "psn".to_owned(),
+            ..HomeGroupPlayerInfo::default()
+        };
+        let play = StakePlay {
+            timestamp_s: 1_700_000_000,
+            players: vec![player],
+        };
+        let racing = RacingRecord {
+            player: play.players[0].clone(),
+            timestamp_s: 1_700_000_001,
+            use_time_s: 40,
+        };
+        let balloon = BalloonRecord {
+            player: play.players[0].clone(),
+            score: 80,
+            timestamp_s: 1_700_000_002,
+            hit_count: 2,
+        };
+        let seek = SeekRound {
+            timestamp_s: 1_700_000_003,
+            scores: vec![SeekScore {
+                player: play.players[0].clone(),
+                score: 3,
+            }],
+        };
+        entity.insert(HomeGroupRecords(BTreeMap::from([
+            (GroupId(420010001), GroupRecord::Racing(vec![racing])),
+            (GroupId(420020001), GroupRecord::Balloon(vec![balloon])),
+            (GroupId(420070001), GroupRecord::Stake([play].into())),
+            (GroupId(420080001), GroupRecord::Seek([seek].into())),
+        ])));
         entity.insert(HomeFish {
             ponds: BTreeMap::from([(1, BTreeMap::from([(30, pond)]))]),
             points: BTreeMap::from([(
@@ -1071,5 +1318,9 @@ mod tests {
             before.get::<HomeCustomFurniture>()
         );
         assert_eq!(after.get::<HomeFish>(), before.get::<HomeFish>());
+        assert_eq!(
+            after.get::<HomeGroupRecords>(),
+            before.get::<HomeGroupRecords>()
+        );
     }
 }

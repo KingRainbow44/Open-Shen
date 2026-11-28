@@ -17,6 +17,7 @@ use open_shen_types::{AvatarId, GroupId, Retcode, SceneId, Uid};
 
 use crate::comfort::scene_comfort;
 use crate::module::current_module;
+use crate::records::{HomeGroupRecords, to_client};
 use crate::root::home_root;
 use crate::visitors::{HomeAction, HomeRole, require, role, visitors};
 
@@ -219,40 +220,46 @@ pub(crate) fn on_update_picture_frame(
     }
 }
 
-/// Official `onHomeGetGroupRecordReq` with no record kept yet: the group's type only.
+/// Official `onHomeGetGroupRecordReq`: the group's record, if kept, and its type.
 pub(crate) fn on_get_group_record(
     world: &mut World,
     _: &HandlerCtx,
     req: HomeGetGroupRecordReq,
 ) -> HomeGetGroupRecordRsp {
-    if home_root(world).is_none() {
+    let Some(root) = home_root(world) else {
         return HomeGetGroupRecordRsp {
             retcode: Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD.0,
             ..HomeGetGroupRecordRsp::default()
         };
-    }
+    };
 
+    let group = GroupId(req.group_id);
     let data = world.resource::<GameData>().0.clone();
-    let record_type = crate::groups::record_type(data.home(), GroupId(req.group_id));
+    let record_type = crate::groups::record_type(data.home(), group);
+    let records = world.get::<HomeGroupRecords>(root);
+    let record = records.and_then(|records| records.0.get(&group));
 
     HomeGetGroupRecordRsp {
+        group_record: record.map(|record| to_client(group, record)),
         record_type: record_type as u32,
         ..HomeGetGroupRecordRsp::default()
     }
 }
 
-/// Official `onHomeClearGroupRecordReq`: the owner's, with nothing kept to clear yet.
+/// Official `onHomeClearGroupRecordReq`: the owner's only.
 pub(crate) fn on_clear_group_record(
     world: &mut World,
     ctx: &HandlerCtx,
     req: HomeClearGroupRecordReq,
 ) -> HomeClearGroupRecordRsp {
-    let owner = home_root(world).is_some() && role(world, ctx.uid) == HomeRole::Owner;
-    let result = if owner {
-        Ok(())
-    } else {
-        Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)
-    };
+    let root = home_root(world).filter(|_| role(world, ctx.uid) == HomeRole::Owner);
+    let result = root.ok_or(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
+    if let Ok(root) = result
+        && let Some(mut records) = world.get_mut::<HomeGroupRecords>(root)
+    {
+        records.0.remove(&GroupId(req.group_id));
+    }
+
     HomeClearGroupRecordRsp {
         group_id: req.group_id,
         retcode: retcode(result),
@@ -327,13 +334,18 @@ fn retcode<T>(result: Result<T, Retcode>) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use open_shen_proto::game::home_group_record::Detail;
     use open_shen_proto::game::{
         HomeBasicInfoNotify, HomeCustomFurnitureInfoNotify, HomeFishFarmingInfoNotify,
-        HomeMarkPointNotify, HomeScenePointFishFarmingInfoNotify, OnlinePlayerInfo,
+        HomeGroupPlayerInfo, HomeMarkPointNotify, HomeScenePointFishFarmingInfoNotify,
+        OnlinePlayerInfo,
     };
 
     use super::*;
-    use crate::testing::{GUEST, OWNER};
+    use crate::records::{GroupRecord, StakePlay};
+    use crate::testing::{GUEST, OWNER, STAKE_GROUP};
 
     #[test]
     fn after_init_sends_plants_pond_and_scene_point_fish_marks_custom_furniture_then_frames() {
@@ -434,23 +446,76 @@ mod tests {
         assert_eq!((rsp.group_record, rsp.record_type), (None, 0));
     }
 
+    /// A bare home world holding one stake play of the owner on `STAKE_GROUP`.
+    fn recorded_world() -> World {
+        let mut world = crate::testing::world();
+        let root = home_root(&world).unwrap();
+        let play = StakePlay {
+            timestamp_s: 1_700_000_000,
+            players: vec![HomeGroupPlayerInfo {
+                uid: OWNER.0,
+                ..HomeGroupPlayerInfo::default()
+            }],
+        };
+        let records = [(STAKE_GROUP, GroupRecord::Stake([play].into()))];
+        world
+            .entity_mut(root)
+            .insert(HomeGroupRecords(records.into()));
+        world
+    }
+
+    #[test]
+    fn a_get_answers_the_groups_record_and_type() {
+        let mut world = recorded_world();
+        spawn_player(&mut world, GUEST).unwrap();
+        let ctx = ctx(&world, GUEST);
+        let req = HomeGetGroupRecordReq {
+            group_id: STAKE_GROUP.0,
+            ..HomeGetGroupRecordReq::default()
+        };
+
+        let rsp = on_get_group_record(&mut world, &ctx, req);
+
+        assert_eq!((rsp.retcode, rsp.record_type), (Retcode::SUCC.0, 3));
+        let record = rsp.group_record.unwrap();
+        assert_eq!(record.group_id, STAKE_GROUP.0);
+        let Some(Detail::StakePlayInfo(stake)) = record.detail else {
+            panic!("a stake record");
+        };
+        let play = &stake.record_list[0];
+        assert_eq!(
+            (play.timestamp, play.engaged_player_info_list[0].uid),
+            (1_700_000_000, 1)
+        );
+    }
+
     #[test]
     fn only_the_owner_clears_a_group_record() {
-        let mut world = crate::testing::world();
+        let mut world = recorded_world();
         spawn_player(&mut world, OWNER).unwrap();
         spawn_player(&mut world, GUEST).unwrap();
         let req = HomeClearGroupRecordReq {
-            group_id: 7,
+            group_id: STAKE_GROUP.0,
             ..HomeClearGroupRecordReq::default()
         };
         let (guest, owner) = (ctx(&world, GUEST), ctx(&world, OWNER));
 
         let guest = on_clear_group_record(&mut world, &guest, req.clone());
+        let kept = records_of(&world).len();
         let owner = on_clear_group_record(&mut world, &owner, req);
 
         let refused = Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD.0;
-        assert_eq!((guest.retcode, guest.group_id), (refused, 7));
-        assert_eq!((owner.retcode, owner.group_id), (Retcode::SUCC.0, 7));
+        assert_eq!((guest.retcode, guest.group_id), (refused, STAKE_GROUP.0));
+        assert_eq!(
+            (owner.retcode, owner.group_id),
+            (Retcode::SUCC.0, STAKE_GROUP.0)
+        );
+        assert_eq!((kept, records_of(&world).len()), (1, 0));
+    }
+
+    fn records_of(world: &World) -> &BTreeMap<GroupId, GroupRecord> {
+        let root = home_root(world).unwrap();
+        &world.get::<HomeGroupRecords>(root).unwrap().0
     }
 
     fn carded(world: &mut World, uid: Uid, nickname: &str) {

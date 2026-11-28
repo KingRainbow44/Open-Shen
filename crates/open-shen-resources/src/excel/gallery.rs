@@ -1,4 +1,4 @@
-use open_shen_types::{ConfigId, GroupId, SceneId};
+use open_shen_types::{ConfigId, GroupId, ItemId, SceneId};
 use serde::Deserialize;
 
 use crate::table::Row;
@@ -14,6 +14,8 @@ pub struct GalleryRow {
     /// 0 on four 7.2 rows, three of them home galleries; official has no wildcard scene.
     pub scene_id: SceneId,
     pub control_group_id: GroupId,
+    /// A home gallery's group piece, whose group config names the gallery's group per scene.
+    pub group_furniture_id: ItemId,
     pub can_interrupt_by_client: bool,
     /// 0 runs until Lua or the client stops it.
     #[serde(rename = "duration")]
@@ -65,6 +67,16 @@ mod tests {
         assert_eq!(row.revive_point_group_id, GroupId(133003795));
         assert_eq!(row.revive_point_config_id, ConfigId(795002));
         assert_eq!(row.param, ["70350172:0", "3", "", ""]);
+    }
+
+    #[test]
+    fn a_home_gallery_row_reads_its_group_furniture_id() {
+        let json = r#"{"groupFurnitureId": 376101, "id": 410001,
+            "type": "GALLERY_TYPE_HOME_RACING"}"#;
+
+        let row: GalleryRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.group_furniture_id, ItemId(376101));
     }
 
     #[test]
