@@ -3997,7 +3997,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `chest_drop_id = 1000100`, an empty row in the seed, opens with nothing, as official.
 - [x] **WLD-223** Search points and spincrystals open like chests: a search point's loot falls
   beside it and its sparkle goes at once, a spincrystal goes straight to the bag.
-  - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
+  - [x] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
     70210101); its loot falls beside it and can be picked into the bag.
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
     70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
