@@ -1004,6 +1004,9 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
    behind its dead process's start gets a lower incarnation than the registered record, so its
    register is ignored and its first heartbeat is `Superseded`. Recommended: the same clock
    requirement as question 1, since incarnation order assumes it.
+   Answered, 1 and 2 (human, 11-28-2026): "Require it (recommended)". The 2^32 cap stays, and
+   the deployment guide (`docs/wiki/USER_RUNNING.md`, Host requirements) requires synced clocks
+   on every server host.
 3. `player.locate` reports `PENDING` on the relogin's target game while the player is still
    online on the previous one. 033 and 036 read anything but `ONLINE` as not online, so during a
    relogin a co-op apply to that host is refused and a push takes the offline path, though the

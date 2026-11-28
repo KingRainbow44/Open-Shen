@@ -13162,7 +13162,6 @@ Crates: node, transport (`presence.rs`, `catalogue.rs`). Plans: 028, 011. Milest
   - blocked: human decision (028 open questions 3 and 4: report the previous presence while a relogin is pending, and restore it when its target game is purged)
 - [x] **PLT-104** Login epochs increase strictly from the wall clock, stay above every observed epoch, and refuse a re-announced epoch more than 2^32 above the clock.
   - unit-tested: node `epochs_increase_strictly`, `epochs_stay_above_every_observed_epoch`, `a_restarted_clock_starts_above_the_previous_wall_clock_seed`, `an_epoch_more_than_2_pow_32_above_the_clock_is_refused`, `the_lead_limit_stays_where_the_clock_started`
-  - blocked: human decision (028 open questions 1 and 2: require synced clocks on node and server hosts)
 - [x] **PLT-105** A uid can be held (up to 60 s) so logins wait (`WAIT_OTHER_LOGIN`) while an import or block delete runs; holding an online uid is refused.
   - unit-tested: node `a_held_uid_refuses_logins_until_the_hold_expires`, `a_second_hold_extends_the_first`, `holding_an_online_uid_is_refused`, `a_hold_is_capped_at_sixty_seconds`
 - [x] **PLT-106** Co-op and home transfers are arbitrated: to an offline host refused, while still online elsewhere refused, a home transfer goes to the hosting game, then the owner's, then the chooser; home claims carry their own epochs (co-op join: MP 13.2; home visits: HOM 11.2).
