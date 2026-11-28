@@ -16,7 +16,7 @@ The binding crate for player-quest (plan 053): the quest state reads, `AddQuestP
   `on_gadget_giving_changed`, which raises `EVENT_GADGET_GIVING_FINISHED` (config id, giving id,
   uid) or `EVENT_GADGET_GIVING_TAKEBACK` (no uid) on that group in the player's scene.
 - `src/lib.rs`: `PLUGIN` (`script-player-quest`), the installer pushed into 046's `VmInstallers`
-  after the core's, and the gadget giving event hook.
+  after the core's, the gadget giving event hook and the group var writer in `GroupEventHooks`.
 - `src/quest.rs`: `GetQuestState` (the avatar's player, 0 on any miss), `GetQuestStateByUid` (a
   player in the frame's scene), `GetHostQuestState` (the scene owner, in the big world, rooms
   and `INVOLVE_ONLY_SINGLE` dungeons) and `AddQuestProgress` (player-quest's `lua_notify` for the
@@ -25,4 +25,9 @@ The binding crate for player-quest (plan 053): the quest state reads, `AddQuestP
   any other).
 - `src/testing.rs`: Test harness: group 7 running a call on `EVENT_LUA_NOTIFY` and recording
   both gadget giving events, gadgets 5 and 701 in its script, one quest finished by the Lua
-  notify key `Q90101`, gadget giving 9304, a guest, owned scene entities, the `Record` probe.
+  notify key `Q90101`, gadget giving 9304, group 7's group var writer rows, a guest, owned scene
+  entities, the `Record` probe.
+- `src/var_writer.rs`: `on_group_event`, the `Server/GroupQuestVarWriter.json` runtime: each row
+  a group event matches (gadget state, monster or gadget die, monster live, gadget create, group
+  load) sets or adds to the world owner's quest global var through player-quest's
+  `set_global_var`.

@@ -4,10 +4,12 @@ mod giving;
 mod quest;
 #[cfg(test)]
 mod testing;
+mod var_writer;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
+use open_shen_world_group::event::GroupEventHooks;
 
 pub const PLUGIN: Plugin = Plugin {
     name: "script-player-quest",
@@ -25,6 +27,10 @@ fn build(r: &mut Registrar) {
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.
 fn init(world: &mut World, _: &WorldInit) {
     world.resource_mut::<VmInstallers>().0.push(install);
+    world
+        .resource_mut::<GroupEventHooks>()
+        .0
+        .push(var_writer::on_group_event);
 }
 
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
