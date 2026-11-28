@@ -354,6 +354,13 @@ impl Harness {
         self.settle();
     }
 
+    /// Moves the wall clock to `now` and fires the timers due by then.
+    pub fn advance_to(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+        fire_due(&mut self.world, &mut |_| {});
+        self.settle();
+    }
+
     pub fn captured(&mut self) -> Mut<'_, Captured> {
         captured(&mut self.world)
     }

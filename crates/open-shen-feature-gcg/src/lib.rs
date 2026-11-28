@@ -57,6 +57,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);
     r.on_event::<ParentQuestStateChanged>(unlock::on_parent_quest);
+    r.on_player(PlayerPhase::Spawned, arena::on_spawned);
     r.login_notify(login::RANK, login::notify_all);
     r.on_request(deck::on_deck_save);
     r.on_request(deck::on_change_deck_name);

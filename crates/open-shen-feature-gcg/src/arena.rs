@@ -16,6 +16,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::GcgTables;
 use open_shen_types::{Retcode, TimeZone, UnixMillis};
+use tracing::warn;
 
 use crate::deck::{self, DeckLimits};
 use crate::model::{
@@ -27,6 +28,10 @@ use crate::model::{
 const VALUE_ROW: u32 = 1;
 /// A schedule's `endTime` names its last second, not the instant it closes.
 const LAST_SECOND: Duration = Duration::from_secs(1);
+
+/// Runtime only, rebuilt on spawn: the wall timer set at `next_change`.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct ScheduleTimer(TimerId);
 
 /// The wins and losses that end a run; a pack without the value row never ends one by count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +57,19 @@ pub fn open_schedule(tables: &GcgTables, zone: TimeZone, now: UnixMillis) -> Opt
         row.start_time.in_zone(zone) <= now && now < end
     });
     open.map(|row| row.schedule_id)
+}
+
+/// The next instant after `now` a schedule opens or closes.
+pub(crate) fn next_change(
+    tables: &GcgTables,
+    zone: TimeZone,
+    now: UnixMillis,
+) -> Option<UnixMillis> {
+    let edges = tables.arena_schedules.iter().flat_map(|row| {
+        let end = row.end_time.in_zone(zone).saturating_add(LAST_SECOND);
+        [row.start_time.in_zone(zone), end]
+    });
+    edges.filter(|edge| *edge > now).min()
 }
 
 /// A part of another schedule ends its run, goes to history if it holds a run, and starts afresh.
@@ -338,11 +356,62 @@ pub(crate) fn brief_notify(world: &mut World, player: Entity) -> GCGArenaSchedul
     })
 }
 
+/// Rolls over at a schedule edge; a changed schedule re-sends the login brief.
+pub(crate) fn refresh(world: &mut World, player: Entity) {
+    let before = world.get::<GcgArena>(player).map(|arena| arena.schedule_id);
+    let brief = brief_notify(world, player);
+    if before != Some(brief.cur_schedule_id)
+        && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0)
+    {
+        send(world, Recipient::Player(uid), brief);
+    }
+    arm_timer(world, player);
+}
+
+/// Arms the timer the save does not keep; the roll over itself waits for login.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    arm_timer(world, player);
+}
+
 /// The count for `GCGSettleNotify.arena_settle`, on the duel's run even past its schedule.
 pub(crate) fn on_settle(world: &mut World, player: Entity, is_win: bool) -> Option<GCGArenaSettle> {
     let data = world.resource::<GameData>().0.clone();
     let limits = ArenaLimits::of(data.gcg());
     edit(world, player, |arena| count(arena, is_win, limits))
+}
+
+fn arm_timer(world: &mut World, player: Entity) {
+    if let Some(ScheduleTimer(old)) = world.get::<ScheduleTimer>(player).copied() {
+        open_shen_ecs::timer::cancel(world, old);
+        world.entity_mut(player).remove::<ScheduleTimer>();
+    }
+
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    let data = world.resource::<GameData>().0.clone();
+    let Some(next) = next_change(data.gcg(), zone, now) else {
+        return;
+    };
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::from_millis(next.0 - now.0),
+        repeat: Repeat::Once,
+        owner: player,
+        callback: timer_fired,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(id) => {
+            world.entity_mut(player).insert(ScheduleTimer(id));
+        }
+        Err(error) => warn!("arena schedule timer not set: {error}"),
+    }
+}
+
+fn timer_fired(world: &mut World, fired: Fired) {
+    world.entity_mut(fired.owner).remove::<ScheduleTimer>();
+    refresh(world, fired.owner);
 }
 
 fn check_schedule(arena: &GcgArena, schedule_id: u32) -> Result<(), Retcode> {
@@ -418,6 +487,7 @@ fn edit<T>(world: &mut World, player: Entity, edit: impl FnOnce(&mut GcgArena) -
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
     use open_shen_proto::game::gcg_settle_notify::Detail;
     use open_shen_proto::game::{GCGGameBusinessType, GCGSettleNotify};
     use open_shen_resources::LocalTime;
@@ -769,6 +839,22 @@ mod tests {
         sent.into_iter().map(|notify| notify.detail).collect()
     }
 
+    fn settle_detail(packet: Packet) -> Option<Option<Detail>> {
+        GCGSettleNotify::try_from(packet)
+            .ok()
+            .map(|notify| notify.detail)
+    }
+
+    fn brief_of(packet: Packet) -> Option<GCGArenaScheduleBriefInfoNotify> {
+        GCGArenaScheduleBriefInfoNotify::try_from(packet).ok()
+    }
+
+    /// `text` in the harness region's zone.
+    fn at(harness: &Harness, text: &str) -> UnixMillis {
+        let zone = harness.world.resource::<DailyRules>().timezone;
+        LocalTime::parse(text).unwrap().in_zone(zone)
+    }
+
     #[test]
     fn the_active_arena_duel_s_settle_carries_the_run_s_counts() {
         let mut harness = Harness::new();
@@ -857,12 +943,13 @@ mod tests {
             .world
             .entity_mut(player)
             .insert((running(), arena_duel()));
-        let closed = LocalTime::parse("2026-12-02 12:00:00").unwrap();
-        let closed = closed.in_zone(TimeZone::default());
-        harness.world.resource_mut::<WallClock>().set(closed);
+        harness.advance_to(at(&harness, "2026-12-01 04:00:00"));
+        let briefs_mid_duel = harness.sent_of::<GCGArenaScheduleBriefInfoNotify>().len();
 
         apply_settle(&mut harness.world, UID, &arena_settle(false));
-        let brief = brief_notify(&mut harness.world, player);
+        let sent = harness.sent();
+        let settled: Vec<_> = sent.iter().cloned().filter_map(settle_detail).collect();
+        let briefs: Vec<_> = sent.into_iter().filter_map(brief_of).collect();
 
         let arena_settle = GCGArenaSettle {
             cur_win_count: 0,
@@ -870,10 +957,53 @@ mod tests {
             ..GCGArenaSettle::default()
         };
         let detail = Some(Detail::ArenaSettle(arena_settle));
-        assert_eq!(settled_counts(&mut harness), [detail]);
-        assert_eq!(brief.cur_schedule_id, 0);
+        assert_eq!(briefs_mid_duel, 0);
+        assert_eq!(settled, [detail]);
+        assert_eq!(briefs.len(), 1);
+        assert_eq!(briefs[0].cur_schedule_id, 0);
         let arena = harness.world.get::<GcgArena>(player).unwrap();
         assert_eq!(arena.history[0].schedule_id, ARENA_SCHEDULE);
         assert_eq!(arena.history[0].runs.len(), 1);
+    }
+
+    #[test]
+    fn the_next_change_is_the_nearest_schedule_edge_after_now() {
+        let tables = gcg_tables();
+        let zone = TimeZone::default();
+        let at = |text: &str| LocalTime::parse(text).unwrap().in_zone(zone);
+        let next = |now| next_change(&tables, zone, now);
+
+        assert_eq!(
+            next(at("2026-10-01 00:00:00")),
+            Some(at("2026-11-01 04:00:00"))
+        );
+        assert_eq!(
+            next(at("2026-11-16 03:59:59")),
+            Some(at("2026-11-16 04:00:00"))
+        );
+        assert_eq!(
+            next(at("2026-11-16 04:00:00")),
+            Some(at("2026-12-01 04:00:00"))
+        );
+        assert_eq!(next(at("2026-12-01 04:00:00")), None);
+    }
+
+    #[test]
+    fn the_schedule_close_rolls_the_arena_over_and_re_sends_the_brief() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(running());
+
+        harness.advance_to(at(&harness, "2026-12-01 03:59:59"));
+        let before_close = harness.sent_of::<GCGArenaScheduleBriefInfoNotify>();
+        harness.advance_to(at(&harness, "2026-12-01 04:00:00"));
+        let briefs = harness.sent_of::<GCGArenaScheduleBriefInfoNotify>();
+
+        assert!(before_close.is_empty());
+        assert_eq!(briefs.len(), 1);
+        assert_eq!(briefs[0].cur_schedule_id, 0);
+        assert!(!briefs[0].is_in_challenge);
+        let arena = harness.world.get::<GcgArena>(player).unwrap();
+        assert_eq!(arena.history[0].schedule_id, ARENA_SCHEDULE);
     }
 }

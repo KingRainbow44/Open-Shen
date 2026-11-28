@@ -947,6 +947,9 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     if ends_active {
         let detail = arena_settle.map(SettleDetail::ArenaSettle);
         end_duel(world, player, uid, settle, &result, &rewarded, detail);
+        if business == Some(BusinessType::Arena) {
+            arena::refresh(world, player);
+        }
     }
     if settle.is_win {
         tavern::on_win(world, player, uid, settle.game_id);
