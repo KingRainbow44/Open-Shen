@@ -13,7 +13,7 @@ use open_shen_types::{Guid, ItemCount, ItemId};
 use super::equipment::summary;
 use super::notify::queue_change;
 use super::pay::{Cost, CostToken, check_cost, check_equipment_cost, owned_equipment, pay};
-use super::{ActionReason, Weapon, check_grant, count, grant, stack_limit};
+use super::{ActionReason, EquipLock, Weapon, check_grant, count, grant, stack_limit};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 
@@ -332,7 +332,7 @@ fn food_weapons(
         if guid == target || !seen.insert(guid) {
             return Err(Retcode::FAIL);
         }
-        let (_, food) = owned_weapon(world, player, guid).ok_or(Retcode::FAIL)?;
+        let (entity, food) = owned_weapon(world, player, guid).ok_or(Retcode::FAIL)?;
         let row = data
             .weapon()
             .weapons
@@ -340,6 +340,9 @@ fn food_weapons(
             .ok_or(Retcode::FAIL)?;
         if row.enhance_rule != 0 {
             return Err(Retcode::FAIL);
+        }
+        if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
+            return Err(Retcode::EQUIP_IS_LOCKED);
         }
         let required = level_exp(data, row.rank_level);
         food_weapons.push(FoodWeapon {
@@ -876,13 +879,20 @@ mod tests {
     fn a_locked_food_weapon_cannot_feed() {
         let (mut harness, _, guid) = with_weapon(&[(MORA, 1000)]);
         let blade = food(&mut harness, DULL_BLADE);
+        let sword = food(&mut harness, UNFEEDABLE_SWORD);
         let blade_entity = harness.world.resource::<GuidIndex>().get(blade).unwrap();
         harness
             .world
             .entity_mut(blade_entity)
             .insert(EquipLock::Locked);
-        let locked = check_upgrade(&mut harness.world, harness.player, guid, &[blade], &[]);
+        let player = harness.player;
+
+        let locked = check_upgrade(&mut harness.world, player, guid, &[blade], &[]);
         assert_eq!(locked.unwrap_err(), Retcode::EQUIP_IS_LOCKED);
+        let first = check_upgrade(&mut harness.world, player, guid, &[blade, sword], &[]);
+        assert_eq!(first.unwrap_err(), Retcode::EQUIP_IS_LOCKED);
+        let second = check_upgrade(&mut harness.world, player, guid, &[sword, blade], &[]);
+        assert_eq!(second.unwrap_err(), Retcode::FAIL);
     }
 
     #[test]
