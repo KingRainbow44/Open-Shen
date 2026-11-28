@@ -72,8 +72,8 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
-/// A `GENERAL_BANNER` whose two watchers count the permanent `NURSERY_LEVEL`, to 2.
-pub(crate) const NURSERY_BANNER: u32 = 5177;
+/// Real 5177 is a `NEW_ACTIVITY_FURNITURE_BROADCAST` holding only 1517701, which lacks `progress`.
+pub(crate) const ZERO_BANNER: u32 = 5177;
 /// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
 pub(crate) const SUMMER: u32 = 2014;
 /// A `MISTTRIAL` with nothing else; schedule 1's level row is `MIST_TRIAL_LEVEL`.
@@ -99,9 +99,11 @@ pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
 /// Pays `NOT_MATERIAL` and three `GEM`.
 pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
-pub(crate) const NURSERY_WATCHER: u32 = 1_517_701;
-/// Auto-grant.
-pub(crate) const NURSERY_AUTO_WATCHER: u32 = 1_517_702;
+pub(crate) const ZERO_WATCHER: u32 = 1_517_701;
+/// Test-only auto-grant twin of 1517701.
+pub(crate) const ZERO_AUTO_WATCHER: u32 = 1_517_702;
+/// The `PLAYER_LEVEL` both `ZERO_BANNER` watchers name.
+pub(crate) const ZERO_WATCHER_LEVEL: u32 = 5;
 pub(crate) const AUTO_PARAM: u32 = 7;
 /// `SUMMER`'s accumulable exhibition watcher on `SUMMER_VALUE`, to 3.
 pub(crate) const SUMMER_ACCUMULATE: u32 = 12_014_002;
@@ -683,10 +685,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
         watchers: vec![WATCHER, AUTO_WATCHER, DISUSED_WATCHER, MIXED_WATCHER],
         dungeons: vec![DUNGEON],
     };
-    let nursery_banner = NewActivityRow {
-        activity_id: NURSERY_BANNER,
+    let zero_banner = NewActivityRow {
+        activity_id: ZERO_BANNER,
         activity_type: TypeName::Known(NewActivityType::GeneralBanner),
-        watchers: vec![NURSERY_WATCHER, NURSERY_AUTO_WATCHER],
+        watchers: vec![ZERO_WATCHER, ZERO_AUTO_WATCHER],
         ..NewActivityRow::default()
     };
     let other = NewActivityRow {
@@ -892,6 +894,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
     };
     let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
     let chess_level = WatcherTriggerType::ChessReachLevel;
+    let zero_level = TriggerConfig {
+        trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
+        params: [&*ZERO_WATCHER_LEVEL.to_string(), "", "", "", ""].map(Box::from),
+    };
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -901,10 +907,15 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(SUMMER_ACCUMULATE, accumulable, [SUMMER_VALUE, 0], 3),
         exhibition_watcher(SUMMER_SETTLE, settle, [SUMMER_RUN, 10], 2),
         exhibition_watcher(SUMMER_NURSERY, accumulable, [NURSERY_LEVEL, 0], 5),
-        exhibition_watcher(NURSERY_WATCHER, accumulable, [NURSERY_LEVEL, 0], 2),
         ActivityWatcherRow {
-            is_auto_grant: true,
-            ..exhibition_watcher(NURSERY_AUTO_WATCHER, accumulable, [NURSERY_LEVEL, 0], 2)
+            trigger_config: zero_level.clone(),
+            progress: 0,
+            ..watcher_row(ZERO_WATCHER, "", false)
+        },
+        ActivityWatcherRow {
+            trigger_config: zero_level,
+            progress: 0,
+            ..watcher_row(ZERO_AUTO_WATCHER, "", true)
         },
         exhibition_watcher(AMUSEMENT_WATCHER, stage, [AMUSEMENT_STAGE, 0], 1),
         exhibition_watcher(V2_ROOM_WATCHER, room, [V2_ROOM_GALLERY, 0], 1),
@@ -1016,7 +1027,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let activities = vec![
         banner,
         other,
-        nursery_banner,
+        zero_banner,
         summer,
         kind(EFFIGY, NewActivityType::Effigy),
         with_watchers(

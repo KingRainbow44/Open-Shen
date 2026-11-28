@@ -103,7 +103,7 @@ pub(crate) fn notify_kills(world: &mut World, scene: Entity) {
     );
 }
 
-/// Official `onPlayerPostEnterScene`; only `dungeon_id` reaches the 7.2 client.
+/// Official `onPlayerPostEnterScene`.
 pub(crate) fn notify_revise_level(world: &mut World, scene: Entity, uid: Uid) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;

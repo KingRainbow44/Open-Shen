@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     LeyLineChallengeTeamRecord,
 };
 use open_shen_resources::{
-    LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables, NewActivityType, Table,
+    LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables, NewActivityType, Table, TypeName,
 };
 use open_shen_types::{AvatarId, DungeonId, Retcode, TimeZone, UnixMillis};
 
@@ -20,7 +20,7 @@ use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
 use crate::kind::ActivityKind;
 use crate::proto::{LeyLineClearBin, LeyLineDetailBin, LeyLineTeamBin};
-use crate::record::{read_detail, write_detail};
+use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
@@ -106,6 +106,50 @@ pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin
             true
         }
     }
+}
+
+/// What a friend's profile shows of the player's Stygian Onslaught (`SocialDetail` 37 to 39).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeyLineProfile {
+    pub schedule_id: u32,
+    pub difficulty: u32,
+    pub best_time_s: u32,
+}
+
+/// The latest season's hardest clear; the 7.2 client shows it only while that season is current.
+pub(crate) fn profile_record<'a>(
+    clears: impl IntoIterator<Item = &'a LeyLineClearBin>,
+) -> Option<LeyLineProfile> {
+    let latest = clears
+        .into_iter()
+        .max_by_key(|clear| (clear.schedule_id, clear.difficulty))?;
+    Some(LeyLineProfile {
+        schedule_id: latest.schedule_id,
+        difficulty: latest.difficulty,
+        best_time_s: latest.cost_time_s,
+    })
+}
+
+/// Every Stygian Onslaught record counts, open or closed, as a clear outlives its activity.
+pub fn ley_line_profile(world: &World, player: Entity) -> Option<LeyLineProfile> {
+    let activities = world.get::<Activities>(player)?;
+    let rows = &world.resource::<GameData>().0.activity().activities;
+    let ley_line = TypeName::Known(NewActivityType::LeyLineChallenge);
+
+    let mut clears = Vec::new();
+    for (activity, _) in activities.iter() {
+        let of_type = rows
+            .get(activity.0)
+            .is_some_and(|row| row.activity_type == ley_line);
+        if !of_type {
+            continue;
+        }
+        if let Some(detail) = read_detail::<LeyLineDetailBin>(world, player, *activity) {
+            clears.extend(detail.best_clears);
+        }
+    }
+
+    profile_record(&clears)
 }
 
 /// The team confirm's checks, then the difficulty's dungeon at the level's revise level.
@@ -384,6 +428,30 @@ mod tests {
         assert_eq!(best(&detail), [(13, 1, 60), (13, 2, 120), (12, 1, 150)]);
     }
 
+    #[test]
+    fn the_profile_shows_the_latest_season_hardest_clear_with_its_time() {
+        let clears = [
+            clear(12, 6, 70),
+            clear(13, 2, 120),
+            clear(13, 4, 150),
+            clear(13, 1, 60),
+        ];
+
+        let profile = profile_record(&clears);
+
+        let expected = LeyLineProfile {
+            schedule_id: 13,
+            difficulty: 4,
+            best_time_s: 150,
+        };
+        assert_eq!(profile, Some(expected));
+    }
+
+    #[test]
+    fn no_clear_shows_no_profile_record() {
+        assert_eq!(profile_record(&[]), None);
+    }
+
     fn confirm(
         difficulty: u32,
         teams: &[&[u32]],
@@ -627,6 +695,24 @@ mod tests {
             settles(&mut harness),
             [(true, true, 1, 120), (true, false, 1, 150)]
         );
+    }
+
+    #[test]
+    fn the_profile_reads_the_kept_clears_after_the_activity_closed() {
+        let mut harness = Harness::open(LEY_LINE);
+        let profile = |harness: &Harness| ley_line_profile(&harness.world, harness.player);
+        assert_eq!(profile(&harness), None);
+
+        won(&mut harness, 1, 90);
+        won(&mut harness, 3, 0);
+        harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
+
+        let expected = LeyLineProfile {
+            schedule_id: LEY_LINE_SEASON,
+            difficulty: 1,
+            best_time_s: 90,
+        };
+        assert_eq!(profile(&harness), Some(expected));
     }
 
     #[test]

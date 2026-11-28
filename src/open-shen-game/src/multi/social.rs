@@ -4,11 +4,17 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bevy_ecs::query::QueryState;
+#[cfg(feature = "feature-activity")]
+use open_shen_common::proto::BriefStat;
 use open_shen_common::proto::{PlayerBrief, PlayerHomeBrief, ShowAvatarBlobs};
+#[cfg(feature = "feature-activity")]
+use open_shen_common::{LEY_LINE_BEST_TIME_S, LEY_LINE_DIFFICULTY, LEY_LINE_SCHEDULE_ID};
 use open_shen_ecs::prelude::{
     Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
     With, World,
 };
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::ley_line::ley_line_profile;
 #[cfg(feature = "feature-home")]
 use open_shen_feature_home::FriendEnterHomeOptionChanged;
 #[cfg(feature = "feature-home")]
@@ -425,7 +431,7 @@ fn on_friend_option_changed(world: &mut World, changed: &FriendEnterHomeOptionCh
     }
 }
 
-fn mark_changed(world: &mut World, player: Entity) {
+pub(crate) fn mark_changed(world: &mut World, player: Entity) {
     if let Ok(mut player) = world.get_entity_mut(player) {
         player.insert(BriefChanged);
     }
@@ -479,12 +485,35 @@ fn publish_brief(world: &mut World, player: Entity) {
 
 /// Official `fillMpBriefData`, reading `checkMpModeAvailability` at publish time.
 fn brief_of(world: &World, player: Entity) -> PlayerBrief {
-    PlayerBrief {
+    let mut brief = PlayerBrief {
         mp_available: mp_mode_available(world, player).is_ok(),
         home: home_brief(world, player),
         ..profile::brief(world, player)
-    }
+    };
+    add_ley_line_stats(world, player, &mut brief);
+    brief
 }
+
+/// The Stygian Onslaught record a friend's `SocialDetail` carries at 37 to 39.
+#[cfg(feature = "feature-activity")]
+fn add_ley_line_stats(world: &World, player: Entity, brief: &mut PlayerBrief) {
+    let Some(record) = ley_line_profile(world, player) else {
+        return;
+    };
+    let stat = |kind, value| BriefStat {
+        kind,
+        value,
+        ..BriefStat::default()
+    };
+    brief.stats.extend([
+        stat(LEY_LINE_DIFFICULTY, record.difficulty),
+        stat(LEY_LINE_BEST_TIME_S, record.best_time_s),
+        stat(LEY_LINE_SCHEDULE_ID, record.schedule_id),
+    ]);
+}
+
+#[cfg(not(feature = "feature-activity"))]
+fn add_ley_line_stats(_: &World, _: Entity, _: &mut PlayerBrief) {}
 
 /// Official `fillHomeBriefData`, as far as an offline owner's visit reads it.
 #[cfg(feature = "feature-home")]

@@ -342,6 +342,9 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
         &TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into())
     );
     assert!(quest.subs.get(QuestId(90201)).unwrap().accept.is_none());
+    let finish = &quest.subs.get(QuestId(90102)).unwrap().finish_exec;
+    let values: Vec<&str> = finish.iter().map(|exec| &*exec.params[1]).collect();
+    assert_eq!(values, ["1", "2"]);
     assert_eq!(quest.talk.talks_of(MainQuestId(901)), [TalkId(90101)]);
     assert_eq!(quest.talk.talks.len(), 2);
     let giving = quest.giving.givings.get(9011).unwrap();

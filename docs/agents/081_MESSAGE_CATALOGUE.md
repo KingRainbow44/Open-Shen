@@ -82,7 +82,7 @@ Recovering the next message mechanically:
 | [open-shen-world-gadget](#open-shen-world-gadget) | 34 | 33 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
 | [open-shen-world-combat](#open-shen-world-combat) | 39 | 39 | 0 | 0 |
-| [open-shen-world-dungeon](#open-shen-world-dungeon) | 45 | 43 | 2 | 0 |
+| [open-shen-world-dungeon](#open-shen-world-dungeon) | 45 | 44 | 1 | 0 |
 | [open-shen-world-play](#open-shen-world-play) | 23 | 16 | 0 | 7 |
 | [open-shen-world-home](#open-shen-world-home) | 47 | 47 | 0 | 0 |
 | [open-shen-feature-home](#open-shen-feature-home) | 69 | 69 | 0 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1247 | 41 | 128 |
-| **Distinct messages** | 1338 | 1176 | 35 | 127 |
+| **All rows** | 1416 | 1248 | 40 | 128 |
+| **Distinct messages** | 1338 | 1177 | 34 | 127 |
 
 ## open-shen-game
 
@@ -1353,7 +1353,7 @@ Folder `crates/open-shen-world-dungeon`. Dungeon entry, candidate teams, revive 
 | `DungeonPlayerDieRsp` | S->C | 5880 | retcode | mapped | id and fields: dump name | `src/handlers.rs` `on_player_die` |
 | `DungeonRestartReq` | C->S | 7857 | none | mapped | id: cmd id getter, logged packets (the reward panel's Continue Challenge button) | `src/handlers.rs` `on_restart` |
 | `DungeonRestartRsp` | S->C | 9666 | retcode, dungeon_id | mapped | id and fields: dump name | `src/handlers.rs` `on_restart` |
-| `DungeonReviseLevelNotify` | S->C | 7864 | dungeon_id, revise_level*, scene_level* | partial | id and fields: dump name (dungeon_id); not mapped: revise_level, scene_level (7.0 carries them at 4 and 12, 7.2 leaves them out) | `src/data.rs` `notify_revise_level` |
+| `DungeonReviseLevelNotify` | S->C | 7864 | dungeon_id, revise_level, scene_level | mapped | id and fields: dump name (dungeon_id); field shape (revise_level 3, read by the client's level readers; scene_level 12 by elimination, 7.0's number) | `src/data.rs` `notify_revise_level` |
 | `DungeonSlipRevivePointActivateReq` | C->S | 21374 | slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
 | `DungeonSlipRevivePointActivateRsp` | S->C | 22091 | retcode, slip_revive_point_id | mapped | id and fields: dump name | `src/points.rs` `on_slip_revive_point_activate` |
 | `DungeonWayPointActivateReq` | C->S | 27218 | way_point_id | mapped | id and fields: dump name | `src/points.rs` `on_way_point_activate` |
@@ -2144,7 +2144,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Dungeons and plays
 
-37. `DungeonPlayerDieNotify`, `DungeonReviseLevelNotify` (world-dungeon, game): `murderer_entity_id`, `revise_level` and `scene_level` are unmapped: no killer entity, no level revise for the client. `DungeonDataNotify`'s map keys are unverified (no 7.2 `DungeonDataType`). `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` (14), `DungeonRestartReq` (7857) and `DungeonRestartInviteReplyReq` (27209) were recovered.
+37. `DungeonPlayerDieNotify` (world-dungeon, game): `murderer_entity_id` is unmapped: no killer entity. `DungeonReviseLevelNotify`'s `revise_level` (3) and `scene_level` (12) were recovered. `DungeonDataNotify`'s map keys are unverified (no 7.2 `DungeonDataType`). `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` (14), `DungeonRestartReq` (7857) and `DungeonRestartInviteReplyReq` (27209) were recovered.
 38. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
 39. `CoinCollectChooseSkillReq` (feature-activity): the coin collect skill choice has a 7.2 type but no id. `GalleryStopNotify.reason` was recovered (14).
 40. Play nested fields (world-play): three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.

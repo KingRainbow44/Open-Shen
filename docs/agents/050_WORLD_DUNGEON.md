@@ -505,7 +505,7 @@ config ids); the 7.2 dump has no such enum, so the 3.4 numbers are assumed (081)
   `levelRevise`, a tower level's `monsterLevel`), `scene_level` official
   `AbilityComp::getDungeonReviseLevel`: that revise plus 1, through world-combat's
   `adjust_monster_level` at the `DungeonWorldLevel` of a dynamic level dungeon. The 7.2 message
-  maps only `dungeon_id` (081).
+  carries all three (009, PRO-310).
 - `relax_time` (official `useItemAddDungeonCondTime` past its item checks, then
   `relaxTimeRestriction`): the player's instance (`NotInDungeon` without one), `play_type` 0 or
   the row's play type code (official `DungeonPlayType`: none 0, foggy maze 1, trial avatar 2,
@@ -649,7 +649,8 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
   cost check passes, 062's `pick_op_bonus` (official `tryGetMaxDropCountInDungeon`) gives the
   rolls and the seam spends the bonus with `use_op_bonus` after the grant (062 "Operation
   activities"). 7.2's
-  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only `SOURCE_TYPE_DUNGEON`.
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows (artifact domains, newer than 3.4) count as
+  `SOURCE_TYPE_DUNGEON` ones.
 - The seam answers a claim with `GadgetAutoPickDropInfoNotify` of what it granted (official
   `ACTION_REASON_DUNGEON_STATUE_DROP` sets `is_show_gadget_auto_pick_drop_info_notify`), which the
   7.2 client's reward panel is believed to wait on (runtime check pending).
