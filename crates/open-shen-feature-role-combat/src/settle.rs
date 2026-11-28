@@ -10,12 +10,25 @@ use crate::run::RoleCombat;
 /// Server-only (079): what an act pays in coin, 0 until it is recovered.
 const LEVEL_REWARD_COIN: i64 = 0;
 
-/// An act's dungeon settled: its coin paid, then 677's info; `None` outside a run.
+/// How an act's dungeon ended, as the game's seam reads it from the dungeon settle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActOutcome {
+    Success,
+    Fail,
+    /// A stage quit or a scene teardown.
+    Cancel,
+}
+
+/// A won act's coin paid, then 677's info; `None` outside a run or for a lost or quit act.
 pub fn on_act_settled(
     world: &mut World,
     player: Entity,
+    outcome: ActOutcome,
     use_time: u32,
 ) -> Option<RoleCombatSettleInfo> {
+    if outcome != ActOutcome::Success {
+        return None;
+    }
     world.get::<RoleCombat>(player)?.run.as_ref()?;
 
     let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
@@ -67,7 +80,7 @@ mod tests {
         let mut harness = started();
         let player = harness.player;
 
-        let info = on_act_settled(&mut harness.world, player, 95).unwrap();
+        let info = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95).unwrap();
 
         let act_result = RoleCombatActResult {
             difficulty_id: DIFFICULTY,
@@ -88,10 +101,21 @@ mod tests {
         let mut harness = started();
         let player = harness.player;
 
-        on_act_settled(&mut harness.world, player, 95);
+        on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
         harness.settle();
 
         assert!(harness.sent_of::<RoleCombatCoinChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_lost_or_cancelled_act_has_no_info() {
+        let mut harness = started();
+        let player = harness.player;
+
+        let lost = on_act_settled(&mut harness.world, player, ActOutcome::Fail, 95);
+        let cancelled = on_act_settled(&mut harness.world, player, ActOutcome::Cancel, 95);
+
+        assert_eq!((lost, cancelled), (None, None));
     }
 
     #[test]
@@ -99,6 +123,9 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
 
-        assert_eq!(on_act_settled(&mut harness.world, player, 95), None);
+        assert_eq!(
+            on_act_settled(&mut harness.world, player, ActOutcome::Success, 95),
+            None
+        );
     }
 }

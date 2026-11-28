@@ -14,7 +14,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 
-pub use settle::on_act_settled;
+pub use settle::{ActOutcome, on_act_settled};
 
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
 pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
