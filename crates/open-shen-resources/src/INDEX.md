@@ -360,6 +360,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
   `itemID`).
 - `excel/npc.rs`: `NpcRow`, the id alone.
+- `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
+  `OpActivityRow`, and both schedule overlays checked as official `checkDb*Config` (062).
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
@@ -556,6 +558,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MaterialDeleteExcelConfig`: `id`, `expireType`, `expireTimeParam`, `returnItemMap`,
   `roundType`), read into `ItemTables::material_deletes`; a non-material, a zero count down, a
   delay outside 1 to 54 weeks, a bad date, a seed with returns or a bad return fails the load.
+- `server/op_activity_schedule.rs`: `OpActivityScheduleRow`, a row of the optional
+  `Server/OpActivitySchedule.json` (official op activity windows in UTC), read by the game.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource` (`Curated` seen in game or
   maintainer-confirmed, `Inferred` hand-written and unchecked, `Extracted` server-only overlay
   rows), the optional
@@ -571,6 +575,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `optionFlag` and `battlePassPlan`), written onto `BattlePassScheduleRow::reward_plan`; a schedule
   the excel lacks, one listed twice, a row without options, or an option value that is no level
   band fails the load.
+- `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
+  `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
   `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
   `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by

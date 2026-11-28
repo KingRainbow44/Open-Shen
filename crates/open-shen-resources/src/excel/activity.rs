@@ -10,6 +10,7 @@ use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
+use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::salvage::SalvageTables;
@@ -989,6 +990,7 @@ pub struct ActivityTables {
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
     pub trial_avatar: TrialAvatarActivityTables,
+    pub op: OpActivityTables,
 }
 
 impl ActivityTables {
@@ -1060,6 +1062,7 @@ impl ActivityTables {
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
+            op: OpActivityTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -1116,6 +1119,7 @@ impl ActivityTables {
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
         counts.extend(self.trial_avatar.row_counts());
+        counts.extend(self.op.row_counts());
         counts
     }
 }

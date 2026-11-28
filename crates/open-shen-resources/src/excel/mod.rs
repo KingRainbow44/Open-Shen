@@ -35,6 +35,7 @@ pub(crate) mod mail;
 pub(crate) mod matching;
 pub(crate) mod monster;
 pub(crate) mod npc;
+pub(crate) mod op_activity;
 pub(crate) mod personal_line;
 pub(crate) mod player;
 pub(crate) mod quest;
@@ -86,8 +87,9 @@ pub(crate) fn warn_unknown<R>(
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct IdCount {
-    #[serde(alias = "itemId")]
+    #[serde(alias = "itemId", alias = "ItemId")]
     id: ItemId,
+    #[serde(alias = "Count")]
     count: u32,
 }
 

@@ -1,0 +1,408 @@
+//! Sign-in and op activity rows and their schedules, checked as official loads them.
+
+use open_shen_types::{ItemCount, UnixMillis};
+use serde::Deserialize;
+
+use crate::error::PackError;
+use crate::excel::item_counts;
+use crate::excel::quest::{Typed, drop_padding};
+use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::json::{Presence, read_rows};
+use crate::pack::PackDir;
+use crate::server::op_activity_schedule::OpActivityScheduleRow;
+use crate::server::sign_in_schedule::SignInScheduleRow;
+use crate::table::{MultiTable, Row, Table};
+
+const SIGN_IN_COND_EXCEL: &str = "ExcelBinOutput/SignInCondExcelConfigData.json";
+const SIGN_IN_DAY_EXCEL: &str = "ExcelBinOutput/SignInDayExcelConfigData.json";
+const OP_ACTIVITY_EXCEL: &str = "ExcelBinOutput/OpActivityExcelConfigData.json";
+const SIGN_IN_SCHEDULE_OVERLAY: &str = "Server/SignInSchedule.json";
+const OP_ACTIVITY_SCHEDULE_OVERLAY: &str = "Server/OpActivitySchedule.json";
+
+/// 3.4 `SignInCondType`; 7.2 rows use only the player level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInCondType {
+    PlayerLevel,
+}
+
+impl TypeNamed for SignInCondType {
+    fn from_excel_name(name: &str) -> Option<Self> {
+        (name == "SIGN_IN_COND_PLAYER_LEVEL").then_some(Self::PlayerLevel)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SignInCond {
+    #[serde(rename = "type")]
+    pub kind: TypeName<SignInCondType>,
+    pub param_list: Vec<u32>,
+}
+
+impl Typed for SignInCond {
+    fn is_padding(&self) -> bool {
+        self.kind.is_blank()
+    }
+}
+
+/// `SignInCondExcelConfigData`, the open conds of one sign-in config.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SignInCondRow {
+    pub config_id: u32,
+    #[serde(deserialize_with = "drop_padding")]
+    pub cond_list: Vec<SignInCond>,
+}
+
+impl Row for SignInCondRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
+/// `SignInDayExcelConfigData`, one day's rewards; 7.2 spells its keys in PascalCase.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct SignInDayRow {
+    pub config_id: u32,
+    pub day_count: u32,
+    #[serde(deserialize_with = "item_counts")]
+    pub reward_item_list: Vec<ItemCount>,
+}
+
+impl Row for SignInDayRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
+/// `OpActivityExcelConfigData`, a double drop activity and its daily bonus count.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OpActivityRow {
+    pub op_activity_id: u32,
+    pub bonus_value: u32,
+}
+
+impl Row for OpActivityRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.op_activity_id
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct OpActivityTables {
+    /// Empty when the pack has no `Server/SignInSchedule.json`.
+    pub sign_in_schedules: Table<SignInScheduleRow>,
+    /// Empty when the pack has no `Server/OpActivitySchedule.json`.
+    pub op_activity_schedules: Table<OpActivityScheduleRow>,
+    pub sign_in_conds: Table<SignInCondRow>,
+    /// By `ConfigId`, each config's days in file order.
+    pub sign_in_days: MultiTable<SignInDayRow>,
+    pub op_activities: Table<OpActivityRow>,
+}
+
+impl OpActivityTables {
+    pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        let sign_in_conds = super::activity::table(pack, SIGN_IN_COND_EXCEL, errors);
+        let op_activities = super::activity::table(pack, OP_ACTIVITY_EXCEL, errors);
+        let sign_in_days = read_rows(pack, SIGN_IN_DAY_EXCEL, Presence::Optional)
+            .map(|rows| MultiTable::from_rows(SIGN_IN_DAY_EXCEL, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                MultiTable::default()
+            });
+        let sign_in_schedules = read_rows(pack, SIGN_IN_SCHEDULE_OVERLAY, Presence::Optional)
+            .and_then(|rows| {
+                check_sign_in_schedules(SIGN_IN_SCHEDULE_OVERLAY, rows, &sign_in_conds)
+            })
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                Table::default()
+            });
+        let op_activity_schedules =
+            read_rows(pack, OP_ACTIVITY_SCHEDULE_OVERLAY, Presence::Optional)
+                .and_then(|rows| {
+                    check_op_activity_schedules(OP_ACTIVITY_SCHEDULE_OVERLAY, rows, &op_activities)
+                })
+                .unwrap_or_else(|error| {
+                    errors.push(error);
+                    Table::default()
+                });
+
+        Self {
+            sign_in_schedules,
+            op_activity_schedules,
+            sign_in_conds,
+            sign_in_days,
+            op_activities,
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> [usize; 5] {
+        [
+            self.sign_in_schedules.len(),
+            self.op_activity_schedules.len(),
+            self.sign_in_conds.len(),
+            self.sign_in_days.len(),
+            self.op_activities.len(),
+        ]
+    }
+}
+
+/// Official `rewriteDbSignInConfig` and `checkDbSignInConfig`: a bad window or config fails.
+fn check_sign_in_schedules(
+    path: &str,
+    rows: Vec<SignInScheduleRow>,
+    conds: &Table<SignInCondRow>,
+) -> Result<Table<SignInScheduleRow>, PackError> {
+    for (row, schedule) in rows.iter().enumerate() {
+        check_window(path, row, schedule.begin_time, schedule.end_time)?;
+        if !conds.contains(schedule.config_id) {
+            let message = format!("config {} has no sign-in cond row", schedule.config_id);
+            let path = path.to_owned();
+            return Err(PackError::Invalid { path, row, message });
+        }
+    }
+
+    Table::from_rows(path, rows)
+}
+
+/// Official `rewriteDbOpActivityConfig` and `checkDbOpActivityConfig`: no overlap per activity.
+fn check_op_activity_schedules(
+    path: &str,
+    rows: Vec<OpActivityScheduleRow>,
+    activities: &Table<OpActivityRow>,
+) -> Result<Table<OpActivityScheduleRow>, PackError> {
+    for (row, schedule) in rows.iter().enumerate() {
+        check_window(path, row, schedule.begin_time, schedule.end_time)?;
+        if !activities.contains(schedule.activity_id) {
+            let message = format!("op activity {} has no excel row", schedule.activity_id);
+            let path = path.to_owned();
+            return Err(PackError::Invalid { path, row, message });
+        }
+        if let Some(earlier) = rows[..row]
+            .iter()
+            .find(|earlier| overlap(earlier, schedule))
+        {
+            let message = format!(
+                "overlaps schedule {} of the same activity",
+                earlier.schedule_id
+            );
+            let path = path.to_owned();
+            return Err(PackError::Invalid { path, row, message });
+        }
+    }
+
+    Table::from_rows(path, rows)
+}
+
+fn check_window(
+    path: &str,
+    row: usize,
+    begin: UnixMillis,
+    end: UnixMillis,
+) -> Result<(), PackError> {
+    if begin < end {
+        return Ok(());
+    }
+    let message = format!("ends at {}, not after its begin {}", end.0, begin.0);
+    Err(PackError::Invalid {
+        path: path.to_owned(),
+        row,
+        message,
+    })
+}
+
+fn overlap(first: &OpActivityScheduleRow, second: &OpActivityScheduleRow) -> bool {
+    first.activity_id == second.activity_id
+        && first.begin_time < second.end_time
+        && second.begin_time < first.end_time
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIGN_IN: &str = "Server/SignInSchedule.json";
+    const OP: &str = "Server/OpActivitySchedule.json";
+
+    fn sign_in(schedule_id: u32, config_id: u32, begin: u64, end: u64) -> SignInScheduleRow {
+        SignInScheduleRow {
+            schedule_id,
+            config_id,
+            begin_time: UnixMillis(begin),
+            end_time: UnixMillis(end),
+        }
+    }
+
+    fn op(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> OpActivityScheduleRow {
+        OpActivityScheduleRow {
+            schedule_id,
+            activity_id,
+            begin_time: UnixMillis(begin),
+            end_time: UnixMillis(end),
+        }
+    }
+
+    fn conds() -> Table<SignInCondRow> {
+        let row = SignInCondRow {
+            config_id: 1001,
+            ..SignInCondRow::default()
+        };
+        Table::from_rows("conds", vec![row]).unwrap()
+    }
+
+    fn activities() -> Table<OpActivityRow> {
+        let row = |op_activity_id| OpActivityRow {
+            op_activity_id,
+            bonus_value: 3,
+        };
+        Table::from_rows("activities", vec![row(201), row(202)]).unwrap()
+    }
+
+    #[test]
+    fn sign_in_schedules_load_keyed_by_schedule_id_and_may_be_empty() {
+        let rows = vec![sign_in(2, 1001, 100, 200), sign_in(1, 1001, 150, 300)];
+
+        let table = check_sign_in_schedules(SIGN_IN, rows, &conds()).unwrap();
+        let empty = check_sign_in_schedules(SIGN_IN, Vec::new(), &conds()).unwrap();
+
+        let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
+        assert_eq!(ids, [1, 2]);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn a_sign_in_schedule_given_twice_or_with_an_empty_window_fails_the_load() {
+        let twice = vec![sign_in(1, 1001, 100, 200), sign_in(1, 1001, 300, 400)];
+        let empty = vec![sign_in(1, 1001, 100, 200), sign_in(2, 1001, 200, 200)];
+        let backwards = vec![sign_in(3, 1001, 300, 200)];
+
+        let twice = check_sign_in_schedules(SIGN_IN, twice, &conds()).unwrap_err();
+        let empty = check_sign_in_schedules(SIGN_IN, empty, &conds()).unwrap_err();
+        let backwards = check_sign_in_schedules(SIGN_IN, backwards, &conds()).unwrap_err();
+
+        assert!(matches!(twice, PackError::DuplicateKey { .. }));
+        assert!(
+            matches!(empty, PackError::Invalid { row: 1, .. }),
+            "{empty}"
+        );
+        assert!(
+            matches!(backwards, PackError::Invalid { row: 0, .. }),
+            "{backwards}"
+        );
+    }
+
+    #[test]
+    fn a_sign_in_schedule_naming_a_config_without_conds_fails_the_load() {
+        let rows = vec![sign_in(1, 1001, 100, 200), sign_in(2, 9999, 100, 200)];
+
+        let error = check_sign_in_schedules(SIGN_IN, rows, &conds()).unwrap_err();
+
+        assert!(
+            matches!(error, PackError::Invalid { row: 1, .. }),
+            "{error}"
+        );
+        assert!(error.to_string().contains("9999"), "{error}");
+    }
+
+    #[test]
+    fn op_activity_schedules_load_keyed_by_schedule_id_and_may_be_empty() {
+        let rows = vec![
+            op(3, 202, 100, 200),
+            op(1, 201, 100, 200),
+            op(2, 201, 200, 300),
+        ];
+
+        let table = check_op_activity_schedules(OP, rows, &activities()).unwrap();
+        let empty = check_op_activity_schedules(OP, Vec::new(), &activities()).unwrap();
+
+        let ids: Vec<u32> = table.iter().map(|row| row.schedule_id).collect();
+        assert_eq!(ids, [1, 2, 3]);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn an_op_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load() {
+        let twice = vec![op(1, 201, 100, 200), op(1, 202, 100, 200)];
+        let empty = vec![op(1, 201, 300, 300)];
+
+        let twice = check_op_activity_schedules(OP, twice, &activities()).unwrap_err();
+        let empty = check_op_activity_schedules(OP, empty, &activities()).unwrap_err();
+
+        assert!(matches!(twice, PackError::DuplicateKey { .. }));
+        assert!(
+            matches!(empty, PackError::Invalid { row: 0, .. }),
+            "{empty}"
+        );
+    }
+
+    #[test]
+    fn an_op_activity_schedule_naming_an_unknown_activity_fails_the_load() {
+        let rows = vec![op(1, 201, 100, 200), op(2, 999, 100, 200)];
+
+        let error = check_op_activity_schedules(OP, rows, &activities()).unwrap_err();
+
+        assert!(
+            matches!(error, PackError::Invalid { row: 1, .. }),
+            "{error}"
+        );
+        assert!(error.to_string().contains("999"), "{error}");
+    }
+
+    #[test]
+    fn two_overlapping_schedules_of_one_op_activity_fail_the_load() {
+        let rows = vec![
+            op(1, 201, 100, 200),
+            op(2, 202, 150, 250),
+            op(3, 201, 199, 300),
+        ];
+
+        let error = check_op_activity_schedules(OP, rows, &activities()).unwrap_err();
+
+        assert!(
+            matches!(error, PackError::Invalid { row: 2, .. }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn sign_in_rows_read_their_conds_and_day_rewards_without_padding() {
+        let cond = r#"{"JCDDGMCHOIN": 7, "condList": [{"paramList": [10, 0],
+            "type": "SIGN_IN_COND_PLAYER_LEVEL"}, {"paramList": [0, 0]}], "configId": 1001}"#;
+        let day = r#"{"ConfigId": 1001, "DayCount": 2, "PeriodId": 1, "RewardItemList":
+            [{"Count": 10, "ItemId": 104012, "Quality": 1}, {}, {}, {}, {}]}"#;
+
+        let cond: SignInCondRow = serde_json::from_str(cond).unwrap();
+        let day: SignInDayRow = serde_json::from_str(day).unwrap();
+
+        let level = SignInCond {
+            kind: TypeName::Known(SignInCondType::PlayerLevel),
+            param_list: vec![10, 0],
+        };
+        assert_eq!(cond.cond_list, [level]);
+        let reward = ItemCount {
+            item: open_shen_types::ItemId(104_012),
+            count: 10,
+        };
+        assert_eq!((day.config_id, day.day_count), (1001, 2));
+        assert_eq!(day.reward_item_list, [reward]);
+    }
+
+    #[test]
+    fn an_op_activity_row_reads_its_bonus_value() {
+        let json = r#"{"bonusList": [1011, 1008], "bonusType": "TYPE_DAILY", "bonusValue": 3,
+            "icon": 2, "opActivityId": 201, "tabText": "UI_OPACTIVITY_TAB_3"}"#;
+
+        let row: OpActivityRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.op_activity_id, row.bonus_value), (201, 3));
+    }
+}
