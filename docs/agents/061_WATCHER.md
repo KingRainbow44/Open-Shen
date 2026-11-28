@@ -2567,3 +2567,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     treasure seelie chests and the summer time races are still absent.
   - Stale lines fixed: `UNLOCK_SPECIFIC_FORGE_OR` is built (068, FEA-100) and
     `FINISH_DAILY_DELIVERY_NUM` too (FEA-359), so 54 battle pass kinds wait, not 55.
+- [11-27-2026] (22:13:07) `ACTIVITY_SCORE_EXCEED_VALUE` on `feat/feature-activity-hide-and-seek-score`
+  (QST-181, FEA-363), following sweep 3's correction (11-27 21:10). Official
+  `BaseActivity::addScoreWithLimit` raises `ActivityScoreExceedValueEvent` (activity, the amount
+  actually added) through `triggerActivityScoreChange`; `ActivityScoreExceedValueWatcher` adds
+  that amount when p0 is the activity and the player's record of it is opening, and is
+  refreshable: a watcher with no progress takes the opening activity's held score. A `Leaf`
+  entry; feature-activity's `add_score` reports it with what it added, and its refresh is
+  installed beside the exhibition one. 23 battle pass rows use it (p0 the activity); 53 battle
+  pass kinds wait, not 54. Its producer still has no caller: 062 Progress 11-27 22:13 says why
+  the hide and seek settle does not add score on main. Test (table) seen failing with no entry:
+  `activity_score_exceed_value_is_a_leaf_the_score_add_reports`; the matcher's are in
+  feature-activity's `watcher.rs`.

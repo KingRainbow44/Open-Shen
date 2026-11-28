@@ -2054,3 +2054,13 @@ None.
   every gallery shares that start and `prestart_moves_to_started_when_its_timer_fires` already
   pins the zero-duration case. The role banner note now names the Banner notice type, the
   duration's close timer and the probe list for the live trace (CHECKLIST L19-3).
+- [11-27-2026] (22:13:07) Hide and seek settle score, read for
+  `feat/feature-activity-hide-and-seek-score` (062 Progress 11-27 22:13): official
+  `settleHideAndSeek` adds each player's settle score list (`getSettleScoreVec` of the play's
+  series) to the hide and seek activity with `addScoreWithLimit` only when the play records
+  score, and only `startHideAndSeekByMatch` starts one that does; the draft and GM starts, the
+  only ones here, pass false, so "is_record_score is always false" above stays true and nothing
+  is built in the play. The settle itself (`HideAndSeekSettleNotify`, winners, cards, scores) is
+  not built: 7.2 has no command for that notify, and the score list reads
+  `ExhibitionScoreExcelConfig`'s display link, server-only
+  (079#exhibition-keys-series-and-displays).

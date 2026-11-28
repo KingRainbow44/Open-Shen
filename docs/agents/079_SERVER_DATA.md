@@ -220,6 +220,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-home-client-recovery`): the 7.2 client holds no follow field, so it is server data.
 - [11-27-2026] (13:24:00) The home blueprint cooldown slots entry (075,
   `feat/world-home-client-recovery`): the 7.2 client never reads the constant.
+- [11-27-2026] (22:13:07) A dated line under the exhibition keys, series and displays entry: the
+  exhibition score rows' display link (062, 051, `feat/feature-activity-hide-and-seek-score`).
 
 ## Entries
 
@@ -2030,6 +2032,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-26-2026] Series 10102 (hide and seek V3, activity 5111) and the 17 keys
   `V3_3/HideAndSeek_Gallery_V3` writes are seeded from the official 3.4 rows (062 "Exhibitions",
   051 L19); a hide and seek round's settle cards are the recording that confirms them.
+- [11-27-2026] The settle score lists (official `getSettleScoreVec`, the hide and seek settle's
+  activity score, 062 and 051 Progress 11-27 22:13) need `ExhibitionScoreExcelConfig`'s server
+  columns: each score row's `displayId` (its row counts only while that display's value is
+  non-zero) and `displayParamOrder` (which of the display's cond params a `DISPLAY_PARAM_FACTOR`
+  score multiplies). 7.2's rows keep only `id`, `seriesID`, `scoreType`, `score`, `showOut` and
+  the text. Derivation: each settle's `score_list` entries (`id` the score row, `param` its
+  value, `detail_param` the display param) pair the score row with the display whose condition
+  held that run; a `param` that is `score` times `detail_param` marks a factor row's param.
 
 ### Instable spray buff gacha
 

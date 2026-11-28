@@ -57,6 +57,7 @@ pub(crate) fn activity_info(
         expire_cond_list: record.conds_in(CondState::Expired),
         watcher_info_list,
         cur_score: record.score,
+        score_limit: record.score_limit,
         taken_reward_list: record.taken_score_rewards.iter().copied().collect(),
         is_play_open_anim: record.open_anim == OpenAnim::Played,
         is_banner_cleared: record.banner == BannerState::Cleared,

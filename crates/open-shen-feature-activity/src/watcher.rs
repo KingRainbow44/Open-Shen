@@ -22,6 +22,14 @@ use crate::send_to;
 pub(crate) fn install_refreshes(world: &mut World) {
     let kind = WatcherTriggerType::ExhibitionAccumulableValue;
     watcher::set_leaf_refresh(world, kind, accumulable_value_now);
+    let kind = WatcherTriggerType::ActivityScoreExceedValue;
+    watcher::set_leaf_refresh(world, kind, score_exceed_value_now);
+}
+
+/// Official `triggerActivityScoreChange`, after a score add that landed.
+pub(crate) fn on_score_added(world: &mut World, player: Entity, activity: ActivityId, added: u32) {
+    let kind = WatcherTriggerType::ActivityScoreExceedValue;
+    watcher::report_with_cx(world, player, kind, &(activity, added), score_exceed_value);
 }
 
 /// Official `triggerExhibition*ValueIncrease`, after every write that landed.
@@ -167,6 +175,34 @@ fn accumulable_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     (held != 0).then_some(Step::Add(held))
 }
 
+/// Official `ActivityScoreExceedValueWatcher`: p0 the activity, while its record is opening.
+fn score_exceed_value(
+    cx: &Cx,
+    config: &WatcherConfig,
+    &(activity, added): &(ActivityId, u32),
+) -> Option<Step> {
+    if config.param(0) != Some(activity.0) {
+        return None;
+    }
+    opening_score(cx, activity).map(|_| Step::Add(added))
+}
+
+/// Official `refreshProgressImpl`: only a watcher with no progress takes the held score.
+fn score_exceed_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    if cx.cur != 0 {
+        return None;
+    }
+    let held = opening_score(cx, ActivityId(config.param(0)?))?;
+    (held != 0).then_some(Step::Add(held))
+}
+
+/// The score of the player's record of `activity`, none unless it is opening now.
+fn opening_score(cx: &Cx, activity: ActivityId) -> Option<u32> {
+    let now = cx.world.resource::<WallClock>().now();
+    let record = cx.world.get::<Activities>(cx.player)?.get(activity)?;
+    record.is_opening(now).then_some(record.score)
+}
+
 /// Official `ExhibitionReplaceableValueSettleNumWatcher`: p0 the id, once per crossing of p1.
 fn replaceable_settle_num(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
     if config.param(0) != Some(change.id.0) {
@@ -188,7 +224,10 @@ fn send_watcher(world: &mut World, player: Entity, activity: ActivityId, id: u32
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::TypeName;
+
     use super::*;
+    use crate::score::{add_score, set_score_limit};
     use crate::testing::*;
 
     fn write(harness: &mut Harness, id: u32, field: ExhibitionField, value: u32) {
@@ -201,6 +240,77 @@ mod tests {
         let id = WatcherId::new(WatcherKind::Activity, watcher_id);
         let progress = watcher::progress(&harness.world, harness.player, id);
         progress.map_or(0, |progress| progress.cur)
+    }
+
+    fn add_score_mission(harness: &mut Harness, id: u32, activity: u32) -> WatcherId {
+        let id = WatcherId::new(WatcherKind::BattlePass, id);
+        let config = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::ActivityScoreExceedValue),
+            params: [activity.to_string().as_str(), "", "", "", ""].map(Box::from),
+            progress: 1_000,
+        };
+        watcher::add(&mut harness.world, harness.player, id, &config);
+        id
+    }
+
+    fn mission_cur(harness: &Harness, id: WatcherId) -> u32 {
+        let mission = watcher::progress(&harness.world, harness.player, id);
+        mission.map_or(0, |mission| mission.cur)
+    }
+
+    fn add(harness: &mut Harness, amount: u32) {
+        add_score(
+            &mut harness.world,
+            harness.player,
+            ActivityId(BANNER),
+            amount,
+        );
+    }
+
+    fn limited() -> Harness {
+        let mut harness = Harness::open(BANNER);
+        let player = harness.player;
+        set_score_limit(
+            &mut harness.world,
+            player,
+            ActivityId(BANNER),
+            SCORE_LIMIT_300,
+        );
+        harness
+    }
+
+    #[test]
+    fn a_score_add_moves_the_missions_of_its_activity_by_what_it_added() {
+        let mut harness = limited();
+        let banner = add_score_mission(&mut harness, 40_208, BANNER);
+        let other = add_score_mission(&mut harness, 79_909, OTHER);
+
+        add(&mut harness, 250);
+        assert_eq!(mission_cur(&harness, banner), 250);
+        add(&mut harness, 100);
+
+        assert_eq!(mission_cur(&harness, banner), 300);
+        assert_eq!(mission_cur(&harness, other), 0);
+    }
+
+    #[test]
+    fn a_new_mission_takes_the_held_score_once() {
+        let mut harness = limited();
+        add(&mut harness, 200);
+
+        let mission = add_score_mission(&mut harness, 40_208, BANNER);
+        add_score_mission(&mut harness, 40_208, BANNER);
+
+        assert_eq!(mission_cur(&harness, mission), 200);
+    }
+
+    #[test]
+    fn a_mission_of_a_closed_activity_takes_nothing() {
+        let mut harness = Harness::new();
+
+        let mission = add_score_mission(&mut harness, 40_208, BANNER);
+
+        assert_eq!(mission_cur(&harness, mission), 0);
     }
 
     #[test]

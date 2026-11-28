@@ -408,6 +408,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         equip::any_relic_upgrade,
         None,
     ),
+    leaf(T::ActivityScoreExceedValue),
     leaf(T::UnlockSpecificForgeOr),
     leaf(T::UnlockSpecificAnimalCodex),
     server(
@@ -1019,6 +1020,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn activity_score_exceed_value_is_a_leaf_the_score_add_reports() {
+        let mode = handler(T::ActivityScoreExceedValue).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
