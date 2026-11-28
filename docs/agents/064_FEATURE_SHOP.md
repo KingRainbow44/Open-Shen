@@ -865,82 +865,19 @@ Unit tests:
 - `save.rs`: `each_part_round_trips`, `each_part_matches_its_golden_bytes`,
   `schema_matches_the_lock_file`.
 
-In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (10.2 Shops, 10.3 Battle pass, 10.4 Top-up and
+recharge) under the feature each proves:
 
-- [ ] **In-game:** open Paimon's Bargains; the stardust and starglitter tabs list goods with their
-  limits and refresh dates.
-- [ ] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
-  the item arrives; relog and the count is still lower.
-- [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
-  the limit and nothing is charged.
-- [ ] **In-game:** with `sdk.pack_path` set and `[game.shop] free_recharge = false`, open the
-  crystal top-up page and press a Genesis Crystal pack; the waiting overlay closes, nothing is
-  charged or granted, and the page answers clicks again.
-- [ ] **In-game:** with `free_recharge` on, buy the 60 Genesis Crystal pack twice; 120 crystals,
-  then 60, the purchase page closes each time, and the reopened tab drops the first-purchase
-  bonus; record whether the client opens a payment page or calls the sdk.
-- [ ] **In-game:** with `free_recharge` on, buy the Blessing of the Welkin Moon; 300 crystals and
-  the day's 90 primogems arrive and the purchase page closes.
-- [ ] **In-game:** with a `battle-pass` calendar entry and `free_recharge` on, buy the Gnostic
-  Hymn, then on a fresh season the Gnostic Chorus, then with the Hymn bought the upgrade; each
-  unlocks as official (the Chorus and the upgrade add 10 levels and the Chorus reward).
-- [x] **In-game:** open the shop's Crystal Top-Up tab; the six crystal packs list with USD prices,
-  and the Recommended tab lists its products.
-- [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
-  after the next daily reset the daily primogems arrive with the card notice.
-- [ ] **In-game:** run `recharge card 101 @<uid>` on the console; 300 Genesis Crystals arrive with
-  the card, and the shop's Welkin page shows its days left.
-- [ ] **In-game:** run `recharge mcoin 6 @<uid>` twice on the console; the Genesis Crystals go up
-  by 12960, then by 8080, and the reopened Crystal Top-Up tab no longer shows the 6480 pack's
-  first-purchase bonus.
-- [x] **In-game:** open the Blessing of the Welkin Moon in the shop; its page reads 300 crystals at
-  once and 90 primogems a day for 30 days instead of the "Valid for 00 days! 0000" template, which
-  needs `card_product_type` 1.
-- [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
-  opens without a relog and lists its missions.
-- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
-  claim its points; the pass level bar moves.
-- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, reach level 1 (1000
-  points): on day one `give 204 1000` (Realm Currency, weekly mission 73017, 675 points) and
-  `give 101001 10` (Iron Chunk, daily mission 72003, 150 points) and claim both, then repeat the
-  Iron Chunk daily on the next two server days. Claim the level 1 free reward; the items arrive
-  and the reward shows as claimed after a relog.
-- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, run `recharge
-  battle-pass @<uid>` on the console; the Battle Pass shows the paid track unlocked without a
-  relog, and a reached level's paid reward can be claimed.
-- [ ] **In-game:** with a `battle-pass` calendar entry set through admin, choose reward plan 2 on
-  the level page; the track redraws with plan 2's rewards and keeps them after a relog, and a
-  reached level's plan 2 free reward can be claimed.
-- [ ] **In-game:** set a `battle-pass` calendar entry on schedule 3000 through admin and reach
-  level 1 without choosing a plan; the track shows plan 3's rewards (`1003001` free) and the
-  level 1 free reward can be claimed.
-- [ ] **In-game:** with the paid track unlocked, claim level 1's paid rewards on plan 1, then
-  choose plan 2; level 1's plan 2 paid rewards show as claimed with no red dot, and nothing more
-  arrives.
-- [ ] **In-game:** reach level 1, claim its plan 1 free reward, then choose plan 2; level 1's plan
-  2 free reward shows as claimed with no red dot, a claim of it is refused, and it still shows
-  claimed after a relog.
-- [ ] **In-game:** on a pack whose `Server/BattlePassRewardPlan.json` row for the running
-  season's schedule puts its options on plans 1 and 2, reach level 1 and claim all; one plan's
-  level 1 free reward arrives, and both plans show level 1's free reward as claimed.
-- [ ] **In-game:** with a `Server/BattlePassRewardPlan.json` row for the running season's schedule
-  (say plan 2 on every option), open the level page without choosing a plan; the track draws
-  plan 2's rewards, and a reached level's plan 2 free reward can be claimed.
-- [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- [ ] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
-  on sale match the official rotation for the current month from the 2020-10-01 anchor.
-- [ ] **In-game** (game `src/preset.rs`): set `[game.shop] rotate_anchor =
-  "2020-09-01T04:00:01+08:00"`, restart, open Paimon's Bargains; the monthly characters on sale
-  are the pair the default rotation shows next month.
-- [ ] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
-  516005) once; hidden achievement 81230 shows as finished.
-- [ ] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any
-  goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target
-  finishes.
-- [ ] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901
-  --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items.";
-  the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is
-  under renovation (talk 6143501) and no `GetShopReq` is sent.
+- Shop lists, buys and limits: FEA-32, FEA-36.
+- Rotating goods and `[game.shop] rotate_anchor`: FEA-35.
+- Shop watchers, Aravinay's shop and Marjorie's souvenir shop: FEA-39.
+- The Recommended and Crystal Top-Up tabs: FEA-37.
+- Top-ups with `free_recharge` off and on: FEA-60, FEA-61.
+- Blessing of the Welkin Moon: FEA-63.
+- Console and admin product grants: FEA-65.
+- A season set through admin, its missions and level rewards: FEA-43, FEA-46, FEA-48.
+- Reward plans and plan switches: FEA-51, FEA-52.
+- The Gnostic Hymn, the Chorus, the upgrade and the console's paid track unlock: FEA-56.
 
 ## References
 
@@ -987,7 +924,7 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 - [x] `shop/watchers.rs` tests, then the four `PlayerBuyShopEvent` watchers from `apply_buy`, with
   061's `Leaf` entries and `report_with_cx`.
 - [x] Material type rows: 017's `MaterialType::code` and `ShopBuy::material_type`.
-- [ ] Rows naming 53 and 57: the 7.2 client's codes for the post-3.4 material type names.
+- [x] Rows naming 53 and 57: the 7.2 client's codes for the post-3.4 material type names.
 - [x] The paid track's admin unlock: `Product::BattlePass` from a `BATTLE_PASS` kind on 035's
   `GrantProduct` and `GrantProductOp`, and 034's `recharge battle-pass`.
 - [x] Report to the lead: `grant_product` returns `Result<(), Retcode>`, so 034's `GrantReport`
@@ -1501,3 +1438,11 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   shops use that the type table lacked now read with the client's codes (FEA-355). The two
   resources pin tests were seen failing first; the feature-shop test was rewritten for the new
   reading. In-game checks under FEA-40 and FEA-355, not run.
+- [11-28-2026] (07:47:58) Coverage sweep of the 26 open items against main
+  (`docs/plan-sweep-064-063-035`). No item is a GAP, so no code changed.
+  - DONE, rows naming 53 and 57: built 11-26-2026 (FEA-40); feature-shop `shop/watchers.rs`
+    `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes` and resources
+    `excel/item.rs` `a_post_3_4_material_type_carries_the_7_2_client_s_code`.
+  - STALE, the 25 open `**In-game:**` items of the Tests list (and its three ticked ones): copies
+    of the checks `docs/CATALOGUE.md` holds under FEA-32 to FEA-65, where their state lives. The
+    list now names the catalogue features.
