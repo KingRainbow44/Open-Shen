@@ -303,13 +303,13 @@ mod tests {
         harness.world.insert_resource(GameData(Arc::new(bare)));
         let daily = content(QuestContentType::FinishDailyDungeon, &[0, 0]);
         let weekly = content(QuestContentType::FinishWeeklyDungeon, &[0, 0]);
-        let finished = world(QuestTrigger::FinishDungeon {
-            dungeon_id: DAILY_DUNGEON,
-        });
+        let finished = |dungeon_id| world(QuestTrigger::FinishDungeon { dungeon_id });
 
         let cx = cx(&harness);
-        assert_eq!(finish_daily_dungeon(&cx, &daily, &finished), None);
-        assert_eq!(finish_weekly_dungeon(&cx, &weekly, &finished), None);
+        let daily_finished = finished(DAILY_DUNGEON);
+        let weekly_finished = finished(WEEKLY_DUNGEON);
+        assert_eq!(finish_daily_dungeon(&cx, &daily, &daily_finished), None);
+        assert_eq!(finish_weekly_dungeon(&cx, &weekly, &weekly_finished), None);
     }
 
     #[test]
