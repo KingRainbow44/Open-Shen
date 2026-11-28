@@ -74,6 +74,16 @@ message IrodoriDetailBin
 message LanternRiteDetailBin
   field 1 open_salvage_stages uint32 repeated
   field 2 finished_salvage_bundles uint32 repeated
+message LeyLineClearBin
+  field 1 schedule_id uint32 implicit
+  field 2 difficulty uint32 implicit
+  field 3 cost_time_s uint32 implicit
+  field 4 teams LeyLineTeamBin repeated
+  field 5 cleared_at_ms uint64 implicit
+message LeyLineDetailBin
+  field 1 best_clears LeyLineClearBin repeated
+message LeyLineTeamBin
+  field 1 avatar_ids uint32 repeated
 message LuminanceDetailBin
   field 1 current_stage_id uint32 implicit
   field 2 is_final_gallery_complete bool implicit

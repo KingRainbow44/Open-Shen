@@ -28,7 +28,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
-  indexes); pinned by
+  indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
+  `LeyLineTeamBin` (best clear per season and difficulty); pinned by
   `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
@@ -187,6 +188,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   finished by them, then its carriage and escort registered, the boss from the open; the
   `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
   galleries are not built.
+- `src/ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
+  `current_schedule`, `level_for`, `validate_teams` and `start_ley_line` (20391's checks, then the
+  season's first dungeon at the level's revise level, `LeyLineFight` on the scene),
+  `record_clear` and `fight_won` (the best clear, then 26544); an empty detail at 90 and an empty
+  popular list (8055) at login.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against

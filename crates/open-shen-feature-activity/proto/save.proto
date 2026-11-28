@@ -296,3 +296,21 @@ message TrialAvatarDetailBin {
   // Indexes whose first pass reward was taken, in claim order.
   repeated uint32 received = 2;
 }
+
+// `ActivityRecordBin.detail` of a Stygian Onslaught; no official counterpart (post-3.4).
+message LeyLineDetailBin {
+  // The fastest clear of each season and difficulty.
+  repeated LeyLineClearBin best_clears = 1;
+}
+
+message LeyLineClearBin {
+  uint32 schedule_id = 1;
+  uint32 difficulty = 2;
+  uint32 cost_time_s = 3;
+  repeated LeyLineTeamBin teams = 4;
+  uint64 cleared_at_ms = 5;
+}
+
+message LeyLineTeamBin {
+  repeated uint32 avatar_ids = 1;
+}

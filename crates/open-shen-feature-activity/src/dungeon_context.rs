@@ -11,6 +11,7 @@ use open_shen_types::{DungeonId, GroupId, Retcode, RewardId};
 use crate::calendar::schedule_day_index;
 use crate::fungus_fighter::FungusFighterDungeon;
 use crate::ids::{ActivityId, ActivityScheduleId};
+use crate::ley_line::LeyLineFight;
 use crate::mist_trial::MistTrialLend;
 use crate::record::Activities;
 
@@ -53,6 +54,7 @@ pub enum ActivityDungeon {
     TrialAvatar {
         index: u32,
     },
+    LeyLine(LeyLineFight),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
