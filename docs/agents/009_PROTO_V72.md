@@ -5332,3 +5332,31 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   generator writes as three plain fields. The v72 file now holds the plain fields (same wire; base
   keeps the oneof), and `RoleCombatActResult` maps `difficulty_id` at 7 from its 7.2 parser, as
   the generator leaves out a message with no mapped field. `--check` passes again.
+- [11-28-2026] (04:08:24) `fix/proto-v72-dump-update-drift`, the generator against the 11-28
+  update of the maintainer-supplied 7.2 version dump:
+  - The update drops nine names from the dump's name list (`GCGSkillPreviewNotify`,
+    `MirrorAvatarDataUpdateNotify`, `AvatarEscoffierSkillCookReq`, `BattlePassSetRewardPlanReq`,
+    `HomeAvatarSummonEventReq`, both `GetParentQuestVideoKey` messages and both
+    `TribalChapter` notifies), and its sorted tree loses 14 messages and 17 nested types: those
+    nine, plus the Escoffier cook reply and data notify, the battle pass reward plan reply and
+    both daily attendance messages, which it still names but no longer sorts. Nothing else
+    changed: the sorted tree only lost lines, and `cmdids.json` is the same.
+  - The run stopped at the 12 `overrides.json` entries that renamed `GCGSkillPreviewInfo` and the
+    other preview types onto dump classes the tree no longer holds. They are removed: every field
+    of those types already has its own client override, so the preview types come out the same.
+  - `MirrorAvatarDataUpdateNotify` was paired by its dump name only and would have lost 922 and
+    `avatar_list` 15. Both are client overrides now: the only cmd id getter returning 922
+    (0x14F8D8710) belongs to a class whose static constructor (0x14F8D8650) builds a tag 122 codec
+    on the parser `AvatarDataNotify`'s `avatar_list` codec (tag 50) also uses. The golden test
+    `v72_mirror_avatar_data_update_notify_carries_the_avatars_at_15` failed on a tree regenerated
+    without them.
+  - Every other lost message was already pinned by overrides, so the regenerated `v72/proto` is
+    byte for byte the committed tree: no v72 message changes number or type. `--check` passes on
+    the updated dump and on the copy before the update.
+  - Not paired: `MCKIIABGCGA`, the 7.2 class with the `ModifierSource` enum at 2,
+    `ModifierAction` 1, the parent ability name 3 and override 4, `modifier_local_id` 5,
+    `instanced_ability_id` 6, `instanced_modifier_id` 7, a uint32 at 8 and a motion message at
+    9. It is held only by 7.2 command 4788 (slot info, an add, delete, modify and shield
+    durability change action), which base and official 3.4 lack, and no base message has that
+    shape (`AbilityMetaModifierChange` is already paired with its own 7.2 class). The dump's
+    sorted tree leaves it out, so pairing it would also take overrides for each field.
