@@ -967,6 +967,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   an accept cycle or with a new `SerializedSubIdSet` hint: 65 `Inferred` rows over 9 mains; the
   anchor-loop, rowless-step and rowless-anchor mains, the no-anchor talk gates and 601, 70065,
   74131 and 76101 stay in C1 (Progress, 11-28).
+- [x] **T4.** The client touchpoint pass: each touchpoint kind of the chain check traced from its
+  7.2 message to the server handler and checked against official 3.4's param mapping, one
+  in-game check per kind (Progress, 11-28). QST-286.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1519,3 +1522,117 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   by B13), leaving 53 and 7308708's. Tests: `the_b13_mains_keep_no_derived_finding` and
   `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`. In-game:
   QST-284's checks (24007, 74149, 6011), not run. The wiki pages are regenerated from wave51.
+- [11-28-2026] (06:14:01) Client touchpoint pass (task T4) on
+  `feat/player-quest-client-touchpoint-pass`. The chain check on 7.2.0-wave52: 3.4 mains 1,996
+  (1,836 reach their end, 160 stall), later mains 2,511 (1,977 and 534); touchpoints 12,896 over
+  the 3.4 mains and 13,724 over the later ones, in 82 kinds (12,893 and 81 kinds after the fix
+  below, main 20742's walk shedding three). Each kind traced from the 7.2 message
+  the client sends to the server path that raises its content event or accept check, and the
+  param mapping read against official 3.4's `isParamMatch`, `checkCond` and the
+  `PlayerQuestComp` event handlers. Official 3.4 lets the client move only the plot pair
+  (`isQuestContentProcessedByClient`); every other kind is the server's reading of a client
+  request, a world event the client set off, or server state. "Not built" kinds have no handler,
+  so their steps never move in a real session (the walk assumes them); each has its reason in
+  059's Progress (11-20 and 11-27) and stays unbuilt, as no official 3.4 reading exists to build
+  from. The counts are those after the fix.
+
+  | Kind | 3.4 | Later | 7.2 client message | Server path | Mapping |
+  |------|-----|-------|--------------------|-------------|---------|
+  | talk | 5434 | 6436 | `NpcTalkReq` | `talk::on_npc_talk`, `on_talk`: finish execs, `COMPLETE_TALK` accepts, `ContentEvent::Talk` | matches `onCompleteTalk`: `COMPLETE_TALK` on `params[0]`, `COMPLETE_ANY_TALK` on its list (7.2 keeps it in `param_str`); the cond reads the talk being finished |
+  | plot | 1895 | 2880 | `AddQuestContentProgressReq`, type `FINISH_PLOT` (`NOT_FINISH_PLOT` for fails) | `handlers::on_add_content_progress`, `ContentEvent::Plot` | matches: the plot pair only, `add_progress` added on `params[0]` |
+  | Lua notify | 2064 | 2361 | none of its own: the group event the client set off (region, interact, worktop, ...) runs `ScriptLib.AddQuestProgress` | script-player-quest's binding, `trigger::lua_notify` | matches `onLuaNotifyQuest`: contents on the whole `param_str`, conds on the key as a number |
+  | `QUEST_COND_ACTIVITY_COND` | 29 | 1 | none (feature-activity's cond state) | `cond/activity.rs`, checked by the login refresh and the step's other triggers | matches: official raises no accept on it either, `refreshQuestComp` tries every cond |
+  | `QUEST_COND_ACTIVITY_END` | 2 | 0 | none (a schedule ending) | `QuestTrigger::ActivityEnded` from the activity settle | matches `PlayerActivityComp`'s `ACTIVITY_END` accept |
+  | `QUEST_COND_ARANARA_COLLECTION_STATE_EQ` | 15 | 0 | none (exec `MODIFY_ARANARA_COLLECTION_STATE`) | feature-exploration's state change, `QuestTrigger::AranaraState` | matches (type, id, state) |
+  | `QUEST_COND_DAILY_TASK_START` | 1046 | 4 | none (the daily refresh) | `daily.rs` on each held commission | matches |
+  | `QUEST_COND_DAILY_TASK_VAR_EQ` | 3 | 0 | none (a commission var write) | `daily.rs` | matches (task, var, value) |
+  | `QUEST_COND_HISTORY_GOT_ANY_ITEM` | 1 | 0 | any item gain (a pick-up, a reward) | `trigger::on_player_event` `ItemsObtained` | matches `onObtainItem`'s accept |
+  | `QUEST_COND_IS_DAYTIME` | 1, 0 after the fix | 0 | none | was no handler, so false; now `cond/player.rs` `is_daytime`, always true | fixed: official `checkCond` has no case for it and its `default:` holds |
+  | `QUEST_COND_ITEM_GIVING_FINISHED` | 58 | 2 | `ItemGivingReq` | `giving::on_item_giving` | matches |
+  | `QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT` | 58 | 0 | `SaveMainCoopReq` | `coop::on_save_main_coop`, `reached` | matches `triggerSaveMainCoop` |
+  | `QUEST_COND_MAIN_COOP_START` | 3 | 0 | `StartCoopPointReq` at a start point | `coop::on_start_point` | matches |
+  | `QUEST_COND_PACK_HAVE_ITEM` | 24 | 0 | any item gain | `ItemsObtained`, narrowed by the item | matches |
+  | `QUEST_COND_PLAYER_ENTER_REGION` | 33 | 0 | the avatar's movement in `CombatInvocationsNotify` into a group region | world-group's region enter, `QuestTrigger::EnterRegion` | matches `PlayerEnterLeaveRegionEvent` with `isQuestGroupRegionConfigID` |
+  | `QUEST_COND_QUEST_VAR_EQUAL` | 87 | 0 | `QuestUpdateQuestVarReq` (the 7.2 client's quest Lua) | `vars::on_update_quest_var`, `quest_var_changed` | matches `onQuestUpdateQuestVarReq` |
+  | `ABYSS_WAR_LEVEL_STATE_EQUAL` | 0 | 12 | - | no handler | not built: no Abyss war state |
+  | `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` | 0 | 12 | - | no handler | not built: no Abyss war state |
+  | `ACHIEVEMENT_STATE_EQUAL` | 0 | 1 | - | no handler | not built: one use, no sibling |
+  | `ACTIVITY_END` | 0 | 2 | none (a schedule ending) | `content/activity.rs`, refresh and `ActivityEnded` | recovered, from the 3.4 cond |
+  | `ACTIVITY_TRIGGER_UPDATE` | 26 | 36 | the activity play the client reports | feature-activity's key count, `QuestTrigger::ActivityTriggerUpdate` | matches (activity, key) |
+  | `ANY_MANUAL_TRANSPORT` | 1 | 21 | `SceneTransToPointReq` | seam `scene.rs`, `ManualTransport` | matches |
+  | `AVATAR_CAPTURE_ANIMAL` | 0 | 3 | - | no handler | not built: no system or sibling |
+  | `AVATAR_RENAME_COMPLETE` | 1 | 0 | `QuestRenameAvatarReq` | `rename::on_rename_avatar` | matches (`params[0]` the rename id) |
+  | `BARGAIN_SUCC` | 6 | 4 | `BargainOfferPriceReq` | `bargain::on_offer_price` | matches (`params[0]` the bargain, set 1) |
+  | `CALL_PLAYER_TRAIN_IN_RANGE` | 0 | 2 | - | no handler | not built: no system or sibling |
+  | `CAPTURE_USE_MATERIAL_LIST` | 1 | 0 | `WidgetCaptureAnimalReq` | seam `widget/capture.rs`, `CaptureSucc` | matches (any listed param) |
+  | `CITY_LEVEL_UP` | 1 | 0 | `LevelupCityReq` | feature-exploration's `CityLevelChanged`, `CityLevelUp` | matches (city, the level crossed) |
+  | `CLEAR_GROUP_MONSTER` | 18 | 17 | the kills (combat invocations) that empty the group | world-group's `GroupMonstersCleared`, to the owner | matches `onClearGroupMonster` |
+  | `DESTROY_GADGET` | 0 | 3 | the gadget's death (a hit, `EvtDestroyGadgetNotify`) | world-gadget's `GadgetDied`, to the owner | matches (gadget id) |
+  | `ENTER_DUNGEON` | 74 | 162 | `PlayerEnterDungeonReq`, then the scene enter | seam `entered_scene` in a dungeon scene | matches on `params[0]`; the 7.2 `params[1]` and `param_str` are unread, as official reads one param |
+  | `ENTER_FEATURE_TAG_VEHICLE` | 0 | 2 | - | no handler | not built: no vehicle gadget names tags 30011 to 30015 |
+  | `ENTER_MY_HOME_WORLD` | 0 | 2 | the realm enter from the teapot | seam `entered_scene`, `Entered::MyHomeWorld` | matches (the `param_str` scene list) |
+  | `ENTER_MY_WORLD` | 34 | 37 | the scene enter (`EnterSceneDoneReq`) into the own big world | `Entered::MyWorld` | matches (any param) |
+  | `ENTER_MY_WORLD_SCENE` | 6 | 10 | the same | `Entered::MyWorld` and the scene | matches |
+  | `ENTER_ROGUE_DUNGEON` | 3 | 0 | - | no handler | not built: the roguelike activity that raises `PostEnterRogueDungeonEvent` is not built (QST-260) |
+  | `ENTER_ROOM` | 31 | 33 | the scene enter into the own room | `Entered::MyRoom` and the scene | matches |
+  | `ENTER_VEHICLE` | 4 | 2 | `VehicleInteractReq` (enter) | world-gadget's `VehicleEntered` | matches (0 any) |
+  | `EVENTS_ITEM_STATUS` | 0 | 2 | - | no handler | not built: no system or sibling |
+  | `EXHIBITION_ACCUMULATE_GT_EQ` | 0 | 4 | - | no handler | not built: no system or sibling |
+  | `FAIL_DUNGEON` | 0 | 3 | the settle (a quit, a team wipe, the time out) | world-dungeon's `DungeonSettled` | matches `playerSettle` |
+  | `FINISH_ANY_FOOD_COOK` | 0 | 7 | - | no handler | not built: cooking at a quest pot is not modelled |
+  | `FINISH_DUNGEON` | 13 | 7 | the success settle | `DungeonSettled` | matches |
+  | `FINISH_ITEM_GIVING` | 319 | 107 | `ItemGivingReq` | `giving::on_item_giving`, `ContentEvent::ItemGiving` | matches (`params[0]` the giving, set 1) |
+  | `FISHING_SUCC` | 2 | 1 | `FishBattleEndReq` | seam `fishing.rs`, `FishingSucc` | matches (param 0 filters furniture fish) |
+  | `GADGET_STATE_CHANGE` | 272 | 393 | none of its own: the hit, interact or worktop pick the group answers | world-gadget's `GadgetStateChanged`, to the owner | matches (group, config, state; 7.2 keeps the state in `param_str`) |
+  | `GAME_TIME_TICK` | 323 | 331 | the clock; `ChangeGameTimeReq` when the player sets it | world-scene's `GameHourPassed`, `GameTimeChanged` | matches `isGameTimeTickParamMatch` |
+  | `GCG_GUIDE_PROGRESS` | 0 | 4 | - | no handler | not built: no system or sibling |
+  | `GCG_LEVEL_WIN` | 10 | 7 | the card game settle | feature-gcg's `GcgLevelSettle` | matches (level, 1 win or 2 loss) |
+  | `INTERACT_GADGET` | 141 | 22 | `GadgetInteractReq` on a quest gadget | world-gadget's `GadgetInteracted`, `QuestGadget` only | matches `QuestGadgetComp::interact` |
+  | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | 0 | the flower edit request, with no 7.2 id | only the GM finish raises `QuestTrigger::Irodori` | handler matches; the client path is client recovery |
+  | `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | 0 | `IrodoriFillPoetryReq`, with no 7.2 id | nothing raises it | handler matches; the client path is client recovery |
+  | `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | 0 | `IrodoriScanEntityReq`, with no 7.2 id | nothing raises it | handler matches; the client path is client recovery |
+  | `ITEM_NUM_EQUAL` | 0 | 11 | any item change | `ContentEvent::Item` | recovered, from `ITEM_LESS_THAN` |
+  | `ITEM_NUM_GREATER` | 0 | 2 | any item change | `ContentEvent::Item` | recovered |
+  | `LEAVE_FEATURE_TAG_VEHICLE` | 0 | 1 | - | no handler | not built: as its enter sibling |
+  | `LEAVE_SCENE` | 24 | 62 | the scene enter elsewhere | seam `entered_scene` | matches `onPostEnterSceneEvent` (`params[0]` not the new scene, set 1) |
+  | `LEAVE_SCENE_RANGE` | 9 | 61 | the avatar's movement out of the range | world-scene's `LeftQuestSceneRange` | matches (scene, radius; 7.2 keeps the centre in `param_str`) |
+  | `LEAVE_VEHICLE` | 0 | 2 | `VehicleInteractReq` (exit) | world-gadget's exit hook, `LeaveVehicle` | recovered |
+  | `MAIN_COOP_ENTER_ANY_SAVE_POINT` | 21 | 0 | `SaveMainCoopReq` | `coop::reached` | matches (`params[0]` the coop) |
+  | `MAIN_COOP_ENTER_SAVE_POINT` | 340 | 138 | `SaveMainCoopReq` | `coop::reached`, `ContentEvent::CoopSavePoint` | matches (coop, point) |
+  | `MONSTER_DIE` | 3 | 3 | the kill (combat invocations) | world-gadget's `MonsterDied`, to the owner | matches |
+  | `OBTAIN_ITEM` | 271 | 57 | any item change (a pick-up, a giving, a reward) | `ContentEvent::Item` | matches (the held count set) |
+  | `OBTAIN_MATERIAL_WITH_SUBTYPE` | 1 | 0 | any item change | `ContentEvent::Item` | matches (a 3.4 material type code, by the amount) |
+  | `OBTAIN_VARIOUS_ITEM` | 1 | 1 | any item change | `ContentEvent::Item` | matches (the `param_str` list, by the amount) |
+  | `PARENT_QUEST_STATE_EQUAL` | 0 | 16 | - | no handler | not built: a never accepted parent may or may not read as state 0 |
+  | `PRESENT_AT_SPECIFIC_SCENE` | 13 | 269 | the scene enter | seam `entered_scene` and the start refresh | recovered, from `LEAVE_SCENE` |
+  | `QUEST_CHECK_EQUAL` | 0 | 5 | - | no handler | not built: no system or sibling |
+  | `QUEST_VAR_EQUAL` | 38 | 55 | `QuestUpdateQuestVarReq` | `vars::on_update_quest_var`, `ContentEvent::QuestVar` | matches |
+  | `QUEST_VAR_GREATER` | 3 | 1 | `QuestUpdateQuestVarReq` | the same | matches |
+  | `SCENERY_STATE_EQUAL` | 0 | 4 | - | no handler | not built: no scenery state (079) |
+  | `SCENE_LEVEL_TAG_EQ` | 14 | 1 | none (exec `CHANGE_LEVEL_TAG` or group Lua) | world-scene's `LevelTagChanged` | matches |
+  | `SHOP_SELL_OUT` | 0 | 5 | - | no handler | not built: no system or sibling |
+  | `SKILL` | 0 | 3 | `EvtDoSkillSuccNotify`, an ability's skill start | seam `skill_succeeded`, `avatar_skill_started` | matches (never the normal attack) |
+  | `SPECIFIC_WIDGET_ATTACHED` | 0 | 1 | - | no handler | not built: no system or sibling |
+  | `TEAM_DEAD` | 0 | 1 | `AvatarDieAnimationEndReq` on the last avatar | seam `revive.rs` `all_dead` | matches (outside a dungeon) |
+  | `TIME_VAR_PASS_REFRESH_POLICY` | 0 | 9 | - | no handler | not built: its policy ids are in no 7.2 refresh table |
+  | `TRIGGER_FIRE` | 75 | 54 | none of its own: the group trigger the client set off | world-group's `GroupTriggerFired`, to the avatar's player | matches (the `TriggerExcelConfigData` id, `findSceneTriggerId`) |
+  | `UNLOCKED_RECIPE` | 1 | 0 | `UseItemReq` on a recipe item | feature-craft's `RecipeUnlocked` | matches (the `param_str` list) |
+  | `UNLOCK_ANY_TRANS_POINT` | 0 | 4 | - | no handler | not built: a count the 7.2 export dropped decides it |
+  | `UNLOCK_TRANS_POINT` | 28 | 23 | `UnlockTransPointReq` | player-core's `unlock_point`, `ContentEvent::PointUnlocked` | matches (scene, point) |
+  | `USE_ITEM` | 3 | 2 | `UseItemReq` | player-core's `ItemUsed` | matches (`params[0]` the item, by the count) |
+
+  Fixed, test first: `QUEST_COND_IS_DAYTIME` (3 `Official` accept rows, all of world quest 20742,
+  2074201 among them) had no handler, so the server refused all three and 20742 never started;
+  official's `checkCond` falls to its `default:`, which holds. The entry `official` in
+  `cond/player.rs` holds whatever its param, so the chain check's walk accepts on it and counts
+  no touchpoint. Tests seen failing on a `todo!()` stub first:
+  `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`.
+  Not fixed, with why: `ENTER_ROGUE_DUNGEON` waits on the roguelike activity (QST-260); the three
+  Irodori contents wait on 7.2 ids for their requests (client recovery, 062); the 18 post-3.4
+  kinds above stay unbuilt for 059's reasons. Left as found: `ENTER_DUNGEON` is raised on any
+  entry into a dungeon scene, where official raises it only for enter type `ENTER_DUNGEON`;
+  `EnteredScene` carries no enter type, and whether any 7.2 path enters a dungeon scene with
+  another one is unchecked, so nothing is changed. The unknown-cond
+  rule (an unsupported accept cond is false, official's `default:` true) stays as 059 records; no
+  other 3.4 cond kind without a handler is in the 7.2 accept rows. The wiki page is regenerated
+  from 7.2.0-wave52 and points at this table. In-game: QST-286's 82 checks, one per kind, not run.
