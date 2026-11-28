@@ -123,7 +123,7 @@ macro_rules! new_activity_enum {
 }
 
 new_activity_enum! {
-    /// 3.4 codes, then post-3.4 types a kind is built for at their 7.2 client code.
+    /// 3.4 codes, then post-3.4 types the server reads by name, at their 7.2 client code.
     pub enum NewActivityType {
         General = 0 => "NEW_ACTIVITY_GENERAL",
         SeaLamp = 1 => "NEW_ACTIVITY_SEA_LAMP",
@@ -216,6 +216,7 @@ new_activity_enum! {
         SeaLamp34 = 3401 => "NEW_ACTIVITY_SEA_LAMP_3_4",
         ElectroherculesBattle = 3402 => "NEW_ACTIVITY_ELECTROHERCULES_BATTLE",
         TeamChain = 3403 => "NEW_ACTIVITY_TEAM_CHAIN",
+        GcgPve = 3705 => "NEW_ACTIVITY_GCG_PVE",
         LeyLineChallenge = 5701 => "NEW_ACTIVITY_LEY_LINE_CHALLENGE",
     }
 }

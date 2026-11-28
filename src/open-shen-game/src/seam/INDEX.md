@@ -220,6 +220,8 @@ and info hooks, and the moderation callout.
   `GachaReload` and `reload`, the console's `gacha reload` (the gacha area read again from
   `resources.path` and checked by `check_reload`, then `reload_banners` in every listed world,
   one reload at a time), and the world init that swaps in the tables last reloaded.
+- `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
+  opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
   `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with 062's

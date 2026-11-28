@@ -235,6 +235,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-home-coop-client-recovery`): the 7.2 client handles all eight candidates alike.
 - [11-28-2026] (16:45:00) The summon drop and elite flags entry (048,
   `feat/world-ability-client-recovery`): the 7.2 client never reads either flag.
+- [11-28-2026] (15:58:49) The GCG pick draft rules entry (074,
+  `feat/gcg-engine-pick-and-pve-recovery`).
 
 ## Entries
 
@@ -4038,3 +4040,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the rows recorded; a flag no 7.2 row sets stays unnamed, which
   changes nothing.
 - **Recorded:** `[11-28-2026]` plan 048, `feat/world-ability-client-recovery`.
+
+### GCG pick draft rules
+
+- **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", Pick duels).
+- **Missing:** a card game pick draft's rules: how many rounds it runs, how many cards each round
+  asks of whom (`GCGPickRoundInfo.cur_pick_num`, `cur_uid`), how long a round lasts
+  (`expire_time`) and how the candidates are drawn from `GCGPickGroupExcelConfigData` (682 rows,
+  weight 100 each) or the stage's four unnamed card id lists. No draft is built today.
+- **Why server-side:** the 7.2 client takes the round, the pick count and the candidate list from
+  the draft's notifies and holds no rule of its own; no 7.2 table names a round or pick count.
+- **Packets:** all down, while a pick draft runs on the official server:
+  `GCGPickDetailNotify` (25716: `round_info` 3, `candidate_pick_list` 7, `player_info_list` 13,
+  `game_id` 4, `match_id` 14, `first_hand_uid` 6, `business_type` 15) at the draft's start and
+  on a rejoin; `GCGPickRoundInfoUpdateNotify` (23317: `round_info` 13 with `round` 10,
+  `cur_uid` 12, `cur_pick_num` 14, `expire_time` 8, `cur_pick_list` 5,
+  `player_pick_info_list` 9) at each round; `GCGPickSelectNotify` (5387) for each pick;
+  `GCGPickFinishNotify` (25013) at the end.
+- **Derivation:** the number of round updates before the finish is the round count; each
+  update's `round`, `cur_uid` and `cur_pick_num` give the turn order and the pick numbers;
+  `expire_time` against the update's arrival gives the round length; `candidate_pick_list`
+  against `GCGPickGroupExcelConfigData` and the stage lists gives the candidate pool. A few drafts
+  per stage settle the counts; the draw weights need many.
+- **Recoverable:** partial: the round count, turn order, pick numbers and round length are full;
+  the candidate draw stays a guess beyond the pool it draws from.
+- **Recorded:** `[11-28-2026]` plan 074, `feat/gcg-engine-pick-and-pve-recovery`.

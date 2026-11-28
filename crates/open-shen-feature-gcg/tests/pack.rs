@@ -86,3 +86,23 @@ fn both_7_2_arena_tables_load_with_rows_and_the_value_row_holds_the_run_limits()
     assert!(!gcg.arena_schedules.is_empty());
     assert_eq!((value.fail_limit, value.win_limit), (3, 5));
 }
+
+#[test]
+fn every_7_2_pve_challenge_offers_three_levels_that_are_games_and_two_affix_lists() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let gcg = data.gcg();
+
+    assert!(!gcg.pve_challenges.is_empty());
+    for challenge in gcg.pve_challenges.iter() {
+        let games = challenge.level_list.iter().map(|level| level.id);
+        let unknown: Vec<u32> = games
+            .filter(|game| gcg.games.get(*game).is_none())
+            .collect();
+
+        assert_eq!(challenge.level_list.len(), 3, "{}", challenge.id);
+        assert!(unknown.is_empty(), "{}: {unknown:?}", challenge.id);
+        assert_eq!(challenge.affix_lists.len(), 2, "{}", challenge.id);
+    }
+}

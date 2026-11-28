@@ -16,9 +16,10 @@ use open_shen_proto::game::{
     ActionReasonType, GCGAskDuelReq, GCGAskDuelRsp, GCGBackToDuelReq, GCGBackToDuelRsp,
     GCGDSCardProficiencyNotify, GCGDuelPrepareReq, GCGDuelPrepareRsp, GCGEndReason,
     GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp,
-    GCGLevelChallengeFinishNotify, GCGLevelType, GCGOperationReq, GCGOperationRsp, GCGSettleNotify,
-    GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeByCheckRewardReq,
-    GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
+    GCGLevelChallengeFinishNotify, GCGLevelType, GCGOperationReq, GCGOperationRsp,
+    GCGPVEStartGameReq, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp,
+    GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq,
+    GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgGameRow, GcgTables, reward};
 use open_shen_types::{DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
@@ -35,6 +36,7 @@ use crate::model::{
     GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, StartRequest,
     TavernScene, WeekState,
 };
+use crate::pve::{self, PveView};
 use crate::week::{self, WeekFinish};
 use crate::{arena, scene, tavern, unlock, watchers};
 
@@ -75,6 +77,14 @@ pub enum StartError {
     ConstLocked(GameId),
     #[error("level type {0:?} is none of the duel kinds")]
     UnknownLevelType(GCGLevelType),
+    #[error("no card game PvE activity is open")]
+    ActivityClosed,
+    #[error("PvE challenge {0} is not one of the open schedule's")]
+    UnknownPveChallenge(u32),
+    #[error("game {0:?} is none of its PvE challenge's levels")]
+    PveGameNotOffered(GameId),
+    #[error("affix {0} is not offered by its PvE challenge")]
+    AffixNotOffered(u32),
 }
 
 impl StartError {
@@ -95,6 +105,10 @@ impl StartError {
             Self::RegularNotSeated(_) => Retcode::FAIL,
             Self::ConstLocked(_) => Retcode::GCG_CONST_LEVEL_LOCKED,
             Self::UnknownLevelType(_) => Retcode::FAIL,
+            Self::ActivityClosed => Retcode::ACTIVITY_CLOSE,
+            Self::UnknownPveChallenge(_) => Retcode::FAIL,
+            Self::PveGameNotOffered(_) => Retcode::FAIL,
+            Self::AffixNotOffered(_) => Retcode::FAIL,
         }
     }
 }
@@ -450,7 +464,6 @@ fn create_level(
     let sys = player.get::<GcgDeckSystem>().cloned().unwrap_or_default();
     let progress = player.get::<GcgProgress>().cloned().unwrap_or_default();
     let challenges = player.get::<GcgChallenges>().cloned().unwrap_or_default();
-    let profile = player.get::<Profile>().map(DuelProfile::of);
     let tavern = player.get::<GcgTavern>().cloned().unwrap_or_default();
     let open = |id| is_open(world, ctx.player, id);
     let quest_running = |quest| quest_state(world, ctx.player, quest) == QuestState::Unfinished;
@@ -476,9 +489,50 @@ fn create_level(
     plan.forbid_finish_challenges =
         forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
 
+    world.entity_mut(ctx.player).insert(level);
+    create_duel(world, ctx, plan, start);
+
+    Ok(())
+}
+
+/// The 7.2 PvE activity start; unanswered, as no version maps `GCGPVEStartGameRsp`.
+pub fn start_pve(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GCGPVEStartGameReq,
+    schedule: Option<u32>,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
+    let player = world.entity(ctx.player);
+    let sys = player.get::<GcgDeckSystem>().cloned().unwrap_or_default();
+    let view = PveView {
+        schedule,
+        sys: &sys,
+        creating_duel: player.contains::<GcgDuelLink>() && !player.contains::<GcgActiveDuel>(),
+    };
+    let plan = match pve::plan_start(&view, &req, data.gcg(), &limits) {
+        Ok(plan) => plan,
+        Err(error) => {
+            debug!(
+                "{} cannot start PvE level {}: {error}",
+                ctx.uid, req.level_id
+            );
+            return;
+        }
+    };
+
+    world.entity_mut(ctx.player).remove::<GcgPreLevel>();
+    create_duel(world, ctx, plan, None);
+}
+
+/// Official `startSingleGame` past its checks: the active duel is given up, multi creates this.
+fn create_duel(world: &mut World, ctx: &HandlerCtx, plan: DuelPlan, start: Option<StartRequest>) {
+    let profile = world.get::<Profile>(ctx.player).map(DuelProfile::of);
+
     give_up_active(world, ctx.player, ctx.uid);
     let link = GcgDuelLink::new(LinkState::Creating, start.map(|start| (*ctx, start)));
-    world.entity_mut(ctx.player).insert((link, level));
+    world.entity_mut(ctx.player).insert(link);
 
     let create = CreateDuel {
         uid: ctx.uid,
@@ -486,8 +540,6 @@ fn create_level(
         player: profile.unwrap_or_default(),
     };
     request(world, create);
-
-    Ok(())
 }
 
 /// Official `tryGiveUpGame` at `startSingleGame`: the active duel is given up and forgotten.
@@ -1174,7 +1226,7 @@ fn continue_level(world: &World, ctx: &HandlerCtx) -> Retcode {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use open_shen_resources::{
         GcgGameRewardRow, GcgGameRow, GcgLevelCond, GcgQuestLevelRow, GcgSceneConstNpcRow,
         GcgWorldLevelRow, Table,
@@ -1185,7 +1237,7 @@ mod tests {
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
     use crate::model::DeckSlot;
-    use crate::testing::{Harness, UID};
+    use crate::testing::{Harness, PVE_CHALLENGE, PVE_SCHEDULE, UID};
 
     #[test]
     fn a_reward_refusal_adds_up_the_sets_and_answers_with_the_last_code() {
@@ -1265,7 +1317,7 @@ mod tests {
         }
     }
 
-    fn valid_deck_owner() -> GcgDeckSystem {
+    pub(crate) fn valid_deck_owner() -> GcgDeckSystem {
         let mut sys = owner();
         let ids = |list: &[u32]| list.iter().copied().map(crate::model::GcgCardId).collect();
         let deck = crate::model::Deck {
@@ -2136,6 +2188,58 @@ mod tests {
             .map(|init| (init.uid, init.duel_id, init.verify_code))
             .collect();
         assert_eq!(inits, [(UID, 5, 7)]);
+    }
+
+    fn pve_req(game_id: u32) -> GCGPVEStartGameReq {
+        GCGPVEStartGameReq {
+            level_id: PVE_CHALLENGE,
+            game_id,
+            affix_list: vec![101, 0],
+            ..GCGPVEStartGameReq::default()
+        }
+    }
+
+    #[test]
+    fn a_pve_start_creates_its_duel_records_no_restart_and_sends_no_reply() {
+        let mut harness = Harness::new();
+        with_valid_deck(&mut harness);
+        let player = harness.player;
+        let earlier = GcgPreLevel {
+            level_type: GCGLevelType::WORLD,
+            level_id: GameId(1),
+            config_id: 0,
+        };
+        harness.world.entity_mut(player).insert(earlier);
+
+        let ctx = harness.ctx(9);
+        start_pve(&mut harness.world, &ctx, pve_req(1), Some(PVE_SCHEDULE));
+        harness.settle();
+        let create = harness.captured().creates.remove(0);
+        on_created(&mut harness.world, UID, created(create.plan.clone()));
+
+        assert_eq!(create.plan.business, BusinessType::PveActivity);
+        assert_eq!(create.plan.game_id, GameId(1));
+        assert!(harness.world.get::<GcgPreLevel>(player).is_none());
+        let active = harness.world.get::<GcgActiveDuel>(player);
+        assert_eq!(
+            active.map(|duel| duel.business),
+            Some(BusinessType::PveActivity)
+        );
+        assert!(harness.sent_of::<GCGStartChallengeRsp>().is_empty());
+    }
+
+    #[test]
+    fn a_refused_pve_start_creates_nothing() {
+        let mut harness = Harness::new();
+        with_valid_deck(&mut harness);
+
+        let ctx = harness.ctx(9);
+        start_pve(&mut harness.world, &ctx, pve_req(1), None);
+        start_pve(&mut harness.world, &ctx, pve_req(2), Some(PVE_SCHEDULE));
+        harness.settle();
+
+        assert!(harness.captured().creates.is_empty());
+        assert!(harness.world.get::<GcgDuelLink>(harness.player).is_none());
     }
 
     #[test]
