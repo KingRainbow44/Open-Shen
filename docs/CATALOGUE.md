@@ -419,7 +419,7 @@ Crates: player-core (`basic/resin.rs`). Plans: 054, 055. Milestones: M4, M7.
 
 - [x] **ACC-79** Original Resin regenerates one per eight minutes up to the 200 cap on a wall timer, catches up offline time at login and sends `ResinChangeNotify` (also in the burst); resin over the cap never regenerates; a deadline left by a clock set back waits one regen from now, and setting the clock back caps, reschedules and resends it at once.
   - unit-tested: player-core `regen_adds_one_per_interval_and_stops_at_the_cap`, `regen_after_eight_hours_offline_adds_sixty`, `spawn_catches_up_the_offline_regen_and_schedules_the_timer`, `resin_over_the_cap_never_regens`, `a_deadline_set_before_the_clock_went_back_waits_one_regen_from_now`, `a_clock_set_back_resends_the_deadline_within_one_regen_and_keeps_regenerating`, `the_login_burst_sends_the_restored_deadline_and_buy_count_after_the_store`
-  - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes; the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two more are added and the menu shows the regen timer at once.
+  - [x] **In-game:** with original resin below 200, open the resin menu and wait eight minutes; the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two more are added and the menu shows the regen timer at once.
 - [x] **ACC-80** Resin opens with its open state: no regen while it is closed, and opening grants the 200 cap as a quest reward (silently for a player still on the born screen).
   - unit-tested: player-core `a_closed_resin_state_starts_no_regen`, `opening_the_resin_state_grants_the_regen_cap_as_a_quest_reward`, `opening_before_the_born_burst_adds_the_gift_without_a_notify`, `opening_grants_nothing_past_the_hard_max_less_the_cap`
   - [x] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original resin and no regen timer.
@@ -431,7 +431,7 @@ Crates: player-core (`basic/resin.rs`). Plans: 054, 055. Milestones: M4, M7.
   - [x] **In-game:** buy resin six times in one day (`give 201 1000` first), then press Buy again; the panel shows no purchases left and refuses with the client's own message, and the gate trace shows no seventh `BuyResinReq`.
 - [x] **ACC-82** Resin grants and payments (Fragile Resin, domain and boss claims) start or stop the regen timer.
   - unit-tested: player-core `spending_below_the_cap_starts_a_deadline`, `a_grant_to_the_cap_stops_the_timer_and_a_payment_restarts_it`, `fragile_resin_adds_its_resin_times_the_count_unless_resin_is_full`
-  - [ ] **In-game:** at 200 Original Resin, spend 20 on a ley line outcrop; the resin menu shows 180 and the regen timer starts. Use Fragile Resin to go back over 200; the timer stops.
+  - [x] **In-game:** at 200 Original Resin, spend 20 on a ley line outcrop; the resin menu shows 180 and the regen timer starts. Use Fragile Resin to go back over 200; the timer stops.
 
 ### 1.11 Player time, pause and the daily reset
 Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`). Plans: 054, 032. Milestones: M1, M4.
@@ -2068,10 +2068,11 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     (`kill -STOP`, then `kill -CONT`). About 2 to 4 s after the stop the trace shows an
     `EntityAuthorityChangeNotify` giving the camp's monsters to the guest's peer, the guest's
     screen shows them still fighting, and they stay on the guest after the host resumes.
-  - [ ] **In-game:** in co-op with the gate trace on, both players stand idle for a minute with a
+    - FAIL 2026-11-27 V8-1: on MAIN74 the first run gave the camp to the guest 2.07 s after the stop (to both peers), but the host's relog after the resume handed it back to peer 1 in a notify sent to the host only, and 45 s later to peer 2 in one sent to the guest only; the rerun stayed on the guest.
+  - [x] **In-game:** in co-op with the gate trace on, both players stand idle for a minute with a
     hilichurl camp in view but out of its reach; the trace shows no `EntityAuthorityChangeNotify`
     for the camp while both clients keep pinging.
-  - [ ] **In-game:** in co-op with the gate trace on, the host draws a monster that summons into
+  - [x] **In-game:** in co-op with the gate trace on, the host draws a monster that summons into
     its sight group (`sightGroupWithOwner`) and lets a summon appear while the guest watches; stop
     the host's client for 15 s. The trace's `EntityAuthorityChangeNotify` gives the summoner and
     its summons the same peer.
@@ -3572,7 +3573,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     `set_chain_level_answers_official_codes_and_clamps_to_the_max`,
     `a_chain_level_change_raises_the_change_event_only_on_registered_groups`
   - see also: ACC-199, ACC-200, ACC-271
-  - [ ] **In-game:** on an account whose chain 100004 is still 0, `tp -1952 152 5938 3` (scene 3,
+  - [x] **In-game:** on an account whose chain 100004 is still 0, `tp -1952 152 5938 3` (scene 3,
     group 133307139); its permission operator 139008 needs chain 100004 at level 1, so it offers
     only the low-permission option 495.
   - [ ] **In-game:** `tp -2463 -8 5473 3` (scene 3, group 133309500, `V3_1/SetChainLevel`) and light
@@ -3936,7 +3937,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     `interact_distance_falls_back_to_50_without_the_row`,
     `the_reject_log_flushes_on_the_first_record_then_once_per_interval`,
     `the_beyond_log_aggregate_flushes_only_within_its_window_limit`
-  - [ ] **In-game:** interact with a chest at the first moment the client offers it; the server
+  - [x] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
   - [ ] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
 - [ ] **WLD-218** The distance check reads the default distance and the log interval from the
@@ -5319,7 +5320,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `engaged_players_include_a_player_this_monster_killed_last`
   - [x] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
     host kills the hilichurl and the guest gets its drops too.
-  - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
+  - [x] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
     still gets its drop.
 - [x] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly
@@ -7506,9 +7507,9 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - partial: `LEAVE_VEHICLE` (19 steps), `QUEST_GLOBAL_VAR_NOT_EQUAL` (16), `ACTIVITY_END` (3) and `QUEST_VAR_NOT_EQUAL` (1) / the other 22 types over 166 steps: `SCENERY_STATE_EQUAL` 50, `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` 18, `PARENT_QUEST_STATE_EQUAL` 16, `ABYSS_WAR_LEVEL_STATE_EQUAL` 14, `TIME_VAR_PASS_REFRESH_POLICY` 10, `FINISH_ANY_FOOD_COOK` 7, `EVENTS_ITEM_STATUS` 6, `LEAVE_FEATURE_TAG_VEHICLE` 5, `QUEST_CHECK_EQUAL` 5, `SHOP_SELL_OUT` 5, `UNLOCK_ANY_TRANS_POINT` 5, `ENTER_FEATURE_TAG_VEHICLE` 4, `EXHIBITION_ACCUMULATE_GT_EQ` 4, `AVATAR_CAPTURE_ANIMAL` 3, `PLACE_NOT_OCCUPIED` 3, `PLACE_OCCUPIED` 3, `CALL_PLAYER_TRAIN_IN_RANGE` 2, `GCG_GUIDE_PROGRESS` 2 and one step each of `ACHIEVEMENT_ISACHIEVED`, `ACHIEVEMENT_STATE_EQUAL`, `MISC_RENAME_COMPLETE` and `SPECIFIC_WIDGET_ATTACHED`
   - blocked: client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot)
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
-  - [ ] **In-game:** on an account that never ran main 14032 (global var 1403201 still 0), `quest accept 1403405 --force`; the step fails at once (its fail content `QUEST_GLOBAL_VAR_NOT_EQUAL` 1403201 1 holds). Then `quest accept 1403404 --force`; it stays open (its fail content waits on a value other than 0).
+  - [x] **In-game:** on an account that never ran main 14032 (global var 1403201 still 0), `quest accept 1403405 --force`; the step fails at once (its fail content `QUEST_GLOBAL_VAR_NOT_EQUAL` 1403201 1 holds). Then `quest accept 1403404 --force`; it stays open (its fail content waits on a value other than 0).
   - [ ] **In-game:** `quest accept 7508310 --force`, summon a Waverider at a Waverider waypoint, board it and get off; step 7508310 (`LEAVE_VEHICLE` 0, any vehicle) finishes as the rider steps off, and not on boarding.
-  - [ ] **In-game:** on a pack with the post-3.4 fail combs, on an account that never ran main 14032 (global vars 1403201 and 1403203 still 0), `quest accept 1403406 --force`; the step fails at once (its `LOGIC_OR` fail list holds through `QUEST_GLOBAL_VAR_NOT_EQUAL` 1403201 2 alone).
+  - [x] **In-game:** on a pack with the post-3.4 fail combs, on an account that never ran main 14032 (global vars 1403201 and 1403203 still 0), `quest accept 1403406 --force`; the step fails at once (its `LOGIC_OR` fail list holds through `QUEST_GLOBAL_VAR_NOT_EQUAL` 1403201 2 alone).
 
 ### 9.5 Quest effects (execs)
 Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.rs`). Plans: 059, 032. Milestones: M5, M8 (the later feature execs).
@@ -13469,7 +13470,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
 - [x] **PRO-193** The pathfinding replies decode on their 7.2 ids: `PathfindingEnterSceneRsp` (2340), `QueryPathRsp` (2377), `ToTheMoonEnterSceneRsp` (6179), `ToTheMoonQueryPathRsp` (6156). Behaviour: WLD-104, WLD-105.
   - [ ] **In-game:** stand near ground and flying monsters until they move; the gate trace shows `PathfindingEnterSceneRsp` (2340), `ToTheMoonEnterSceneRsp` (6179), `QueryPathRsp` (2377) and `ToTheMoonQueryPathRsp` (6156) sent, and the monsters path around obstacles.
 - [x] **PRO-194** Gadget state, worktops and gadget rewards decode on their 7.2 ids: `GadgetStateNotify` (4303), `GadgetTalkChangeNotify` (3850), `WorktopOptionNotify` (5287), `SelectWorktopOptionReq` (23200), `SelectWorktopOptionRsp` (25915), `GadgetInteractRsp` (20297), `GadgetGeneralRewardInfoNotify` (23495), `EvtDestroyGadgetNotify` (23557), `EvtLocalGadgetOwnerLeaveSceneNotify` (9176), `TriggerCreateGadgetToEquipPartNotify` (23663), `ExecuteGadgetLuaReq` (23979), `ExecuteGadgetLuaRsp` (26984), `GadgetChainLevelChangeNotify` (21874), `GadgetChainLevelUpdateNotify` (26386). Behaviour: WLD-212, WLD-214, FEA-264, WLD-280, WLD-242, WLD-258.
-  - [ ] **In-game:** open a common chest, pick a worktop option on a puzzle gadget and break a destructible gadget; the gate trace shows `GadgetInteractRsp` (20297), `GadgetStateNotify` (4303), `WorktopOptionNotify` (5287), `SelectWorktopOptionReq` (23200) answered on 25915 and `EvtDestroyGadgetNotify` (23557), none undecodable.
+  - [x] **In-game:** open a common chest, pick a worktop option on a puzzle gadget and break a destructible gadget; the gate trace shows `GadgetInteractRsp` (20297), `GadgetStateNotify` (4303), `WorktopOptionNotify` (5287), `SelectWorktopOptionReq` (23200) answered on 25915 and `EvtDestroyGadgetNotify` (23557), none undecodable.
 - [x] **PRO-195** Vehicles decode on their 7.2 ids: `CreateVehicleReq` (24169), `CreateVehicleRsp` (8641), `VehicleInteractReq` (23392), `VehicleInteractRsp` (26532), `VehicleStaminaNotify` (3393). Behaviour: WLD-291, QST-171, WLD-292.
   - [x] **In-game:** summon a Waverider at a Waverider waypoint, board it and get off; the gate trace shows `CreateVehicleReq` (24169) answered on 8641, `VehicleInteractReq` (23392) answered on 26532 and `VehicleStaminaNotify` (3393), none undecodable.
 - [x] **PRO-196** Platforms, monster routes and forced alerts decode on their 7.2 ids: `MonsterPointArrayRouteUpdateNotify` (5997), `PlatformStartRouteNotify` (28296), `PlatformStopRouteNotify` (25529), `PlatformChangeRouteNotify` (1089), `MonsterForceAlertNotify` (8523). Behaviour: WLD-321, WLD-274, WLD-207.
@@ -13553,7 +13554,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
 - [x] **PRO-203** Sitting on chairs decodes on their 7.2 ids: `EvtAvatarLockChairReq` (5375, `direction` at 11), `EvtAvatarLockChairRsp` (29981), `EvtAvatarSitDownNotify` (9888, `direction` at 7), `EvtAvatarStandUpNotify` (23346). Behaviour: CMB-80.
   - unit-tested: proto-v72 `v72_chair_lock_and_sit_down_carry_the_direction_at_11_and_7`
   - [x] **In-game:** sit on a bench and stand up again; the gate trace shows `EvtAvatarLockChairReq` (5375) answered on 29981, `EvtAvatarSitDownNotify` (9888) and `EvtAvatarStandUpNotify` (23346), none undecodable.
-  - [ ] **In-game:** in co-op, the host sits on a bench; the gate trace shows `EvtAvatarLockChairReq` (5375) with `direction` at 11 and `EvtAvatarSitDownNotify` (9888) with `direction` at 7, both decoded with no unknown field, and the sit-down forwarded to the guest carries the same `direction`; the guest sees the host seated facing the same way as on the host's screen.
+  - [x] **In-game:** in co-op, the host sits on a bench; the gate trace shows `EvtAvatarLockChairReq` (5375) with `direction` at 11 and `EvtAvatarSitDownNotify` (9888) with `direction` at 7, both decoded with no unknown field, and the sit-down forwarded to the guest carries the same `direction`; the guest sees the host seated facing the same way as on the host's screen.
 - [x] **PRO-204** Fight props and life state decode on their 7.2 ids: `AvatarFightPropNotify` (1629), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416), `EntityFightPropUpdateNotify` (23211), `WorldPlayerDieNotify` (4889). Behaviour: ACC-132, CMB-3, CMB-120, CMB-64, CMB-38, CMB-6.
   - [x] **In-game:** take a hit from a hilichurl, heal with food, then let an avatar fall; the gate trace shows `EntityFightPropUpdateNotify` (23211), `AvatarFightPropUpdateNotify` (6762), `AvatarLifeStateChangeNotify` (21416) and `WorldPlayerDieNotify` (4889), none undecodable, and the HP bars match.
 - [x] **PRO-205** Stamina and food satiation decode on their 7.2 ids: `SceneAvatarStaminaStepReq` (24614), `SceneAvatarStaminaStepRsp` (23102), `AvatarSatiationDataNotify` (9478). Behaviour: CMB-61.
@@ -13614,7 +13615,7 @@ Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057.
 - [x] **PRO-209** The avatar roster decodes on their 7.2 ids: `AvatarAddNotify` (3231), `AvatarDelNotify` (7646), `AvatarRenameInfoNotify` (24921), `AvatarPromoteGetRewardReq` (28280), `AvatarPromoteGetRewardRsp` (27361). Behaviour: ACC-126, ACC-169, ACC-173, ACC-174, QST-112, ACC-134.
   - [x] **In-game:** `avatar add 10000025 @<uid>`, then claim an ascension reward on the character screen; the gate trace shows `AvatarAddNotify` (3231) and `AvatarPromoteGetRewardReq` (28280) answered on 27361, none undecodable, and Xingqiu is listed without a relog.
 - [x] **PRO-210** Outfits, weapon skins and trails decode on their 7.2 ids: `AvatarChangeCostumeReq` (8716), `AvatarChangeCostumeRsp` (6216), `AvatarChangeCostumeNotify` (21746), `AvatarGainCostumeNotify` (3152), `AvatarChangeWeaponSkinReq` (25745), `AvatarChangeWeaponSkinRsp` (9892), `AvatarGainTraceEffectNotify` (29672). Behaviour: ACC-265, ACC-153, ACC-151, ACC-266, ACC-157.
-  - [ ] **In-game:** switch an avatar to an owned outfit, then a weapon to an owned skin; the gate trace shows `AvatarChangeCostumeReq` (8716) answered on 6216, `AvatarChangeCostumeNotify` (21746) and `AvatarChangeWeaponSkinReq` (25745) answered on 9892, none undecodable, and both show at once.
+  - [x] **In-game:** switch an avatar to an owned outfit, then a weapon to an owned skin; the gate trace shows `AvatarChangeCostumeReq` (8716) answered on 6216, `AvatarChangeCostumeNotify` (21746) and `AvatarChangeWeaponSkinReq` (25745) answered on 9892, none undecodable, and both show at once.
 - [x] **PRO-211** Friendship decodes on their 7.2 ids: `AvatarFetterDataNotify` (7234), `AvatarFetterLevelRewardReq` (22668), `AvatarFetterLevelRewardRsp` (21503). Behaviour: ACC-159, ACC-160.
   - [ ] **In-game:** fight with an avatar until its friendship level rises, then claim the namecard reward; the gate trace shows `AvatarFetterDataNotify` (7234) and `AvatarFetterLevelRewardReq` (22668) answered on 21503, none undecodable.
 - [x] **PRO-212** The rest of the talent and constellation messages decode on their 7.2 ids: `AvatarSkillChangeNotify` (21869), `AvatarSkillMaxChargeCountNotify` (22892), `AvatarSkillUpgradeRsp` (22610), `AvatarUnlockTalentNotify` (3996), `ProudSkillChangeNotify` (29161), `UnlockAvatarTalentReq` (9415), `UnlockAvatarTalentRsp` (1528). Behaviour: ACC-138, ACC-133.
