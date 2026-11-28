@@ -1439,6 +1439,79 @@ fn talk_2402102_alone_finishes_a_forced_2402101() {
     assert_eq!(state, Some(QuestState::Finished));
 }
 
+/// Plan 080 B8: steps finishing on the talks one dialog branches into, `LOGIC_OR` by assumption.
+const B8_STEPS: [u32; 49] = [
+    401203, 500018, 502105, 600301, 1102706, 1402001, 1501204, 1503210, 1918215, 1918216, 1918217,
+    1918218, 1918219, 2401104, 2401401, 2401801, 2401809, 2401810, 2501903, 2502501, 4021812,
+    7010010, 7010011, 7110004, 7110208, 7110217, 7323521, 7400112, 7400119, 7404003, 7404011,
+    7405379, 7407232, 7413404, 7418306, 7422302, 7501813, 7510711, 7516502, 7516504, 7526502,
+    7526503, 7600104, 7601415, 7602306, 7602309, 7603802, 7710404, 7904114,
+];
+
+#[test]
+fn no_step_with_an_accept_row_reads_and_over_one_dialog_s_branches() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let left: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| finding.kind == ShapeKind::DialogBranchAnd)
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mut open = Vec::new();
+    for step in B8_STEPS.map(QuestId) {
+        let sub = data.quest().subs.get(step).unwrap();
+        let last = sub.finish_cond.last().unwrap();
+        let talk = TalkId(u32::try_from(last.params[0]).unwrap());
+
+        if !finished_by_talk(&data, step, talk) {
+            open.push(step);
+        }
+    }
+
+    assert!(open.is_empty(), "steps left open: {open:?}");
+}
+
+/// `step`, forced past every chapter's level, finishes on `talk` alone, or ends its main with it.
+fn finished_by_talk(data: &Arc<ResourcePack>, step: QuestId, talk: TalkId) -> bool {
+    let (registry, mut world, mut react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        ANY_CHAPTER_LEVEL,
+    );
+
+    force_accept(&mut world, player, step, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    on_talk(&mut world, player, NPC, talk).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let main = data.quest().subs.get(step).unwrap().main;
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return false;
+    };
+    let finished = book
+        .quest(step)
+        .is_some_and(|quest| quest.state == QuestState::Finished);
+
+    finished || parent_state(&world, player, main) == Some(ParentQuestState::Finished)
+}
+
 fn b6_forceable(main: &MainQuestId) -> bool {
     !B6_ROLLBACK_LOOP_MAINS.contains(&main.0) && !B6_UNFORCEABLE_MAINS.contains(&main.0)
 }
