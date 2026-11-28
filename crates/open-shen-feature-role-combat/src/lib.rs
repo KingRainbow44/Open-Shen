@@ -14,6 +14,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 
+pub use fight::act_dungeon;
 pub use settle::{ActOutcome, on_act_settled};
 
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
@@ -44,7 +45,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, handlers::on_login);
     r.on_notify(handlers::on_select_avatar);
     r.on_request(handlers::on_set_fight_team);
-    r.on_request(handlers::on_start_fight);
+    r.on_request_fallback(handlers::on_start_fight);
     r.on_request(handlers::on_quit_stage);
     r.login_notify(RANK_ROLE_COMBAT, handlers::notify_data);
 }

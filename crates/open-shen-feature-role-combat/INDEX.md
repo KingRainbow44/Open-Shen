@@ -2,7 +2,7 @@
 
 The Imaginarium Theater ("role combat" in the client), player side (plan 082): the current
 season, the cast pick that starts a run, the run's save part and the data notify, the act team,
-the stage quit, the act settle and coin changes.
+the act's dungeon, the stage quit, the act settle and coin changes.
 
 ## Notes
 
@@ -15,11 +15,12 @@ the stage quit, the act settle and coin changes.
   `proto/schema.lock`.
 - `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list,
   one character at most once across sources.
-- `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast.
+- `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast, and `act_dungeon`,
+  the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run,
-  `RoleCombatSetFightTeamReq`, `RoleCombatStartFightReq` (refused: the act dungeon is not
-  recovered), `RoleCombatQuitStageReq`, and `change_coin` with `RoleCombatCoinChangeNotify`.
+  `RoleCombatSetFightTeamReq`, `RoleCombatStartFightReq`'s fallback (refused when the game's
+  dungeon seam is absent), `RoleCombatQuitStageReq`, and `change_coin` with `RoleCombatCoinChangeNotify`.
 - `src/lib.rs`: `PLUGIN` (`feature-role-combat`), `OPEN_STATE` (4700), the burst rank 7000 and
   the ids `ScheduleId`, `DifficultyId`, `TrialAvatarId`.
 - `src/persist.rs`: The `feature-role-combat/run` save part.
