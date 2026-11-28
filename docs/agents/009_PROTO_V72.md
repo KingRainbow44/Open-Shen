@@ -4698,3 +4698,104 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `GivingRecordChangeNotify`, the `Get*` replies from `GetWorldMpInfoRsp` and on through the
     rest of the alphabet. `HitTreeNotify` is client-sent and `GuestPostEnterSceneNotify` was
     batch 9's.
+- [11-28-2026] (00:08:25) `fix/proto-v72-field-audit-batch-16`, PRO-148's batch 16, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `HomeAvatarTalkRsp`, where batch 14 stopped, to
+  `GetAvatarRecommendationRsp`, plus the nested types they carry, all from static analysis of the
+  7.2 client by batch 8's method. Skipped as read by earlier passes: `GetGachaInfoRsp`,
+  `GetCityHuntingOfferRsp` and `GetBattlePassProductRsp`; `HitTreeNotify` is client-sent and
+  `GuestPostEnterSceneNotify` was batch 9's. `GetAllMailRsp`, further down, was read by the 11-26
+  batch and stays skipped.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, so no override, proto line or golden test changes.
+  - Named wrong, no wire effect: `LanV5CardBriefInfo` maps base's `import_from_ugc_guid` at 5, as
+    the version dump labels it, but 5 is the class's only uint64 and carries the obfuscated name
+    of every 7.2 `ugc_guid` (`GetUgcReq` 7, `SaveUgcRsp` 11, `GetUgcRsp` 8, `UgcMusicBriefInfo` 5);
+    AstaPS and Starlight-Protocol's 6.6 and 7.0 classes also name it `ugc_guid`. The server never
+    fills the brief, so nothing reaches the wire. Not changed: base has no `ugc_guid` here and the
+    overrides cannot unmap a field, so it needs a base decision (rename base's field or add
+    `ugc_guid`).
+  - Checked by their readers (1, plus 1 nested type): `HomeAvatarSummonAllEventNotify` and
+    `HomeAvatarSummonEventInfo` (the expiry check, 0x151B6C9C0, takes the server time in seconds
+    and reports the event over once it passes the uint32 at 0x20, which the parser fills from 14,
+    so 14 is `event_over_time` and `suit_id` 3 the other unnamed uint32; the server fills both).
+  - Already client-pinned, the parser agrees (11, plus 4 nested types):
+    `GetAvatarRecommendationRsp`, `GetBeyondPlayerInfoRsp`, `GetHomeLevelUpRewardRsp`,
+    `GetParentQuestVideoKeyRsp`, `GetProfilePictureDataRsp`, `GetReliquaryRecommendationRsp`,
+    `GetTribalReputationInfoRsp`, `GetHuntingV2OfferRsp`, `HideAndSeekPlayerReadyNotify`,
+    `HideAndSeekPlayerSetAvatarNotify`, `HideAndSeekSelectSkillRsp`; `TribalReputationInfo`
+    (`tribe_id` 14 by `HuntingV2OfferData`'s 4), `HuntingV2OfferData`, `CityReputationQuestInfo`
+    and `CompoundQueueData`.
+  - Settled by name and elimination, no change (6, plus 15 nested types):
+    `HomeAvatarCostumeChangeNotify` (`avatar_id` 2 and `costume_id` 4 by name),
+    `GetOnlinePlayerInfoRsp` (`target_uid` 3 and `param` 14 by name),
+    `GetPlayerMpModeAvailabilityRsp` (`retcode` 8 by name, `mp_ret` 15 the other int32),
+    `GetGameplayRecommendationRsp` (`type` 3 and `avatar_id` 9 by name), `GetSignInRewardRsp`,
+    `GetBlossomBriefInfoListRsp`; `GivingRecord` (`config_id` 5, `group_id` 6 and `giving_id` 11
+    by name, `last_group_id` 1 the last; `is_finished` 13 by name, `is_gadget_giving` 14 the other
+    bool), `HuntingPair` (`monster_config_id` 3 and `refresh_id` 4 by name), `SignInInfo` (six
+    uint32s by name), `BlossomBriefInfo` (seven uint32s by name, `monster_level` 4 the last),
+    `CityReputationInfo` (`next_refresh_time` 4, `exp` 6 and `level` 12 by name),
+    `CityReputationHuntInfo` (`is_open` 15 and `has_reward` 9 by name),
+    `CityReputationRequestInfo.RequestInfo` (`request_id` 11 and `quest_id` 12 by name),
+    `DailyDungeonEntryInfo`
+    (`recommend_dungeon_id` 5 and `dungeon_entry_config_id` 14 by name, `dungeon_entry_id` 15 the
+    last), `DungeonEntryInfo` (`dungeon_id` 1 and `next_refresh_time` 9 by name),
+    `BonusActivityInfo` (`state` 13 by name, `bonus_activity_id` 2), `GroupLinkBundle`
+    (`bundle_id` 5, `radius` 10 and `scene_id` 15 by name; `is_activated` 1 by name,
+    `is_show_mark` 14), `GameplayRecommendationElementReliquaryResponse` (`equip_type` 3 and
+    `element_type` 7 by name), `SocialShowAvatarInfo` (`avatar_id` 1, `level` 2 and `costume_id` 3
+    by name), `UgcMusicNote` (`end_time` 11 and `start_time` 12 by name), `LanV5CardEntry` (`id`
+    11 and `value` 13 by name).
+  - Shared types at base's numbering, as earlier passes read them (14): `ItemParam`, `Vector`,
+    `ProfilePicture`, `OnlinePlayerInfo`, `EquipParam`, `ShowAvatarInfo`, `ShowEquip`,
+    `PropValue`, `AvatarFetterInfo`, `FetterData`, `AvatarExcelInfo`, `Reliquary`, `Weapon` and
+    `WeeklyBossResinDiscountInfo`.
+  - Checked by their parsers, single fields or one field per type (22, plus 20 nested types):
+    `HomeAvatarTalkRsp`, `HomeAvatarSummonFinishRsp`, `HomeAvatarSummonEventRsp`,
+    `HomeAvatarRewardEventGetRsp`, `GroupLinkMarkUpdateNotify`, `GroupLinkDeleteNotify`,
+    `GivingRecordChangeNotify`, `GetWorldMpInfoRsp`, `GetUgcRsp` (its two oneofs at the dump's
+    numbers, record 9, 11 and 15 and brief 527, 798 and 861), `GetShopmallDataRsp`,
+    `GetRecentMpPlayerListRsp`, `GetPushTipsRewardRsp`, `GetOnlinePlayerListRsp`,
+    `GetMailItemRsp`, `GetHuntingOfferRewardRsp`, `GetFriendShowAvatarInfoRsp`,
+    `GetDungeonEntryExploreConditionRsp`, `GetDailyDungeonEntryInfoRsp`, `GetCompoundDataRsp`,
+    `GetCityReputationInfoRsp`, `GetBonusActivityRewardRsp`, `GetBargainDataRsp`;
+    `HomeAvatarTalkFinishInfo`, `UgcMusicRecord`, `UgcMusicTrack`, `LanV5CardRecord`,
+    `LanV5CardSocial`, `TribalReputationQuestInfo`, `TribalReputationHuntInfo`,
+    `TribalReputationExploreInfo`, `CityReputationExploreInfo`, `DungeonEntryCond`,
+    `BeyondPlayerInfo`, `BargainSnapshot`, the gameplay recommendation skill, reliquary, reliquary
+    set, element reliquary set, element weapon and weapon responses, its main prop data and its
+    weapon data. The enums
+    `UgcType` (7.2 adds 2 and 3), `RecordUsage` (adds 5), `FriendOnlineState`,
+    `FriendEnterHomeOption`, `PlatformType` (adds 15 to 22), `HuntingOfferState`,
+    `DungeonEntryBlockReason` and `BeyondPlayerInfo`'s online state and world type keep their
+    values in 7.2.
+  - Left unmapped, the server fills them: `BargainSnapshot`'s `price_low_limit` and
+    `expected_price` (the server fills both now, so batch 9's "none filled" no longer holds).
+    7.2 has two unmapped uint32s, 7 and 9; the reply handler (0x148522C70) copies 9 into the
+    bargain record's 0x18 and 7 into its 0x24, and the quest conditions 35 to 37
+    (`QUEST_COND_BARGAIN_ITEM_GT`, `EQ` and `LT`, 0x1485F54C8) compare the player's count of the
+    bargain item with 7; the bargain page (0x14834C3B0) reads only the record's mood and the
+    value derived beside it. That did not settle which of base's two 7 is, so neither is mapped.
+    `CityReputationInfo.total_accept_request_num` (base 8), against the unmapped uint32s at 2 and
+    11 (2 shares its name with the uint32 of `TribalReputationInfo`'s unmapped member at 213, 11
+    with `TribalReputationInfo`'s unmapped 15; the reply handler, 0x14EBAD3F0, keeps the info
+    whole, and no reader of either was reached).
+  - Not settled, none filled by the server: `UgcMusicBriefInfo`'s `publish_time` 2 against
+    `save_time` 15 and its four bools, and `SocialShowAvatarInfo`'s `talent_level` 4 against
+    `avatar_element_type` 5. `FriendBrief`'s groups stay as the seventh batch left them.
+  - Left unmapped, none filled by the server: `HomeAvatarTalkFinishInfo` 9,
+    `HomeAvatarCostumeChangeNotify` 7, `GroupLinkBundle` 7 and 12, `GetUgcRsp`'s short video
+    members 15 and 527, `UgcMusicBriefInfo`'s 13 other fields, `LanV5CardBriefInfo` 4, 6 to 11 and
+    15 (base's `is_liked` and `is_stored` among the bools), `LanV5CardEntry` 1, 5, 8, 10 and 15,
+    `TribalReputationHuntInfo` 4, `SignInInfo`'s bools 3 and 13 (base's `is_cond_satisfied`),
+    `GetShopmallDataRsp` 4, 10 and 14, `GetReliquaryRecommendationRsp` 2, 5, 8 and 14,
+    `GetRecentMpPlayerListRsp` 11, `GetProfilePictureDataRsp` 5, `GetParentQuestVideoKeyRsp` 3,
+    `GetMailItemRsp` 5, `GetAvatarRecommendationRsp` 6, `HuntingV2OfferData` 8, `ShowAvatarInfo`
+    14 to 18, `Reliquary` 6 to 8, `Weapon` 5 and 6, `DungeonEntryCond` 1, 2 and 4 to 6,
+    `DailyDungeonEntryInfo` 7 and 12, `DungeonEntryInfo` 5 and 15, `CityReputationInfo` 3,
+    `BonusActivityInfo` 3, `BeyondPlayerInfo` 11 and the gameplay recommendation responses' lists
+    and maps base has no counterpart for.
+  - Next pass, from `GetAuthkeyRsp` down: `GetAllUnlockNameCardRsp`, the all-mail notifies,
+    `GetActivityShopSheetInfoRsp`, the `GCG*` replies and notifies from
+    `GCGWorldChallengeUnlockNotify` and on through the rest of the alphabet.
