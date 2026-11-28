@@ -12311,7 +12311,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - [x] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and the guest can teleport to one of them.
 - [x] **MP-26** Monster drops are rolled per drop owner: in co-op each player sees and picks only their own drops.
   - see also: WLD-303, CMB-6
-  - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees only their own drops.
+  - [x] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees only their own drops.
 - [x] **MP-58** A world level change is refused for co-op, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-78, PRO-71
   - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
@@ -12359,7 +12359,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
 - [x] **MP-71** A host left alone in its co-op world stays multiplayer through its reconnect hold, a console `relog` included, as official; only "Return to Single-Player" or leaving for good (logout, hold expiry) ends it, and single-mode quests move again once it is single.
   - unit-tested: game `a_lone_hosts_held_relogin_keeps_the_world_multiplayer`, `the_lone_host_leaving_turns_its_world_single_and_drops_a_pending_quit`
   - see also: MP-27, MP-29, QST-249
-  - [ ] **In-game:** with A in B's world, A returns to its own world; run `relog @<B's uid>`; B logs straight back in, B's `WorldDataNotify` still carries the multiplayer flag at 1 and B's co-op screen still shows "Return to Single-Player".
+  - [x] **In-game:** with A in B's world, A returns to its own world; run `relog @<B's uid>`; B logs straight back in, B's `WorldDataNotify` still carries the multiplayer flag at 1 and B's co-op screen still shows "Return to Single-Player".
   - [ ] **In-game:** then B presses "Return to Single-Player"; B reloads with `WorldDataNotify` flag 0, and a single-mode quest B holds moves on its next objective event (quest 407's cricket step after `give 100121`).
 
 ### 13.5 Co-op world chat
