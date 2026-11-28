@@ -85,7 +85,7 @@ pub(super) fn on_unlock_map_layer_group(
     }
 }
 
-/// 7.2's report of the layer walked into; nothing keeps it and the client ignores the reply.
+/// 7.2's report of the layer walked into; nothing keeps it, and the client drops the reply.
 pub(super) fn on_enter_map_layer(
     _: &mut World,
     _: &HandlerCtx,
