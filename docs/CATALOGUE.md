@@ -9570,8 +9570,11 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [ ] **In-game:** claim every target of chapter 1, then the chapter reward; it pays once and chapter 2 opens.
 - [ ] **FEA-151** The daily investigation quest notify and its ack flag.
   - blocked: client recovery (the client ack has no 7.2 command)
-- [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved; a group never loaded counts from 0, as official, so an interval policy sends its bare interval), and a boss chest's resin with the weekly boss discount.
-  - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`
+- [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved; a group never loaded counts from 0, as official, so an interval policy sends its bare interval) and its policy's refresh interval, and a boss chest's resin with the weekly boss discount.
+  - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`; game `a_place_lists_its_group_s_refresh_interval`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`; resources `an_interval_or_day_begin_policy_refreshes_every_period`, `a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next`
+  - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, then open its
+    Enemies tab entry while its group is still loaded; the respawn countdown counts down each
+    second.
   - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
     - FAIL 2026-11-27 L22-3: after the unload the Rsp says `is_alive` true with the refresh time set; the page shows no respawn line.
@@ -9584,8 +9587,10 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
-- [ ] **FEA-153** The Enemies tab's boss chest counts.
-  - blocked: client recovery (no 7.2 field carries them)
+- [x] **FEA-153** The Enemies tab's boss chest counts: the chest's `take_num` and the week's takes of it (7.2 fields 14 and 2).
+  - unit-tested: game `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`
+  - [ ] **In-game:** claim a world boss's chest, then open that boss in the handbook's Enemies tab;
+    its boss chest line shows one claim fewer left than its weekly maximum.
 - [x] **FEA-154** Tracking an enemy marks it on the map; `InvestigationMonsterUpdateNotify` moves the mark to the next live place when it dies or its group is replaced, and stops at none.
   - unit-tested: feature-exploration `retracking_follows_a_living_best_place_and_stops_at_a_dead_one`, `a_tracked_enemy_is_marked_whatever_its_create_type`
   - partial: `MarkTargetInvestigationMonsterNotify` is partly mapped on 7.2

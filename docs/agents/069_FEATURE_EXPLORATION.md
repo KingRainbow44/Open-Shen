@@ -924,8 +924,20 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   script gadget naming the monster's config id, as 048's boss chests do. Test (seam):
   `an_enemy_with_a_boss_chest_lists_its_resin_and_no_discount_outside_weekly_bosses`. In-game:
   the handbook entry of a world weekly boss shows its resin cost and the week's discount.
-- Not built: the boss chest counts (no 7.2 field carries them), `refresh_interval` (no 7.2
-  field), `exist_group_variable`, `is_use_group_position` and the replaced-group skip.
+- The boss chest counts and `refresh_interval`, official `getInvestigationMonsterStatus`: a
+  candidate's `max_boss_chest_num` is the same chest's `take_num` and `boss_chest_num` is
+  player-core's `boss_chest_takes` for the place's scene, group and chest (official
+  `refreshAndGetBossChestTakeNum`), both 0 without a chest. `refresh_interval` is the interval half
+  of the policy's `getNextRefreshTimeAndRefreshInterval`
+  (`RefreshPolicyRow::refresh_interval`), 0 without a policy as `next_refresh_time`. The 7.2
+  client shows the chest line as `max - takes` over `max` while `max` is 1 to 99, and runs a
+  place's respawn countdown only while `refresh_interval` is nonzero (009, 11-28 entry). Tests
+  (seam): `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`,
+  `a_place_lists_its_group_s_refresh_interval`,
+  `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`.
+- Not built: `next_boss_chest_refresh_time` (7.2 field not settled: 11 carries AstaPS's name but
+  no reader was located), `exist_group_variable`, `is_use_group_position` and the replaced-group
+  skip.
 
 ### `routine` (stage 3)
 
@@ -1887,9 +1899,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   a loaded group's refresh time in the enemy list.
 - [x] An unloaded group's refresh time in the enemy list, from its saved last refresh
   (`load::last_refresh`); tests first.
-- [ ] Enemy list fields not built: the boss chest counts, which no 7.2 field carries.
+- [ ] Enemy list fields not built: `next_boss_chest_refresh_time`, whose 7.2 field is not settled.
   - [x] `resin` and the weekly boss discount, as designed under the enemy list (M8 sweep F);
     tests first.
+  - [x] The boss chest counts and `refresh_interval` (7.2 fields 2, 14 and 13); tests first.
 - [ ] The daily investigation quest notify with its ack flag in `Investigations` (its client ack
   has no 7.2 command).
 - [x] The 7.2 cmd ids of `TakeInvestigationRewardReq` (9056), `TakeInvestigationTargetRewardReq`
@@ -2569,3 +2582,15 @@ None.
   7.2 client, the Enemies page fill (0x14B931880) only copies the field into its page record; no
   reader of that record was located, and FEA-152's ticked check saw such places alive with no
   respawn line. No change.
+- [11-28-2026] (04:40:25) On `fix/proto-v72-investigation-monster-fields` (FEA-153): client
+  recovery of `InvestigationMonsterInfo`'s unmapped uint32s (009 entry of the same time). The
+  Enemies page fill copies 2, 11, 13 and 14 into its 96-byte record and leaves 8 out; the detail
+  fill shows the boss chest line from 14 and 2, and the list cell and detail fill hand 13 to the
+  respawn countdown beside `next_refresh_time`. 2 is `boss_chest_num`, 14 `max_boss_chest_num` and
+  13 `refresh_interval` (AstaPS names 13 `next_boss_chest_refresh_time` and 11
+  `refresh_interval`; the countdown reading 13 as its run flag decides against that, an agent
+  reading). 11 and 8 stay unmapped (no reader of 11 located; 8 never reaches the record), as do
+  the bools 3 and 4. Built as designed under `investigation`; resources and seam tests seen
+  failing against `todo!()` stubs first. Official 3.4 sends `u32::MAX` for both
+  `next_refresh_time` and `refresh_interval` when the group has no refresh id or its row is
+  missing; the list keeps sending 0 for both, as before.
