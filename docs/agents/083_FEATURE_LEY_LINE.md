@@ -351,7 +351,9 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `is_new_record`, the difficulty and a team record carrying `is_finished` and `cost_time`. A
   0-second clear is sent but not kept (the clock never ran). Any other end (all dead, time out,
   a give up, a leave) sends 26544 with `is_succ` false, `is_new_record` false, the difficulty and
-  an empty team record, and keeps nothing. The clear time runs from the first
+  an empty team record, and keeps nothing. A teleport or logout out of the domain despawns its
+  scene, whose settle event is delivered after the scene is gone, so the seam keeps the fight of
+  a running scene at its despawn and settles from that. The clear time runs from the first
   `ChallengeStarted` in the scene since the instance (re)started, else from the instance start;
   how official measures it is server-only (079). The dungeons' fights are server-only data (079),
   so no fight finishes today.
@@ -382,7 +384,8 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   closed), `fight_lost`, the empty detail and the empty 8055 at login; each table loader against
   a fixture row (resources `ley_line.rs`).
 - Unit (game `seam/ley_line.rs`): `clear_time`; a confirm from inside the fight (14271) and from a
-  co-op world (14283); a settle on a win and on a loss.
+  co-op world (14283); a settle on a win and on a loss, and on a loss whose scene despawned
+  first.
 - Unit (round 3): feature-activity `profile_record` (the latest season's hardest clear, none)
   and `ley_line_profile` through a closed activity; feature-social `social_detail` with and
   without the stats.
@@ -435,7 +438,8 @@ difficulty best; round 1 leaves it unset as instructed, for open question 4.
 
 The bosses each level spawns (the three scenes' groups in the pack hold positions only), the
 popular-character list, the artifact claim's drops and how the clear time is measured are only on
-the official server: `079#stygian-onslaught-bosses-and-rewards`.
+the official server: `079#stygian-onslaught-bosses-and-rewards`. Activity 5269's cond group (526901)
+is the official server's too; its row is inferred for now: `079#activity-schedules-and-conditions`.
 
 ## In-game checks
 
@@ -444,7 +448,8 @@ with the empty detail and the empty popular list, a team confirm with empty slot
 difficulty's dungeon (20003 on difficulty 1, 20000 on 4) and a re-confirm from inside refused with
 14271, and a clear reaching the settle page with its time and a loss reaching it as a failure (a
 later round, once a fight can finish), with a friend's profile showing that clear's difficulty
-and time this season.
+and time this season. Since L25-2: a teleport out of the domain reaching 26544 as a failure, and
+the intro quest's talk taking its cond-met branch once a pack carries group 526901.
 
 ## Open questions
 
@@ -459,7 +464,10 @@ and time this season.
    searched by difficulty, see above), and fields 4 to 9.
 5. How a difficulty unlocks: `difficulty_info_list`'s two lists, the difficulty rows' flags and
    the open state guides (5712 to 5718) all bear on it. The client's check (0x147E26FC0) compares
-   a player value with a number derived from the difficulty row; not read further.
+   a player value with a number derived from the difficulty row; not read further. In game the
+   dropdown lists five difficulties with 4 and 5 locked and no record sent: Dire (6) is the only
+   row without `OFCDLGCAOMF` and names 5 at `MFPDMLDFFOC`, read from the table as hidden until a
+   Fearless clear, so the server sends nothing wrong here; the client code was not read.
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty.
 7. Answered (orchestrator assumption, q273): a kind of feature-activity.
 8. The co-op team builder: the order of 29787's operations, the builder's state messages (558,
@@ -487,6 +495,10 @@ and time this season.
 13. `SocialDetail` 40, the friend profile's medal flag (the record's bool at 14, which picks
     difficulty 6's second medal): what official sets it from is not recovered (a clear within the
     180 s `TimeLimit` is the likely reading), so it is left unmapped and unsent.
+14. The domain's exit button (`InLevelMainPage/MapInfo/BtnExitDungeon`) sends nothing and opens
+    no dialog. No dungeon row column marks it, so the 7.2 client likely routes it through the
+    mode's own quit flow, which may wait on the fight context (21710) this server never sends;
+    the button's enable condition is not read from the client yet.
 
 ## Progress
 
@@ -522,3 +534,9 @@ and time this season.
   Open Shen half is not merged yet, and nothing generated changed. The latest season's hardest clear rides in
   the published brief as three `BriefStat`s and fills 37 to 39 of every brief-built detail; a won
   fight republishes the brief. Field 40 is open question 13; the own uid's detail carries none.
+- [11-28-2026] (07:28:03) MAIN89 fail L25-2 on `fix/feature-activity-ley-line-l25-2`: activity
+  5269's cond group 526901 had no row, so 5269001 to 5269005 never met; the resource pack's 7.2.0
+  overlay now infers it and the other 163 missing 7.x groups (079#activity-schedules-and-conditions,
+  11-28 line), for the next pack build. A teleport out of the domain now sends 26544 with `is_succ`
+  false: the seam keeps a running fight's context when its scene despawns. The five-item dropdown is
+  the client hiding Dire (open question 5); the inert exit button is open question 14.

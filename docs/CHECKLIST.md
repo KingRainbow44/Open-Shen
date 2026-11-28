@@ -169,6 +169,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. Still
   unrecovered on 600713: `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` (QST-76, 079).
   Tests: QST-280, QST-217.
+- [ ] **L25-2** (MAIN89, fixed for rerun in part, needs a pack build) Stygian Onslaught 5269:
+  its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
+  took the not-met branch; the resource pack's 7.2.0 overlay now infers it and the other 163
+  missing 7.x groups (079, 11-28 line). A teleport out of the domain sent `DungeonSettleNotify`
+  but no 26544: the settle event ran after the scene had despawned, so the seam now keeps the
+  fight at the despawn (083, 11-28 entry). The five-item dropdown is the client hiding Dire until
+  a Fearless clear (read from the table); the check now expects five. Still open: the domain's
+  exit button sends nothing (083 open question 14). Tests: FUT-12.
 
 ## 2. Unbuilt work
 
