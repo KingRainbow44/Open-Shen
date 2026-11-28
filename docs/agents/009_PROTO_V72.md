@@ -4410,3 +4410,36 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Events 336 and 337 on the page carry `SetEquipLockStateRsp` (28792) and a second lock reply
     with a guid, a `bool` and a `retcode`; on the refine tab a `retcode` 0 lock of a selected guid
     takes it out of the selection. An unlock never does, so they play no part in L12-6.
+- [11-27-2026] (22:46:20) `fix/proto-v72-field-recovery-batch-451`, five section 4 field items from
+  static analysis of the 7.2 client (and, for WLD-356, the 6.7 and 7.0 client binaries):
+  - Mapped (QST-239): `SaveMainCoopReq.temp_var_map` 4 and `normal_var_map` 5, `MainCoop`
+    `temp_var_map` 2 and `normal_var_map` 7. The writer (0x14A962820) puts 4 and 5 from the
+    request's 0x20 and 0x18 maps, which the sender (0x14EA53970) fills from the client coop data's
+    0x28 and 0x20 dictionaries. The coop data's init (0x14D22AE40) seeds 0x28 from the hangout
+    config's temp value map, whose entries carry the `isCoopVar` bool the reload (0x14D22A400)
+    tests before copying `MainCoop`'s 0x28 map back, the map official 3.4 seeds `temp_var_map`
+    from; `MainCoop`'s 2 and 7 carry the request's 4 and 5 obfuscated names. Golden tests
+    `v72_save_main_coop_req_puts_the_temp_vars_at_4_and_the_normal_vars_at_5` and
+    `v72_main_coop_puts_the_temp_vars_at_2_and_the_normal_vars_at_7`, seen failing first.
+  - Settled, nothing to map (WLD-356): the 6.7 and 7.0 clients hard-code the scene entity as
+    0x0270_0001 (about 310 immediates each, written beside the invoke's op type as 7.2 writes
+    0x9810_0001), which is the 7.2 id at shift 21, so the gate's conversion already gives those
+    clients their own id. No 6.5 or 6.6 binary was on hand; both share the 21-bit layout.
+    Test `the_7_2_scene_entity_id_is_the_one_the_6_7_and_7_0_clients_hard_code` (open-shen-protobuf).
+  - Narrowed, not mapped (GCG-104): the cmd id getters of 23608, 8159, 24510 and 6993 are
+    0x1480D8FF0, 0x14E4D6CB0, 0x152353CB0 and 0x14E86A170, but their method table slots are
+    scattered, so the classes' order gives no select or confirm pairing. The 6993 handler
+    (0x1505D28E0) copies the reply's list into the pick state only when its size matches the
+    round's `cur_pick_num` and the state's list, then raises event 1459 for whose turn it is;
+    24510 and the detail and give up replies (25599, 21488) only toast. The select and confirm
+    senders were not among the pick module functions from 0x1505D9950 to 0x1505DBD30. Round
+    count, pick numbers and candidates were not reached.
+  - Not reached (PRO-143): `GCGMsgSkillResult`'s readers. The no damage result's history reader
+    (0x1499E49D0) reads only its target and element; the case 1 reader was not among the card
+    lookup's (0x150467030) callers checked (0x14A116410, 0x14BBFC8C0). `GCGLimitsInfo`'s 4 shares
+    its obfuscated name with an enum field of two unnamed 7.2 commands, which places nothing.
+  - Narrowed (ACC-156): `AvatarEquipChangeNotify` 5724's handler (0x15167F030, 0x1516805B0)
+    rebuilds the avatar's weapon data from `SceneWeaponInfo` (0x151852F00), copying the skin at
+    0x50 (field 11) into the weapon data's 0xA0, then raises event 359; that event's three
+    listeners (0x14FCC3040, 0x1497D06B0, 0x14AD73430) are UI pages. The field model refresh was
+    not reached.

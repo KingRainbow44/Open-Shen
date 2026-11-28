@@ -218,7 +218,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
-- [ ] **WLD 2.5** Entity ids and the scene entity (2 tests): WLD-39, WLD-401
+- [ ] **WLD 2.5** Entity ids and the scene entity (3 tests): WLD-39, WLD-401, WLD-356
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (1 test): WLD-66
@@ -307,7 +307,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.14** Encounter points (1 test): QST-125
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
-- [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (1 test): QST-165
+- [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
 - [ ] **QST 9.27** The Archive (codex) (2 tests): QST-194, QST-268
 - [ ] **FEA 10.1** Wishes (1 test): FEA-17
 - [ ] **FEA 10.3** Battle pass (1 test): FEA-45
@@ -380,12 +380,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids): PRO-13
 - [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override, the non-reaction part): CMB-33
-- [ ] client recovery (6.5 to 7.0 scene entity id): WLD-356
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 `AddNoGachaAvatarCardNotify` level fields: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): ACC-129
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags): PLT-92
-- [ ] client recovery (which 7.2 coop var map is the temp one): QST-239
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop` and `isElite`): WLD-265
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156

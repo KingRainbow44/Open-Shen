@@ -1480,3 +1480,7 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): the 7.2 `CoopChapter` carries `lock_reason_list` at 11 and its
   ending counts the other way round (`finished_end_count` 15, `total_end_count` 8), read from the
   co-op page; no server change, the reasons and counts already sent now reach the page.
+- [11-27-2026] (22:46:20) 009 recovered the 7.2 coop var maps from the client (QST-239):
+  `SaveMainCoopReq` 4 and `MainCoop` 2 are `temp_var_map`, 5 and 7 `normal_var_map`. Saves now
+  carry their vars, so `MAIN_COOP_VAR_EQUAL` moves on a saved temp var with no server change. One
+  in-game check added on QST-239, not run.

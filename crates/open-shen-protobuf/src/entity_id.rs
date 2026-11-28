@@ -85,6 +85,12 @@ mod tests {
     }
 
     #[test]
+    fn the_7_2_scene_entity_id_is_the_one_the_6_7_and_7_0_clients_hard_code() {
+        assert_eq!(to_wire(0x9810_0001, 21), Some(0x0270_0001));
+        assert_eq!(from_wire(0x0270_0001, 21), Some(0x9810_0001));
+    }
+
+    #[test]
     fn to_wire_refuses_an_index_the_layout_cannot_hold() {
         assert_eq!(to_wire(neutral(AVATAR, 1 << 21), 21), None);
         assert_eq!(
