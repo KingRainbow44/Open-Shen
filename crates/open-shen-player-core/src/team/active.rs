@@ -12,7 +12,7 @@ use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
 use crate::event::{PlayerEventKind, emit_player};
 
-/// Which list `ActiveTeam` shows, in priority order from the last.
+/// Which list `ActiveTeam` shows; `mode` ranks them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TeamMode {
     Preset(TeamId),
@@ -28,14 +28,19 @@ pub struct MpTeam {
     pub(crate) lead: Guid,
 }
 
+/// Official mp `initEnterSceneAvatar` takes a held share before the quest lock.
 pub fn mode(world: &World, player: Entity) -> TeamMode {
     if specified::is_specified(world, player) {
         return TeamMode::Specified;
     }
+    let in_mp = WorldFacts::of(world, player).in_mp();
+    if in_mp && world.get::<MpTeam>(player).is_some() {
+        return TeamMode::Mp;
+    }
     if lock::is_locked(world, player) {
         return TeamMode::QuestLock;
     }
-    if WorldFacts::of(world, player).in_mp() {
+    if in_mp {
         return TeamMode::Mp;
     }
 
@@ -101,12 +106,23 @@ pub(crate) fn follow_world_facts(
         if !in_mp {
             world.entity_mut(player).remove::<MpTeam>();
         } else if world.get::<MpTeam>(player).is_none()
-            && let Some(team) = preset_snapshot(world, player)
+            && let Some(team) = share_seed(world, player)
         {
             world.entity_mut(player).insert(team);
         }
 
         write_active(world, player);
+    }
+}
+
+/// Official's scene team already holds a quest lock's avatars when co-op starts.
+fn share_seed(world: &World, player: Entity) -> Option<MpTeam> {
+    match world.get::<lock::QuestTeamLock>(player) {
+        Some(lock) => Some(MpTeam {
+            avatars: lock.guids.clone(),
+            lead: lock.lead,
+        }),
+        None => preset_snapshot(world, player),
     }
 }
 
@@ -314,6 +330,12 @@ pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
             if let Some(mut team) = world.get_mut::<MpTeam>(player) {
                 team.lead = guid;
             }
+            // Official re-enters on the current avatar, so a held lock follows the switch.
+            if let Some(mut lock) = world.get_mut::<lock::QuestTeamLock>(player)
+                && lock.guids.contains(&guid)
+            {
+                lock.lead = guid;
+            }
             return;
         }
         TeamMode::Preset(_) => {}
@@ -458,8 +480,8 @@ mod tests {
     use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{self, AddNotify, by_id, obtain};
     use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL, UID};
-    use crate::team::set_up_team;
     use crate::team::tests::born;
+    use crate::team::{LastAvatarChange, set_up_team};
 
     fn changed_active_team(world: &World, player: Entity) -> bool {
         world
@@ -838,7 +860,7 @@ mod tests {
     }
 
     #[test]
-    fn a_quest_lock_wins_over_the_co_op_team() {
+    fn a_quest_lock_taken_in_co_op_becomes_the_share() {
         let mut harness = Harness::spawned();
         let [traveler, _, lumine] = party(&mut harness);
         let player = harness.player;
@@ -847,7 +869,42 @@ mod tests {
 
         lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
 
-        assert_eq!(mode(&harness.world, player), TeamMode::QuestLock);
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [traveler]);
+        assert_eq!(shared.lead, traveler);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [aether]);
+    }
+
+    #[test]
+    fn a_co_op_team_set_over_a_quest_lock_is_fielded() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
+
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+
+        assert!(lock::is_locked(&harness.world, player));
+        assert_eq!(mode(&harness.world, player), TeamMode::Mp);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [lumine_entity]);
+    }
+
+    #[test]
+    fn a_quest_lock_held_when_co_op_starts_is_the_share() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, _] = party(&mut harness);
+        let player = harness.player;
+        lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
+
+        co_op(&mut harness);
+        harness.settle();
+
+        assert_eq!(mode(&harness.world, player), TeamMode::Mp);
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [traveler]);
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         assert_eq!(active_avatars(&harness.world, player), [aether]);
     }
@@ -897,6 +954,90 @@ mod tests {
         assert_eq!(active.current, lumine_entity);
         let teams = harness.world.get::<Teams>(player).unwrap();
         assert_eq!(teams.presets[&TeamId::FIRST].last_current, Some(lumine));
+    }
+
+    #[test]
+    fn a_relock_in_co_op_still_brings_back_the_share_from_before_the_first_lock() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let world = &mut harness.world;
+        set_mp_team(world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        lock::lock_guids(world, player, &[traveler]).unwrap();
+        lock::lock_guids(world, player, &[traveler, other]).unwrap();
+        set_mp_team(world, player, &[other], other, 1, |_| true).unwrap();
+
+        lock::unlock_without_sync(world, player);
+
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [lumine]);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [lumine_entity]);
+    }
+
+    #[test]
+    fn unlocking_without_sync_after_co_op_ends_puts_no_co_op_team_back() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
+        let alone = WorldFacts::default();
+        harness.world.entity_mut(player).insert(alone);
+        harness.settle();
+
+        lock::unlock_without_sync(&mut harness.world, player);
+
+        assert!(harness.world.get::<MpTeam>(player).is_none());
+        assert_eq!(
+            mode(&harness.world, player),
+            TeamMode::Preset(TeamId::FIRST)
+        );
+        assert_eq!(active_avatars(&harness.world, player).len(), 3);
+    }
+
+    #[test]
+    fn unlocking_in_co_op_with_no_avatar_free_to_lead_keeps_the_lock_as_the_share() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
+        let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
+        first.avatars = vec![traveler];
+        first.last_current = Some(traveler);
+        co_op(&mut harness);
+        lock::lock_guids(&mut harness.world, player, &[lumine]).unwrap();
+        let cooling = LastAvatarChange(harness.world.resource::<WallClock>().now());
+        harness.world.entity_mut(player).insert(cooling);
+
+        lock::unlock(&mut harness.world, player);
+
+        assert!(!lock::is_locked(&harness.world, player));
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [lumine]);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [lumine_entity]);
+    }
+
+    #[test]
+    fn switching_inside_a_co_op_lock_keeps_the_avatar_once_co_op_ends() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        lock::lock_guids(&mut harness.world, player, &[traveler, lumine]).unwrap();
+        crate::team::change_avatar(&mut harness.world, player, lumine, |_| true).unwrap();
+
+        let alone = WorldFacts::default();
+        harness.world.entity_mut(player).insert(alone);
+        harness.settle();
+
+        assert_eq!(mode(&harness.world, player), TeamMode::QuestLock);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.current, lumine_entity);
     }
 
     #[test]

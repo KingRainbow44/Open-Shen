@@ -10,19 +10,21 @@ The `player-core/teams` part: team presets and the active team written into the 
 ---
 
 - `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`, the
-  temp list of trial avatars included), `TeamMode` and `mode` (specified over quest lock over
-  co-op team over preset; co-op whenever `WorldFacts::in_mp`), `MpTeam` with its own lead and
-  `set_mp_team` (official `onChangeMpTeamAvatarReq` past its scene checks; co-op starts on a
-  snapshot of the
-  selected team, dropped on leaving co-op), `restore_mp_team` (a kept co-op team put back
-  unchecked, only in co-op), `write_active` (the mode's list led by its lead; for
+  temp list of trial avatars included), `TeamMode` and `mode` (specified, then a held co-op
+  share, then quest lock, then co-op without a share, then preset; co-op whenever
+  `WorldFacts::in_mp`), `MpTeam` with its own lead and `set_mp_team` (official
+  `onChangeMpTeamAvatarReq` past its scene checks; when the player's own world turns co-op it
+  starts on the quest lock if one is held, else a snapshot of the selected team, dropped on
+  leaving co-op), `restore_mp_team` (a kept co-op team put back unchecked, only in co-op),
+  `write_active` (the mode's list led by its lead; for
   a preset official `getAvatarTeamWithTempAvatar`: the preset less avatars a trial stands in for,
   then the trial avatars; a lock or co-op list with no avatar left falls back to it; a new
   current avatar raises `CurrentAvatarChanged`), `place_active` (the same write without the
   event, for the death swap and the scene entry),
   `write_active_without` (a removed lead's `last_current` moved to the new lead), `set_lead`
   (official `changeCurAvatar`, the preset's `last_current` untouched in co-op and by a dungeon's
-  lent trial, which official's temp set never holds), `lead_with`
+  lent trial, which official's temp set never holds; in co-op a held lock listing the avatar
+  takes the lead too), `lead_with`
   (official `syncCurAvatarTeamToSceneTeam`: in co-op the selected team and its trials replace
   `MpTeam`), the `Spawned` cleanup of preset guids and the official team fallbacks.
 - `counters.rs`: `TeamCounterAvatars` (the moon phase avatars by feature tag 2001, the
@@ -32,10 +34,12 @@ The `player-core/teams` part: team presets and the active team written into the 
 - `facts.rs`: `WorldFacts` (written per player by the seam, read here) and `FieldAvatars`.
 - `lock.rs`: `QuestTeamLock` (unsaved, as official), `lock_avatar_ids` (official
   `lockTeamAvatarByQuest`: formal or stronger trial avatar per id, else the born avatar), its own
-  lead, `lock_guids`, `unlock` (official `unlockTeamAvatarByQuest`: the first team avatar the
-  lead may switch to leads, through `lead_with`, in co-op too), `unlock_without_sync` (the lock
-  dropped alone, for the seam's candidate team stand-in), `is_locked`. A lock or unlock drops a
-  scene's `SpecifiedTeam`, as official replaces the scene team at once.
+  lead, `lock_guids` (in co-op it also becomes the share, as official writes the scene team),
+  `unlock` (official `unlockTeamAvatarByQuest`: the first team avatar the lead may switch to
+  leads, through `lead_with`, in co-op too; with none the lock stays the share),
+  `unlock_without_sync` (the lock dropped alone and the share it replaced put back, for the
+  seam's candidate team stand-in), `is_locked`. A lock or unlock drops a scene's
+  `SpecifiedTeam`, as official replaces the scene team at once.
 - `mod.rs`: `register`, `TeamId`, `TeamPreset` (with its name), `Teams`, `TeamLimits` (the
   preset's `[game.player.teams]`), `TeamRules` (those limits with the 7.2
   `CONST_VALUE_CHANGE_AVATAR_CD` and `CONST_VALUE_TEAMNAME_MAX_LENGTH`), `init_first_team`.
