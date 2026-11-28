@@ -128,6 +128,8 @@ pub struct Field {
     pub supports_discarded: u32,
     /// A PvE side's skills each character intends to use this round.
     pub intentions: BTreeMap<CardGuid, Vec<SkillId>>,
+    /// Characters already dealt this round's intention: those living at the roll, or since.
+    pub round_planned: BTreeSet<CardGuid>,
 }
 
 /// `GCGEndReason` without `DEFAULT` and `GM`.

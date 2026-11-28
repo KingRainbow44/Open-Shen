@@ -1,5 +1,6 @@
 //! The NPC opponent: official `card_ai` behaviour trees over the engine's duel.
 
+mod monster;
 mod nodes;
 mod plans;
 mod tree;
@@ -28,7 +29,11 @@ static REFUSED: AtomicU32 = AtomicU32::new(0);
 /// Picks `who`'s operation while the duel waits for it; never one `apply` would refuse then.
 pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller) -> Operation {
     let fallback = duel.default_operation(who);
-    let Some(op) = tree_choice(duel, catalog, tree, who) else {
+    let choice = match duel.is_monster(who) {
+        true => monster::monster_choice(duel, catalog, who),
+        false => tree_choice(duel, catalog, tree, who),
+    };
+    let Some(op) = choice else {
         return fallback;
     };
 

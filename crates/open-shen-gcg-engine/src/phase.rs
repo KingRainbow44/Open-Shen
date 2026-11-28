@@ -447,6 +447,7 @@ impl Duel {
         });
         self.wait(Awaiting::Action { who: self.current });
         self.notify_cost(catalog);
+        self.plan_newcomers(self.current);
     }
 
     /// Official `notifyCost` before each Main operation: both sides' costs in one pack.

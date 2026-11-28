@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
-use crate::dice::{Cost, DieFace, Payment, pay};
+use crate::dice::{Cost, CostKind, DieFace, Payment, pay};
 use crate::effect::SUPPORTS_MAX;
 use crate::error::OpError;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
@@ -14,7 +14,7 @@ use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
 /// Official `GCGUtils::isCardBlockAttack`'s tag, on Frozen among others.
-const FORBIDDEN_ATTACK: &str = "GCG_TAG_FORBIDDEN_ATTACK";
+pub(crate) const FORBIDDEN_ATTACK: &str = "GCG_TAG_FORBIDDEN_ATTACK";
 const IMMUNE_CONTROL: &str = "GCG_TAG_IMMUNE_CONTROL";
 /// A played card with this tag is a combat action.
 const SLOWLY: &str = "GCG_TAG_SLOWLY";
@@ -489,7 +489,7 @@ impl Duel {
             return Err(OpError::SkillUnavailable(skill));
         }
         let revised = self.skill_cost(catalog, who, active, skill, cost);
-        let payment = self.check_payment(who, dice, &revised.cost, character.energy)?;
+        let payment = self.check_action_payment(who, dice, &revised.cost, character.energy)?;
 
         self.end_turn();
         self.open_pack(ActionKind::Attack, Some(who));
@@ -567,6 +567,27 @@ impl Duel {
         }
 
         Ok(payment)
+    }
+
+    /// Official `isNoNeedCost`, read by attacks and switches alone: a monster's dice are ignored.
+    fn check_action_payment(
+        &self,
+        who: Controller,
+        dice: &[u32],
+        cost: &Cost,
+        energy: u32,
+    ) -> Result<Payment, OpError> {
+        if !self.is_monster(who) {
+            return self.check_payment(who, dice, cost, energy);
+        }
+
+        let undiced = cost.0.iter().filter(|item| {
+            matches!(
+                item.kind,
+                CostKind::Energy | CostKind::Legend | CostKind::SpecialEnergy
+            )
+        });
+        self.check_payment(who, &[], &Cost(undiced.copied().collect()), energy)
     }
 
     /// Takes the paid dice, the energy of `payer` and the legend use.
@@ -821,6 +842,7 @@ impl Duel {
                     cards: vec![card],
                     reason: Reason::PlayCard,
                 });
+                self.on_attached(catalog, target, card);
             }
         }
 
@@ -959,7 +981,7 @@ impl Duel {
             return Err(OpError::BadCard(character));
         }
         let (revised, quick) = self.switch_cost(catalog, who, Some(character));
-        let payment = self.check_payment(who, dice, &revised.cost, 0)?;
+        let payment = self.check_action_payment(who, dice, &revised.cost, 0)?;
 
         if !quick {
             self.end_turn();
