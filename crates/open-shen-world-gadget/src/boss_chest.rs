@@ -1,4 +1,4 @@
-//! Official `BossChestComp` outside dungeons: a world boss's chest each qualified player claims once.
+//! Official `BossChestComp`: a boss's chest each qualified player claims once, in a dungeon too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -9,11 +9,12 @@ use open_shen_proto::game::{
     BossChestActivateNotify, BossChestInfo, Retcode, SceneEntityInfo, scene_entity_info,
     scene_gadget_info,
 };
-use open_shen_types::{ConfigId, DropId, GroupId, SceneId, Uid};
+use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, SceneId, Uid};
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::member;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
 use tracing::{debug, warn};
@@ -31,7 +32,7 @@ const DEFAULT_LIFE_S: u32 = 604_800;
 /// Official `start` takes a stored death no older than this many scene seconds.
 const DEATH_WINDOW_S: u32 = 300;
 
-/// On a script boss chest outside dungeons; `dead_time` 0 until its boss died.
+/// On a script boss chest; `dead_time` 0 until its boss died.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BossChest {
     pub qualify: BTreeSet<Uid>,
@@ -65,6 +66,8 @@ pub struct BossChestClaim {
     pub take_num: u32,
     /// `None` fails the roll, as official's -1.
     pub drop: Option<(DropId, u32)>,
+    /// Takes count per dungeon serial in a dungeon, else per chest.
+    pub dungeon: Option<DungeonId>,
 }
 
 pub fn is_boss_chest(world: &World, gadget: Entity) -> bool {
@@ -80,12 +83,6 @@ pub(crate) fn prepare(
     saved: Option<BossChest>,
 ) -> Option<BossChest> {
     let config = script.boss_chest?;
-    let in_dungeon = world
-        .get::<Group>(group)
-        .is_some_and(|held| held.scene_kind == SceneKind::Dungeon);
-    if in_dungeon {
-        return None;
-    }
     if let Some(saved) = saved.filter(|saved| saved.dead_time != 0) {
         return Some(saved);
     }
@@ -241,7 +238,10 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
     if now_s(world) >= chest.dead_time {
         return Err(Retcode::BOSS_CHEST_LIFE_TIME_OVER);
     }
-    if is_guest(world, uid) && guest_below_host(world, player) {
+    let from = world.get::<FromGroup>(gadget).ok_or(Retcode::FAIL)?;
+    let group = world.get::<Group>(from.group).ok_or(Retcode::FAIL)?;
+    let in_dungeon = group.scene_kind == SceneKind::Dungeon;
+    if !in_dungeon && is_guest(world, uid) && guest_below_host(world, player) {
         return Err(Retcode::BOSS_CHEST_GUEST_WORLD_LEVEL);
     }
     if !chest.qualify.contains(&uid) {
@@ -251,8 +251,6 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
         return Err(Retcode::BOSS_CHEST_HAS_TAKEN);
     }
 
-    let from = world.get::<FromGroup>(gadget).ok_or(Retcode::FAIL)?;
-    let group = world.get::<Group>(from.group).ok_or(Retcode::FAIL)?;
     let config = config_of(group, from.config_id).ok_or(Retcode::FAIL)?;
     Ok(BossChestClaim {
         gadget,
@@ -263,7 +261,15 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
         resin: config.resin,
         take_num: config.take_num,
         drop: dead_level_drop(world, gadget, chest.dead_level),
+        dungeon: chest_dungeon(world, gadget),
     })
+}
+
+/// Official `DungeonScene::getDungeonId` of the chest's scene, through 041's hook.
+pub fn chest_dungeon(world: &World, gadget: Entity) -> Option<DungeonId> {
+    let scene = world.get::<InScene>(gadget)?.scene;
+    let hooks = &world.resource::<InfoHooks>().dungeon_id;
+    hooks.iter().find_map(|dungeon_id| dungeon_id(world, scene))
 }
 
 /// Official `findDropIdCountByFallbackDropIdOrDropTag` at `getBossDeadLevel`.
@@ -400,6 +406,7 @@ mod tests {
     use crate::testing::{CHEST, GUEST, HILI, Harness, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const DUNGEON: DungeonId = DungeonId(103);
     const BOSS: ConfigId = ConfigId(101);
     const CHEST_CONFIG: ConfigId = ConfigId(1);
 
@@ -471,6 +478,44 @@ mod tests {
 
     fn try_check(harness: &Harness, uid: Uid, gadget: Entity) -> Result<BossChestClaim, Retcode> {
         check(&harness.world, harness.player(uid), gadget)
+    }
+
+    /// The group as a dungeon scene's, whose instance answers 041's hook with `DUNGEON`.
+    fn in_dungeon(harness: &mut Harness, group: Entity) {
+        harness.world.get_mut::<Group>(group).unwrap().scene_kind = SceneKind::Dungeon;
+        let hooks = &mut harness.world.resource_mut::<InfoHooks>().dungeon_id;
+        hooks.push(|_, _| Some(DUNGEON));
+    }
+
+    #[test]
+    fn a_chest_in_a_dungeon_group_activates_and_its_claim_names_the_dungeon() {
+        let (mut harness, group) = harness();
+        in_dungeon(&mut harness, group);
+        kill_boss(&mut harness, group);
+
+        let gadget = spawn_chest(&mut harness, group);
+
+        assert_eq!(chest(&harness, gadget).qualify, BTreeSet::from([OWNER]));
+        let claim = try_check(&harness, OWNER, gadget).unwrap();
+        assert_eq!(claim.dungeon, Some(DUNGEON));
+    }
+
+    #[test]
+    fn a_guest_below_the_hosts_world_level_is_not_refused_for_it_in_a_dungeon() {
+        let (mut harness, group) = harness();
+        in_dungeon(&mut harness, group);
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+        harness.add_guest();
+        let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
+        harness.enter(GUEST, scene, AT);
+        let (owner, guest) = (harness.player(OWNER), harness.player(GUEST));
+        harness.world.entity_mut(owner).insert(WorldLevel(5));
+        harness.world.entity_mut(guest).insert(WorldLevel(3));
+
+        let refused = try_check(&harness, GUEST, gadget);
+
+        assert_eq!(refused, Err(Retcode::BOSS_CHEST_NO_QUALIFICATION));
     }
 
     #[test]
@@ -587,6 +632,7 @@ mod tests {
             resin: 40,
             take_num: 1,
             drop: Some((DropId(3006), 2)),
+            dungeon: None,
         };
         assert_eq!(claim, expected);
     }
