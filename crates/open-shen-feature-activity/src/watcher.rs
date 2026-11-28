@@ -64,33 +64,52 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     let Some(record) = open.filter(|record| record.is_open()) else {
         return debug!("progress of watcher {id} outside an open activity ignored");
     };
-    // Official deletes it at its first finish; ours stays live for the kinds that read it.
     if record.finished_watchers.contains(&id) {
         return;
     }
     if event.status == WatcherStatus::Finished {
-        mark_finished(world, player, activity, &[id]);
+        return finish(world, player, activity, event.watcher_id);
     }
 
     send_watcher(world, player, activity, id);
-    let data = world.resource::<GameData>().0.clone();
-    let auto = data
-        .activity()
-        .watchers
-        .get(id)
-        .is_some_and(|row| row.is_auto_grant);
-    if auto && event.status == WatcherStatus::Finished {
-        let reason = ActionReasonType::ACTIVITY_WATCHER;
-        if let Err(retcode) = take_watcher_reward(world, player, activity, id, reason) {
-            debug!("auto-grant watcher {id} not claimed: {retcode:?}");
-        }
-        return;
-    }
     update_conds(world, player);
 }
 
-/// The checks in official order, then the grant, the claim, the conds and the notify.
+/// Official `onWatcherProgressUpdate`'s finish: the one notify goes last, after the auto claim.
+fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: WatcherId) {
+    let id = watcher_id.id;
+    mark_finished(world, player, activity, &[id]);
+    update_conds(world, player);
+
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().watchers.get(id);
+    if row.is_some_and(|row| row.is_auto_grant) {
+        let reason = ActionReasonType::ACTIVITY_WATCHER;
+        if let Err(retcode) = claim(world, player, activity, id, reason) {
+            debug!("auto-grant watcher {id} not claimed: {retcode:?}");
+        }
+    }
+
+    send_watcher(world, player, activity, id);
+}
+
+/// A claim request's take: the claim, then the watcher's notify and the conds.
 pub(crate) fn take_watcher_reward(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    watcher_id: u32,
+    reason: ActionReasonType,
+) -> Result<Vec<ItemCount>, Retcode> {
+    let items = claim(world, player, activity, watcher_id, reason)?;
+    send_watcher(world, player, activity, watcher_id);
+    update_conds(world, player);
+
+    Ok(items)
+}
+
+/// Official `takeWatcherReward`: the checks in official order, then the grant and the claim.
+fn claim(
     world: &mut World,
     player: Entity,
     activity: ActivityId,
@@ -131,8 +150,6 @@ pub(crate) fn take_watcher_reward(
     {
         record.taken_watchers.insert(watcher_id);
     }
-    send_watcher(world, player, activity, watcher_id);
-    update_conds(world, player);
 
     Ok(items)
 }
@@ -412,6 +429,19 @@ mod tests {
                 .contains(&AUTO_WATCHER)
         );
         assert_eq!(harness.count(GEM), 10);
+    }
+
+    #[test]
+    fn an_auto_grant_watcher_s_first_finish_sends_one_notify_after_its_claim() {
+        let mut harness = Harness::open(BANNER);
+        harness.sent();
+
+        harness.progress(AUTO_PARAM);
+
+        let sent = notified(&mut harness, AUTO_WATCHER);
+        assert_eq!(sent.len(), 1);
+        assert_eq!((sent[0].cur_progress, sent[0].total_progress), (1, 1));
+        assert!(sent[0].is_taken_reward);
     }
 
     #[test]
