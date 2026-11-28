@@ -8101,8 +8101,6 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   withdrawn and its batches redone.
   - plan: 080 (task C2)
   - blocked: server data (079 "Quest accept data")
-  - blocked: human decision (080 open question on the `source` of rows that replace derived ones:
-    `Curated` or a new source value)
 - [x] **QST-258** No accept cycle outside the known list: `formula::accept_cycle` finds the step
   accepts and finishes the accept data orders in a loop, and the resource pack's 748 `Official`
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
@@ -13463,8 +13461,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - blocked: server data (079 "Card game card count limits"), server data (079 "GCG skill configs")
 - [x] **PLT-280** A home area's load is capped at the 7.2 high limit, not the field named high (HOM).
   - unit-tested: resources `an_area_row_caps_its_load_at_the_7_2_high_limit_not_the_field_named_high`
-- [x] **PLT-174** The quest accept overlay (`Server/QuestAccept.json`, rows marked `Curated`, `Inferred` or `Extracted`) supplies the accept conds, begin execs, gain items and combs the 7.2 binout lacks.
-  - unit-tested: resources `an_accept_row_parses_and_drops_begin_exec_padding`, `a_gain_item_with_an_unknown_key_is_refused`, `a_misspelt_comb_key_is_refused`, `every_source_label_the_pack_writes_parses`, `an_accept_row_without_a_source_is_refused`, `the_real_pack_quest_rows_match_the_7_2_data`
+- [x] **PLT-174** The quest accept overlay (`Server/QuestAccept.json`, rows marked `Curated`, `Inferred`, `Extracted` or `Captured`) supplies the accept conds, begin execs, gain items and combs the 7.2 binout lacks.
+  - unit-tested: resources `an_accept_row_parses_and_drops_begin_exec_padding`, `a_gain_item_with_an_unknown_key_is_refused`, `a_misspelt_comb_key_is_refused`, `every_source_label_the_pack_writes_parses` (`Captured` included), `an_accept_row_without_a_source_is_refused`, `the_real_pack_quest_rows_match_the_7_2_data`
   - [x] **In-game:** log in with a fresh account on a pack carrying the seeded overlay and play the prologue's first step (35104) to its end; the next step (35100) shows in the quest log.
   - blocked: server data (079 "Quest accept data")
   - plan: 017, 058

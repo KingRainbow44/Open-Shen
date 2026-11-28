@@ -332,6 +332,11 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
 - `source` is `Inferred` for every row this plan produces until its in-game check is seen working
   or the maintainer confirms it, then `Curated` (058's human answer of 11-22 21:43:58, which
   postdates this plan's first draft).
+- A row rebuilt from a recording of the official server (Evidence, class 1) is `Captured` (human
+  answer 2026-11-28), the reader's `OverlaySource::Captured`, where it took `Curated` until then.
+  No server rule reads the label. The pack repository's build gains `Captured` in its accepted
+  source list behind a `format_minor` bump with the first captured batch; an older server refuses
+  the label, so this server change merges first.
 - One batch per commit in the resource pack repository, its rows appended in `subId` order.
 
 Provenance lives where it does today (human answer 2026-11-28: "README sentence per batch"),
@@ -899,6 +904,7 @@ first:
 - `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`.
 - `a_co_accepted_row_clears_its_finding`: the R1 fix of a fixture main leaves no finding.
 - Talk rows: `talk_begin_conds_drop_blank_padding` in `open-shen-resources`.
+- The `Captured` label: `every_source_label_the_pack_writes_parses` in `open-shen-resources`.
 
 Real pack tests in `crates/open-shen-player-quest/tests/pack.rs`, one group per batch, like the
 statue and ascension tests: each fixed main is startable, its co-accepted steps are live together
@@ -1048,9 +1054,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 
 ## Open questions
 
-- `source` for rows rebuilt from an official recording: `Curated` (default until answered, so no
-  format change) or a new `Captured` value of `OverlaySource`, which needs a server change and a
-  pack format bump.
+- Answered (human, 2026-11-28: "New 'Captured' label (recommended)"): `source` for rows rebuilt
+  from an official recording: `Curated` (default until answered, so no format change) or a new
+  `Captured` value of `OverlaySource`, which needs a server change and a pack format bump? A new
+  `Captured` value, as Design, "Curated rows" now has it.
 - Answered (human, 2026-11-28: "README sentence per batch (recommended)"): per-row provenance: a
   row field (`curatedFrom`, accepted and ignored by the server like `seededFrom`, behind a pack
   format bump) or the README sentence per batch (default until answered)? The README sentence
@@ -1821,3 +1828,8 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - [11-28-2026] (17:50:23) Open question "Per-row provenance" answered (human, 2026-11-28:
   "README sentence per batch (recommended)"): provenance stays one `overlay/README.md` sentence
   per batch, with no row field and no pack format bump. No code changed.
+- [11-28-2026] (18:13:18) Open question on the `source` of recorded rows answered (human, 2026-11-28: "New
+  'Captured' label (recommended)"): `OverlaySource::Captured` added to the reader, with
+  `every_source_label_the_pack_writes_parses` covering it (seen failing first). The pack
+  repository's accepted source list and its `format_minor` bump land with the first captured
+  batch there. QST-96 waits only on recordings now.
