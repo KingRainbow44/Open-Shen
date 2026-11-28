@@ -12313,7 +12313,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - [x] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees only their own drops.
 - [x] **MP-58** A world level change is refused for co-op, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-78, PRO-71
-  - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
+  - [x] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
   - [x] **In-game:** as a guest in another player's world, try to change the world level from the adventure rank screen; it is refused for co-op.
 - [x] **MP-72** Every world player hears each world player's ping every second (`WorldPlayerRTTNotify`, official `notifyAllPlayerRttInfo` from both world kinds' timer), alone included; the ping is the gate's KCP round trip from the last `PingReq` or `SceneInitFinishReq`, and a player the gate never stamped reports official's -1 (4294967295).
   - unit-tested: world-scene `rtt_goes_out_every_second_to_the_world_even_alone`, `rtt_lists_every_peer_and_an_unstamped_one_as_official_minus_one`
