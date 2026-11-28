@@ -333,9 +333,24 @@ fn modifier_change(
     let instance = parent
         .and_then(|parent| world.get::<Abilities>(parent))
         .and_then(|abilities| abilities.get(parent_ability));
-    let eval = |what: &str, value: &DynamicFloat| {
-        eval_with(world, caster, instance, Some(&config.specials), what, value)
+    let data = world.resource::<GameData>().0.clone();
+    let holder = data
+        .ability()
+        .defaults
+        .is_level_element_ability(&config.name)
+        .then_some(entity);
+    let eval_from = |source: Option<Entity>, what: &str, value: &DynamicFloat| {
+        eval_with(
+            world,
+            caster,
+            source,
+            instance,
+            Some(&config.specials),
+            what,
+            value,
+        )
     };
+    let eval = |what: &str, value: &DynamicFloat| eval_from(None, what, value);
     let hp_threshold_ratio = modifier_config
         .hp_threshold_ratio
         .as_ref()
@@ -344,13 +359,13 @@ fn modifier_change(
     let duration = modifier_config
         .duration
         .as_ref()
-        .map(|duration| eval("duration", duration))
+        .map(|duration| eval_from(holder, "duration", duration))
         .filter(|seconds| *seconds > 0.0)
         .and_then(|seconds| Duration::try_from_secs_f32(seconds).ok());
     let element = modifier_config.element.as_ref().map(|element| {
         (
             element.element,
-            eval("elementDurability", &element.durability),
+            eval_from(holder, "elementDurability", &element.durability),
         )
     });
     let properties = change
@@ -466,6 +481,8 @@ fn add_new_ability(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::game::{
         AbilityAppliedAbility, AbilityMetaAddSpecialEnergyValue, AbilityMetaDurabilityIsZero,
         AbilityMetaModifierDurabilityChange, AbilityMetaReInitOverrideMap,
@@ -474,7 +491,7 @@ mod tests {
         AbilityScalarValueEntry, AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
         ModifierSource, ability_scalar_value_entry, ability_string,
     };
-    use open_shen_resources::{AbilityState, key_hash};
+    use open_shen_resources::{AbilityState, AbilityTables, DefaultAbilities, key_hash};
     use open_shen_types::{FightProp, Vec3};
     use open_shen_world_combat::{
         AvatarBuff, ElementReactionTriggered, FightProps, HpGuards, ServerBuffs, add_avatar_buff,
@@ -485,7 +502,7 @@ mod tests {
     use crate::state::AbilityStates;
     use crate::sync::ability_control_block;
     use crate::testing::{AVATAR_CONFIG_ABILITY, GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD};
-    use crate::values::GlobalValues;
+    use crate::values::{GlobalValues, set_dynamic_value};
 
     struct Meta {
         harness: Harness,
@@ -879,6 +896,66 @@ mod tests {
         let modifier = meta.modifier(4).unwrap();
         assert_eq!(modifier.parent_entity, Some(monster));
         assert_eq!(modifier.parent_ability, parent);
+    }
+
+    /// `E_Element` from the monster's `Test_Guarded` on the avatar; caster `Gauge` 4, holder 2.
+    fn holder_element(defaults: DefaultAbilities) -> AppliedModifier {
+        let mut meta = Meta::new();
+        let mut pack = crate::testing::pack();
+        pack.set_ability(AbilityTables {
+            defaults,
+            ..crate::testing::ability_tables()
+        });
+        meta.harness.world.insert_resource(GameData(Arc::new(pack)));
+
+        let scene = meta.sender.scene;
+        let monster = meta.harness.monster(scene, OWNER);
+        let world = &mut meta.harness.world;
+        let parent =
+            add_ability(world, monster, GUARDED, DEFAULT_OVERRIDE, Origin::Config).unwrap();
+        set_dynamic_value(world, monster, key_hash("Gauge"), 4.0);
+        set_dynamic_value(world, meta.avatar, key_hash("Gauge"), 2.0);
+        set_dynamic_value(world, meta.avatar, key_hash("BuffRatio"), 3.0);
+
+        let head = AbilityInvokeEntryHead {
+            target_id: meta.harness.entity_id(monster),
+            instanced_ability_id: parent.0,
+            instanced_modifier_id: 5,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let change = AbilityMetaModifierChange {
+            modifier_local_id: 4,
+            ..AbilityMetaModifierChange::default()
+        };
+        meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+            .unwrap();
+        meta.modifier(5).unwrap()
+    }
+
+    #[test]
+    fn a_level_element_or_global_value_modifier_reads_the_holder_s_global_values() {
+        let names = || vec!["Test_Guarded".to_owned()];
+        let level_element = holder_element(DefaultAbilities {
+            level_element_abilities: names(),
+            ..DefaultAbilities::default()
+        });
+        let global_value = holder_element(DefaultAbilities {
+            evaluate_global_value_abilities: names(),
+            ..DefaultAbilities::default()
+        });
+
+        for modifier in [level_element, global_value] {
+            assert_eq!(modifier.element, Some((AbilityHash::of("Fire"), 2.0)));
+            assert_eq!(modifier.duration, Some(Duration::from_secs(3)));
+        }
+    }
+
+    #[test]
+    fn an_ordinary_modifier_reads_the_caster_s_global_values_after_the_specials() {
+        let modifier = holder_element(DefaultAbilities::default());
+
+        assert_eq!(modifier.element, Some((AbilityHash::of("Fire"), 4.0)));
+        assert_eq!(modifier.duration, Duration::try_from_secs_f32(0.1).ok());
     }
 
     #[test]
