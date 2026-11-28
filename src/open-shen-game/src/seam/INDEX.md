@@ -26,7 +26,8 @@ and info hooks, and the moderation callout.
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
   block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
-  `on_general_reward_taken`.
+  `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
+  `on_chest_opened`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
