@@ -2341,7 +2341,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (mechanicus) or 5 (chess), nor any of the eleven tower defense names. The main groups keep only
   their `defs` (`init_building_points`, `max_escapable_monsters`, the gear and monster groups) and
   route tables. Without the module the mechanicus kind is built but never started, and the
-  chess kind is not built.
+  chess play is not built (062's `CHESS` activity kind is, without its play).
 - **Why server-side:** shared server Lua that group scripts `require`; no client file carries it.
 - **Packets:**
   - `MultistagePlayInfoNotify` (down, 23302): `play_type` 1 or 5, each stage's `stage_type`,
@@ -2364,6 +2364,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   45020, groups `2450xx001` to `2450xx005`). No script inits type 6 or calls the six Irodori chess names. Record
   `MultistagePlayInfoNotify` with `play_type` 6 and `irodori_chess_info` (field 1258), and
   `FoundationNotify`, as above (053 batch 20, `feat/script-irodori-fleur-fair`).
+- `[11-27-2026]` 062's `CHESS` kind (FEA-345, `feat/feature-activity-chess-dungeons`) keeps the
+  level, finished maps and map unlocks; a won chess dungeon reaches it only through the play's
+  settle (official `ChessMultistagePlay::onDungeonSettle`), so the same recording also shows the
+  activity's `chess_info` before and after a settle: the map joining the finished list, the teach
+  flag and the exp (the settle's reward items, virtual 129 and 130).
 
 ### Fleur fair dungeon params and section execs
 

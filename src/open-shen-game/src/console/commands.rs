@@ -378,7 +378,7 @@ pub fn stock() -> Vec<CommandSpec> {
         name: "actdungeon",
         aliases: &[],
         usage: ACTDUNGEON_USAGE,
-        summary: "start an effigy, effigy challenge V2, channeller slab, char amusement or fungus fighter dungeon",
+        summary: "start an effigy, effigy challenge V2, channeller slab, char amusement, chess or fungus fighter dungeon",
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
@@ -402,6 +402,16 @@ pub fn stock() -> Vec<CommandSpec> {
         node: Some("command.irodori"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(irodori),
+    });
+    #[cfg(feature = "feature-activity")]
+    specs.push(CommandSpec {
+        name: "chess",
+        aliases: &[],
+        usage: CHESS_USAGE,
+        summary: "finish or clear chess maps, or set the chess level, of the opening chess activity",
+        node: Some("command.chess"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(chess),
     });
     #[cfg(feature = "feature-gacha")]
     specs.push(CommandSpec {
@@ -780,7 +790,7 @@ fn lock_point(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
 const ACTDUNGEON_USAGE: &str = "actdungeon effigy <challenge_id> <difficulty> [condition_id...] \
     | actdungeon effigy2 <level_id> <difficulty> [skill_no] \
     | actdungeon slab <dungeon_index> <difficulty> [condition_id...] \
-    | actdungeon amusement <stage_id> \
+    | actdungeon amusement <stage_id> | actdungeon chess <map_id> \
     | actdungeon fungus <dungeon_id> | actdungeon fungusplot <dungeon_id> <fungus_id...>";
 
 /// The start requests the client no longer sends: the same checks, then the entry with point 0.
@@ -800,7 +810,7 @@ fn act_dungeon(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
     Ok(vec![format!("entering dungeon {dungeon}")])
 }
 
-/// The effigy and slab starts; `act_dungeon_arg` parses no fungus fighter or mist trial.
+/// The effigy, slab, char amusement and chess starts; no fungus fighter or mist trial.
 #[cfg(feature = "feature-activity")]
 fn start_of(
     world: &World,
@@ -808,6 +818,7 @@ fn start_of(
     request: open_shen_feature_activity::ActivityDungeon,
 ) -> Result<Result<open_shen_feature_activity::DungeonStart, open_shen_types::Retcode>, String> {
     use open_shen_feature_activity::ActivityDungeon;
+    use open_shen_feature_activity::chess::start_chess;
     use open_shen_feature_activity::dungeon_context::{
         start_char_amusement, start_effigy, start_effigy_v2, start_slab_loop,
     };
@@ -831,6 +842,7 @@ fn start_of(
         ActivityDungeon::CharAmusement { stage_id } => {
             start_char_amusement(world, player, stage_id)
         }
+        ActivityDungeon::Chess { map_id } => start_chess(world, player, map_id),
         ActivityDungeon::FungusFighter(_) | ActivityDungeon::MistTrial { .. } => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
@@ -952,6 +964,61 @@ fn irodori_arg(args: &[String]) -> Result<u32, String> {
     reader.u32("theme_id").map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "feature-activity")]
+const CHESS_USAGE: &str = "chess finishmap <map_id> | chess clearmap | chess level <level>";
+
+#[cfg(feature = "feature-activity")]
+#[derive(Debug, PartialEq, Eq)]
+enum ChessAction {
+    FinishMap { map_id: u32 },
+    ClearMap,
+    Level { level: u32 },
+}
+
+/// Official GM `CHESS` `FINISH_MAP`, `CLEAR_FINISHED_MAP` and `SET_LEVEL`.
+#[cfg(feature = "feature-activity")]
+fn chess(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_activity::chess::{
+        clear_finished_maps_by_gm, finish_map_by_gm, set_level_by_gm,
+    };
+
+    let reply = match chess_arg(args)? {
+        ChessAction::FinishMap { map_id } => finish_map_by_gm(world, player, map_id)
+            .map(|()| format!("finished chess map {map_id}"))
+            .map_err(|retcode| format!("chess map {map_id} refused: {retcode:?}")),
+        ChessAction::ClearMap => clear_finished_maps_by_gm(world, player)
+            .map(|()| "cleared the finished chess maps".to_owned())
+            .map_err(|retcode| format!("chess map clear refused: {retcode:?}")),
+        ChessAction::Level { level } => set_level_by_gm(world, player, level)
+            .map(|()| format!("chess level set to {level}"))
+            .map_err(|retcode| format!("chess level {level} refused: {retcode:?}")),
+    };
+    reply.map(|line| vec![line])
+}
+
+#[cfg(feature = "feature-activity")]
+fn chess_arg(args: &[String]) -> Result<ChessAction, String> {
+    let usage = || format!("usage: {CHESS_USAGE}");
+    let Some((action, rest)) = args.split_first() else {
+        return Err(usage());
+    };
+    let number = |arg: &String, what| {
+        let mut reader = ArgReader::new(std::slice::from_ref(arg));
+        reader.u32(what).map_err(|error| error.to_string())
+    };
+
+    match (action.to_ascii_lowercase().as_str(), rest) {
+        ("finishmap", [map_id]) => Ok(ChessAction::FinishMap {
+            map_id: number(map_id, "map_id")?,
+        }),
+        ("clearmap", []) => Ok(ChessAction::ClearMap),
+        ("level", [level]) => Ok(ChessAction::Level {
+            level: number(level, "level")?,
+        }),
+        _ => Err(usage()),
+    }
+}
+
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 const HIDEANDSEEK_USAGE: &str =
     "hideandseek start <map_id> | hideandseek endstage | hideandseek end";
@@ -1027,13 +1094,20 @@ fn act_dungeon_arg(args: &[String]) -> Result<open_shen_feature_activity::Activi
         .word("kind")
         .map_err(|_| usage())?
         .to_ascii_lowercase();
-    if !matches!(kind.as_str(), "effigy" | "effigy2" | "slab" | "amusement") {
+    if !matches!(
+        kind.as_str(),
+        "effigy" | "effigy2" | "slab" | "amusement" | "chess"
+    ) {
         return Err(usage());
     }
     let id = reader.u32("id").map_err(text)?;
     if kind == "amusement" {
         reader.finish().map_err(text)?;
         return Ok(ActivityDungeon::CharAmusement { stage_id: id });
+    }
+    if kind == "chess" {
+        reader.finish().map_err(text)?;
+        return Ok(ActivityDungeon::Chess { map_id: id });
     }
     let difficulty = reader.u32("difficulty").map_err(text)?;
     if kind == "effigy2" {
@@ -2032,6 +2106,8 @@ mod tests {
         assert_eq!(parse("slab 5 1"), Ok(slab));
         let amusement = ActivityDungeon::CharAmusement { stage_id: 1 };
         assert_eq!(parse("amusement 1"), Ok(amusement));
+        let chess = ActivityDungeon::Chess { map_id: 9999 };
+        assert_eq!(parse("Chess 9999"), Ok(chess));
         let usage = Err(format!("usage: {ACTDUNGEON_USAGE}"));
         for refused in ["", "tower 1 1", "3 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
@@ -2042,6 +2118,8 @@ mod tests {
             "effigy2 3 2 3 4",
             "effigy x 1",
             "amusement 1 2",
+            "chess 1 2",
+            "chess",
         ];
         for refused in bad {
             assert!(parse(refused).is_err(), "{refused}");
@@ -2096,6 +2174,29 @@ mod tests {
         for refused in ["capture x", "cultivate 1 x"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn chess_parses_each_action_and_refuses_a_bad_line() {
+        let parse = |line: &str| chess_arg(&super::super::args::tokenize(line).unwrap());
+
+        let finish = ChessAction::FinishMap { map_id: 9999 };
+        assert_eq!(parse("finishmap 9999"), Ok(finish));
+        assert_eq!(parse("CLEARMAP"), Ok(ChessAction::ClearMap));
+        assert_eq!(parse("level 3"), Ok(ChessAction::Level { level: 3 }));
+        let usage = Err(format!("usage: {CHESS_USAGE}"));
+        for refused in [
+            "",
+            "finishmap",
+            "clearmap 1",
+            "level",
+            "level 1 2",
+            "points 3",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("finishmap x").is_err());
     }
 
     #[cfg(feature = "feature-activity")]

@@ -6,6 +6,7 @@ pub(crate) mod aranara;
 pub(crate) mod avatar;
 pub(crate) mod bargain;
 pub(crate) mod char_amusement;
+pub(crate) mod chess;
 pub(crate) mod combat;
 pub(crate) mod coop;
 pub(crate) mod craft;

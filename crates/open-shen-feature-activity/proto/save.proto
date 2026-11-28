@@ -219,6 +219,15 @@ message CharAmusementDetailBin {
   map<uint32, uint32> finish_times = 1;
 }
 
+// `ActivityRecordBin.detail` of a chess; official `ChessScheduleBin` without the play's fields.
+message ChessDetailBin {
+  uint32 level = 1;
+  // Ascending, each once.
+  repeated uint32 finished_maps = 2;
+  bool is_teach_dungeon_finished = 3;
+  bool is_content_closed = 4;
+}
+
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
 message MistTrialDetailBin {
   // Level row id to its record.

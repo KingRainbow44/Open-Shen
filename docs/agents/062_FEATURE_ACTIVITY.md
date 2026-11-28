@@ -2696,17 +2696,122 @@ pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: Hi
 - Tests: the counter, its refusal in play, the clear on a new schedule; the defaults of 5111's
   skill list per camp; `None` for a skill without an index.
 
-### Chess (not built, 053 batch 19)
+### Chess (`chess.rs`, agent, FEA-345)
 
-For 053's chess names (`AddChessBuildingPoints`, `GetChessBuildingPoints`,
-`GetChessMonsterPoolIdVecByRound`, `SetChessMystery`, `CreateFoundations`). `CHESS` gets no
-`KINDS` entry (agent, pending review): 051's chess play (official `ChessMultistagePlay`,
-multistage type 5) would read each
-team player's opening `ChessActivity` level (`getLevel`, from its exp) for
-`ActivityChessLevelExcelConfigData.initialBuild` and the card pools, but nothing in 7.2 or the
-references inits a type 5 play (`079#tower-defense-controller-scripts`), so the activity's
-level, exp, map unlocks and settle stay unbuilt with it. 053 binds the names on official's
-no-play failure.
+Official 3.4 `ChessActivity` (type `CHESS` 2002; 7.2's activity 5037, whose 12 `DUNGEON_CHESS`
+dungeons 7400 to 7411 are maps 9999 (the teach map), 1 to 10 and 10000 (dungeon 7411)). The
+rounds, card picks, building and settle belong to official `ChessMultistagePlay` (051's type 5
+play), which the group module `TowerDefense_Challenge` starts and drives; no source holds its
+body (`079#tower-defense-controller-scripts`), and every chess dungeon passes on
+`DUNGEON_COND_END_MULTISTAGE_PLAY` of its main group's play 999, so none can settle. The 7.2
+client also lacks `EnterChessDungeonReq`'s command id (009, PRO-159) and every chess play request
+and notify (`ChessPickCardReq`, `ChessManualRefreshCardsReq`, `ChessPlayerInfoNotify`,
+`ChessSelectedCardsNotify`, the left and escaped monster notifies). The kind is built down to
+what official's activity half does without the play (agent):
+
+```rust
+// resources excel/chess.rs, as `ActivityTables::chess`; all three optional
+/// `ActivityChessMapExcelConfigData`, keyed by `chessMapID`.
+pub struct ChessMapRow {
+    pub chess_map_id: u32,
+    pub dungeon_id: u32,
+    pub unlock_day: u32,
+    pub is_teach_map: bool,
+    pub prev_map_id: u32,
+}
+/// `ActivityChessLevelExcelConfigData`, keyed by `level`.
+pub struct ChessLevelRow { pub level: u32 }
+/// `ActivityChessScheduleExcelConfigData`, keyed by `day`.
+pub struct ChessScheduleRow { pub day: u32 }
+pub struct ChessTables {
+    pub maps: Table<ChessMapRow>,
+    pub levels: Table<ChessLevelRow>,
+    pub schedules: Table<ChessScheduleRow>,
+}
+impl ChessTables {
+    /// Official `getMapConfigByDungeonId`.
+    pub fn map_of_dungeon(&self, dungeon_id: u32) -> Option<&ChessMapRow>;
+    /// Official `getMaxChessLevel`, 0 without rows.
+    pub fn max_level(&self) -> u32;
+    /// Official `getMaxDayIndex`, 0 without rows.
+    pub fn max_day(&self) -> u32;
+}
+
+// feature-activity chess.rs; `KINDS` gains crate::chess::KIND
+pub(crate) const KIND: ActivityKind; // on_start, on_login, on_daily_refresh, on_exec, detail
+/// Official `checkEnterDungeon`, for an opening record.
+pub(crate) fn check_enter_dungeon(world: &World, player: Entity, activity: ActivityId,
+    schedule: ActivityScheduleId, dungeon_id: DungeonId) -> Result<(), Retcode>;
+/// Official `onEnterChessDungeonReq` and `enterChessDungeon`'s checks.
+pub fn start_chess(world: &World, player: Entity, map_id: u32) -> Result<DungeonStart, Retcode>;
+/// Official GM `CHESS FINISH_MAP`, `CLEAR_FINISHED_MAP` and `SET_LEVEL`.
+pub fn finish_map_by_gm(world: &mut World, player: Entity, map_id: u32) -> Result<(), Retcode>;
+pub fn clear_finished_maps_by_gm(world: &mut World, player: Entity) -> Result<(), Retcode>;
+pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<(), Retcode>;
+
+// dungeon_context.rs
+pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
+```
+
+- Save: `ChessDetailBin { uint32 level = 1; repeated uint32 finished_maps = 2;
+  bool is_teach_dungeon_finished = 3; bool is_content_closed = 4; }` in `save.proto`, the
+  finished maps ascending (official's `std::set`). Official's exp, daily obtained exp, coin and
+  punish end stay out: only the play's settle, its reward items (virtual items 129 and 130) and
+  leaving a running play write them.
+- `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
+  close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
+  in for official `onClear`.
+- `on_login` (agent): a record opened before this kind existed has an empty detail and its close
+  exec ran as a no-op on the base kind, so a level 0 becomes 1, and an open content whose met cond
+  carries `CLOSE_CHESS_CONTENT` is closed.
+- `on_exec`: `NEW_ACTIVITY_ACTION_CLOSE_CHESS_CONTENT` (the 7.2 pack's cond 50370104) sets
+  `is_content_closed` once and resends the info (official `execAction` and `closeContent`); 017's
+  `NewActivityActionType` gains `CloseChessContent`. Other actions fall to the base.
+- `on_daily_refresh`: resends the info (official `onDailyRefresh`).
+- `detail`: `chess_info` with the level, exp 0, the finished maps, the teach flag,
+  `content_close_time` the begin of day `max_day + 1` from the record's begin (official
+  `getContentCloseTime`; day 15 on 7.2 data) and `is_content_closed`. 7.2's
+  `ChessActivityDetailInfo` has no `obtained_exp`, `available_exp` or `punish_over_time`.
+- `check_enter_dungeon`, in official's order: no map row for the dungeon `FAIL`; content closed
+  `ACTIVITY_CLOSE`; the schedule's day index below the map's `unlockDay` `CHESS_MAP_LOCKED`; a
+  teach map already finished (the flag, or its id in the set) `CHESS_TEACH_MAP_FINISHED`, else
+  a teach map passes; any other map before the teach map is finished
+  `CHESS_TEACH_MAP_UNFINISHED`, then its `prevMapID` not finished `CHESS_PREV_MAP_UNFINISHED`.
+  `check_enter_activity_dungeon` runs it for `DUNGEON_CHESS` after finding the opening record, so
+  050's candidate team refuses as official `checkEnterActivityDungeon` does. Official
+  `checkMatchDungeon`'s punish window is not built (nothing sets it).
+- `start_chess`: no opening `CHESS` record `ACTIVITY_CLOSE`; no map row `FAIL`; then
+  `check_enter_dungeon` of the map's dungeon (official runs it in `enterDungeon`'s
+  `checkEnterSpecialDungeon`, which the seam's solo entry does not ask). The start is the map's
+  dungeon, no revise level, context `ActivityDungeon::Chess { map_id }`: official sets no dungeon
+  extra data, the variant only carries 034's request (agent). Official enters at the map's
+  `entryPointId`; 034's `actdungeon` enters every kind at point 0, so it is not read.
+- 034: `actdungeon chess <map_id>`, the stand-in for `EnterChessDungeonReq` while its command id
+  is unrecovered; the request's stub stays. Stock `chess finishmap <map_id> | chess clearmap |
+  chess level <level>` (node `command.chess`, Online, custom, with `feature-activity`), replying
+  `finished chess map <id>`, `cleared the finished chess maps`, `chess level set to <level>`,
+  else `... refused: <retcode>`. Each needs the opening record (`FAIL`, official GM's -1). `finishmap`:
+  no map row `FAIL`, else the map joins the set, a teach map sets the flag, and the info is
+  resent. `clearmap`: empties the set and the flag, resends. `level`: 0 or above `max_level`
+  `FAIL`, else sets the level and resends (official also zeroes the exp). The GM's play
+  subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`) wait on the play.
+- Retcodes: types gains `CHESS_TEACH_MAP_FINISHED` 9183, `CHESS_TEACH_MAP_UNFINISHED` 9184,
+  `CHESS_PREV_MAP_UNFINISHED` 9188 and `CHESS_MAP_LOCKED` 9189.
+- Not built, with the play (WLD-388, 079): `onDungeonSettle` (a won chess dungeon's map and teach
+  flag), `addExp` (the schedule rows' cumulative `expUpLimit`, level-ups by `expToNext`), the coin
+  (virtual items 129 and 130, `fillActivityCoinInfo`), `dealPunish` and the play's level reads.
+  053 still binds the play's names on official's no-play failure.
+- Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
+  `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
+  `the_close_exec_closes_the_content_and_every_map`,
+  `a_record_opened_on_the_close_day_starts_closed_at_level_one`,
+  `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`,
+  `start_chess_needs_the_opening_activity_and_a_map_row`,
+  `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`,
+  `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources
+  `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
+  034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
+  In-game: FEA-345.
 
 ### Fleur fair and Irodori (not built, 053 batch 20)
 
@@ -3521,6 +3626,11 @@ entry, set through admin):
   - [x] The vintage market's bargain coins, coin A cond and watchers and trader demands, as
     designed under "Vintage market"; tests first. The store requests wait on their 7.2 command
     ids (PRO-175).
+- [x] `chess.rs`, a `KINDS` entry, 017's chess rows and 034's `chess` and `actdungeon chess`, as
+  designed under "Chess"; tests first (FEA-345).
+  - [ ] The chess play's settle, exp, coin and punish window, with 051's type 5 play
+    (`079#tower-defense-controller-scripts`); `EnterChessDungeonReq` once its 7.2 command id is
+    recovered (009).
 
 ## Open questions
 
@@ -4301,3 +4411,13 @@ entry, set through admin):
   `the_detail_reports_region_progress_apart_from_its_goal` and
   `the_active_index_counts_only_the_regions_sent`; in-game check under
   FEA-273, not run.
+  flags and the mp group count) stay unset, as no mp group exists on 7.2 data. Test
+  `the_detail_reports_region_progress_the_currency_and_the_active_region`, seen failing first;
+  in-game check under FEA-273, not run.
+- [11-27-2026] (20:42:33) FEA-345 on `feat/feature-activity-chess-dungeons`: the `CHESS` kind
+  (official `ChessActivity` without its play), designed and built under "Chess": level 1 on start, the
+  `chess_info` detail, the close exec, official `checkEnterDungeon` for 050's candidate team and
+  the console's `actdungeon chess <map_id>`, and the GM `chess finishmap|clearmap|level`. Tests seen
+  failing on `todo!()` stubs first. The rounds, card picks, building, settle, exp and coins stay
+  with the unbuilt type 5 play (079); `EnterChessDungeonReq` keeps its stub, as it has no 7.2
+  command id. In-game checks under FEA-345, not run.

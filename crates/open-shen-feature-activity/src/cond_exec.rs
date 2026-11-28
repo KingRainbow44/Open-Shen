@@ -112,7 +112,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::OpenWinterCampBattle
         | Action::OpenWinterCampRace
         | Action::CloseWinterCampContent
-        | Action::CloseFindHilichurlStage => CondAction::Kind(action),
+        | Action::CloseFindHilichurlStage
+        | Action::CloseChessContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
     };
 
