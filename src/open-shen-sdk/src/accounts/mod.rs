@@ -34,6 +34,11 @@ use crate::config::{PasswordTransport, Registration, SdkConfig};
 
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
 
+/// Read once the write lock is held, so stamps follow commit order; never below the caller's.
+fn stamp(now: UnixMillis) -> UnixMillis {
+    now.max(UnixMillis::now())
+}
+
 /// Unbounded so a bulk replace loses no change.
 type ChangeSender = mpsc::UnboundedSender<(AccountRow, AccountChange)>;
 
@@ -346,7 +351,7 @@ impl Accounts {
         let _writing = self.writes.lock().await;
         let row = self
             .store
-            .set_account_permissions(account, &set, now)
+            .set_account_permissions(account, &set, stamp(now))
             .await?
             .ok_or(AccountError::UnknownAccount)?;
         self.notify(&row, AccountChange::Permissions, now);
@@ -363,7 +368,7 @@ impl Accounts {
         let _writing = self.writes.lock().await;
         let rows = self
             .store
-            .replace_account_permissions(&from.to_db_string(), &to.to_db_string(), now)
+            .replace_account_permissions(&from.to_db_string(), &to.to_db_string(), stamp(now))
             .await?;
         for row in &rows {
             self.notify(row, AccountChange::Permissions, now);
@@ -403,7 +408,7 @@ impl Accounts {
         let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
         self.store
-            .set_account_ban(account, Some(until.stored()), reason, now)
+            .set_account_ban(account, Some(until.stored()), reason, stamp(now))
             .await?;
         // Logins and combo tokens survive a ban; the gate refuses the combo instead.
         let revoked = self.store.delete_tokens(account, TokenKind::Authkey).await;
@@ -422,7 +427,9 @@ impl Accounts {
     ) -> Result<AccountRow, AccountError> {
         let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
-        self.store.set_account_ban(account, None, "", now).await?;
+        self.store
+            .set_account_ban(account, None, "", stamp(now))
+            .await?;
         self.get(AccountKey::Id(account)).await
     }
 
@@ -439,7 +446,7 @@ impl Accounts {
         }
         let purge_after = now.saturating_add(self.delete_grace);
         self.store
-            .mark_account_deleted(account, now, purge_after, now)
+            .mark_account_deleted(account, now, purge_after, stamp(now))
             .await?;
         let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
@@ -461,7 +468,7 @@ impl Accounts {
         {
             return Err(AccountError::UnknownAccount);
         }
-        self.store.reactivate_account(account, now).await?;
+        self.store.reactivate_account(account, stamp(now)).await?;
         self.get(AccountKey::Id(account)).await
     }
 

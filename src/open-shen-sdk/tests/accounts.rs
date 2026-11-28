@@ -668,6 +668,29 @@ async fn set_country_stores_the_country() {
 }
 
 #[tokio::test]
+async fn a_ban_written_after_a_later_stamped_write_carries_a_newer_stamp() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let later = UnixMillis(4_000_000_000_000);
+    accounts.set_country(id, "DE", later).await.unwrap();
+
+    let banned = accounts.ban(id, BanUntil::Permanent, "cheating", NOW).await;
+
+    assert!(banned.unwrap().updated_at > later);
+}
+
+#[tokio::test]
+async fn an_account_write_is_stamped_by_the_clock_once_it_holds_the_lock() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let before = UnixMillis::now();
+
+    let banned = accounts.ban(id, BanUntil::Permanent, "cheating", NOW).await;
+
+    assert!(banned.unwrap().updated_at >= before);
+}
+
+#[tokio::test]
 async fn registration_creates_are_refused_while_registration_is_closed() {
     let (accounts, _) = setup("").await;
     let new = CreateAccount {
