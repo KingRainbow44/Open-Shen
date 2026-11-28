@@ -1,6 +1,6 @@
 //! The card game, player side: cards, decks, level and exp, challenges, the duel link to multi.
 
-pub mod arena;
+mod arena;
 pub mod challenge;
 pub mod deck;
 pub mod duel;

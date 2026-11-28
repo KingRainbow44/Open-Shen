@@ -31,17 +31,17 @@ const LAST_SECOND: Duration = Duration::from_secs(1);
 
 /// Runtime only, rebuilt on spawn: the wall timer set at `next_change`.
 #[derive(Component, Clone, Copy, Debug)]
-pub(crate) struct ScheduleTimer(TimerId);
+struct ScheduleTimer(TimerId);
 
 /// The wins and losses that end a run; a pack without the value row never ends one by count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ArenaLimits {
-    pub wins: u32,
-    pub fails: u32,
+struct ArenaLimits {
+    wins: u32,
+    fails: u32,
 }
 
 impl ArenaLimits {
-    pub fn of(tables: &GcgTables) -> Self {
+    fn of(tables: &GcgTables) -> Self {
         let row = tables.arena_values.get(VALUE_ROW);
         Self {
             wins: row.map_or(u32::MAX, |row| row.win_limit),
@@ -51,7 +51,7 @@ impl ArenaLimits {
 }
 
 /// The schedule whose wall clock window holds `now`.
-pub fn open_schedule(tables: &GcgTables, zone: TimeZone, now: UnixMillis) -> Option<u32> {
+fn open_schedule(tables: &GcgTables, zone: TimeZone, now: UnixMillis) -> Option<u32> {
     let open = tables.arena_schedules.iter().find(|row| {
         let end = row.end_time.in_zone(zone).saturating_add(LAST_SECOND);
         row.start_time.in_zone(zone) <= now && now < end
@@ -60,11 +60,7 @@ pub fn open_schedule(tables: &GcgTables, zone: TimeZone, now: UnixMillis) -> Opt
 }
 
 /// The next instant after `now` a schedule opens or closes.
-pub(crate) fn next_change(
-    tables: &GcgTables,
-    zone: TimeZone,
-    now: UnixMillis,
-) -> Option<UnixMillis> {
+fn next_change(tables: &GcgTables, zone: TimeZone, now: UnixMillis) -> Option<UnixMillis> {
     let edges = tables.arena_schedules.iter().flat_map(|row| {
         let end = row.end_time.in_zone(zone).saturating_add(LAST_SECOND);
         [row.start_time.in_zone(zone), end]
@@ -73,7 +69,7 @@ pub(crate) fn next_change(
 }
 
 /// A part of another schedule ends its run, goes to history if it holds a run, and starts afresh.
-pub fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
+fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
     let open = open.unwrap_or_default();
     if arena.schedule_id == open {
         return;
@@ -96,7 +92,7 @@ pub fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
     };
 }
 
-pub fn set_deck(
+fn set_deck(
     arena: &mut GcgArena,
     schedule_id: u32,
     sys: &GcgDeckSystem,
@@ -123,7 +119,7 @@ pub fn set_deck(
 }
 
 /// Zeroes the last run's counts.
-pub fn start(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
+fn start(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
     check_schedule(arena, schedule_id)?;
     if arena.deck.is_none() {
         return Err(Retcode::GCG_ARENA_DECK_NOT_SET);
@@ -140,7 +136,7 @@ pub fn start(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
 }
 
 /// Ends the run as it stands.
-pub fn cancel(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
+fn cancel(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
     check_schedule(arena, schedule_id)?;
     if !arena.in_challenge {
         return Err(Retcode::FAIL);
@@ -150,7 +146,7 @@ pub fn cancel(arena: &mut GcgArena, schedule_id: u32) -> Result<(), Retcode> {
 }
 
 /// An `ARENA` settle on a running run; `None` outside one, where nothing counts.
-pub fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<GCGArenaSettle> {
+fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<GCGArenaSettle> {
     if !arena.in_challenge {
         return None;
     }
@@ -172,7 +168,7 @@ pub fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<
     })
 }
 
-pub fn detail(arena: &GcgArena) -> GCGArenaScheduleDetailInfo {
+fn detail(arena: &GcgArena) -> GCGArenaScheduleDetailInfo {
     GCGArenaScheduleDetailInfo {
         deck_info: Some(deck_info(arena)),
         is_in_challenge: arena.in_challenge,
@@ -184,7 +180,7 @@ pub fn detail(arena: &GcgArena) -> GCGArenaScheduleDetailInfo {
     }
 }
 
-pub fn history(arena: &GcgArena) -> Vec<GCGArenaHistoryScheduleInfo> {
+fn history(arena: &GcgArena) -> Vec<GCGArenaHistoryScheduleInfo> {
     let brief = |run: &ArenaRun| GCGArenaHistoryDeckBriefInfo {
         character_card_list: card_ids(&run.deck.characters),
         win_count: run.wins,
@@ -200,7 +196,7 @@ pub fn history(arena: &GcgArena) -> Vec<GCGArenaHistoryScheduleInfo> {
 }
 
 /// The run at `index` (0-based, as the briefs are listed) of a past schedule.
-pub fn deck_detail(
+fn deck_detail(
     arena: &GcgArena,
     schedule_id: u32,
     index: u32,
