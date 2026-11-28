@@ -1016,3 +1016,6 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   7608503's finish list holds a `QUEST_STATE_EQUAL` beside three talks and is still AND (B7, "A
   content that is not a talk"). In-game: QST-94's 76085 check, not run; it waits on a pack built
   with these rows. The wiki page is regenerated from that pack.
+  - Later the same day: the resource pack co-accepts 7608504 to 7608506 with 7608502 (on 7608501
+    finished) and gives 7608503's finish list `LOGIC_OR`, both `Inferred` and unconfirmed by a
+    recording, so the drink plot reaches its hidden step and 76085 can end; pack 7.2.0-wave47.
