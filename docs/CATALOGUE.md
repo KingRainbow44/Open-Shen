@@ -9449,6 +9449,8 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - blocked: server data (079 "Escoffier cook drops")
   - blocked: human decision (068 Q3, Q4)
   - see also: CMB-111
+  - [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
+    recovered rule picks arrives and the matching light effect plays.
 - [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
   - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
