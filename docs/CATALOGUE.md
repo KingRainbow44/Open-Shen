@@ -467,7 +467,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - unit-tested: player-core `item_comp_bin_encodes_to_the_golden_bytes`, `stacks_and_history_round_trip`, `weapons_round_trip_with_their_lock`, `artifacts_round_trip_with_their_stats_and_lock`, `a_weapon_missing_from_the_pack_survives_a_load_and_save_unchanged`, `cooldowns_round_trip`
   - [x] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same Mora count.
   - [x] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save, log in; the bag shows the same artifact with the same stats.
-  - [ ] **In-game:** pick a Windwheel Aster, open the materials tab; it is listed with its count. Log out, wait for the save, log in; the tab lists the same count.
+  - [ ] **In-game:** pick a Windwheel Aster of group 133001807 (`tp 1875 199 -1273 3`; the pack places none near 3827 -300), open the materials tab; it is listed with its count. Log out, wait for the save, log in; the tab lists the same count.
 - [x] **ACC-89** A new player's starting sword (Dull Blade) is in the weapon bag at level 1, worn by the traveler, and a later Dull Blade is not marked new.
   - unit-tested: player-core `a_new_avatar_has_level_one_its_depot_and_its_initial_weapon_worn`, `a_weapon_from_grant_equipment_is_not_new_to_a_later_grant`
   - [x] **In-game:** finish the born screen with a fresh account and open the weapon tab of the bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.

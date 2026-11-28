@@ -1885,3 +1885,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   (`!is_auto_used || is_force_get_hint`); the notify is dropped when `item_list` is left empty.
   `noFirstGetHint` is not read by that branch and stays unread. In-game checks recorded
   unticked under ACC-103.
+- [11-27-2026] (19:20:29) ACC-88's Windwheel Aster check (no pick prompt at 3827 236 -300) checked
+  on `fix/game-waverider-summon-and-aster-prompt`. No server change: the pack places no aster
+  there (its only gather points are group 133009391's near 3039 -145 and the 3.4 groups' point
+  type 2013, such as 133001807 at 1875 -1280, picked on 11-19), and the server sent none in that
+  sight. The nearest gather points were group 133009440's gadget 70510004 (item 100055), which the
+  avatar came no closer than 2.3 m to. The check now names group 133001807; still not run.
