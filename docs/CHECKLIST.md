@@ -563,7 +563,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (028 open questions 3 and 4: report the previous presence while a relogin is pending, and restore it when its target game is purged): PLT-103
 - [ ] human decision (029 open question 3: cap or tie `lanes` to the pool size): PLT-114
 - [ ] human decision (030 open questions 2, 3 and 5: bound the world wait by the save drain timeout, keep the schedule rebuild after a panic, cap the deferred drain per wake): PLT-156
-- [ ] human decision (031 open question 3): ACC-252
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
 
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload): CMB-71

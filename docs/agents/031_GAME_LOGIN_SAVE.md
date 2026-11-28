@@ -739,7 +739,7 @@ assigns one, so `assign_peer` runs first (agent). A failed re-entry is logged at
 retried. A player with no client to re-enter (`GraceExpired`, or `Disconnect` with a zero grace)
 is detached and held again for another reconnect grace, so the leave is retried then; with a zero
 grace it stays present until a relogin rebinds it or the world stops (agent, open question 3).
-The held retry is bounded (assumed, recommended, open question 3): a player held again carries
+The held retry is bounded (human, open question 3): a player held again carries
 `HeldAgain`, and when its next grace expiry aborts too it goes unsaved like a stopping world's
 second abort, logged at `error!` and reported lost (`SaveQueue::report_lost`), the leave going on
 as for an unsaved one. A fresh reconnect hold clears `HeldAgain`. Once `LoginService::stop`
@@ -1404,7 +1404,8 @@ In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the featu
    be bounded? Assumed, recommended (built): hold again once, then go unsaved with an `error!`
    and `report_lost`, as a stopping world's retry does. Alternative: unbounded, one leave per
    grace while the snapshot keeps failing, each rerunning the `Leaving` hooks and pinning the
-   world.
+   world. Answered (human, 11-28-2026): "Keep (recommended)". The held retry stays bounded to one,
+   as built.
 4. Answered (human): track the highest `total_tick_time` on every ping, as official `onPingReq`
    does, not gated by `ping_checks`; save it with the pivot and send it in
    `PlayerLoginRsp.total_tick_time`.

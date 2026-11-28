@@ -214,7 +214,6 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `an_aborted_leave_saves_nothing_and_keeps_the_player_online`, `an_aborted_leave_keeps_the_session_and_reenters_the_scene`
 - [x] **ACC-252** A held player (no client) whose leave aborts is held again once, then dropped unsaved and reported lost.
   - unit-tested: game `a_held_player_whose_leave_aborts_twice_goes_unsaved_and_is_reported_lost`
-  - blocked: human decision (031 open question 3)
 - [x] **ACC-253** A kick whose leave aborts still closes the session with its reason, unsaved.
   - unit-tested: game `a_kick_whose_leave_aborts_still_closes_with_its_reason`
 - [x] **ACC-254** A stopping world retries an aborted leave once and reports any player it leaves unsaved as lost.
