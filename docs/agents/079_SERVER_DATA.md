@@ -2483,8 +2483,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   standard groups of that zone are those whose `SGV_DeathZoneState` follows the switch. `level`
   (1 to 3, `DeathRegionLevelExcelConfigData`) shows only in erosion values. The play config's names and
   var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
-- **Recoverable:** partial (defaults and group lists from recordings; the play config's SGV
-  names and value limits guess only).
+- **Recoverable:** partial (defaults, group lists, and each play's name, type, vars and value
+  bounds from recordings; the play config's SGV names, `offeringID` and
+  `isCanBeResetAfterRespawn` guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`;
   `[11-23-2026]` plans 017, 053 and 069, `feat/resources-reward-plan-and-death-zone-overlays`
   (the zone config's overlay below).
