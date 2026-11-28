@@ -267,7 +267,8 @@ so 039's one-entity rule holds. A persistent dungeon (slice B) will load its sto
   `handlePlayerQuitDungeon(PLAYER_EXIT, 3)`, `trySettleCurDungeonBeforeTransfer` and
   `DungeonScene::playerLeave` all settle `DUNGEON_RESULT_CANCEL`); only the all-dead prompt's give
   up (`handlePlayerQuitDungeon(DIE_OPTION, 2)`) settles `Fail(Quit)`.
-- Destroying an instance with `Persistent` saves its groups first (below).
+- Destroying an instance with `Persistent` saves its groups first (below), after the cancel
+  settle of a run still `Running`, so the save holds what the groups did on hearing it.
 - Script-facing state, all official `DungeonScene` fields:
   - `transaction: String`, made by `create` as official `createTransaction`:
     `"<dungeon id>-<world owner uid>-<wall clock seconds>-<counter>"`, the counter one process-wide
@@ -580,6 +581,10 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
    evt })` with `param1` the success flag. Official `DungeonScene::settle` runs `playerSettle`
    (records and `DungeonSettleNotify`) for each player before `broadcastGroupLuaEvent`, so the
    emit goes first and 046's queued `GroupDispatch` runs after step 4's subscribers (020 FIFO).
+   The cancel settle of a scene despawning mid-run (a teleport or logout) raises it with 046's
+   `raise_now` from a despawning hook ahead of 046's, so the groups hear it before they are
+   dropped, as official `playerLeave` settles with the scene intact; there the Lua side effects
+   come before step 4's subscribers.
 6. Schedule the countdown timer (`Clock::Wall`, success, fail or quit length) whose callback
    moves to `Closing` and quits every player with `CountdownElapsed`.
 7. `pass_jump`, official `PlayerDungeonComp::quitToOtherScene`: any quit (the countdown's or
@@ -2320,3 +2325,18 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   (world-dungeon); seen failing first. On a quit by teleport official sends `DungeonSettleNotify`
   result 3 and, for the tower, `tower_level_end_notify` built by `onDungeonSettle` for a cancel;
   the mist trial counts a try and sends nothing of its own (its gallery goes with the scene).
+- [11-28-2026] (08:35:10) Despawn settle heard by the groups, on
+  `fix/world-dungeon-settle-before-groups-drop`: a teleport or logout's cancel settle raised
+  `EVENT_DUNGEON_SETTLE` through 046's queue, after 046's despawning hook had dropped the groups,
+  so no group heard it (the slice A "left as is"). Official `DungeonScene::playerLeave` settles
+  `DUNGEON_RESULT_CANCEL` before the scene goes, and `broadcastGroupLuaEvent` hands it to each
+  group's `handleEvent`. `instance::on_scene_despawning` now settles through `settle_with` with
+  046's `raise_now`, and its hook is inserted first, ahead of the persistent save (which now holds
+  what the groups did on hearing it) and world-group's drop; the game's mist trial, ley line and
+  effigy hooks are inserted later, so they still run first. In this path the Lua side effects come
+  before `DungeonSettled`'s subscribers, and a despawn from inside a running Lua call still queues
+  the event. A tower outcome kept at the despawn is dropped by `tower::on_settled` when the settle
+  reaches no players, since the seam takes it only from a settle it sends. Tests
+  `a_dungeon_group_hears_the_cancel_settle_of_a_logout` and
+  `a_level_despawned_with_no_players_left_keeps_no_outcome`, seen failing first. No visible
+  behaviour change, so no new in-game check.
