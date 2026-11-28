@@ -33,7 +33,9 @@ the obfuscated 7.2 message layouts beside it, whose field numbers 009 says are v
 client before use. Official 3.4 has no ley line challenge, so nothing here has an official
 reference.
 
-Nothing is built and nothing is mapped in v72 yet (see "Protocol mapping").
+Round 1 maps the detail, the team confirm and its reply, the settle notify and the popular list,
+and builds the season, the confirm into a dungeon and the clear records (see "Protocol mapping"
+and "Progress").
 
 ## The client module
 
@@ -224,95 +226,141 @@ In November 2026 the current season is 5269013 (2026-11-11 to 2026-12-23).
 
 `crates/open-shen-feature-activity`, a kind of 062 (`ley_line.rs`, its `KIND` in `KINDS`): the
 mode is an activity type whose detail rides in `ActivityInfo`, and its watchers, schedule and
-rewards are 062's. 017 adds an `Area::LeyLine` with the seven tables above and
-`DungeonTeamBuilder`, loaded by obfuscated column where the pack keeps it, each column pinned by a
-loader test. A separate crate is open question 7.
+rewards are 062's (orchestrator assumption, q273, open question 7). `NewActivityType` gains
+`LeyLineChallenge` at its 7.2 client code 5701, the only way `KINDS` keys a post-3.4 type. The
+tables are 017's `ActivityTables.ley_line` (`LeyLineTables`: the season, level and dungeon
+tables, read by obfuscated column where the pack keeps it, each column pinned by a loader test),
+not an area of their own, as the other kinds' tables are. The team confirm's handler and the
+dungeon settle live in the game seam (`seam/ley_line.rs`), since feature-activity does not reach
+050.
 
 ### Types
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ScheduleId(u32);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Difficulty(u32);
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct LevelId(u32);
-
-/// One clear: the team that cleared and how long it took.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Clear {
-    difficulty: Difficulty,
-    level: LevelId,
-    cost_time: u32,
-    teams: Vec<Vec<AvatarId>>,
-    at: UnixMillis,
+/// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
+pub struct LeyLineFight {
+    pub schedule_id: u32,
+    pub difficulty: u32,
+    pub teams: Vec<Vec<AvatarId>>,
 }
 
-#[derive(Component, Debug, Default)]
-pub struct LeyLineRecords {
-    best: BTreeMap<(ScheduleId, Difficulty), Clear>,
-    last: Option<(ScheduleId, Difficulty)>,
-    reliquary_domain: Option<u32>,
-}
+// ActivityDungeon gains LeyLine(LeyLineFight).
 ```
+
+The records are the activity record's detail, `LeyLineDetailBin` in feature-activity's save
+proto, as every other kind keeps its own: one `LeyLineClearBin` per season and difficulty (the
+fastest clear, its teams and when) in `best_clears`. The last record and the artifact domain of
+the first design wait for the detail fields that would carry them (open question 4).
 
 ### Behaviour
 
 ```rust
-/// The row whose window holds `now`; begin inclusive, end exclusive.
-pub(crate) fn current_schedule(rows: &[ScheduleRow], now: UnixMillis) -> Option<&ScheduleRow>;
+/// The season whose window holds `now`, begin inclusive and end exclusive.
+pub(crate) fn current_schedule<'a>(
+    rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
+    zone: TimeZone,
+    now: UnixMillis,
+) -> Option<&'a LeyLineScheduleRow>;
 
-/// The schedule's level for a difficulty, by the level row's difficulty column.
-pub(crate) fn level_for(schedule: &ScheduleRow, levels: &LevelTable, d: Difficulty)
-    -> Option<LevelId>;
+/// The season's level of `difficulty`, by the level row's difficulty column.
+pub(crate) fn level_for<'a>(
+    schedule: &LeyLineScheduleRow,
+    levels: &'a Table<LeyLineLevelRow>,
+    difficulty: u32,
+) -> Option<&'a LeyLineLevelRow>;
 
-/// Checks a team confirm: difficulty in range, each team's avatars owned and unrepeated.
+/// Each listed team non-empty, owned and without a repeated avatar; no team keeps the current one.
 pub(crate) fn validate_teams(
     teams: &[Vec<AvatarId>],
-    owned: &impl Fn(AvatarId) -> bool,
+    owned: impl Fn(AvatarId) -> bool,
 ) -> Result<(), Retcode>;
 
-impl LeyLineRecords {
-    /// Keeps the faster clear; returns whether `clear` is a new record.
-    pub(crate) fn record(&mut self, schedule: ScheduleId, clear: Clear) -> bool;
-}
+/// Keeps the faster clear of its season and difficulty; true when `clear` is a new record.
+pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin) -> bool;
+
+pub fn start_ley_line(world: &World, player: Entity, req: &LeyLineChallengeConfirmTeamReq)
+    -> Result<DungeonStart, Retcode>;
+pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32);
 ```
 
-- **Login and refresh.** The kind's `detail` builds `LeyLineChallengeDetailInfo` from
-  `LeyLineRecords` and the current schedule; an empty record set sends an empty detail (open
-  question 3 decides whether that opens the page).
-- **Team confirm (20391).** Refuse with `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) outside a
-  schedule, `_DIFFICULTY_NOT_OPEN` (14273) for a locked difficulty (the unlock rule is open
-  question 5), `DUNGEON_TEAM_BUILDER_AVATAR_REPEATED` (14257) for a repeated avatar,
-  `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for a short team and
-  `_POPULAR_AVATAR_CHANGED` (14293) when the popular list is stale. On success, enter the level's
-  dungeon through 050.
-- **Settle.** When the dungeon's challenge finishes, `record` the clear, send 26544 with
-  `is_succ`, `is_new_record`, the difficulty and the team record, progress
-  `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY` (061) with the difficulty and the clear time, and
-  update the `SocialDetail` fields 37 to 39.
-- **Popular list.** Sent empty: it is drawn from every player's clears, which this server does not
-  pool (open question 6).
-- Co-op (the team builder and 21181), friend records, the artifact claim and the remaining
-  requests answer a plain refusal until their pairs are recovered, as 062's undesigned activity
-  requests do.
+- **Login and refresh.** The kind's `detail` is always an empty `LeyLineChallengeDetailInfo`
+  (field 90 present, nothing inside): which of its fields carry the records is open question 4,
+  so round 1 sets none of fields 2 to 14. The kind's `on_login` sends the popular-character list
+  notify (8055) empty.
+- **Team confirm (20391).** In this order: `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) when
+  activity 5269 is not opening for the player or no season's window holds now;
+  `_POPULAR_AVATAR_CHANGED` (14293) when the request carries any popular character, since the
+  list this server sends is empty; `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
+  that difficulty (the unlock rule is open question 5, so no other lock is checked);
+  `validate_teams`: `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
+  `DUNGEON_TEAM_BUILDER_AVATAR_REPEATED` (14257) for an avatar twice in one team,
+  `_INVALID_TEAM` (14276) for an avatar the player does not own. A confirm with no team at all
+  passes: the 7.2 client sends one from a second path (0x14BF26E40), and the player enters with
+  the current team. On success the player enters the dungeon of the season's first
+  `LeyLineDungeon` row (20000 in every season) through 050 at point 0, with the level's
+  `reviseLevel`, and `LeyLineFight` on the scene. The reply is 28510 with the retcode. Which
+  dungeon each boss runs in is not recovered (the confirm names no boss), so the first is an
+  agent pick; the confirmed teams are kept for the record, not fielded.
+- **Settle.** On 050's `DungeonSettled` with success for a scene holding `LeyLineFight`, each
+  settled player's clear is recorded (`record_clear`, the dungeon's own use time in seconds
+  standing in for the clear time, which 079 lists as server-only) and 26544 goes out with
+  `is_succ`, `is_new_record`, the difficulty and a team record carrying `is_finished` and
+  `cost_time`. A failed fight sends nothing. The dungeons' fights are server-only data (079), so
+  no fight finishes today.
+- Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`, the
+  `SocialDetail` fields 37 to 39, co-op (the team builder, 21181), friend records, the artifact
+  claim and the other requests. Their replies are not paired (open question 2), so no plain
+  refusal can be answered either; they stay unanswered.
 
 ### Tests
 
-- Unit: `current_schedule` (inside, before, after, the boundary second), `level_for` (each
-  difficulty, a missing one), `validate_teams` (a repeat, an unowned avatar, a short team),
-  `LeyLineRecords::record` (first clear, slower, faster, another difficulty), and each table
-  loader against a fixture row.
-- Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
+- Unit (feature-activity `ley_line.rs`): `current_schedule` (inside, before the first, after the
+  last, the handover second), `level_for` (each difficulty, another season's, a missing one),
+  `validate_teams` (owned, none, a repeat, an unowned avatar, an empty team), `record_clear`
+  (first, slower, equal, faster, another difficulty or season), `start_ley_line` (the start, each
+  refusal), `fight_won` (the notify and the record through a relog) and the empty detail; each
+  table loader against a fixture row (resources `ley_line.rs`).
+- Golden: proto-v72 `v72_activity_info_carries_the_ley_line_challenge_detail_at_90`,
+  `v72_ley_line_challenge_confirm_team_takes_20391_with_teams_at_13`,
+  `v72_ley_line_challenge_confirm_team_reply_takes_28510_with_the_retcode_at_4`,
+  `v72_ley_line_challenge_settle_takes_26544_with_the_cleared_team_record_at_9`,
+  `v72_ley_line_challenge_popular_avatars_take_8055_with_the_list_at_6`.
 - In-game: below, recorded under FUT-12.
 
 ## Protocol mapping
 
-Nothing is mapped this round. The 7.2 dump names only `LeyLineChallengeDetailInfo` and its
-`difficulty_info_list` (3), `ActivityInfo`'s field 90 and the three `SocialDetail` fields; every
-other message here is unnamed, so mapping needs base names first (open question 1), and every
-field number from the obfuscated layouts is verified from the client before use (009). The cmd ids
-above are already verified against the 7.2 cmd id getters.
+The 7.2 dump names `LeyLineChallengeDetailInfo` and `ActivityInfo`'s field 90; every other
+message is unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with
+the client reading that backs it (orchestrator assumption, q271). Every field number is read from
+the 7.2 client's own parser, writer or codec constructor, not from the obfuscated layouts (009).
+Base commands 1889 to 1892.
+
+| Base | 7.2 | Fields mapped (7.2 number) | Read from |
+|---|---|---|---|
+| `ActivityInfo.ley_line_challenge_detail_info` | `PBODLBEGGNO` | 90 | `ActivityInfo` parser 0x14C16B510 (tag 722) |
+| `LeyLineChallengeDetailInfo` | `PBODLBEGGNO` | none | |
+| `LeyLineChallengeConfirmTeamReq` | 20391 `BNMOAILPKCC` | `popular_avatar_list` 2, `difficulty` 4, `team_list` 13 | writer 0x147E77BC0, codecs 0x147E77EE0 |
+| `LeyLineChallengeTeam` | `CGIFNLOOHCA` | `slot_list` 6 | codec 0x1497AA5B0 (tag 50) |
+| `LeyLineChallengeTeamSlot` | `HEAGADFEFBI` | `avatar_id` 10 | parser 0x14EEDC710 |
+| `LeyLineChallengeConfirmTeamRsp` | 28510 `OONCDMFLAKM` | `retcode` 4 | parser 0x150F9EEB0 |
+| `LeyLineChallengeSettleNotify` | 26544 `FKBPPJMKPFM` | `is_new_record` 3, `is_succ` 5, `team_record` 9, `difficulty` 12 | parser 0x148D2B640 |
+| `LeyLineChallengeTeamRecord` | `GLKEKOKJLJP` | `is_finished` 1, `cost_time` 3 | parser 0x14FADBCE0 |
+| `LeyLineChallengePopularAvatarNotify` | 8055 `PAGCJIDKCJO` | `popular_avatar_list` 6 | parser 0x148952BC0 |
+
+Left unmapped, since nothing round 1 sends or reads needs them: 20391's bool at 5 (set beside the
+popular list when the difficulty row allows), the slot's bool at 5, 26544's fields 1, 2, 4, 6, 7,
+8, 11 and 15, the team record's 4, 9, 13 and 15, and every field of the detail.
+
+28510 is paired with 20391 on its handler alone: it raises the module's team created notify on 0
+and tests 14274, a refusal only a team request draws (guessed in `names.toml`; open question 2).
+20220, the other candidate, tests 14293 and 1264 (`MP_GUEST_COND_NOT_MEET`) with a per-player
+list, the shape of a co-op entry. 8055 is a notify (no retcode); which request asks for it is not
+recovered: 1516 (`EKIONIHBGKA`, empty) is sent from two pages' `SetupView` (0x14FE43630,
+0x154170A70) and is the candidate.
+
+The detail's field 12 is the record list the client searches by difficulty (0x147E28DE0 walks
+the `AOABOCNBNBH` list at instance offset 0x40 for a matching difficulty), the likely per
+difficulty best; round 1 leaves it unset as instructed, for open question 4.
 
 ## Server-only data
 
@@ -322,26 +370,32 @@ the official server: `079#stygian-onslaught-bosses-and-rewards`.
 
 ## In-game checks
 
-Recorded unticked under FUT-12 in `docs/CATALOGUE.md`: the page opening with an empty detail, a
-team confirm entering a boss's dungeon, and a clear reaching the settle page with its time.
+Recorded unticked under FUT-12 in `docs/CATALOGUE.md`: the page opening on the current season
+with the empty detail and the empty popular list, a team confirm entering dungeon 20000, and a
+clear reaching the settle page with its time (a later round, once a fight can finish).
 
 ## Open questions
 
-1. Base names for the 55 unnamed messages and their nested types: who names them, and on what
-   evidence beyond the module's (obfuscated) method names and the notifies each handler raises.
+1. Answered (orchestrator assumption, q271): Open Shen names chosen from the client module's
+   handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 21 requests and 29 handlers do not pair by cmd id.
-   Needs the reply handlers' callers or a capture.
+   Round 1 pairs 20391 with 28510 on its handler's evidence alone (see "Protocol mapping"); the
+   rest needs the reply handlers' callers or a capture.
 3. Whether the page opens on an empty `LeyLineChallengeDetailInfo`, and which of its fields the
-   page reads first.
-4. Fields 2, 10 and 12 of the detail (best, last and history records are the candidates), and
-   fields 4 to 9.
+   page reads first. Round 1 sends it empty; the first in-game check answers it.
+4. Fields 2, 10 and 12 of the detail (best, last and history records are the candidates; 12 is
+   searched by difficulty, see above), and fields 4 to 9.
 5. How a difficulty unlocks: `difficulty_info_list`'s two lists, the difficulty rows' flags and
-   the open state guides (5712 to 5718) all bear on it, and none was read.
-6. The popular-character list: official draws it from every player's clears; whether this server
-   sends it empty, from its own players, or from a fixed list.
-7. The crate: a kind of feature-activity (this plan's pick) or a crate of its own.
+   the open state guides (5712 to 5718) all bear on it. The client's check (0x147E26FC0) compares
+   a player value with a number derived from the difficulty row; not read further.
+6. Answered (orchestrator assumption, q272): the popular-character list is sent empty.
+7. Answered (orchestrator assumption, q273): a kind of feature-activity.
 8. The co-op team builder: the order of 29787's operations, the builder's state messages (558,
-   28561) and which world (`WORLD`, `NEXT_ROUND`) each step runs in.
+   28561) and which world (`WORLD`, `NEXT_ROUND`) each step runs in. Round 1 answers nothing for
+   co-op, friend records or the artifact claim (q274 asks for a plain refusal; with their replies
+   unpaired there is no reply to refuse with).
+9. Which dungeon each boss runs in: the confirm names no boss and every season lists dungeons 1
+   to 3; round 1 enters the first.
 
 ## Progress
 
@@ -350,3 +404,12 @@ team confirm entering a boss's dungeon, and a clear reaching the settle page wit
   the 7.2 getters; the notifies and retcodes each handler raises or tests read; the seven tables
   the module reads summarised; design, open questions and the 079 entry written. Nothing built
   or mapped.
+- [11-28-2026] (02:35:53) Round 1 on `feat/feature-activity-ley-line-round-1`: base and v72
+  mapping of `ActivityInfo` 90, 20391 and its teams, 28510, 26544 and its team record and 8055
+  from the 7.2 parsers and writers (goldens, `names.toml`); `NewActivityType::LeyLineChallenge`
+  (5701); `ActivityTables.ley_line`; the kind with the empty detail, the empty popular list at
+  login, `current_schedule`, `level_for`, `validate_teams`, `start_ley_line` into dungeon 20000,
+  `record_clear` in `LeyLineDetailBin` and the settle notify on a won fight; the seam's 20391
+  handler and `DungeonSettled` route. The detail's fields 2, 4 to 10 and 12 stay unset (open
+  question 4). Not built: the watcher, `SocialDetail` 37 to 39, co-op, friend records, the
+  artifact claim, the other requests, the difficulty unlock rule and fielding the confirmed teams.
