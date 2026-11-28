@@ -164,6 +164,9 @@ monster weapons and the monster death pipeline.
   `GearValue`, `gear_value` and `set_gear_value` (clamped, `EntityPropNotify` with
   `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL` to the viewers on a change), and the one-second
   timer from spawn emitting `GearTicked` (unix seconds) for 053's controller `OnTimer`.
+- `src/guest_ban.rs`: Official `guest_ban_drop_`: `GuestBanDrop` (a group monster's or gadget's
+  nonzero script bits, with the official bit constants) and `drop_players`, the death, HP and
+  subfield drops' owner-only swap (the world owner if in the entity's scene, else nobody).
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
@@ -196,7 +199,8 @@ monster weapons and the monster death pipeline.
   runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
   script `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
-  killer, else the world owner), `BossKilledByHate` (the monster's group and config, engaged
+  killer, else the world owner, and each drop's owners after `guest_ban.rs`), `BossKilledByHate`
+  (the monster's group and config, engaged
   players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, the
   summoner's slot freed (`summon.rs`), and
   `on_creature_died`, world-combat's `CreatureDied` subscriber. A boss chest's boss reports its
@@ -351,8 +355,9 @@ monster weapons and the monster death pipeline.
   017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
   subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`;
   owners every player in its scene, none drops nothing) for the seam to roll; and the
-  `DropSubfield` ability action on a gadget or monster target. No per-player daily count or
-  guest ban. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
+  `DropSubfield` ability action on a gadget or monster target. The guest ban through
+  `guest_ban.rs` (banned with the owner out of the scene: no drop, no count); no per-player
+  daily count. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),

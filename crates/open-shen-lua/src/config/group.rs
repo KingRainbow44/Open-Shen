@@ -57,6 +57,8 @@ pub struct MonsterScript {
     pub tag: u32,
     /// What its kill charges an energy charge seal; 0 leaves the seal's `default_kill_charge`.
     pub kill_score: u32,
+    /// Official `MonsterGuestBanDrop` bits: the drops a co-op guest gets none of.
+    pub guest_ban_drop: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +106,8 @@ pub struct GadgetScript {
     /// A fish pool's `FishPoolExcelConfigData` id.
     pub fishing_id: Option<u32>,
     pub fishing_areas: Vec<u32>,
+    /// Official `GadgetGuestBanDrop` bits, as `MonsterScript::guest_ban_drop`.
+    pub guest_ban_drop: u32,
 }
 
 /// Official `GadgetScriptConfig::boss_chest`; `life_time` and `take_num` 0 when absent.
@@ -385,6 +389,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         vision_level: vision_level(reader)?,
         tag: reader.opt("tag")?.unwrap_or_default(),
         kill_score: reader.opt("kill_score")?.unwrap_or_default(),
+        guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
     })
 }
 
@@ -444,6 +449,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_guest_can_operate: reader.flag("is_guest_can_operate")?,
         fishing_id: reader.opt("fishing_id")?,
         fishing_areas: reader.ids("fishing_areas")?,
+        guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
     })
 }
 
@@ -1076,6 +1082,35 @@ npcs = {
         assert_eq!(monsters, [100401, 0]);
         assert_eq!(gadgets, [100402, 0]);
         assert_eq!(npcs, [100401, 0]);
+    }
+
+    #[test]
+    fn monsters_and_gadgets_read_their_guest_ban_drop_absent_as_zero() {
+        let group = load(
+            r#"
+monsters = {
+	{ config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, guest_ban_drop = 63 },
+	{ config_id = 2, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 } }
+}
+gadgets = {
+	{ config_id = 3, gadget_id = 70290151, pos = { x = 0, y = 0, z = 0 }, guest_ban_drop = 3 },
+	{ config_id = 4, gadget_id = 70290151, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        let monsters: Vec<_> = group
+            .monsters
+            .iter()
+            .map(|monster| monster.guest_ban_drop)
+            .collect();
+        let gadgets: Vec<_> = group
+            .gadgets
+            .iter()
+            .map(|gadget| gadget.guest_ban_drop)
+            .collect();
+        assert_eq!(monsters, [63, 0]);
+        assert_eq!(gadgets, [3, 0]);
     }
 
     #[test]

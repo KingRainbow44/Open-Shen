@@ -44,6 +44,7 @@ use crate::error::SpawnError;
 use crate::fish_pool::SavedFishPool;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::gear::Gear;
+use crate::guest_ban::GuestBanDrop;
 use crate::monster::level::group_spawn_level;
 use crate::persist::SavedGadgets;
 use crate::platform::{
@@ -270,6 +271,10 @@ pub(crate) fn spawn_gadget_as(
     let drop = spawn.script.and_then(|script| script.drop_id);
     if let Some(drop) = drop.filter(|drop| *drop != 0 && kind != GadgetType::Chest) {
         world.entity_mut(entity).insert(DieDrop(DropId(drop)));
+    }
+    let ban = spawn.script.map(|script| script.guest_ban_drop);
+    if let Some(ban) = ban.filter(|ban| *ban != 0) {
+        world.entity_mut(entity).insert(GuestBanDrop(ban));
     }
     init_gadget_abilities(world, entity, spawn.gadget_id);
     insert_init_tags(world, entity, spawn.gadget_id);

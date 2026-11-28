@@ -20,24 +20,31 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_subfield_dropped);
 }
 
-/// The script drop, then the excel kill drop.
+/// The script drop, then the excel kill drop, each for its own owners.
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let data = world.resource::<GameData>().0.clone();
     let script = script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level);
     let kill = died.kill_drop.map(|drop| (drop, 1));
-    for owner in &died.owners {
-        let origin = DropOrigin {
-            scene: died.scene,
-            pos: died.pos,
-            rot: died.rot,
-            source: died.entity_id,
-            born: GadgetBornType::MONSTER_DIE,
-            owner: *owner,
-            reason: ActionReasonType::MONSTER_DIE,
-            room: died.room,
+    let rolls = [
+        (script, &died.script_drop_owners),
+        (kill, &died.kill_drop_owners),
+    ];
+    for (roll, owners) in rolls {
+        let Some((drop, count)) = roll else {
+            continue;
         };
-        let level = player_level(world, *owner);
-        for (drop, count) in script.into_iter().chain(kill) {
+        for owner in owners {
+            let origin = DropOrigin {
+                scene: died.scene,
+                pos: died.pos,
+                rot: died.rot,
+                source: died.entity_id,
+                born: GadgetBornType::MONSTER_DIE,
+                owner: *owner,
+                reason: ActionReasonType::MONSTER_DIE,
+                room: died.room,
+            };
+            let level = player_level(world, *owner);
             drop_for(world, &origin, drop, count, level);
         }
     }
@@ -148,9 +155,26 @@ pub(super) fn drop_for(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{ChestDropRow, ChestDrops, DropTables};
+    use std::sync::Arc;
+
+    use open_shen_player_core::item::{BagLimits, count};
+    use open_shen_resources::{
+        ChestDropRow, ChestDrops, CountRange, DropEntry, DropRow, DropTables, ItemTables,
+        MaterialRow, Table, WeaponTables,
+    };
+    use open_shen_types::{
+        ConfigId, EntityCategory, EntityId, GroupId, ItemId, ItemType, MonsterId, Vec3,
+    };
+    use open_shen_world_gadget::MonsterKind;
 
     use super::*;
+
+    const OWNER: Uid = Uid(100_000_001);
+    const GUEST: Uid = Uid(100_000_002);
+    const SCRIPT_ITEM: ItemId = ItemId(104_011);
+    const KILL_ITEM: ItemId = ItemId(104_012);
+    const SCRIPT_DROP: DropId = DropId(9_000_000);
+    const KILL_DROP: DropId = DropId(9_000_001);
 
     fn pack() -> ResourcePack {
         let row = |min_level, drop_id, drop_count| ChestDropRow {
@@ -196,5 +220,82 @@ mod tests {
 
         assert_eq!(script_drop(&pack, None, Some("史莱姆"), 10), None);
         assert_eq!(script_drop(&pack, None, None, 10), None);
+    }
+
+    /// Each drop rolls one of its own item, which goes straight to the bag.
+    fn bag_drop_pack() -> ResourcePack {
+        let material = |id| MaterialRow {
+            id,
+            item_type: ItemType::Material,
+            stack_limit: 9999,
+            auto_enter_bag: Some(true),
+            ..MaterialRow::default()
+        };
+        let row = |id, item: ItemId| DropRow {
+            id,
+            entries: vec![DropEntry {
+                id: item.0,
+                count: CountRange::Fixed(1),
+                weight: 10_000,
+            }],
+            ..DropRow::default()
+        };
+        let materials = vec![material(SCRIPT_ITEM), material(KILL_ITEM)];
+        let drops = vec![row(SCRIPT_DROP, SCRIPT_ITEM), row(KILL_DROP, KILL_ITEM)];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", materials).unwrap(),
+            ..ItemTables::default()
+        });
+        pack.set_weapon(WeaponTables::default());
+        pack.set_drops(DropTables {
+            drops: Table::from_rows("drops", drops).unwrap(),
+            ..DropTables::default()
+        });
+        pack
+    }
+
+    #[test]
+    fn a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop() {
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(bag_drop_pack())));
+        world.insert_resource(WorldRng::from_seed(7));
+        world.insert_resource(BagLimits::default());
+        world.init_resource::<DropConfig>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        let owner = spawn_player(&mut world, OWNER).unwrap();
+        let guest = spawn_player(&mut world, GUEST).unwrap();
+        let scene = world.spawn_empty().id();
+        let died = MonsterDied {
+            scene,
+            entity_id: EntityId::new(EntityCategory::Monster, 1).unwrap(),
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            room: 0,
+            killer: Some(GUEST),
+            monster_id: MonsterId(1),
+            group_id: GroupId(0),
+            config_id: ConfigId(0),
+            owners: vec![OWNER, GUEST],
+            script_drop_owners: vec![OWNER, GUEST],
+            kill_drop_owners: vec![OWNER],
+            kind: MonsterKind::Ordinary,
+            drop: Some(SCRIPT_DROP),
+            drop_tag: None,
+            level: 1,
+            kill_drop: Some(KILL_DROP),
+            kill_score: 0,
+        };
+
+        on_monster_died(&mut world, &died);
+
+        let held = |player| {
+            (
+                count(&world, player, SCRIPT_ITEM),
+                count(&world, player, KILL_ITEM),
+            )
+        };
+        assert_eq!((held(owner), held(guest)), ((1, 1), (1, 0)));
     }
 }

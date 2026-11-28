@@ -97,6 +97,7 @@ fn spawn_clue(
                 vision_level: None,
                 tag: 0,
                 kill_score: 0,
+                guest_ban_drop: 0,
             };
             let source = SpawnSource::ScriptMonster {
                 script: &script,
@@ -183,6 +184,7 @@ fn gather_script(
         is_guest_can_operate: false,
         fishing_id: None,
         fishing_areas: Vec::new(),
+        guest_ban_drop: 0,
     }
 }
 

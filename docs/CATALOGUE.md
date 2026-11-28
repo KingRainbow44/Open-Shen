@@ -4387,7 +4387,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
 - [ ] **WLD-250** Ore veins and other subfield sources drop their subfield items (iron chunks,
   crystals) up to their maximum count.
   - partial: `drop_subfield` and the `DropSubfield` action built / inert on the 7.2 pack, which
-    carries no subfield overlay; no per-player daily count or guest ban (049 task)
+    carries no subfield overlay; no per-player daily count (049 task); guest ban: WLD-408
   - unit-tested: world-gadget `an_ore_vein_drops_its_subfield_up_to_its_max_count`,
     `an_entity_without_a_row_or_a_listed_name_drops_nothing`,
     `the_drop_follows_the_entity_level_band`,
@@ -5521,6 +5521,27 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     the watcher's mixin with no predicates); the Achievements menu shows 82229 complete.
   - [x] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
     kill; achievement 82229 completes for both players.
+- [x] **WLD-408** A group monster's or gadget's script `guest_ban_drop` keeps co-op guests out of
+  the drops its bits name (monster: script drop 2, excel kill drop 4, HP drops 16, subfield 32;
+  gadget: death drop 1, subfield 2): only the world owner gets them, engaged or not, and nobody
+  when the owner is out of the entity's scene (the stand-in for official's unrecovered drop
+  range); a banned subfield then counts nothing.
+  - partial: death, HP and subfield drops built / bit 8 waits on activity drops
+  - unit-tested: lua `monsters_and_gadgets_read_their_guest_ban_drop_absent_as_zero`;
+    world-gadget `each_guest_ban_bit_keeps_its_own_death_drop_to_the_world_owner`,
+    `a_guest_killed_banned_monster_drops_for_the_idle_world_owner_beside_it`,
+    `a_guest_banned_death_drop_with_the_world_owner_out_of_the_scene_goes_to_nobody`,
+    `a_guest_ban_leaves_a_lone_world_owner_every_drop`,
+    `a_guest_banned_hp_drop_goes_to_the_world_owner_even_when_only_the_guest_is_engaged`,
+    `a_guest_banned_gadget_drop_goes_to_the_world_owner_only`,
+    `a_guest_banned_subfield_drops_for_the_world_owner_only`,
+    `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`; world-group
+    `pool_candidates_leave_the_pool_rows_guest_ban_off`; game
+    `a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop`
+  - [ ] **In-game:** in co-op, both players go to group 133003082 (scene 3, near x 1824,
+    z -1538) and run `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
+    (`guest_ban_drop` 63) without ever being noticed while the guest pulls and kills it; the
+    guest gets no drop, the host does. 82001 is one-off: one run per host world.
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.

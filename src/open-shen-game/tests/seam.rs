@@ -381,6 +381,7 @@ fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
         is_guest_can_operate: false,
         fishing_id: None,
         fishing_areas: Vec::new(),
+        guest_ban_drop: 0,
     }
 }
 
