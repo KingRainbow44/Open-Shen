@@ -24,7 +24,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`
-  (with its exp and each day's obtained exp), the Irodori's
+  (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
+  `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes); pinned by
@@ -271,7 +272,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/treasure_seelie.rs`: The `TREASURE_SEELIE` kind's region groups (official
   `TreasureSeelieActivity`, reduced): each region of the record's schedule registers its chest
   group through 058's `RegisterDynamicGroup` from its `openDay` (079), again at each login and
-  daily refresh, all unregistered at settle. Coins, chests, orbs and the detail are not built.
+  daily refresh, all unregistered at settle. `on_chest_opened` (official `onChestOpenEvent`, from
+  the game seam): a listed chest of the earliest open region not yet done is recorded, and its
+  last one finishes the region, moves `TREASURE_SEELIE_DONE_REGION` and rechecks the conds.
+  Coins, orbs and the detail are not built.
 - `src/trial_avatar.rs`: The `TRIAL_AVATAR` kind (official `TrialAvatarActivity`): the detail
   lists each index of the schedule row with its reward and passed and received flags;
   `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`

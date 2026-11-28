@@ -165,6 +165,18 @@ message TreasureMapBonusBin {
   map<uint32, uint32> fragments = 5;
 }
 
+// `ActivityRecordBin.detail` of a treasure seelie; official `TreasureSeelieScheduleBin`'s regions.
+message TreasureSeelieDetailBin {
+  // Region id to its chests.
+  map<uint32, TreasureSeelieRegionBin> regions = 1;
+}
+
+message TreasureSeelieRegionBin {
+  // Ascending, each once.
+  repeated uint32 opened_chests = 1;
+  bool is_done = 2;
+}
+
 // `ActivityRecordBin.detail` of a winter camp; official `WinterCampActivity`'s stages.
 message WinterCampDetailBin {
   WinterCampExploreBin explore = 1;

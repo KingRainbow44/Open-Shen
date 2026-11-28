@@ -43,8 +43,8 @@ use open_shen_resources::{
     WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId,
-    MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
+    MainQuestId, MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -430,6 +430,13 @@ pub(crate) const LATE_CAMP_GROUP: GroupId = GroupId(133_315_305);
 pub(crate) const SEELIE: u32 = 5091;
 pub(crate) const SEELIE_SCHEDULE: u32 = 5_091_001;
 pub(crate) const SEELIE_GROUPS: [GroupId; 2] = [GroupId(133_315_072), GroupId(133_301_019)];
+/// Each region's `chestConfigIdList`.
+pub(crate) const SEELIE_CHESTS: [[ConfigId; 2]; 2] = [
+    [ConfigId(72_017), ConfigId(72_028)],
+    [ConfigId(19_017), ConfigId(19_028)],
+];
+/// A `TRIGGER_TREASURE_SEELIE_DONE_REGION` watcher of each region of `SEELIE_SCHEDULE`.
+pub(crate) const SEELIE_REGION_WATCHERS: [u32; 2] = [5_091_901, 5_091_902];
 /// A `DELIVERY`: day 1 lists quests 0 (fly) and 1 (fly, dash), day 2 quest 2 (dash).
 pub(crate) const DELIVERY: u32 = 5006;
 pub(crate) const DELIVERY_SCHEDULE: u32 = 5_006_001;
@@ -539,6 +546,25 @@ fn exhibition_watcher(
     ActivityWatcherRow {
         trigger_config,
         progress,
+        ..watcher_row(id, "", false)
+    }
+}
+
+/// Params `[SEELIE, SEELIE_SCHEDULE, region]`.
+fn seelie_watcher(id: u32, region: u32) -> ActivityWatcherRow {
+    let mut params: [Box<str>; 5] = Default::default();
+    let place = [SEELIE, SEELIE_SCHEDULE, region];
+    for (slot, param) in params.iter_mut().zip(place) {
+        *slot = param.to_string().into();
+    }
+
+    let trigger_config = TriggerConfig {
+        trigger: TypeName::Known(WatcherTriggerType::TreasureSeelieDoneRegion),
+        params,
+    };
+
+    ActivityWatcherRow {
+        trigger_config,
         ..watcher_row(id, "", false)
     }
 }
@@ -791,6 +817,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
         exhibition_watcher(CHESS_LEVEL_WATCHER, chess_level, [2, 0], 1),
+        seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
+        seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
@@ -837,11 +865,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         day_index: stage_id,
     };
     let stages = vec![stage(1), stage(2), stage(3)];
-    let region = |id, open_day, chest_group_id| TreasureSeelieRegionRow {
+    let region = |id: u32, open_day, chest_group_id| TreasureSeelieRegionRow {
         id,
         schedule_id: SEELIE_SCHEDULE,
         open_day,
         chest_group_id,
+        chest_config_id_list: SEELIE_CHESTS[id as usize - 1].to_vec(),
     };
     let regions = vec![
         region(1, 1, SEELIE_GROUPS[0]),
@@ -936,7 +965,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 FUNGUS_CULTIVATE_STEP_WATCHER,
             ],
         ),
-        kind(SEELIE, NewActivityType::TreasureSeelie),
+        with_watchers(
+            SEELIE,
+            NewActivityType::TreasureSeelie,
+            SEELIE_REGION_WATCHERS.to_vec(),
+        ),
         kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
         with_conds(

@@ -44,7 +44,7 @@ mod summer_time;
 #[cfg(test)]
 mod testing;
 pub mod treasure_map;
-mod treasure_seelie;
+pub mod treasure_seelie;
 pub mod trial_avatar;
 pub mod vintage;
 mod vintage_booth;

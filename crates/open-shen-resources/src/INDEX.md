@@ -162,7 +162,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   server columns written on from `server/activity_cond_server.rs`),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ScoreLimitRow` (the scrambled `limitValue` read as an
   alias), `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
-  scrambled `chestGroupId` read as an alias), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
+  scrambled `chestGroupId` and `chestConfigIdList` read as aliases), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
