@@ -477,9 +477,11 @@ and info hooks, and the moderation callout.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
-  quitting an act's dungeon, on joining a `DUNGEON_ROLE_COMBAT` scene the run's `act_team` fielded
-  as mirrors of own avatars and `TrialGrant::RoleCombat` guests (recalled on leaving any scene),
-  `win_act_by_gm` (the console's `rolecombat win`) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
+  quitting an act's dungeon, on joining a `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the
+  run's `act_team` fielded as mirrors of own avatars (reused over a rejoin) and
+  `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
+  `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
+  `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
   detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only).
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
