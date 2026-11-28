@@ -3628,3 +3628,37 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     client's packet sender (026).
   - The disassembly session closed partway through this task and was not reopened (other agents
     share it), so neither was read; nothing was mapped and no golden test changed.
+- [11-27-2026] (15:18:19) Client recovery on `fix/proto-v72-gear-picture-and-framing`, static
+  analysis of the 7.2 client, finishing the two items the 14:51:05 entry left open.
+  - FEA-286: the 7.2 client has no command for the gear picture flow. Every command class overrides
+    the cmd id getter with a 16-byte-aligned `mov ax, imm16; ret`. The client holds 4023 such
+    functions: one per `CmdId` of the version dump's single-file export (4012, with two classes each
+    for 1004, 1017, 1027, 1028 and 2002, as the export has them), and 11 that are not command
+    getters (18, 47, 59, 92, 256 three times, 257, 65535, a second 58 beside the 47 to 92 run, and
+    21589 in a stream reader). The export's `GearActivityFinishPlayPictureRsp` (`retcode` 2 at 0x18,
+    `is_success` 1 at 0x1C) has no `CmdId`, and no command class carries its pair of obfuscated
+    field names, so the reply has no cmd id getter. The two 7.2 messages whose only field is
+    `is_success` at 1 (the request's 3.4 shape) have none either. The empty start request cannot be
+    told from the export's other empty commands by shape. The 7.1 client still had both: its getters
+    return 24010 for the reply and 24411 for the request (Genshin-Reverse's 7.1 ids), so 7.2 dropped
+    the flow and kept the classes. The activity dispatcher (0x14ED85190) routes 346 cmd ids, each
+    with a class in the export. Nothing to map; FEA-286 is blocked on the 7.2 client lacking the
+    request, and the server side stays unbuilt with the gear kind (062).
+  - PLT-78, the client's send path: the KCP session send (0x147E01FE0) takes a pooled packet, sets
+    the head's `client_sequence_id`, `sent_ms` and `flags` (a value the message gives) and hands it
+    to the frame writer (0x14A44CA20). The writer emits `0x4567`, the cmd id, the head size, the
+    head, the body size, the body from the message's own `WriteTo` and `0x89AB`, then XORs the frame
+    with the session key. The head writer (0x14CD895B0) emits field 3 from 0x30, 6 from 0x20, 7 from
+    0x34, `decompressed_len` 8 from 0x28, `chunk_id` 9 from 0x2C and `total_chunks_count` 10 from
+    0x18; the send path never sets the last three, and the pool drops a packet's head when it takes
+    the packet back, so they go out as 0. The writer calls no encoder and never splits: one message
+    is one frame. A frame over 299 999 bytes is not sent at all (the send returns before queueing
+    it); any other is copied and queued for the native KCP thread (0x141DF7FE0). The client never
+    compresses or chunks its own frames.
+  - The receive side, for 026: the frame reader (0x14A44D6F0) parses the body as one fixed message
+    class instead of the cmd id's when `total_chunks_count` is not 0, and when `decompressed_len` is
+    not 0 decodes the body into a buffer of that size with a shared-dictionary decoder whose
+    signature is the Oodle Network TCP decoder's (state, dictionary, source, source size, target,
+    target size), reporting client error 4009 when it fails. The chunk reassembly after that was not
+    followed, so outbound chunking stays unbuilt.
+  - Nothing mapped, no golden test changed, no protocol change.

@@ -10756,7 +10756,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
   - blocked: server data (079 "Tower defense controller scripts")
 - [ ] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
-  - blocked: client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`)
+  - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`)
 - [ ] **FEA-346** The gacha activity kind's quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`).
   - blocked: client recovery (`GachaActivityCreateRobotReq` has no 7.2 message)
 - [ ] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
@@ -12567,10 +12567,9 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
 - [ ] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
   - partial: the whole-session rate window is built / no per-command table, so no single command is ever dropped or closed on
   - blocked: server data (079 "Gate per-command frequency limits")
-- [ ] **PLT-78** Compressed and chunked client frames are decompressed and reassembled.
-  - partial: both are dropped and counted (the counters stay at 0 in normal play) / the 7.x chunking and compression rules are not recovered
+- [x] **PLT-78** Compressed and chunked client frames are dropped and counted; the 7.2 client never sends one (its send path leaves `decompressed_len`, `chunk_id` and `total_chunks_count` at 0, 026), so nothing needs decompressing or reassembling.
   - unit-tested: gate `compressed_frame_is_dropped_and_counted`, `chunked_frame_is_dropped_and_counted`
-  - blocked: client recovery (7.x chunking rule and whether the client compresses its own frames)
+  - see also: PLT-76
 - [x] **PLT-79** Outbound packets are encoded in the receiver's version, framed under the current key and flushed after every arm; a response echoes its request's sequence, a push takes the session's next sequence from 1, and a pushed `CombatInvocationsNotify` also carries it as its body `client_sequence_id` (co-op movement: WLD-47, MP 10).
   - unit-tested: gate `head_carries_the_client_seq_and_sent_ms`, `pushed_frames_take_increasing_head_seqs_and_responses_echo_theirs`, `a_pushed_combat_notify_carries_its_head_seq_in_the_body_too`, `packet_missing_from_the_receivers_version_is_dropped`, `queued_commands_reach_the_driver_in_order_only_on_flush`, `batch_end_flushes_now`
   - [x] **In-game:** with two 7.2 clients in one co-op world, B walks; on A's client B's avatar walks to the same spot, and the reverse.
