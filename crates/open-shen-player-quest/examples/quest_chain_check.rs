@@ -159,7 +159,9 @@ fn touchpoints(text: &mut String, reports: &[ChainReport]) {
     }
 
     text.push_str(
-        "\n## Client touchpoints by kind\n\n| Kind | 3.4 | Later |\n|------|-----|-------|\n",
+        "\n## Client touchpoints by kind\n\nThe 7.2 message, the server handler and the official 3.4 \
+         mapping of each kind are in plan 080's Progress, the client touchpoint pass (11-28).\n\n\
+         | Kind | 3.4 | Later |\n|------|-----|-------|\n",
     );
     for (kind, [official, later]) in counts {
         let _ = writeln!(text, "| {kind} | {official} | {later} |");

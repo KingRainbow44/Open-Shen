@@ -15,36 +15,37 @@ still has to see; the JSON the command writes lists them per step.
 
 | Era | Mains | Reach the end | Stall | Touchpoints |
 |-----|-------|---------------|-------|-------------|
-| 3.4 | 1996 | 1836 | 160 | 12896 |
-| later | 2511 | 1965 | 546 | 13580 |
+| 3.4 | 1996 | 1836 | 160 | 12893 |
+| later | 2511 | 1977 | 534 | 13724 |
 
 ## Stalls by reason
 
 | Reason | 3.4 | Later |
 |--------|-----|-------|
 | AcceptNeverHolds | 4 | 4 |
-| ContentNeverHolds | 15 | 42 |
+| ContentNeverHolds | 15 | 41 |
 | Cycle | 66 | 56 |
-| ExclusiveTalks | 0 | 32 |
+| ExclusiveTalks | 0 | 30 |
 | GlobalVarNeverSet | 0 | 27 |
-| NoAcceptRow | 0 | 145 |
+| NoAcceptRow | 0 | 146 |
 | NoFinishParent | 29 | 81 |
-| Spent | 26 | 68 |
-| TalkMissing | 3 | 16 |
-| TalkNeverBegins | 17 | 75 |
+| Spent | 26 | 65 |
+| TalkMissing | 3 | 15 |
+| TalkNeverBegins | 17 | 69 |
 
 ## Client touchpoints by kind
 
+The 7.2 message, the server handler and the official 3.4 mapping of each kind are in plan 080's Progress, the client touchpoint pass (11-28).
+
 | Kind | 3.4 | Later |
 |------|-----|-------|
-| Lua notify | 2065 | 2343 |
+| Lua notify | 2064 | 2361 |
 | QUEST_COND_ACTIVITY_COND | 29 | 1 |
 | QUEST_COND_ACTIVITY_END | 2 | 0 |
 | QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 15 | 0 |
 | QUEST_COND_DAILY_TASK_START | 1046 | 4 |
 | QUEST_COND_DAILY_TASK_VAR_EQ | 3 | 0 |
 | QUEST_COND_HISTORY_GOT_ANY_ITEM | 1 | 0 |
-| QUEST_COND_IS_DAYTIME | 1 | 0 |
 | QUEST_COND_ITEM_GIVING_FINISHED | 58 | 2 |
 | QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT | 58 | 0 |
 | QUEST_COND_MAIN_COOP_START | 3 | 0 |
@@ -59,13 +60,13 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_ANY_MANUAL_TRANSPORT | 1 | 21 |
 | QUEST_CONTENT_AVATAR_CAPTURE_ANIMAL | 0 | 3 |
 | QUEST_CONTENT_AVATAR_RENAME_COMPLETE | 1 | 0 |
-| QUEST_CONTENT_BARGAIN_SUCC | 6 | 3 |
+| QUEST_CONTENT_BARGAIN_SUCC | 6 | 4 |
 | QUEST_CONTENT_CALL_PLAYER_TRAIN_IN_RANGE | 0 | 2 |
 | QUEST_CONTENT_CAPTURE_USE_MATERIAL_LIST | 1 | 0 |
 | QUEST_CONTENT_CITY_LEVEL_UP | 1 | 0 |
 | QUEST_CONTENT_CLEAR_GROUP_MONSTER | 18 | 17 |
 | QUEST_CONTENT_DESTROY_GADGET | 0 | 3 |
-| QUEST_CONTENT_ENTER_DUNGEON | 74 | 156 |
+| QUEST_CONTENT_ENTER_DUNGEON | 74 | 162 |
 | QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_HOME_WORLD | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_WORLD | 34 | 37 |
@@ -80,8 +81,8 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_FINISH_DUNGEON | 13 | 7 |
 | QUEST_CONTENT_FINISH_ITEM_GIVING | 319 | 107 |
 | QUEST_CONTENT_FISHING_SUCC | 2 | 1 |
-| QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 392 |
-| QUEST_CONTENT_GAME_TIME_TICK | 324 | 329 |
+| QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 393 |
+| QUEST_CONTENT_GAME_TIME_TICK | 323 | 331 |
 | QUEST_CONTENT_GCG_GUIDE_PROGRESS | 0 | 4 |
 | QUEST_CONTENT_GCG_LEVEL_WIN | 10 | 7 |
 | QUEST_CONTENT_INTERACT_GADGET | 141 | 22 |
@@ -92,16 +93,16 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_ITEM_NUM_GREATER | 0 | 2 |
 | QUEST_CONTENT_LEAVE_FEATURE_TAG_VEHICLE | 0 | 1 |
 | QUEST_CONTENT_LEAVE_SCENE | 24 | 62 |
-| QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 60 |
+| QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 61 |
 | QUEST_CONTENT_LEAVE_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 21 | 0 |
-| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 340 | 136 |
+| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 340 | 138 |
 | QUEST_CONTENT_MONSTER_DIE | 3 | 3 |
 | QUEST_CONTENT_OBTAIN_ITEM | 271 | 57 |
 | QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE | 1 | 0 |
 | QUEST_CONTENT_OBTAIN_VARIOUS_ITEM | 1 | 1 |
 | QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL | 0 | 16 |
-| QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE | 13 | 258 |
+| QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE | 13 | 269 |
 | QUEST_CONTENT_QUEST_CHECK_EQUAL | 0 | 5 |
 | QUEST_CONTENT_QUEST_VAR_EQUAL | 38 | 55 |
 | QUEST_CONTENT_QUEST_VAR_GREATER | 3 | 1 |
@@ -117,8 +118,8 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT | 0 | 4 |
 | QUEST_CONTENT_UNLOCK_TRANS_POINT | 28 | 23 |
 | QUEST_CONTENT_USE_ITEM | 3 | 2 |
-| plot | 1895 | 2861 |
-| talk | 5434 | 6353 |
+| plot | 1895 | 2880 |
+| talk | 5434 | 6436 |
 
 ## 3.4 stalls
 
