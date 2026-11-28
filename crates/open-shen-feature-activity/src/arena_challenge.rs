@@ -2,13 +2,16 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
-use open_shen_player_watcher::table::id_set;
-use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind, WatcherStatus, progress};
+use open_shen_player_watcher::table::{Cx, id_set};
+use open_shen_player_watcher::{
+    Step, WatcherConfig, WatcherId, WatcherKind, WatcherStatus, progress, report_with_cx,
+};
 use open_shen_resources::{
     ActivityWatcherRow, ArenaChallengeRow, NewActivityType, ResourcePack, Table, TypeName,
     WatcherTriggerType,
 };
 use open_shen_types::{GroupId, Retcode, SceneId};
+use tracing::warn;
 
 use crate::dungeon_context::opening_of_type;
 use crate::ids::{ActivityId, ActivityScheduleId};
@@ -103,6 +106,59 @@ pub fn ends_opening_level(world: &World, player: Entity, key: ArenaChallengeKey)
     level_of_challenge(&data, key).is_some_and(|(level_schedule, _)| level_schedule == schedule)
 }
 
+/// Official `FinishAllArenaChallengeWatcherInScheduleWatcher`, on a won level of the opening arena.
+pub fn report_level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
+    let Ok((_, opening)) = opening_arena(world, player) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some((schedule, _)) = level_of_challenge(&data, key) else {
+        return;
+    };
+    if schedule != opening {
+        return warn!(
+            "won arena level of schedule {} outside the opening {}",
+            schedule.0, opening.0
+        );
+    }
+
+    let kind = WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule;
+    report_with_cx(world, player, kind, &schedule, all_watchers_finished_step);
+}
+
+/// p0 the schedule, p1 its watchers; an empty p1 means every level row of the schedule.
+fn all_watchers_finished_step(
+    cx: &Cx,
+    config: &WatcherConfig,
+    schedule: &ActivityScheduleId,
+) -> Option<Step> {
+    if config.param(0) != Some(schedule.0) {
+        return None;
+    }
+    let mut watchers = id_set(config, 1);
+    if watchers.is_empty() {
+        watchers = level_watchers(&cx.world.resource::<GameData>().0, *schedule);
+    }
+    // Official logs a schedule with no level row and moves nothing.
+    if watchers.is_empty() {
+        return None;
+    }
+
+    let finished = |id| {
+        let id = WatcherId::new(WatcherKind::Activity, id);
+        let watcher = progress(cx.world, cx.player, id);
+        watcher.is_some_and(|watcher| watcher.status == WatcherStatus::Finished)
+    };
+
+    watchers.into_iter().all(finished).then_some(Step::Add(1))
+}
+
+fn level_watchers(data: &ResourcePack, schedule: ActivityScheduleId) -> Vec<u32> {
+    let rows = &data.activity().arena_challenges;
+    let of_schedule = rows.iter().filter(|row| row.schedule_id == schedule.0);
+    of_schedule.map(|row| row.watcher_id).collect()
+}
+
 /// Official's config check keeps only an outdoor finish: no dungeon and no challenge id.
 fn finished_challenge(watcher: &ActivityWatcherRow) -> Option<ArenaChallengeKey> {
     let finish = TypeName::Known(WatcherTriggerType::FinishChallenge);
@@ -171,7 +227,7 @@ fn normal_levels_finished(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_watcher::finish;
+    use open_shen_player_watcher::{add, finish};
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -304,5 +360,91 @@ mod tests {
         let refused = gallery_of(&harness, level(3, ARENA_EXTRA_LEVEL));
 
         assert_eq!(refused, Err(Retcode::NOT_FOUND_CONFIG));
+    }
+
+    fn add_watcher(harness: &mut Harness, id: WatcherId, params: [&str; 2]) {
+        let trigger = WatcherTriggerType::FinishAllArenaChallengeWatcherInSchedule;
+        let config = WatcherConfig {
+            trigger: TypeName::Known(trigger),
+            params: [params[0], params[1], "", "", ""].map(Box::from),
+            progress: 1,
+        };
+        add(&mut harness.world, harness.player, id, &config);
+    }
+
+    fn add_mission(harness: &mut Harness, id: u32, params: [&str; 2]) -> WatcherId {
+        let id = WatcherId::new(WatcherKind::BattlePass, id);
+        add_watcher(harness, id, params);
+        id
+    }
+
+    fn finish_levels(harness: &mut Harness, watchers: &[u32]) {
+        for &id in watchers {
+            let id = WatcherId::new(WatcherKind::Activity, id);
+            finish(&mut harness.world, harness.player, id);
+        }
+    }
+
+    fn mission_cur(harness: &Harness, id: WatcherId) -> u32 {
+        let mission = progress(&harness.world, harness.player, id);
+        mission.map_or(0, |mission| mission.cur)
+    }
+
+    #[test]
+    fn a_won_level_completes_the_schedule_mission_once_its_listed_watchers_are_finished() {
+        let mut harness = Harness::open(ARENA);
+        let listed = add_mission(&mut harness, 75_708, ["1", "1503401,1503402"]);
+        let other_schedule = add_mission(&mut harness, 76_509, ["2", "1503401,1503402"]);
+        let won = arena_key(ARENA_GROUP, ARENA_INDEXES[0]);
+
+        finish_levels(&mut harness, &ARENA_NORMAL_WATCHERS[..1]);
+        report_level_won(&mut harness.world, harness.player, won);
+        assert_eq!(mission_cur(&harness, listed), 0);
+        finish_levels(&mut harness, &ARENA_NORMAL_WATCHERS[1..]);
+        report_level_won(&mut harness.world, harness.player, won);
+
+        assert_eq!(mission_cur(&harness, listed), 1);
+        assert_eq!(mission_cur(&harness, other_schedule), 0);
+    }
+
+    #[test]
+    fn an_empty_list_waits_for_every_level_of_the_schedule() {
+        let mut harness = Harness::open(ARENA);
+        let every_level = add_mission(&mut harness, 75_404, ["1", ""]);
+        let won = arena_key(ARENA_GROUP, ARENA_INDEXES[1]);
+        let rest = [1_503_403, 1_503_404, 1_503_406, 1_503_407];
+        for id in rest {
+            add_watcher(
+                &mut harness,
+                WatcherId::new(WatcherKind::Activity, id),
+                ["9", ""],
+            );
+        }
+
+        finish_levels(&mut harness, &ARENA_NORMAL_WATCHERS);
+        report_level_won(&mut harness.world, harness.player, won);
+        assert_eq!(mission_cur(&harness, every_level), 0);
+        finish_levels(&mut harness, &rest);
+        report_level_won(&mut harness.world, harness.player, won);
+
+        assert_eq!(mission_cur(&harness, every_level), 1);
+    }
+
+    #[test]
+    fn a_level_of_another_schedule_or_a_closed_arena_moves_no_mission() {
+        let mut closed = Harness::new();
+        let mut open = Harness::open(ARENA);
+        let closed_mission = add_mission(&mut closed, 75_708, ["1", "1503401"]);
+        let open_mission = add_mission(&mut open, 75_708, ["1", "1503401"]);
+        finish_levels(&mut closed, &ARENA_NORMAL_WATCHERS[..1]);
+        finish_levels(&mut open, &ARENA_NORMAL_WATCHERS[..1]);
+
+        let won = arena_key(ARENA_GROUP, ARENA_INDEXES[0]);
+        report_level_won(&mut closed.world, closed.player, won);
+        let other_schedule = arena_key(ARENA_GROUP, ARENA_OTHER_SCHEDULE_INDEX);
+        report_level_won(&mut open.world, open.player, other_schedule);
+
+        assert_eq!(mission_cur(&closed, closed_mission), 0);
+        assert_eq!(mission_cur(&open, open_mission), 0);
     }
 }

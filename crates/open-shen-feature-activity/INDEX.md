@@ -30,7 +30,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
   (official `findLevelByChallengeIndex` over the level watchers' `TRIGGER_FINISH_CHALLENGE`),
-  `ends_opening_level` and `is_arena`, for the seam's arena gallery drop.
+  `ends_opening_level` and `is_arena`, for the seam's arena gallery drop; `report_level_won`
+  (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed).
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
