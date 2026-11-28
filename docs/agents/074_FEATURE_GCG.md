@@ -1186,17 +1186,18 @@ lists), `ActivityGCGPVEAffixExcelConfigData` (144 affixes: `GCG_AFFIX_SKILL` wit
 (NPC to map mark), `GCGPickGroupExcelConfigData` (682 rows: a character card and the four action
 cards that come with it, a weight of 100), and `ActivityGCGFestivalPickExcelConfigData` (another
 activity's per-element character pools). The 7.2 client sends `GCGPickSelectReq` (23608:
-`pick_list`) and `GCGPickConfirmReq` (8159: `cur_pick_list`); the draft's notifies
-(`GCGPickDetailNotify`, `GCGPickRoundInfoUpdateNotify`, `GCGPickSelectNotify`,
-`GCGPickFinishNotify`), the replies, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the journey's
-`JourneyStartPickGameReq` and `JourneyInvitePickGameReq` have no 7.2 id yet.
+`pick_list`) and `GCGPickConfirmReq` (8159: `cur_pick_list`), and takes the draft's notifies
+(`GCGPickInfoNotify` 2783, `GCGPickDetailNotify` 25716, `GCGPickRoundInfoUpdateNotify` 23317,
+`GCGPickSelectNotify` 5387, `GCGPickFinishNotify` 25013; 009 11-27 third pass). The replies,
+`GCGPickDetailReq`, `GCGPickGiveUpReq` (23809 and 26712 in some order) and the journey's
+`JourneyInvitePickGameReq` have no 7.2 id yet; the 7.2 client lacks `JourneyStartPickGameReq`.
 - Design: the journey start opens a draft room in multi beside the duel rooms: rounds of
   candidates from `GCGPickGroup` rows, each side picking `cur_pick_num` per round within
   `expire_time`, the NPC side picking by weight; the confirmed picks become a fixed deck (each
   picked character with its group's cards) and the duel starts on the stage's level game.
-- Not built: every draft message but two lacks its 7.2 id, and the draft's round count, pick
-  numbers and candidate rule are in none of the 7.2 tables (unnamed lists aside); recover them
-  with the ids.
+- Not built: the draft's requests other than select and confirm and all its replies lack their
+  7.2 ids, and the draft's round count, pick numbers and candidate rule are in none of the 7.2
+  tables (unnamed lists aside); recover them with the ids.
 
 ### Stages
 

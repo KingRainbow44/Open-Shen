@@ -11045,7 +11045,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [x] **In-game:** open the creation queue, take a finished craft and cancel a running one, then relog and open it again; the slot unlock effect plays at most once, and the gate trace shows no `FurnitureMakeSlotUnlockReq` (3084) after the first.
 - [ ] **HOM-42** A friend helps a running craft (`FurnitureMakeHelpReq`), applied for an offline owner at the next login.
   - partial: the `FurnitureMakeHelp` offline op and its handler are built / nothing sends the help yet
-  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27)
+  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27; they are the only empty requests from 5161 up the home module sends, and 5161 pairs with 314 while the help reply is 2044, 009 11-27 third pass)
   - unit-tested: feature-home `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running craft while the owner is offline; after the owner logs in the craft is sped up once, and the craft screen lists the friend's help at the time it was given.
 
@@ -11441,7 +11441,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq` and `GCGPickConfirmReq` have 7.2 ids) / not built
   - blocked: client recovery (the draft's round count, pick numbers and candidate rule)
   - blocked: prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`)
-  - blocked: client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id)
+  - blocked: client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id: the pick notifies are mapped, the detail and give up requests are 23809 and 26712 in some order, the select and confirm replies 24510 and 6993, the detail and give up replies 25599 and 21488, 009 11-27 third pass)
   - [ ] **In-game:** with the journey activity open, start a pick game, pick and confirm the cards; the duel table loads with the picked deck.
   - partial: they answer feature closed, and a start of no level type answers `FAIL` as official
     `startLevel`'s default does / not built
@@ -14178,7 +14178,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** with the Lantern Rite fireworks event scheduled, reform a firework on its page; the gate trace shows `LanternRiteDoFireworksReformReq` decoded, never undecodable.
 - [ ] **PRO-178** The roguelike and rogue diary requests have 7.2 commands: `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq`, `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`.
   - blocked: prerequisite (the 7.2 client lacks `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`)
-  - blocked: client recovery (`EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks `EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` and their replies: only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
 - [ ] **PRO-179** The Fleur Fair requests have 7.2 commands: `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`.
   - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`)
@@ -14187,8 +14187,9 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-180** The coin collect skill choice has a 7.2 command: `CoinCollectChooseSkillReq`.
   - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
   - [ ] **In-game:** with the coin collect event scheduled, choose a skill before a round; the gate trace shows `CoinCollectChooseSkillReq` decoded, never undecodable.
-- [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq` (its `ReceivedTrialAvatarActivityRewardRsp` is 23468); `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped.
-  - blocked: client recovery (the listed activity request cmd ids)
+- [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq`; `ReceivedTrialAvatarActivityRewardReq` (20742) and `Rsp` (23468), `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped.
+  - blocked: client recovery (`AkaFesRhythmFinishPlayReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq` and `SpiceActivityFinishMakeSpiceReq` cmd ids)
+  - blocked: prerequisite (the 7.2 client lacks `BlessingAcceptGivePicReq`, `GravenInnocencePhotoFinishReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no 7.2 command holds their field names, 009 11-27 third pass)
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)

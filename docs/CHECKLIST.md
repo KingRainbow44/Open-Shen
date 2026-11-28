@@ -408,7 +408,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`): PRO-164
 - [ ] client recovery (`CityReputationInfo` parent quest lists): PRO-167
-- [ ] client recovery (`EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` cmd ids): PRO-178
 - [ ] client recovery (`ExpeditionActivityDetailInfo.cur_challenge_id`): PRO-182
 - [ ] client recovery (`FleurFairMusicGameStartReq` cmd id): PRO-179
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
@@ -422,7 +421,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags): PRO-97
 - [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
 - [ ] client recovery (`HomeUpdateFishFarmingInfoRsp` command id: 28284 left, 314 and 23189 belong to another page): HOM-57
-- [ ] client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
+- [ ] client recovery (`JourneyInvitePickGameReq`, and which of 23809 and 26712, 24510 and 6993, 25599 and 21488 is which `GCGPick*` request and reply): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): PRO-34
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): WLD-360
@@ -455,7 +454,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
 - [ ] client recovery (the client ack has no 7.2 command): FEA-151
 - [ ] client recovery (the invite countdown, `getInviteValidTimeSec`, is not in the 7.2 client): FEA-330
-- [ ] client recovery (the listed activity request cmd ids): PRO-181
+- [ ] client recovery (four of the listed activity request cmd ids): PRO-181
 - [ ] client recovery (the listed card game message fields): PRO-143
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
@@ -594,7 +593,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175, FEA-341
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259, PRO-182
 - [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338, WLD-344, PRO-184
-- [ ] prerequisite (the 7.2 client lacks the rogue diary start and shikigami requests): FEA-283, PRO-178
+- [ ] prerequisite (the 7.2 client lacks the rogue diary start, shikigami and rune requests): FEA-283, PRO-178
+- [ ] prerequisite (the 7.2 client lacks four one-request activity requests): PRO-181
 - [ ] prerequisite (the 7.2 client lacks two Fleur Fair requests): PRO-179
 - [ ] prerequisite (the 7.2 client lacks the three Sea Lamp requests): PRO-174
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
