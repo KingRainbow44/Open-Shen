@@ -10,6 +10,7 @@ use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
+use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
@@ -122,7 +123,7 @@ macro_rules! new_activity_enum {
 }
 
 new_activity_enum! {
-    /// 3.4 `NewActivityType` codes; a 7.2 type missing here needs its code from the 7.2 client.
+    /// 3.4 codes, then post-3.4 types a kind is built for at their 7.2 client code.
     pub enum NewActivityType {
         General = 0 => "NEW_ACTIVITY_GENERAL",
         SeaLamp = 1 => "NEW_ACTIVITY_SEA_LAMP",
@@ -215,6 +216,7 @@ new_activity_enum! {
         SeaLamp34 = 3401 => "NEW_ACTIVITY_SEA_LAMP_3_4",
         ElectroherculesBattle = 3402 => "NEW_ACTIVITY_ELECTROHERCULES_BATTLE",
         TeamChain = 3403 => "NEW_ACTIVITY_TEAM_CHAIN",
+        LeyLineChallenge = 5701 => "NEW_ACTIVITY_LEY_LINE_CHALLENGE",
     }
 }
 
@@ -1016,6 +1018,7 @@ pub struct ActivityTables {
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
+    pub ley_line: LeyLineTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
     pub trial_avatar: TrialAvatarActivityTables,
@@ -1089,6 +1092,7 @@ impl ActivityTables {
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
+            ley_line: LeyLineTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
@@ -1147,6 +1151,7 @@ impl ActivityTables {
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());
+        counts.extend(self.ley_line.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
         counts.extend(self.trial_avatar.row_counts());

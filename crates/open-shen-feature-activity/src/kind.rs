@@ -80,6 +80,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::hide_and_seek::KIND,
     crate::irodori::KIND,
     crate::lantern_rite::KIND,
+    crate::ley_line::KIND,
     crate::luminance::KIND,
     crate::mist_trial::KIND,
     crate::summer_time::KIND,
@@ -176,6 +177,15 @@ mod tests {
         let twice = vec![marked(NewActivityType::Dig), marked(NewActivityType::Dig)];
 
         assert_eq!(ActivityKinds::new(twice).unwrap_err(), NewActivityType::Dig);
+    }
+
+    #[test]
+    fn a_post_3_4_kind_type_carries_the_code_the_7_2_client_recovery_gives() {
+        let codes = open_shen_proto::client_codes(CLIENT_VERSION);
+        let ley_line = NewActivityType::LeyLineChallenge;
+        let name = TypeName::Unknown(ley_line.excel_name().into());
+
+        assert_eq!(client_code(&name, codes), Some(ley_line.code()));
     }
 
     #[test]

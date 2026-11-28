@@ -3764,13 +3764,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Stygian Onslaught bosses and rewards
 
-- **Plans:** `083_FEATURE_LEY_LINE.md` (`open-shen-feature-activity`, not built).
+- **Plans:** `083_FEATURE_LEY_LINE.md` (`open-shen-feature-activity`, round 1 built).
 - **Missing:** what a Stygian Onslaught fight runs on the server: the groups of scenes 30002 to
   30004 (dungeons 20000 to 20002; the pack's one group per scene holds positions only, no
   monsters, gadgets or triggers), which monsters and challenge each `LeyLineLevelConfig` boss
   spawns at each difficulty, how the clear time is measured (from which gallery or challenge
   event), the popular-character list each season shows, and the items an artifact claim grants
-  from the picked domain. Nothing of the mode is built, so nothing runs today.
+  from the picked domain. Round 1 enters dungeon 20000 on a team confirm and records a won
+  fight's time, but no fight runs in it, so no clear happens today.
 - **Why server-side:** official 3.4 has no Stygian Onslaught; the 7.2 client holds the tables
   (seasons, difficulties, levels, bosses, domains) but never the fight scripts, the drops or the
   popular list, which is drawn from every player's clears and reaches the client only as results.
@@ -3779,9 +3780,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GetActivityInfoRsp` (down, 26746) and `ActivityInfoNotify` (down, 3191) for activity 5269:
     `ActivityInfo` field 90, the mode's detail, with its resident info (13): the popular
     characters per schedule and the characters each schedule qualified.
-  - The popular-character list notify (down, 8055, `PAGCJIDKCJO`: the list at 6) at login and on
+  - The popular-character list notify (down, 8055, `LeyLineChallengePopularAvatarNotify`: the list at 6) at login and on
     opening the page.
-  - The team confirm (up, 20391: difficulty at 4, teams at 13) and the dungeon context notify
+  - The team confirm (up, 20391, `LeyLineChallengeConfirmTeamReq`: difficulty at 4, teams at 13) and the dungeon context notify
     (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12) through the
     prepare and battle stages.
   - `SceneEntityAppearNotify` (down) in each boss's dungeon scene: the monsters, levels and
@@ -3789,7 +3790,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GalleryStartNotify` (down, 21594) for galleries of type 178 and 179, and
     `DungeonChallengeFinishNotify` (down, 5786) at the fight's end: the timing the clear time
     is counted from.
-  - The settle notify (down, 26544, `FKBPPJMKPFM`: `is_succ` 5, the team record 9 with its
+  - The settle notify (down, 26544, `LeyLineChallengeSettleNotify`: `is_succ` 5, the team record 9 with its
     `cost_time`, difficulty 12) after each clear.
   - The artifact claim (up, 22026: resin cost type at 1) and its items reply (down, 9785:
     items at 13), with `ItemAddHintNotify` (down) under `ACTION_REASON_LEY_LINE_CHALLENGE` (1202)
