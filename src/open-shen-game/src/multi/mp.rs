@@ -485,7 +485,7 @@ mod tests {
     use open_shen_feature_match::invite::{InviteFlow, Stage};
     use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::PlayerLogoutReq;
-    use open_shen_resources::{AvatarTables, OpenStateRow, SceneRow, SceneTables, Table};
+    use open_shen_resources::{SceneRow, SceneTables, Table};
     use open_shen_transport::tunnel::{CloseReason, OutboundBatch};
     use open_shen_types::{SceneType, UnixMillis};
     use open_shen_world_dungeon::def::DungeonKind;
@@ -685,7 +685,7 @@ mod tests {
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
         react_pass(&mut world);
 
-        close_co_op(&mut world);
+        testing::close_co_op(&mut world);
         react_pass(&mut world);
         assert_eq!(verdict(&world, host), Verdict::Unlist);
         assert!(is_listed(&world, host));
@@ -860,21 +860,6 @@ mod tests {
         assert!(is_listed(&world, host));
     }
 
-    /// 7.2's closed row; the fixture pack has none, which reads as open.
-    fn close_co_op(world: &mut World) {
-        let closed = OpenStateRow {
-            id: OPEN_STATE_MULTIPLAYER.0,
-            ..OpenStateRow::default()
-        };
-        let avatars = AvatarTables {
-            open_states: Table::from_rows("open states", vec![closed]).unwrap(),
-            ..AvatarTables::default()
-        };
-        let mut pack = fixture_pack();
-        pack.set_avatar(avatars);
-        world.resource_mut::<GameData>().0 = Arc::new(pack);
-    }
-
     #[test]
     fn a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks() {
         let registry = testing::registry();
@@ -883,7 +868,7 @@ mod tests {
         react_pass(&mut world);
         assert!(is_listed(&world, host));
 
-        close_co_op(&mut world);
+        testing::close_co_op(&mut world);
         react_pass(&mut world);
         assert!(!is_listed(&world, host));
 
