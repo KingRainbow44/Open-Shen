@@ -13520,7 +13520,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
 - [x] **PRO-151** `AbilityMetaModifierChange` carries `is_durability_zero` at 3 and `is_mute_remote` at 13.
   - unit-tested: proto-v72 `v72_modifier_change_reads_durability_zero_at_3_and_mute_remote_at_13`
   - partial: the client's fields 2 and 4 are unmapped
-  - [x] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
+  - [ ] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
   - partial: 778, 897, 547, 550, 636 and other 7.2-only `AttackResult` numbers stay unmapped
