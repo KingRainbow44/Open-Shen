@@ -69,7 +69,11 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .collect(),
         unlocked_map_layers: layers
             .iter()
-            .flat_map(|layers| layers.0.iter().copied())
+            .flat_map(|layers| layers.layers.iter().copied())
+            .collect(),
+        unlocked_map_layer_groups: layers
+            .iter()
+            .flat_map(|layers| layers.groups.iter().copied())
             .collect(),
         ..Default::default()
     }
@@ -101,9 +105,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let woods = bin.obtained_wood_types.into_iter().collect();
         entity.insert(ObtainedWoodTypes(woods));
     }
-    if !bin.unlocked_map_layers.is_empty() {
-        let layers = bin.unlocked_map_layers.into_iter().collect();
-        entity.insert(MapLayers(layers));
+    if !bin.unlocked_map_layers.is_empty() || !bin.unlocked_map_layer_groups.is_empty() {
+        entity.insert(MapLayers {
+            layers: bin.unlocked_map_layers.into_iter().collect(),
+            groups: bin.unlocked_map_layer_groups.into_iter().collect(),
+        });
     }
     Ok(())
 }
@@ -180,7 +186,8 @@ mod tests {
     use crate::basic::testing::{Harness, NOW};
     use crate::scene_progress::tests::{DOMAIN, DUNGEON, TEYVAT, WAYPOINT};
     use crate::scene_progress::{
-        hold_unexplored, is_point_unlocked, set_to_be_explored, unlock_area, unlock_point,
+        hold_unexplored, is_point_unlocked, map_layer_group_scenes, map_layer_scenes,
+        set_to_be_explored, unlock_area, unlock_point,
     };
 
     #[test]
@@ -251,10 +258,13 @@ mod tests {
     }
 
     #[test]
-    fn unlocked_map_layers_round_trip() {
+    fn unlocked_map_layers_and_groups_round_trip() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let layers = MapLayers(BTreeSet::from([2901, 3701]));
+        let layers = MapLayers {
+            layers: BTreeSet::from([2901, 3701]),
+            groups: BTreeSet::from([37]),
+        };
         harness.world.entity_mut(player).insert(layers.clone());
 
         let envelope = harness.snapshot();
@@ -262,6 +272,31 @@ mod tests {
         let restored = Harness::restored(&envelope, NOW, false);
         let world = &restored.world;
         assert_eq!(world.get::<MapLayers>(restored.player), Some(&layers));
+    }
+
+    #[test]
+    fn emptied_map_layers_restore_as_absent_and_list_the_same_scenes() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(MapLayers::default());
+        let before = (
+            map_layer_scenes(&harness.world, player),
+            map_layer_group_scenes(&harness.world, player),
+        );
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        let after = (
+            map_layer_scenes(world, restored.player),
+            map_layer_group_scenes(world, restored.player),
+        );
+        assert_eq!(world.get::<MapLayers>(restored.player), None);
+        assert_eq!(after, before);
     }
 
     #[test]

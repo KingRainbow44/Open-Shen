@@ -1,13 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{Retcode, UnlockMapLayerGroupReq, UnlockMapLayerGroupRsp};
 use open_shen_types::SceneId;
 
 use crate::event::{PlayerEventKind, emit_player};
 
-/// Unlocked layer ids; absent until a quest sets one, so an untouched save sends no layers.
+/// The layers quests unlocked and the groups the client asked to open; absent equals empty.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct MapLayers(pub(crate) BTreeSet<u32>);
+pub struct MapLayers {
+    pub(crate) layers: BTreeSet<u32>,
+    pub(crate) groups: BTreeSet<u32>,
+}
 
 /// Recovered `SET_MAP_LAYER_UNLOCK_STATE`; a layer placed in no scene refuses the whole list.
 pub fn set_map_layers(
@@ -24,45 +28,106 @@ pub fn set_map_layers(
         return Err(layer);
     }
 
-    let mut held = world
-        .entity_mut(player)
-        .take::<MapLayers>()
-        .unwrap_or_default();
+    let mut held = held_layers(world, player);
     let mut changed = false;
     for &layer in layers {
         changed |= if unlocked {
-            held.0.insert(layer)
+            held.layers.insert(layer)
         } else {
-            held.0.remove(&layer)
+            held.layers.remove(&layer)
         };
     }
-    world.entity_mut(player).insert(held);
-    if changed {
-        emit_player(world, player, PlayerEventKind::MapLayersChanged);
+    if !changed {
+        return Ok(false);
     }
 
-    Ok(changed)
+    world.entity_mut(player).insert(held);
+    emit_player(world, player, PlayerEventKind::MapLayersChanged);
+    Ok(true)
 }
 
-/// Every scene holding a map layer, with its unlocked ones; empty before any layer was set.
-pub fn map_layer_scenes(world: &World, player: Entity) -> BTreeMap<SceneId, BTreeSet<u32>> {
-    let mut scenes = BTreeMap::new();
-    let Some(held) = world.get::<MapLayers>(player) else {
-        return scenes;
+/// 7.2's `UnlockMapLayerGroupReq`, sent on walking into a layer of a locked group.
+pub fn unlock_map_layer_group(
+    world: &mut World,
+    player: Entity,
+    group: u32,
+) -> Result<bool, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    if data.scene().map_layer_group_scene(group).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    let mut held = held_layers(world, player);
+    if !held.groups.insert(group) {
+        return Ok(false);
+    }
+
+    world.entity_mut(player).insert(held);
+    emit_player(world, player, PlayerEventKind::MapLayersChanged);
+    Ok(true)
+}
+
+pub(super) fn on_unlock_map_layer_group(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: UnlockMapLayerGroupReq,
+) -> UnlockMapLayerGroupRsp {
+    let retcode = match unlock_map_layer_group(world, ctx.player, req.map_layer_group_id) {
+        Ok(_) => Retcode::SUCC,
+        Err(retcode) => retcode,
     };
 
+    UnlockMapLayerGroupRsp {
+        retcode: retcode.0,
+        ..UnlockMapLayerGroupRsp::default()
+    }
+}
+
+/// Every map layer scene with its unlocked layers; the 7.2 client adds its own defaults.
+pub fn map_layer_scenes(world: &World, player: Entity) -> BTreeMap<SceneId, BTreeSet<u32>> {
     let tables = world.resource::<GameData>().0.scene();
-    for row in tables.map_layers.iter() {
-        let Some(scene) = tables.map_layer_scene(row.id) else {
-            continue;
-        };
-        let layers: &mut BTreeSet<u32> = scenes.entry(scene).or_default();
-        if held.0.contains(&row.id) {
-            layers.insert(row.id);
+    let mut scenes = empty_layer_scenes(world);
+    for &layer in held_layers(world, player).layers.iter() {
+        if let Some(scene) = tables.map_layer_scene(layer) {
+            scenes.entry(scene).or_default().insert(layer);
         }
     }
 
     scenes
+}
+
+/// Every map layer scene with the groups it shows: those asked for and the unlocked layers'.
+pub fn map_layer_group_scenes(world: &World, player: Entity) -> BTreeMap<SceneId, BTreeSet<u32>> {
+    let tables = world.resource::<GameData>().0.scene();
+    let held = held_layers(world, player);
+    let layer_groups = held
+        .layers
+        .iter()
+        .filter_map(|&layer| tables.map_layer_group(layer));
+
+    let mut scenes = empty_layer_scenes(world);
+    for group in held.groups.iter().copied().chain(layer_groups) {
+        if let Some(scene) = tables.map_layer_group_scene(group) {
+            scenes.entry(scene).or_default().insert(group);
+        }
+    }
+
+    scenes
+}
+
+fn held_layers(world: &World, player: Entity) -> MapLayers {
+    world.get::<MapLayers>(player).cloned().unwrap_or_default()
+}
+
+/// The scene of every map layer group, so a scene with nothing unlocked still gets its info.
+fn empty_layer_scenes(world: &World) -> BTreeMap<SceneId, BTreeSet<u32>> {
+    let tables = world.resource::<GameData>().0.scene();
+    tables
+        .map_layer_groups
+        .iter()
+        .filter_map(|row| tables.map_layer_group_scene(row.id))
+        .map(|scene| (scene, BTreeSet::new()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -70,7 +135,8 @@ mod tests {
     use super::*;
     use crate::basic::testing::Harness;
     use crate::scene_progress::tests::{
-        CHASM_LAYER, OTHER_WORLD, SUB_LAYER, TEYVAT, TEYVAT_LAYER, UNPLACED_LAYER,
+        CHASM_GROUP, CHASM_LAYER, OTHER_WORLD, SUB_LAYER, TEYVAT, TEYVAT_GROUP, TEYVAT_LAYER,
+        UNPLACED_GROUP, UNPLACED_LAYER,
     };
 
     fn changes(harness: &mut Harness) -> usize {
@@ -94,8 +160,21 @@ mod tests {
 
         assert_eq!((unlocked, again, relocked), (Ok(true), Ok(false), Ok(true)));
         let held = world.get::<MapLayers>(player).unwrap();
-        assert_eq!(held.0, BTreeSet::from([TEYVAT_LAYER]));
+        assert_eq!(held.layers, BTreeSet::from([TEYVAT_LAYER]));
         assert_eq!(changes(&mut harness), 2);
+    }
+
+    #[test]
+    fn a_set_that_moves_nothing_writes_no_layers_and_tells_no_one() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let world = &mut harness.world;
+
+        let relocked = set_map_layers(world, player, &[CHASM_LAYER], false);
+
+        assert_eq!(relocked, Ok(false));
+        assert_eq!(world.get::<MapLayers>(player), None);
+        assert_eq!(changes(&mut harness), 0);
     }
 
     #[test]
@@ -112,19 +191,58 @@ mod tests {
     }
 
     #[test]
-    fn layer_scenes_list_every_layer_scene_once_a_layer_was_set() {
+    fn a_group_unlocks_once_and_an_unplaced_one_is_refused() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        assert!(map_layer_scenes(&harness.world, player).is_empty());
+        let world = &mut harness.world;
 
-        set_map_layers(&mut harness.world, player, &[SUB_LAYER], true).unwrap();
-        set_map_layers(&mut harness.world, player, &[SUB_LAYER], false).unwrap();
+        let first = unlock_map_layer_group(world, player, CHASM_GROUP);
+        let again = unlock_map_layer_group(world, player, CHASM_GROUP);
+        let unplaced = unlock_map_layer_group(world, player, UNPLACED_GROUP);
+
+        assert_eq!((first, again), (Ok(true), Ok(false)));
+        assert_eq!(unplaced, Err(Retcode::FAIL));
+        let held = world.get::<MapLayers>(player).unwrap();
+        assert_eq!(held.groups, BTreeSet::from([CHASM_GROUP]));
+        assert_eq!(changes(&mut harness), 1);
+    }
+
+    #[test]
+    fn the_group_request_answers_with_the_unlock_retcode() {
+        let mut harness = Harness::spawned();
+        let ctx = harness.ctx();
+        let req = |group| UnlockMapLayerGroupReq {
+            map_layer_group_id: group,
+            ..UnlockMapLayerGroupReq::default()
+        };
+
+        let unlocked = on_unlock_map_layer_group(&mut harness.world, &ctx, req(TEYVAT_GROUP));
+        let refused = on_unlock_map_layer_group(&mut harness.world, &ctx, req(UNPLACED_GROUP));
+
+        assert_eq!(unlocked.retcode, Retcode::SUCC.0);
+        assert_eq!(refused.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn every_layer_scene_is_listed_with_its_unlocked_layers_and_shown_groups() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let empty = BTreeMap::from([(TEYVAT, BTreeSet::new()), (OTHER_WORLD, BTreeSet::new())]);
+        assert_eq!(map_layer_scenes(&harness.world, player), empty);
+        assert_eq!(map_layer_group_scenes(&harness.world, player), empty);
+
         set_map_layers(&mut harness.world, player, &[TEYVAT_LAYER], true).unwrap();
+        unlock_map_layer_group(&mut harness.world, player, CHASM_GROUP).unwrap();
 
-        let expected = BTreeMap::from([
+        let layers = BTreeMap::from([
             (TEYVAT, BTreeSet::from([TEYVAT_LAYER])),
             (OTHER_WORLD, BTreeSet::new()),
         ]);
-        assert_eq!(map_layer_scenes(&harness.world, player), expected);
+        let groups = BTreeMap::from([
+            (TEYVAT, BTreeSet::from([TEYVAT_GROUP])),
+            (OTHER_WORLD, BTreeSet::from([CHASM_GROUP])),
+        ]);
+        assert_eq!(map_layer_scenes(&harness.world, player), layers);
+        assert_eq!(map_layer_group_scenes(&harness.world, player), groups);
     }
 }

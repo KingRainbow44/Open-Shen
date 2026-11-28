@@ -365,7 +365,7 @@ mod tests {
         assert!(matches!(unplaced, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(bad, Err(ExecError::BadParam { index: 1, .. })));
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 1 })));
-        assert_eq!(scene_3_layers(&harness), None);
+        assert_eq!(scene_3_layers(&harness), Some(Vec::new()));
     }
 
     #[test]

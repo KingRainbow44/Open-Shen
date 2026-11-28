@@ -157,6 +157,7 @@ message SceneProgressCompBin
   field 4 gadget_chains map<uint32,uint32> repeated
   field 5 obtained_wood_types uint32 repeated
   field 6 unlocked_map_layers uint32 repeated
+  field 7 unlocked_map_layer_groups uint32 repeated
 message SkillCdBin
   field 1 cd_start_ms fixed64 implicit
   field 2 full_cd_time_list uint32 repeated

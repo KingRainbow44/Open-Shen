@@ -250,6 +250,8 @@ message SceneProgressCompBin {
   repeated uint32 obtained_wood_types = 5;
   // Map layer ids a quest unlocked.
   repeated uint32 unlocked_map_layers = 6;
+  // Map layer groups the client asked to unlock.
+  repeated uint32 unlocked_map_layer_groups = 7;
 }
 
 message ScenePointsBin {

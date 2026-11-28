@@ -26,7 +26,9 @@ use crate::event::{PlayerEventKind, emit_player};
 pub use chains::{
     ChainNotify, GadgetChains, chain_buff, chain_level, send_owner_levels, set_chain_level,
 };
-pub use map_layers::{MapLayers, map_layer_scenes, set_map_layers};
+pub use map_layers::{
+    MapLayers, map_layer_group_scenes, map_layer_scenes, set_map_layers, unlock_map_layer_group,
+};
 pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
 pub use trees::{
@@ -755,6 +757,7 @@ const CHAIN_RANK: LoginRank = LoginRank(600);
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
+    registrar.on_request(map_layers::on_unlock_map_layer_group);
     registrar.on_player(PlayerPhase::Login, marks::clear_deleting_scenes);
     registrar.on_player(PlayerPhase::Login, chains::init_chains);
     registrar.login_notify(CHAIN_RANK, chains::notify_all);
@@ -784,6 +787,9 @@ pub(crate) mod tests {
     pub(crate) const SUB_LAYER: u32 = 10102;
     pub(crate) const CHASM_LAYER: u32 = 10101;
     pub(crate) const UNPLACED_LAYER: u32 = 999;
+    pub(crate) const TEYVAT_GROUP: u32 = 37;
+    pub(crate) const CHASM_GROUP: u32 = 101;
+    pub(crate) const UNPLACED_GROUP: u32 = 999;
     /// A dungeon without the persistent subtype, as in the 7.2 pack.
     pub(crate) const DUNGEON: SceneId = SceneId(20116);
     /// Like 7.2 scene 4: its row allows marks and deletes them.
@@ -943,12 +949,15 @@ pub(crate) mod tests {
 
     fn map_layer_floors() -> Vec<MapLayerFloorRow> {
         let floor = |id, group_id| MapLayerFloorRow { id, group_id };
-        vec![floor(TEYVAT_LAYER, 37), floor(CHASM_LAYER, 101)]
+        vec![
+            floor(TEYVAT_LAYER, TEYVAT_GROUP),
+            floor(CHASM_LAYER, CHASM_GROUP),
+        ]
     }
 
     fn map_layer_groups() -> Vec<MapLayerGroupRow> {
         let group = |id, area_id_list| MapLayerGroupRow { id, area_id_list };
-        vec![group(37, vec![1]), group(101, vec![20])]
+        vec![group(TEYVAT_GROUP, vec![1]), group(CHASM_GROUP, vec![20])]
     }
 
     /// The rows behind `PLOT_DOOR` and `DOMAIN`.
