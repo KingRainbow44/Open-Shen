@@ -134,15 +134,18 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   point lies inside the zone and the draw always yields a crab (snow excluded), so a fifth should
   follow; cause not found. The admit and draw now log the zone count (049, 11-28 entry); the
   first pass after each teleport showed no crab, so one admit may count without a visible crab.
+  The none on the return, after the check's relog, matches V9-1's cause (no area until a report),
+  fixed for rerun by WLD-407.
   Next: rerun WLD-288's +1d crab check and grep server.log for "env animal zone 260" from the
-  teleport on. Tests: WLD-288.
-- [ ] **V9-1** (MAIN78) No env animal zone line after `time reset`, a relog and the return to
-  crab zone 260. Not a timer stall: the reset's wake moved every wall timer back with the clock,
-  and the pass and the group unload pass kept firing on the moved phase. The relog's scene entry
-  dropped the player's level 1 area, and the 7.2 client sent no `EnterWorldAreaReq` after it,
-  as after most relogs to a held player, so every pass found no zone and spawned nothing silently.
-  Official 3.4 also clears the area on leaving a scene and waits for the client's report, so
-  keeping it is a human decision. Likely CAT-3's silent return too. Tests: WLD-288.
+  teleport on. Tests: WLD-288, WLD-407.
+- [ ] **V9-1** (MAIN78, fixed for rerun) No env animal zone line after `time reset`, a relog and
+  the return to crab zone 260. Not a timer stall: the reset's wake moved every wall timer back with
+  the clock, and the pass and the group unload pass kept firing on the moved phase. The relog's
+  scene entry dropped the player's level 1 area, and the 7.2 client sent no `EnterWorldAreaReq`
+  after it, as after most relogs to a held player, so every pass found no zone and spawned
+  nothing silently. A login's scene entry now restores the area from the spot's polygon, else the
+  held one of the same scene, until the client reports (WLD-407; official 3.4 clears it and waits
+  for the report). Tests: WLD-288, WLD-407.
 
 ## 2. Unbuilt work
 
@@ -230,7 +233,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (1 test): WLD-66
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
-- [ ] **WLD 2.10** Areas, scene unlocks and forces (2 tests): WLD-74, WLD-78
+- [ ] **WLD 2.10** Areas, scene unlocks and forces (3 tests): WLD-74, WLD-78, WLD-407
 - [ ] **WLD 2.11** Weather and climate (7 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84, WLD-398
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98

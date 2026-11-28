@@ -447,7 +447,8 @@ pub fn leave_world(world: &mut World, player: Entity);
 2. Insert `ScenePresence`, then 039's `place_player` at the destination (location, last valid and
    speed samples, for every entry and transfer), `CurrentArea` cleared on a scene change only
    (official never clears it, and the 7.2 client keeps its area over a same-scene jump, reporting
-   only a change); own world:
+   only a change), and on a login entry set again by 039's `login_area` from the destination
+   (the 7.2 client mostly reports no area after a relog to a held player); own world:
    `SavedPresence.cur_scene`, `prev_*` (the last valid position and rotation left, as official
    `getMyPrevSceneInfo`) when going from a big world into a non-big-world scene, and
    `resume_at_prev` cleared on entering a big-world scene.
@@ -1462,3 +1463,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   the look rotation; the open question is closed. Tests
   `facing_is_officials_direction_to_rotation_in_radians` and the two-point route test were seen
   failing first. Not run in-game.
+- [11-27-2026] (23:15:00) V9-1 on `fix/world-scene-area-after-relog` (WLD-407): after a relog to a
+  held player the 7.2 client mostly sends no `EnterWorldAreaReq`, so the cleared `CurrentArea`
+  left env animals, random tasks and the face-avatar ambush on area 0 until an area line was
+  crossed. `join_scene` now restores the area on an `Origin::Login` entry through `login_area`
+  (039, Areas): the first enterable level 1 polygon holding the destination, else the held area
+  of the same scene when no polygon rules it out. Official 3.4 `playerLeaveScene` zeroes the area
+  and waits for the report; the restore is the orchestrator's assumption for this run, emits no
+  `WorldAreaEntered` and is replaced by the client's next report. Every reader (`spawn_near`,
+  `rand_task`, `CreateMonsterFaceAvatar`) reads only `level1` against the current scene's zones.
+  Tests seen failing first. Not run in-game.

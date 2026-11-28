@@ -981,6 +981,12 @@ with `checkPointInLevel1Area`'s 0.001-tolerant strip test away from edges), else
 `AREA_NOT_IN_SCENE`. As in official `checkPointInLevel1Area`, an area without a polygon fails the
 check: with the switch on, the 18 scene 3 `LEVEL_1` areas the 7.2 pack has no shape for are
 refused.
+`login_area(tables, scene, pos, held)` gives 041's login entry its area, as the 7.2 client mostly
+reports none after a relog: the first level 1 polygon of `scene` holding `pos` whose area a report
+could enter (a `LEVEL_1` row of that scene, in a city), keeping `held`'s level 2 area when its
+level 1 matches; with no such polygon, `held` when it is of `scene` and its level 1 has no polygon
+there (a scene without shapes keeps it). No `WorldAreaEntered`; the next report replaces it.
+Official 3.4 clears the area on leaving a scene and waits for the report (agent pick, V9-1).
 Area and force unlocks and scene locks
 are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This crate reads
 `SceneUnlockFacts` for `is_locked` in `PlayerWorldSceneInfoListNotify` and for
@@ -1674,7 +1680,7 @@ notify the invocation packet caused (they are pushed last).
 - `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values;
   `CONST_VALUE_WEATHER_INTERVAL`, the forecast interval in game hours.
 - `BinOutput/Scene/WorldArea` (present): level 1 area polygons, loaded with the `Scene` area and
-  read only with `area_polygon_check`.
+  read by `area_polygon_check` and `login_area`. The files also hold level 2 polygons, not loaded.
 - `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
   `gadgetID`, `defaultClimate`, `isDefaultValid`, `isUseDefault`, `priority`, `maxHeightStr`,
   `templateName`.

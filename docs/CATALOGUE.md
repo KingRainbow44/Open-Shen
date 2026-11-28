@@ -2187,6 +2187,18 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     `a_level_one_area_in_no_city_fails_and_leaves_no_area`, `an_area_outside_a_scene_fails`
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing and the
     server log shows no unanswered `EnterWorldAreaReq`.
+- [x] **WLD-407** A login's scene entry restores the level 1 area from the spot's polygon (an
+  enterable one, the level 2 area kept when the level 1 matches), else the area held from before
+  the relog in the same scene when no polygon rules it out; the client's next report replaces it.
+  - unit-tested: world-scene `a_login_inside_an_area_polygon_takes_that_area`,
+    `a_login_outside_every_polygon_keeps_only_a_held_area_no_shape_disproves`,
+    `a_login_into_a_scene_without_shapes_keeps_only_that_scenes_held_area`,
+    `a_login_skips_the_polygons_of_areas_the_client_could_not_enter`,
+    `a_relogin_restores_the_area_without_a_client_report`
+  - see also: WLD-288
+  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11), relog without
+    moving, then wait one env animal pass (6 s); crabs come out without crossing an area line,
+    and server.log shows "env animal zone 260" lines from the relog on.
 - [x] **WLD-75** `[game.world] area_polygon_check` (off by default) refuses an area entry from
   outside its polygon or scene.
   - unit-tested: world-scene `an_area_of_another_scene_is_refused_only_with_the_check_on`,
