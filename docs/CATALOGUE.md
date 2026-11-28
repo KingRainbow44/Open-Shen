@@ -9551,6 +9551,8 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - blocked: client recovery (the client ack has no 7.2 command)
 - [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved; a group never loaded counts from 0, as official, so an interval policy sends its bare interval), and a boss chest's resin with the weekly boss discount.
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`
+  - partial: places, locks, refresh times and boss chest resin / the 7.2 `InvestigationMonsterInfo` bools at 3 and 4 (3.4's `is_area_locked`, and one 3.4 lacks that Starlight-Protocol's 7.0 dump calls `is_respawning`) stay unmapped, so the area lock is not sent
+  - blocked: client recovery (which of `InvestigationMonsterInfo`'s bools 3 and 4 is `is_area_locked`: the 7.2 Enemies page copies both into its records beside `is_alive`, readers not located, 069 11-28-2026)
   - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
     - FAIL 2026-11-27 L22-3: after the unload the Rsp says `is_alive` true with the refresh time set; the page shows no respawn line.

@@ -2561,3 +2561,16 @@ None.
   level, quest and explore rewards, and `reward_info_list` lists the tribes beside the cities
   under each kind; tests seen failing against `todo!()` stubs first. Hunting stays empty for
   tribes. The new Natlan check under PRO-97 is not run.
+- [11-28-2026] On `fix/feature-handbook-monster-flags-and-reliquary-bonus`: client recovery of
+  `InvestigationMonsterInfo`'s bools at 3 and 4 tried again and not settled, so both stay
+  unmapped and FEA-152 says so. Static analysis of the 7.2 client: the Enemies page fill
+  (0x14B931880) copies the first info of each enemy into a 96-byte page record, `is_alive` (6) at
+  0x28 and the bools 4 and 3 at 0x44 and 0x45; the city list builder (0x14B9324A0) boxes each
+  record into a list item at 0x18, so the bools sit at item 0x5C and 0x5D. No reader of either
+  offset turned up in the page's code, so which one is `is_area_locked` is open. Official 3.4
+  fills only `is_area_locked` (`!isAreaUnlocked` of the group's area, already computed for the
+  ordering here); the other has no 3.4 counterpart (Starlight-Protocol's 7.0 dump calls it
+  `is_respawning`). Leads for a later round: the 7.2 version dump also leaves the info's uint32s
+  at 2, 8, 11, 13 and 14 unmapped, and AstaPS gives 8, 11 and 13 as `map_layer_id`,
+  `refresh_interval` and `next_boss_chest_refresh_time`, so 2 and 14 may carry the boss chest
+  counts FEA-153 waits on.
