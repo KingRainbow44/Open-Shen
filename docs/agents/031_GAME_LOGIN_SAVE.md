@@ -616,8 +616,9 @@ client, or a reconnect while held): `world.run(|cx| rebind(cx, input))`:
 1. The old session, if attached, is closed with `CloseReason::ServerRelogin` and detached; the
    reconnect timer, if set, is cancelled.
 2. Attach the new session; directory entry and route as above.
-3. `LoginInfo.kind = Relogin`; `Login` hooks; burst; `begin_login_enter(LoginEnter { kind:
-   LoginEnterKind::Relogin })`; `PlayerLoginRsp { is_relogin: true }`.
+3. `LoginInfo.kind = Relogin`; `LastPing` restamped to now and `PingClock` dropped (Ping below);
+   `Login` hooks; burst; `begin_login_enter(LoginEnter { kind: LoginEnterKind::Relogin })`;
+   `PlayerLoginRsp { is_relogin: true }`.
 
 `is_relogin` is true only when `PlayerLoginReq.client_token` equals the previous session's (the
 official `is_client_relogin`); the rebind happens either way. This is
@@ -643,7 +644,9 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
   `on_request`: `PingRsp { retcode: 0, seq, client_time }`, sent with the request's `ClientSeq`
   (030 places it). `LastPing(UnixMillis)` (runtime only, a seam component 039's authority
   re-pick reads) is official `last_recv_ping_time_`: 030's dispatch sets it to now on every client
-  packet in a world, this one included, so the handler does not set it again.
+  packet in a world, this one included, so the handler does not set it again. Login sets it too,
+  as official `Player::login` calls `updateLastPingTime` for a fresh login and a relogin alike:
+  `enter_world` stamps it at the login time and `rebind` restamps it to now.
 - The official anti-cheat checks report only with `[game.login_save] ping_checks = true` (default
   false, 001 principle 3); the total tick time is tracked on every ping either way (below). Each
   only logs at `warn!` and counts
@@ -651,7 +654,7 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
   anti-cheat log; none closes the session:
   - `ue_time`, the official `Player::anticheatCheckOnPingReq`: with the previous ping's send time
     and `ue_time` kept in the runtime-only `PingClock` (zero before the first ping, as official;
-    dropped on a rebind with `LastPing`), `delta = (sent_ms - last_sent_ms) / 1000` in `f32` over
+    dropped on a rebind), `delta = (sent_ms - last_sent_ms) / 1000` in `f32` over
     a signed difference and `timescale = (ue_time - last_ue_time) / delta` (0 when `delta` is 0);
     a failure is `delta < 0`, `timescale < 0`, `timescale >= ping_timescale_limit` (default 2.0,
     the official `unity_engine_timescale_limit`) or a NaN `ue_time`. `sent_ms` is the packet
@@ -674,8 +677,9 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
   older than `ping_timeout` (120 s since the last client packet, the literal in the official
   `Player::onTimer`) with
   `CloseReason::PingTimeout` (10, the reason the official `disconnectSession` call passes). The
-  close takes the disconnect path above. A player that never pinged is never timed out, as in
-  the official check.
+  close takes the disconnect path above. Since login stamps `LastPing`, a client silent from login
+  on is timed out 120 s after it; a player with no `LastPing` is never timed out, as the official
+  check skips a zero stamp.
 - A `PingReq` that arrives while the session is still logging in is dropped with the other
   frames of that stage.
 
@@ -1160,7 +1164,8 @@ Unit tests:
   `the_login_hook_runs_after_the_offline_ops`,
   `the_player_carries_its_creation_time_and_client_language`,
   `a_failed_restore_leaves_no_player_and_no_session`,
-  `the_login_response_carries_the_highest_total_tick_time_seen`.
+  `the_login_response_carries_the_highest_total_tick_time_seen`,
+  `a_fresh_login_stamps_the_last_ping_at_the_login_time`.
 - `login/born.rs`: `born_data_with_a_non_traveler_avatar_is_refused`,
   `born_data_twice_is_refused_the_second_time`,
   `born_data_sends_the_burst_and_the_scene_entry_before_its_response`,
@@ -1204,7 +1209,8 @@ Unit tests:
   `a_second_login_of_a_uid_asks_sdk_while_the_first_holds_the_uid_lock`,
   `an_account_in_good_standing_logs_in`, `a_login_goes_on_unchecked_when_sdk_does_not_answer`,
   `a_login_goes_on_unchecked_when_sdk_fails_otherwise`,
-  `no_login_request_within_ten_seconds_closes_the_session`.
+  `no_login_request_within_ten_seconds_closes_the_session`,
+  `a_rebind_restamps_the_last_ping_and_forgets_the_old_ping_clock`.
 - `login/account.rs` (in-process broker, fake node, dbgate and sdk services):
   `an_active_ban_is_refused_with_account_freeze`, `a_ban_that_ended_is_not_refused`,
   `a_deleted_account_is_refused_with_account_not_exist`,
@@ -1974,3 +1980,17 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   Official `Player::start` also stamps it at login; ours still leaves it unset until the first
   packet in the world (a rebind drops it), which is not changed here. ACC-14's ticked check is
   unticked, since the code behind it changed; not run.
+- [11-27-2026] (14:33:30) `fix/game-login-ping-stamp`: login stamps `LastPing`. The official stamp
+  is in `Player::login`, not `Player::start` as the entry above says (hk4e-sources `player.cpp`,
+  `updateLastPingTime` after `login_state_ = Login`), which runs for a fresh login and a relogin
+  alike. `enter_world` now inserts
+  `LastPing` with `LastSave` at the login time, and `rebind` restamps it to now instead of
+  dropping it (it still drops `PingClock`), so a just-logged-in or rebound player is fresh at
+  once and a client silent from login on is closed after the 120 s timeout. Tests seen failing
+  first: `a_fresh_login_stamps_the_last_ping_at_the_login_time`,
+  `a_rebind_restamps_the_last_ping_and_forgets_the_old_ping_clock` (was
+  `a_rebind_forgets_the_old_session_s_last_ping`). The cadence save tests now stamp a ping
+  between their two 61 s waits, `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`
+  relies on the login stamp alone, and the never-pinged cadence test is
+  `a_player_without_a_last_ping_is_not_closed`, removing the stamp first. 020's and 039's
+  `LastPing` notes name the login stamp. ACC-14's in-game check stays unticked; not run.

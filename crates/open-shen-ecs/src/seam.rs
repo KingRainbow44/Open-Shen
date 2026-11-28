@@ -17,7 +17,7 @@ pub struct WorldLevel(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerRtt(pub u32);
 
-/// Runtime only; a player that never pinged has none and is never timed out.
+/// Runtime only: stamped at login, on a rebind and on any client packet; none never times out.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastPing(pub UnixMillis);
 
