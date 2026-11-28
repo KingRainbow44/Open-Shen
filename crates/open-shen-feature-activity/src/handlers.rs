@@ -558,6 +558,26 @@ mod tests {
     }
 
     #[test]
+    fn take_all_with_nothing_reached_answers_the_earlier_rows_and_pays_nothing() {
+        let mut harness = Harness::open(BANNER);
+        let (world, player) = (&mut harness.world, harness.player);
+        set_score_limit(world, player, ActivityId(BANNER), SCORE_LIMIT_300);
+        add_score(world, player, ActivityId(BANNER), 150);
+        take_score_reward(world, player, ActivityId(BANNER), SCORE_100).unwrap();
+        let gems = harness.count(GEM);
+        let req = ActivityTakeAllScoreRewardReq {
+            activity_id: BANNER,
+            ..ActivityTakeAllScoreRewardReq::default()
+        };
+
+        let rsp: ActivityTakeAllScoreRewardRsp = harness.request(req.into());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.reward_config_list, [SCORE_100]);
+        assert_eq!(harness.count(GEM), gems);
+    }
+
+    #[test]
     fn take_all_refuses_a_closed_activity_and_fails_one_without_score_rows() {
         let mut harness = Harness::open(OTHER);
         let closed = ActivityTakeAllScoreRewardReq {
