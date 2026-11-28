@@ -1060,7 +1060,7 @@ fn group_script(
     load::group_script(world, scene_id, group_id).ok()
 }
 
-/// Official `getNextRefreshTimeAndRefreshInterval` from the last refresh, loaded or saved.
+/// Official `getNextRefreshTimeAndRefreshInterval` from the last refresh, 0 if never loaded.
 fn group_next_refresh(
     world: &World,
     scene_id: SceneId,
