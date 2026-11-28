@@ -2300,3 +2300,23 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   not a per-row mark: `GetScenePointRsp` field 10 or `DungeonEntryToBeExploreNotify` raises it for
   any entrance but type 17, and the tab clears it with `InteractDailyDungeonInfoNotify`, which
   the run's client sent. The DUN-110 check is reworded to match; still unticked, not run.
+- [11-28-2026] (08:02:22) Settles of a scene despawned mid-run, on `fix/game-settle-after-scene-despawn`:
+  a teleport or logout despawns a running dungeon at once and `instance::on_scene_despawning`
+  settles it as a cancel, but `DungeonSettled` is queued and reaches its subscribers after the
+  scene entity is gone. Official 3.4 settles inside `playerLeave` with the scene intact, so every
+  settle callback still reads it. Audit of every subscriber: the dungeon seam (records only on a
+  success, the notify from the event itself), quest (event only), watcher and trial avatar (a
+  success only) and Theater (dungeon row and creator only) lose nothing. Three lost their context:
+  Stygian Onslaught (fixed earlier, 083), the mist trial (its level, so the try was not counted)
+  and the Spiral Abyss (the run, so no `tower_level_end_notify`, no level combat end, no buff
+  removal and the 070 run left in its level). Each keeps what its settle reads at the despawn,
+  the ley line pattern copied rather than shared: the two activity seams read different context
+  variants and the tower's outcome needs the live scene, so one keeper would need a cleanup event
+  and be larger than the copies. The mist trial seam keeps the level id of a running mist trial
+  scene in a hook ahead of this crate's; this crate keeps the tower outcome right after the
+  despawn's cancel settle, `tower::on_settled` reads it and the seam takes it through
+  `tower::settled_outcome`. Tests: a despawned mist trial still counts the try (game), a level
+  left by logout still ends its combat, drops its buffs and hands its outcome over once
+  (world-dungeon); seen failing first. On a quit by teleport official sends `DungeonSettleNotify`
+  result 3 and, for the tower, `tower_level_end_notify` built by `onDungeonSettle` for a cancel;
+  the mist trial counts a try and sends nothing of its own (its gallery goes with the scene).
