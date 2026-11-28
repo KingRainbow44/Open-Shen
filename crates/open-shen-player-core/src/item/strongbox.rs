@@ -56,7 +56,14 @@ fn decompose(
     for &guid in &guids {
         check_piece(world, &data, player, guid, recipe)?;
     }
-    let paid = check_equipment_cost(world, player, &guids, REASON)?;
+    // Official `checkSubItemBatch` keeps 691 for a locked piece but answers -1 for a worn one.
+    let paid = check_equipment_cost(world, player, &guids, REASON).map_err(|retcode| {
+        if retcode == Retcode::EQUIP_HAS_BEEN_WEARED {
+            Retcode::FAIL
+        } else {
+            retcode
+        }
+    })?;
 
     let made = roll_made(world, &data, player, recipe, req.target_count, guids.len())?;
     pay(world, paid);
@@ -159,7 +166,7 @@ mod tests {
     use super::*;
     use crate::basic::open_state;
     use crate::basic::testing::{
-        DROPLESS_RECIPE, Harness, ONE_PIECE_RECIPE, ORE_RECIPE, RANK_SIX_RECIPE, RELIC,
+        DROPLESS_RECIPE, DULL_BLADE, Harness, ONE_PIECE_RECIPE, ORE_RECIPE, RANK_SIX_RECIPE, RELIC,
         RELIC_NECKLACE, STRONGBOX_RECIPE,
     };
     use crate::item::{EquipInit, EquipLock, Reliquary, grant_equipment, set_lock};
@@ -350,6 +357,47 @@ mod tests {
             &locked_low,
             Retcode::RELIQUARY_DECOMPOSE_PARAM_ERROR,
         );
+        assert!(guids.iter().all(|&guid| held(&harness, guid)));
+    }
+
+    #[test]
+    fn a_worn_artifact_fails_as_official_check_sub_item_batch() {
+        let mut harness = open_harness();
+        let guids = artifacts(&mut harness, 3);
+        let worn = harness
+            .world
+            .resource::<GuidIndex>()
+            .get(Guid(guids[1]))
+            .unwrap();
+        let wearer = harness.world.spawn_empty().id();
+        harness.world.entity_mut(worn).insert(EquippedBy(wearer));
+        harness.settle();
+        harness.sent();
+
+        let rsp = decompose_with(&mut harness, STRONGBOX_RECIPE, 1, &guids);
+
+        assert_refused(&mut harness, &rsp, Retcode::FAIL);
+        assert!(guids.iter().all(|&guid| held(&harness, guid)));
+    }
+
+    #[test]
+    fn a_weapon_guid_answers_item_not_exist() {
+        let mut harness = open_harness();
+        let player = harness.player;
+        let mut guids = artifacts(&mut harness, 2);
+        let weapon = grant_equipment(
+            &mut harness.world,
+            player,
+            DULL_BLADE,
+            EquipInit::NEW_WEAPON,
+        );
+        guids.push(weapon.obtained[0].guid.unwrap().0);
+        harness.settle();
+        harness.sent();
+
+        let rsp = decompose_with(&mut harness, STRONGBOX_RECIPE, 1, &guids);
+
+        assert_refused(&mut harness, &rsp, Retcode::ITEM_NOT_EXIST);
         assert!(guids.iter().all(|&guid| held(&harness, guid)));
     }
 
