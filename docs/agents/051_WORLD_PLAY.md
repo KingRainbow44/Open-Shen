@@ -2064,3 +2064,6 @@ None.
   not built: 7.2 has no command for that notify, and the score list reads
   `ExhibitionScoreExcelConfig`'s display link, server-only
   (079#exhibition-keys-series-and-displays).
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `SceneGalleryLuminanceStoneChallengeInfo` maps
+  `kill_monster_count` 4, `kill_special_monster_count` 3 and `clean_mud_count` 8, so the counts
+  the kind already fills reach the HUD; the settle info has a 7.2 type but no 7.2 command carries it.

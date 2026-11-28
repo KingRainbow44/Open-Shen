@@ -5503,7 +5503,6 @@ Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
     `turn_mode_puts_every_point_at_the_monster`, `every_call_replaces_the_route_and_sends_it_again`,
     `an_unknown_point_array_or_point_changes_nothing`, `a_gadget_is_not_a_monster`,
     `the_route_rides_in_the_monster_info_and_the_ai_info`
-  - blocked: client recovery (the 7.2 `SceneEntityAiInfo` route field 9)
   - [ ] **In-game:** at group 133301512 below, once the fungus walks its route to a reach event
     point, the server log shows the group's `PLATFORM_ARRIVAL` trigger with the point array id and
     point id; a client arrival at another point raises nothing.
@@ -5762,10 +5761,10 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
 - [x] **WLD-341** Luminance stone challenge: kills and mud score by the row, a team wipe stops it,
   and a time up or client quit settles it.
   - plan: 050, 062
-  - partial: score and settle built / three `SceneGalleryLuminanceStoneChallengeInfo` counts are
-    unmapped and the settle info has no 7.2 type, so only the score reaches the client
-  - blocked: client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and
-    `LuminanceStoneChallengeGallerySettleInfo`)
+  - partial: score, counts and settle built / no 7.2 command carries the settle info (the 7.2
+    client's settle handler has no caller), so the settle stays on the server
+  - unit-tested: proto-v72
+    `v72_luminance_stone_info_carries_the_mud_at_8_the_kills_at_4_and_the_special_kills_at_3`
   - unit-tested: world-play `a_row_needs_three_params_to_init`, `kills_and_mud_score_by_the_row`,
     `a_score_update_fills_the_info_and_a_time_up_settles_it`,
     `a_team_wipe_stops_it_as_avatar_die_without_the_interrupt_flag`,
@@ -5776,6 +5775,8 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5079001 5079 <begin> <end>`
     with `<begin>` before now, log in, `tp 934 726 335 6`, pick option 7 on worktop 582002 of group
     166001582 and defeat its monsters; the challenge score rises by each kill's value.
+  - [ ] **In-game:** in the same challenge, defeat a monster and clear a patch of mud; the HUD's
+    kill row and mud row each count up by one under the score.
 - [x] **WLD-342** Char amusement minigames (football and the other `CHAR_AMUSE` types): the HUD
   target and score, zeroed at each start, with the stop reason handed to the play.
   - unit-tested: world-play `every_char_amuse_type_of_7_2_runs_on_the_kind`,
@@ -8053,6 +8054,8 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
 - [x] **QST-129** The co-op story page lists opening chapters by begin time with their 1-based lock reasons (`CoopDataNotify`, `MainCoopUpdateNotify` in the burst), resends a chapter whose reasons changed on level-up and quest finish, marks a chapter viewed once (`SetCoopChapterViewedReq`), and unlocking a chapter whose conds hold pays its cost and shows its points (`UnlockCoopChapterReq`).
   - unit-tested: player-quest `the_burst_lists_opening_chapters_with_1_based_lock_reasons`, `a_chapter_is_resent_when_its_reasons_change_and_meets_once_they_hold`, `an_unlock_refuses_in_official_order_then_pays_and_starts_the_chapter`, `a_chapter_is_viewed_once_and_only_when_open`, `the_burst_reports_progress_by_the_running_coop`, `coop_round_trips_with_its_points_and_running_coop`
   - [ ] **In-game:** open the co-op story page; each opened chapter shows its unmet conditions, marking one viewed survives a relog, and unlocking a chapter whose conditions hold pays its cost and shows its points.
+  - unit-tested: proto-v72 `v72_coop_chapter_carries_the_lock_reasons_at_11_the_finished_ends_at_15_and_the_total_at_8`
+  - [ ] **In-game:** open the co-op story page on a chapter whose unlock conditions do not all hold; it lists each unmet condition's tip, and each chapter row's ending count reads the endings reached over the chapter's total, never the total first.
 - [x] **QST-130** Starting a point (`StartCoopPointReq`): the start point runs its coop from the coop config (default confidence needed) and raises `MAIN_COOP_START`; another point accepts its quest past its conds; a locked chapter's point cannot start; login reloads the start coop.
   - unit-tested: player-quest `the_start_coop_takes_the_config_and_needs_a_default_confidence`, `a_point_start_refuses_in_official_order`, `a_point_of_a_locked_chapter_cannot_start`, `starting_the_start_point_runs_its_coop_and_raises_main_coop_start`, `starting_another_point_accepts_its_quest_past_its_conds`, `login_reloads_the_start_coop_from_the_config`
   - [ ] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first quest begins and its start point shows as current.
@@ -13996,7 +13999,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
     - blocked: server data (079 "Quest accept data")
 - [ ] **PRO-97** `GetCityReputationMapInfoRsp` (27248) carries the map's reputation marks.
   - partial: 1 of 7 fields is mapped / no unlocked hunting cities, reward cities or the two new flags
-  - blocked: client recovery (`GetCityReputationMapInfoRsp` city lists and new flags)
+  - blocked: client recovery (`GetCityReputationMapInfoRsp` city lists and new flags: 7.2 sends a reward-type entry list with two city sets each, 009 11-27-2026 22:21:02)
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
 - [x] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.
   - unit-tested: proto-v72 `v72_city_reputation_quest_info_carries_the_finished_list_at_6_and_the_taken_list_at_8`

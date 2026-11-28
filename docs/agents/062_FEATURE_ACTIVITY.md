@@ -4592,3 +4592,5 @@ entry, set through admin):
     `a_score_add_moves_the_missions_of_its_activity_by_what_it_added` and
     `a_new_mission_takes_the_held_score_once`; player-watcher's leaf entry. The info and the
     mission's client update are in-game checks (FEA-275, QST-181).
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ExpeditionActivityDetailInfo` 2 and 6 retried; the activity's detail
+  getter has no code caller in the 7.2 client, so `cur_challenge_id` stays unmapped.
