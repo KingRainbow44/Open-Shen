@@ -242,6 +242,12 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
         home::register(r);
     }
+    #[cfg(feature = "feature-role-combat")]
+    if r.has(open_shen_feature_role_combat::PLUGIN.name)
+        && r.has(open_shen_world_dungeon::PLUGIN.name)
+    {
+        role_combat::register(r);
+    }
     #[cfg(feature = "feature-shop")]
     if r.has(open_shen_feature_shop::PLUGIN.name) {
         shop::register(r);

@@ -110,6 +110,7 @@ use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
 use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
+use crate::server::role_combat_act::RoleCombatActRow;
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
 use crate::server::viewpoint_oneoff::ViewpointOneoffs;
@@ -383,6 +384,7 @@ const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
+const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
 const WORLD_SPAWNS_OVERLAY: &str = "Server/WorldSpawns.json";
@@ -625,11 +627,13 @@ pub struct TowerTables {
     pub overrides: Table<TowerScheduleOverride>,
 }
 
-/// The Imaginarium Theater's seasons and cast configs (plan 082).
+/// The Imaginarium Theater's seasons, cast configs and acts (plan 082).
 #[derive(Debug, Default)]
 pub struct RoleCombatTables {
     pub schedules: Table<RoleCombatScheduleRow>,
     pub avatar_configs: Table<RoleCombatAvatarConfigRow>,
+    /// The optional `Server/RoleCombatAct.json`, keyed by season, difficulty and act index.
+    pub acts: MultiTable<RoleCombatActRow>,
 }
 
 /// Statues, offerings, explore points, city reputation and the handbook (plan 069).
@@ -1463,12 +1467,20 @@ impl RoleCombatTables {
         let tables = Self {
             schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
             avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
+            acts: MultiTable::from_rows(
+                ROLE_COMBAT_ACT_OVERLAY,
+                load.optional_rows(ROLE_COMBAT_ACT_OVERLAY),
+            ),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.schedules.len(), self.avatar_configs.len()]
+        vec![
+            self.schedules.len(),
+            self.avatar_configs.len(),
+            self.acts.len(),
+        ]
     }
 }
 

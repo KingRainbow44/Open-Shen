@@ -21,6 +21,7 @@ pub(crate) mod material_delete;
 pub(crate) mod quest_accept;
 pub(crate) mod reliquary_weight;
 pub(crate) mod reward_plan;
+pub(crate) mod role_combat_act;
 pub(crate) mod sign_in_schedule;
 pub(crate) mod subfield;
 pub(crate) mod tower_override;

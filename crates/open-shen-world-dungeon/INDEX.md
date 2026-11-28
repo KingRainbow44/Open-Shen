@@ -44,7 +44,8 @@ settle and its countdown.
   alone, `isCanMulEnter`, no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
   transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up;
-  a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`),
+  a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`,
+  and an instance entered with `enter_from` goes back into the one it left),
   `quit_request` with `Departure` (official `handlePlayerQuitDungeon`: without
   `is_quit_immediately` a lone player's running run only settles and its quit countdown moves
   them; a tower level is left at once on the player's own quit, not on the die prompt's give

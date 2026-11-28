@@ -1389,6 +1389,38 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(schedule.difficulty_ids, [1, 2]);
     assert_eq!(schedule.avatar_config_id, 1);
     assert_eq!(role_combat.avatar_configs.get(1).unwrap().trial_ids, [1001]);
+    let acts = role_combat.acts.get((1, 1, 1));
+    let levels: Vec<_> = acts.iter().map(|act| act.level_id).collect();
+    assert_eq!(levels, [902, 901]);
+    assert_eq!(acts[0].dungeon_id, None);
+    assert_eq!(acts[1].dungeon_id, Some(DungeonId(149)));
+    assert_eq!(acts[1].waves[0].monsters[0].monster_id, MonsterId(21010101));
+}
+
+#[test]
+fn the_role_combat_act_table_is_optional() {
+    let pack = TempPack::new("no-role-combat-act", &[("Server/RoleCombatAct.json", None)]);
+
+    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
+
+    assert!(resources.role_combat().acts.is_empty());
+}
+
+#[test]
+fn a_role_combat_act_with_an_unknown_field_fails_the_load() {
+    let overlay = r#"[{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levelId": 901,
+        "sceneId": 48001, "dungeonID": 149, "waves": [], "entries": []}]"#;
+    let changes = [("Server/RoleCombatAct.json", Some(overlay))];
+    let pack = TempPack::new("role-combat-act-typo", &changes);
+
+    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(&errors[0], PackError::Json { path, .. } if path == "Server/RoleCombatAct.json"),
+        "{:?}",
+        errors[0]
+    );
 }
 
 fn assert_fixture_tower_rows(resources: &ResourcePack) {

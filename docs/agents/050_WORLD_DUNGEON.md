@@ -296,6 +296,9 @@ pub struct DungeonTeam { pub per_player: Vec<(Uid, Vec<Entity>)> }
 /// World-side checks only: def exists, every player can transfer, involve type allows the count.
 pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError>;
 pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>;   // the scene
+/// Off the instance the player stands in and into `dungeon_id`, whose every quit comes back.
+pub fn enter_from(world: &mut World, player: Entity, dungeon_id: DungeonId)
+    -> Result<Entity, DungeonError>;
 pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(), DungeonError>;
 pub fn restart(world: &mut World, player: Entity, reason: RestartReason)
     -> Result<Entity, DungeonError>;
@@ -595,6 +598,14 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
    calls `enter` directly, so the seam's player-side checks, official `enterDungeon`'s
    `limitLevel` among them, do not run for it; every jump target in the 7.2 pack has `limitLevel`
    1.
+8. `enter_from(world, player, dungeon_id)`, not official, for a seam whose dungeon is entered from
+   inside another (082's Theater act from its lounge): the pass jump's step 7 run on request, then
+   the new instance's `quit_to` names the dungeon left, and every quit of it (step 6's countdown,
+   the client's, the give up) jumps back there as step 7 does. It refuses with `NotInDungeon` when
+   the player stands in no instance, and a refused entry keeps them on the old one. Tests:
+   `a_dungeon_entered_from_another_comes_back_to_it_on_quit`,
+   `a_refused_entry_from_a_dungeon_keeps_the_player_on_it`,
+   `entering_from_a_dungeon_needs_one_to_stand_in`.
 
 The seam's `dungeon::on_settled` grants rewards and sends `DungeonSettleNotify` (032); this crate
 never sends it. First-pass and other settle rewards go through 055's `grant_or_mail`; only statue

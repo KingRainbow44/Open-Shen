@@ -75,14 +75,14 @@ pub(crate) fn on_set_fight_team(
     }
 }
 
-/// 29804 is refused: which dungeon an act plays in is server-only and not recovered (079).
+/// 29804 without the game's dungeon seam, which answers it whenever world-dungeon runs.
 pub(crate) fn on_start_fight(
     _world: &mut World,
     ctx: &HandlerCtx,
     _req: RoleCombatStartFightReq,
 ) -> RoleCombatStartFightRsp {
     debug!(
-        "{} cannot start an act: its dungeon is not recovered",
+        "{} cannot start an act: no dungeon seam is registered",
         ctx.uid
     );
 
@@ -92,7 +92,7 @@ pub(crate) fn on_start_fight(
     }
 }
 
-/// 23111 keeps the run; the client quits the dungeon on any 21673, a `FAIL` only adds a popup.
+/// 23111 without the game's dungeon seam, which also takes the player out of the act.
 pub(crate) fn on_quit_stage(
     _world: &mut World,
     _ctx: &HandlerCtx,
@@ -189,7 +189,7 @@ fn start_run(
     Ok(())
 }
 
-fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
+pub(crate) fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
     let data = &world.resource::<GameData>().0;
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -432,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn starting_a_fight_is_refused_while_the_act_dungeon_is_unknown() {
+    fn starting_a_fight_without_the_dungeon_seam_is_refused() {
         let mut harness = started();
 
         let rsp: RoleCombatStartFightRsp = harness.request(RoleCombatStartFightReq::default());

@@ -1,11 +1,18 @@
-use open_shen_types::{AvatarId, Retcode};
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic;
+use open_shen_resources::{MultiTable, RoleCombatActRow};
+use open_shen_types::{AvatarId, DungeonId, Retcode};
 
-use crate::TrialAvatarId;
 use crate::cast::CastSource;
-use crate::run::Run;
+use crate::handlers::current_row;
+use crate::run::{RoleCombat, Run, RunState};
+use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
 
 /// The act team page's slot count.
 const TEAM_SLOTS: usize = 4;
+
+/// Nothing moves a run past its first act yet: what an act's end does is 082's question 9.
+const CURRENT_ACT: u32 = 1;
 
 /// Checks a 24372 team against the run's cast; a guest counts as the avatar its trial lends.
 pub(crate) fn check_fight_team(
@@ -40,10 +47,48 @@ pub(crate) fn check_fight_team(
     Ok(checked)
 }
 
+/// 29804's dungeon: the run's current act in `Server/RoleCombatAct.json`, while its season runs.
+pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+
+    let run = world
+        .get::<RoleCombat>(player)
+        .and_then(|role_combat| role_combat.run.as_ref())
+        .ok_or(Retcode::FAIL)?;
+    let current = current_row(world).map(|row| ScheduleId(row.schedule_id));
+    if current != Some(run.schedule) {
+        return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
+    }
+    if run.state != RunState::ReadyEnterFight {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = &world.resource::<GameData>().0;
+    dungeon_of_act(&data.role_combat().acts, run, CURRENT_ACT).ok_or(Retcode::FAIL)
+}
+
+/// The first row of the run's season, difficulty and `act_index` that names a dungeon.
+fn dungeon_of_act(
+    acts: &MultiTable<RoleCombatActRow>,
+    run: &Run,
+    act_index: u32,
+) -> Option<DungeonId> {
+    let key = (run.schedule.0, run.difficulty.0, act_index);
+    acts.get(key).iter().find_map(|act| act.dungeon_id)
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::RoleCombatAvatarPick;
+    use open_shen_proto::game::RoleCombatSelectAvatarReq;
+    use open_shen_proto::game::role_combat_avatar_pick::Detail;
+    use open_shen_types::SceneId;
+
     use super::*;
-    use crate::{DifficultyId, ScheduleId};
+    use crate::DifficultyId;
+    use crate::testing::{self, ACT_DUNGEON, Harness, at};
 
     const FURINA: AvatarId = AvatarId(10_000_089);
     const BENNETT: AvatarId = AvatarId(10_000_032);
@@ -102,5 +147,112 @@ mod tests {
         assert_eq!(check(&[]), Err(Retcode::FAIL));
         assert_eq!(check(&[FURINA, FURINA]), Err(Retcode::FAIL));
         assert_eq!(check(&five), Err(Retcode::FAIL));
+    }
+
+    fn act(schedule_id: u32, act_index: u32, dungeon_id: Option<u32>) -> RoleCombatActRow {
+        RoleCombatActRow {
+            schedule_id,
+            difficulty_id: 127,
+            act_index,
+            scene_id: SceneId(48_001),
+            dungeon_id: dungeon_id.map(DungeonId),
+            ..RoleCombatActRow::default()
+        }
+    }
+
+    fn acts(rows: Vec<RoleCombatActRow>) -> MultiTable<RoleCombatActRow> {
+        MultiTable::from_rows("acts", rows)
+    }
+
+    #[test]
+    fn the_run_s_act_enters_the_first_dungeon_its_rows_name() {
+        let rows = vec![
+            act(31, 1, None),
+            act(31, 1, Some(150)),
+            act(31, 2, Some(151)),
+        ];
+
+        assert_eq!(dungeon_of_act(&acts(rows), &run(), 1), Some(DungeonId(150)));
+    }
+
+    #[test]
+    fn the_first_row_in_file_order_wins_over_a_lower_level_id() {
+        let higher = RoleCombatActRow {
+            level_id: 902,
+            ..act(31, 1, Some(150))
+        };
+        let lower = RoleCombatActRow {
+            level_id: 901,
+            ..act(31, 1, Some(151))
+        };
+
+        let dungeon = dungeon_of_act(&acts(vec![higher, lower]), &run(), 1);
+
+        assert_eq!(dungeon, Some(DungeonId(150)));
+    }
+
+    #[test]
+    fn an_act_without_a_row_or_a_dungeon_has_none() {
+        let rows = vec![act(31, 1, None), act(31, 2, Some(151))];
+
+        assert_eq!(dungeon_of_act(&acts(rows), &run(), 1), None);
+        assert_eq!(dungeon_of_act(&acts(Vec::new()), &run(), 2), None);
+    }
+
+    #[test]
+    fn another_season_s_or_difficulty_s_act_is_not_the_run_s() {
+        let other_difficulty = RoleCombatActRow {
+            difficulty_id: 126,
+            ..act(31, 1, Some(150))
+        };
+        let rows = vec![act(30, 1, Some(149)), other_difficulty];
+
+        assert_eq!(dungeon_of_act(&acts(rows), &run(), 1), None);
+    }
+
+    #[test]
+    fn a_running_season_s_run_enters_its_act_s_dungeon() {
+        let harness = started();
+
+        assert_eq!(act_dungeon(&harness.world, harness.player), Ok(ACT_DUNGEON));
+    }
+
+    #[test]
+    fn an_ended_season_a_finished_run_or_a_closed_theater_enters_no_act() {
+        let mut ended = started();
+        ended.set_now(at("2026-12-15 12:00:00"));
+        let mut finished = started();
+        set_state(&mut finished, RunState::AllFinish);
+        let mut closed = started();
+        closed.close_theater();
+
+        let refused =
+            [ended, finished, closed].map(|harness| act_dungeon(&harness.world, harness.player));
+
+        let expected = [
+            Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET),
+            Err(Retcode::FAIL),
+            Err(Retcode::OPEN_STATE_NOT_OPEN),
+        ];
+        assert_eq!(refused, expected);
+    }
+
+    fn started() -> Harness {
+        let mut harness = Harness::new();
+        let pick = RoleCombatAvatarPick {
+            detail: Some(Detail::AvatarId(testing::FURINA.0)),
+            ..RoleCombatAvatarPick::default()
+        };
+        harness.select(RoleCombatSelectAvatarReq {
+            pick_list: vec![pick],
+            difficulty_id: testing::DIFFICULTY,
+            ..RoleCombatSelectAvatarReq::default()
+        });
+        harness
+    }
+
+    fn set_state(harness: &mut Harness, state: RunState) {
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().state = state;
     }
 }

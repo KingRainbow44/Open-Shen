@@ -8,11 +8,11 @@ use open_shen_player_core::avatar::{self, AddNotify};
 use open_shen_proto::game::{ActionReasonType, RoleCombatSelectAvatarReq};
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarRow, AvatarTables, ItemTables, LocalTime, OpenStateRow, ResourcePack,
-    RoleCombatAvatarConfigRow, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow,
-    WeaponRow, WeaponTables,
+    AvatarRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow, ResourcePack,
+    RoleCombatActRow, RoleCombatAvatarConfigRow, RoleCombatScheduleRow, RoleCombatTables, Table,
+    TrialAvatarRow, WeaponRow, WeaponTables,
 };
-use open_shen_types::{AvatarId, ClientSeq, ItemId, TimeZone, Uid, UnixMillis};
+use open_shen_types::{AvatarId, ClientSeq, DungeonId, ItemId, SceneId, TimeZone, Uid, UnixMillis};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, inside `SCHEDULE`.
@@ -23,6 +23,8 @@ pub(crate) const DIFFICULTY: u32 = 127;
 pub(crate) const GUEST: u32 = 6062;
 pub(crate) const GUEST_AVATAR: AvatarId = AvatarId(10_000_096);
 pub(crate) const GUEST_LEVEL: u32 = 70;
+/// The dungeon of `SCHEDULE`'s first act at `DIFFICULTY`.
+pub(crate) const ACT_DUNGEON: DungeonId = DungeonId(149);
 
 pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
 pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
@@ -49,9 +51,19 @@ fn role_combat_tables() -> RoleCombatTables {
         avatar_config_id: 1,
         trial_ids: vec![GUEST],
     };
+    let act = RoleCombatActRow {
+        schedule_id: SCHEDULE,
+        difficulty_id: DIFFICULTY,
+        act_index: 1,
+        level_id: 901,
+        scene_id: SceneId(48_001),
+        dungeon_id: Some(ACT_DUNGEON),
+        ..RoleCombatActRow::default()
+    };
     RoleCombatTables {
         schedules: Table::from_rows("schedules", schedules).unwrap(),
         avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
+        acts: MultiTable::from_rows("acts", vec![act]),
     }
 }
 
