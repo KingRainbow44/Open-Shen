@@ -584,7 +584,8 @@ pub fn reaction_by_attack_tag(tag: &str) -> Option<ReactionType>;
    `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`; 045's `LoseHP` and `AttackByEnergy` fill it too.
 
 The reaction codes are 3.4's `ElementReactionType`, which the 7.2 achievement rows use (`16:4`
-superconduct, `17:1,18:1,19:1,20:1` the four swirls). Tests: the tag map, the source per reaction,
+superconduct, `17:1,18:1,19:1,20:1` the four swirls), and the 7.2-only Moon and Star reactions as
+7.1 numbers them (40 to 48, Progress). Tests: the tag map, the source per reaction,
 a non-monster target and an unknown tag, the drop and death of a killing hit, a zero-damage hit,
 and the ability reaching `CreatureDamaged` and `AvatarDied`. In-game: on `reaction.rs`.
 
@@ -1836,3 +1837,14 @@ None.
   (`PhlogistonSolidification` to `StarSwirlWind`), but the 7.2 numbering was not confirmed (the
   7.2 database holds no type or string for the enum that small calls reach), so nothing counts
   them yet.
+- [11-27-2026] (19:47:57) On `fix/world-combat-72-reaction-numbers`, the 7.2 `ElementReactionType`
+  past 37, from static analysis of the 7.2 client. Its per-reaction bonus getter (0x14D643CB0,
+  which the reaction damage at 0x14D654830 calls with the reaction code) has a case for each 3.4
+  reaction with a bonus and for exactly 40, 41, 42, 44, 45, 47 and 48. The 7.1 client's Moon and
+  Star bonus getter switches on 40 to 48 with the same two empty, 43 (`StarSuperconductor`) and 46
+  (`BrokenIce`), so 7.2 keeps 7.1's numbering there; the switch cannot tell two cased codes apart,
+  so a swap inside the set is not ruled out by it alone. `ReactionType` names the seven
+  (`MOON_SHOCK` 40 to `STAR_SWIRL_WIND` 48); 38, 39, 43 and 46 have no case to pin them and stay
+  unnamed. The element tests' `MELT` constant held 3, which is `Burning`; it is gone and the tests
+  use `ReactionType::MELT` (7). No unit test for the constants (nothing in the repository holds
+  the client's values) and no in-game check: nothing reads them yet (047).
