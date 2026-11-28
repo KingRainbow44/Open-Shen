@@ -709,17 +709,17 @@ impl Duel {
         events
     }
 
-    /// Official `onRoundChange`: one round off every card on the table, which leaves at 0.
+    /// Official `onRoundChange`: one round off every card on the board, which leaves at 0.
     fn tick_durations(&mut self, catalog: &CardCatalog) {
-        let lasting: Vec<(CardGuid, i32)> = self
-            .cards
-            .values()
-            .filter(|card| card.character.is_none() && self.in_play(card.guid))
-            .filter_map(|card| {
-                let rounds = card.tokens.get(&TokenKey::ROUND_COUNT).copied()?;
-                (rounds > 0).then_some((card.guid, rounds))
-            })
-            .collect();
+        let mut lasting = Vec::new();
+        for card in self.board(self.current) {
+            let state = &self.cards[&card];
+            let rounds = state.tokens.get(&TokenKey::ROUND_COUNT).copied();
+            let rounds = rounds.unwrap_or(0);
+            if state.character.is_none() && rounds > 0 {
+                lasting.push((card, rounds));
+            }
+        }
 
         let mut actions = Vec::new();
         for (card, rounds) in lasting {
@@ -1561,6 +1561,32 @@ mod tests {
             })
             .collect();
         assert_eq!(hits, [theirs, ours]);
+    }
+
+    #[test]
+    fn round_counts_tick_down_on_the_current_sides_board_first() {
+        let catalog =
+            with_card(CardCatalog::for_tests(), HITTING, GcgCardType::OnStage, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        let theirs = create(&mut duel, &catalog, Controller::B, HITTING, combat);
+        let ours = create(&mut duel, &catalog, Controller::A, HITTING, combat);
+        for card in [theirs, ours] {
+            let tokens = &mut duel.cards.get_mut(&card).unwrap().tokens;
+            tokens.insert(TokenKey::ROUND_COUNT, 1);
+        }
+
+        let packs = pass_round(&catalog, &mut duel);
+
+        let removed: Vec<CardGuid> = msgs(&packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::RemoveCards { cards, .. } => cards.first().copied(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(duel.current(), Controller::A);
+        assert_eq!(removed, [ours, theirs]);
     }
 
     const PREPARING: u32 = 900_001;
