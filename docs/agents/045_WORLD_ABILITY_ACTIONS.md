@@ -2875,3 +2875,16 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   which official 3.4 lacks; test
   `a_team_area_level_override_leaves_the_server_damage_to_the_formula`, seen failing first.
   In-game check on CMB-133, unticked (the pack still grants the mixin to no team entity).
+- [11-28-2026] (16:40:00) CMB-109 and CMB-32 on the same branch, static only.
+  - CMB-109: `SetSystemValueToOverrideMap` is the 7.2 class `GEGLFFDMGIJ`: 3.4's `key` and
+    `type` plus a new `DynamicFloat` at 0x68 (`KKFCNNHEPEL`), -1.0 on all 932 7.2 uses, which no
+    3.4 field matches; its run method (0x1507024C0) only hands off to the shared action runner,
+    so what -1 means is not recovered. Official `setSystemValueToOverrideMapHandler` takes the
+    area level from `Scene::getAreaLevel`, which walks the scene level layout's blocks for the
+    area holding the position (`JsonConfigMgr::findLevelAreaConfig`); the 7.2 pack carries no
+    level layout, which is client data the pack lacks, not server data. Still blocked on both.
+    Live trace wanted: hook `GEGLFFDMGIJ`'s `LIPEDAFGEIB` (0x1507024C0) while a Spiral Abyss or
+    arena challenge ability runs it (`ConfigAbility_Activity_ArenaChallengeV4_0`), and read the
+    `DynamicFloat` at +0x68 and the value it writes under `key`, once at a known area level.
+  - CMB-32: the hidden fields of the 7.2 damage mixins were not reached in this batch; the
+    global sub shield, heal by absorb and `ShieldAbsorbed` are server work, not recovery.

@@ -512,7 +512,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 pose notify): ACC-158
 - [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read): HOM-56
 - [ ] client recovery (the 7.2 widget type registry): FEA-182
-- [ ] client recovery (the avatar config table behind the `PLAYER_*_AVATAR` feature tags): QST-39
+- [ ] client recovery (the table behind the `PLAYER_*_AVATAR` feature tags: the pack's avatar feature tag groups or a config table it lacks): QST-39
 
 - [ ] client recovery (the background widget's kind): FEA-201 (test)
 - [ ] client recovery (the client ack has no 7.2 command): FEA-151
@@ -524,7 +524,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
-- [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
+- [ ] client recovery (`SetSystemValueToOverrideMap`'s 7.2-only `KKFCNNHEPEL` and the scene level layout areas the pack lacks, 045): CMB-109
 - [ ] client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped): HOM-76
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
