@@ -659,11 +659,10 @@ under an unseen ability (stored from `parent_ability_name`) releases its `Abilit
 An unresolved non-zero `target_id` stores the modifier with `parent_entity: None`, official's null
 parent ability: no `remove_ability` sweep reaches it, and sync sends `parent_ability_entity_id: 0`.
 
-The 7.2 `AbilityMetaModifierDurabilityChange` is an empty message: its two floats arrive as
-unknown `fixed32` fields 5 and 9 (one capture: 500.0 and 91.71), and which is `remain_durability`
-and which `reduce_durability` is unrecovered client data. A change whose named floats are both 0
-therefore leaves the stored durability as it was instead of storing zeros that sync would send to
-joining viewers.
+The 7.2 `AbilityMetaModifierDurabilityChange` carries `reduce_durability` at 5 and
+`remain_durability` at 9 (recorded 7.2 sessions, 045's 11-28-2026 entry). A change whose named
+floats are both 0 leaves the stored durability as it was instead of storing zeros that sync would
+send to joining viewers.
 
 ### Client init (`init.rs`)
 

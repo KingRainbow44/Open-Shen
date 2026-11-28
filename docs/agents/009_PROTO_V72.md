@@ -5546,3 +5546,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`,
     `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
     In-game: PRO-313, not run.
+- [11-28-2026] (17:10:00) `AbilityMetaModifierDurabilityChange` (argument 16) on
+  `feat/world-ability-client-recovery`: `reduce_durability` at 5 and `remain_durability` at 9,
+  read from about 48,000 logged 7.2 invokes (9 falls tick by tick beside a fixed 5; 045's entry
+  of the same date). The dump's bool at 4 has no base field and stays unmapped.
+  `overrides.json` holds both fields with `source` client. Golden test, seen failing first:
+  `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`.
+  Generator `--check` clean. In-game: PRO-314, not run.
+

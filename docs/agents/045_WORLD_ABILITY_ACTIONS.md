@@ -1653,7 +1653,8 @@ side) under the feature each proves:
   ratio, tags)`, `clear_hp_debt_limit(world, avatar)` and `heal_paying_debts(world, avatar, amount,
   mute) -> DebtHeal`, with no heal tag or modifier id.
 - `AbilityMetaModifierDurabilityChange` in 7.2 has two float fields, 5 and 9: which is
-  `remain_durability` and which `reduce_durability`?
+  `remain_durability` and which `reduce_durability`? Answered (recorded 7.2 sessions, Progress
+  11-28-2026): 5 is `reduce_durability`, 9 `remain_durability`.
 - `AbilityMetaSpecialFloatArgument`: no 7.2 payload candidate was found in the dump; does it stay
   unmapped?
 - The 018 rename of `ConfigGlobalCombat`'s `IJAKKGBINDD` to `defaultTeamAbilities` lives in the
@@ -2855,3 +2856,12 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - CMB-54: every `GenerateElemBall` invoke in the recorded logs carried the typed argument,
     and no `ABILITY_NONE` invoke carried a body. Per the human answer above, a raw body stays
     unread.
+- [11-28-2026] (16:30:00) Durability change on `feat/world-ability-client-recovery`, from the
+  recorded 7.2 server logs: the logged 7.2 argument 16 invokes (about 48,000, `ONLY_SERVER`) carry
+  floats at 5 and 9 only: 9 starts at 50 or 100 and falls tick by tick (9.979, 9.938, 9.917, 9.896
+  on one modifier) beside a 5 that stays fixed (1.25), and 5 is absent while a modifier does not
+  decay. So 5 is `reduce_durability` and 9 `remain_durability`, the order of the 3.4 message (6
+  and 15 there), which official `metaHandleModifierDurabilityChange` stores as the modifier's
+  reduce ratio and remaining durability. The 7.2 bool at 4 never appeared and has no base field.
+  The protocol maps both (009, PRO-314); `meta.rs` needed no change, and the empty change rule
+  (both 0 keeps the stored durability) stays for a change that names neither.

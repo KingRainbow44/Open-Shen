@@ -14006,6 +14006,11 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - partial: the client's fields 2 and 4 are unmapped
   - [ ] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
+- [x] **PRO-314** `AbilityMetaModifierDurabilityChange` (argument 16) carries `reduce_durability` at 5 and `remain_durability` at 9, so the server stores a 7.2 modifier's durability instead of keeping the old one.
+  - unit-tested: proto-v72 `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`
+  - partial: the 7.2 bool at 4 has no base field and stays unmapped
+  - see also: CMB-150
+  - [ ] **In-game:** apply Hydro to a hilichurl and wait for the aura to fade; the gate trace decodes each argument 16 invoke with `remain_durability` falling tick by tick beside a fixed `reduce_durability` and no unknown field.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
   - partial: 778, 897, 547, 550, 636 and other 7.2-only `AttackResult` numbers stay unmapped
   - [x] **In-game:** with Bennett, hit a Cryo-affected hilichurl with a Pyro normal attack until a Melt shows; the gate trace decodes that hit's `EvtBeingHitNotify` with `amplify_reaction_type` 7 at 1612, and a Vaporize hit with 2.
