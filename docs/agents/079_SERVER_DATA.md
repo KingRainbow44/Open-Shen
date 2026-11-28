@@ -1014,6 +1014,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QUEST_STATE_EQUAL`). Recoverable from one account playing 76085: the `QuestListUpdateNotify`
   (down, 24303) run after 7608501's finish shows whether 7608504 to 7608506 are accepted with
   7608502, and the burst after the outcome talk shows whether 7608503 finishes on it alone.
+- [11-28-2026] plan 080 B9 and B10: 229 `Inferred` rows over 43 mains B3 to B6 had left for a
+  recording, by two rules official 3.4's rows back (080, Offline rules, R7 and R8): anchors the
+  rows chain are co-accepted with the first, and a step anchored on a step with no row waits on
+  it live. B10's 18 mains still need their anchors' own accept data (mostly the entrance). Still
+  missing, no offline rule: a talk gate needing a step finished that the rows accept after it
+  (5024, 6001, 15019, 40097, 40099, 71121, 74001, 75030), where official 3.4 co-accepts, accepts
+  after or runs alongside with no one pattern; the anchor-loop mains (16004, 25021, 25032, 40192,
+  40197, 74228, 74246, 75104, 76004); and the rowless-anchor mains of other kinds (73351, 74014,
+  74082, 75952, 77012, 77669). Recoverable per main as for B3: the `QuestListUpdateNotify` (down,
+  24303) run that accepts the talk step shows which step's event accepts it.
 
 ### Post-3.4 quest, talk and watcher server types
 
