@@ -3844,3 +3844,48 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     target size), reporting client error 4009 when it fails. The chunk reassembly after that was not
     followed, so outbound chunking stays unbuilt.
   - Nothing mapped, no golden test changed, no protocol change.
+- [11-27-2026] (15:40:00) `feat/proto-v72-recovered-command-ids-3`, third pass over the section 4
+  command id blockers, static analysis of the 7.2 client. New route: the client registers every
+  message class in one table ordered by cmd id, so a cmd id's rank among the dump's ids gives
+  its class's type info, whose references are its builders and senders. Each mapping is an
+  `overrides.json` entry with a golden test seen failing first.
+  - `ReceivedTrialAvatarActivityRewardReq` 20742 (`trial_avatar_index_id` 2). Its one sender
+    (0x14ED60F70), an activity module method, is called by two trial pages with their stored
+    index; 27918 and 26598, the other unmapped commands holding only the index's name, have no
+    sender and no dispatcher case (PRO-181).
+  - The card game pick notifies, base commands 1871 to 1875: `GCGPickInfoNotify` 2783,
+    `GCGPickSelectNotify` 5387 (`cur_pick_list` 11, `uid` 13), `GCGPickFinishNotify` 25013
+    (`force_stop_uid` 1, `is_force_stop` 2), `GCGPickRoundInfoUpdateNotify` 23317 (`round_info`
+    13) and `GCGPickDetailNotify` 25716 (`round_info` 3, `candidate_pick_list` 7,
+    `player_info_list` 13, `game_id` 4, `match_id` 14, `first_hand_uid` 6, `business_type` 15),
+    with `GCGPickRoundInfo` (`player_pick_info_list` 9, `cur_pick_list` 5, `round` 10) and
+    `GCGPickPlayerInfo` (`card_face_list` 3, `pick_list` 10, `uid` 8). All are cases of the pick
+    dispatcher (0x1505D1CC0) and carry the names the mapped select and confirm requests give.
+    Left unmapped: the finish close time and the round expire time, fixed32 in 7.2 and uint32 in
+    base, and the round's `cur_uid` and `cur_pick_num`, the uint32s at 14 and 12 that nothing
+    orders (GCG-104).
+  - Narrowed, not mapped (GCG-104): `GCGPickDetailReq` and `GCGPickGiveUpReq` are 23809 and
+    26712, the pick module's only empty requests, both sent from one yes or no callback (yes
+    sends 26712, no sends 23809); their replies are 25599 and 21488, which only toast. The
+    select and confirm replies are 24510, which only toasts, and 6993, which on failure puts the
+    reply's list back into the pick state.
+  - Absent, by the obfuscated name rule: `EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq`
+    with their replies (only `RoguelikeDungeonActivityDetailInfo` holds the two rune lists'
+    names, at 1 and 4, and only `RogueStageInfo`'s rune record the rune id's; PRO-178);
+    `GravenInnocencePhotoFinishReq` (no command holds `object_id`'s name),
+    `UpdateSalvageBundleMarkReq` (`challenge_type`'s), `BlessingAcceptGivePicReq` (`uid`'s and
+    `index`'s together) and `SumoSwitchTeamReq` (`activity_id`'s and `stage_id`'s together;
+    PRO-181).
+  - Narrowed: `FurnitureMakeHelpReq` (HOM-42, PRO-158). Of the empty unmapped requests from
+    5161 up, only 5161 and 7994 are sent by home module methods; 5161 pairs with 314 over the
+    home manager's 0xF0 object, while the help reply is 2044, whose handler toasts the furniture
+    make help retcodes 9756 to 9760. The ids below 5161 were not swept.
+  - `PlayerGetForceQuitBanInfoReq` (FEA-331): 26756 is sent only by a co-op quick interaction
+    with a cooldown, so it is not; 375 is sent when a match module page opens, and the 26490
+    handler leads to the leave flow (`BackMyWorldReq` or a leave dialog) when no ban applies, so
+    375 stays likely but unproven.
+  - Still unknown, not reached: `GCGPVEStartGameRsp`, `FleurFairMusicGameStartReq` (no 7.2 name
+    for `music_basic_id` is known), `HomeUpdateFishFarmingInfoRsp`, `JourneyInvitePickGameReq`,
+    `AkaFesRhythmFinishPlayReq`, `GachaActivityTakeRewardReq`,
+    `GearActivityFinishPlayPictureReq`, `SpiceActivityFinishMakeSpiceReq`,
+    `HideAndSeekSelectAvatarRsp`, `HideAndSeekSetReadyRsp` and `BackRebornGalleryReq`.
