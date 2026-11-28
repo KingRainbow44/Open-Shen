@@ -420,7 +420,7 @@ impl ResourcePack {
             .expect("dungeon tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them; startup always requests them.
+    /// `None` when the load left out `Area::Dungeon`, as a test pack or a check tool may.
     pub fn try_dungeon(&self) -> Option<&DungeonTables> {
         self.dungeon.as_ref()
     }
