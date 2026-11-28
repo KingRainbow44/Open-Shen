@@ -2568,7 +2568,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   - Stale lines fixed: `UNLOCK_SPECIFIC_FORGE_OR` is built (068, FEA-100) and
     `FINISH_DAILY_DELIVERY_NUM` too (FEA-359), so 54 battle pass kinds wait, not 55.
 - [11-27-2026] (22:13:07) `ACTIVITY_SCORE_EXCEED_VALUE` on `feat/feature-activity-hide-and-seek-score`
-  (QST-181, FEA-362), following sweep 3's correction (11-27 21:10). Official
+  (QST-181, FEA-363), following sweep 3's correction (11-27 21:10). Official
   `BaseActivity::addScoreWithLimit` raises `ActivityScoreExceedValueEvent` (activity, the amount
   actually added) through `triggerActivityScoreChange`; `ActivityScoreExceedValueWatcher` adds
   that amount when p0 is the activity and the player's record of it is opening, and is
