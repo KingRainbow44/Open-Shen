@@ -865,6 +865,11 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
    twice (`UgcTeamInfo`, `UgcTeam`, `EnterUgcDungeon` and `UgcDungeonCandidateTeamInfo`,
    `UgcDungeonBrief`, `EnterUgcDungeonType`). Change base? Recommended: retype the share cd map
    value, since the shape is the client's, and leave the names until a source settles them.
+   Answered (human, 11-28-2026): "Retype the share cd value only (recommended)", no note. Base
+   `AllShareCDDataNotify.share_cd_info_map` is `map<uint32, ShareCDBriefInfo>` at 2, its old
+   number 1 reserved, since the lock refuses a changed type; v72 pairs it at 1, and v65, v66 and
+   v70 rename their own map value message, which already had the brief's shape, to
+   `ShareCDBriefInfo` through the port's fix table. `ProfilePicture` and the UGC twins stay.
 3. Should names `inferredOneOfs` builds from a oneof label bind below `CERTAIN`? 16 of the 50
    compared names that differ from upstream's output are such `XxxInfo` names where upstream has
    `XxxSettleInfo` (`CookGameInfo` for `CookGameSettleInfo`, `CatcafeInfo`, `FruitPickInfo`, ...),
@@ -872,7 +877,13 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
    name base never had, and at `CERTAIN` no later claim can correct it. Recommended: bind a built
    name that is not a base message at `CORROBORATED`, and one base defines at `CERTAIN` as now.
    Alternative: keep `CERTAIN` and add the missing `XxxSettleInfo` messages to base, which lets
-   `reconcile` pick them.
+   `reconcile` pick them. Answered (human, 11-28-2026): "Keep CERTAIN, add the SettleInfo
+   messages to base", no note. Base `cmd_activity.proto` gains the 16 as empty messages, since no
+   source names their fields; a plan that handles one adds its fields. On the 7.2 dump that
+   binds 5 of the 16 (`BirdBallClient`, `CookGame`, `Catcafe` and `DreamSwitching` lose their
+   wrong `XxxInfo` name and stay unnamed, 7 keep it): `reconcile` takes only names of 4 or more
+   words, and a binding to a `SettleInfo` anchor breaks the rule its oneof learned (11-28-2026
+   progress entry).
 4. Should two equally sure same-label claims keep losing the name both? On the 7.2 dump seven
    names are contested at `CERTAIN` (`reason`, `value` as a field and as a oneof, `born_pos`,
    `card_list`, `route_points`, `extra_item_list`), which drops 7 names the first claim held and
@@ -1129,3 +1140,22 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
     (PLT-195).
 - [11-28-2026] (16:35:13) Open question 1 answered (human): pointer commits take the chore form
   above. PLT-195 keeps only the publication open. Docs only.
+- [11-28-2026] (17:10:00) Human answers to open questions 2 and 3 (11-28-2026); question 4 is
+  re-asked with more context.
+  - Question 2: base retypes `AllShareCDDataNotify.share_cd_info_map` to `ShareCDBriefInfo` at a
+    new number 2, 1 reserved (lock blessed); the v72 generator now pairs it at 1, and v65, v66 and
+    v70 rename their map value message through the port's fix table. Golden test
+    `v72_all_share_cd_data_notify_maps_each_group_to_a_brief_at_1` seen failing first.
+  - Question 3: base `cmd_activity.proto` gains the 16 `XxxSettleInfo` messages, empty (lock
+    blessed). A fresh compare of the 7.2 dump then binds `LanternRiteV6DanmakuSettleInfo`,
+    `NatlanDrillCollectSettleInfo`, `FairyTalesFlyppyHatSettleInfo`,
+    `GreatFestivalV2SheetRestoreSettleInfo` and `HolidayResortAdventureSettleInfo`; `CookGame`,
+    `BirdBallClient`, `Catcafe` and `DreamSwitching` lose their `XxxInfo` name and stay unnamed;
+    `LoliJump`, `FloatToy`, `BirdBall`, `FilmfestShooting`, `AquariumSell`, `CeremonyDoodle` and
+    `FruitPick` keep `XxxInfo`, since `reconcile` takes only predicted names of 4 or more words.
+    The same run also names `PEKPHDNJNHE` `ShareCDBriefInfo`. `v72/name_translation.toml` is not
+    regenerated here: a fresh run also carries 82 changed lines from base growth since its last
+    regeneration.
+  - Question 4: re-run on today's base, nine names are contested (`detail` and
+    `player_info_list` are new) and dropping both keys loses 39; the re-ask goes to the human with
+    each claim's analyzer, upstream's names and 3.4's.

@@ -13554,7 +13554,9 @@ Crates: protobuf, protobuf-compiler, protobuf-fixtures, proto (base, v65, v66, v
 - [x] **PLT-193** A JSON inspector writes any message (64-bit integers as strings, enums by name, unknown fields as base64) for logs.
   - unit-tested: protobuf `json_writes_64_bit_integers_as_strings`, `json_writes_known_enum_values_by_name_and_unknown_ones_by_number`, `json_lists_unknown_fields_as_base64_in_wire_order`, `json_writes_typed_and_raw_payloads`
 - [x] **PLT-194** The comparer tool writes each version's `name_translation.toml` from an obfuscated dump and sorts the named dump; the port script produced the 6.5, 6.6 and 7.0 numberings.
-  - blocked: human decision (008 open questions 2 to 4: base names the 7.2 dump contradicts, the confidence tier of label-built names, contested same-label claims)
+  - partial: base maps `AllShareCDDataNotify` to `ShareCDBriefInfo` and holds the 16 `XxxSettleInfo` play results (008 open questions 2 and 3) / 7 of those 16 still bind as `XxxInfo` and 4 stay unnamed, since `reconcile` takes only names of 4 or more words
+  - unit-tested: proto-v72 `v72_all_share_cd_data_notify_maps_each_group_to_a_brief_at_1`
+  - blocked: human decision (008 open question 4: contested same-label claims, re-asked)
 - [ ] **PLT-195** The protocol repository is published as its own public repository (README with credits, licence, CI), and the protocol pointer commits follow one agreed subject form.
   - partial: the repository is a submodule with CI and DEV_SETUP's submodule step, and pointer commits are `chore(proto): bump open-shen-proto to <short sha>` (008 open question 1) / it is not public yet
 - [x] **PLT-310** A fresh run of the 7.2 generator reproduces the committed `v72/proto` byte for byte, and its `--check` run lists every file a hand edit or a changed dump makes differ; a dump message of a base name that is another message is kept off by an `unpaired` override, and `bun install && bun test` work from the protocol repository's root.
