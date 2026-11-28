@@ -1,0 +1,94 @@
+import type { Kind, TextEntry } from "./extract.ts";
+import { type WikiCache, category, page } from "./wikiCache.ts";
+
+/** Character card pages carry no effect; their skills have pages of their own. */
+const CATEGORY: Partial<Record<Kind, string>> = {
+    card: "Genius Invokation TCG Cards",
+    skill: "Character Card Skills"
+};
+
+const INFOBOX = "{{Genius Invokation TCG";
+const EFFECT = /^\|[ \t]*effect[ \t]*=[ \t]*(.*)$/m;
+
+/** The one title equal to `name` or `name (..)`, else the one naming `owner` in brackets. */
+export function findTitle(
+    titles: readonly string[],
+    name: string,
+    owner?: string
+): string | undefined {
+    const fitting = titles.filter(
+        (title) => title === name || title.startsWith(`${name} (`)
+    );
+    if (fitting.length === 1) {
+        return fitting[0];
+    }
+    if (owner === undefined) {
+        return undefined;
+    }
+
+    const owned = fitting.filter((title) => title === `${name} (${owner})`);
+    return owned.length === 1 ? owned[0] : undefined;
+}
+
+/** The raw `effect` of the page's card game infobox. */
+export function infoboxEffect(wikitext: string): string | undefined {
+    const start = wikitext.indexOf(INFOBOX);
+    if (start === -1) {
+        return undefined;
+    }
+
+    const end = wikitext.indexOf("\n}}", start);
+    const infobox = wikitext.slice(start, end === -1 ? undefined : end);
+    const effect = EFFECT.exec(infobox)?.[1]?.trim();
+    return effect === "" ? undefined : effect;
+}
+
+/** Adds `wiki` to each card or skill whose description is empty or kept a placeholder. */
+export async function fillGaps(
+    entries: TextEntry[],
+    cache: WikiCache
+): Promise<number> {
+    const owners = skillOwners(entries);
+    let filled = 0;
+
+    for (const entry of entries) {
+        const gap = entry.description?.includes("$[") ?? true;
+        const listing = CATEGORY[entry.kind];
+        if (!gap || entry.name === undefined || listing === undefined) {
+            continue;
+        }
+
+        const titles = await category(cache, listing);
+        const owner = entry.kind === "skill" ? owners.get(entry.id) : undefined;
+        const title = findTitle(titles, entry.name, owner);
+        if (title === undefined) {
+            continue;
+        }
+
+        const wikitext = await page(cache, title);
+        const effect =
+            wikitext === undefined ? undefined : infoboxEffect(wikitext);
+        if (effect !== undefined) {
+            entry.wiki = { title, effect };
+            filled += 1;
+        }
+    }
+
+    return filled;
+}
+
+/** A skill's character card name, for skill pages titled `<skill> (<character>)`. */
+function skillOwners(entries: TextEntry[]): Map<number, string> {
+    const owners = new Map<number, string>();
+    for (const entry of entries) {
+        if (entry.kind !== "character" || entry.name === undefined) {
+            continue;
+        }
+
+        for (const skill of entry.skills ?? []) {
+            owners.set(skill, entry.name);
+        }
+    }
+
+    return owners;
+}
