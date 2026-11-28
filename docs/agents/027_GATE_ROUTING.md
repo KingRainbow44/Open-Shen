@@ -428,7 +428,12 @@ pub(crate) enum TunnelInput {
 - Client quits or times out (`KcpEvent::Closed`, 005): `on_closed` sends, in `Routed`,
   `session_close(session, reason)` on the tunnel; in `Opening`, `LoginAbortNotify`; then the
   session task ends and its lease drop removes the table entry. A session closing while node is
-  still being asked (`LoggingIn`, `Transferring`) has no epoch to abort (open question 3).
+  still being asked (`LoggingIn`, `Transferring`) hands the in-flight `login.begin` to a task on
+  `RoutingDeps::late_aborts`, which awaits it (bounded by the broker request timeout) and aborts
+  a grant it returns (human, open question 3); the session ends at once, so a slow node cannot
+  hold the shutdown drain (agent). A transfer
+  between retries asks node no more: `begin_transfer` watches the session's `closing` token,
+  which `on_closed` cancels first, and gives up in its retry sleep.
 - Gate limit (rate, bad frames, deadline; 026): as above, then KCP `Close` with the reason, at
   once.
 - Game kicks (tunnel `SessionClose(r)`): `ServerDisconnectClientNotify` if the version has it
@@ -516,9 +521,9 @@ cross-server" asks for.
   as `gateserver_ip` and anything else as `gateserver_domain_name`, by the address alone, not
   by which key held it (025).
   `PresenceEvent::Superseded`: `error!` and shut the gate down (028). Node's `load_config` checks
-  `server_ttl_ms` only against node's own `[broker] heartbeat_interval_ms` (028), so in a split
-  deploy a gate or game configured with a slower heartbeat is not checked against node's TTL and
-  can be marked down between its heartbeats (open question 1).
+  `server_ttl_ms` against node's own `[broker] heartbeat_interval_ms` (028), and its register
+  reply carries the TTL, so `Presence` logs a gate or game heartbeat too slow for it at `error!`
+  (human, open question 1).
 - Dispatch: nothing is published. Dispatch picks a gate per region from node's
   `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
   every gate derive from the client-internal region id (004), so no key travels and a gate
@@ -531,8 +536,8 @@ cross-server" asks for.
 - Drain on shutdown: 026's drain stops new connects and closes every session with
   `ServerShutdown`, each awaiting `on_closed`, which sends `session_close` to its game; the
   presence report moves to `Draining`. 026's drain hook, run after the session tasks end and
-  before the udp task stops, sends `go_away` on every tunnel and calls `Presence::stop`, all
-  within the same 5 s deadline.
+  before the udp task stops, sends `go_away` on every tunnel, calls `Presence::stop`, then waits
+  for the late aborts still in flight, all within the same 5 s deadline.
 
 ### When a game or tunnel dies
 
@@ -654,6 +659,8 @@ Unit tests:
   `session_open_carries_the_current_peer_address`,
   `failed_tunnel_aborts_the_login_at_node`,
   `client_leaving_while_opening_sends_login_abort`,
+  `client_leaving_while_logging_in_aborts_the_late_grant`,
+  `a_close_while_logging_in_waits_for_no_answer_and_aborts_the_grant_after`,
   `an_account_ban_while_opening_aborts_the_grant_at_node`,
   `login_deadline_closes_with_login_unfinished`
   (paused time, through the session task), `a_malformed_grant_is_refused_and_aborted_at_node`,
@@ -676,6 +683,8 @@ Unit tests:
   `a_tunnel_is_remembered_once_and_never_after_it_closed`.
 - `transfer.rs`: `transfer_reopens_on_the_target_game_with_the_cached_login`,
   `still_online_elsewhere_is_retried_until_granted`,
+  `a_client_leaving_mid_transfer_aborts_the_grant_node_returns`,
+  `a_client_leaving_between_transfer_retries_asks_node_no_more`,
   `target_offline_closes_with_transfer_failed`, `transfer_deadline_closes_with_transfer_failed`,
   `transfer_to_the_same_game_reuses_its_tunnel`, `client_packets_during_transfer_are_dropped`,
   `pings_during_transfer_are_dropped`, `replayed_login_carries_is_transfer_and_the_target`,
@@ -768,13 +777,19 @@ proves:
    `server_ttl_ms`? Node's check covers only its own copy of the key, so a split deploy can give
    a gate or game a heartbeat slower than node's TTL allows. Recommended: every server checks its
    heartbeat against the region's node TTL at startup. Alternative: document the constraint
-   only.
+   only. Answered (human, 11-28-2026): "Every server checks (recommended)". Built in 028's
+   `Presence`, which every server runs: node's register reply carries `server_ttl_ms`, and a
+   heartbeat interval over half of it is logged at `error!` on each registration, startup
+   included. The server keeps running (agent pick: the plan names no consequence, and node, not
+   the server, marks it down).
 3. Should a session that closes while node is still being asked (`LoggingIn`, or `Transferring`
    between retries) abort the login node may grant a moment later? 028's `login_abort` matches an
    epoch, which the gate has only once node answers. Recommended: `on_closed` awaits the
    in-flight `login.begin` (bounded by the broker request timeout) and aborts a grant it returns.
    Alternative: leave it to node's `pending_login_ttl` expiry (60 s), during which a relogin of
-   that uid lands on the same game.
+   that uid lands on the same game. Answered (human, 11-28-2026): "Await and abort it
+   (recommended)". Built as recommended, the wait on a task off the session's (Closing and
+   kicks, above).
 
 ## Progress
 

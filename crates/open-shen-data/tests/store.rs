@@ -457,6 +457,8 @@ suite!(
         a_retried_trim_parks_each_dead_seq_once,
         appending_past_the_pending_limit_returns_offline_queue_full,
         a_timed_account_ban_is_active_until_it_expires,
+        every_standing_write_stamps_updated_at,
+        a_write_stamped_behind_the_row_never_moves_updated_at_back,
         a_region_ban_is_returned_by_uid_for_account_and_leaves_the_account_untouched,
         reactivating_within_the_grace_clears_the_delete_columns,
         purge_due_removes_only_accounts_past_purge_after,
@@ -771,11 +773,11 @@ async fn updating_an_account_from_a_stale_row_keeps_its_ban_and_delete(db: &Test
     let store = db.store().await;
     let mut stale = account(&store, "keqing").await;
     store
-        .set_account_ban(stale.id, Some(BAN_PERMANENT), "botting")
+        .set_account_ban(stale.id, Some(BAN_PERMANENT), "botting", UnixMillis(10))
         .await
         .unwrap();
     store
-        .mark_account_deleted(stale.id, UnixMillis(10), UnixMillis(20))
+        .mark_account_deleted(stale.id, UnixMillis(10), UnixMillis(20), UnixMillis(10))
         .await
         .unwrap();
 
@@ -796,14 +798,14 @@ async fn permission_and_country_writes_touch_only_their_own_column(db: &TestDb) 
     let created = account(&store, "nahida").await;
     let set = PermissionSet::parse("command.*").unwrap();
     let row = store
-        .set_account_permissions(created.id, &set, UnixMillis(5))
+        .set_account_permissions(created.id, &set, UnixMillis(2005))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(row.permissions, set);
     assert!(
         store
-            .set_account_country(created.id, "IN", UnixMillis(6))
+            .set_account_country(created.id, "IN", UnixMillis(2006))
             .await
             .unwrap()
     );
@@ -811,7 +813,7 @@ async fn permission_and_country_writes_touch_only_their_own_column(db: &TestDb) 
     let stored = store.account_by_id(created.id).await.unwrap().unwrap();
     assert_eq!(stored.permissions, set);
     assert_eq!(stored.country, "IN");
-    assert_eq!(stored.updated_at, UnixMillis(6));
+    assert_eq!(stored.updated_at, UnixMillis(2006));
     assert_eq!(stored.username, created.username);
     assert_eq!(stored.password_hash, created.password_hash);
     let missing = AccountId(created.id.0 + 1);
@@ -1307,23 +1309,97 @@ async fn a_timed_account_ban_is_active_until_it_expires(db: &TestDb) {
     let store = db.store().await;
     let id = account(&store, "diluc").await.id;
     store
-        .set_account_ban(id, Some(UnixMillis(2000)), "spam")
+        .set_account_ban(id, Some(UnixMillis(2000)), "spam", UnixMillis(10))
         .await
         .unwrap();
     let banned = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(banned.banned_until, Some(UnixMillis(2000)));
     assert_eq!(banned.ban_reason.as_deref(), Some("spam"));
 
-    store.set_account_ban(id, None, "").await.unwrap();
+    store
+        .set_account_ban(id, None, "", UnixMillis(20))
+        .await
+        .unwrap();
     let lifted = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!((lifted.banned_until, lifted.ban_reason), (None, None));
+}
+
+async fn updated_at(store: &Store, id: AccountId) -> UnixMillis {
+    store.account_by_id(id).await.unwrap().unwrap().updated_at
+}
+
+async fn every_standing_write_stamps_updated_at(db: &TestDb) {
+    let store = db.store().await;
+    let id = account(&store, "kaeya").await.id;
+
+    let ban = store.set_account_ban(id, Some(BAN_PERMANENT), "botting", UnixMillis(2010));
+    ban.await.unwrap();
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2010));
+    store
+        .set_account_ban(id, None, "", UnixMillis(2020))
+        .await
+        .unwrap();
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2020));
+
+    let delete =
+        store.mark_account_deleted(id, UnixMillis(2030), UnixMillis(9000), UnixMillis(2030));
+    delete.await.unwrap();
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2030));
+    assert!(
+        store
+            .reactivate_account(id, UnixMillis(2040))
+            .await
+            .unwrap()
+    );
+    assert_eq!(updated_at(&store, id).await, UnixMillis(2040));
+}
+
+/// Asserts the row's `updated_at` did not move back, then returns it as the new floor.
+async fn not_behind(store: &Store, id: AccountId, floor: UnixMillis, write: &str) -> UnixMillis {
+    let stamped = updated_at(store, id).await;
+    assert!(
+        stamped >= floor,
+        "{write} moved updated_at back to {stamped:?}"
+    );
+    stamped
+}
+
+async fn a_write_stamped_behind_the_row_never_moves_updated_at_back(db: &TestDb) {
+    let store = db.store().await;
+    let row = account(&store, "xiao").await;
+    let (id, behind) = (row.id, UnixMillis(10));
+    let set = PermissionSet::parse("command.*").unwrap();
+    store
+        .set_account_country(id, "CN", UnixMillis(5000))
+        .await
+        .unwrap();
+    let mut floor = UnixMillis(5000);
+
+    store.update_account(&row, behind).await.unwrap();
+    floor = not_behind(&store, id, floor, "update").await;
+    let permissions = store.set_account_permissions(id, &set, behind);
+    permissions.await.unwrap().unwrap();
+    floor = not_behind(&store, id, floor, "permissions").await;
+    store.set_account_country(id, "JP", behind).await.unwrap();
+    floor = not_behind(&store, id, floor, "country").await;
+    let ban = store.set_account_ban(id, Some(BAN_PERMANENT), "botting", behind);
+    ban.await.unwrap();
+    floor = not_behind(&store, id, floor, "ban").await;
+    let delete = store.mark_account_deleted(id, behind, UnixMillis(9000), behind);
+    delete.await.unwrap();
+    floor = not_behind(&store, id, floor, "delete").await;
+    assert!(store.reactivate_account(id, behind).await.unwrap());
+    floor = not_behind(&store, id, floor, "reactivate").await;
+    let replaced = store.replace_account_permissions("command.*", "player.*", behind);
+    assert_eq!(replaced.await.unwrap().len(), 1);
+    not_behind(&store, id, floor, "replace").await;
 }
 
 async fn a_permanent_ban_is_stored_as_i64_max(db: &TestDb) {
     let store = db.store().await;
     let id = account(&store, "dainsleif").await.id;
     store
-        .set_account_ban(id, Some(BAN_PERMANENT), "cheating")
+        .set_account_ban(id, Some(BAN_PERMANENT), "cheating", UnixMillis(10))
         .await
         .unwrap();
     let row = store.account_by_id(id).await.unwrap().unwrap();
@@ -1364,18 +1440,33 @@ async fn reactivating_within_the_grace_clears_the_delete_columns(db: &TestDb) {
     let store = db.store().await;
     let id = account(&store, "zhongli").await.id;
     store
-        .mark_account_deleted(id, UnixMillis(1000), UnixMillis(5000))
+        .mark_account_deleted(id, UnixMillis(1000), UnixMillis(5000), UnixMillis(1000))
         .await
         .unwrap();
     let deleted = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(deleted.deleted_at, Some(UnixMillis(1000)));
     assert_eq!(deleted.purge_after, Some(UnixMillis(5000)));
 
-    assert!(store.reactivate_account(id).await.unwrap());
+    assert!(
+        store
+            .reactivate_account(id, UnixMillis(2000))
+            .await
+            .unwrap()
+    );
     let back = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!((back.deleted_at, back.purge_after), (None, None));
-    assert!(!store.reactivate_account(id).await.unwrap());
-    assert!(!store.reactivate_account(AccountId(999)).await.unwrap());
+    assert!(
+        !store
+            .reactivate_account(id, UnixMillis(2000))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .reactivate_account(AccountId(999), UnixMillis(2000))
+            .await
+            .unwrap()
+    );
 
     let uid = store
         .allocate_uid(id, FIRST_UID, UnixMillis(1))
@@ -1402,11 +1493,11 @@ async fn purge_due_removes_only_accounts_past_purge_after(db: &TestDb) {
     let later = account(&store, "later").await.id;
     let kept = account(&store, "kept").await.id;
     store
-        .mark_account_deleted(due, UnixMillis(1), UnixMillis(100))
+        .mark_account_deleted(due, UnixMillis(1), UnixMillis(100), UnixMillis(1))
         .await
         .unwrap();
     store
-        .mark_account_deleted(later, UnixMillis(1), UnixMillis(300))
+        .mark_account_deleted(later, UnixMillis(1), UnixMillis(300), UnixMillis(1))
         .await
         .unwrap();
     for (key, owner) in [("due", due), ("later", later), ("kept", kept)] {
@@ -1447,7 +1538,7 @@ async fn purge_due_takes_accounts_in_purge_after_order(db: &TestDb) {
     for (name, purge_after) in [("first", 300), ("second", 100), ("third", 200)] {
         let id = account(&store, name).await.id;
         store
-            .mark_account_deleted(id, UnixMillis(1), UnixMillis(purge_after))
+            .mark_account_deleted(id, UnixMillis(1), UnixMillis(purge_after), UnixMillis(1))
             .await
             .unwrap();
         ids.push(id);
@@ -2334,7 +2425,12 @@ async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
     let id = account(&store, "venti").await.id;
     for (now, purge_after) in [(10, 100), (50, 500)] {
         store
-            .mark_account_deleted(id, UnixMillis(now), UnixMillis(purge_after))
+            .mark_account_deleted(
+                id,
+                UnixMillis(now),
+                UnixMillis(purge_after),
+                UnixMillis(now),
+            )
             .await
             .unwrap();
     }
@@ -2420,7 +2516,7 @@ async fn purging_an_account_frees_its_names(db: &TestDb) {
         .unwrap()
         .id;
     store
-        .mark_account_deleted(id, UnixMillis(2), UnixMillis(3))
+        .mark_account_deleted(id, UnixMillis(2), UnixMillis(3), UnixMillis(2))
         .await
         .unwrap();
     assert_eq!(store.purge_due(UnixMillis(4)).await.unwrap(), [id]);

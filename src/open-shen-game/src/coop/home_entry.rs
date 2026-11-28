@@ -1242,6 +1242,7 @@ mod tests {
             account: AccountId(1),
             permissions: PermissionSet::empty(),
             created_at: NOW,
+            account_updated_at: Default::default(),
         };
         env.login.locator.insert(OWNER, online);
         let req = HomeEnterReq {

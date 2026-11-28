@@ -1075,7 +1075,7 @@ mod tests {
             .unwrap();
         assert!(present);
         harness.env.shutdown.cancel();
-        within(harness.env.directory.wait()).await;
+        within(harness.env.directory.wait_all()).await;
         assert_eq!(written(harness.dbgate.next_save().await).await, 2);
     }
 
@@ -1097,7 +1097,7 @@ mod tests {
         let mut harness = Harness::new(aborting(aborts_once), config).await;
         harness.log_in_new(7, UID).await;
         harness.env.shutdown.cancel();
-        within(harness.env.directory.wait()).await;
+        within(harness.env.directory.wait_all()).await;
         let save_wait = harness.node.next_status().await;
         assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
@@ -1110,7 +1110,7 @@ mod tests {
         let mut harness = Harness::new(aborting(always_aborts), config).await;
         harness.log_in_new(7, UID).await;
         harness.env.shutdown.cancel();
-        within(harness.env.directory.wait()).await;
+        within(harness.env.directory.wait_all()).await;
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
         assert!(harness.env.login.locator.is_empty());
@@ -1131,7 +1131,7 @@ mod tests {
         let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
         harness.log_in_new(7, UID).await;
         harness.env.shutdown.cancel();
-        within(harness.env.directory.wait()).await;
+        within(harness.env.directory.wait_all()).await;
         let left = within(shutdown::flush(&harness.env)).await.unwrap_err();
         assert_eq!(left, [AggregateKey::Player(Uid(UID))]);
     }
@@ -1469,7 +1469,7 @@ mod tests {
             let (mut harness, world) = logged_in().await;
             dirty(&world).await;
             harness.env.shutdown.cancel();
-            within(harness.env.directory.wait()).await;
+            within(harness.env.directory.wait_all()).await;
             born::saved_offline(&mut harness).await;
             within(shutdown::flush(&harness.env)).await.unwrap();
             assert_eq!(saved_versions(&harness), [(BLOCK.0, 1)]);

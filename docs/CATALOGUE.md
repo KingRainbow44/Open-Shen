@@ -214,10 +214,8 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `an_aborted_leave_saves_nothing_and_keeps_the_player_online`, `an_aborted_leave_keeps_the_session_and_reenters_the_scene`
 - [x] **ACC-252** A held player (no client) whose leave aborts is held again once, then dropped unsaved and reported lost.
   - unit-tested: game `a_held_player_whose_leave_aborts_twice_goes_unsaved_and_is_reported_lost`
-  - blocked: human decision (031 open question 3)
 - [x] **ACC-253** A kick whose leave aborts still closes the session with its reason, unsaved.
   - unit-tested: game `a_kick_whose_leave_aborts_still_closes_with_its_reason`
-  - blocked: human decision (031 open question 2)
 - [x] **ACC-254** A stopping world retries an aborted leave once and reports any player it leaves unsaved as lost.
   - unit-tested: game `a_stopping_world_retries_an_aborted_leave_once`, `a_stopping_world_reports_any_player_it_leaves_unsaved_lost`
 - [x] **ACC-36** The save envelope is Open Shen's own versioned format: parts in tag order, unknown parts kept, format steps run on load, player, block and home blobs never mixed up, retired tags never reused.
@@ -12877,13 +12875,13 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-34** Every `G.sdk.*` rpc (token verify, account lookup, create, permissions, bans, delete, reactivate, authkeys, settings, audit) checks the caller's server kind and refuses other kinds with `BAD_REQUEST`.
   - unit-tested: sdk `verify_token_over_the_broker_returns_the_account_with_its_permissions`, `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`, `a_store_failure_answers_internal_without_the_store_error`, `serving_ends_cleanly_once_shutdown_is_cancelled`
   - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the world, so gate's token verify and game's account lookup pass the caller check.
-- [x] **PLT-244** sdk answers at most 32 `G.sdk.*` rpcs at once per class.
-  - blocked: human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable)
+- [x] **PLT-244** sdk answers at most `[sdk] max_requests_in_flight` (32 by default, 0 refused) `G.sdk.*` rpcs at once per class.
+  - unit-tested: sdk `max_requests_in_flight_defaults_to_32_and_refuses_0`
 - [x] **PLT-245** A game may write only its own region's `clock/<region>` setting, which multi lists.
   - unit-tested: sdk `a_game_puts_only_its_own_region_s_clock_and_multi_lists_it`
 - [ ] **PLT-35** With several sdk instances, account and setting notifies reach receivers in version order (a stale notify is dropped).
-  - partial: notifies are ordered per sdk instance / no version on `AccountInfo`, so a receiver can apply an older notify after a newer one
-  - blocked: human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance)
+  - partial: `AccountInfo.updated_at_ms` is the row's last write (every account write stores it, never below the row's previous stamp plus one), and the gate (per session, from the token check) and the game (per login and online player, for the permission set and the ban and delete kicks) drop an account notify older than what they hold, apply an unstamped (0) one, and kick on any applied notify whose row is banned or deleted / setting notify receivers (dispatch's maintenance windows, the region clock) do not compare `Setting.updated_at_ms`
+  - unit-tested: data `every_standing_write_stamps_updated_at`, `a_write_stamped_behind_the_row_never_moves_updated_at_back`; sdk `account_info_carries_the_row_s_last_write`, `a_ban_written_after_a_later_stamped_write_carries_a_newer_stamp`, `an_account_write_is_stamped_by_the_clock_once_it_holds_the_lock`; gate `a_verified_account_carries_its_row_s_updated_at`, `a_ban_older_than_the_session_s_token_check_kicks_nothing`, `an_unstamped_ban_kicks_a_session_whose_token_check_read_a_stamp`, `a_permissions_change_whose_row_is_banned_or_deleted_kicks`; game `an_account_notify_older_than_what_the_login_read_is_dropped`, `a_permissions_notify_showing_a_ban_kicks_though_the_older_ban_is_dropped`, `an_unstamped_notify_applies_over_a_login_that_read_a_stamp`
 - [x] **PLT-36** Runtime settings (`setting` table, JSON values up to 16 KiB, slash-separated keys) are listed by prefix and published on change; they carry the region clock and maintenance windows.
   - unit-tested: sdk `setting_keys_accept_slash_separated_segments_only`, `a_value_that_is_not_json_or_over_16_kib_is_refused`, `a_setting_put_is_listed_by_prefix_and_published_as_changed`, `an_empty_setting_value_deletes_it`, `a_delete_says_whether_the_setting_existed`
 - [x] **PLT-37** Admin audit rows are appended through sdk, listed newest first (limit up to 1000) and swept after `audit_keep_days`.
@@ -13077,7 +13075,6 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - [x] **In-game:** with two clients logged in on the same gate, walk both at once for a minute; each sees the other move and neither disconnects.
 - [x] **PLT-82** Gate config is checked at load (official KCP defaults, unknown keys, port 0 refused for the advertised `kcp` endpoint, a wildcard advertise host refused, missing keys directory).
   - unit-tested: gate `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`, `kcp_defaults_are_the_official_values`, `kcp_section_maps_every_key_onto_kcp_config`, `advertise_port_zero_is_refused_at_load`, `kcp_endpoint_follows_the_bound_port_unless_advertised`, `a_wildcard_advertise_host_or_bad_domain_is_refused`, `a_missing_key_directory_fails_at_load`
-  - blocked: human decision (026 open question 1: an unset `advertise_host` defaults to `127.0.0.1` or follows the bound address)
 - [x] **PLT-83** The gate exports `open_shen_gate_*` metrics: drops by reason, peaks per window, the largest body per message kind, rejections and encode drops per version and kind; hot-path warnings are throttled to powers of two.
   - unit-tested: gate `a_throttle_logs_on_powers_of_two`, `encode_drops_are_set_per_version_and_kind`, `close_labels_are_snake_case_and_bounded`, `retcodes_are_labelled_by_name`
   - [ ] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
@@ -13126,9 +13123,8 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - unit-tested: gate `held_uid_answers_wait_other_login`
 - [x] **PLT-260** A second login request in flight answers `REPEAT_LOGIN`, and a login with another token `FAIL`; a login past its deadline closes with `LoginUnfinished`.
   - unit-tested: gate `second_login_request_in_flight_is_refused_with_repeat_login`, `login_with_another_token_is_refused_with_fail`, `login_deadline_closes_with_login_unfinished`
-- [x] **PLT-261** A failed tunnel or a client leaving while its session opens aborts the grant at node.
-  - unit-tested: gate `failed_tunnel_aborts_the_login_at_node`, `client_leaving_while_opening_sends_login_abort`
-  - blocked: human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry)
+- [x] **PLT-261** A failed tunnel or a client leaving while its session opens aborts the grant at node; a client leaving while node is still asked (a fresh login or a transfer) ends at once while a task awaits the answer and aborts the grant it returns (the shutdown drain waits for those tasks after unregistering), and a transfer stops retrying.
+  - unit-tested: gate `failed_tunnel_aborts_the_login_at_node`, `client_leaving_while_opening_sends_login_abort`, `client_leaving_while_logging_in_aborts_the_late_grant`, `a_close_while_logging_in_waits_for_no_answer_and_aborts_the_grant_after`, `a_client_leaving_mid_transfer_aborts_the_grant_node_returns`, `a_client_leaving_between_transfer_retries_asks_node_no_more`
 - [x] **PLT-91** The client's transfer fields on a fresh login pass through unless `zero_fresh_transfer_fields` (off by default) zeroes them.
   - unit-tested: gate `fresh_login_keeps_the_clients_transfer_fields_by_default`, `the_switch_zeroes_a_fresh_logins_transfer_fields`, `zero_fresh_transfer_fields_is_off_by_default_and_loads`
 - [ ] **PLT-92** The 7.2 `PlayerLoginReq` and `GetPlayerTokenRsp` carry every official field (`client_token`, the reply's `is_new_player`, `gm_uid`, `account_type`, `reg_platform` and the white list flags).
@@ -13162,9 +13158,8 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - [ ] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client shows the server shutdown prompt, dispatch stops handing out that gate, and logging in again works after it is back.
 - [x] **PLT-98** The gate reports its session count and capacity to node and shuts down when superseded.
   - unit-tested: gate `the_load_report_carries_session_count_and_capacity`, `the_load_report_follows_sessions_opening_and_closing`, `superseded_shuts_the_gate_down`
-- [ ] **PLT-99** A gate or game checks its own broker heartbeat against the region node's server TTL at startup.
-  - partial: node checks its own copy of the key / a split deploy can give a gate or game a heartbeat slower than node's TTL
-  - blocked: human decision (027 open question 1)
+- [x] **PLT-99** Every server checks its own broker heartbeat against the region node's server TTL when it registers, startup included: node's register reply carries `server_ttl_ms`, and a heartbeat over half of it is logged at `error!`.
+  - unit-tested: transport `a_heartbeat_is_too_slow_once_node_s_ttl_holds_fewer_than_two`; node `a_registration_reply_carries_node_s_server_ttl`
 
 ### 14.9 Node: the region registry and login arbitration
 Crates: node, transport (`presence.rs`, `catalogue.rs`). Plans: 028, 011. Milestones: M1, M6.
@@ -13181,10 +13176,10 @@ Crates: node, transport (`presence.rs`, `catalogue.rs`). Plans: 028, 011. Milest
 - [x] **PLT-103** A relogin on another client disconnects the first as a relogin; two racing logins go to one game and only the newer commits; a stale or foreign commit is superseded; a pending login past its deadline or aborted restores the previous entry.
   - unit-tested: node `two_racing_logins_go_to_one_game_and_only_the_newer_commits`, `abort_of_the_newer_racing_login_restores_the_entry_before_both`, `commit_with_a_stale_epoch_is_superseded`, `commit_from_another_game_is_superseded`, `pending_login_past_its_deadline_restores_the_previous_entry`, `abort_restores_the_previous_entry`, `offline_for_the_replaced_epoch_survives_an_aborted_relogin`
   - [ ] **In-game:** log in on client A, then log in to the same account on client B; A is disconnected as a relogin and B's avatar spawns where A stood.
-  - blocked: human decision (028 open questions 3 and 4: report the previous presence while a relogin is pending, and restore it when its target game is purged)
+  - unit-tested: node `a_pending_relogin_is_located_on_the_entry_it_replaces` (`player.locate` reports a pending relogin as the entry it replaces)
+  - blocked: human decision (028 open question 4: restore a pending relogin's previous entry when its target game is purged; asked again, as the case is argued not to arise)
 - [x] **PLT-104** Login epochs increase strictly from the wall clock, stay above every observed epoch, and refuse a re-announced epoch more than 2^32 above the clock.
   - unit-tested: node `epochs_increase_strictly`, `epochs_stay_above_every_observed_epoch`, `a_restarted_clock_starts_above_the_previous_wall_clock_seed`, `an_epoch_more_than_2_pow_32_above_the_clock_is_refused`, `the_lead_limit_stays_where_the_clock_started`
-  - blocked: human decision (028 open questions 1 and 2: require synced clocks on node and server hosts)
 - [x] **PLT-105** A uid can be held (up to 60 s) so logins wait (`WAIT_OTHER_LOGIN`) while an import or block delete runs; holding an online uid is refused.
   - unit-tested: node `a_held_uid_refuses_logins_until_the_hold_expires`, `a_second_hold_extends_the_first`, `holding_an_online_uid_is_refused`, `a_hold_is_capped_at_sixty_seconds`
 - [x] **PLT-106** Co-op and home transfers are arbitrated: to an offline host refused, while still online elsewhere refused, a home transfer goes to the hosting game, then the owner's, then the chooser; home claims carry their own epochs (co-op join: MP 13.2; home visits: HOM 11.2).
@@ -13197,7 +13192,6 @@ Crates: node, transport (`presence.rs`, `catalogue.rs`). Plans: 028, 011. Milest
   - unit-tested: node `node_started_is_published_on_startup`, `logins_are_refused_while_recovering_and_served_after_the_window`, `reannounce_restores_the_online_map`, `reannounce_conflict_keeps_the_higher_epoch_and_reports_the_loser`, `reannounce_conflict_kicks_the_player_on_the_losing_game`, `reannounce_conflict_drops_the_home_on_the_losing_game`, `a_refused_home_the_announcer_holds_is_dropped`; transport `unknown_heartbeat_reregisters_and_reports_a_node_restart`, `node_started_topic_triggers_an_immediate_reregister`
   - see also: PLT-131
   - [ ] **In-game:** while logged in and walking, restart node; keep walking for 30 s without a disconnect; then log in a second account; its avatar spawns once the recovery window has passed.
-  - blocked: human decision (028 open question 5: report a lower-epoch re-announcement on the same game as a conflict)
 - [x] **PLT-109** Only one node runs per region; node keeps the merged command table of every game (names, aliases, the servers registering each) for routing console and admin commands.
   - unit-tested: node `second_node_in_one_region_refuses_to_start`, `a_games_commands_are_listed_with_its_server_id`, `a_command_on_two_games_lists_both_servers`, `command_servers_matches_aliases`, `a_name_only_match_skips_aliases`, `a_downed_games_commands_leave_the_table`
   - [ ] **In-game:** with a region running, start a second node for the same region; it exits naming the running node, and the first keeps serving logins.
@@ -13223,7 +13217,6 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
   - blocked: human decision (029 open question 3: cap or tie `lanes` to the pool size)
 - [x] **PLT-115** Offline ops are appended per uid with a dedup request id (a retried append returns the original seq), listed after a cursor, capped per queue, and trimmed once applied.
   - unit-tested: dbgate `a_retried_append_returns_the_original_seq_as_duplicate`, `the_game_can_append_with_a_request_id`, `an_append_for_a_uid_without_a_player_row_is_no_such_player`, `a_full_queue_answers_queue_full`, `list_returns_ops_after_the_cursor_and_reports_more`, `a_trim_past_the_last_issued_seq_is_answered_fail`
-  - blocked: human decision (029 open question 1: the retcode a trim past the last issued seq answers)
 - [x] **PLT-116** An offline op its handler rejects is parked in the dead-letter list with its reason; operators list, show, replay and discard it.
   - unit-tested: dbgate `a_parked_op_lists_as_dead_with_its_reason`, `parking_the_same_op_twice_changes_nothing`, `dead_ops_of_every_uid_page_in_uid_and_seq_order`, `deleting_a_dead_op_twice_reports_false_the_second_time`, `a_trim_moves_its_dead_seqs_to_the_dead_letter_list_and_deletes_the_rest`, `a_moved_row_without_a_request_id_gets_a_replay_request`
   - [ ] **In-game:** with the player logged out, queue an offline op its handler rejects (an item id the 7.2 data lacks) through the admin CLI, log in; the login completes, the admin dead-letter list shows the op with its reason, and discarding it empties the list.
@@ -13246,7 +13239,6 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
   - unit-tested: dbgate `multi_blob_saves_for_one_owner_run_in_order`, `a_saved_multi_blob_loads_back_by_owner_and_by_key`, `a_multi_blob_save_below_the_stored_version_is_stale_and_names_it`, `deleting_a_multi_blob_twice_reports_false_the_second_time`, `a_multi_blob_round_trips_between_the_wire_and_the_row`
 - [x] **PLT-123** Every request is validated and caller-checked (a bad body answers `BadRequest`); dbgate lists itself with node once serving, drains on shutdown and stops when superseded.
   - unit-tested: dbgate `an_undecodable_request_is_answered_with_bad_request`, `a_request_failing_validation_is_answered_with_bad_request`, `a_subject_refuses_a_kind_its_table_row_does_not_name`, `shutdown_unsubscribes_before_draining`, `dbgate_lists_itself_with_node_after_serving_and_leaves_on_shutdown`, `a_superseded_dbgate_shuts_down`
-  - blocked: human decision (029 open question 2: keep `pub mod ops` public for `tests/ops.rs`, or move the suite into the crate)
 
 ### 14.11 Storage backends and the save blob
 Crates: data, game (`save/envelope.rs`). Plans: 014, 015. Milestones: M1, M6 (MySQL and MongoDB after M6).
@@ -13356,9 +13348,8 @@ Crates: ecs. Plans: 020, 021, 030. Milestones: M1, M6.
 - [x] **PLT-263** Gliding counts the 7.2 client's split glide states (`FLY_IDLE`, `FLY_SLOW`, `FLY_FAST`) as well as official `FLY`, so stamina, the movement type and watcher stats treat them as gliding (stamina: CMB 7.9; movement: WLD-47).
   - unit-tested: ecs `fly_and_the_split_glide_states_are_gliding`, `powered_flight_drops_and_swimming_are_not_gliding`
   - [ ] **In-game:** glide off a cliff for ten seconds; the stamina bar drains while gliding and the avatar lands without a fall-damage hit.
-- [ ] **PLT-156** A wedged world cannot hold the game's shutdown forever, and a deferred closure or zero-delay timer that requeues itself cannot keep its world busy.
-  - partial: timers defer a callback's timer to the next pass / the shutdown wait for the worlds has no bound and a self-deferring closure runs in the same drain
-  - blocked: human decision (030 open questions 2, 3 and 5: bound the world wait by the save drain timeout, keep the schedule rebuild after a panic, cap the deferred drain per wake)
+- [x] **PLT-156** A wedged world cannot hold the game's shutdown forever (the world wait and the save flush share one save drain timeout, the worlds still running are logged, and every server binary stops its runtime with a 5 s bound so a wedged worker thread cannot hold the process), and a deferred closure or zero-delay timer that requeues itself cannot keep its world busy (one drain runs at most `max_signals` deferred calls; timers defer a callback's timer to the next pass).
+  - unit-tested: game `the_shutdown_wait_gives_up_on_a_wedged_world_and_names_it`, `a_wedged_world_and_the_save_flush_share_one_drain_timeout`, `a_self_deferring_closure_cannot_keep_its_world_from_its_inbox`; bootstrap `a_worker_stuck_in_a_poll_does_not_hold_the_runtime_s_stop`
   - plan: 030
 
 ### 14.15 The Lua VM
@@ -13373,9 +13364,9 @@ Crates: lua. Plans: 019, 046, 053, 079. Milestone: M2.
   - unit-tested: lua `an_infinite_loop_stops_with_a_budget_error`, `the_budget_resets_between_calls`, `pcall_and_xpcall_do_not_catch_a_spent_budget`, `a_runaway_allocation_stops_with_a_memory_error`
 - [x] **PLT-160** Condition and action calls run with `context` and `evt` tables and a scoped host; a runtime error names the group and function.
   - unit-tested: lua `context_and_evt_fields_are_visible_to_the_script`, `a_context_kept_past_its_call_errors_when_used`, `a_condition_returning_nil_is_false`, `an_action_returning_nothing_is_zero`, `a_runtime_error_in_an_action_names_the_group_and_function`, `a_call_with_args_passes_its_integers_after_the_context`
+  - unit-tested: script `a_gadget_call_runs_the_controller_with_its_params_and_ids`, `a_from_group_call_runs_the_sources_group_function`, `a_specific_group_call_loads_and_runs_each_listed_group`
   - [x] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters die, kill the monsters; the chest changes to its unlocked state and opens.
   - [ ] **In-game:** walk into a region-triggered group (a seelie at the start of its route); the seelie starts moving when the avatar enters the region.
-  - blocked: human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only)
 - [x] **PLT-161** Group scripts are read into typed configs (monsters, NPCs, gadgets, regions, points, triggers, variables, suites, init config, monster pools) with the official defaults for absent fields, keyed or listed members, and errors naming the file and field.
   - unit-tested: lua `group_extraction_reads_gadgets_triggers_variables_suites_and_init_config`, `absent_fields_read_as_the_official_defaults`, `members_written_as_a_keyed_table_load_in_key_order`, `listed_and_later_keyed_members_load_in_integer_key_order`, `a_missing_variable_value_fails_extraction_naming_path_and_field`, `a_suite_naming_an_undefined_trigger_drops_only_that_entry`, `scene_extraction_pairs_blocks_with_their_rects`, `replacements_extract_each_group_with_the_groups_it_replaces`
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }` (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
@@ -13397,7 +13388,6 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - [ ] **In-game:** start the game server with `resources.path` at the 7.2 pack's `.zip`, log in; the load line shows an elapsed time under 5 s and the avatar spawns in Mondstadt.
 - [x] **PLT-166** A zip pack is read safely: entry and total size caps, names leaving the pack root, duplicate names and symbolic links are refused.
   - unit-tested: resources `an_entry_past_the_cap_or_its_declared_size_is_refused`, `a_zip_whose_entries_declare_more_than_the_pack_cap_is_refused`, `a_zip_entry_name_leaving_the_pack_root_is_refused`, `a_zip_with_two_entries_of_one_name_is_refused`, `a_symbolic_link_entry_is_refused`, `a_zip_without_a_manifest_at_its_root_or_in_one_folder_is_refused`
-  - blocked: human decision (016 open question: reword 001's data principle to name the zip form)
 - [x] **PLT-167** A broken pack fails the load with every error of the area collected, paths relative to the pack root and JSON line and column; dangling references and drop cycles are counted; optional tables load empty when absent.
   - unit-tested: resources `a_load_error_names_the_count_and_the_first_error`, `a_json_syntax_error_reports_the_file_line_and_column`, `an_absent_optional_table_loads_empty`, `an_absent_required_table_is_an_error_naming_the_file`, `a_dangling_reference_is_counted`, `table_from_rows_rejects_a_duplicate_key_naming_file_and_row`, `a_row_with_key_zero_is_dropped_with_a_warning`
   - [ ] **In-game:** put a JSON syntax error into one excel file of a copy of the pack and start the game on it; startup fails naming the file, line and column.

@@ -848,6 +848,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn client_leaving_while_logging_in_aborts_the_late_grant() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert!(matches!(harness.routing.phase, Phase::LoggingIn));
+
+        let handle = harness.core.handle.clone();
+        harness
+            .routing
+            .on_closed(&handle, CloseReason::ClientClose)
+            .await;
+
+        let abort = next_message(&mut aborts).await.message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_close_while_logging_in_waits_for_no_answer_and_aborts_the_grant_after() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let begins = node.serve(&node.route(&node::LOGIN_BEGIN), delivery).await;
+        let mut begins = begins.unwrap();
+        let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+
+        let handle = harness.core.handle.clone();
+        let closed = harness.routing.on_closed(&handle, CloseReason::ClientClose);
+        let quick = std::time::Duration::from_millis(10);
+        tokio::time::timeout(quick, closed)
+            .await
+            .expect("on_closed waited for node's answer");
+
+        let (_, _, _, responder) = begins.next().await.unwrap().into_parts();
+        let granted = LoginBeginRsp {
+            outcome: LoginOutcome::GRANTED,
+            game_server_id: GAME.get(),
+            login_epoch: EPOCH,
+            ..LoginBeginRsp::default()
+        };
+        responder.reply(&granted).await.unwrap();
+        let abort = next_message(&mut aborts).await.message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+    }
+
+    #[tokio::test]
     async fn an_account_ban_while_opening_aborts_the_grant_at_node() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);

@@ -1,6 +1,7 @@
 //! Entering the world, on the world task: restore, the silent stage, the burst, the response.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{
@@ -100,6 +101,8 @@ pub(crate) struct LoginInput {
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
     /// A permissions change since `account.get`, which replaces `permissions` on attach.
     pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
+    /// The attempt's, so the online entry keeps comparing account notifies against it.
+    pub account_updated_at: Arc<AtomicU64>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
     pub protocol_version: ProtocolVersion,
@@ -165,6 +168,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         account: input.account,
         permissions: input.permissions.clone(),
         created_at: input.created_at,
+        account_updated_at: input.account_updated_at.clone(),
     };
     // Before attach: a leave from here on puts its own entry in at this same version.
     if let Some(version) = input.from_wait {
@@ -233,6 +237,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         account: input.account,
         permissions: input.permissions.clone(),
         created_at: input.created_at,
+        account_updated_at: input.account_updated_at.clone(),
     };
     if !attach(cx, &input, online) {
         return Ok(());

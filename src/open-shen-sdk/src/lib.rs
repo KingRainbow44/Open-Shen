@@ -93,7 +93,8 @@ pub async fn start(
         .map_or_else(|| Value::Array(Vec::new()), pack_tiers);
     let shared = Arc::new(config.clone());
     let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
-    let served = broker::serve(&broker, services.clone(), stopping.clone()).await?;
+    let max_in_flight = config.max_requests_in_flight as usize;
+    let served = broker::serve(&broker, services.clone(), max_in_flight, stopping.clone()).await?;
     let mut tasks = JoinSet::new();
     tasks.spawn(async move { Ok(served.await?) });
     let (accounts, audit) = (services.accounts.clone(), services.audit);

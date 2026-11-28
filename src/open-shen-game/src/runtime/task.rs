@@ -162,6 +162,7 @@ impl WorldTask {
                 input = self.rx.recv() => if !self.on_input(input) {
                     break;
                 },
+                () = tokio::task::yield_now(), if self.has_deferred() => self.on_deferred(),
             }
             self.count_aoi();
             if self.state == TaskState::Stopping {
@@ -379,11 +380,16 @@ impl WorldTask {
         self.cx().flush();
     }
 
+    /// At most `max_signals` calls, so a closure that defers itself cannot hold the world.
     fn drain_deferred(&mut self) {
         static SLOW: AtomicU32 = AtomicU32::new(0);
-        while self.state != TaskState::Stopping
-            && let Some(call) = self.next_deferred()
-        {
+        for _ in 0..self.env.config.max_signals {
+            if self.state == TaskState::Stopping {
+                break;
+            }
+            let Some(call) = self.next_deferred() else {
+                break;
+            };
             let (started, faults) = (Instant::now(), major_faults());
             self.guarded("deferred", |task| {
                 call(&mut task.cx());
@@ -403,6 +409,16 @@ impl WorldTask {
             let faults = faults_since(faults);
             warn!("{wake} took {elapsed:?} ({count} slow so far{faults})");
         }
+    }
+
+    fn has_deferred(&mut self) -> bool {
+        self.deferred().is_some_and(|mut calls| calls.len() > 0)
+    }
+
+    /// The calls a capped drain left, as a wake of their own.
+    fn on_deferred(&mut self) {
+        self.begin_wake();
+        self.drain_deferred();
     }
 
     fn next_deferred(&mut self) -> Option<WorldCall> {
@@ -538,6 +554,7 @@ fn advance_pings(world: &mut World, by: Duration) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
     use std::sync::{Arc, Mutex};
 
     use open_shen_ecs::prelude::{
@@ -978,6 +995,40 @@ mod tests {
         assert_eq!(stats.signals, 5);
     }
 
+    const REQUEUES: u32 = 1000;
+
+    fn requeue(world: &mut World, runs: Arc<AtomicU32>) {
+        defer(world, move |cx| {
+            if runs.fetch_add(1, Ordering::Relaxed) + 1 < REQUEUES {
+                requeue(cx.world, runs);
+            }
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_self_deferring_closure_cannot_keep_its_world_from_its_inbox() {
+        let config = RuntimeConfig {
+            max_signals: 5,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(empty_registry(), config);
+        let world = env.directory.get_or_start(big(1), &env);
+        let runs = Arc::new(AtomicU32::new(0));
+
+        let counter = runs.clone();
+        world
+            .run(move |cx| requeue(cx.world, counter))
+            .await
+            .unwrap();
+        let seen = world.run(move |_| runs.load(Ordering::Relaxed)).await;
+
+        let seen = seen.unwrap();
+        assert!(
+            seen < REQUEUES,
+            "{seen} deferred calls ran before the next input"
+        );
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_closure_deferred_by_a_panicking_call_never_runs() {
         let env = env(empty_registry());
@@ -1056,6 +1107,7 @@ mod tests {
             account: open_shen_types::AccountId(1),
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         env.login.locator.insert(Uid(10001), online);
         within(world.finished()).await;
@@ -1088,6 +1140,7 @@ mod tests {
                 account: open_shen_types::AccountId(uid),
                 permissions: open_shen_types::PermissionSet::empty(),
                 created_at: UnixMillis(0),
+                account_updated_at: Default::default(),
             };
             harness.env.login.locator.insert(Uid(uid), online);
         }
@@ -1130,6 +1183,7 @@ mod tests {
             account: open_shen_types::AccountId(10001),
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         harness.env.login.locator.insert(Uid(10001), online);
         within(world.finished()).await;

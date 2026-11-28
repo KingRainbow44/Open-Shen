@@ -739,7 +739,7 @@ assigns one, so `assign_peer` runs first (agent). A failed re-entry is logged at
 retried. A player with no client to re-enter (`GraceExpired`, or `Disconnect` with a zero grace)
 is detached and held again for another reconnect grace, so the leave is retried then; with a zero
 grace it stays present until a relogin rebinds it or the world stops (agent, open question 3).
-The held retry is bounded (assumed, recommended, open question 3): a player held again carries
+The held retry is bounded (human, open question 3): a player held again carries
 `HeldAgain`, and when its next grace expiry aborts too it goes unsaved like a stopping world's
 second abort, logged at `error!` and reported lost (`SaveQueue::report_lost`), the leave going on
 as for an unsaved one. A fresh reconnect hold clears `HeldAgain`. Once `LoginService::stop`
@@ -749,7 +749,7 @@ past every shutdown budget, so the player stays present instead and its world's 
 through `leave_stopping_world`. `ForeignWrite` ignores the abort and despawns, since it saves
 nothing (agent). A kick ignores it too and leaves unsaved, its session closed with the kick's
 reason, since node or an admin may already have handed the uid to another game or barred it
-(agent, open question 2).
+(human, open question 2).
 A stopping world leaves through `leave_stopping_world` instead (human): an aborted extract is
 retried once. A leave of a stopping world that goes unsaved anyway (a second abort, or a
 `Leaving` hook that despawned the player) is logged at `error!` and reported lost
@@ -983,10 +983,11 @@ On the process token (022):
 2. New logins: attempts not yet committed are aborted with node abort and `ServerShutdown`.
 3. Every world gets `WorldInput::Shutdown`; `Stopping` calls `leave_stopping_world(Shutdown)` for
    each present player, so every player lands in the save-wait cache or is reported lost.
-4. `SaveQueue::drained(now + save_drain_timeout)` (60 s, human), cutting save backoffs every
-   second so a dbgate back mid-drain still gets every save. Leftovers, refused saves and players
-   reported lost by a stopping world are logged at `error!` by uid: that is progress lost, and
-   the operator must know.
+4. `SaveQueue::drained` until one `save_drain_timeout` (60 s, human) past the start of step 3's
+   wait for the worlds (030), so a wedged world shortens the drain instead of adding to it,
+   cutting save backoffs every second so a dbgate back mid-drain still gets every save.
+   Leftovers, refused saves and players reported lost by a stopping world are logged at `error!`
+   by uid: that is progress lost, and the operator must know.
 5. Publish the remaining `Offline` statuses, close the broker.
 
 This is `logoutAllOnlinePlayerAndMoveToSaveWait` followed by the official shutdown save check.
@@ -1281,7 +1282,8 @@ Unit tests:
 - `save/cadence.rs`: `a_clean_player_is_not_saved`, `a_dirty_player_waits_for_the_save_interval`,
   `request_save_ignores_the_interval`, `a_home_root_waits_for_the_home_save_interval`.
 - `save/shutdown.rs`: `shutdown_moves_every_present_player_to_save_wait`,
-  `shutdown_reports_aggregates_still_unsaved_at_the_deadline`.
+  `shutdown_reports_aggregates_still_unsaved_at_the_deadline`,
+  `a_wedged_world_and_the_save_flush_share_one_drain_timeout`.
 
 In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the feature each proves:
 
@@ -1396,6 +1398,7 @@ In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the featu
    Recommended: the kick goes ahead unsaved with an `error!`, so a uid node handed to another
    game or a banned account never stays online here (built, agent). Alternative: retry the extract
    once and then go unsaved, as a stopping world does.
+   Answered (human, 11-28-2026): "Keep (recommended)". The kick goes ahead unsaved, as built.
 3. Where does a player go whose leave aborts with no client and a zero reconnect grace? There is
    no grace to hold it for. Recommended: detached and present until a relogin rebinds it or the
    world stops, which retries the leave (built, agent). Alternative: go unsaved at once and be
@@ -1403,7 +1406,8 @@ In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the featu
    be bounded? Assumed, recommended (built): hold again once, then go unsaved with an `error!`
    and `report_lost`, as a stopping world's retry does. Alternative: unbounded, one leave per
    grace while the snapshot keeps failing, each rerunning the `Leaving` hooks and pinning the
-   world.
+   world. Answered (human, 11-28-2026): "Keep (recommended)". The held retry stays bounded to one,
+   as built.
 4. Answered (human): track the highest `total_tick_time` on every ping, as official `onPingReq`
    does, not gated by `ping_checks`; save it with the pivot and send it in
    `PlayerLoginRsp.total_tick_time`.

@@ -672,6 +672,9 @@ Order, each step's failure exiting with the code named:
     `run` inside the server span.
 11. Log the error, or `Ok` before shutdown; `classify`; on `Failed` cancel the token so stray
     tasks stop; `broker.close()`; abort the exporter task; stop the hub; exit.
+12. `block_on_and_stop` stops the runtime with a 5 s `shutdown_timeout` instead of dropping it:
+    a drop joins every worker thread with no bound, so one stuck in a poll (030's wedged world)
+    would hold the process forever (agent). The all-in-one ends the same way.
 
 `--help` prints the usage and `--version` the bootstrap crate's version, which is the workspace
 version every member inherits; both exit 0 without a runtime.
@@ -1108,7 +1111,8 @@ Unit tests in `open-shen-bootstrap`:
 - `entry.rs`: `ok_before_shutdown_is_classified_as_failed`,
   `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`,
   `a_standalone_server_rejects_the_in_process_broker_as_bad_config`,
-  `a_shutdown_while_the_broker_connects_exits_clean_without_running`.
+  `a_shutdown_while_the_broker_connects_exits_clean_without_running`,
+  `a_worker_stuck_in_a_poll_does_not_hold_the_runtime_s_stop`.
 
 Unit tests in `open-shen` (`stages.rs` on paused time):
 

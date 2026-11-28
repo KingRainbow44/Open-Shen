@@ -51,6 +51,9 @@ pub struct SdkConfig {
     /// How far back the wish history lists; 0 lists every record.
     #[serde(default = "defaults::gacha_history_days")]
     pub gacha_history_days: u32,
+    /// Per pool (`token.verify`, the rest); more wait in the subscription buffer, which drops some.
+    #[serde(default = "defaults::max_requests_in_flight")]
+    pub max_requests_in_flight: u32,
     /// Required when `registration = "open"`.
     pub turnstile: Option<TurnstileConfig>,
     /// The last fallback for every country a response names.
@@ -191,6 +194,10 @@ fn validate(config: &SdkConfig) -> Result<(), (&'static str, String)> {
             "login_failures_per_address",
             config.login_failures_per_address.into(),
         ),
+        (
+            "max_requests_in_flight",
+            config.max_requests_in_flight.into(),
+        ),
     ];
     if let Some((key, _)) = nonzero.into_iter().find(|&(_, value)| value == 0) {
         return Err((key, "must be above 0".into()));
@@ -252,6 +259,10 @@ mod defaults {
     /// The six months the official history page shows.
     pub(super) fn gacha_history_days() -> u32 {
         180
+    }
+
+    pub(super) fn max_requests_in_flight() -> u32 {
+        32
     }
 }
 
@@ -335,6 +346,15 @@ kind = "in_process"
         );
         let doc = ConfigDoc::from_parts(&text, Vec::new()).unwrap();
         assert_eq!(rejected_key(load_config(&doc)), "heartbeat_interval_ms");
+    }
+
+    #[test]
+    fn max_requests_in_flight_defaults_to_32_and_refuses_0() {
+        assert_eq!(load("", "").unwrap().max_requests_in_flight, 32);
+        let raised = load("max_requests_in_flight = 64", "").unwrap();
+        assert_eq!(raised.max_requests_in_flight, 64);
+        let zero = load("max_requests_in_flight = 0", "");
+        assert_eq!(rejected_key(zero), "max_requests_in_flight");
     }
 
     #[test]

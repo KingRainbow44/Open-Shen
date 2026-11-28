@@ -58,21 +58,24 @@ const ACCOUNT_BY_EMAIL: &str = concat!(
     " FROM account WHERE email = ?"
 );
 const UPDATE_ACCOUNT: &str = "UPDATE account SET username = ?, email = ?, password_hash = ?, \
-    permissions = ?, password_changed_at = ?, country = ?, updated_at = ? WHERE id = ?";
+    permissions = ?, password_changed_at = ?, country = ?, \
+    updated_at = GREATEST(updated_at + 1, ?) WHERE id = ?";
 const SET_ACCOUNT_PERMISSIONS: &str =
-    "UPDATE account SET permissions = ?, updated_at = ? WHERE id = ?";
-const SET_ACCOUNT_COUNTRY: &str = "UPDATE account SET country = ?, updated_at = ? WHERE id = ?";
-const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = ?, ban_reason = ? WHERE id = ?";
-const MARK_ACCOUNT_DELETED: &str = "UPDATE account SET deleted_at = ?, purge_after = ? \
-    WHERE id = ? AND deleted_at IS NULL";
-const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL \
-    WHERE id = ? AND deleted_at IS NOT NULL";
+    "UPDATE account SET permissions = ?, updated_at = GREATEST(updated_at + 1, ?) WHERE id = ?";
+const SET_ACCOUNT_COUNTRY: &str =
+    "UPDATE account SET country = ?, updated_at = GREATEST(updated_at + 1, ?) WHERE id = ?";
+const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = ?, ban_reason = ?, \
+    updated_at = GREATEST(updated_at + 1, ?) WHERE id = ?";
+const MARK_ACCOUNT_DELETED: &str = "UPDATE account SET deleted_at = ?, purge_after = ?, \
+    updated_at = GREATEST(updated_at + 1, ?) WHERE id = ? AND deleted_at IS NULL";
+const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL, \
+    updated_at = GREATEST(updated_at + 1, ?) WHERE id = ? AND deleted_at IS NOT NULL";
 const ACCOUNTS_DUE: &str = "SELECT id FROM account WHERE purge_after <= ? ORDER BY purge_after, id";
 const DELETE_ACCOUNT_TOKENS: &str = "DELETE FROM account_token WHERE account_id = ?";
 const DELETE_DUE_ACCOUNT: &str = "DELETE FROM account WHERE id = ? AND purge_after <= ?";
 const ACCOUNTS_WITH_PERMISSIONS: &str = "SELECT id FROM account WHERE permissions = ?";
-const REPLACE_PERMISSIONS: &str =
-    "UPDATE account SET permissions = ?, updated_at = ? WHERE id = ? AND permissions = ?";
+const REPLACE_PERMISSIONS: &str = "UPDATE account SET permissions = ?, \
+    updated_at = GREATEST(updated_at + 1, ?) WHERE id = ? AND permissions = ?";
 
 const INSERT_TOKEN: &str = "INSERT INTO account_token \
     (token_key, account_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)";
@@ -439,10 +442,12 @@ impl MySqlStore {
         account: AccountId,
         until: Option<UnixMillis>,
         reason: &str,
+        now: UnixMillis,
     ) -> Result<(), DataError> {
         sqlx::query(SET_ACCOUNT_BAN)
             .bind(until.map(stored_millis))
             .bind(until.map(|_| reason))
+            .bind(stored_millis(now))
             .bind(i64::from(account.0))
             .execute(&self.pool)
             .await?;
@@ -454,18 +459,25 @@ impl MySqlStore {
         account: AccountId,
         now: UnixMillis,
         purge_after: UnixMillis,
+        stamp: UnixMillis,
     ) -> Result<(), DataError> {
         sqlx::query(MARK_ACCOUNT_DELETED)
             .bind(stored_millis(now))
             .bind(stored_millis(purge_after))
+            .bind(stored_millis(stamp))
             .bind(i64::from(account.0))
             .execute(&self.pool)
             .await?;
         Ok(())
     }
 
-    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError> {
+    pub async fn reactivate_account(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
         let updated = sqlx::query(REACTIVATE_ACCOUNT)
+            .bind(stored_millis(now))
             .bind(i64::from(account.0))
             .execute(&self.pool)
             .await?;

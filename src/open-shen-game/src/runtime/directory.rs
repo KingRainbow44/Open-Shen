@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use open_shen_ecs::prelude::{Registry, World, WorldKind};
 use open_shen_resources::ResourcePack;
@@ -334,10 +335,22 @@ impl WorldDirectory {
         unlist
     }
 
-    /// Waits for every world task, once nothing will start another.
-    pub(crate) async fn wait(&self) {
+    /// Waits up to `within` for every world task; past it, the listed worlds still running.
+    pub(crate) async fn wait(&self, within: Duration) -> Result<(), Vec<WorldKey>> {
         self.tasks.close();
-        self.tasks.wait().await;
+        if tokio::time::timeout(within, self.tasks.wait())
+            .await
+            .is_ok()
+        {
+            return Ok(());
+        }
+
+        let worlds = self.worlds();
+        let running = worlds
+            .iter()
+            .filter(|(_, listed)| !listed.handle.finished.is_cancelled())
+            .map(|(key, _)| *key);
+        Err(running.collect())
     }
 
     fn worlds(&self) -> MutexGuard<'_, HashMap<WorldKey, Listed>> {
@@ -371,6 +384,20 @@ impl WorldHandle {
     /// Marks an unserved handle's task as ended.
     pub(crate) fn finish(&self) {
         self.finished.cancel();
+    }
+}
+
+#[cfg(test)]
+impl WorldDirectory {
+    /// Unbounded, so a test's own timeout is what catches a world that never stops.
+    pub(crate) async fn wait_all(&self) {
+        let stuck = self.wait(Duration::MAX).await;
+        stuck.expect("an unbounded wait never gives up");
+    }
+
+    /// A world task that never ends, unlisted, as one wedged while stopping would be.
+    pub(crate) fn wedge(&self) {
+        self.tasks.spawn(std::future::pending::<()>());
     }
 }
 
@@ -458,6 +485,26 @@ mod tests {
         assert_ne!(first.id(), second.id());
         assert_eq!(second.run(|cx| cx.key()).await.unwrap(), big(1));
         assert_eq!(env.directory.get(big(1)).unwrap().id(), second.id());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_shutdown_wait_gives_up_on_a_wedged_world_and_names_it() {
+        let env = env(empty_registry());
+        let stopped = env.directory.get_or_start(big(1), &env);
+        stopped.shutdown().await;
+        let (wedged, _inbox) = WorldHandle::unserved(big(2), 1);
+        let listed = Listed {
+            handle: wedged,
+            handed_out: Instant::now(),
+        };
+        env.directory.worlds().insert(big(2), listed);
+        env.directory.tasks.spawn(std::future::pending::<()>());
+
+        let started = Instant::now();
+        let stuck = env.directory.wait(Duration::from_secs(60)).await;
+
+        assert_eq!(stuck, Err(vec![big(2)]));
+        assert_eq!(started.elapsed(), Duration::from_secs(60));
     }
 
     #[test]

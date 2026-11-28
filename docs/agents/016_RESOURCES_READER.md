@@ -460,7 +460,9 @@ A pack of another format major is server startup behaviour, covered by
 
 - 001's human data principle says "The server reads a pack directory named in its config"; the
   human's later "Ensure that packs can be loaded from a ZIP file." extends it. Should 001's line
-  be reworded to name the zip form too?
+  be reworded to name the zip form too? Answered (human, 11-28-2026): "Yes (recommended)".
+  Checked on 11-28-2026: 001's data principle already reads "a pack directory or a `.zip` of one
+  (016)" (commit `8c2873d06`), so nothing is left to reword.
 
 ## Progress
 

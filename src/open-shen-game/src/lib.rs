@@ -264,10 +264,7 @@ impl GameServer {
         }
         env.login.stop().await;
         worlds.cancel();
-        env.directory.wait().await;
-        let audits = drain_audits(&env.audits, env.login.config.save_drain_timeout());
-        let (flushed, ()) = tokio::join!(save::shutdown::flush(&env), audits);
-        if let Err(left) = flushed {
+        if let Err(left) = save::shutdown::drain(&env).await {
             error!("{} saves were still unacknowledged at shutdown", left.len());
         }
         saver_stop.cancel();
@@ -294,9 +291,12 @@ impl GameServer {
 }
 
 /// Bounded by the save drain, so an audit service that never answers can't hold up shutdown.
-async fn drain_audits(audits: &TaskTracker, within: Duration) {
+pub(crate) async fn drain_audits(audits: &TaskTracker, deadline: tokio::time::Instant) {
     audits.close();
-    if tokio::time::timeout(within, audits.wait()).await.is_err() {
+    if tokio::time::timeout_at(deadline, audits.wait())
+        .await
+        .is_err()
+    {
         warn!(
             "{} audit POSTs still in flight at shutdown, dropped",
             audits.len()
@@ -381,7 +381,7 @@ mod tests {
         let audits = TaskTracker::new();
         audits.spawn(std::future::pending::<()>());
         let started = tokio::time::Instant::now();
-        drain_audits(&audits, Duration::from_secs(60)).await;
+        drain_audits(&audits, started + Duration::from_secs(60)).await;
         assert_eq!(started.elapsed(), Duration::from_secs(60));
     }
 

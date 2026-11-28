@@ -232,6 +232,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180, PLT-282 (the recovered glider pair into `names/excel/`, a change in the resources repository)
+- [ ] **PLT 14.3** Accounts and the account login (M1, M6): PLT-35 (setting notify receivers; account notifies are built)
 
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285
@@ -535,26 +536,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 
-- [ ] human decision (016 open question: reword 001's data principle to name the zip form): PLT-166
 - [ ] human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape): PLT-181
 - [ ] human decision (018: the extraction is still undesigned): PLT-179
-- [ ] human decision (019 open question: what `AbilityLuaCall` passes to `call_with_args`, `param` alone or more; answered for gadgets only): PLT-160
 
-- [ ] human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance): PLT-35
-- [ ] human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable): PLT-244
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
-- [ ] human decision (026 open question 1: an unset `advertise_host` defaults to `127.0.0.1` or follows the bound address): PLT-82
-- [ ] human decision (027 open question 1): PLT-99
-- [ ] human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry): PLT-261
-- [ ] human decision (028 open question 5: report a lower-epoch re-announcement on the same game as a conflict): PLT-108
-- [ ] human decision (028 open questions 1 and 2: require synced clocks on node and server hosts): PLT-104
-- [ ] human decision (028 open questions 3 and 4: report the previous presence while a relogin is pending, and restore it when its target game is purged): PLT-103
-- [ ] human decision (029 open question 1: the retcode a trim past the last issued seq answers): PLT-115
-- [ ] human decision (029 open question 2: keep `pub mod ops` public for `tests/ops.rs`, or move the suite into the crate): PLT-123
+- [ ] human decision (028 open question 4: restore a pending relogin's previous entry when its target game is purged; asked again): PLT-103
 - [ ] human decision (029 open question 3: cap or tie `lanes` to the pool size): PLT-114
-- [ ] human decision (030 open questions 2, 3 and 5: bound the world wait by the save drain timeout, keep the schedule rebuild after a panic, cap the deferred drain per wake): PLT-156
-- [ ] human decision (031 open question 2): ACC-253
-- [ ] human decision (031 open question 3): ACC-252
 - [ ] human decision (033 Q1), human decision (033 Q2): HOM-14
 
 - [ ] human decision (045 open question: `SwitchHealToHPDebtsMixin` payload; live trace 11-28: no payload sent): CMB-71

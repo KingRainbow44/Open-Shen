@@ -26,8 +26,9 @@ and the registration page.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
 - `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit; token
-  verifies and the rest each at most 32 at once; a caller kind outside the rpc's list is refused
-  with `BadRequest`, as is a game's `setting.put` of any key but its own region's
+  verifies and the rest each at most `max_requests_in_flight` (32) at once; a caller kind
+  outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any key
+  but its own region's
   `clock/<region>`; multi lists settings for that clock too), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
   for up to 5 s at shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`

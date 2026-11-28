@@ -61,14 +61,17 @@ pub(crate) async fn watch_presence(
     }
 }
 
-/// The drain hook: `GoAway` on every tunnel, then the presence unregisters.
+/// The drain hook: `GoAway` on every tunnel, the presence unregisters, then late aborts finish.
 pub(crate) async fn drain(deps: Arc<RoutingDeps>, presence: Presence) {
     for tunnel in deps.open_tunnels() {
         if let Err(error) = tunnel.go_away() {
             debug!("go away not sent: {error}");
         }
     }
+
     presence.stop().await;
+    deps.late_aborts.close();
+    deps.late_aborts.wait().await;
 }
 
 /// Once a second until `stop`, the per-version totals the encoders left out.

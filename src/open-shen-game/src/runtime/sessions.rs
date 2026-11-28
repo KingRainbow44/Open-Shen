@@ -787,7 +787,7 @@ mod tests {
         in_world(&env, &gate, 7, 10001).await;
 
         env.shutdown.cancel();
-        within(env.directory.wait()).await;
+        within(env.directory.wait_all()).await;
         match gate.next().await {
             TunnelEvent::Closed { session, reason } => {
                 assert_eq!(session, gate.key(7).session);

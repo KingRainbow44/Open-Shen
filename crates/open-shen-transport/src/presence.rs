@@ -7,7 +7,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, warn};
+use tracing::{debug, error, warn};
 
 use crate::broker::Broker;
 use crate::catalogue::node;
@@ -237,6 +237,16 @@ impl Client {
             );
             return None;
         }
+        let server_ttl = Duration::from_millis(reply.server_ttl_ms);
+        if heartbeat_too_slow(server_ttl, self.interval) {
+            error!(
+                "[broker] heartbeat_interval_ms {} is over half of node's server_ttl_ms {} in {}, \
+                 so node can mark this server down between heartbeats",
+                self.interval.as_millis(),
+                server_ttl.as_millis(),
+                self.scope.as_str()
+            );
+        }
         node
     }
 
@@ -306,6 +316,11 @@ async fn next_started(
     }
 }
 
+/// Node's `load_config` rule, two heartbeats per `server_ttl_ms`; a zero TTL means node said none.
+fn heartbeat_too_slow(server_ttl: Duration, interval: Duration) -> bool {
+    !server_ttl.is_zero() && server_ttl < interval.saturating_mul(2)
+}
+
 fn warn_failure(scope: &Scope, operation: &str, error: &BrokerError) {
     static FAILURES: AtomicU32 = AtomicU32::new(0);
     let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
@@ -328,6 +343,14 @@ mod tests {
     use crate::{BrokerConfig, Sender};
 
     const INTERVAL: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_heartbeat_is_too_slow_once_node_s_ttl_holds_fewer_than_two() {
+        assert!(!heartbeat_too_slow(Duration::from_secs(15), INTERVAL));
+        assert!(!heartbeat_too_slow(Duration::from_secs(10), INTERVAL));
+        assert!(heartbeat_too_slow(Duration::from_millis(9_999), INTERVAL));
+        assert!(!heartbeat_too_slow(Duration::ZERO, INTERVAL));
+    }
 
     fn config() -> BrokerConfig {
         toml::from_str("kind = \"in_process\"").unwrap()

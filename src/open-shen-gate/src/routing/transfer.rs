@@ -12,6 +12,7 @@ use open_shen_transport::proto::{
 use open_shen_transport::tunnel::{OutFrame, SessionId};
 use open_shen_types::{ClientSeq, CloseReason, Uid};
 use tokio::time::{Instant, sleep};
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::metrics::TRANSFERS;
@@ -41,8 +42,10 @@ impl Routing {
         let (deps, context) = (self.deps.clone(), self.context.clone());
         let (uid, session) = (logged_in_uid(handle), handle.id);
         let intent = transfer_intent(uid, &target);
+        let closing = self.closing.clone();
         self.pending = Some(Box::pin(async move {
-            Step::TransferAnswered(begin_transfer(&deps, &context, uid, session, intent).await)
+            let granted = begin_transfer(&deps, &context, uid, session, intent, &closing).await;
+            Step::TransferAnswered(granted)
         }));
         self.phase = Phase::Transferring { target };
         self.deadline = Some(Instant::now() + TRANSFER_DEADLINE);
@@ -112,6 +115,7 @@ async fn begin_transfer(
     uid: Uid,
     session: SessionId,
     intent: login_begin_req::Intent,
+    closing: &CancellationToken,
 ) -> Option<Grant> {
     let mut retry = FIRST_RETRY;
     loop {
@@ -121,7 +125,10 @@ async fn begin_transfer(
         match answer.outcome {
             LoginOutcome::STILL_ONLINE_ELSEWHERE | LoginOutcome::NODE_RECOVERING => {
                 debug!("transfer for {uid} answered {:?}, retrying", answer.outcome);
-                sleep(retry).await;
+                tokio::select! {
+                    () = closing.cancelled() => return None,
+                    () = sleep(retry) => {}
+                }
                 retry = (retry * 2).min(MAX_RETRY);
             }
             outcome => {
@@ -141,9 +148,11 @@ mod tests {
 
     use open_shen_proto::MessageKind;
     use open_shen_transport::catalogue::node;
-    use open_shen_transport::proto::{LoginBeginReq, LoginBeginRsp};
+    use open_shen_transport::proto::{LoginAbortNotify, LoginBeginReq, LoginBeginRsp};
     use open_shen_transport::tunnel::{OutboundBatch, Tunnel, TunnelEvent, TunnelListener};
-    use open_shen_transport::{InProcessBus, ServerId, ServiceKind};
+    use open_shen_transport::{
+        Delivery, InProcessBus, QueueGroup, ServerId, ServiceKind, Subscription,
+    };
     use tokio::task::JoinHandle;
 
     use super::*;
@@ -435,6 +444,59 @@ mod tests {
         assert!(matches!(harness.routing.phase, Phase::Opening { .. }));
         assert_eq!(requests.lock().unwrap().len(), 3);
         assert!(started.elapsed() >= FIRST_RETRY * 3);
+    }
+
+    async fn login_aborts(bus: &InProcessBus) -> Subscription<LoginAbortNotify> {
+        let node = broker(bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let route = node.topic(&node::LOGIN_ABORT);
+        let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        node.subscribe(&route, delivery).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_client_leaving_mid_transfer_aborts_the_grant_node_returns() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, |_| (LoginOutcome::GRANTED, OTHER_GAME)).await;
+        let mut aborts = login_aborts(&bus).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        let _game = routed(&bus, &mut harness, &mut listener).await;
+        assert_eq!(harness.tunnel(TunnelInput::Transfer(to_player(HOST))), None);
+
+        let handle = harness.core.handle.clone();
+        harness
+            .routing
+            .on_closed(&handle, CloseReason::ClientClose)
+            .await;
+
+        let wait = Duration::from_secs(5);
+        let abort = tokio::time::timeout(wait, aborts.next()).await.unwrap();
+        let abort = abort.unwrap().message;
+        assert_eq!((abort.uid, abort.login_epoch), (UID, 72));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_leaving_between_transfer_retries_asks_node_no_more() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let still_online = |_| (LoginOutcome::STILL_ONLINE_ELSEWHERE, GAME);
+        let (requests, _node) = node(&bus, still_online).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        let _game = routed(&bus, &mut harness, &mut listener).await;
+        assert_eq!(harness.tunnel(TunnelInput::Transfer(to_player(HOST))), None);
+        let asking = tokio::time::timeout(FIRST_RETRY / 2, harness.routing.next_step()).await;
+        assert!(asking.is_err());
+        let asked = requests.lock().unwrap().len();
+
+        let handle = harness.core.handle.clone();
+        let closed = harness.routing.on_closed(&handle, CloseReason::ClientClose);
+
+        tokio::time::timeout(TRANSFER_DEADLINE, closed)
+            .await
+            .unwrap();
+        assert_eq!(requests.lock().unwrap().len(), asked);
     }
 
     #[tokio::test]

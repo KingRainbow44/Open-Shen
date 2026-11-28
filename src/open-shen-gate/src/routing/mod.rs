@@ -23,11 +23,14 @@ use open_shen_transport::tunnel::{
     FrameFlags, OutboundBatch, TunnelConnector, TunnelError, TunnelTx,
 };
 use open_shen_transport::{Broker, BrokerError, Context, ServerId};
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid};
+use open_shen_types::{ClientSeq, CloseReason, Uid};
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing::debug;
 
 use crate::routing::refuse::Refusal;
+use crate::routing::token::Verified;
 use crate::session::inbound::ClientHead;
 use crate::session::outbound::Outbound;
 use crate::table::SessionHandle;
@@ -42,6 +45,8 @@ pub(crate) struct RoutingDeps {
     pub sdk_retry_window: Duration,
     pub login_deadline: Duration,
     pub zero_fresh_transfer_fields: bool,
+    /// Closed sessions' waits for a grant node may still return; the drain waits for them last.
+    pub late_aborts: TaskTracker,
     tunnels: Mutex<HashMap<ServerId, Reached>>,
 }
 
@@ -72,6 +77,7 @@ impl RoutingDeps {
             sdk_retry_window,
             login_deadline,
             zero_fresh_transfer_fields,
+            late_aborts: TaskTracker::new(),
             tunnels: Mutex::default(),
         }
     }
@@ -146,7 +152,7 @@ pub(crate) type StepFuture = Pin<Box<dyn Future<Output = Step> + Send>>;
 
 /// The result of the one broker or tunnel step a session has in flight.
 pub(crate) enum Step {
-    Verified(Result<AccountId, Refusal>),
+    Verified(Result<Verified, Refusal>),
     UidFound(Result<Uid, Refusal>),
     LoginAnswered(Result<LoginBeginRsp, BrokerError>),
     /// `None`: refused for good or the broker failed; only the session deadline ends retries.
@@ -225,6 +231,8 @@ pub(crate) struct Routing {
     parked: Vec<(Packet, ClientHead)>,
     /// One trace for every broker message this session's login sends; the uid joins once found.
     context: Context,
+    /// Cancelled by `on_closed`, so a transfer stops asking node between retries.
+    closing: CancellationToken,
 }
 
 impl Routing {
@@ -238,6 +246,7 @@ impl Routing {
             login: None,
             parked: Vec::new(),
             context: Context::new_trace(),
+            closing: CancellationToken::new(),
         }
     }
 
@@ -321,7 +330,8 @@ impl Routing {
 
     /// The client side is gone; tells the game or node, then the session's lease drops.
     pub async fn on_closed(&mut self, handle: &SessionHandle, reason: CloseReason) {
-        self.pending = None;
+        let pending = self.pending.take();
+        self.closing.cancel();
         match std::mem::replace(&mut self.phase, Phase::Closed) {
             Phase::Routed { tunnel } => {
                 let mut batch = OutboundBatch::default();
@@ -333,6 +343,16 @@ impl Routing {
             Phase::Opening { grant, .. } => {
                 let uid = logged_in_uid(handle);
                 login::abort_login(&self.deps, &self.context, uid, grant.epoch).await;
+            }
+            Phase::LoggingIn | Phase::Transferring { .. } => {
+                let (deps, context) = (self.deps.clone(), self.context.clone());
+                let uid = logged_in_uid(handle);
+                // Off the session, so a slow node cannot hold the gate's shutdown drain.
+                self.deps.late_aborts.spawn(async move {
+                    if let Some(grant) = late_grant(pending).await {
+                        login::abort_login(&deps, &context, uid, grant.epoch).await;
+                    }
+                });
             }
             _ => {}
         }
@@ -378,6 +398,15 @@ impl Routing {
     }
 }
 
+/// The grant of a `login.begin` still in flight when the session closed; node holds it pending.
+async fn late_grant(pending: Option<StepFuture>) -> Option<Grant> {
+    match pending?.await {
+        Step::LoginAnswered(Ok(answer)) => login::grant(&answer),
+        Step::TransferAnswered(grant) => grant,
+        _ => None,
+    }
+}
+
 /// Every phase past the token step has one.
 fn logged_in_uid(handle: &SessionHandle) -> Uid {
     *handle
@@ -404,6 +433,7 @@ pub(crate) mod testing {
         BackendConfig, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Route,
         Scope, ServiceKind,
     };
+    use open_shen_types::AccountId;
     use tokio::sync::mpsc;
     use tokio::task::JoinHandle;
     use tokio_util::sync::CancellationToken;

@@ -40,6 +40,13 @@ stacks use:
 The gates speak UDP. A firewall rule or port forward that only covers TCP lets the client
 through the login screens and then fails at the door.
 
+Keep every host's clock synced (NTP or chrony). Node orders logins and server restarts by the
+wall clock: a node restarted on a clock more than about 71 minutes behind the one it replaces
+refuses every login epoch its games re-announce, so they kick everyone, and a server restarted
+within node's 15 s server TTL on a clock behind its dead process is told it is superseded and
+shuts down. sdk hosts count too: with several sdk instances, gates and games order account
+changes (bans, deletes, permission changes) by the stamp each instance writes from its own clock.
+
 ## Configuration
 
 Every server reads one TOML file, with environment variables laid over it; the compose stacks

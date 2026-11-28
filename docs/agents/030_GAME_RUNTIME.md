@@ -348,7 +348,15 @@ The M1 slice loads the pack and skips the script preload: its only consumer is 0
 `ScriptInputs` in the preset, and compiling every script at startup for nobody is waste (agent).
 On `shutdown`, or when the listener ends on its own, it drains the listener, cancels the worlds'
 token (`RuntimeEnv::shutdown`, which every world task watches), waits for the directory's
-`TaskTracker`, then cancels the readers' token and joins the readers. Both tokens are `run`'s own,
+`TaskTracker` for at most 031's `save_drain_timeout_ms` (60 s; `WorldDirectory::wait` returns
+the listed worlds still running past it, and one `error!` names them, an empty list included,
+before they are left behind, human, open question 2), then cancels the readers' token and joins
+the readers. The save flush shares that deadline: `save::shutdown::drain` waits for the worlds,
+then for dbgate's acks, within one `save_drain_timeout` (agent), so the all-in-one's world
+reserve of one drain plus 10 s holds. A world wedged in a synchronous loop keeps its worker thread
+forever, and dropping a runtime joins every worker, so bootstrap's `block_on_and_stop` (every
+server binary and the all-in-one) stops the runtime with a 5 s `shutdown_timeout` and the
+process exits without it. Both tokens are `run`'s own,
 not children of the process token, so a signal cannot stop a world before the drain or a reader
 before the worlds have queued their `ServerShutdown` kicks. A reader whose token is cancelled
 calls `TunnelTx::close` and keeps reading until `Lost`: dropping its `TunnelRx` would end the
@@ -395,6 +403,8 @@ impl WorldDirectory {
     pub fn len(&self) -> usize;
     /// Only while the entry still carries `id`.
     pub(crate) fn remove(&self, key: WorldKey, id: WorldTaskId);
+    /// Waits up to `within` for every world task; past it, the listed worlds still running.
+    pub(crate) async fn wait(&self, within: Duration) -> Result<(), Vec<WorldKey>>;
 }
 
 /// What every world task needs from the process.
@@ -572,7 +582,13 @@ pub fn defer(world: &mut World, f: impl FnOnce(&mut WorldCx) + Send + 'static);
 
 `defer` pushes onto a `Deferred` world resource that the task drains, in push order, after each
 flush; a deferred closure that defers again runs in the same drain, and the drain stops once the
-world is `Stopping` (a deferred call reaching the panic limit). Handlers use it to leave the
+world is `Stopping` (a deferred call reaching the panic limit). One drain runs at most
+`max_signals` calls (human, open question 5); the rest wait for the loop's last `select!` arm,
+which yields once and drains again, so inputs, timers and ticks still get their turn, and a
+leftover call can run after the next inbox input where it used to run before it. A world that
+stops with calls left drops them, as it drops a panicking wake's: at shutdown the stopping drain
+runs at most `max_signals` calls and `stop` drains none, so calls past the cap are dropped where
+all of them used to run. Handlers use it to leave the
 world (logout, 031) or to start async work, which the closure spawns through its owner (036's
 `ServerCalls`, 033's transfer driver) and which comes back with `WorldHandle::run`.
 
@@ -898,7 +914,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_world_handed_out_before_its_unload_deadline_takes_the_call`,
   `inputs_queued_before_process_shutdown_run_before_the_world_stops`,
   `a_world_stopping_on_a_deferred_panic_runs_no_more_deferred_calls`,
-  `a_closure_deferred_by_a_panicking_call_never_runs`.
+  `a_closure_deferred_by_a_panicking_call_never_runs`,
+  `a_self_deferring_closure_cannot_keep_its_world_from_its_inbox`.
 - `runtime/guard.rs`: `a_panicking_handler_does_not_stop_the_world`,
   `signals_left_by_a_panic_are_cleared`, `the_tick_schedule_runs_every_system_after_a_panic`,
   `three_panics_within_a_minute_stop_the_world`, `a_panicking_run_call_returns_panicked`,
@@ -920,7 +937,8 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_new_world_holds_the_registry_and_the_pack`,
   `a_stopping_task_does_not_remove_its_successor_entry`, `a_call_on_a_stopped_world_is_gone`,
   `a_world_whose_init_panics_stops_without_failing_the_caller`,
-  `get_or_start_starts_a_fresh_world_once_shutdown_is_requested`.
+  `get_or_start_starts_a_fresh_world_once_shutdown_is_requested`,
+  `the_shutdown_wait_gives_up_on_a_wedged_world_and_names_it`.
 - `runtime/config.rs`: `no_profile_sets_panic_abort` (reads the root `Cargo.toml`),
   `an_empty_runtime_section_loads_the_defaults`, `an_unknown_runtime_key_is_rejected`.
 - `config.rs`: `a_game_table_with_only_the_tunnel_loads_every_section_default`,
@@ -1034,18 +1052,23 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
    timeout (`[game.login_save] save_drain_timeout_ms`, 60 s) when 031 lands, log the worlds still
    running at `error!`, then stop the readers anyway. Alternative: a `[game.runtime]` key of its
    own now, or leave it to the orchestrator's kill (038's `stop_grace_period`).
+   Answered (human, 11-28-2026): "Bound by save drain timeout (recommended)". Built as
+   recommended (The game server, above); the save flush that follows shares the same deadline.
 3. Rebuilding both schedules after a panic (Panic isolation, step 4) also resets every system's
    `Local` state and its change ticks, so the first run after it sees every component as
    `Added` and `Changed`. Keep the rebuild and accept that resync burst? Recommended: keep it;
    panics are rare, a reused schedule skips systems, and the burst is the same full sync a
    reconnect gets. Alternative: keep the schedules and clear only the executor's completed bits,
-   which bevy 0.20.1 has no API for.
+   which bevy 0.20.1 has no API for. Answered (human, 11-28-2026): "Keep (recommended)". Both
+   schedules are still rebuilt after a panic, as built.
 5. A deferred closure that defers itself again, or a timer callback that schedules a zero-delay
    timer each time, keeps its world busy forever: a deferred closure's own `defer` runs in the
    same drain (World task, above), and timer wakes come first in the loop. Cap the drain per wake?
    Recommended: cap it at `max_signals` calls per wake and wake again at once for the rest; leave
    timers to 020's watermark, which already defers a callback's timer to the next pass.
    Alternative: keep both unbounded and treat a self-requeueing plugin as a bug.
+   Answered (human, 11-28-2026): "Cap at max_signals per wake (recommended)". Built as
+   recommended (World task, above); timers keep 020's watermark.
 
 ## Progress
 

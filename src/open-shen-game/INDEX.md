@@ -38,7 +38,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
   service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown
-  order: logins, worlds, save flush with the audit `POST`s in flight up to the same deadline,
+  order: logins, worlds (up to the save drain timeout, a world still running past it logged and
+  left), save flush with the audit `POST`s in flight up to the same deadline,
   readers), `GameError`, `GameServer::commands`, `GameServer::console`; the console's admin
   subjects, the co-op service and multi's push subscriptions stop before the logins do; after the
   pack load it logs one `quest gate` line with the main, startable and recovered counts. With

@@ -1,5 +1,6 @@
 //! Account standing from sdk: the ban check at login and the ban and delete kicks.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use open_shen_transport::Context;
@@ -8,7 +9,7 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChange, AccountChangedNotify, AccountInfo, GetAccountReq, GetAccountRsp,
 };
-use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, UnixMillis};
+use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use tracing::{debug, warn};
 
 use super::node::kick;
@@ -24,6 +25,7 @@ pub(super) async fn check(
     env: &RuntimeEnv,
     account: AccountId,
     context: &Context,
+    updated_at: &AtomicU64,
 ) -> Result<PermissionSet, Retcode> {
     let request = GetAccountReq {
         key: Some(Key::AccountId(account.0)),
@@ -37,10 +39,13 @@ pub(super) async fn check(
             retcode,
             account: Some(info),
             ..
-        }) if retcode == Retcode::SUCC.0 => match refusal(&info, env.clock.real_now()) {
-            Some(refused) => Err(refused),
-            None => Ok(permissions(&info)),
-        },
+        }) if retcode == Retcode::SUCC.0 => {
+            updated_at.fetch_max(info.updated_at_ms, Ordering::Relaxed);
+            match refusal(&info, env.clock.real_now()) {
+                Some(refused) => Err(refused),
+                None => Ok(permissions(&info)),
+            }
+        }
         Ok(rsp) if SDK_REFUSALS.contains(&Retcode(rsp.retcode)) => Err(Retcode(rsp.retcode)),
         Ok(rsp) => {
             warn!(
@@ -83,33 +88,41 @@ pub(super) fn client_retcode(sdk: Retcode) -> Retcode {
     }
 }
 
-/// A ban or delete kicks the account's logins; a permissions change replaces their set.
+/// A ban or delete, or a change whose row is either, kicks; a permissions change replaces the set.
 pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
-    if let Some(account) = closed_account(&change) {
-        kick_account(env, account);
+    let updated_at = change.account.as_ref().map(|info| info.updated_at_ms);
+    // An sdk older than the stamp sends 0, so its notify is applied unchecked.
+    let updated_at = updated_at.filter(|&stamp| stamp != 0);
+    if let Some(account) = closed_account(&change, env.clock.real_now()) {
+        kick_players(env, account, env.login.uids_of(account, updated_at));
     }
     if change.change == AccountChange::PERMISSIONS
         && let Some(info) = &change.account
     {
         let account = AccountId(info.account_id);
-        let updated = env.login.set_permissions(account, &permissions(info));
+        let set = permissions(info);
+        let updated = env.login.set_permissions(account, &set, updated_at);
         debug!("account {account} permissions changed for {updated} online players");
     }
 }
 
 /// Kicks every login attempt and present player of `account` with `ServerKick`.
 pub(super) fn kick_account(env: &RuntimeEnv, account: AccountId) {
-    let uids = env.login.uids_of(account);
+    kick_players(env, account, env.login.uids_of(account, None));
+}
+
+fn kick_players(env: &RuntimeEnv, account: AccountId, uids: Vec<Uid>) {
     debug!("account {account} closed, kicking {} players", uids.len());
     for uid in uids {
         kick(env, uid, CloseReason::ServerKick);
     }
 }
 
-/// The account a `BANNED` or `DELETED` change closes.
-fn closed_account(change: &AccountChangedNotify) -> Option<AccountId> {
-    let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change);
+/// The account a `BANNED` or `DELETED` closes, or any change whose row sdk would refuse.
+fn closed_account(change: &AccountChangedNotify, now: UnixMillis) -> Option<AccountId> {
     let account = change.account.as_ref()?;
+    let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change)
+        || refusal(account, now).is_some();
     closes.then_some(AccountId(account.account_id))
 }
 
@@ -118,7 +131,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_transport::proto::{CommitOutcome, LoadPlayerRsp, LoginCommitRsp};
-    use open_shen_types::Uid;
     use tokio_util::sync::CancellationToken;
 
     use super::*;
@@ -185,7 +197,7 @@ mod tests {
 
     #[test]
     fn only_bans_and_deletes_close_an_account() {
-        let closed = |kind| closed_account(&change(7, kind));
+        let closed = |kind| closed_account(&change(7, kind), NOW);
         assert_eq!(closed(AccountChange::BANNED), Some(AccountId(7)));
         assert_eq!(closed(AccountChange::DELETED), Some(AccountId(7)));
         assert_eq!(closed(AccountChange::PERMISSIONS), None);
@@ -194,7 +206,7 @@ mod tests {
             change: AccountChange::BANNED,
             ..AccountChangedNotify::default()
         };
-        assert_eq!(closed_account(&unnamed), None);
+        assert_eq!(closed_account(&unnamed, NOW), None);
     }
 
     /// Logs in a new player `uid` of `account` with sdk showing it in good standing.
@@ -275,6 +287,89 @@ mod tests {
         assert_eq!(held(&harness, 10001), give);
         assert_eq!(held(&harness, 10002), give);
         assert_eq!(held(&harness, 10003), PermissionSet::empty());
+        harness.shutdown().await;
+    }
+
+    fn stamped(account_id: u32, kind: AccountChange, updated_at_ms: u64) -> AccountChangedNotify {
+        let mut notify = change(account_id, kind);
+        let info = notify.account.as_mut().unwrap();
+        info.permissions = "command.give".to_owned();
+        info.updated_at_ms = updated_at_ms;
+        notify
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_notify_older_than_what_the_login_read_is_dropped() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_account_login(7, 10001, 500);
+        sdk.answer(AccountInfo {
+            updated_at_ms: 20,
+            ..good_standing(500)
+        })
+        .await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
+
+        on_account_changed(&harness.env, stamped(500, AccountChange::BANNED, 10));
+        on_account_changed(&harness.env, stamped(500, AccountChange::PERMISSIONS, 10));
+        assert_eq!(held(&harness, 10001), PermissionSet::empty());
+        on_account_changed(&harness.env, stamped(500, AccountChange::PERMISSIONS, 20));
+
+        let give = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(held(&harness, 10001), give);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(harness.env.login.locator.get(Uid(10001)).is_some());
+        harness.shutdown().await;
+    }
+
+    /// Logs `account` in as uid 10001 on session 7, sdk answering with `updated_at_ms`.
+    async fn log_in_read_at(
+        harness: &mut Harness,
+        sdk: &mut Sdk,
+        account: u32,
+        updated_at_ms: u64,
+    ) {
+        harness.start_account_login(7, 10001, account);
+        sdk.answer(AccountInfo {
+            updated_at_ms,
+            ..good_standing(account)
+        })
+        .await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_permissions_notify_showing_a_ban_kicks_though_the_older_ban_is_dropped() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in_read_at(&mut harness, &mut sdk, 500, 5).await;
+        let mut banned_row = stamped(500, AccountChange::PERMISSIONS, 20);
+        banned_row.account.as_mut().unwrap().banned_until_ms = u64::MAX;
+
+        on_account_changed(&harness.env, banned_row);
+        on_account_changed(&harness.env, stamped(500, AccountChange::BANNED, 10));
+
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        until(|| harness.env.login.locator.get(Uid(10001)).is_none()).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unstamped_notify_applies_over_a_login_that_read_a_stamp() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in_read_at(&mut harness, &mut sdk, 500, 20).await;
+
+        on_account_changed(&harness.env, stamped(500, AccountChange::PERMISSIONS, 0));
+        let give = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(held(&harness, 10001), give);
+        on_account_changed(&harness.env, stamped(500, AccountChange::BANNED, 0));
+
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
         harness.shutdown().await;
     }
 

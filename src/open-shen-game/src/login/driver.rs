@@ -1,7 +1,7 @@
 //! One login attempt per session: the request, the commit at node, the load, the world.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use metrics::counter;
@@ -96,6 +96,7 @@ pub(crate) struct Attempt {
     pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
     pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
+    pub account_updated_at: Arc<AtomicU64>,
     pub committed: Arc<AtomicBool>,
 }
 
@@ -148,6 +149,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         reason,
         kick,
         granted,
+        account_updated_at,
         committed: committed_flag,
     } = attempt;
     let uid = opened.uid;
@@ -162,7 +164,8 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
-    let checked = Box::pin(async { Ok(account::check(&env, opened.account, &context).await) });
+    let checked = account::check(&env, opened.account, &context, &account_updated_at);
+    let checked = Box::pin(async { Ok(checked.await) });
     let checked = before_commit(checked, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
@@ -217,6 +220,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         from_wait: None,
         kick: kick.clone(),
         granted: granted.clone(),
+        account_updated_at: account_updated_at.clone(),
         hotfix: hotfix.clone(),
         protocol_version: protocol_version.clone(),
         offline_ops: Vec::new(),
@@ -860,6 +864,7 @@ mod tests {
             account: open_shen_types::AccountId(10001),
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: open_shen_types::UnixMillis(42),
+            account_updated_at: Default::default(),
         };
         harness.env.login.locator.insert(Uid(10001), online);
         harness.start_login(7, 10001);

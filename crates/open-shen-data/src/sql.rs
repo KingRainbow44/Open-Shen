@@ -30,6 +30,19 @@ macro_rules! account_columns {
     };
 }
 
+/// `GREATEST(updated_at + 1, $n)`: SQLite has no `GREATEST`, Postgres no two-argument `MAX`.
+macro_rules! stamp {
+    ($param:literal) => {
+        concat!(
+            "updated_at = CASE WHEN updated_at >= ",
+            $param,
+            " THEN updated_at + 1 ELSE ",
+            $param,
+            " END"
+        )
+    };
+}
+
 const CREATE_ACCOUNT: &str = concat!(
     "INSERT INTO account (username, email, password_hash, permissions, created_at, updated_at) \
      VALUES ($1, $2, $3, $4, $5, $5) RETURNING ",
@@ -46,26 +59,47 @@ const ACCOUNT_BY_EMAIL: &str = concat!(
     account_columns!(),
     " FROM account WHERE email = $1"
 );
-const UPDATE_ACCOUNT: &str = "UPDATE account SET username = $2, email = $3, password_hash = $4, \
-    permissions = $5, password_changed_at = $6, country = $7, updated_at = $8 WHERE id = $1";
+const UPDATE_ACCOUNT: &str = concat!(
+    "UPDATE account SET username = $2, email = $3, password_hash = $4, permissions = $5, \
+     password_changed_at = $6, country = $7, ",
+    stamp!("$8"),
+    " WHERE id = $1"
+);
 const SET_ACCOUNT_PERMISSIONS: &str = concat!(
-    "UPDATE account SET permissions = $2, updated_at = $3 WHERE id = $1 RETURNING ",
+    "UPDATE account SET permissions = $2, ",
+    stamp!("$3"),
+    " WHERE id = $1 RETURNING ",
     account_columns!()
 );
-const SET_ACCOUNT_COUNTRY: &str =
-    "UPDATE account SET country = $2, updated_at = $3 WHERE id = $1 RETURNING id";
-const SET_ACCOUNT_BAN: &str = "UPDATE account SET banned_until = $2, ban_reason = $3 WHERE id = $1";
-const MARK_ACCOUNT_DELETED: &str = "UPDATE account SET deleted_at = $2, purge_after = $3 \
-    WHERE id = $1 AND deleted_at IS NULL";
-const REACTIVATE_ACCOUNT: &str = "UPDATE account SET deleted_at = NULL, purge_after = NULL \
-    WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
+const SET_ACCOUNT_COUNTRY: &str = concat!(
+    "UPDATE account SET country = $2, ",
+    stamp!("$3"),
+    " WHERE id = $1 RETURNING id"
+);
+const SET_ACCOUNT_BAN: &str = concat!(
+    "UPDATE account SET banned_until = $2, ban_reason = $3, ",
+    stamp!("$4"),
+    " WHERE id = $1"
+);
+const MARK_ACCOUNT_DELETED: &str = concat!(
+    "UPDATE account SET deleted_at = $2, purge_after = $3, ",
+    stamp!("$4"),
+    " WHERE id = $1 AND deleted_at IS NULL"
+);
+const REACTIVATE_ACCOUNT: &str = concat!(
+    "UPDATE account SET deleted_at = NULL, purge_after = NULL, ",
+    stamp!("$2"),
+    " WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id"
+);
 const ACCOUNTS_DUE: &str =
     "SELECT id FROM account WHERE purge_after <= $1 ORDER BY purge_after, id";
 const DELETE_ACCOUNT_TOKENS: &str = "DELETE FROM account_token WHERE account_id = $1";
 const DELETE_DUE_ACCOUNT: &str =
     "DELETE FROM account WHERE id = $1 AND purge_after <= $2 RETURNING id";
 const REPLACE_PERMISSIONS: &str = concat!(
-    "UPDATE account SET permissions = $2, updated_at = $3 WHERE permissions = $1 RETURNING ",
+    "UPDATE account SET permissions = $2, ",
+    stamp!("$3"),
+    " WHERE permissions = $1 RETURNING ",
     account_columns!()
 );
 
@@ -385,11 +419,13 @@ where
         account: AccountId,
         until: Option<UnixMillis>,
         reason: &str,
+        now: UnixMillis,
     ) -> Result<(), DataError> {
         sqlx::query(SET_ACCOUNT_BAN)
             .bind(i64::from(account.0))
             .bind(until.map(stored_millis))
             .bind(until.map(|_| reason))
+            .bind(stored_millis(now))
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -400,19 +436,26 @@ where
         account: AccountId,
         now: UnixMillis,
         purge_after: UnixMillis,
+        stamp: UnixMillis,
     ) -> Result<(), DataError> {
         sqlx::query(MARK_ACCOUNT_DELETED)
             .bind(i64::from(account.0))
             .bind(stored_millis(now))
             .bind(stored_millis(purge_after))
+            .bind(stored_millis(stamp))
             .execute(&self.pool)
             .await?;
         Ok(())
     }
 
-    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError> {
+    pub async fn reactivate_account(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
         let row = sqlx::query(REACTIVATE_ACCOUNT)
             .bind(i64::from(account.0))
+            .bind(stored_millis(now))
             .fetch_optional(&self.pool)
             .await?;
         Ok(row.is_some())

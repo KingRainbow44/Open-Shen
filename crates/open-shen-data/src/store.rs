@@ -137,8 +137,9 @@ impl Store {
         account: AccountId,
         until: Option<UnixMillis>,
         reason: &str,
+        now: UnixMillis,
     ) -> Result<(), DataError> {
-        forward!(self.set_account_ban(account, until, reason))
+        forward!(self.set_account_ban(account, until, reason, now))
     }
 
     pub async fn mark_account_deleted(
@@ -146,12 +147,17 @@ impl Store {
         account: AccountId,
         now: UnixMillis,
         purge_after: UnixMillis,
+        stamp: UnixMillis,
     ) -> Result<(), DataError> {
-        forward!(self.mark_account_deleted(account, now, purge_after))
+        forward!(self.mark_account_deleted(account, now, purge_after, stamp))
     }
 
-    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError> {
-        forward!(self.reactivate_account(account))
+    pub async fn reactivate_account(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        forward!(self.reactivate_account(account, now))
     }
 
     /// Removes accounts whose `purge_after` has passed, oldest first, and their tokens.

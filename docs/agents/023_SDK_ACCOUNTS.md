@@ -154,6 +154,7 @@ delete_grace_secs = 604800        # 7 days before a deleted account is purged
 login_failures_per_account = 5    # per 15 minutes, then refused until the window passes
 login_failures_per_address = 20   # per 15 minutes; IPv6 counted per /64
 audit_keep_days = 365             # 0 keeps audit rows forever
+max_requests_in_flight = 32       # G.sdk.* rpcs at once, per pool (token.verify, the rest); not 0
 [sdk.turnstile]                   # required when registration = "open"
 site_key = "0x4AAAAAAA..."
 secret_file = "/run/secrets/turnstile.secret"   # human: never inline, like 012's hub secret
@@ -194,6 +195,8 @@ pub struct SdkConfig {
     pub login_failures_per_address: u32,
     #[serde(default = "defaults::audit_keep_days")]
     pub audit_keep_days: u32,
+    #[serde(default = "defaults::max_requests_in_flight")]
+    pub max_requests_in_flight: u32,
     pub turnstile: Option<TurnstileConfig>,
     // 024's keys: country, geoip, static_dir, announcements, gacha_history_days, pack_path
     pub http: HttpConfig,                       // bootstrap's, the same `[*.http]` dispatch reads
@@ -714,6 +717,7 @@ message AccountInfo {
   uint64 banned_until_ms = 6; // 0: not banned, u64::MAX: permanent
   string ban_reason = 7;
   uint64 deleted_at_ms = 8;   // 0: not deleted
+  uint64 updated_at_ms = 9;   // the last write; receivers drop a notify older than they hold
 }
 
 message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
@@ -893,7 +897,20 @@ Each account write that publishes (permissions, replace, ban, delete) queues its
 row it committed, and unban and reactivate take the same lock, so one sdk instance publishes its
 changes in commit order. A `BANNED` or `DELETED` is queued only while its row still shows the ban
 or the deletion, since gate and game kick on the kind alone. Instances do not order their
-publishes against each other (open question).
+publishes against each other, so `AccountInfo.updated_at_ms` orders them for the receivers
+(human, open question 2): it is the row's `updated_at`. Every account write, `set_country` and
+014's `update_account` included, stores `GREATEST(updated_at + 1, now)` (MongoDB: `$max`), so
+the stamp never moves back on a row, whatever clock or lock order wrote it (agent); the writes
+that hold the write lock take their stamp from the clock once they hold it (014's
+`set_account_ban`, `mark_account_deleted` and `reactivate_account` take one). A receiver keeps
+the stamp of what it last applied for each player and drops an older notify: the gate per
+session, from `VerifyTokenRsp.account` (027), kicking only sessions whose verified stamp is not
+newer; the game per login attempt and online player, from `GetAccountRsp` at login and from each
+notify it applies, for the permission cache (034) and the ban and delete kicks (031). An equal
+stamp is applied, and a 0 stamp is an sdk from before the field, so it is always applied. Any
+notify a receiver applies whose row is banned or deleted kicks too, whatever its kind, so a ban
+whose own notify lost the race to a later permissions change still closes the player (agent).
+025 subscribes to no account notify.
 
 ### Runtime settings (`settings.rs`)
 
@@ -1309,11 +1326,16 @@ In-game checks live in `docs/CATALOGUE.md` (14, Platform) under the feature each
   caller times out; a request that waited past its caller's timeout still runs, since the broker
   context carries no deadline. Recommended: keep the constants. Alternative: an
   `sdk.max_requests_in_flight` key, or the database pool size, which 014 does not expose.
+  Answered (human, 11-28-2026): "Config key". `[sdk] max_requests_in_flight` (32 by default, 0
+  refused at load) replaces `MAX_IN_FLIGHT`: `broker::serve` takes it and sizes both pools,
+  `G.sdk.token.verify`'s and the one every other rpc shares, from it.
 - With several sdk instances, account and setting notifies are ordered per instance only, so a
   receiver can see an older notify after a newer one. `Setting.updated_at_ms` exists but is each
   instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a
   version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
   than what they hold. Alternative: document that sdk runs as a single instance.
+  Answered (human, 11-28-2026): "Add updated_at/version to AccountInfo (recommended)". Built as
+  `updated_at_ms` from the row's `updated_at` (Broker operations, above).
 
 ## Progress
 

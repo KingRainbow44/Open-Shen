@@ -435,6 +435,7 @@ mod tests {
             account: open_shen_types::AccountId(1),
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         env.login.locator.insert(OWNER, online);
         world
