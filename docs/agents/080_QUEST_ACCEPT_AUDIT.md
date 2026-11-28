@@ -1738,4 +1738,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
     stalls 70150, 77129 and 77242) and 7710001 to 7710003 (7716017, 7715904, 7720301 and
     7011801 to 7011815, finish `EQUAL 1`, 7011801 `EQUAL 0`; stalls 77160 and 77203). Those five
     stalls and the six above make wave51's 11 `GlobalVarNeverSet` stalls.
-
+- [11-28-2026] (07:14:35) L25-1, QST-280's 6008 check: 600713 finished but 6008 never started,
+  though B11's `Inferred` 600801 row (`STATE_EQUAL` 600713 3) held. Not an accept row fault: the
+  gate refused 6008 for 600802's finish exec `SET_OPEN_STATE_V2`, which had no handler. 059
+  recovers it and `BATCH_SET_OPEN_STATE` (059, 11-28 06:59:43), so 6008 and 6024 are startable on
+  the 7.2.0-wave52 pack (2,066 to 2,068 startable mains). 600713's own forced accept still passes
+  `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES`, both unrecovered (059, 079). The B11 rows
+  stand; QST-280's check is marked fixed for rerun.

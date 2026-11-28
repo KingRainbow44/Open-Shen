@@ -7615,8 +7615,12 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `set_is_game_time_locked_sets_the_prop_and_locks_the_world_clock`
   - [ ] **In-game:** once main 466 runs, finish step 46609 (finish exec `SET_IS_GAME_TIME_LOCKED` 1); the time menu refuses a change until 46618 finishes (its exec unlocks it).
     - blocked: server data (079 "Quest accept data")
-- [x] **QST-217** `SET_OPEN_STATE` opens or closes an open state.
+- [x] **QST-217** `SET_OPEN_STATE` opens or closes an open state; the recovered `SET_OPEN_STATE_V2` sets any value (6001 takes 2) and `BATCH_SET_OPEN_STATE` sets each listed state to its value in order, one `OpenStateChangeNotify` each.
+  - unit-tested: player-quest `set_open_state_v2_sets_any_value_with_a_change_notify`, `batch_set_open_state_sets_each_pair_in_order_with_a_notify_each`, `batch_set_open_state_writes_nothing_on_an_uneven_or_bad_list`
   - [ ] **In-game:** in Act I's 353, finish step 35311 (finish execs open states 1 and 2); `OpenStateUpdateNotify` carries both as open, and they stay open after a relog.
+  - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>`, `quest finish 600713 @<uid>`, then `quest finish 600801 @<uid>` and `quest finish 600802 @<uid>` (`SET_OPEN_STATE_V2` 6001 to 1); an `OpenStateChangeNotify` carries open state 6001 at 1, and the login `OpenStateUpdateNotify` still does after a relog.
+  - [ ] **In-game:** `quest accept 602410 --force @<uid>` then `quest finish 602410 @<uid>` (`SET_OPEN_STATE_V2` 6001 to 1, then 6002 to 1); two `OpenStateChangeNotify`, 6001 at 1 then 6002 at 1.
+  - [ ] **In-game:** `quest accept 602220 --force @<uid>` then `quest finish 602220 @<uid>` (`BATCH_SET_OPEN_STATE` 6310, 6309, 6308 and 6303 to 1); four `OpenStateChangeNotify` in that order, each at 1 (fewer if the client had opened one already), and after a relog the login `OpenStateUpdateNotify` holds all four at 1.
 - [x] **QST-218** `SET_IS_FLYABLE` lets the player glide.
   - [x] **In-game:** on a fresh account in Act I's 356, finish step 35604 (`SET_IS_FLYABLE` 1); the glider opens on the next jump from a height.
 - [x] **QST-219** `SET_IS_WEATHER_LOCKED` locks or unlocks the weather.
@@ -8002,6 +8006,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - partial: Archon, story and event mains only / world quest, hangout, event and commission entrances, hidden steps and the 22 mains the batch rule held back wait on a recording (079)
   - unit-tested: player-quest `accept_text` (15 tests)
   - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>` then `quest finish 600713 @<uid>`; main 6008 (The Dark Side of Memory) starts on its own at 600801, and played to its end each objective can be finished and the quest leaves the log.
+    - FAIL 2026-11-28 L25-1: 600713 finished (state 3, `FinishedParentQuestUpdateNotify` for 6007) but nothing of 6008 followed; `quest-report --live --main 6008` gave `Unsupported(Exec(SetOpenStateV2))`. Fixed for rerun: 600802's finish exec `SET_OPEN_STATE_V2` and its sibling `BATCH_SET_OPEN_STATE` are recovered (QST-217), so 6008 has no block left.
   - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 1402911 --force @<uid>` then `quest finish 1402911 @<uid>`; main 14030 (The Truth of What Was) starts on its own at 1403001, and played to its end each objective can be finished and the quest leaves the log.
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)

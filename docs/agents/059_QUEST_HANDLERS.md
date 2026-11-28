@@ -1118,6 +1118,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     18:19:34 and 21:43:22; the 7.2 client does not run them, so 079's capture decides).
   - [ ] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): ambiguous, not built (Progress
     11-23 on `feat/world-gadget-vehicle-feeds`).
+  - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [x] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
@@ -1157,6 +1158,13 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   waits for a fresh room entry when the step starts with the player already in X, and 3038/303804
   needs all four of 20343 to 20346 visited; which combination the 7.2 export dropped is server
   data (079 "Quest accept data").
+
+- Should a main stay blocked by an exec type with no handler? Official 3.4's
+  `PlayerQuestComp::execAction` skips such a type (`default:`), and so does the run; only the
+  gate blocks, by this plan's rule and the human note "mark newer quests blocked". Making the
+  gate's exec check an off-by-default switch (001 principle 3) would unblock 396 of the
+  7.2.0-wave52 pack's mains, whose only blocks are post-3.4 execs, `UNLOCK_MIRROR_AVATAR_TEAM`
+  the most (183 mains); each would then run without that effect. Until answered the gate blocks.
 
 ## Progress
 
@@ -2691,3 +2699,58 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     the current scene is not `params[0]`, so official fails it the same way. The step is meant to
     start inside dungeon 1212 (802101 finishes on `ENTER_DUNGEON`); the forced accept outside it
     is the cause. No change.
+- [11-28-2026] (06:59:43) L25-1 on `fix/player-quest-unsupported-execs`, design. Main 6008 never
+  started: its gate refuses `SET_OPEN_STATE_V2` (600802's finish exec `["6001", "1"]`). On the
+  7.2.0-wave52 pack, 438 mains carry an exec with no handler, 396 of them blocked by nothing else;
+  49 post-3.4 exec types have no handler, none of them in official 3.4's `QuestExecType` (76
+  names). Mains each blocks, and steps using it: `UNLOCK_MIRROR_AVATAR_TEAM` 183 (875),
+  `SET_MAP_LAYER_UNLOCK_STATE` 101 (174), `SET_IS_GAME_TIME_LOCKED_V2` 60 (169),
+  `UNLOCK_AVATAR_TEAM_V2` 45 (120), `EXIT_VEHICLE` 26 (57), `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24
+  (28), `DEL_SCENE_TEMP_RES` 18 (21), `ENTER_VEHICLE` 18 (23),
+  `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` 14 (23), `SET_TPS_GLASSES_CHAT_PROGRESS` 13 (15),
+  `LOCK_MIRROR_AVATAR_TEAM` 12 (14), `CHANGE_PLAYER_TRAIN_FIGURE_SGV` 11 (11), `SET_OPEN_STATE_V2`
+  8 (13), `BATCH_SET_OPEN_STATE` 6 (20), `UNLOCK_EVENTS_ITEM` 6 (43),
+  `CLEAR_PERSISTENT_DUNGEON_SCENE` 6 (6), `CLEAR_VEHICLE` 6 (23), `SET_WORKER_NOTEBOOK_DATA_VALUE`
+  6 (14), `CLEAR_FEATURE_TAG_VEHICLE` 5 (13), `DEFERRED_DUNGEON_NOTIFY_GROUP_LUA` 5 (5),
+  `ENABLE_HOLY_SOIL_MAP_REGION` 5 (10), `ADD_ABYSS_WAR_ACCOUNT_DATA` 4 (41),
+  `SET_ABYSS_WAR_LEVEL_STATE` 4 (34), `DEFERRED_DUNGEON_REFRESH_GROUP_SUITE` 4 (12),
+  `ACTIVATE_SCENERY` 4 (6), `SET_ABYSS_WAR_LIMIT_REGION_STATE` 3 (26),
+  `DISABLE_HOLY_SOIL_MAP_REGION` 3 (9), `MODIFY_DUNGEON_EXIT_POINT` 3 (9),
+  `ACTIVATE_PERSISTENT_DUNGEON_SCENE` 3 (3), `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM_V2` 3 (3),
+  `CREATE_VEHICLE` 2 (2), `LOCK_AVATAR_TEAM_V2` 2 (3), `ADD_ALCHEMY_SIM_CROP` 2 (2),
+  `SHOW_MAP_LAYER_GROUP` 2 (2), and one main each for `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM_V2`,
+  `UNIQUE_RANDOM_QUEST_VAR`, `SET_LIMIT_REGION_STATE`, `SET_IS_DIVEABLE`,
+  `ENTER_AQUARIUM_DIVING_DUNGEON`, `UNLOCK_SCENE_MP`, `SET_SCENE_VAR`, `UNLOCK_TPS_AVATAR`,
+  `CHANGE_AVATAR_COSTUME`, `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE`, `BEGIN_HOLY_SOIL`,
+  `FINISH_HOLY_SOIL` and the three other `DEFERRED_DUNGEON_*` execs.
+  - Evidence, the open state pair: 22 `SET_OPEN_STATE_V2` uses (12 finish, 10 fail), all
+    `[open state, value]` over seven ids, values 0, 1 and 2; 24 `BATCH_SET_OPEN_STATE` uses,
+    all a `,` list of open states and a `,` list of as many values, 0 to 2 (602219:
+    `6310,6309,6308,6303` to `1,1,1,0`). Every id is an `OpenStateConfigData` row. Value 2
+    is what the 3.4 sibling's `strVecToNum<bool>` refuses; official `setOpenState(id, value,
+    notify)` itself takes any `u32`, and the 7.2 `OpenStateChangeNotify` and the stored map are
+    `u32` to `u32`. The 7.2 client runs no quest exec (11-22 21:43:22) and its database holds no
+    exec name string, so it shows nothing else changed.
+  - Design, both `Recovered`, `Needs::Core`, in `exec/player.rs`: `SET_OPEN_STATE_V2` is
+    `SET_OPEN_STATE` with `params[1]` read as a `u32`; `BATCH_SET_OPEN_STATE` splits both lists
+    on `,`, refuses uneven or unparsable lists before writing anything, then sets each pair in
+    order as `SET_OPEN_STATE_V2`, one `OpenStateChangeNotify` per changed state (the
+    `BATCH_SET_QUEST_VAR` precedent). Main 6008 then has no block left.
+  - Unknown execs in the gate: official 3.4 `PlayerQuestComp::execAction` skips a type its switch
+    lacks (`default:` moves to the next exec, no log), and the run already does
+    (`run_execs`). The gate blocking a main for an exec is this plan's rule ("a type that cannot
+    be recovered blocks every main quest that uses it") and the human note above ("mark newer
+    quests blocked"), so it stays; whether it should turn opt-in (001 principle 3), unblocking
+    the 396 mains, is an open question below.
+  - Not recovered, as before: `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` (seen on
+    600713; the 11-22 and 11-20 entries' two readings, the 079 capture decides), and the rest
+    above, whose systems no plan builds or whose readings earlier entries list.
+  - Tests: each exec's write, value 2 and notify; the batch's order, its uneven and bad lists
+    writing nothing. The exec table test covers the two new entries. In-game: under QST-217,
+    6008's 600802 (6001 to 1), 6024's 602410 and 6022's 602220 batch, by forced accepts.
+- [11-28-2026] (07:14:35) Built as designed above on `fix/player-quest-unsupported-execs`: the
+  three new tests were seen failing on `todo!()` stubs first, then passing. quest-report's gate on
+  the 7.2.0-wave52 pack with the stock plugins: startable mains 2,066 to 2,068 (6008 and 6024),
+  mains with an unsupported exec 438 to 436, mains blocked only by execs 396 to 394; 3038, 6015,
+  6016, 6022, 6023, 6026, 6028, 7011, 7012, 7013 and 77160 lose the open state blocks but keep
+  others (`UNLOCK_MIRROR_AVATAR_TEAM` in most). In-game checks under QST-217, not run.
