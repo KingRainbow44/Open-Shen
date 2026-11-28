@@ -25,6 +25,11 @@ message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
 message CharAmusementDetailBin
   field 1 finish_times map<uint32,uint32> repeated
+message ChessDetailBin
+  field 1 level uint32 implicit
+  field 2 finished_maps uint32 repeated
+  field 3 is_teach_dungeon_finished bool implicit
+  field 4 is_content_closed bool implicit
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit

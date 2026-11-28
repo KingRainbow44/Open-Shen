@@ -45,6 +45,10 @@ pub enum ActivityDungeon {
         level_id: u32,
         lends: Vec<MistTrialLend>,
     },
+    /// Official sets none; it carries the console's stand-in for `EnterChessDungeonReq`.
+    Chess {
+        map_id: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,7 +90,11 @@ pub fn check_enter_activity_dungeon(
         .get(dungeon_id)
         .ok_or(Retcode::FAIL)?;
     let activity_type = candidate_activity_type(&row.dungeon_type).ok_or(Retcode::FAIL)?;
-    let (_, schedule) = opening_of_type(world, player, activity_type).ok_or(Retcode::FAIL)?;
+    let (activity, schedule) =
+        opening_of_type(world, player, activity_type).ok_or(Retcode::FAIL)?;
+    if activity_type == NewActivityType::Chess {
+        return crate::chess::check_enter_dungeon(world, player, activity, schedule, dungeon_id);
+    }
     if activity_type != NewActivityType::EffigyChallengeV2 {
         return Ok(());
     }
