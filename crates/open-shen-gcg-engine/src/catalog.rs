@@ -473,6 +473,15 @@ impl CardCatalog {
                 &[rule.first_hand, rule.second_hand, rule.hand_limit],
             );
             put_ids(&mut out, rule.reactions.iter().copied());
+            let timers = rule.timers.unwrap_or_default();
+            for ms in [
+                timers.turn_ms,
+                timers.start_bonus_ms,
+                timers.roll_bonus_ms,
+                timers.round_bonus_ms,
+            ] {
+                out.extend_from_slice(&ms.to_le_bytes());
+            }
         }
         put_len(&mut out, self.decks.len());
         for (id, deck) in &self.decks {
@@ -1158,7 +1167,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0xa0d6_284e_6bcc_f172;
+    const GOLDEN_FINGERPRINT: u64 = 0xa0f1_6d80_3ca8_aa52;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -1197,6 +1206,10 @@ mod tests {
         let fingerprints = [
             base.fingerprint(),
             row.fingerprint(),
+            CardCatalog::for_tests()
+                .rule_timers(25, 45, 40, 60)
+                .build()
+                .fingerprint(),
             tagged("GCG_TAG_FOOD"),
             tagged("GCG_TAG_SLOWLY"),
             script.fingerprint(),
