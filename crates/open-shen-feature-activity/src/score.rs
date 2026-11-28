@@ -162,6 +162,8 @@ fn grant(
     {
         record.taken_score_rewards.extend_from_slice(ids);
     }
+
+    send_info(world, player, activity);
     update_conds(world, player);
     Ok(())
 }
@@ -283,6 +285,24 @@ mod tests {
         assert_eq!(one, Err(Retcode::ITEM_EXCEED_LIMIT));
         assert_eq!(harness.count(GEM), 9_990);
         assert!(harness.record(BANNER).taken_score_rewards.is_empty());
+        assert!(taken_rows_sent(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn each_claim_sends_the_activity_info_with_the_rows_in_claim_order() {
+        let mut harness = limited(SCORE_LIMIT_300);
+        add_score(&mut harness.world, harness.player, ActivityId(BANNER), 250);
+        harness.sent();
+
+        let player = harness.player;
+        take_score_reward(&mut harness.world, player, ActivityId(BANNER), SCORE_200).unwrap();
+        let after_one = taken_rows_sent(&mut harness);
+        take_all_score_rewards(&mut harness.world, player, ActivityId(BANNER)).unwrap();
+        let after_all = taken_rows_sent(&mut harness);
+        take_all_score_rewards(&mut harness.world, player, ActivityId(BANNER)).unwrap();
+
+        assert_eq!(after_one, [vec![SCORE_200]]);
+        assert_eq!(after_all, [vec![SCORE_200, SCORE_100]]);
         assert!(taken_rows_sent(&mut harness).is_empty());
     }
 
