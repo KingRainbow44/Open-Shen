@@ -1,4 +1,4 @@
-//! Effigy, effigy V2, slab, char amusement and mist trial dungeons: the picks on the scene.
+//! Effigy, effigy V2, slab, char amusement, mist trial and chess dungeons: the picks on the scene.
 
 use std::collections::{BTreeMap, BTreeSet};
 
