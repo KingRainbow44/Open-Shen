@@ -7,9 +7,8 @@ use open_shen_proto::game as wire;
 use open_shen_resources::{AcceptData, QuestCondType, TypeName};
 use open_shen_types::QuestId;
 
-use crate::cond::CondCx;
+use crate::cond::{self, CondCx};
 use crate::gate::Startabilities;
-use crate::handler::Handlers;
 use crate::lifecycle::{finished_once, parent_live};
 use crate::notify::{audience, uid};
 use crate::ops::{QuestOp, is_queued, push};
@@ -139,17 +138,10 @@ fn offered(world: &World, player: Entity, quest: QuestId) -> bool {
 
 /// `eval_conds`, with `COMPLETE_TALK` held whatever the running talk when `talked`.
 fn holds(cx: &CondCx, accept: &AcceptData, talked: bool) -> bool {
-    let handlers = Handlers::of(cx.world);
     let holds: Vec<bool> = accept
         .conds
         .iter()
-        .map(|cond| {
-            if talked && cond.kind == COMPLETE_TALK {
-                return true;
-            }
-            let handler = cond.kind.known().and_then(|kind| handlers.cond(kind));
-            handler.is_some_and(|handler| (handler.eval)(cx, cond))
-        })
+        .map(|cond| (talked && cond.kind == COMPLETE_TALK) || cond::holds(cx, cond))
         .collect();
 
     accept.cond_comb.eval(&holds)
@@ -160,6 +152,7 @@ mod tests {
     use super::*;
     use crate::cond::CONDS;
     use crate::gate::Gate;
+    use crate::handler::Handlers;
     use crate::ops::{AcceptSource, push_with};
     use crate::state::{ParentQuest, QuestState, SubQuest};
     use crate::talk::on_talk;

@@ -7,6 +7,7 @@ pub mod chain;
 mod chapter;
 pub mod cond;
 mod cond_meet;
+mod config;
 mod config_time;
 pub mod content;
 pub mod coop;
@@ -57,6 +58,7 @@ pub use api::{
     accept, cancel_parent, check_state, clear_parent, force_accept, force_fail, force_finish,
     is_quest_finished, parent_state, rollback_parent, state,
 };
+pub use config::QuestConfig;
 pub use error::QuestError;
 pub use exec::QuestExecFailures;
 pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, startability};
