@@ -157,3 +157,41 @@ it("skips the wiki for a gap entry whose name another entry of its kind carries,
         [undefined, [86043, 86044]]
     ]);
 });
+
+it("titles a skill two character cards list after the first of them", async () => {
+    const root = await tempDir();
+    await writeJson(join(root, "meta", "cat_Character_Card_Skills.json"), [
+        "Aba Movo (Ice Shieldwall Mitachurl)",
+        "Aba Movo (Rock Shieldwall Mitachurl)"
+    ]);
+    await writeJson(
+        join(root, "pages", "Aba_Movo_Ice_Shieldwall_Mitachurl.json"),
+        {
+            title: "Aba Movo (Ice Shieldwall Mitachurl)",
+            wikitext:
+                "{{Genius Invokation TCG Skill Infobox\n|effect = Deals 2 {{Color|Physical DMG}}.\n}}"
+        }
+    );
+    const offline: WikiRequest = async (params) => {
+        throw new Error(`unexpected request ${JSON.stringify(params)}`);
+    };
+    const entries: TextEntry[] = [
+        {
+            kind: "character",
+            id: 2202,
+            name: "Ice Shieldwall Mitachurl",
+            skills: [22031]
+        },
+        {
+            kind: "character",
+            id: 2203,
+            name: "Rock Shieldwall Mitachurl",
+            skills: [22031]
+        },
+        { kind: "skill", id: 22031, name: "Aba Movo" }
+    ];
+
+    await fillGaps(entries, { root, request: offline });
+
+    expect(entries[2]?.wiki?.title).toBe("Aba Movo (Ice Shieldwall Mitachurl)");
+});

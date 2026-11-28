@@ -94,7 +94,7 @@ function namesakes(entries: TextEntry[], entry: TextEntry): number[] {
         .map((other) => other.id);
 }
 
-/** A skill's character card name, for skill pages titled `<skill> (<character>)`. */
+/** The first character card listing a skill, for skill pages titled `<skill> (<character>)`. */
 function skillOwners(entries: TextEntry[]): Map<number, string> {
     const owners = new Map<number, string>();
     for (const entry of entries) {
@@ -103,7 +103,9 @@ function skillOwners(entries: TextEntry[]): Map<number, string> {
         }
 
         for (const skill of entry.skills ?? []) {
-            owners.set(skill, entry.name);
+            if (!owners.has(skill)) {
+                owners.set(skill, entry.name);
+            }
         }
     }
 
