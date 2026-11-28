@@ -1100,6 +1100,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   their new producers, the rest wait on theirs (Progress, 11-26). Sweep 2 adds
   `COLLECT_SET_OF_READINGS`, `GROUP_VARIABLE_SET_VALUE_TO`, `TAKE_GENERAL_REWARD` and the
   `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` leaves (Progress, 11-26 16:25).
+  Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
+  their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -1187,16 +1189,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (Progress, 11-26 05:37),
   `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (Progress, 11-26 06:30) are built, and
   `OBTAIN_AVATAR` on open question 1's recommended slots (Progress, 11-26 00:16). Still out:
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3 rows) waits on an arena challenge activity
-  (FEA-285) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (no row) on open question 2 (Progress,
-  11-26 19:27).
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (no row) on open question 2 (Progress, 11-26 19:27);
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` is built (Progress, 11-27 21:10).
 - [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
   `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `GADGET_INTERACTABLE`,
   `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each);
   `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
   `OBTAIN_AVATAR` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and are built on
   assumed slot orders (open questions 1 and 2).
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, waits on an arena challenge activity),
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, built 11-27 21:10),
   `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 each); `GADGET_INTERACTABLE`,
   `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` are built (Progress,
   11-26 05:37). `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (open
@@ -2501,3 +2502,38 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_listed_domain_won_with_a_listed_avatar_at_the_level_counts` and
   `a_listed_avatar_off_the_field_does_not_count`, seen failing first on the `todo!()` stub.
   In-game check under QST-237 in `docs/CATALOGUE.md`, on a pack edit, not run.
+- [11-27-2026] (21:10:00) Design, QST-146 sweep 3 (`feat/player-quest-watcher-routes-2`). Every
+  trigger type on a 7.2 achievement, battle pass, investigation, global or world watcher row
+  (388 types) against `HANDLERS` and main: each `Server` entry's `WatcherEvent` has a producer,
+  each `Leaf` entry a reporter outside tests. 194 types have no entry: 132 post-3.4 types (237
+  rows, recovery under QST-145, not routes) and 62 3.4 types (126 rows). Of those 62, one has
+  its producer on main since the arena level start (DUN-113):
+  - `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (battle pass 75708, 76509 and 75404: p0
+    the arena schedule, p1 the level watchers, empty for every level of the schedule). Official
+    `FinishAllArenaChallengeWatcherInScheduleWatcher` listens to `ChallengeFinishEvent`: on a
+    success, with an `ArenaChallengeActivity` opening and `findLevelByChallengeIndex` naming a
+    level of that activity's schedule (another schedule logs and stops), when p0 is that
+    schedule and every listed watcher (or every level row of the schedule; none found logs and
+    stops) is finished, it adds 1. Official walks trigger types in code order, so the level's
+    own `FINISH_CHALLENGE` (601) has moved first. A `Leaf` entry; feature-activity's
+    `arena_challenge::report_level_won` checks the opening arena and the level
+    (`level_of_challenge`) and reports through `report_with_cx`, reading each watcher's status;
+    the seam's `challenge_finished` calls it for the world owner right after its feed. The
+    unsupported-kind tests use `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` now, which
+    3.4 never raises.
+  - Correction to 11-26 17:00: 3.4's hide and seek settle does add activity score
+    (`settleHideAndSeek`, `addScoreWithLimit` when the play records score), and so does the lan
+    V3 boat play. `ACTIVITY_SCORE_EXCEED_VALUE` (23 rows) still waits: feature-activity's
+    `score::add_score` has no caller on main, so the hide and seek settle (world-play, 062) is
+    its owner.
+  - Still waiting on their owners, unchanged since 11-26 16:25 and 17:00: `MP_PLAY_BATTLE_WIN`
+    and `REACH_MP_PLAY_SCORE` (feature-match has no mp play battle settle),
+    `FINISH_CUSTOM_DUNGEON_OFFICIAL` (073), the miracle ring kinds (072), `CAPTURE_ANIMAL`
+    (FEA-195), `DELIVER_ITEM_TO_SALESMAN` (official `triggerDeliverItemToSalesman`; the salesman
+    is a FEA-285 stub), `ACTIVITY_EXPEDITION_FINISH` (expedition paths) and the rest of
+    QST-181's battle pass activity kinds, each on its 062 play.
+  - Tests first, each against a `todo!()` or a missing entry: the leaf entry in `table.rs`; in
+    feature-activity's `arena_challenge.rs`, a won level completing the mission only once its
+    listed watchers are finished (one of another schedule staying), an empty list waiting for
+    every level row of the schedule, and a closed arena or a level of another schedule moving
+    nothing. The seam call is wiring, checked in-game (QST-277).
