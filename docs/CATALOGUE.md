@@ -5649,11 +5649,8 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     waypoint.
     - blocked: server data (079 "Common Lua module bodies")
 - [ ] **WLD-330** `BackRebornGalleryReq` sends the player back to the gallery's revive point.
-  - partial: not built; needs a 7.2 command id and a gallery transfer reason (051 task)
-  - blocked: client recovery (`BackRebornGalleryReq` 7.2 command id: of the eight gallery-id-only
-    requests the gallery manager sends two, 2858 from three pages' confirm dialogs and 24472
-    after interrupting the running gallery; its replies 21366 and 28189 both only toast, 009
-    11-27 second pass)
+  - partial: not built; needs a gallery transfer reason (051 task); the request is 7.2 2858
+    (009 11-28)
   - [ ] **In-game:** in a gallery with a revive point, fall and pick the gallery's return option;
     the player is sent back to the revive point.
 - [x] **WLD-331** A gallery's ability groups go on its players at the start and come off at the stop
@@ -5902,7 +5899,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - blocked: client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2
     command ids: the multistage dispatcher that takes 8658 and 27576 handles four unmapped
     avatar replies, 3599, 4006, 23009 and 26801, and four unmapped retcode-only replies, 3978,
-    7735, 20053 and 27487, the toasts among them alike, 009 11-27 second pass)
+    7735, 20053 and 27487, the toasts among them alike, 009 11-27 second pass; all eight reach the
+    dispatcher's shared retcode toast, 009 11-28)
   - blocked: human decision (orchestrator assumptions q207, the pick page's skill ids are the v4
     table's, and q208, the 3.4 info to clients other than 7.2, banked for review)
   - blocked: server data (079 "Hide and seek skill gallery indexes")
@@ -6066,7 +6064,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - partial: the Irodori chess calls answer official's no-play failure (051 task)
   - unit-tested: script-world-play `the_irodori_chess_calls_answer_officials_failure`
   - blocked: server data (079 "Tower defense controller scripts")
-  - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass)
+  - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
 - [ ] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,
@@ -10133,7 +10131,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - blocked: server data (079 "Match punish daily recover")
   - [ ] **In-game:** waits on a 7.2 matched play that opens (none does): force quit a matched play (close the client mid-play), log back in and try to match it again; the start is refused with the ban's end time.
 - [ ] **FEA-331** `PlayerGetForceQuitBanInfoReq` answers the force quit ban info (today an empty answer).
-  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass)
+  - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass; 375 is sent by the setup of an mp play avatar page, so it is ruled out too, and the mp module sends no other unmapped empty request, 009 11-28)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
   - unit-tested: feature-match `a_closed_play_keeps_its_record_marked_closed`, `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`, `a_player_without_scene_plays_still_gets_an_empty_list`, `the_scene_play_burst_rank_matches_the_game_table`
   - partial: phase codes are the declaration order / official `ScenePlayPhase` values (071 open question 1)
@@ -10603,7 +10601,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-263** Vintage booth decorating (`VintageDecorateBoothReq`, the `VINTAGE_DECORATION_COMPLETE` watcher), the camp rewards and their notifies.
   - partial: presents, camps, the decoration count, the booth opening (`OPEN_VINTAGE_OPEN_BOOTH` exec) and the camp rewards (each camp's watcher reward) are built / the booth edit, its watcher and the camp notifies are not
   - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`)
-  - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id)
+  - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id: the 7.0 client handles neither, and the group bundle field's 7.0 name sits only in a reminder pair 7.2 dropped, 009 11-28)
   - unit-tested: resources `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
     with `<begin>` three days ago and `<end>` a month later, log in, then
@@ -11191,7 +11189,7 @@ Crates: feature-home (`make.rs`, `return_share.rs`), game seam `home.rs`. Plans:
   - [x] **In-game:** open the creation queue, take a finished craft and cancel a running one, then relog and open it again; the slot unlock effect plays at most once, and the gate trace shows no `FurnitureMakeSlotUnlockReq` (3084) after the first.
 - [ ] **HOM-42** A friend helps a running craft (`FurnitureMakeHelpReq`), applied for an offline owner at the next login.
   - partial: the `FurnitureMakeHelp` offline op and its handler are built / nothing sends the help yet
-  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27; they are the only empty requests from 5161 up the home module sends, and 5161 pairs with 314 while the help reply is 2044, 009 11-27 third pass)
+  - blocked: client recovery (`FurnitureMakeHelpReq` command id: 5161 is a button send from two pages, 7994 an automatic send once per craft page open with an empty list; neither is placed in a friend's realm, 009 11-27; they are the only empty requests from 5161 up the home module sends, and 5161 pairs with 314 while the help reply is 2044, 009 11-27 third pass; 5161 is sent from the realm building page and the quick get page and 7994 on the building page's open, and the home module sends no other unmapped empty request, 009 11-28)
   - unit-tested: feature-home `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`
   - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running craft while the owner is offline; after the owner logs in the craft is sped up once, and the craft screen lists the friend's help at the time it was given.
 
@@ -11277,7 +11275,8 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
   - blocked: client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read)
 - [ ] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
   - blocked: prerequisite (the 7.2 client handles no `HomeGetFishFarmingInfoRsp`: 9614 is in none of its dispatchers, so `HomeGetFishFarmingInfoReq` has no use)
-  - blocked: client recovery (`HomeUpdateFishFarmingInfoRsp`: of the home module's unmapped retcode-only replies, 314 and 23189 raise events 1778 and 1777, which the page hosting the 5161 sender listens for, so they are not fish farming; 28284 raises 1779 with a success flag whose listener is not found, and the fish page listens for none of the three, 009 11-27)
+  - partial: `HomeUpdateFishFarmingInfoRsp` is 7.2 21303, the reply the fish page itself listens for, and is now sent (009 11-28) / the get request
+  - [ ] **In-game:** in the own realm, put a fish in a pond from the fish page and confirm; the gate trace shows `HomeUpdateFishFarmingInfoReq` (7256) answered on `HomeUpdateFishFarmingInfoRsp` (21303) with retcode 0, and the fish page closes or refreshes without an error toast.
 
 ### 11.10 Picture frames and custom furniture
 Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -11385,12 +11384,13 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - blocked: client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped)
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
-  - blocked: server data (079 "Home blueprint cooldown slots"), client recovery (`PlayerApplyCreateBlueprintNotify` command id)
+  - blocked: server data (079 "Home blueprint cooldown slots")
+  - partial: `PlayerApplyCreateBlueprintNotify` is 7.2 9827 (`src_player_info` 3, `src_app_id` 8; 009 11-28) / nothing sends it yet
   - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`
   - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
   - [ ] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
   - [ ] **In-game:** with owner confirmation on, a friend applies to copy a blueprint and the owner accepts; the gate trace shows `PlayerApplyCreateBlueprintResultReq` (25479) decoded with the friend's uid and `is_agreed` true.
-    - blocked: client recovery (`PlayerApplyCreateBlueprintNotify` command id)
+    - blocked: prerequisite (the owner-confirm apply, which sends `PlayerApplyCreateBlueprintNotify` 9827, is not built)
 
 ### 11.14 Wood exchange
 Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
@@ -14370,7 +14370,8 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`, `received_reward` and the post-3.4 `is_can_take_reward`, and `TrialAvatarInDungeonIndexNotify`.
   - partial: the detail's `trial_avatar_index_id` 1 and `reward_id` 11 are mapped
-  - blocked: client recovery (the 7.2 numbers of `passed_dungeon`, `received_reward` and `is_can_take_reward`, and the `TrialAvatarInDungeonIndexNotify` cmd id)
+  - partial: `TrialAvatarInDungeonIndexNotify` is 7.2 27918 with the index at 12 (009 11-28)
+  - blocked: client recovery (the 7.2 numbers of `passed_dungeon`, `received_reward` and `is_can_take_reward`)
   - see also: FEA-362
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
@@ -14492,7 +14493,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
     and the realm plays the new track.
 - [ ] **PRO-158** Helping a friend's furniture craft has a 7.2 command: `FurnitureMakeHelpReq` and `Rsp`.
   - partial: the help is applied through the offline `FurnitureMakeHelp` op / the request has no 7.2 or base cmd id
-  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id: 5161 or 7994, see HOM-42)
+  - blocked: client recovery (`FurnitureMakeHelpReq` cmd id: neither 5161 nor 7994 fits, see HOM-42)
   - [ ] **In-game:** with a friend's furniture craft running, visit their realm and press Help on Tubby's craft page; the gate trace shows `FurnitureMakeHelpReq` decoded, never undecodable, and the friend's craft time drops.
   - [ ] **In-game:** ask a friend for furnishing help from the creation page; the gate trace shows
     the request with no unknown command (its 7.2 id is not recovered yet, so this fails until it
