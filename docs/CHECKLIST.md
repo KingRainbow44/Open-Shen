@@ -225,7 +225,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102
-- [ ] **HOM 11.13** Blueprints (M8): HOM-77 (a friend's create in a home allowing copies; then the owner-confirm apply, its notify 9827 and its result notify 1537)
+- [ ] **HOM 11.13** Blueprints (M8): HOM-77 (a friend's create in a home allowing copies, each followed by the result notify 1537; then the owner-confirm apply and its notify 9827)
 - [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15

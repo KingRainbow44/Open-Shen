@@ -579,7 +579,9 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
   create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` is 7.2
   9827, 009 11-28), which needs that friend's create first. The visitor learns the answer from
-  `PlayerApplyCreateBlueprintResultNotify` (7.2 1537, base 1901; Client recovery below), and
+  `PlayerApplyCreateBlueprintResultNotify` (7.2 1537, base 1901; Client recovery below). Every
+  create in another player's realm must be followed by a 1537, with `is_agreed` true when no
+  owner confirmation is needed, as the 7.2 create page waits on it for any such create; and
   whether `HomeCreateBlueprintRsp` also answers a refusal with 9817
   (`HOME_BLUEPRINT_OWNER_REJECT_COPY`) or a timeout with 9819 (`HOME_BLUEPRINT_REPLY_TIMEOUT`)
   is not shown by the client, which toasts any nonzero create retcode; the create, option,
@@ -1041,13 +1043,22 @@ A friend's copy with owner confirmation, read from the 7.2 client (HOM-77):
 
 - The create sender (0x151B72100, `HomeCreateBlueprintReq` 21734, slot at 0x2C and layout at
   0x20) raises client event 1493 with true when the player stands in another player's realm,
-  then sends the request as always: the page waits.
+  then sends the request as always: the page waits. It does not read the owner's friend copy
+  option, so a copy with no owner confirmation waits too.
+- The wait lives on the create page (event handler 0x14CB32DB0): 1493 with true (0x14CB330F0)
+  locks the create button and counts down from 10 s, which the page's update (0x14CB329B0) ends
+  on its own; 1493 with false ends it at once (0x14CB32CA0).
 - `PlayerApplyCreateBlueprintResultNotify` is 1537: the home module routes it (0x151B7F310) to
-  0x151B74D90, which raises 1493 with false, ending the wait, and toasts the reason (0, 9, 11 or
-  12) when `is_agreed` is false. Its `Reason` enum is base's with 10 to 12 added.
+  0x151B74D90, which raises 1493 with false, ending the wait, and when `is_agreed` is false
+  toasts every refusal: reasons 0, 9, 11 and 12 have their own text, any other reason a generic
+  one. 7.2's `Reason` enum is base's with 10 to 12 added; the v72 schema's enum stops at 9, as
+  the generator keeps base's values, so the server cannot name 11 or 12 yet.
 - The create reply's handler (0x151B6DEB0) has no waiting path: a nonzero retcode toasts, success
-  fills the slot and raises 1490. So the wait ends on the notify, and an agreed copy still needs
-  a create reply carrying the slot.
+  fills the slot and raises 1490, which the create page answers (0x14CB33030) without touching
+  the wait. So only the notify or the 10 s run-out ends the wait: every create in another
+  player's realm, with or without owner confirmation, must be followed by a 1537 (`is_agreed`
+  true for a copy that needs no confirmation), and an agreed copy still needs a create reply
+  carrying the slot.
 
 Live trace wanted, `FurnitureMakeHelpReq` (HOM-42, PRO-158): with account A's furniture craft
 running, account B visits A's realm, opens Tubby's craft page and presses the help button. Trace
@@ -1406,8 +1417,10 @@ marked blocked in the crate's `INDEX.md`.
   HOM-42, HOM-76, HOM-77, PRO-158), static, 7.2 client:
   - HOM-77: `PlayerApplyCreateBlueprintResultNotify` is 7.2 1537, base command 1901 (PRO-315). The
     create sender waits in another player's realm until that notify, and the create reply has no
-    waiting path (Client recovery above). Nothing sends it: the owner-confirm apply still waits
-    on a friend's create in a home allowing copies, and 3.4 has no owner confirmation to follow.
+    waiting path (Client recovery above). Its success event 1490 leaves the wait running, so
+    every create in another player's realm needs a 1537, even with no owner confirmation.
+    Nothing sends it: the owner-confirm apply still waits on a friend's create in a home allowing
+    copies, and 3.4 has no owner confirmation to follow.
   - HOM-76: the slot's field 4 is mapped as `is_save_from_other` (PRO-316); nothing sets it, and
     the save handler still waits on open question 1.
   - HOM-42, PRO-158: not settled; the live trace that settles `FurnitureMakeHelpReq` is written
