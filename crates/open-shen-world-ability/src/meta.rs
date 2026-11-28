@@ -1375,6 +1375,7 @@ mod tests {
             source: meta.avatar,
             reaction: ReactionType(3),
             source_uid: Some(OWNER),
+            by_avatar: true,
         };
         assert_eq!(
             meta.harness.events::<ElementReactionTriggered>(),

@@ -22,8 +22,7 @@ use open_shen_resources::{AbilityState, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
-    CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, KillHooks, Life,
-    LifeStateChanged,
+    CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, Life, LifeStateChanged,
 };
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
@@ -42,9 +41,6 @@ use crate::group::{FromGroup, Group, GroupIndex, GroupKey, GroupViewers, MemberK
 
 /// Official `GAME_TIMER_INTERVAL`: every condition's `onTimer` runs this often.
 const TIMER_INTERVAL: Duration = Duration::from_millis(200);
-
-/// Official `findTopOwner` gives up past this many gadget owners.
-const MAX_OWNER_HOPS: usize = 10;
 
 /// The script's challenge index, unique in its group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -548,33 +544,12 @@ pub(crate) fn on_element_reaction(world: &mut World, triggered: &ElementReaction
     let Some(from) = world.get::<FromGroup>(triggered.target).copied() else {
         return;
     };
-    let top = top_owner_or_self(world, triggered.source);
-    let by_avatar = world.get::<EntityKind>(top) == Some(&EntityKind(EntityCategory::Avatar));
-    let reaction = triggered.reaction;
+    let (reaction, by_avatar) = (triggered.reaction, triggered.by_avatar);
 
     let indices = all_indices(world, from.group);
     for_conds(world, from.group, &indices, |cond, now| {
         cond.on_element_reaction(reaction, by_avatar, now)
     });
-}
-
-/// Official `findTopOwnerOrSelf`: up the gadget owners, at most 10 of them.
-fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
-    let Some(owner_of) = world
-        .get_resource::<KillHooks>()
-        .and_then(|hooks| hooks.gadget_owner)
-    else {
-        return entity;
-    };
-    let mut top = entity;
-    for _ in 0..MAX_OWNER_HOPS {
-        match owner_of(world, top) {
-            Some(owner) => top = owner,
-            None => break,
-        }
-    }
-
-    top
 }
 
 pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
@@ -1300,7 +1275,7 @@ mod tests {
     };
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
-    use open_shen_world_combat::ReactionType;
+    use open_shen_world_combat::{ReactionReport, ReactionType, record_reaction};
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
     use super::mark::{ChallengeMarked, EventMark};
@@ -1395,15 +1370,20 @@ function action_tagged(context, evt) return 0 end
             self.harness.settle();
         }
 
-        fn react(&mut self, target: Entity, source: Entity, reaction: ReactionType) {
-            let triggered = ElementReactionTriggered {
-                target,
-                source,
-                reaction,
-                source_uid: None,
-            };
-            emit(&mut self.harness.world, triggered);
+        fn react(&mut self, target: Entity, trigger: Entity, reaction: ReactionType) {
+            self.report_reaction(target, trigger, reaction);
             self.harness.settle();
+        }
+
+        /// World-combat's report, left queued until the next settle.
+        fn report_reaction(&mut self, target: Entity, trigger: Entity, reaction: ReactionType) {
+            let trigger = self.harness.world.get::<InScene>(trigger).unwrap().id;
+            let report = ReactionReport {
+                target,
+                trigger,
+                reaction,
+            };
+            record_reaction(&mut self.harness.world, report);
         }
 
         fn die(&mut self, entity: Entity) {

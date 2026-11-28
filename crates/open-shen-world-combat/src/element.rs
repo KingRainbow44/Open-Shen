@@ -6,7 +6,7 @@ use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use tracing::debug;
 
-use crate::kill::original_player;
+use crate::kill::{original_player, top_owner};
 
 /// The elements on a creature, one per applied modifier that names one; world-ability writes it.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -96,6 +96,8 @@ pub struct ElementReactionTriggered {
     pub source: Entity,
     pub reaction: ReactionType,
     pub source_uid: Option<Uid>,
+    /// The trigger's top owner, or the trigger itself, was an avatar when the client reported it.
+    pub by_avatar: bool,
 }
 
 impl Event for ElementReactionTriggered {}
@@ -122,11 +124,13 @@ pub fn record_reaction(world: &mut World, report: ReactionReport) {
         return;
     };
 
+    let top = top_owner(world, source).unwrap_or(source);
     let triggered = ElementReactionTriggered {
         target,
         source,
         reaction: report.reaction,
         source_uid: original_player(world, source),
+        by_avatar: world.get::<EntityKind>(top) == Some(&EntityKind(EntityCategory::Avatar)),
     };
     emit(world, triggered);
 }
@@ -136,10 +140,29 @@ mod tests {
     use open_shen_types::FightProp;
 
     use super::*;
+    use crate::KillHooks;
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
     const MELT: ReactionType = ReactionType(3);
+
+    #[derive(Component)]
+    struct TestOwner(Entity);
+
+    fn hooked() -> Scene {
+        let mut scene = Scene::new();
+        scene.world.insert_resource(KillHooks {
+            gadget_owner: Some(|world, gadget| world.get::<TestOwner>(gadget).map(|owner| owner.0)),
+            ..KillHooks::default()
+        });
+        scene
+    }
+
+    fn owned_gadget(scene: &mut Scene, owner: Entity) -> Entity {
+        let gadget = scene.gadget();
+        scene.world.entity_mut(gadget).insert(TestOwner(owner));
+        gadget
+    }
 
     fn report(scene: &Scene, target: Entity, trigger: Entity) -> ReactionReport {
         ReactionReport {
@@ -178,8 +201,49 @@ mod tests {
             source: avatar,
             reaction: MELT,
             source_uid: Some(OWNER),
+            by_avatar: true,
         };
         assert_eq!(scene.events::<ElementReactionTriggered>(), [triggered]);
+    }
+
+    #[test]
+    fn a_gadget_trigger_is_an_avatar_s_when_its_top_owner_is_one() {
+        let mut scene = hooked();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let field = owned_gadget(&mut scene, avatar);
+        let bullet = owned_gadget(&mut scene, field);
+        let arrow = owned_gadget(&mut scene, monster);
+
+        for trigger in [bullet, arrow, monster] {
+            let report = report(&scene, monster, trigger);
+            record_reaction(&mut scene.world, report);
+        }
+
+        let by_avatar = scene.events::<ElementReactionTriggered>();
+        let by_avatar: Vec<_> = by_avatar.iter().map(|event| event.by_avatar).collect();
+        assert_eq!(by_avatar, [true, false, false]);
+    }
+
+    #[test]
+    fn an_avatar_past_ten_gadget_owners_is_not_the_trigger_s_top_owner() {
+        let mut scene = hooked();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let mut chain = vec![avatar];
+        for _ in 0..11 {
+            let owner = *chain.last().unwrap();
+            chain.push(owned_gadget(&mut scene, owner));
+        }
+
+        for trigger in [chain[10], chain[11]] {
+            let report = report(&scene, monster, trigger);
+            record_reaction(&mut scene.world, report);
+        }
+
+        let by_avatar = scene.events::<ElementReactionTriggered>();
+        let by_avatar: Vec<_> = by_avatar.iter().map(|event| event.by_avatar).collect();
+        assert_eq!(by_avatar, [true, false]);
     }
 
     #[test]
