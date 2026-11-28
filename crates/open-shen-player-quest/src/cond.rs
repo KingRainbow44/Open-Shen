@@ -346,7 +346,7 @@ mod tests {
         QuestCondType::ItemGivingFinished,
     ];
 
-    /// Plan 059's M7 dungeon content rows built for the opening chain.
+    /// Plan 059's M7 dungeon content rows.
     const DUNGEON_CONTENTS: [QuestContentType; 6] = [
         QuestContentType::EnterDungeon,
         QuestContentType::FinishDungeon,

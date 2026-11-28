@@ -1,4 +1,4 @@
-//! Contents on dungeons: entering one, the last settle of each, a statue claim, a tower level.
+//! Dungeon contents: enter, settle, daily/weekly finish, statue claim, tower level.
 
 use open_shen_resources::QuestContent;
 use open_shen_types::DungeonId;
