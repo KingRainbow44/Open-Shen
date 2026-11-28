@@ -2700,7 +2700,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - unit-tested: world-group `a_single_load_group_loads_only_out_of_coop`,
     `a_multi_load_group_loads_only_in_coop`, `a_group_with_activity_conditions_does_not_load`,
     `a_group_outside_its_life_cycle_does_not_load`, `find_or_load_refuses_a_group_of_the_other_mode`
-  - [ ] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
+  - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
     back; the server log shows it never loading while the world is in co-op.
 - [x] **WLD-111** A group with a `weathers` list loads only where the climate at its position is
@@ -4940,9 +4940,9 @@ Crates: world-gadget (`worktop.rs`). Plans: 048. Milestones: M2.
 - [x] **WLD-281** A guest may operate a worktop only when its script allows it.
   - unit-tested: world-gadget `a_worktop_lets_guests_operate_when_its_script_says_so`,
     `a_guest_cannot_select_unless_the_worktop_lets_guests_operate`
-  - [ ] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group 133002066
-    (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs. Waits on its
-    quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
+  - [x] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group 133002066
+    (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs. The group is
+    `dynamic_load`: run `dynamicgroup reg 133002066` and `suite 133002066 2` first.
 - [x] **WLD-282** Worktop options are saved only for a persistent gadget whose config is persistent.
   - unit-tested: world-gadget `a_worktop_without_is_persistent_comes_back_with_its_init_options`
   - [ ] **In-game:** at a persistent worktop whose script removes its option once used, use it, walk
@@ -7635,7 +7635,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `dungeon_open_statue_counts_the_claim_of_its_own_dungeon`, `a_daily_or_weekly_content_counts_any_finished_dungeon_of_its_type`
   - see also: QST-54, DUN-42
   - [x] **In-game:** with a pack edit giving a live step `DUNGEON_OPEN_STATUE` with `params[0]` 4200 (a daily domain, scene 40200), clear dungeon 4200 and claim its reward tree; the step finishes once the reward list shows.
-  - [ ] **In-game:** with a pack edit giving a live step `FINISH_DAILY_DUNGEON` with params `[0, 0]`, clear dungeon 4200; the step finishes at the success settle, and clearing a plot domain instead leaves it open.
+  - [x] **In-game:** with a pack edit giving a live step `FINISH_DAILY_DUNGEON` with params `[0, 0]`, clear dungeon 4200; the step finishes at the success settle, and clearing a plot domain instead leaves it open.
 - [ ] **QST-58** The three `IRODORI_*` objectives (with feature-activity): each sets 1 on its own Irodori event when the theme id is `params[0]` (10 steps of mains 72687 to 72693).
   - unit-tested: player-quest `each_irodori_content_sets_1_on_its_own_event_and_theme_only`, `activity_entries_are_official_and_need_its_plugin`
   - partial: the three contents, and the flower one raised by the GM `irodori flowerfinish` (FEA-357) / the poetry events and the flower edit request (FEA-358)
@@ -13304,7 +13304,7 @@ Crates: ecs. Plans: 020, 021, 030. Milestones: M1, M6.
   - unit-tested: ecs `entity_references_are_remapped_whichever_tag_loads_first`, `objects_nobody_claims_are_despawned`, `a_dangling_link_restarts_the_restore_on_a_fresh_root`, `a_failed_load_leaves_no_entities_behind`, `a_guid_of_another_player_is_refused`, `a_newer_stored_schema_refuses_the_load`, `a_migrated_tag_is_reencoded_at_the_first_save`, `migrate_runs_every_step_from_the_stored_version`, `finish_rejects_a_tag_outside_the_grammar`
 - [x] **PLT-153** A guest moved into a host's world keeps its own state: world-owner tags stay undecoded and byte for byte, objects a part not loaded may own stay disabled and are saved back, and links the guest could not resolve are written back.
   - unit-tested: ecs `a_guest_leaves_world_owner_tags_undecoded`, `a_guest_keeps_its_world_owner_blobs_byte_for_byte_across_a_move`, `an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data`, `a_guest_disabled_object_is_whole_again_once_its_owner_part_loads`, `a_guest_with_an_unresolved_link_still_saves_its_changes`, `a_player_moved_between_two_worlds_keeps_its_links`, `extract_removes_the_whole_tree_and_its_index_entries`, `timers_owned_by_an_extracted_player_never_fire`
-  - [ ] **In-game:** as a guest in a co-op world, change the team and obtain an avatar, log out, then log in alone; the team change and the new avatar are both kept.
+  - [x] **In-game:** as a guest in a co-op world, change the co-op party and obtain an avatar, then relog; back in the host's world the changed party and the new avatar are both kept. Leave and log in alone; the new avatar is still owned (the co-op party itself is session state and is rebuilt from the selected team on the next join, as official).
   - [x] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon equipped; the guest avatar appears in the host world holding that weapon, and after returning home the weapon is still equipped.
 - [x] **PLT-154** Leaving hooks run before the extract snapshot; a failed snapshot keeps the player in the world.
   - unit-tested: ecs `leaving_hooks_run_before_the_extract_snapshot`, `a_failed_extract_snapshot_keeps_the_player`, `spawned_hooks_run_after_every_tag_is_loaded`, `changes_made_by_spawned_hooks_are_saved`
