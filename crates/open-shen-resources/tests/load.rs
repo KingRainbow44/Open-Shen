@@ -4415,6 +4415,28 @@ fn the_real_pack_gallery_ability_lists_and_mist_trial_levels_match_the_7_2_data(
 }
 
 #[test]
+fn the_real_pack_trial_avatar_activity_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let tables = &resources.activity().trial_avatar;
+    assert_eq!((tables.schedules.len(), tables.trials.len()), (15, 122));
+    let schedule = tables.schedules.get(5_002_003).unwrap();
+    assert_eq!(schedule.avatar_index_id_list, [7, 12, 9, 13, 0]);
+    assert_eq!(tables.reward(5_002_003, 13), Some(RewardId(480_004)));
+    let trial = tables.trials.get(1).unwrap();
+    assert_eq!(
+        (trial.dungeon_id, trial.trial_avatar_id),
+        (DungeonId(6131), 1022)
+    );
+    assert_eq!(trial.battle_avatars(), Some(vec![1022, 1123, 1076, 1032]));
+    assert_eq!(tables.index_of_dungeon(DungeonId(6145)), Some(122));
+}
+
+#[test]
 fn the_real_pack_aster_mid_difficulties_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

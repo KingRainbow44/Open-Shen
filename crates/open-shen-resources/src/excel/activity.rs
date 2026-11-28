@@ -13,6 +13,7 @@ use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::salvage::SalvageTables;
 use crate::excel::treasure_map::TreasureMapTables;
+use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
 use crate::excel::watcher::TriggerConfig;
 use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
@@ -981,6 +982,7 @@ pub struct ActivityTables {
     pub hide_and_seek: HideAndSeekTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
+    pub trial_avatar: TrialAvatarActivityTables,
 }
 
 impl ActivityTables {
@@ -1049,6 +1051,7 @@ impl ActivityTables {
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
+            trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -1102,6 +1105,7 @@ impl ActivityTables {
         counts.extend(self.hide_and_seek.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
+        counts.extend(self.trial_avatar.row_counts());
         counts
     }
 }

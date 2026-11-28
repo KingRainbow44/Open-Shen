@@ -288,6 +288,9 @@ pub use excel::treasure_map::{
     BonusTreasureSolutionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
     TreasureMapTables,
 };
+pub use excel::trial_avatar_activity::{
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
+};
 pub use excel::tribal::{
     NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
     TribeRow,

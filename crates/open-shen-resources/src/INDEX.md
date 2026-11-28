@@ -422,6 +422,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   goal, centre, radius, revise level, fragment bonus), `TreasureMapBonusRegionRow` (the
   scrambled unlock region key read as an alias) and
   `BonusTreasureSolutionRow` (the scrambled `solution` key read as an alias); every file optional.
+- `excel/trial_avatar_activity.rs`: 062's `TrialAvatarActivityTables`: `TrialAvatarActivityRow`
+  (by schedule, its PascalCase 7.2 keys), `TrialAvatarActivityDataRow` (by index, its dungeon,
+  trial avatar and `battle_avatars` list), `reward` (official `schedule_trial_reward_map`) and
+  `index_of_dungeon` (official `dungeon_to_trial_map`); both files optional.
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by
   tribe and page) and `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
