@@ -7576,8 +7576,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `each_irodori_content_sets_1_on_its_own_event_and_theme_only`, `activity_entries_are_official_and_need_its_plugin`
   - partial: the three contents, and the flower one raised by the GM `irodori flowerfinish` (FEA-357) / the poetry events and the flower edit request (FEA-358)
   - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` (`<begin>` before now, `<end>` a month later, both like `2026-11-22T04:00:00Z`), log in, `quest accept 7268702 --force` (the first step has no accept data), then in chat `irodori flowerfinish 2`; step 7268702 stays open. Then `irodori flowerfinish 1`; it finishes and main 72687 finishes with it, 7268703 never starting.
-    - FAIL 2026-11-28 L23-4: 7268703 refused (accept conds do not hold) after 7268702 finished; parent 72687 ended. Fixed for rerun: the check was wrong, the server matches official. 7268702 finishes its parent in official 3.4 and in the 7.2 data (`finishParent`), and 7268703 accepts only on quest 99902 finished, a quest no data holds (official's never-accept placeholder), so official never starts it either. The check now expects the main to finish.
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` (`<begin>` before now, `<end>` a month later, both like `2026-11-22T04:00:00Z`), log in, `quest accept 7268702 --force` (the first step has no accept data), then in chat `irodori flowerfinish 2`; step 7268702 stays open. Then `irodori flowerfinish 1`; it finishes and main 72687 finishes with it, 7268703 never starting.
 - [ ] **QST-260** The roguelike objective `ENTER_ROGUE_DUNGEON` (11 steps of mains 40020 to 40022): official 3.4 adds 1 when a roguelike dungeon's stage matches `params[0]`.
   - plan: 059, 062 (the `NEW_ACTIVITY_ROGUELIKE_DUNGEON` kind, not built)
   - blocked: server data (079 "Roguelike dungeon weights")
@@ -7878,7 +7877,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   (172 left), B5's 13 more (159 left), and B6's 64 more (95 left).
   - plan: 080 (Design, "Accept cycles")
   - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
-  - [ ] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
+  - [x] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
     `quest finish 1101922`), 1101925, 1101929 and 1101923 are accepted together; finish talks
     1101925 to 1101928 at the fight traces (`tp -789 231 231 3`), and 1101929 then 1101923
     finish and 1101924 is accepted on its own.
@@ -9541,7 +9540,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     - FAIL 2026-11-27 L22-3: after the unload the Rsp says `is_alive` true with the refresh time set; the page shows no respawn line.
   - [x] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
     boss as defeated with its respawn time.
-  - [ ] **In-game:** on a fresh account, open the handbook's Enemies tab on an enemy whose groups
+  - [x] **In-game:** on a fresh account, open the handbook's Enemies tab on an enemy whose groups
     the account has never loaded; its places show as alive with no respawn line, and the gate
     trace's `GetInvestigationMonsterRsp` gives those groups a `next_refresh_time` counted from 0
     (300, 32400 or 43200), not a timestamp.
@@ -13962,7 +13961,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** in Noelle's hangout (Act I, chapter 1), pick a dialogue option that branches the story, leave the hangout and resume it; the gate trace shows `SaveCoopDialogReq` decoded, and the hangout resumes after that choice.
 - [x] **PRO-90** `AddAranaraCollectionNotify` (870) carries the old state at 8 and the new at 12.
   - unit-tested: proto-v72 `v72_add_aranara_collection_notify_carries_from_state_at_8_and_target_state_at_12`
-  - [ ] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`, which sets Aranara collection 1 to finished; the gate trace shows `AddAranaraCollectionNotify` on 870 with the old state at 8 and finished (3) at 12, and without a relog the Aranyaka shows entry 1.
+  - [x] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`, which sets Aranara collection 1 to finished; the gate trace shows `AddAranaraCollectionNotify` on 870 with the old state at 8 and finished (3) at 12, and without a relog the Aranyaka shows entry 1.
 - [x] **PRO-91** The Archive messages decode: `SetCodexPushtipsReadReq` (594, codex id 5, category 14) with `Rsp` (3881), and `QueryCodexMonsterBeKilledNumRsp` with the kill counts at 3 and captures at 10.
   - unit-tested: proto-v72 `v72_set_codex_pushtips_read_req_takes_594_with_the_codex_id_at_5`, `v72_query_codex_monster_be_killed_num_rsp_reads_the_kill_counts_at_3`
   - partial: `ViewCodexRsp` (5820) lacks the read and rewarded tip lists
