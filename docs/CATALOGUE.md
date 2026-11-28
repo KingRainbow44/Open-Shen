@@ -4660,7 +4660,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_gadget_item_makes_its_gadget`
   - [ ] **In-game:** `spawn monster 20012301` (`Slime_Moon_01`) and fight it until it summons its
     small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
-    20010306 lists affixes 1030 and 5656 in its monster info.
+    20010306 lists affix 1030 (its combat `Summon`'s `affixList`) in its monster info, and not
+    5656, which only the `Slimes_PreCombat` summons of a moon slime in pose 1002 carry.
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
@@ -9501,13 +9502,17 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [ ] **In-game:** claim every target of chapter 1, then the chapter reward; it pays once and chapter 2 opens.
 - [ ] **FEA-151** The daily investigation quest notify and its ack flag.
   - blocked: client recovery (the client ack has no 7.2 command)
-- [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved), and a boss chest's resin with the weekly boss discount.
+- [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved; a group never loaded counts from 0, as official, so an interval policy sends its bare interval), and a boss chest's resin with the weekly boss discount.
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`
   - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
     the group unloads, then open its Enemies tab entry; the respawn time still shows.
     - FAIL 2026-11-27 L22-3: after the unload the Rsp says `is_alive` true with the refresh time set; the page shows no respawn line.
   - [x] **In-game:** kill a tracked world boss, then reopen the handbook's Enemies tab; it shows the
     boss as defeated with its respawn time.
+  - [ ] **In-game:** on a fresh account, open the handbook's Enemies tab on an enemy whose groups
+    the account has never loaded; its places show as alive with no respawn line, and the gate
+    trace's `GetInvestigationMonsterRsp` gives those groups a `next_refresh_time` counted from 0
+    (300, 32400 or 43200), not a timestamp.
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
