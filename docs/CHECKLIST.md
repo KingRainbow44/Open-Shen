@@ -466,6 +466,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (009's 4838 stop reminder and `SetLimitOptimizationNotify` ids): WLD-160, WLD-365
 - [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`, `PlayerEyePointStateNotify` region ids): PRO-13
+- [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81
 - [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, the `Discover` detail's five extra fields, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (045 open question: area level override, the non-reaction part): CMB-33
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345
@@ -543,7 +544,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open question 2: payload placement shapes): PLT-185
 - [ ] human decision (008 open questions 2 to 4: base names the 7.2 dump contradicts, the confidence tier of label-built names, contested same-label claims): PLT-194
-- [ ] human decision (009 q5): PRO-81
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 

@@ -753,7 +753,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
 5. The co-op requests no server handler takes are not recovered: `PSPlayerApplyEnterMpReq`,
    `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq`. Map
    each when a plan handles it? `PlayerApplyEnterHomeResultReq` was mapped in batch 7 (7623,
-   `apply_uid` 3, `is_agreed` 10); 033 still registers no handler.
+   `apply_uid` 3, `is_agreed` 10); 033 still registers no handler. Answered (human, 11-28-2026):
+   "Recover all four now", no note. `MpPlayOwnerCheckReq` (29037) and `MpPlayOwnerStartInviteReq`
+   (8549) were already mapped and 033 now answers them. `PSPlayerApplyEnterMpReq` and
+   `PlayerSetOnlyMPWithPSPlayerReq` are not recovered (11-28-2026 progress entry): client
+   recovery, PRO-81.
 6. Is 4838 `StopReminderNotify`? It is mapped on the maintainer's 2026-11-21 ruling, but its 7.2
    handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
@@ -5582,3 +5586,20 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - So 6686 keeps `ChangeWorldToSingleModeReq` and 033 keeps answering a guest's 6686 as its
     leave (MP-27). The human's expectation is contradicted; nothing was built for q133.
 
+- [11-28-2026] (17:10:00) Human answers to open questions 1, 2 and 5 (11-28-2026):
+  - Question 1: v65, v66 and v70 regain the masked `PlayerEnterSceneNotify` fields as the mask
+    tables give them ("Base additions decided for M1"); the port's fix table renames field 46 and
+    masks v66's 344 and 1292 instead of dropping the six lines. Golden tests in v65, v66 and v70,
+    each seen failing first.
+  - Question 2: the shared check reports a shared enum number 7.2 lacks in its own report section
+    as additive (435 on the current dump) and no longer as a mismatch (11 left); nothing moves to
+    `define_base.proto`. Bun test seen failing first.
+  - Question 5, static analysis of the 7.2 client and the dump; `PSPlayerApplyEnterMpReq` and
+    `PlayerSetOnlyMPWithPSPlayerReq` stay unrecovered. `PSPlayerApplyEnterMpRsp` is 24896
+    (string at 5 under `target_psn_id`'s obfuscated name, retcode at 3, `param` at 2, AstaPS's
+    id). Two requests carry only a string under that same key, 25607 and 26588; official 3.4 has
+    one, so 7.2 added a second user, and no sender tied either to the PS apply. For the switch,
+    23 response classes with one bool and a retcode share the bool's key with one or more
+    bool-only requests, 19 of them unmapped; none was tied to a PS sender. No 6.5, 6.6 or 7.0 dump
+    has either request's id. Official answers both with 1218 to every non-PlayStation player, so
+    033 gives them that handler once an id is recovered.
