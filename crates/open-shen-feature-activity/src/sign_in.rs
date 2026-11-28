@@ -224,7 +224,7 @@ fn on_get_sign_in_reward(
     }
 }
 
-/// Official `doGetSignInReward`: the bag check, the day marked, its items, the tags once all are in.
+/// Official `doGetSignInReward`: bag check, day marked, its items, the tags once all are claimed.
 fn claim(world: &mut World, player: Entity, schedule_id: u32, day: u32) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut sign_ins = world.get::<SignIns>(player).cloned().unwrap_or_default();
