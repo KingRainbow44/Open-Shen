@@ -8990,7 +8990,7 @@ Crates: feature-shop (`recharge.rs`), game (console `recharge`), admin (`GrantPr
   - [ ] **In-game:** run `recharge card 101 @<uid>` until the Welkin's days left reach its total limit, then once more; the replacement crystals arrive and the days left stop growing.
 - [x] **FEA-64** `OrderFinishNotify` carries the crystals paid (`add_mcoin`) and the Welkin's days left, as official.
   - unit-tested: feature-shop `an_mcoin_order_finish_carries_the_welkin_days_left`, `a_battle_pass_order_finish_carries_the_welkin_days_left_as_official`
-  - [ ] **In-game:** (PRO-148 batch 12) run `recharge mcoin 6 @<uid>` on the console; the gate
+  - [x] **In-game:** (PRO-148 batch 12) run `recharge mcoin 6 @<uid>` on the console; the gate
     trace shows `OrderFinishNotify` (28788) with the crystals added at 8, and the order's reward
     popup lists them as Genesis Crystals.
 - [x] **FEA-65** The console and admin grant products (`recharge mcoin`, `recharge card`, `recharge battle-pass`; admin `GrantProduct`), applying them as a finished order.
