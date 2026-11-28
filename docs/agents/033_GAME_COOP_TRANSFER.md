@@ -2415,3 +2415,7 @@ the feature each proves:
   `a_visitor_whose_owner_never_answers_is_refused_when_its_wait_runs_out` and
   `with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official`, seen failing on `todo!()`
   stubs first. HOM-65's run-out check is reworded and unticked; not run.
+- [11-28-2026] (18:01:27) Backlog q146 answered (human): "Keep (recommended)". An online owner's
+  home enter option keeps coming from its game over `home.owner_facts` (HOM-15), and an offline
+  owner's from the option its social brief published (HOM-107), both as built on 11-25; nothing
+  changes.
