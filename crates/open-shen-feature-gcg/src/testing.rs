@@ -9,11 +9,12 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AvatarTables, ConstValueRow, ConstValues, GcgCardFaceRow, GcgCardRow, GcgCharRow,
-    GcgDeckCosmeticRow, GcgDeckStorageRow, GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits,
-    GcgPointMotionType, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgTables,
-    GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow, QuestTables,
-    ResourcePack, Table, WeaponTables,
+    AvatarTables, ConstValueRow, ConstValues, GcgArenaScheduleRow, GcgArenaValueRow,
+    GcgCardFaceRow, GcgCardRow, GcgCharRow, GcgDeckCosmeticRow, GcgDeckStorageRow,
+    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgSceneConstNpcRow,
+    GcgSceneDistributionRow, GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse,
+    ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table,
+    WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -40,6 +41,8 @@ pub(crate) const TAVERN_REGULARS: usize = 2;
 /// Seating 1's invite point and its stand point in `CONST_VALUE_GCG_TAVERN_POINT_ID`.
 pub(crate) const INVITE_SIT: u32 = 104;
 pub(crate) const INVITE_STAND: u32 = 105;
+/// The arena schedule `NOW` falls in; schedule 1 ended before it.
+pub(crate) const ARENA_SCHEDULE: u32 = 2;
 
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
@@ -143,6 +146,8 @@ pub(crate) fn gcg_tables() -> GcgTables {
         scene_points: Table::from_rows("points", tavern_points()).unwrap(),
         scene_distributions: Table::from_rows("seatings", tavern_seatings()).unwrap(),
         scene_const_npcs: Table::from_rows("regulars", tavern_regulars()).unwrap(),
+        arena_schedules: Table::from_rows("arena schedules", arena_schedules()).unwrap(),
+        arena_values: Table::from_rows("arena values", vec![arena_value()]).unwrap(),
         limits: GcgLimits {
             deck_size: 4,
             character_count: 2,
@@ -150,6 +155,28 @@ pub(crate) fn gcg_tables() -> GcgTables {
             round_limit: 15,
         },
         ..GcgTables::default()
+    }
+}
+
+fn arena_schedules() -> Vec<GcgArenaScheduleRow> {
+    let schedule = |schedule_id, start: &str, end: &str| GcgArenaScheduleRow {
+        schedule_id,
+        start_time: LocalTime::parse(start).unwrap(),
+        end_time: LocalTime::parse(end).unwrap(),
+    };
+    vec![
+        schedule(1, "2026-11-01 04:00:00", "2026-11-16 03:59:59"),
+        schedule(ARENA_SCHEDULE, "2026-11-16 04:00:00", "2026-12-01 03:59:59"),
+    ]
+}
+
+/// 7.2's row: three losses or five wins end a run.
+pub(crate) fn arena_value() -> GcgArenaValueRow {
+    GcgArenaValueRow {
+        id: 1,
+        match_id: 201,
+        fail_limit: 3,
+        win_limit: 5,
     }
 }
 
@@ -324,6 +351,13 @@ impl Harness {
             count,
         };
         item::grant(&mut self.world, self.player, &[line], reason);
+        self.settle();
+    }
+
+    /// Moves the wall clock to `now` and fires the timers due by then.
+    pub fn advance_to(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+        fire_due(&mut self.world, &mut |_| {});
         self.settle();
     }
 

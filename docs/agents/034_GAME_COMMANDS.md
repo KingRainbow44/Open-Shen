@@ -250,10 +250,11 @@ pub enum CommandError {
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
-| `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
+| `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon chess <map_id> \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture <fungus_id> \| cultivate <cultivate_id> <step>` | `command.fungus` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
+| `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |

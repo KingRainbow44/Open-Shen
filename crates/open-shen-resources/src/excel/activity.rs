@@ -4,6 +4,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::char_amusement::CharAmusementTables;
+use crate::excel::chess::ChessTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
@@ -13,6 +14,7 @@ use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::salvage::SalvageTables;
 use crate::excel::treasure_map::TreasureMapTables;
+use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
 use crate::excel::watcher::TriggerConfig;
 use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
@@ -22,6 +24,7 @@ use crate::server::activity_cond_server::{
     ActivityCondDefaultState, ActivityCondExec, apply_cond_server_rows,
 };
 use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
+use crate::server::activity_schedule::ActivityScheduleRow;
 use crate::table::{MultiTable, Row, Table};
 
 const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json";
@@ -67,6 +70,7 @@ const ARENA_CHALLENGE_PREVIEW_EXCEL: &str =
 const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
 const COND_SERVER_OVERLAY: &str = "Server/NewActivityCondExcelConfigData.json";
+const SCHEDULE_OVERLAY: &str = "Server/ActivitySchedule.json";
 
 macro_rules! new_activity_enum {
     (
@@ -967,6 +971,8 @@ pub struct ActivityTables {
     pub op_activity_bonuses: Table<OpActivityBonusRow>,
     /// Empty when the pack has no `Server/NewActivityExec.json`.
     pub day_execs: MultiTable<ActivityDayExec>,
+    /// Empty when the pack has no `Server/ActivitySchedule.json`; read by multi's calendar.
+    pub schedules: Table<ActivityScheduleRow>,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub sales: Table<ActivitySaleRow>,
@@ -975,12 +981,14 @@ pub struct ActivityTables {
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
+    pub chess: ChessTables,
     pub fungus: FungusTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
+    pub trial_avatar: TrialAvatarActivityTables,
 }
 
 impl ActivityTables {
@@ -1035,6 +1043,7 @@ impl ActivityTables {
             aster_mid_difficulties: table(pack, ASTER_MID_DIFFICULTY_EXCEL, &mut errors),
             op_activity_bonuses: table(pack, OP_ACTIVITY_BONUS_EXCEL, &mut errors),
             day_execs,
+            schedules: table(pack, SCHEDULE_OVERLAY, &mut errors),
             fleur_fair_dungeons,
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             sales,
@@ -1043,12 +1052,14 @@ impl ActivityTables {
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
+            chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
+            trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -1087,6 +1098,7 @@ impl ActivityTables {
             self.aster_mid_difficulties.len(),
             self.op_activity_bonuses.len(),
             self.day_execs.len(),
+            self.schedules.len(),
             self.fleur_fair_dungeons.len(),
             self.irodori_flower_themes.len(),
             self.sales.len(),
@@ -1096,12 +1108,14 @@ impl ActivityTables {
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
         counts.extend(self.char_amusement.row_counts());
+        counts.extend(self.chess.row_counts());
         counts.extend(self.fungus.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
+        counts.extend(self.trial_avatar.row_counts());
         counts
     }
 }

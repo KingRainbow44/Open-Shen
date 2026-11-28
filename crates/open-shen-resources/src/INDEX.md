@@ -176,7 +176,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -194,6 +194,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   one of 7.2's two scrambled keys, equal on every row.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
+- `excel/chess.rs`: 062's `ChessTables` (map, level and schedule rows), `map_of_dungeon`,
+  `max_level` and `max_day`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
 - `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
@@ -283,7 +285,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck
   cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
-  rows (074), padding dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
+  rows (074), the optional arena schedule and value rows (`GcgArenaScheduleRow` with its wall
+  clock times, `GcgArenaValueRow` with the run limits through their scrambled 7.2 keys, a row
+  without them failing the load), padding
+  dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
   guest, week refresh (`week_refresh`, official `getWeekRefreshExcelConfig`), tavern seating,
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
   keys, and
@@ -422,6 +427,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   goal, centre, radius, revise level, fragment bonus), `TreasureMapBonusRegionRow` (the
   scrambled unlock region key read as an alias) and
   `BonusTreasureSolutionRow` (the scrambled `solution` key read as an alias); every file optional.
+- `excel/trial_avatar_activity.rs`: 062's `TrialAvatarActivityTables`: `TrialAvatarActivityRow`
+  (by schedule, its PascalCase 7.2 keys), `TrialAvatarActivityDataRow` (by index, its dungeon,
+  trial avatar and `battle_avatars` list), `reward` (official `schedule_trial_reward_map`) and
+  `index_of_dungeon` (official `dungeon_to_trial_map`); both files optional.
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by
   tribe and page) and `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
@@ -485,6 +494,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail
   and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
+- `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
+  `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
+  official schedule windows), by schedule, read by multi as pack calendar entries.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

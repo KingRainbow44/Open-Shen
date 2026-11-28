@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use open_shen_common::proto::CalendarEntryBin;
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{
     ActivityChangedNotify, GetGlobalActivityRsp, RemoveCalendarEntriesReq,
@@ -24,15 +25,18 @@ pub(crate) struct ActivityService {
     calendar: Mutex<Held>,
     /// The pack's banner row ids; an entry naming another row is refused.
     banners: BTreeSet<u32>,
+    /// Rebuilt from the pack at start, never stored; an operator entry with its kind and id wins.
+    pack: Vec<CalendarEntryBin>,
 }
 
 impl ActivityService {
-    pub(crate) fn new(broker: Broker, banners: BTreeSet<u32>) -> Self {
+    pub(crate) fn new(broker: Broker, banners: BTreeSet<u32>, pack: Vec<CalendarEntryBin>) -> Self {
         Self {
             store: BlobStore::new(broker.clone()),
             broker,
             calendar: Mutex::new(None),
             banners,
+            pack,
         }
     }
 
@@ -42,7 +46,7 @@ impl ActivityService {
 
         Ok(GetGlobalActivityRsp {
             revision: calendar.revision,
-            entries: calendar.entries.clone(),
+            entries: calendar::merged(&self.pack, &calendar.entries),
             ..GetGlobalActivityRsp::default()
         })
     }
@@ -161,7 +165,6 @@ fn save_failure(held: &mut Held, error: StoreError) -> Fail {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_common::proto::CalendarEntryBin;
     use open_shen_protobuf::Message;
     use open_shen_transport::proto::CalendarKeyBin;
     use open_shen_transport::{Delivery, FailStatus, ServiceKind};
@@ -172,21 +175,28 @@ mod tests {
     const CALENDAR_ROW: (u32, u32, u32) = (6, 0, 0);
 
     fn service(fixture: &Fixture) -> ActivityService {
-        let banners = BTreeSet::from([5072]);
-        ActivityService::new(broker(&fixture.bus, ServiceKind::Multi, 2), banners)
+        with_pack(fixture, Vec::new())
     }
 
-    fn set_request(kind: u32, id: u32) -> SetCalendarEntriesReq {
-        let entry = CalendarEntryBin {
+    fn with_pack(fixture: &Fixture, pack: Vec<CalendarEntryBin>) -> ActivityService {
+        let banners = BTreeSet::from([5072]);
+        ActivityService::new(broker(&fixture.bus, ServiceKind::Multi, 2), banners, pack)
+    }
+
+    fn calendar_entry(kind: u32, id: u32) -> CalendarEntryBin {
+        CalendarEntryBin {
             kind,
             id,
             ref_id: 5072,
             begin_ms: 1000,
             end_ms: 2000,
             ..CalendarEntryBin::default()
-        };
+        }
+    }
+
+    fn set_request(kind: u32, id: u32) -> SetCalendarEntriesReq {
         SetCalendarEntriesReq {
-            entries: vec![entry],
+            entries: vec![calendar_entry(kind, id)],
             ..SetCalendarEntriesReq::default()
         }
     }
@@ -319,5 +329,39 @@ mod tests {
         let reloaded = activity.get().await.unwrap();
         assert_eq!(reloaded.revision, 3);
         assert_eq!(reloaded.entries.len(), 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pack_entries_are_served_until_an_operator_entry_takes_their_id() {
+        let fixture = Fixture::new().await;
+        let pack = CalendarEntryBin {
+            origin: 1,
+            ..calendar_entry(1, 10)
+        };
+        let activity = with_pack(&fixture, vec![pack.clone()]);
+
+        let fresh = activity.get().await.unwrap();
+        assert_eq!((fresh.revision, fresh.entries), (0, vec![pack.clone()]));
+
+        let mut ended = set_request(1, 10);
+        ended.entries[0].end_ms = 1001;
+        activity.set(ended).await.unwrap();
+        let overridden = activity.get().await.unwrap().entries;
+        assert_eq!(overridden.len(), 1);
+        assert_eq!((overridden[0].end_ms, overridden[0].origin), (1001, 2));
+        assert_eq!(stored_calendar(&fixture).entries.len(), 1);
+
+        let remove = RemoveCalendarEntriesReq {
+            keys: vec![CalendarKeyBin {
+                kind: 1,
+                id: 10,
+                ..CalendarKeyBin::default()
+            }],
+            ..RemoveCalendarEntriesReq::default()
+        };
+        activity.remove(remove).await.unwrap();
+        let restored = activity.get().await.unwrap();
+        assert_eq!((restored.revision, restored.entries), (2, vec![pack]));
+        assert!(stored_calendar(&fixture).entries.is_empty());
     }
 }

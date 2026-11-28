@@ -751,8 +751,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `ElectroherculesBattleSelectDifficultyRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `EnterChessDungeonReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `EnterChessDungeonRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id; 062: no 7.2 command | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `EnterTrialAvatarActivityDungeonReq` | C->S | 20741 | none | mapped | id: field shape (the only 7.2 class holding the obfuscated `trial_avatar_index_id`, `activity_id` and `enter_point_id` together); its Rsp is mapped (29493) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `EnterTrialAvatarActivityDungeonRsp` | S->C | 29493 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `EnterTrialAvatarActivityDungeonReq` | C->S | 20741 | trial_avatar_index_id, activity_id, enter_point_id | mapped | id: field shape (the only 7.2 class holding the obfuscated `trial_avatar_index_id`, `activity_id` and `enter_point_id` together); its Rsp is mapped (29493) | src/seam/activity_dungeon.rs `enter_trial_avatar_activity_dungeon`; src/trial_avatar.rs `start_trial_avatar` |
+| `EnterTrialAvatarActivityDungeonRsp` | S->C | 29493 | retcode, activity_id, trial_avatar_index_id | mapped | id and fields: dump name | src/seam/activity_dungeon.rs `enter_trial_avatar_activity_dungeon` |
 | `EquipRoguelikeRuneReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `EquipRoguelikeRuneRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `ExpeditionChallengeEnterRegionNotify` | S->C | none | id*, is_puzzle_finished* | missing | no 7.2 type paired with this name | `src/expedition.rs` `enter_region` |
@@ -782,8 +782,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `GravenInnocencePhotoFinishRsp` | S->C | none | retcode* | missing | absent from the 7.2 client, as its request (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `LanternRiteDoFireworksReformReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `LanternRiteDoFireworksReformRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `ReceivedTrialAvatarActivityRewardReq` | C->S | 20742 | trial_avatar_index_id | mapped | id and fields: client (sender) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `ReceivedTrialAvatarActivityRewardRsp` | S->C | 23468 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `ReceivedTrialAvatarActivityRewardReq` | C->S | 20742 | trial_avatar_index_id | mapped | id and fields: client (sender) | src/seam/trial_avatar.rs `received_trial_avatar_activity_reward`; src/trial_avatar.rs `receive_reward` |
+| `ReceivedTrialAvatarActivityRewardRsp` | S->C | 23468 | retcode, trial_avatar_index_id, activity_id | mapped | id and fields: dump name | src/seam/trial_avatar.rs `received_trial_avatar_activity_reward` |
 | `RogueSwitchAvatarReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `RogueSwitchAvatarRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `SalesmanTakeRewardReq` | C->S | 23930 | none | mapped | id: dump name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE` although 7.2 maps it) |
@@ -2153,7 +2153,7 @@ Missing or partial messages across every component, the ones a player hits in no
 30. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
 31. `CoinCollectChooseSkillReq` (feature-activity): the coin collect skill choice has a 7.2 type but no id. `GalleryStopNotify.reason` was recovered (14).
 32. Play nested fields (world-play): three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
-33. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply, maps only `most_reveal_avatar_list`: the damage, kill and skill pairs never reach a 7.2 client.
+33. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply; its five single pairs were recovered (most kills 11, strongest hit 10, most damage taken 6, most skills 12, most bursts 1) beside `most_reveal_avatar_list` 13, so every summary pair reaches a 7.2 client.
 
 ### Exploration, crafting, codex and wishes
 

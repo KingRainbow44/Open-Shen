@@ -270,7 +270,11 @@ fn load_trial(cx: &mut LoadCx, bin: &TrialAvatarBin) -> Result<(), PartError> {
 
 fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
     let trial = object.get::<TrialAvatar>()?;
-    if matches!(trial.grant, TrialGrant::Activity | TrialGrant::MistTrial) {
+    let lent_by_a_dungeon = matches!(
+        trial.grant,
+        TrialGrant::Activity | TrialGrant::MistTrial | TrialGrant::TrialAvatarActivity
+    );
+    if lent_by_a_dungeon {
         return None;
     }
     let (grant_reason, grant_id) = trial.grant.record();

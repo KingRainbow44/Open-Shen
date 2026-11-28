@@ -71,6 +71,7 @@ impl ActivityKind {
 pub(crate) const KINDS: &[ActivityKind] = &[
     crate::channeller_slab::KIND,
     crate::char_amusement::KIND,
+    crate::chess::KIND,
     crate::delivery::KIND,
     crate::effigy_v2::KIND,
     crate::expedition::KIND,
@@ -84,6 +85,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::summer_time::KIND,
     crate::treasure_seelie::KIND,
     crate::treasure_map::KIND,
+    crate::trial_avatar::KIND,
     crate::vintage::KIND,
     crate::winter_camp::KIND,
 ];

@@ -1997,3 +1997,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   relies on the login stamp alone, and the never-pinged cadence test is
   `a_player_without_a_last_ping_is_not_closed`, removing the stamp first. 020's and 039's
   `LastPing` notes name the login stamp. ACC-14's in-game check stays unticked; not run.
+- [11-27-2026] (22:08:00) ACC-89 in-game report on `fix/dungeon-handbook-entry-and-born-flow`:
+  a fresh login skipped the born screen and sent no `DoSetPlayerBornDataNotify`. Not a
+  regression: the run's config had `[game.debug] auto_born = true`, and the login shows the
+  auto born (nickname Traveler, avatar 10000005 in the burst), as ACC-27 describes. Official 3.4
+  sends the notify to a player with no avatar, as step 9 does with `auto_born` off. ACC-89's
+  unticked check now names `auto_born` off; not run.

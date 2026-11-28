@@ -319,8 +319,12 @@ pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
         TeamMode::Preset(_) => {}
     }
 
+    // Official's temp set holds quest trials only, so a dungeon's lent trial never leads a preset.
+    let quest_trial = avatar::trial::by_guid(world, player, guid)
+        .and_then(|trial| world.get::<avatar::trial::TrialAvatar>(trial))
+        .is_some_and(|trial| trial.grant.quest().is_some());
     let listed = current_preset(world, player).is_some_and(|preset| preset.avatars.contains(&guid))
-        || avatar::trial::by_guid(world, player, guid).is_some();
+        || quest_trial;
     if !listed {
         return;
     }

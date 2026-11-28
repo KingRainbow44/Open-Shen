@@ -153,10 +153,12 @@ the avatar save part and the avatar login notifies.
   the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, or `MistTrial`, reason 4, both never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, `MistTrial`, reason 4, or `TrialAvatarActivity`, reason 2, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
-  team's `AvatarTeamUpdateNotify`, then it leads), `remove` and `remove_by_grant` (off the team at
+  team's `AvatarTeamUpdateNotify`, then it leads), `taken_by_another` (official `addTrialAvatar`'s
+  refusal checked ahead: another trial holds the row's avatar, the same lending's own excepted),
+  `remove` and `remove_by_grant` (off the team at
   once, a removed lead handing `last_current` to the new one, despawned with its gear and
   `AvatarDelNotify` in `Phase::Player`), `adjusted_level` (the world level formula of a dynamic
   trial), `promote_at`, the loadout from the trial, template and trial reliquary rows with the

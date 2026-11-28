@@ -2696,17 +2696,122 @@ pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: Hi
 - Tests: the counter, its refusal in play, the clear on a new schedule; the defaults of 5111's
   skill list per camp; `None` for a skill without an index.
 
-### Chess (not built, 053 batch 19)
+### Chess (`chess.rs`, agent, FEA-345)
 
-For 053's chess names (`AddChessBuildingPoints`, `GetChessBuildingPoints`,
-`GetChessMonsterPoolIdVecByRound`, `SetChessMystery`, `CreateFoundations`). `CHESS` gets no
-`KINDS` entry (agent, pending review): 051's chess play (official `ChessMultistagePlay`,
-multistage type 5) would read each
-team player's opening `ChessActivity` level (`getLevel`, from its exp) for
-`ActivityChessLevelExcelConfigData.initialBuild` and the card pools, but nothing in 7.2 or the
-references inits a type 5 play (`079#tower-defense-controller-scripts`), so the activity's
-level, exp, map unlocks and settle stay unbuilt with it. 053 binds the names on official's
-no-play failure.
+Official 3.4 `ChessActivity` (type `CHESS` 2002; 7.2's activity 5037, whose 12 `DUNGEON_CHESS`
+dungeons 7400 to 7411 are maps 9999 (the teach map), 1 to 10 and 10000 (dungeon 7411)). The
+rounds, card picks, building and settle belong to official `ChessMultistagePlay` (051's type 5
+play), which the group module `TowerDefense_Challenge` starts and drives; no source holds its
+body (`079#tower-defense-controller-scripts`), and every chess dungeon passes on
+`DUNGEON_COND_END_MULTISTAGE_PLAY` of its main group's play 999, so none can settle. The 7.2
+client also lacks `EnterChessDungeonReq`'s command id (009, PRO-159) and every chess play request
+and notify (`ChessPickCardReq`, `ChessManualRefreshCardsReq`, `ChessPlayerInfoNotify`,
+`ChessSelectedCardsNotify`, the left and escaped monster notifies). The kind is built down to
+what official's activity half does without the play (agent):
+
+```rust
+// resources excel/chess.rs, as `ActivityTables::chess`; all three optional
+/// `ActivityChessMapExcelConfigData`, keyed by `chessMapID`.
+pub struct ChessMapRow {
+    pub chess_map_id: u32,
+    pub dungeon_id: u32,
+    pub unlock_day: u32,
+    pub is_teach_map: bool,
+    pub prev_map_id: u32,
+}
+/// `ActivityChessLevelExcelConfigData`, keyed by `level`.
+pub struct ChessLevelRow { pub level: u32 }
+/// `ActivityChessScheduleExcelConfigData`, keyed by `day`.
+pub struct ChessScheduleRow { pub day: u32 }
+pub struct ChessTables {
+    pub maps: Table<ChessMapRow>,
+    pub levels: Table<ChessLevelRow>,
+    pub schedules: Table<ChessScheduleRow>,
+}
+impl ChessTables {
+    /// Official `getMapConfigByDungeonId`.
+    pub fn map_of_dungeon(&self, dungeon_id: u32) -> Option<&ChessMapRow>;
+    /// Official `getMaxChessLevel`, 0 without rows.
+    pub fn max_level(&self) -> u32;
+    /// Official `getMaxDayIndex`, 0 without rows.
+    pub fn max_day(&self) -> u32;
+}
+
+// feature-activity chess.rs; `KINDS` gains crate::chess::KIND
+pub(crate) const KIND: ActivityKind; // on_start, on_login, on_daily_refresh, on_exec, detail
+/// Official `checkEnterDungeon`, for an opening record.
+pub(crate) fn check_enter_dungeon(world: &World, player: Entity, activity: ActivityId,
+    schedule: ActivityScheduleId, dungeon_id: DungeonId) -> Result<(), Retcode>;
+/// Official `onEnterChessDungeonReq` and `enterChessDungeon`'s checks.
+pub fn start_chess(world: &World, player: Entity, map_id: u32) -> Result<DungeonStart, Retcode>;
+/// Official GM `CHESS FINISH_MAP`, `CLEAR_FINISHED_MAP` and `SET_LEVEL`.
+pub fn finish_map_by_gm(world: &mut World, player: Entity, map_id: u32) -> Result<(), Retcode>;
+pub fn clear_finished_maps_by_gm(world: &mut World, player: Entity) -> Result<(), Retcode>;
+pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<(), Retcode>;
+
+// dungeon_context.rs
+pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
+```
+
+- Save: `ChessDetailBin { uint32 level = 1; repeated uint32 finished_maps = 2;
+  bool is_teach_dungeon_finished = 3; bool is_content_closed = 4; }` in `save.proto`, the
+  finished maps ascending (official's `std::set`). Official's exp, daily obtained exp, coin and
+  punish end stay out: only the play's settle, its reward items (virtual items 129 and 130) and
+  leaving a running play write them.
+- `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
+  close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
+  in for official `onClear`.
+- `on_login` (agent): a record opened before this kind existed has an empty detail and its close
+  exec ran as a no-op on the base kind, so a level 0 becomes 1, and an open content whose met cond
+  carries `CLOSE_CHESS_CONTENT` is closed.
+- `on_exec`: `NEW_ACTIVITY_ACTION_CLOSE_CHESS_CONTENT` (the 7.2 pack's cond 50370104) sets
+  `is_content_closed` once and resends the info (official `execAction` and `closeContent`); 017's
+  `NewActivityActionType` gains `CloseChessContent`. Other actions fall to the base.
+- `on_daily_refresh`: resends the info (official `onDailyRefresh`).
+- `detail`: `chess_info` with the level, exp 0, the finished maps, the teach flag,
+  `content_close_time` the begin of day `max_day + 1` from the record's begin (official
+  `getContentCloseTime`; day 15 on 7.2 data) and `is_content_closed`. 7.2's
+  `ChessActivityDetailInfo` has no `obtained_exp`, `available_exp` or `punish_over_time`.
+- `check_enter_dungeon`, in official's order: no map row for the dungeon `FAIL`; content closed
+  `ACTIVITY_CLOSE`; the schedule's day index below the map's `unlockDay` `CHESS_MAP_LOCKED`; a
+  teach map already finished (the flag, or its id in the set) `CHESS_TEACH_MAP_FINISHED`, else
+  a teach map passes; any other map before the teach map is finished
+  `CHESS_TEACH_MAP_UNFINISHED`, then its `prevMapID` not finished `CHESS_PREV_MAP_UNFINISHED`.
+  `check_enter_activity_dungeon` runs it for `DUNGEON_CHESS` after finding the opening record, so
+  050's candidate team refuses as official `checkEnterActivityDungeon` does. Official
+  `checkMatchDungeon`'s punish window is not built (nothing sets it).
+- `start_chess`: no opening `CHESS` record `ACTIVITY_CLOSE`; no map row `FAIL`; then
+  `check_enter_dungeon` of the map's dungeon (official runs it in `enterDungeon`'s
+  `checkEnterSpecialDungeon`, which the seam's solo entry does not ask). The start is the map's
+  dungeon, no revise level, context `ActivityDungeon::Chess { map_id }`: official sets no dungeon
+  extra data, the variant only carries 034's request (agent). Official enters at the map's
+  `entryPointId`; 034's `actdungeon` enters every kind at point 0, so it is not read.
+- 034: `actdungeon chess <map_id>`, the stand-in for `EnterChessDungeonReq` while its command id
+  is unrecovered; the request's stub stays. Stock `chess finishmap <map_id> | chess clearmap |
+  chess level <level>` (node `command.chess`, Online, custom, with `feature-activity`), replying
+  `finished chess map <id>`, `cleared the finished chess maps`, `chess level set to <level>`,
+  else `... refused: <retcode>`. Each needs the opening record (`FAIL`, official GM's -1). `finishmap`:
+  no map row `FAIL`, else the map joins the set, a teach map sets the flag, and the info is
+  resent. `clearmap`: empties the set and the flag, resends. `level`: 0 or above `max_level`
+  `FAIL`, else sets the level and resends (official also zeroes the exp). The GM's play
+  subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`) wait on the play.
+- Retcodes: types gains `CHESS_TEACH_MAP_FINISHED` 9183, `CHESS_TEACH_MAP_UNFINISHED` 9184,
+  `CHESS_PREV_MAP_UNFINISHED` 9188 and `CHESS_MAP_LOCKED` 9189.
+- Not built, with the play (WLD-388, 079): `onDungeonSettle` (a won chess dungeon's map and teach
+  flag), `addExp` (the schedule rows' cumulative `expUpLimit`, level-ups by `expToNext`), the coin
+  (virtual items 129 and 130, `fillActivityCoinInfo`), `dealPunish` and the play's level reads.
+  053 still binds the play's names on official's no-play failure.
+- Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
+  `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
+  `the_close_exec_closes_the_content_and_every_map`,
+  `a_record_opened_on_the_close_day_starts_closed_at_level_one`,
+  `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`,
+  `start_chess_needs_the_opening_activity_and_a_map_row`,
+  `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`,
+  `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources
+  `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
+  034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
+  In-game: FEA-345.
 
 ### Fleur fair and Irodori (not built, 053 batch 20)
 
@@ -2832,6 +2937,120 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
 
 When those ids are recovered (009), each becomes a `KINDS` entry built from the official class
 above, and its rows leave `stubs.rs` in the same change.
+
+### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
+
+Read against official 3.4 `TrialAvatarActivity` (`toClient`, `onStart`, `receiveFirstPassReward`,
+`onTrialDungeonSucceed`, `isTrialAvatarActivityDungeon`), `ActivityHandler`'s
+`onEnterTrialAvatarActivityDungeonReq` (its settle callback) and
+`onReceivedTrialAvatarActivityRewardReq`, `PlayerTrialAvatarComp`'s `initEnterSceneAvatar` and
+`onLeaveScene`, and `TrialAvatarActivityExcelConfigMgr`'s `rewriteTrialConfig` and
+`rewriteTrialAvatarConfig`. 7.2 maps both requests (`EnterTrialAvatarActivityDungeonReq` 20741,
+`ReceivedTrialAvatarActivityRewardReq` 20742) and their replies; both rows leave `stubs.rs`.
+
+```rust
+// excel/trial_avatar_activity.rs (resources), in ActivityTables::trial_avatar
+pub struct TrialAvatarActivityRow { pub schedule_id: u32, pub avatar_index_id_list: Vec<u32>,
+    pub reward_id_list: Vec<RewardId> }            // keyed by schedule; PascalCase keys in 7.2
+pub struct TrialAvatarActivityDataRow { pub trial_avatar_index_id: u32, pub dungeon_id: DungeonId,
+    pub trial_avatar_id: u32, pub battle_avatars_list: String } // keyed by index
+impl TrialAvatarActivityTables {
+    /// Official `schedule_trial_reward_map`: the reward at the index's first nonzero place.
+    pub fn reward(&self, schedule_id: u32, index: u32) -> Option<RewardId>;
+    /// Official `dungeon_to_trial_map`.
+    pub fn index_of_dungeon(&self, dungeon: DungeonId) -> Option<u32>;
+}
+impl TrialAvatarActivityDataRow {
+    /// `"1022,1123"`: `TrialAvatarExcelConfigData` ids; `None` when one does not parse.
+    pub fn battle_avatars(&self) -> Option<Vec<u32>>;
+}
+
+// trial_avatar.rs (feature-activity)
+pub(crate) const KIND: ActivityKind; // detail
+pub fn start_trial_avatar(world: &World, player: Entity, owner: Uid, activity: ActivityId,
+    index: u32) -> Result<DungeonStart, Retcode>;
+pub fn first_pass(world: &mut World, player: Entity, dungeon: DungeonId)
+    -> Option<TrialAvatarFirstPassDungeonNotify>;
+pub fn receive_reward(world: &mut World, player: Entity, owner: Uid, index: u32)
+    -> Result<ActivityId, Retcode>;
+/// The lent team of the dungeon: the row's battle trial ids, its `trial_avatar_id` leading.
+pub fn lent_trials(data: &ResourcePack, index: u32) -> Option<Vec<TrialId>>;
+
+// dungeon_context.rs
+ActivityDungeon::TrialAvatar { index: u32 }
+
+// save.proto: `ActivityRecordBin.detail` of a trial avatar activity
+message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 received = 2; }
+```
+
+- The index map (official `receive_reward_map_`, filled at `onStart`) is the schedule row's
+  nonzero `AvatarIndexIdList` entries; the record keeps only the passed and received indexes.
+- The detail (official `toClient`): each nonzero index of the schedule row in row order, with the
+  `RewardIdList` entry at the same place (none past its end), `passed_dungeon` and
+  `received_reward` from the record. 7.2 numbers neither bool, nor the post-3.4
+  `is_can_take_reward`, so the 7.2 wire carries only the index and the reward (PRO-308).
+- `start_trial_avatar`, official order: no opening record of `activity` is `ACTIVITY_CLOSE`; a
+  player who is not `owner` is `NOT_IN_SELF_SCENE`; an activity of another type (official's
+  schedule reward map holds trial schedules only), a schedule with no reward row for the index,
+  an index with no data row or with a battle list that does not parse is `FAIL`. So is a lent
+  trial whose avatar another trial, such as a quest's, holds (player-core `taken_by_another`):
+  official `addTrialAvatar` refuses it and the scene entry fails. The start is the data row's dungeon, no
+  revise level. Official also refuses in scene 0, which a player in a world never is.
+- `first_pass`, official's settle callback: `None` without an opening `TRIAL_AVATAR` record; else
+  a notify, its index set only when the dungeon (a `DUNGEON_ACTIVITY` row of play type
+  `DUNGEON_PLAY_TYPE_TRIAL_AVATAR`) maps to an index of the schedule not yet passed, which is
+  then recorded as passed. Official never resends the info here; the settle notify carries it.
+- `receive_reward`, official order: not `owner` is `NOT_IN_SELF_SCENE`; no opening
+  `TRIAL_AVATAR` record is `ACTIVITY_CLOSE`; an index outside the map, not passed or already
+  received is `FAIL`, as is one with no reward; the grant check's refusal is its retcode; else
+  the reward is granted (`TRIAL_AVATAR_ACTIVITY_FIRST_PASS_REWARD`), the index recorded as
+  received and the activity id returned for the reply, which echoes the index only on success.
+- Game seam (`seam/activity_dungeon.rs`, `seam/trial_avatar.rs`): the enter request calls
+  `start_trial_avatar` with `WorldState.owner`, then `enter_activity_dungeon` at
+  `enter_point_id`, answering `activity_id` and `trial_avatar_index_id` whatever the retcode. On
+  joining a scene whose context is `TrialAvatar` (after 057's `specified::enter_scene`), official
+  `initEnterSceneAvatar`: each trial id is this activity's own lent trial of the id when held
+  (official `getOrCreateTrialAvatar`), else lent through player-core's `trial::grant` with the new
+  `TrialGrant::TrialAvatarActivity` (reason 2, never saved) and `GrantMode::Force`, then
+  `set_entry_team`; one that cannot be lent takes the others back, leaves the player's team and
+  drops the scene's `TrialAvatar` context, so the win marks no first pass (official
+  `resetDungeonAndRecallTrialAvatars`). After the entry, a dungeon that is no trial dungeon
+  (`is_trial_dungeon`) answers `FAIL` and drops the context too, official's check after
+  `enterDungeon`; the 7.2 rows all name trial dungeons. Switching to a lent trial in the dungeon
+  leaves the preset's `last_current` alone (official's temp set holds quest trials only), so the
+  recall gives the lead from before the entry back (057, 11-27). `lent_trials` moves the row's
+  `trialAvatarId` to the front, so
+  the lead is official's appearing avatar. Leaving the scene takes every reason 2 trial avatar back and drops
+  the scene team (official `onLeaveScene`'s `recallTrialAvatars`). A won dungeon with the context
+  puts `first_pass` for its creator into `DungeonSettleNotify.trial_avatar_first_pass_dungeon_notify`
+  (7.2 963). The reward request (`seam/trial_avatar.rs`) calls `receive_reward` with the owner;
+  it is registered with feature-activity alone, no dungeon plugin needed. The settle keys the
+  index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
+  rows give each index its own dungeon, so both agree.
+- Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (no 7.2 command,
+  PRO-308); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
+  rows' own `triggerConfig` watchers, which no 7.2 activity lists; the post-3.4 training steps.
+  The trial loadouts follow 056's reduced build (`079#trial-avatar-loadouts`); schedules are the
+  operator's calendar (`079#activity-schedules-and-conditions`).
+- Tests (`trial_avatar.rs`): `the_detail_lists_each_index_with_its_reward_and_state`,
+  `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`,
+  `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`,
+  `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`,
+  `the_lent_team_leads_with_the_rows_trial_avatar`,
+  `a_start_refuses_an_index_whose_lent_team_cannot_be_read`,
+  `a_start_refuses_an_opening_activity_of_another_type`; resources
+  `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`,
+  `a_trial_row_reads_its_dungeon_and_battle_avatars`,
+  `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`,
+  `a_saved_trial_avatar_activity_grant_is_dropped_on_load`,
+  `an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not`,
+  `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`; game
+  (`seam/trial_avatar.rs`) `the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back`,
+  `a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing`,
+  `a_quest_trial_of_a_lent_avatar_refuses_the_start`,
+  `a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing`,
+  `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`. The client side of the
+  lending, recall and settle are in-game checks (FEA-362).
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
@@ -3132,7 +3351,7 @@ settled.
 | `VintageMarketDealExcelConfigData` | present, 11 rows, named (`itemId`, `traderConfig`) | the vintage market's trader demands |
 | `LuminanceStoneChallengeStageExcelConfigData` | present, 5 rows, named (`stageId`, `bundleID`, `dayIndex`) | the luminance kind's stage track |
 | `Fungus`, `FungusCamp`, `FungusBase`, `FungusTrainingDungeon`, `FungusPlotDungeon` excel | present, 10, 5, 1, 10 and 6 rows, named | the fungus fighter kind (`fungus_fighter.rs`) |
-| `Server/ActivitySchedule` | overlay, no source | pack calendar entries, read by multi (036) |
+| `Server/ActivitySchedule` | overlay, seeded empty (pack format 2.17) | pack calendar entries, read by multi (036) |
 | `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
 
 `Server/ActivitySchedule` row, key `scheduleId` (018 format):
@@ -3143,8 +3362,10 @@ settled.
 ```
 
 The official schedules lived in database tables (`t_activity_schedule_config`: schedule id,
-begin and end time), so the 7.2 data has none: the calendar is empty until an operator sets
-entries through admin (036). Content close times before the end (official `isContentClosed`) have
+begin and end time), so the 7.2 data has none: the table ships empty and the calendar is empty
+until an operator sets entries through admin (036) or rows land (079). Multi serves each row as a
+pack `Activity` entry, after the operator entries; an operator entry on the same schedule id
+replaces it, and the game's `normalise` checks pack entries as it does operator ones. Content close times before the end (official `isContentClosed`) have
 no source either; the end is used.
 
 Activity type codes. `ActivityInfo.activity_type` is a number, so `NewActivityType` (a 003
@@ -3519,6 +3740,11 @@ entry, set through admin):
   - [x] The vintage market's bargain coins, coin A cond and watchers and trader demands, as
     designed under "Vintage market"; tests first. The store requests wait on their 7.2 command
     ids (PRO-175).
+- [x] `chess.rs`, a `KINDS` entry, 017's chess rows and 034's `chess` and `actdungeon chess`, as
+  designed under "Chess"; tests first (FEA-345).
+  - [ ] The chess play's settle, exp, coin and punish window, with 051's type 5 play
+    (`079#tower-defense-controller-scripts`); `EnterChessDungeonReq` once its 7.2 command id is
+    recovered (009).
 
 ## Open questions
 
@@ -4299,3 +4525,29 @@ entry, set through admin):
   `the_detail_reports_region_progress_apart_from_its_goal` and
   `the_active_index_counts_only_the_regions_sent`; in-game check under
   FEA-273, not run.
+  flags and the mp group count) stay unset, as no mp group exists on 7.2 data. Test
+  `the_detail_reports_region_progress_the_currency_and_the_active_region`, seen failing first;
+  in-game check under FEA-273, not run.
+- [11-27-2026] (20:42:33) FEA-345 on `feat/feature-activity-chess-dungeons`: the `CHESS` kind
+  (official `ChessActivity` without its play), designed and built under "Chess": level 1 on start, the
+  `chess_info` detail, the close exec, official `checkEnterDungeon` for 050's candidate team and
+  the console's `actdungeon chess <map_id>`, and the GM `chess finishmap|clearmap|level`. Tests seen
+  failing on `todo!()` stubs first. The rounds, card picks, building, settle, exp and coins stay
+  with the unbuilt type 5 play (079); `EnterChessDungeonReq` keeps its stub, as it has no 7.2
+  command id. In-game checks under FEA-345, not run.
+- [11-27-2026] (20:29:39) FEA-362 on `feat/feature-activity-trial-avatar`: the `TRIAL_AVATAR` kind
+  is built as designed under "Trial avatar activity": 017's two 7.2 tables, the detail, the
+  entry and the reward request (both rows leave `stubs.rs`), the reason 2 lending and recall in
+  the game seam and the first pass in the settle notify. Tests seen failing first (the claim once,
+  the wrong index, the dungeon win marking its index); in-game checks under FEA-362, not run. The
+  7.2 detail lacks the passed, received and can-take flags' numbers and the in-dungeon index
+  notify, client recovery under PRO-308.
+- [11-27-2026] (21:40:00) FEA-362 review fixes on `feat/feature-activity-trial-avatar`, official
+  3.4: the start refuses another activity type, an unreadable battle list and a lent avatar
+  another trial holds (official `addTrialAvatar` fails the entry; official
+  `getOrCreateTrialAvatar` reuses only this activity's own trial, not a quest's); a failed lending
+  drops the trial context so no first pass is marked; the post-entry trial dungeon check; the
+  reward request without the dungeon plugin; the lead from before the entry comes back on the
+  recall (057's `set_lead`, mist trial too). The settle keeps official's dungeon to index map.
+  Tests seen failing first, except the lending, settle and reason 2 load coverage, which pins
+  built behaviour; in-game checks under FEA-362 and FEA-250, not run.

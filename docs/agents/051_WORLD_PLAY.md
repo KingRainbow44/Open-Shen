@@ -1230,7 +1230,7 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
   uid outside the init set), the dungeon settle callback, foundations,
   and the card, gear, aura and kill point effects.
 - Chess (type 5) stays unbuilt: its `initByParamTable` reads each team player's opening `CHESS`
-  activity level (062 builds no `CHESS` kind) for `ActivityChessLevel.initialBuild`, the card
+  activity level (062's `CHESS` kind keeps it, FEA-345) for `ActivityChessLevel.initialBuild`, the card
   pools by that level, and adds `TowerDefensePlay`, which holds the chess building points and
   foundations. No source holds the scripts that init type 1 or 5
   (079#tower-defense-controller-scripts).

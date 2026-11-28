@@ -4000,3 +4000,273 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   grouping of the Moon and Star reactions was read; world-combat names none of them and the
   challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
 
+- [11-27-2026] (20:58:30) `docs/proto-v72-field-audit-7`, PRO-148's seventh batch: the 40 most-sent
+  server-sent messages of a 7.2 client session's server log that no earlier pass had checked by
+  reader (ties at five sends taken in reverse name order), plus the nested types they carry, all
+  from static analysis of the 7.2 client. Each class was found by its cmd id; its parser (or, for
+  a jump table parser, the table's targets) gives every tag's wire type and the instance offset
+  it fills, and the class's field table gives that offset's type. A group of same-typed fields is
+  settled by a reader or by the field's obfuscated instance name against a field another class
+  maps under the same name, as in the sixth batch.
+  - Fixed, golden tests seen failing first: `Quest` `finish_progress_list` 11 -> 10 and
+    `fail_progress_list` 12 -> 11, `lacked_npc_list` unmapped; `QuestProgressUpdateNotify`
+    (4955) `finish_progress_list` 10 -> 6 and `fail_progress_list` mapped at 10. The quest
+    proxy's `initFinishProgress(i)` returns entry i of the `Quest` list at instance 0x30, which
+    the parser fills from 10. The 4955 handler (0x15349D240) looks the quest up by 14, stores the
+    list at 6 in the proxy's `_finishProgressList` and the list at 10 in its `_failProgressList`,
+    and raises a progress tip when the finish list's first entry changes, falling back to the
+    quest's 0x30 list for the old value. 6 shares its obfuscated name with `Quest`'s 10 and the
+    notify's 10 with `Quest`'s 11. The proxy takes its lacked NPC and scene lists from the message
+    at `Quest` 13 (0x14CB3A7A0, 0x14CB3A6C0), so 7.2 has no flat lacked list; the uint32 list at
+    12 is only tested for being non-empty (0x14CB3D7C0) and stays unmapped with 13 and the
+    uint32 at 14. The dump's labels (finish 11, fail 12, lacked 10, and the notify's finish 10
+    and lacked 6) are the swapped ones, and the 11-26-2026 (18:21:55) reading, which took
+    `Quest`'s numbers as official 3.4's, is wrong. Before the fix every finish counter the
+    server sent reached the 7.2 client as a fail counter, and fail counters not at all. Golden
+    tests `v72_quest_carries_the_finish_progress_at_10_and_the_fail_progress_at_11` and
+    `v72_quest_progress_update_notify_carries_the_finish_progress_at_6_and_the_fail_progress_at_10`.
+    The generator now lets an override take its number from a dump field too, so the dump's
+    `lacked_npc_list` at 10 drops out (test `an_override_vacates_the_dump_field_at_its_number`).
+  - Checked by their readers (2, plus 1 nested type): `QuestProgressUpdateNotify` (above),
+    `FinishedParentQuestUpdateNotify` and `ParentQuest` (the quest var apply at 0x1534B1520 keys
+    the parent by 5 and stores 14 beside the var list at 6, so 14 is `quest_var_seq` and
+    `parent_quest_state` 1 the last uint32; `is_finished` 10 and `is_random` 13 by name),
+    `ForgeQueueData`'s `queue_id` 7 (the `ForgeDataNotify` apply, 0x153CC8450, keys the queue
+    dictionary by it).
+  - Checked by their parsers, every tag, wire type and field type as mapped (40):
+    `QuestListUpdateNotify`, `FinishedParentQuestUpdateNotify`, `QuestDelNotify`,
+    `ServerGlobalValueChangeNotify`, `QuestProgressUpdateNotify`, `TeamMoonPhaseChangeNotify`,
+    `CompoundDataNotify`, `UgcNotify` (27319), `TowerBriefDataNotify`, `PlayerRechargeDataNotify`,
+    `PlayerFishingDataNotify`, `PlayerDataNotify`, `OpenStateUpdateNotify`, `MetNpcIdListNotify`,
+    `LevelTagDataNotify`, `ItemCdGroupTimeNotify`, `HostPlayerNotify`, `HomeMarkPointNotify`,
+    `HomeComfortInfoNotify`, `HomeBasicInfoNotify`, `HomeAvatarTalkFinishInfoNotify`,
+    `HomeAvatarRewardEventNotify`, `HomeAvatarAllFinishRewardNotify`,
+    `HomeAllUnlockedBgmIdListNotify`, `GivingRecordNotify`, `GetPlayerSocialDetailRsp`,
+    `GetPlayerBlacklistRsp`, `GadgetChainLevelUpdateNotify`, `GachaSimpleInfoNotify`,
+    `GCGWeekChallengeInfoNotify`, `GCGTCTavernChallengeDataNotify`, `GCGLevelChallengeNotify`,
+    `GCGDSDataNotify`, `GCGBasicDataNotify`, `ForgeDataNotify`, `FireworksReformDataNotify`,
+    `FireworksLaunchDataNotify`, `FinishedTalkIdListNotify`, `FinishedParentQuestNotify`,
+    `EntityTagChangeNotify`, and their nested types.
+  - Same-typed groups settled by name and elimination: `Quest` (1, 2, 4, 6, 7 and 9 by name,
+    `start_game_time` 8 the last uint32), `ChildQuest`, `ParentQuestRandomInfo`,
+    `ServerGlobalValueChangeNotify`, `ProductPriceTier`, `HostPlayerNotify`, `HomeMarkPointNPCData`,
+    `HomeMarkPointFurnitureData`, `HomeModuleComfortInfo`, `HomeAvatarRewardEventInfo`,
+    `GivingRecord`, `GCGWeekChallengeInfo` (a jump table parser), `GCGBasicDataNotify`,
+    `GCGDSCardData`'s four uint32s, and `TowerBriefDataNotify` (4, 7, 13 and 14 by name, 5 and 12
+    by the 11-19 setter reading).
+  - Not settled, no reader reached (the numbers and types match; which same-typed field is which
+    rests on the dump's labels): `InferenceWordInfo`'s bools 4, 7 and 14 (the three inference
+    replies' handlers only toast their retcodes), `CompoundQueueData` 6, 9 and 10 (the notify's
+    apply, 0x1507E4D80, keys the record by 1 and copies the three in that order), `ForgeQueueData`
+    3, 11, 14 and 15, `HomeMarkPointSceneData`'s Vectors 9 and 13 (the handler stores the notify
+    whole), `HomeLimitedShopInfo`'s `fixed32` 1, 3 and 5, `GCGDSCardData`'s lists 10 and 14,
+    `GCGDSDeckData` 3 and 12, `TowerBriefDataNotify` 6 against the unmapped 10,
+    `TeamMoonPhaseChangeNotify` 7 against the unmapped 11, and the `SocialDetail` and
+    `FriendBrief` groups no other class names (`SocialDetail` 11, 15, 18 to 20, 27, 28, 32, 34,
+    35 and 37 to 39; `FriendBrief` 12, 14, 16, 25, 26, 28 and 29).
+  - Left unmapped, none filled by the server: `Quest` 12 to 14, `ParentQuest` 4, 7, 9 and 773,
+    `TeamMoonPhaseChangeNotify` 9 and 11, `TowerBriefDataNotify` 10,
+    `GetPlayerSocialDetailRsp` 12, `GCGWeekChallengeInfoNotify` 4 and 15, `HomeBasicInfo` 12,
+    `HomeAvatarTalkFinishInfo` 9, `UgcNotify`'s bools 2, 6, 9, 12, 14 and 15, `SocialDetail` 29
+    and 40 to 44, `FriendBrief` 30, 31 and 33.
+  - Next pass, the rest of the log by count: `DailyTaskUnlockedCitiesNotify`, the coop, cook and
+    combine data notifies, `CodexDataFullNotify`, `CityReputationDataNotify`, the catalogue
+    watcher notify, `BlossomBriefInfoNotify`, `BattlePassAllDataNotify`,
+    `AvatarPriorityListNotify`, `AvatarExpeditionDataNotify`, `AranaraCollectionDataNotify`,
+    `ActivityScheduleInfoNotify`, `AchievementAllDataNotify` and the less-sent social, bargain,
+    investigation and scene replies.
+- [11-27-2026] (21:04:02) `fix/proto-v72-field-audit-batch-8`, PRO-148's batch 8, the long tail:
+  the 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, taken in reverse name order from Z (three client-sent notifies and one the server never
+  builds skipped), plus the nested types they carry, all from static analysis of the 7.2 client.
+  Each class was found by its cmd id; its parser gives every tag's wire type and instance offset,
+  and the field table that offset's type. A group of same-typed fields is settled by a reader or
+  by the field's obfuscated instance name against a field another class maps under that name.
+  - Fixed, golden test seen failing first: `TowerMonthlyBrief`, the brief each
+    `TowerRecordHandbookRsp` (23737) detail carries at 15 and `TowerAllDataRsp` and
+    `TowerBriefDataNotify` carry too, moves `best_floor_index` 8 -> 7, `total_star_count` 14 -> 8
+    and `best_level_index` 7 -> 14. The record book page (0x147AAFC60) formats 7 and 14, in that
+    order, into its floor and chamber title (the 6.7 client's same page names the template
+    `UI_TOWER_LEVEL_TITLE`, "Floor {0} Chamber {1}"); each row (0x147AB21B0) prints 8 alone
+    beside the schedule title; both look 11 up in the schedule config. The server's floor
+    therefore showed as the chamber, its stars as the floor and its chamber as the star count
+    (DUN-55). Golden test
+    `v72_tower_monthly_brief_puts_the_floor_at_7_the_stars_at_8_and_the_chamber_at_14`.
+  - Already client-pinned, the parser agrees (3): `WeaponPromoteRsp`,
+    `TribalReputationExpNotify`, `TowerLevelEndNotify`.
+  - Settled by name and elimination, no change (6, plus 6 nested types): `WeaponUpgradeRsp` (4
+    and 5 carry the names of `ReliquaryUpgradeRsp`'s client-checked `old_level` 7 and `cur_level`
+    15), `WidgetUpdateExtraCDRsp` (`material_id` 12 by name, `cd_group` 3 the other uint32),
+    `WidgetCaptureAnimalRsp`, `VehicleInteractRsp` (`gadget_id` 7, `entity_id` 9 and
+    `vehicle_type` 15 by name), `UnfreezeGroupLimitNotify`, `WearEquipRsp` (virtualized parser;
+    the field table holds the int32 and two uint64s, both guids by name); `WorldRoutineInfo`,
+    `WidgetSlotData`, `TreasureMapDetectorData`,
+    `TowerFightRecordPair`, `ItemParam` and `VehicleMember` (virtualized; `uid` 1 and `pos` 3 by
+    name, `pos` a uint32 in the field table).
+  - Checked by their parsers, single fields or one field per type (31):
+    `WorldRoutineTypeRefreshNotify`, `WorldRoutineTypeCloseNotify`, `WorldRoutineChangeNotify`,
+    `WorldPlayerReviveRsp`, `WorldOwnerBlossomScheduleInfoNotify`,
+    `WidgetWeatherWizardDataNotify`, `WidgetSlotChangeNotify`, `WidgetReportRsp`,
+    `WidgetQuickHitTreeRsp`, `WidgetGadgetDestroyNotify`, `WidgetGadgetDataNotify`,
+    `WidgetDoBagRsp`, `ViewCodexRsp`, `VehicleStaminaNotify`, `UseWidgetCreateGadgetRsp`,
+    `UpdatePlayerShowNameCardListRsp`, `UpdatePlayerShowAvatarListRsp`, `UnlockTransPointRsp`,
+    `UnlockNameCardNotify`, `UnlockCoopChapterRsp`, `UnlockAvatarTalentRsp`, `TryEnterHomeRsp`,
+    `TreasureMapDetectorDataNotify`, `TowerTeamSelectRsp`, `TowerSurrenderRsp`,
+    `TowerRecordHandbookRsp`, `TowerGetFloorStarRewardRsp`, `TowerFloorRecordChangeNotify`,
+    `TowerCurLevelRecordChangeNotify`, `TowerBuffSelectRsp`, and the empty
+    `TowerMiddleLevelChangeTeamNotify`.
+  - Left unmapped, the server fills them: `TowerMonthlyCombatRecord`'s five single pairs at 1, 6,
+    10, 11 and 12. The server sets the most kills, strongest hit, most damage taken and most
+    skill and burst pairs, but v72 maps none, so only the most used list at 13 reaches the
+    client. The record book page lists them in the order 0x28, 0x38, 0x40, 0x18, 0x30 against a
+    label list another method builds, which this pass did not follow.
+  - Left unmapped, none filled by the server: `ViewCodexRsp`'s uint32 lists at 3 and 12,
+    `VehicleInteractRsp`'s Vectors at 2 and 5, `UpdatePlayerShowAvatarListRsp`'s bool at 11 (the
+    dump's `is_show_constellation_num`) and the tag the parser compares at 336 with no instance
+    field behind it, and `TowerMonthlyDetail`'s bools at 2 and 6 and uint32 at 4.
+  - Next pass, from `TakeBattlePassRewardRsp` down: the `Take*` replies, `SubmitInferenceWordRsp`,
+    `StoreItemDelNotify`, `StartFishingRsp`, `StartCoopPointRsp`,
+    `SkyCrystalDetectorDataUpdateNotify` and on through the rest of the alphabet.
+- [11-27-2026] (21:45:00) `fix/proto-v72-field-audit-batch-9`, PRO-148's batch 9: the 40 most-sent
+  server-sent messages of a 7.2 client session's server log that no earlier pass had checked by
+  reader, the fourteen the seventh batch left first, then the rest by count (the messages the log
+  never shows are batch 8's), plus the nested types they carry, all from static analysis of the
+  7.2 client. Same method as the sixth batch: each class by its cmd id, its parser for every
+  tag's wire type and instance offset, its field table for that offset's type, and a reader, a
+  client pin or the obfuscated instance name another class maps for each group of same-typed
+  fields.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes.
+  - Checked by their readers (4, plus 2 nested types): `ServerBuffChangeNotify` and `ServerBuff`
+    (the 714 handler, 0x14BDACB80, takes the guid list at 4 and switches on the enum at 1, 0
+    adding and 1 removing; the add path, 0x151855A70, keys each buff by 1 and copies 4 and the
+    bool 5, and 0x15185DCE0 looks 2 up in the server buff config and accepts 3 only as 1 or 2,
+    so 2 is `server_buff_id` and 3 `server_buff_type`), `CodexDataFullNotify` (the 26852
+    handler, 0x152CA98C0, stores 8 and 15 in the module slots the `SetCodexPushtipsReadRsp`
+    handler fills with the reply's 3 and 1, which carry the names of the request's client-pinned
+    type 14 and codex id 5, so 8 is the type and 15 the codex id), `AvatarEquipAffixStartNotify`
+    and `AvatarEquipAffixInfo` (0x1507FCD00 looks the avatar up by 11 and hands the affix's 1
+    alone to the entity's affix component, 2 only beside it), `CoopDataNotify` (0x14EA52440 adds
+    each id of 6 to the viewed set, takes the current point from 8 only while the bool at 4 is
+    set, and hands the list at 10 to 0x1514CACA0, which keys each chapter by 6 and skips it while
+    its state at 2 is 0).
+  - Checked by their parsers, every tag, wire type and field type as mapped (36):
+    `DailyTaskUnlockedCitiesNotify`, `CookDataNotify`, `CombineDataNotify`,
+    `CityReputationDataNotify`, `CataLogFinishedGlobalWatcherAllDataNotify`,
+    `BlossomBriefInfoNotify`, `BattlePassAllDataNotify`, `AvatarPriorityListNotify` and
+    `GetBeyondPlayerSocialInfoRsp` (both already client-pinned), `AvatarExpeditionDataNotify`,
+    `AranaraCollectionDataNotify`, `ActivityScheduleInfoNotify`, `AchievementAllDataNotify`,
+    `TriggerCreateGadgetToEquipPartNotify`, `MonsterSummonTagNotify`, `EvtBulletHitNotify`,
+    `AbilityInvocationFailNotify`, `GroupUnloadNotify`, `ScenePlayerBackgroundAvatarRefreshNotify`,
+    `AbilityChangeNotify`, `WidgetUseAttachAbilityGroupChangeNotify`, `StoreItemChangeNotify`,
+    `GuestPostEnterSceneNotify`, `WorktopOptionNotify`, `SceneAvatarStaminaStepRsp`,
+    `DelTeamEntityNotify`, `ChangeAvatarRsp` (virtualized parser; the field table holds one field
+    per type, `skill_id` 8 by name), `GetInvestigationMonsterRsp`,
+    `GetAllActivatedBargainDataRsp`, `GetChatEmojiCollectionRsp`, `AvatarDieAnimationEndRsp`,
+    `TakeMaterialDeleteReturnRsp`, `PlayerChatNotify`, `GetPlayerAskFriendListRsp`,
+    `AvatarExpeditionAllDataRsp`, `ActivityCondStateChangeNotify`, and their nested types.
+  - Same-typed groups settled by pins, name and elimination: `CoopPoint` (`id` 13 by name),
+    `CookRecipeData` (`proficiency` 2 by `GCGDSCardData`'s name, `recipe_id` 3),
+    `CityReputationSimpleInfo` (`level` 13 by name), `BattlePassAllDataNotify` (13 pinned, 5 the
+    other bool), `BattlePassMission` (4 and 8 pinned, 3 and 10 by name, 9 the last),
+    `BattlePassSchedule` (7 and 14 pinned, 5, 9, 10 and 15 by name, `point` 3 the last;
+    `is_viewed` 12 by name, 11 the other bool), `BattlePassRewardTag` (6 and 9 by name),
+    `BattlePassCycle` (2 and 8 by name, `cycle_idx` 15 the last),
+    `BattlePassRewardPlanOption` (`battle_pass_plan` 11 by name, `option_value` 7),
+    `AvatarExpeditionInfo` (2 and 3 by the names of `AvatarExpeditionBasicInfo`'s
+    reader-checked 5 and 12, `start_time` 4 by name),
+    `ActivityScheduleInfo` (5 pinned, 4, 10 and 11 by name), `Achievement` (6, 8 and 9 by name,
+    `finish_timestamp` 4 the last), `TriggerCreateGadgetToEquipPartNotify` (6 by the name of
+    `GadgetStateNotify`'s client-checked 2, 9 by name, `gadget_id` 3 the last),
+    `EvtBulletHitNotify` (1 and 15 pinned, 12 by name, `forward_peer` 9 the last; `hit_point`
+    14 by `HitCollision`'s name, `hit_normal` 5 the other Vector), `ActivityCondStateChangeNotify`
+    (6 and 11 pinned, 4 the last list; `schedule_id` 8 by name, `activity_id` 1),
+    `GuestPostEnterSceneNotify`, `InvestigationMonster` (`id` 15 by name),
+    `InvestigationMonsterInfo` (5, 7 and 9 by name), `InvestigationMonsterBasicInfo` (all three
+    by name), `AbilityEmbryo` (virtualized parser; the field table's 2 carries
+    `ShortAbilityHashPair`'s `ability_name_hash` name, 3 the other fixed32) and `Uint32Pair`.
+  - Not settled, no reader reached (the numbers and types match; which is which rests on the
+    dump's labels): `CoopChapter`'s `finished_end_count` 8 against `total_end_count` 15 (the
+    chapter store, 0x1514C5FF0, keeps each chapter whole, and no other class shares their
+    names).
+  - Left unmapped, the server fills them: `CoopChapter.lock_reason_list` (base 6), so the lock
+    reasons the server sets never reach the 7.2 client; 7.2 has three unmapped uint32 lists at 1,
+    11 and 14, which also hold base's `finish_dialog_list`, and no reader told them apart.
+    `InvestigationMonsterInfo.is_area_locked` (base 10), against the unmapped bools at 3 and 4.
+  - Left unmapped, none filled by the server: `BattlePassAllDataNotify` 10, `BattlePassSchedule`
+    8, `BattlePassRewardTag` 3, `AvatarExpeditionInfo` 7, `GetBeyondPlayerSocialInfoRsp`'s list
+    at 8, `ChatEmojiCollectionData` 2, `BargainSnapshot` 7 and 9, `InvestigationMonsterInfo` 2, 8,
+    11, 13 and 14, `BlossomBriefInfo` 9 and `FriendBrief` 30, 31 and 33 (as before).
+  - Not re-read, shared types earlier passes left partly checked: `SceneEntityInfo` (the
+    background avatar refresh's list), `AbilityInvokeEntry` (the invocation failure's entry),
+    `ChatInfo` (`sequence` still 15 or 4) and `FriendBrief`'s groups the seventh batch left.
+  - Next pass, the rest of the log by count: `ToTheMoonLeaveSceneRsp`,
+    `EvtLocalGadgetOwnerLeaveSceneNotify`, `SetUpAvatarTeamRsp`, `ClientReconnectNotify`,
+    `ChangeMpTeamAvatarRsp`, `AvatarTeamUpdateNotify`, `ServerUpdateGlobalValueNotify`,
+    `SceneOwnerGadgetChainLevelNotify`, `ProudSkillExtraLevelNotify`, the enter-mp apply and
+    result replies and notifies, `PlayerPreEnterMpNotify`, `JoinPlayerSceneRsp`,
+    `GetRecentMpPlayerListRsp`, `EvtBulletDeactiveNotify`, `AvatarAddNotify`,
+    `ActivitySaleChangeNotify`, and the single-send dungeon, challenge, combat end, quit, tutorial
+    and disconnect messages.
+
+- [11-27-2026] (21:57:02) `fix/proto-v72-field-audit-batch-10`, PRO-148's batch 10, the long
+  tail: the next 40 server-sent messages the server can send that a 7.2 client session's server
+  log never shows, in reverse name order from `TakeBattlePassRewardRsp`, where batch 8 stopped, to
+  `ServerBuffChangeNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method (parser tags, wire types and instance offsets, the field table's
+  types, and readers or shared obfuscated names for same-typed groups).
+  - Fixed, golden test seen failing first: `TowerMonthlyCombatRecord`, the summary each
+    `TowerRecordHandbookRsp` (23737) detail carries at 9, maps its five single pairs: most kills
+    (`most_kill_avatar_pair`) 11, strongest hit (`highest_dps_avatar_pair`) 10, most damage taken
+    (`most_take_damage_avatar_pair`) 6, most skills (`most_cast_normal_skill_avatar_pair`) 12
+    and most bursts (`most_cast_energy_skill_avatar_pair`) 1. The parser (0x14C150520) reads 11
+    into 0x28, 10 into 0x38, 6 into 0x40, 12 into 0x18 and 1 into 0x30. The record book page
+    (0x147AAFC60) queues the pairs in that offset order and shows the n-th against the n-th label
+    of a list its dialog setup (0x147AAF320) fills from five string literals, placed between the
+    dialog's name and path and its two colour strings. The 6.7 client's literal table holds the
+    same run, `TowerBookDialog`, its path, `UI_TOWER_BOOK_ACE`, `_ONEPUNCH`, `_DEFENSE`,
+    `_SKILL`, `_BURST`, `FFFFFF0C` and `00000020`, so the labels are most defeats, strongest
+    single strike, most damage taken, elemental skills and elemental bursts, base's five names in
+    that order. Each pair's 5 is the avatar the page looks up in the avatar table and 15 the
+    count it prints. Before this only the most used list at 13 reached a 7.2 client though the
+    server fills all five (DUN-55). Golden test
+    `v72_tower_combat_record_puts_kills_at_11_strike_10_taken_6_skills_12_bursts_1`.
+  - Already client-pinned, the parser agrees (1): `ShowTemplateReminderNotify`.
+  - Settled by name and elimination, no change (5, plus 7 nested types):
+    `SubmitInferenceWordRsp` (`page_id` 11 and `word_id` 14 carry the names of
+    `InterpretInferenceWordRsp`'s and `InferenceWordInfo`'s, `conclusion_id` 2 the other
+    uint32), `SetOpenStateRsp` (`key` 6 as `Uint32Pair.key`, `value` 11 as `QuestVarOp.value`),
+    `ServerUpdateGlobalValueNotify` (`key_hash` 2 as `ServerGlobalValueChangeNotify`'s 11,
+    `entity_id` 10 by name, `value` 15 as `SetOpenStateRsp`'s, `delta` 11 the other float),
+    `ShowCommonTipsNotify` (`title` 7 and `content` 13 as `MailTextContent`'s),
+    `SetCodexPushtipsReadRsp` (parser virtualized; the field table holds two uint32s whose names
+    the request's client-pinned `type_id` 14 and `codex_id` 5 carry, giving 3 and 1);
+    `BattlePassRewardTag` (`level` 6 and `reward_id` 9 by name), `MainCoop` (`self_confidence`
+    4 as `CoopPoint`'s 10, `id` 9 by name), `SkyCrystalDetectorData` (`config_id` 1 and
+    `group_id` 5 by name), `ProfilePicture` (`avatar_id` 1 and `costume_id` 2 by name,
+    `picture_id` 3 by the head image request's pinned name, `frame_id` 4 the other), and the
+    shared `Birthday`, `ServerBuff` and `EntityClientData` (virtualized parser), whose every field
+    the version dump names at the tag and type the client has.
+  - Checked by their parsers, single fields or one field per type (34):
+    `TakeBattlePassRewardRsp` and `BattlePassRewardTakeOption`, `TakeBattlePassMissionPointRsp`,
+    `TakeBackGivingItemRsp`, `TakeAchievementRewardRsp`, `TakeAchievementGoalRewardRsp`,
+    `StoreItemDelNotify`, `StartFishingRsp`, `StartCoopPointRsp`,
+    `SkyCrystalDetectorDataUpdateNotify`, `ShowMessageNotify` and `MsgParam` (the oneof's 4, 9
+    and 14 share one instance slot), `ShowClientTutorialNotify`, `ShowClientGuideNotify`,
+    `SetWidgetSlotRsp` (the tag list at 4 is read packed and unpacked), `SetWidgetQuickSlotListRsp`,
+    `SetUpLunchBoxWidgetRsp` and `LunchBoxData`, `SetPlayerSignatureRsp`, `SetPlayerPropRsp`,
+    `SetPlayerNameRsp`, `SetPlayerHeadImageRsp`, `SetPlayerBornDataRsp`, `SetPlayerBirthdayRsp`,
+    `SetNameCardRsp`, `SetIsAutoUnlockSpecificEquipRsp`, `SetFriendRemarkNameRsp`,
+    `SetFriendEnterHomeOptionRsp`, `SetEquipLockStateRsp`, `SetEquipLockStateBatchRsp`,
+    `SetEntityClientDataNotify`, `SetCoopChapterViewedRsp`, `SetChatEmojiCollectionRsp`,
+    `SetBattlePassViewedRsp`, `ServerDisconnectClientNotify`, `ServerCombatEndNotify` and
+    `ServerBuffChangeNotify`. The nested enums `MainCoop.Status`,
+    `ServerUpdateGlobalValueNotify.UpdateType` and `ServerBuffChangeNotify.ServerBuffChangeType`
+    keep their values in 7.2.
+  - Left unmapped: `MainCoop`'s two `map<uint32, int32>` at 2 and 7, which the server fills as
+    the normal and temp var maps; which is which is QST-239's open pair. None filled by the
+    server: `BattlePassRewardTakeOption`'s uint32 at 14 and `BattlePassRewardTag`'s at 3.
+  - Next pass, from `ServerAnnounceNotify` down: `SelectWorktopOptionRsp`, the seal battle and
+    scene notifies, `SaveUgcRsp`, the coop saves, `ReliquaryUpgradeRsp`, `RegionSearchNotify` and
+    on through the rest of the alphabet.

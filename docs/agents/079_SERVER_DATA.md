@@ -1257,8 +1257,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Missing:**
   - Schedules: official `t_activity_schedule_config` (schedule id, activity id, begin, end) and
     `NewActivityScheduleData`, and the content close time before the end (`isContentClosed`).
-    The calendar is empty until an operator adds entries, the end stands in for content close,
-    and activity-gated groups are not loaded.
+    The pack's `Server/ActivitySchedule` table holds no rows, so the calendar is empty until an
+    operator adds entries, the end stands in for content close, and activity-gated groups are
+    not loaded.
   - `NewActivityCondExcelConfigData` server columns `defaultState`, `isOnlyMeetOnce`,
     `meetExec`, `expireExec`, read as active, false and empty.
   - Activity drops and limits: `NewActivityDropData`, `NewActivityItemLimitData`, and the
@@ -1276,7 +1277,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `meet_cond_list` (11) and `expire_cond_list` (6).
   - `MultistagePlaySettleNotify` (down, 23332) and `ItemAddHintNotify` (down, 5662): finishing an
     activity play.
-- **Derivation:** each `ActivityScheduleInfo` is one schedule row as it stands that day;
+- **Derivation:** each `ActivityScheduleInfo` is one schedule row as it stands that day, one
+  `Server/ActivitySchedule` row: `schedule_id` as `scheduleId`, `activity_id` as `activityId`,
+  `begin_time` and `end_time` (Unix seconds) as `beginTime` and `endTime` in UTC;
   `is_open` flipping before `end_time` gives content close. A cond that meets only once or runs
   an effect on meeting shows as one `ActivityCondStateChangeNotify` followed by that effect. One
   login per day of a schedule for windows; one recording per activity for conds and rewards.
@@ -1388,6 +1391,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   2016 schedule after each cond meets, `vintage_info` (7.2 field 1180), its `market_info`
   (field 6) `open_store_list` (field 7) entries' `store_id` (1) and `slot_count` (2), gives each
   store's opening cond and starting slots; the content flags have no 7.2 field.
+- `[11-27-2026]` The schedules' resource is the optional `Server/ActivitySchedule.json` (pack
+  format 2.17, 036 and 062): `{"scheduleId", "activityId", "beginTime", "endTime"}`, times RFC
+  3339 UTC, keyed by `scheduleId`. Multi serves each row as a pack calendar entry; an operator
+  entry on the same schedule id replaces it. The table ships empty: still missing are every
+  official window, past schedules (which cannot be recorded) and content close before the end,
+  which has no column.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -2332,7 +2341,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (mechanicus) or 5 (chess), nor any of the eleven tower defense names. The main groups keep only
   their `defs` (`init_building_points`, `max_escapable_monsters`, the gear and monster groups) and
   route tables. Without the module the mechanicus kind is built but never started, and the
-  chess kind is not built.
+  chess play is not built (062's `CHESS` activity kind is, without its play).
 - **Why server-side:** shared server Lua that group scripts `require`; no client file carries it.
 - **Packets:**
   - `MultistagePlayInfoNotify` (down, 23302): `play_type` 1 or 5, each stage's `stage_type`,
@@ -2355,6 +2364,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   45020, groups `2450xx001` to `2450xx005`). No script inits type 6 or calls the six Irodori chess names. Record
   `MultistagePlayInfoNotify` with `play_type` 6 and `irodori_chess_info` (field 1258), and
   `FoundationNotify`, as above (053 batch 20, `feat/script-irodori-fleur-fair`).
+- `[11-27-2026]` 062's `CHESS` kind (FEA-345, `feat/feature-activity-chess-dungeons`) keeps the
+  level, finished maps and map unlocks; a won chess dungeon reaches it only through the play's
+  settle (official `ChessMultistagePlay::onDungeonSettle`), so the same recording also shows the
+  activity's `chess_info` before and after a settle: the map joining the finished list, the teach
+  flag and the exp (the settle's reward items, virtual 129 and 130).
 
 ### Fleur fair dungeon params and section execs
 
@@ -3613,3 +3627,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   skill id (eleven ids).
 - **Recoverable:** full, while a card game PvE activity is open on the official server.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-client-recovery`.
+
+### GCG arena match pool
+
+- **Plans:** `074_FEATURE_GCG.md` ("Activity duels from the 7.2 client", Arena; `matching.rs`).
+- **Missing:** the card game arena's match row: `GCGArenaValueExcelConfigData` names `matchId`
+  201, which `GCGMatchExcelConfigData` lacks, so the arena pool's size, level band and punish
+  times are unknown. `check_can_match` refuses 201 for want of its row, so no arena run reaches a
+  duel today.
+- **Why server-side:** the 7.2 client's match table holds rows 1, 101 and 102 with only `id`;
+  the pool's rules only ever ran on the official server.
+- **Packets:**
+  - `GCGStartArenaChallengeReq` (up, 29268) and `GCGStartArenaChallengeRsp` (down, 27846): the
+    start of a run, then the client's next match request.
+  - `PlayerStartMatchReq` (up, 20106) and `PlayerStartMatchRsp` (down, 21663): whether the arena
+    queues through the shared match request, and under which `match_id`.
+  - `PlayerMatchInfoNotify` (down, 29576), `PlayerMatchSuccNotify` (down, 20579) and
+    `PlayerGCGMatchConfirmNotify` (down, 37): the pool's estimate and the formed team's
+    members.
+  - `GCGGameBriefDataNotify` (down, 8691) and `GCGSettleNotify` (down, 2722): the opponent's
+    Invokation level (through its profile) and the duel's `business_type`.
+- **Derivation:** the match request names how a run queues; the opponents' Invokation levels
+  across many matches bound the level band; the time from queueing to `PlayerMatchSuccNotify`
+  only hints at the pool size. Dozens of recorded matches at a few Invokation levels.
+- **Recoverable:** partial: the request and business type are full, the level band and pool size
+  stay a guess.
+- **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.

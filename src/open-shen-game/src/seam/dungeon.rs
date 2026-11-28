@@ -198,7 +198,7 @@ pub(crate) fn enter_activity_dungeon(
     player: Entity,
     start: DungeonStart,
     point_id: PointId,
-) -> Result<(), Retcode> {
+) -> Result<Entity, Retcode> {
     let plan = plan_from(world, player, start.dungeon_id, point_id);
     let scene = enter_checked(world, player, plan, EntryLead::Owner)?;
     #[cfg(feature = "world-play")]
@@ -208,12 +208,12 @@ pub(crate) fn enter_activity_dungeon(
             tracing::warn!("char amusement stage {stage_id} has no context, its play starts empty");
         }
     }
-    let mut scene = world.entity_mut(scene);
-    scene.insert(start.context);
+    let mut held = world.entity_mut(scene);
+    held.insert(start.context);
     if let Some(level) = start.revise_level {
-        scene.insert(open_shen_world_gadget::SceneReviseLevel(level));
+        held.insert(open_shen_world_gadget::SceneReviseLevel(level));
     }
-    Ok(())
+    Ok(scene)
 }
 
 /// Official GM `DUNGEON <id>`: point 0, so no entrance check; leaving returns where they stood.
@@ -354,11 +354,18 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
 
     let uids: Vec<Uid> = settled.players.iter().map(|player| player.uid).collect();
     if !uids.is_empty() {
-        #[cfg_attr(not(feature = "feature-tower"), expect(unused_mut))]
+        #[cfg_attr(
+            not(any(feature = "feature-tower", feature = "feature-activity")),
+            expect(unused_mut)
+        )]
         let mut notify = settle_notify(settled);
         #[cfg(feature = "feature-tower")]
         {
             notify.detail = super::tower::settle_detail(world, settled);
+        }
+        #[cfg(feature = "feature-activity")]
+        if notify.detail.is_none() {
+            notify.detail = super::trial_avatar::settle_detail(world, settled);
         }
         send(world, Recipient::Players(uids.clone()), notify);
     }

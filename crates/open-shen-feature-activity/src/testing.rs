@@ -20,24 +20,25 @@ use open_shen_resources::{
     ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty,
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
-    ConstValueRow, ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables,
-    DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
-    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables,
-    FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow,
-    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriFlowerThemeRow, ItemTables, LogicType, LuminanceOverallRow, LuminanceStageRow,
-    MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType, NewActivityRow,
-    NewActivitySaleType, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreRewardRow,
-    SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
-    SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig,
-    TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
-    VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
+    ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow, ConstValues,
+    DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables,
+    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
+    ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
+    FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
+    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
+    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
+    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
+    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
     WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
@@ -238,8 +239,24 @@ pub(crate) const V2_CHALLENGE_DUNGEON: DungeonId = DungeonId(4048);
 pub(crate) const V2_LATE_DUNGEON: DungeonId = DungeonId(4053);
 /// An effigy V2 dungeon no level lists.
 pub(crate) const V2_UNLISTED_DUNGEON: DungeonId = DungeonId(4099);
-/// A `DUNGEON_CHESS` dungeon.
+/// A `DUNGEON_CHESS` dungeon: `CHESS`'s teach map `CHESS_TEACH_MAP`, open on day 1.
 pub(crate) const CHESS_DUNGEON: DungeonId = DungeonId(20_021);
+/// A `CHESS` on 7.2's id 5037: levels 1 to 3, schedule rows up to day `CHESS_LAST_DAY`.
+pub(crate) const CHESS: u32 = 5037;
+pub(crate) const CHESS_TEACH_MAP: u32 = 9999;
+/// Day 1, after the teach map.
+pub(crate) const CHESS_FIRST_MAP: u32 = 1;
+pub(crate) const CHESS_FIRST_DUNGEON: DungeonId = DungeonId(7401);
+/// Day 2, after `CHESS_FIRST_MAP`.
+pub(crate) const CHESS_LATE_MAP: u32 = 2;
+pub(crate) const CHESS_LATE_DUNGEON: DungeonId = DungeonId(7402);
+/// A `DUNGEON_CHESS` dungeon no map names.
+pub(crate) const CHESS_UNMAPPED_DUNGEON: DungeonId = DungeonId(7499);
+pub(crate) const CHESS_MAX_LEVEL: u32 = 3;
+pub(crate) const CHESS_LAST_DAY: u32 = 14;
+/// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
+pub(crate) const COND_CHESS_CLOSE: u32 = 50_370_104;
+pub(crate) const CHESS_CLOSE_DAY: u32 = 3;
 pub(crate) const V2_REVISE_LEVEL: u32 = 38;
 pub(crate) const V2_ROOM_GALLERY: u32 = 29_015;
 /// `EFFIGY_V2`'s finish room watchers on `V2_ROOM_GALLERY`, from difficulty 0 and from `HARD`.
@@ -313,6 +330,15 @@ pub(crate) const IRODORI: u32 = 2012;
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
+/// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
+pub(crate) const TRIAL_AVATAR: u32 = 5002;
+pub(crate) const TRIAL_INDEXES: [u32; 2] = [1, 2];
+pub(crate) const TRIAL_DUNGEONS: [DungeonId; 2] = [DungeonId(6131), DungeonId(6001)];
+/// An index of schedule 2 only, on `TRIAL_OTHER_DUNGEON`.
+pub(crate) const TRIAL_OTHER_INDEX: u32 = 3;
+pub(crate) const TRIAL_OTHER_DUNGEON: DungeonId = DungeonId(6145);
+/// Index 1's lent team: its row lists `MIST_TRIAL_TRIALS`, and its `trialAvatarId` 1002 leads.
+pub(crate) const TRIAL_TEAM: [u32; 2] = [1002, 1001];
 /// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
 /// Cultivate row 1's `taskId`, of fungus 1; the other rows have none.
@@ -609,6 +635,16 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 &["2"],
             )],
         ),
+        ActivityCondRow {
+            meet_exec: vec![kind_exec(NewActivityActionType::CloseChessContent)],
+            ..cond(
+                COND_CHESS_CLOSE,
+                vec![cond_item(
+                    NewActivityCondType::DaysGreatEqual,
+                    &[&CHESS_CLOSE_DAY.to_string()],
+                )],
+            )
+        },
         ActivityCondRow {
             meet_exec: vec![kind_exec(NewActivityActionType::CloseFindHilichurlStage)],
             ..cond(
@@ -907,6 +943,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Irodori,
             vec![IRODORI_THEME_WATCHER],
         ),
+        with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE]),
+        kind(TRIAL_AVATAR, NewActivityType::TrialAvatar),
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
@@ -1021,6 +1059,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         effigy: effigy_tables(),
         slab: slab_tables(),
         char_amusement: char_amusement_tables(),
+        chess: chess_tables(),
         fungus: fungus_tables(),
         find_hilichurls: Table::from_rows("hilichurls", vec![hilichurl]).unwrap(),
         find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
@@ -1035,7 +1074,44 @@ pub(crate) fn activity_tables() -> ActivityTables {
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
+        trial_avatar: trial_avatar_tables(),
         ..ActivityTables::default()
+    }
+}
+
+/// Schedule 1 lists `TRIAL_INDEXES`, schedule 2 `TRIAL_OTHER_INDEX`.
+fn trial_avatar_tables() -> TrialAvatarActivityTables {
+    let schedule = |schedule_id, avatar_index_id_list, reward_id_list| TrialAvatarActivityRow {
+        schedule_id,
+        avatar_index_id_list,
+        reward_id_list,
+    };
+    let [first, second] = TRIAL_INDEXES;
+    let schedules = vec![
+        schedule(
+            1,
+            vec![first, second, 0],
+            vec![FIVE_GEMS, WATCHER_REWARD, RewardId(0)],
+        ),
+        schedule(2, vec![TRIAL_OTHER_INDEX], vec![FIVE_GEMS]),
+    ];
+    let trial =
+        |trial_avatar_index_id, dungeon_id, battle_avatars_list: &str| TrialAvatarActivityDataRow {
+            trial_avatar_index_id,
+            dungeon_id,
+            trial_avatar_id: TRIAL_TEAM[0],
+            battle_avatars_list: battle_avatars_list.to_owned(),
+        };
+    let [first_dungeon, second_dungeon] = TRIAL_DUNGEONS;
+    let trials = vec![
+        trial(first, first_dungeon, "1001,1002"),
+        trial(second, second_dungeon, "1002,x"),
+        trial(TRIAL_OTHER_INDEX, TRIAL_OTHER_DUNGEON, "1003"),
+    ];
+
+    TrialAvatarActivityTables {
+        schedules: Table::from_rows("trial avatar schedules", schedules).unwrap(),
+        trials: Table::from_rows("trial avatar dungeons", trials).unwrap(),
     }
 }
 
@@ -1406,6 +1482,29 @@ fn char_amusement_tables() -> CharAmusementTables {
     }
 }
 
+fn chess_tables() -> ChessTables {
+    let map = |chess_map_id, dungeon: DungeonId, unlock_day, prev_map_id| ChessMapRow {
+        chess_map_id,
+        dungeon_id: dungeon.0,
+        unlock_day,
+        is_teach_map: chess_map_id == CHESS_TEACH_MAP,
+        prev_map_id,
+    };
+    let maps = vec![
+        map(CHESS_TEACH_MAP, CHESS_DUNGEON, 1, 0),
+        map(CHESS_FIRST_MAP, CHESS_FIRST_DUNGEON, 1, CHESS_TEACH_MAP),
+        map(CHESS_LATE_MAP, CHESS_LATE_DUNGEON, 2, CHESS_FIRST_MAP),
+    ];
+    let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow { level });
+    let schedules = [1, 2, CHESS_LAST_DAY].map(|day| ChessScheduleRow { day });
+
+    ChessTables {
+        maps: Table::from_rows("chess maps", maps).unwrap(),
+        levels: Table::from_rows("chess levels", levels.collect()).unwrap(),
+        schedules: Table::from_rows("chess schedules", schedules.to_vec()).unwrap(),
+    }
+}
+
 /// Dungeon 5311 on 51008 among a fight dungeon on the same scene; gallery 1001 on scene 3.
 fn dungeon_tables() -> DungeonTables {
     let gallery = |id, scene_id| GalleryRow {
@@ -1418,6 +1517,10 @@ fn dungeon_tables() -> DungeonTables {
         scene_id: SceneId(scene_id),
         dungeon_type: dungeon_type.to_owned(),
         ..DungeonRow::default()
+    };
+    let trial_dungeon = |id: DungeonId| DungeonRow {
+        play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
+        ..dungeon(id.0, 41131, "DUNGEON_ACTIVITY")
     };
     let galleries = vec![
         gallery(28009, 51008),
@@ -1437,6 +1540,12 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(V2_UNLISTED_DUNGEON.0, 0, "DUNGEON_EFFIGY_CHALLENGE_V2"),
         dungeon(LOOP_DUNGEON.0, 0, "DUNGEON_CHANNELLER_SLAB_LOOP"),
         dungeon(CHESS_DUNGEON.0, 0, "DUNGEON_CHESS"),
+        dungeon(CHESS_FIRST_DUNGEON.0, 0, "DUNGEON_CHESS"),
+        dungeon(CHESS_LATE_DUNGEON.0, 0, "DUNGEON_CHESS"),
+        dungeon(CHESS_UNMAPPED_DUNGEON.0, 0, "DUNGEON_CHESS"),
+        trial_dungeon(TRIAL_DUNGEONS[0]),
+        trial_dungeon(TRIAL_DUNGEONS[1]),
+        trial_dungeon(TRIAL_OTHER_DUNGEON),
     ];
     DungeonTables {
         galleries: Table::from_rows("galleries", galleries).unwrap(),

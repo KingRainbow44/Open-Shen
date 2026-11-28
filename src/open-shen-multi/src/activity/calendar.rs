@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
 
 use open_shen_common::proto::CalendarEntryBin;
+use open_shen_resources::{ActivityScheduleRow, ActivityTables, NewActivityRow, Table};
 use open_shen_transport::proto::CalendarKeyBin;
 
 use crate::proto::CalendarBin;
 
 /// `CalendarEntryBin.origin`: 1 pack, 2 operator.
 const OPERATOR_ORIGIN: u32 = 2;
+const PACK_ORIGIN: u32 = 1;
 
 /// The entry kinds multi knows; each owner crate gives its kind's fields their meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +40,60 @@ pub(crate) enum EntryError {
     },
     #[error("banner entry {id} names row {ref_id}, which the pack lacks")]
     UnknownBanner { id: u32, ref_id: u32 },
+    #[error("activity entry {id} names activity {ref_id}, which the pack lacks")]
+    UnknownActivity { id: u32, ref_id: u32 },
+}
+
+/// One `Activity` entry per `Server/ActivitySchedule` row; a row failing the checks is returned.
+pub(crate) fn pack_entries(tables: &ActivityTables) -> (Vec<CalendarEntryBin>, Vec<EntryError>) {
+    let mut entries = Vec::new();
+    let mut rejects = Vec::new();
+    for row in tables.schedules.iter() {
+        match pack_entry(row, &tables.activities) {
+            Ok(entry) => entries.push(entry),
+            Err(reject) => rejects.push(reject),
+        }
+    }
+
+    (entries, rejects)
+}
+
+fn pack_entry(
+    row: &ActivityScheduleRow,
+    activities: &Table<NewActivityRow>,
+) -> Result<CalendarEntryBin, EntryError> {
+    let entry = CalendarEntryBin {
+        kind: CalendarKind::Activity as u32,
+        id: row.schedule_id,
+        ref_id: row.activity_id,
+        begin_ms: row.begin_time.0,
+        end_ms: row.end_time.0,
+        origin: PACK_ORIGIN,
+        ..CalendarEntryBin::default()
+    };
+    if !activities.contains(row.activity_id) {
+        return Err(EntryError::UnknownActivity {
+            id: row.schedule_id,
+            ref_id: row.activity_id,
+        });
+    }
+    check(&entry, &BTreeSet::new())?;
+
+    Ok(entry)
+}
+
+/// The operator entries, then each pack entry no operator entry shares a kind and id with.
+pub(crate) fn merged(
+    pack: &[CalendarEntryBin],
+    operator: &[CalendarEntryBin],
+) -> Vec<CalendarEntryBin> {
+    let overridden = |entry: &&CalendarEntryBin| {
+        operator
+            .iter()
+            .any(|held| (held.kind, held.id) == (entry.kind, entry.id))
+    };
+    let kept = pack.iter().filter(|entry| !overridden(entry));
+    operator.iter().chain(kept).cloned().collect()
 }
 
 /// Replaces the entries with the same kind and id; refuses the whole set if one entry is bad.
@@ -111,6 +167,7 @@ fn check(entry: &CalendarEntryBin, banners: &BTreeSet<u32>) -> Result<(), EntryE
 #[cfg(test)]
 mod tests {
     use open_shen_common::proto::EntryConditionBin;
+    use open_shen_types::UnixMillis;
 
     use super::*;
 
@@ -238,5 +295,101 @@ mod tests {
         remove(&mut calendar, &[key(1, 10)]);
         assert_eq!(calendar.revision, 2);
         assert!(calendar.entries.is_empty());
+    }
+
+    fn schedule(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> ActivityScheduleRow {
+        ActivityScheduleRow {
+            schedule_id,
+            activity_id,
+            begin_time: UnixMillis(begin),
+            end_time: UnixMillis(end),
+        }
+    }
+
+    fn activity_tables(schedules: Vec<ActivityScheduleRow>) -> ActivityTables {
+        let activity = NewActivityRow {
+            activity_id: 5072,
+            ..NewActivityRow::default()
+        };
+
+        ActivityTables {
+            activities: Table::from_rows("activities", vec![activity]).unwrap(),
+            schedules: Table::from_rows("schedules", schedules).unwrap(),
+            ..ActivityTables::default()
+        }
+    }
+
+    fn pack_entry(id: u32, end_ms: u64) -> CalendarEntryBin {
+        CalendarEntryBin {
+            origin: PACK_ORIGIN,
+            ..entry(1, id, 100, end_ms)
+        }
+    }
+
+    #[test]
+    fn a_schedule_row_is_a_pack_activity_entry() {
+        let tables = activity_tables(vec![schedule(5072001, 5072, 100, 200)]);
+
+        let (entries, rejects) = pack_entries(&tables);
+
+        assert_eq!(entries, [pack_entry(5072001, 200)]);
+        assert!(rejects.is_empty());
+    }
+
+    #[test]
+    fn a_row_naming_an_unknown_activity_or_an_empty_window_is_returned_not_loaded() {
+        let rows = vec![
+            schedule(5072001, 5072, 100, 200),
+            schedule(5072002, 5072, 300, 300),
+            schedule(9999001, 9999, 100, 200),
+        ];
+
+        let (entries, rejects) = pack_entries(&activity_tables(rows));
+
+        assert_eq!(entries, [pack_entry(5072001, 200)]);
+        let empty = EntryError::EmptyWindow {
+            kind: 1,
+            id: 5072002,
+            begin_ms: 300,
+            end_ms: 300,
+        };
+        let unknown = EntryError::UnknownActivity {
+            id: 9999001,
+            ref_id: 9999,
+        };
+        assert_eq!(rejects, [empty, unknown]);
+    }
+
+    #[test]
+    fn an_operator_entry_on_a_pack_schedule_id_replaces_it_and_its_removal_restores_it() {
+        let pack = [pack_entry(10, 200), pack_entry(11, 200)];
+        let mut calendar = CalendarBin::default();
+        set(&mut calendar, vec![entry(1, 10, 100, 150)]).unwrap();
+
+        let merged_with_override = merged(&pack, &calendar.entries);
+        remove(&mut calendar, &[key(1, 10)]);
+        let merged_after_removal = merged(&pack, &calendar.entries);
+
+        let operator = CalendarEntryBin {
+            origin: OPERATOR_ORIGIN,
+            ..entry(1, 10, 100, 150)
+        };
+        assert_eq!(merged_with_override, [operator, pack[1].clone()]);
+        assert_eq!(merged_after_removal, pack);
+    }
+
+    #[test]
+    fn an_operator_entry_of_another_kind_leaves_the_pack_entry_with_its_id() {
+        let pack = [pack_entry(10, 200)];
+        let mut calendar = CalendarBin::default();
+        set(&mut calendar, vec![entry(2, 10, 100, 150)]).unwrap();
+
+        let merged = merged(&pack, &calendar.entries);
+
+        let kinds: Vec<(u32, u32, u32)> = merged
+            .iter()
+            .map(|entry| (entry.kind, entry.id, entry.origin))
+            .collect();
+        assert_eq!(kinds, [(2, 10, OPERATOR_ORIGIN), (1, 10, PACK_ORIGIN)]);
     }
 }

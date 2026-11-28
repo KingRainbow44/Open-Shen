@@ -127,6 +127,7 @@ pub use excel::bargain::BargainRow;
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
+pub use excel::chess::{ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables};
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
 };
@@ -195,14 +196,15 @@ pub use excel::gadget::{
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
-    GcgBossLevelRow, GcgCardFaceRow, GcgCardRow, GcgCardType, GcgChallengeReward, GcgChallengeRow,
-    GcgCharRow, GcgCharacterLevelRow, GcgCost, GcgCostRow, GcgCostType, GcgDeckCosmeticRow,
-    GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue, GcgElement, GcgGameRewardRow, GcgGameRow,
-    GcgGatedLevel, GcgLevelCond, GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow,
-    GcgOtherLevelRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
-    GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
-    GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
-    GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgArenaScheduleRow, GcgArenaValueRow, GcgBossLevelRow, GcgCardFaceRow, GcgCardRow,
+    GcgCardType, GcgChallengeReward, GcgChallengeRow, GcgCharRow, GcgCharacterLevelRow, GcgCost,
+    GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
+    GcgElement, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, GcgLevelLockRow,
+    GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPointMotionType,
+    GcgProficiencyReward, GcgProficiencyRewardRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
+    GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
+    GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
+    GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -288,6 +290,9 @@ pub use excel::treasure_map::{
     BonusTreasureSolutionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
     TreasureMapTables,
 };
+pub use excel::trial_avatar_activity::{
+    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
+};
 pub use excel::tribal::{
     NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
     TribeRow,
@@ -315,6 +320,7 @@ pub use quest::QuestTables;
 pub use server::activity_cond_group::ActivityCondGroupRow;
 pub use server::activity_cond_server::{ActivityCondDefaultState, ActivityCondExec};
 pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
+pub use server::activity_schedule::ActivityScheduleRow;
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::daily_attendance::DailyAttendanceConfig;
