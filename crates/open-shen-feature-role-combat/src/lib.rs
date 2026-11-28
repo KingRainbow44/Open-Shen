@@ -1,0 +1,59 @@
+//! The Imaginarium Theater ("role combat" in the client), player side: seasons, casts, the run.
+
+mod cast;
+mod handlers;
+mod persist;
+pub mod proto;
+mod run;
+mod schedule;
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::open_state::OpenStateId;
+
+/// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
+pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
+
+/// No 3.4 component; a test pins it to the game's table.
+const RANK_ROLE_COMBAT: LoginRank = LoginRank(7000);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ScheduleId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DifficultyId(pub u32);
+
+/// A `TrialAvatarExcelConfigData` id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TrialAvatarId(pub u32);
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "feature-role-combat",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_player_core::PLUGIN);
+    r.persist(persist::RUN);
+    r.on_player(PlayerPhase::Login, handlers::on_login);
+    r.on_notify(handlers::on_select_avatar);
+    r.login_notify(RANK_ROLE_COMBAT, handlers::notify_data);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_burst_rank_matches_the_game_table() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+
+        let line = format!(
+            "pub const RANK_ROLE_COMBAT: LoginRank = LoginRank({});",
+            RANK_ROLE_COMBAT.0
+        );
+        assert!(burst.contains(&line), "{line}");
+    }
+}

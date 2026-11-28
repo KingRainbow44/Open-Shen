@@ -25,6 +25,7 @@ feature-home = ["world-home", "dep:open-shen-feature-home"]
 feature-mail = []
 # Links the crate either way: the seam writes `MatchFacts` and co-op runs the matched joins.
 feature-match = []
+feature-role-combat = ["dep:open-shen-feature-role-combat"]
 feature-shop = ["dep:open-shen-feature-shop"]
 feature-social = ["dep:open-shen-feature-social"]
 feature-tower = ["dep:open-shen-feature-tower"]
@@ -67,6 +68,7 @@ open-shen-feature-gcg = { workspace = true, optional = true }
 open-shen-feature-home = { workspace = true, optional = true }
 open-shen-feature-mail = { workspace = true }
 open-shen-feature-match = { workspace = true }
+open-shen-feature-role-combat = { workspace = true, optional = true }
 open-shen-feature-shop = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-feature-tower = { workspace = true, optional = true }

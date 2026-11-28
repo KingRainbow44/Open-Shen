@@ -1,0 +1,306 @@
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::{self, AvatarCore};
+use open_shen_player_core::basic;
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::props::{PlayerProp, set_prop};
+use open_shen_proto::game::{
+    RoleCombatAvatar, RoleCombatAvatarType, RoleCombatData, RoleCombatDataNotify,
+    RoleCombatSelectAvatarReq,
+};
+use open_shen_resources::RoleCombatScheduleRow;
+use open_shen_types::Retcode;
+use tracing::debug;
+
+use crate::cast::{CastSource, validate_cast};
+use crate::run::{RoleCombat, Run};
+use crate::schedule::current_schedule;
+use crate::{DifficultyId, OPEN_STATE, ScheduleId};
+
+/// Sent at login and after every run change; an empty run is the client's "no run".
+pub(crate) fn notify_data(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let notify = RoleCombatDataNotify {
+        data: Some(data(world, player)),
+        ..RoleCombatDataNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// A run left from an ended season is dropped; the coin prop then mirrors what remains.
+pub(crate) fn on_login(world: &mut World, player: Entity) {
+    let current = current_row(world).map(|row| ScheduleId(row.schedule_id));
+    let stale = run(world, player).is_some_and(|run| Some(run.schedule) != current);
+    if stale {
+        world.entity_mut(player).insert(RoleCombat::default());
+    }
+
+    sync_coin(world, player);
+}
+
+/// 5537 answers nothing: the client sends it without waiting, and the next 312 carries the run.
+pub(crate) fn on_select_avatar(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: RoleCombatSelectAvatarReq,
+) {
+    match start_run(world, ctx.player, &req) {
+        Ok(()) => notify_data(world, ctx.player),
+        Err(retcode) => debug!(
+            "cast pick for difficulty {} refused: {retcode:?}",
+            req.difficulty_id
+        ),
+    }
+}
+
+fn start_run(
+    world: &mut World,
+    player: Entity,
+    req: &RoleCombatSelectAvatarReq,
+) -> Result<(), Retcode> {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+    if run(world, player).is_some() {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.role_combat();
+    let Some(row) = current_row(world) else {
+        return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
+    };
+    if !row.difficulty_ids.contains(&req.difficulty_id) {
+        return Err(Retcode::FAIL);
+    }
+    let Some(config) = tables.avatar_configs.get(row.avatar_config_id) else {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    };
+
+    let owned = |avatar_id| avatar::by_id(world, player, avatar_id).is_some();
+    let cast = validate_cast(&req.pick_list, config, &owned)?;
+
+    let schedule = ScheduleId(row.schedule_id);
+    let run = Run::start(schedule, DifficultyId(req.difficulty_id), cast);
+    world
+        .entity_mut(player)
+        .insert(RoleCombat { run: Some(run) });
+    sync_coin(world, player);
+    Ok(())
+}
+
+fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
+    let data = &world.resource::<GameData>().0;
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    current_schedule(data.role_combat().schedules.iter(), rules.timezone, now).cloned()
+}
+
+fn run(world: &World, player: Entity) -> Option<&Run> {
+    world.get::<RoleCombat>(player)?.run.as_ref()
+}
+
+fn sync_coin(world: &mut World, player: Entity) {
+    let coin = run(world, player).map_or(0, |run| run.coin);
+    set_prop(world, player, PlayerProp::RoleCombatCoin, i64::from(coin));
+}
+
+fn data(world: &World, player: Entity) -> RoleCombatData {
+    let Some(run) = run(world, player) else {
+        return RoleCombatData::default();
+    };
+
+    let avatar_list = run
+        .cast
+        .iter()
+        .map(|source| cast_avatar(world, player, *source))
+        .collect();
+    RoleCombatData {
+        coin: run.coin,
+        avatar_list,
+        state: run.state.wire(),
+        ..RoleCombatData::default()
+    }
+}
+
+fn cast_avatar(world: &World, player: Entity, source: CastSource) -> RoleCombatAvatar {
+    match source {
+        CastSource::Own(avatar_id) => {
+            let level = avatar::by_id(world, player, avatar_id)
+                .and_then(|avatar| world.get::<AvatarCore>(avatar))
+                .map_or(0, |core| core.level);
+            RoleCombatAvatar {
+                avatar_type: RoleCombatAvatarType::FORMAL_MIRROR,
+                avatar_level: level,
+                avatar_id: avatar_id.0,
+                ..RoleCombatAvatar::default()
+            }
+        }
+        CastSource::Trial(trial) => {
+            let data = &world.resource::<GameData>().0;
+            let row = data.avatar().trials.get(trial.0);
+            RoleCombatAvatar {
+                avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
+                avatar_level: row.map_or(0, |row| row.level()),
+                avatar_id: row.map_or(0, |row| row.avatar_id().0),
+                ..RoleCombatAvatar::default()
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::basic::props::prop;
+    use open_shen_proto::game::role_combat_avatar_pick::Detail;
+    use open_shen_proto::game::{
+        RoleCombatAvatar, RoleCombatAvatarPick, RoleCombatAvatarType, RoleCombatState,
+    };
+
+    use super::*;
+    use crate::cast::CastSource;
+    use crate::run::{Run, RunState};
+    use crate::testing::*;
+    use crate::{DifficultyId, ScheduleId, TrialAvatarId};
+
+    fn pick(detail: Detail) -> RoleCombatAvatarPick {
+        RoleCombatAvatarPick {
+            detail: Some(detail),
+            ..RoleCombatAvatarPick::default()
+        }
+    }
+
+    fn cast_pick(
+        difficulty_id: u32,
+        picks: Vec<RoleCombatAvatarPick>,
+    ) -> RoleCombatSelectAvatarReq {
+        RoleCombatSelectAvatarReq {
+            pick_list: picks,
+            difficulty_id,
+            ..RoleCombatSelectAvatarReq::default()
+        }
+    }
+
+    fn furina_and_the_guest() -> Vec<RoleCombatAvatarPick> {
+        vec![
+            pick(Detail::AvatarId(FURINA.0)),
+            pick(Detail::TrialConfigId(GUEST)),
+        ]
+    }
+
+    fn run(harness: &Harness) -> Option<Run> {
+        harness
+            .world
+            .get::<RoleCombat>(harness.player)
+            .and_then(|role_combat| role_combat.run.clone())
+    }
+
+    #[test]
+    fn login_sends_an_empty_run_while_none_is_going() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        harness.registry.run_login_burst(&mut harness.world, player);
+
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].data, Some(RoleCombatData::default()));
+    }
+
+    #[test]
+    fn a_valid_cast_pick_starts_a_run_and_sends_it() {
+        let mut harness = Harness::new();
+
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+
+        let started = run(&harness).unwrap();
+        assert_eq!(started.schedule, ScheduleId(SCHEDULE));
+        assert_eq!(started.difficulty, DifficultyId(DIFFICULTY));
+        assert_eq!(started.state, RunState::ReadyEnterFight);
+        assert_eq!(
+            started.cast,
+            [
+                CastSource::Own(FURINA),
+                CastSource::Trial(TrialAvatarId(GUEST))
+            ]
+        );
+        let sent = harness.sent_of::<RoleCombatDataNotify>();
+        assert_eq!(sent.len(), 1);
+        let data = sent[0].data.clone().unwrap();
+        assert_eq!(data.state, RoleCombatState::READY_ENTER_FIGHT);
+        let guest = RoleCombatAvatar {
+            avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
+            avatar_level: GUEST_LEVEL,
+            avatar_id: GUEST_AVATAR.0,
+            ..RoleCombatAvatar::default()
+        };
+        assert_eq!(data.avatar_list[1], guest);
+        assert_eq!(data.avatar_list[0].avatar_id, FURINA.0);
+        assert_eq!(
+            data.avatar_list[0].avatar_type,
+            RoleCombatAvatarType::FORMAL_MIRROR
+        );
+        let coin = prop(&harness.world, harness.player, PlayerProp::RoleCombatCoin);
+        assert_eq!(coin, 0);
+    }
+
+    #[test]
+    fn a_refused_cast_pick_starts_nothing_and_sends_nothing() {
+        let unowned = vec![pick(Detail::AvatarId(10_000_002))];
+        let refused = [
+            cast_pick(DIFFICULTY, unowned),
+            cast_pick(DIFFICULTY + 1, furina_and_the_guest()),
+        ];
+
+        for req in refused {
+            let mut harness = Harness::new();
+
+            harness.select(req);
+
+            assert_eq!(run(&harness), None);
+            assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_cast_pick_waits_on_the_open_state_and_a_current_season() {
+        let mut closed = Harness::new();
+        closed.close_theater();
+        let mut off_season = Harness::new();
+        off_season.set_now(at("2027-01-15 12:00:00"));
+
+        for mut harness in [closed, off_season] {
+            harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+
+            assert_eq!(run(&harness), None);
+        }
+    }
+
+    #[test]
+    fn a_second_cast_pick_leaves_the_running_one_alone() {
+        let mut harness = Harness::new();
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+        harness.sent();
+
+        harness.select(cast_pick(
+            DIFFICULTY,
+            vec![pick(Detail::AvatarId(BENNETT.0))],
+        ));
+
+        assert_eq!(run(&harness).unwrap().cast[0], CastSource::Own(FURINA));
+        assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_run_from_an_ended_season_is_dropped_at_login() {
+        let mut harness = Harness::new();
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+        harness.set_now(at("2026-12-05 12:00:00"));
+
+        harness.login();
+
+        assert_eq!(run(&harness), None);
+    }
+}
