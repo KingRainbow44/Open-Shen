@@ -1,11 +1,48 @@
-//! The Theater's act settle: a `DUNGEON_ROLE_COMBAT` dungeon's settle info from feature-role-combat.
+//! The Theater's acts: 29804 into the act's dungeon, and its settle info from feature-role-combat.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_role_combat::{ActOutcome, on_act_settled};
+use open_shen_feature_role_combat::{ActOutcome, act_dungeon, on_act_settled};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
-use open_shen_world_dungeon::{DungeonOutcome, DungeonSettled};
+use open_shen_proto::game::{RoleCombatStartFightReq, RoleCombatStartFightRsp};
+use open_shen_types::{DungeonId, Retcode};
+use open_shen_world_dungeon::{DungeonOutcome, DungeonSettled, EnterPlan, enter};
+use tracing::debug;
 
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_request(start_fight);
+}
+
+/// 29804: the act's dungeon from feature-role-combat, entered at its born point from here.
+fn start_fight(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _req: RoleCombatStartFightReq,
+) -> RoleCombatStartFightRsp {
+    let entered = act_dungeon(world, ctx.player)
+        .and_then(|dungeon_id| enter_act(world, ctx.player, dungeon_id));
+    if let Err(retcode) = &entered {
+        debug!("{} cannot start an act: {retcode:?}", ctx.uid);
+    }
+    RoleCombatStartFightRsp {
+        retcode: entered.map_or_else(|retcode| retcode.0, |()| Retcode::SUCC.0),
+        ..RoleCombatStartFightRsp::default()
+    }
+}
+
+/// No entrance point, so quitting returns where the player stood.
+fn enter_act(world: &mut World, player: Entity, dungeon_id: DungeonId) -> Result<(), Retcode> {
+    let plan = EnterPlan {
+        dungeon_id,
+        entry_point: None,
+        arrival: None,
+        players: vec![player],
+    };
+    enter(world, plan)
+        .map(|_| ())
+        .map_err(|error| error.retcode())
+}
 
 /// The creator's act settle, when the dungeon is a Theater one and a run is going.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
@@ -38,14 +75,18 @@ mod tests {
     use open_shen_proto::game::role_combat_avatar_pick::Detail as PickDetail;
     use open_shen_proto::game::{RoleCombatAvatarPick, RoleCombatSelectAvatarReq};
     use open_shen_resources::{
-        DungeonRow, DungeonTables, LocalTime, ResourcePack, RoleCombatAvatarConfigRow,
-        RoleCombatScheduleRow, RoleCombatTables, Table,
+        DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActRow,
+        RoleCombatAvatarConfigRow, RoleCombatScheduleRow, RoleCombatTables, Table,
     };
-    use open_shen_types::{AvatarId, ClientSeq, DungeonId, Uid, UnixMillis};
+    use open_shen_types::{AvatarId, ClientSeq, DungeonId, SceneId, Uid, UnixMillis};
     use open_shen_world_dungeon::{FailReason, SettleResult};
+    use open_shen_world_scene::enter::{Entering, ScenePresence};
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::location::PlayerLocation;
+    use open_shen_world_scene::scene::{SceneLayouts, get_or_spawn_scene_of_kind};
 
     use super::*;
-    use crate::runtime::testing::{LEVEL, first_team, fixture_pack};
+    use crate::runtime::testing::{LEVEL, first_team, fixture_pack, scene_three_preset};
 
     const OWNER: Uid = Uid(1);
     /// 2026-11-18 03:00 UTC, inside the fixture season.
@@ -53,7 +94,10 @@ mod tests {
     const DIFFICULTY: u32 = 127;
     /// The minimal pack's hero, which `first_team` obtains.
     const HERO: AvatarId = AvatarId(10_000_901);
+    const SCHEDULE: u32 = 31;
     const ACT: DungeonId = DungeonId(149);
+    /// The minimal pack's dungeon scene, which the act dungeon borrows.
+    const ACT_SCENE: SceneId = SceneId(1001);
     const REST: DungeonId = DungeonId(156);
     const TOWER: DungeonId = DungeonId(3100);
     const TRIAL: DungeonId = DungeonId(2181);
@@ -65,10 +109,10 @@ mod tests {
         player: Entity,
     }
 
-    fn pack() -> ResourcePack {
+    fn pack(acts: Vec<RoleCombatActRow>) -> ResourcePack {
         let mut pack = fixture_pack();
         let schedule = RoleCombatScheduleRow {
-            schedule_id: 31,
+            schedule_id: SCHEDULE,
             begin_time: LocalTime::parse("2026-11-01 04:00:00").unwrap(),
             end_time: LocalTime::parse("2026-12-01 03:59:59").unwrap(),
             difficulty_ids: vec![DIFFICULTY],
@@ -81,11 +125,12 @@ mod tests {
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
-            ..RoleCombatTables::default()
+            acts: MultiTable::from_rows("acts", acts),
         });
 
         let dungeon = |id, dungeon_type: &str| DungeonRow {
             id,
+            scene_id: ACT_SCENE,
             dungeon_type: dungeon_type.to_owned(),
             ..DungeonRow::default()
         };
@@ -103,10 +148,11 @@ mod tests {
         pack
     }
 
-    /// The owner with the hero, before any cast pick.
-    fn fixture() -> Fixture {
+    /// The owner with the hero in scene 3, before any cast pick; `acts` is the act table.
+    fn fixture_with(acts: Vec<RoleCombatActRow>) -> Fixture {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_dungeon::PLUGIN);
         registrar.add(open_shen_feature_role_combat::PLUGIN);
         registrar.persist(LEVEL);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -114,10 +160,16 @@ mod tests {
             owner: OWNER,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(pack()),
+            data: Arc::new(pack(acts)),
             now: NOW,
         };
-        let mut world = registry.new_world(&init, &|_| {}).world;
+        let preset = scene_three_preset("");
+        let mut world = registry
+            .new_world(&init, &|world| preset.insert(world))
+            .world;
+        let mut layouts = (*world.resource::<SceneLayouts>().0).clone();
+        layouts.insert(ACT_SCENE, layouts[&SceneId(3)]);
+        world.insert_resource(SceneLayouts(Arc::new(layouts)));
         let player = registry
             .restore_player(
                 &mut world,
@@ -127,6 +179,7 @@ mod tests {
             )
             .unwrap();
         first_team(&mut world, player);
+        stand_in_scene_three(&mut world, player);
 
         Fixture {
             registry,
@@ -135,9 +188,29 @@ mod tests {
         }
     }
 
-    /// Starts a run of the hero through the registered 5537 handler.
+    fn fixture() -> Fixture {
+        fixture_with(Vec::new())
+    }
+
+    fn stand_in_scene_three(world: &mut World, player: Entity) {
+        let scene = get_or_spawn_scene_of_kind(world, SceneId(3), SceneKind::BigWorld).unwrap();
+        let presence = ScenePresence {
+            scene,
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+        };
+        world
+            .entity_mut(player)
+            .insert((presence, PlayerLocation::default()));
+    }
+
     fn started() -> Fixture {
-        let mut fixture = fixture();
+        started_with(Vec::new())
+    }
+
+    /// Starts a run of the hero through the registered 5537 handler.
+    fn started_with(acts: Vec<RoleCombatActRow>) -> Fixture {
+        let mut fixture = fixture_with(acts);
         let pick = RoleCombatAvatarPick {
             detail: Some(PickDetail::AvatarId(HERO.0)),
             ..RoleCombatAvatarPick::default()
@@ -224,5 +297,61 @@ mod tests {
         let mut fixture = fixture();
 
         assert_eq!(settle(&mut fixture, ACT, DungeonOutcome::Success), None);
+    }
+
+    fn act(schedule_id: u32, dungeon_id: Option<DungeonId>) -> RoleCombatActRow {
+        RoleCombatActRow {
+            schedule_id,
+            difficulty_id: DIFFICULTY,
+            act_index: 1,
+            level_id: 901,
+            scene_id: SceneId(48_001),
+            dungeon_id,
+            ..RoleCombatActRow::default()
+        }
+    }
+
+    /// 29804 through the seam's handler: its retcode and the dungeon the player is heading to.
+    fn start_fight_in(fixture: &mut Fixture) -> (i32, Option<DungeonId>) {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: fixture.player,
+            client_seq: ClientSeq(2),
+            sent_ms: None,
+        };
+        let rsp = start_fight(&mut fixture.world, &ctx, RoleCombatStartFightReq::default());
+        let heading = fixture
+            .world
+            .get::<Entering>(fixture.player)
+            .and_then(|entering| entering.dest.dungeon);
+        (rsp.retcode, heading)
+    }
+
+    #[test]
+    fn starting_a_fight_enters_the_dungeon_of_the_run_s_act() {
+        let mut fixture = started_with(vec![act(SCHEDULE, None), act(SCHEDULE, Some(ACT))]);
+
+        let started = start_fight_in(&mut fixture);
+
+        assert_eq!(started, (Retcode::SUCC.0, Some(ACT)));
+    }
+
+    #[test]
+    fn starting_a_fight_without_an_act_row_or_a_run_is_refused() {
+        let mut no_row = started();
+        let mut no_run = fixture_with(vec![act(SCHEDULE, Some(ACT))]);
+
+        for fixture in [&mut no_row, &mut no_run] {
+            let started = start_fight_in(fixture);
+
+            assert_eq!(started, (Retcode::FAIL.0, None));
+        }
+    }
+
+    #[test]
+    fn starting_a_fight_with_only_another_season_s_act_is_refused() {
+        let mut fixture = started_with(vec![act(SCHEDULE - 1, Some(ACT))]);
+
+        assert_eq!(start_fight_in(&mut fixture), (Retcode::FAIL.0, None));
     }
 }
