@@ -13207,6 +13207,8 @@ Crates: protobuf, protobuf-compiler, protobuf-fixtures, proto (base, v65, v66, v
 - [ ] **PLT-195** The protocol repository is published as its own public repository (README with credits, licence, CI), and the protocol pointer commits follow one agreed subject form.
   - partial: the repository is a submodule with CI and DEV_SETUP's submodule step / it is not public yet, and the pointer commit subject is undecided
   - blocked: human decision (008 open question 1: the pointer commit subject)
+- [x] **PLT-310** A fresh run of the 7.2 generator reproduces the committed `v72/proto` byte for byte, and its `--check` run lists every file a hand edit or a changed dump makes differ; a dump message of a base name that is another message is kept off by an `unpaired` override, and `bun install && bun test` work from the protocol repository's root.
+  - unit-tested: proto scripts/v72 (bun) "pairs nothing with it, so it gets no cmd id and is not written", "fails the run on a message base lacks", "refuses unpaired beside a field, cmd id or dump name", "names each changed, missing and extra file and nothing else"; proto-v72 `v72_mirror_avatar_data_update_notify_carries_the_avatars_at_15`
 
 ### 14.18 Shared types
 Crates: types. Plans: 003. Milestone: M0, M1.
