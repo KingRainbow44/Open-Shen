@@ -1860,8 +1860,15 @@ its permission node).
   `send_chapter` now names the level lock as official `Chapter::notifyChapter` does. Design: on
   `UnableToBegin`, a chapter row whose `need_player_level` exceeds the player's level fills
   `need_player_level` (`is_limit` set, the row's level); any other state, or a met level, leaves
-  it out. Not built: the begin time lock (the pack's six `needBeginTimeStr` rows are all in 2020,
-  so official's `now < need_begin_time` never holds) and the activity pre-open level
-  (`inActivityNeedPlayerLevel`, as `can_start_parent` already skips it). Unit tests
-  `an_under_level_chapter_names_the_level_it_needs` and `a_begun_chapter_names_no_requirement`,
-  seen failing first; in-game check under PRO-164, not run.
+  it out. Not built: the begin time lock (the pack's six `needBeginTimeStr` dates are all in the
+  past, the latest 2024-07-01, so official's `now < need_begin_time` never holds) and the
+  activity pre-open level (`inActivityNeedPlayerLevel`, as `can_start_parent` already skips it).
+  Unit tests `an_under_level_chapter_names_the_level_it_needs` and
+  `a_begun_chapter_names_no_requirement`, seen failing first; in-game check under PRO-164, not run.
+- [11-28-2026] (16:45:27) `feat/protocol-field-meaning-recovery` review fixes (PRO-164): checked
+  `send_chapter` against official `Chapter::notifyChapter` once more: the level lock is set only
+  on `UnableToBegin`, only when the row's `need_player_level` exceeds the player's level, as
+  built. New unit test `an_unable_to_begin_chapter_whose_level_is_met_names_no_level_lock`, seen
+  failing on a mutant that always names the lock. The PRO-164 in-game check now asks for the
+  second window the 7.2 client opens for 11's bool (009 entry of the same time), since the notice
+  dialog works out its Adventure Rank line itself.

@@ -5561,14 +5561,15 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_investigation_monster_info_carries_the_area_lock_at_3`.
   - Mapped: `ChapterStateNotify.need_begin_time` 8 (nested `is_limit` 14, `config_need_begin_time`
     12) and `need_player_level` 11 (nested `config_need_player_level` 7, `is_limit` 11) (PRO-164).
-    The 21105 handler (0x153490C80) opens the unable-to-begin notice (0x150A91400, state 1:
-    `ChapterNoticeDialog`, state 2 `ChapterBeginDialog`, state 3 `ChapterCompleteDialog` in the
-    7.1 code) with the chapter id and the negation of 8's bool. The notice dialog (0x14B4750F0,
-    flag stored at 0x234 by 0x14B4756A0) shows the chapter row's begin time string only while the
-    flag is clear (`QUEST_DIALOG_DETAIL_TIME_NEED` in the 7.1 code), and compares the player's
-    level with the row's itself (`QUEST_DIALOG_DETAIL_PLAYERLEVEL_NEED`). So 8 is the begin time,
-    11 the level by elimination; 11's bool, when set, opens the quest page (0x150A942C0). The
-    two nested types are paired by field overrides. Golden tests
+    The 21105 handler (0x153490C80) calls the chapter dialog opener (0x150A91400) for every state
+    (state 1: `ChapterNoticeDialog`, state 2 `ChapterBeginDialog`, state 3
+    `ChapterCompleteDialog` in the 7.1 code) with the chapter id and the negation of 8's bool.
+    The notice dialog (0x14B4750F0, flag stored at 0x234 by 0x14B4756A0) shows the chapter row's
+    begin time string only while the flag is clear (`QUEST_DIALOG_DETAIL_TIME_NEED` in the 7.1
+    code), and compares the player's level with the row's itself
+    (`QUEST_DIALOG_DETAIL_PLAYERLEVEL_NEED`). So 8 is the begin time, 11 the level by
+    elimination; 11's bool, when set, opens a second dialog (0x150A942C0). The two nested types
+    are paired by field overrides. Golden tests
     `v72_chapter_state_notify_carries_the_begin_time_at_8` and
     `v72_chapter_state_notify_carries_the_player_level_at_11`.
   - Not settled, live trace wanted: `GetCityReputationMapInfoRsp`'s bools 2, 10 and 3 (PRO-97).
@@ -5593,3 +5594,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Not settled: the real stop reminder notify (PRO-45, WLD-160) and `SetLimitOptimizationNotify`
     (WLD-365): no new reader beyond the 11-20 entries. `TrialAvatarActivityRewardDetailInfo`'s
     five bools (PRO-308) and the `TribalReputation` fields (FEA-315) were not reached this pass.
+- [11-28-2026] (16:45:27) `feat/protocol-field-meaning-recovery` review fixes (PRO-164): the
+  second dialog 11's bool opens (0x150A942C0) is not named by a static read. It posts a UI
+  request keyed by a text filled in at run time (0x145B3B070; no 7.1 counterpart found), with
+  the static id at 0x1458759F4 of the page class that 0x150C42260 builds under the same key.
+  The PRO-164 in-game check records what it shows.
