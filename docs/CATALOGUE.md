@@ -468,6 +468,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same Mora count.
   - [x] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save, log in; the bag shows the same artifact with the same stats.
   - [ ] **In-game:** pick a Windwheel Aster of group 133001807 (`tp 1875 199 -1273 3`; the pack places none near 3827 -300), open the materials tab; it is listed with its count. Log out, wait for the save, log in; the tab lists the same count.
+  - [x] **In-game:** pick a Windwheel Aster, open the materials tab; it is listed with its count. Log out, wait for the save, log in; the tab lists the same count.
 - [x] **ACC-89** A new player's starting sword (Dull Blade) is in the weapon bag at level 1, worn by the traveler, and a later Dull Blade is not marked new.
   - unit-tested: player-core `a_new_avatar_has_level_one_its_depot_and_its_initial_weapon_worn`, `a_weapon_from_grant_equipment_is_not_new_to_a_later_grant`
   - [x] **In-game:** finish the born screen with a fresh account and open the weapon tab of the bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
@@ -4286,10 +4287,10 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [x] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
     (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
-  - [ ] **In-game:** pick an apple; it vanishes at once.
+  - [x] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a script
     watching `ANY_GADGET_DIE` reacts.
-  - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
+  - [x] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
 - [x] **WLD-245** A gather row's interact flags (init disabled) and a forbid-guest point refuse as
   official.
@@ -13252,7 +13253,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`; the wish menu shows the banner without a restart.
 - [x] **PLT-306** `activity calendar disable-banner` and `enable-banner [--end]` hide and bring back a banner without a restart (a permanent one ends 2031-01-01 UTC when enabled without `--end`).
   - unit-tested: cli `a_banner_disable_takes_its_schedule_and_banner`, `a_banner_enable_takes_an_optional_end`, `enable_banner_ends_where_a_permanent_banner_does`
-  - [ ] **In-game:** `open-shen-cli activity calendar disable-banner 893 22` with a player in the world; the wish menu no longer shows Wanderlust Invocation, without a restart. `open-shen-cli activity calendar enable-banner 893 22`; it is back.
+  - [x] **In-game:** `open-shen-cli activity calendar disable-banner 893 22` with a player in the world; the wish menu no longer shows Wanderlust Invocation, without a restart. `open-shen-cli activity calendar enable-banner 893 22`; it is back.
 - [x] **PLT-214** `offline-op dead list|show|replay|discard` manage parked offline ops.
   - unit-tested: cli `a_dead_list_asks_for_a_full_page_and_takes_a_cursor`, `a_full_dead_page_ends_with_the_next_cursor`; admin `a_dead_op_shows_its_payload_size_and_times`; transport `each_dead_letter_command_needs_its_own_node`
   - [ ] **In-game:** make an offline op fail to apply, then `open-shen-cli offline-op dead list`, `offline-op dead show <uid> <seq>`, and `offline-op dead replay <uid> <seq>` after fixing the cause; the next login applies it and the list no longer shows it.
@@ -13570,7 +13571,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
 - [x] **PRO-151** `AbilityMetaModifierChange` carries `is_durability_zero` at 3 and `is_mute_remote` at 13.
   - unit-tested: proto-v72 `v72_modifier_change_reads_durability_zero_at_3_and_mute_remote_at_13`
   - partial: the client's fields 2 and 4 are unmapped
-  - [x] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
+  - [ ] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
   - partial: 778, 897, 547, 550, 636 and other 7.2-only `AttackResult` numbers stay unmapped
