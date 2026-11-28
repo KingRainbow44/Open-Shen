@@ -1149,8 +1149,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   out (Progress, 11-24).
 - [x] M8 coop entries: `MAIN_COOP_SAVE_POINT_AND`, `MAIN_COOP_SAVE_POINT_OR` and
   `MAIN_COOP_VAR_EQUAL` as `Leaf` entries the seam reports from 060's coop graph step; tests
-  first. `MAIN_COOP_VAR_EQUAL` never moves while the maintainer-supplied 7.2 version dump maps
-  no coop var field.
+  first. `MAIN_COOP_VAR_EQUAL` moves on a saved temp var since 009 mapped the 7.2 coop var maps
+  (QST-239).
 - [x] M8 activity play leaves: `FINISH_FIND_HILICHURL_LEVEL`, `FUNGUS_FIGHTER_CAPTURE_FUNGUS`
   and `VINTAGE_FINISH_CAMP` (062 reports), `GALLERY_BALLOON_REACH_SCORE` and
   `GALLERY_FALL_REACH_SCORE` (032 reports 051's settle scores), as designed in 062 under "Play

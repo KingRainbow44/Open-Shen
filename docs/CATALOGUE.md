@@ -818,7 +818,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [x] **In-game:** with the sword skin worn by the field avatar, teleport to another waypoint; after the scene entry the field model's sword shows the skin (it now rides in the scene weapon info too). Record whether wearing it in place refreshes the field model or needs a scene entry.
 - [ ] **ACC-156** Wearing a weapon skin refreshes the field model at once, and skin expiry, timestamp and use time types follow the 7.2 client.
   - partial: the skin shows after the next scene entry / what refreshes the field weapon and `expire_time` are unrecovered; the notify's timestamp (7.2 field 7, the end of a `USE_TIME_TYPE_LEY_LINE` skin ban the client prints when it refuses one with `RET_BAN_WEAPON_SKIN`) is recovered but not sent, as nothing here bans a skin
-  - blocked: client recovery (what refreshes a field avatar's weapon model: the 7.2 notify handler only replaces the skin list, the reply handler only writes the avatar's and weapon's skin data, and neither touches the scene entity)
+  - blocked: client recovery (what refreshes a field avatar's weapon model: the 7.2 notify handler only replaces the skin list, the reply handler only writes the avatar's and weapon's skin data, and neither touches the scene entity; `AvatarEquipChangeNotify` copies `SceneWeaponInfo`'s skin into the weapon data, but its change event reaches only UI pages, 009 11-27 22:46)
 - [x] **ACC-157** Trace effects: unlocking one adds it to the wardrobe (`AvatarGainTraceEffectNotify`), `AvatarChangeTraceEffectReq` puts it on its own avatar only (0 takes it off), shown on the field after a scene entry.
   - unit-tested: player-core `unlocking_a_trace_effect_adds_it_to_the_wardrobe`, `a_trace_effect_goes_only_on_its_avatar`, `a_trace_effect_the_player_lacks_is_refused`, `trace_effect_zero_takes_it_off`, `owned_and_worn_trace_effects_round_trip`, `a_trace_effect_item_unlocks_its_trace_effect_on_gain_and_is_not_stored`, `every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect` (real pack); resources `a_trace_effect_item_reads_its_unlock_op`
   - [x] **In-game:** `give 215006` (Zhongli's Echo, a `useOnGain` `ITEM_USE_UNLOCK_AVATAR_TRACE` item); the grant is not refused, Character > Dressing Room > Echo lists "Echo: Vago Mundo" as owned at once and after a relog, and the item is not in the bag.
@@ -1756,11 +1756,13 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     and the `born_pos` it spawned at, and the gate log shows no decode error.
   - [ ] **In-game:** walk up to a monster camp and fight it; the monsters patrol, alert and
     attack as before, and none snaps back to a spot other than where it stood.
-- [ ] **WLD-356** 6.5 to 7.0 clients resolve the scene entity, so their abilities and heals hanging
-  off the scene work.
-  - partial: the gate shifts the 7.2 scene entity id like any id / the id those clients hard-code
-    is unrecovered (039 open question)
-  - blocked: client recovery (6.5 to 7.0 scene entity id)
+- [x] **WLD-356** 6.5 to 7.0 clients resolve the scene entity, so their abilities and heals hanging
+  off the scene work: the gate shifts the 7.2 id 0x9810_0001 to 0x0270_0001, the id the 6.7 and
+  7.0 clients hard-code (6.5 and 6.6 assumed alike, no binary checked).
+  - unit-tested: protobuf `the_7_2_scene_entity_id_is_the_one_the_6_7_and_7_0_clients_hard_code`
+  - [ ] **In-game:** with a 7.0 client, fight a camp with a full team for a minute; the gate trace
+    shows the ability invokes naming entity 0x0270_0001 resolved to the scene entity, with no
+    unknown entity warning for that id.
 
 ### 2.6 Movement, position and the speed check
 Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milestones: M1, M2, M6.
@@ -8298,10 +8300,9 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
 - [x] **QST-165** Hangout save point kinds (the seam's, from the coop graph): `MAIN_COOP_SAVE_POINT_AND` (each save point marked) and `MAIN_COOP_SAVE_POINT_OR`.
   - unit-tested: player-watcher `the_main_coop_kinds_are_leaves`; game `a_save_point_and_watcher_marks_each_listed_point_and_steps_on_the_last`, `a_save_point_or_watcher_needs_one_listed_point_of_its_coop`
   - [ ] **In-game:** with achievement 84100 (`MAIN_COOP_SAVE_POINT_AND`, hangout 103201, save point 201) open, reach save point 201 in that hangout; the achievement completes.
-- [ ] **QST-239** `MAIN_COOP_VAR_EQUAL` moves on a hangout's coop var.
-  - unit-tested: game `a_coop_var_watcher_needs_its_coop_key_and_value`
-  - partial: the matcher is built / it never moves while the 7.2 coop var maps are unmapped
-  - blocked: client recovery (which of `SaveMainCoopReq` 4 and 5, `MainCoop` 2 and 7, is the temp var map)
+- [x] **QST-239** `MAIN_COOP_VAR_EQUAL` moves on a hangout's coop var (7.2: `SaveMainCoopReq` temp vars at 4, normal at 5; `MainCoop` temp at 2, normal at 7).
+  - unit-tested: game `a_coop_var_watcher_needs_its_coop_key_and_value`; proto-v72 `v72_save_main_coop_req_puts_the_temp_vars_at_4_and_the_normal_vars_at_5`, `v72_main_coop_puts_the_temp_vars_at_2_and_the_normal_vars_at_7`
+  - [ ] **In-game:** with achievement 84144 (`MAIN_COOP_VAR_EQUAL` hangout 107401, var 3 at 1) open, play hangout 107401 until a save point sets its var 3 to 1; the gate trace shows `SaveMainCoopReq` 20118 with the var at field 4 and 84144 completes with no relog.
 
 ### 9.23 Watcher triggers: the world, domains and challenges
 Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, `table/challenge.rs`), game (seam `watcher.rs`). Plans: 061. Milestones: M5, M7, M8.
@@ -11505,7 +11506,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** with a card game PvE activity open, start one of its levels with an affix chosen; the duel table loads, and the settle shows the level's score.
 - [ ] **GCG-104** Activity journey pick duels (business type `ACTIVITY_JOURNEY`, level type `JOURNEY`): `JourneyStartPickGameReq`, `JourneyInvitePickGameReq` and the `GCGPick*` draft requests.
   - partial: designed (074 "Activity duels from the 7.2 client"; `GCGPickSelectReq`, `GCGPickConfirmReq`, `GCGPickDetailReq` and `GCGPickGiveUpReq` have 7.2 ids) / not built
-  - blocked: client recovery (the draft's round count, pick numbers and candidate rule)
+  - blocked: client recovery (the draft's round count, pick numbers and candidate rule; not reached by the 009 11-27 22:46 pass either)
   - blocked: prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`)
   - blocked: client recovery (`JourneyInvitePickGameReq`, `GCGPickDetailReq`, `GCGPickGiveUpReq` and the `GCGPick*` replies have no 7.2 command id: the pick notifies are mapped, the detail and give up requests are 23809 and 26712 in some order, the select and confirm replies 24510 and 6993, the detail and give up replies 25599 and 21488, 009 11-27 third pass)
   - blocked: client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id)
@@ -14456,7 +14457,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`, `v72_gcg_operation_req_carries_the_redirect_uid_at_2`
   - partial: `GCGOperationReq.redirect_uid` recovered (2), nothing reads it; `GCGMsgNoDamageSkillResult`'s target (4) and element (3) mapped; `allow_controller_map` and `card_limits_change_map` have no 7.2 field (009 progress 11-27-2026) / `GCGMsgSkillResult`'s `src_card_guid`, `result_seq`, `from_result_seq`, `last_hp`, `before_hp` and `flag`, the same three of the no damage result, `GCGLimitsInfo` and `Discover.is_can_refresh` are unmapped
   - unit-tested: proto-v72 `v72_gcg_no_damage_skill_result_names_its_target_at_4_and_its_element_at_3`
-  - blocked: client recovery (the readers of `GCGMsgSkillResult`'s seq, source and HP fields, `GCGLimitsInfo` and the 7.2 `Discover` bools)
+  - blocked: client recovery (the readers of `GCGMsgSkillResult`'s seq, source and HP fields, `GCGLimitsInfo` and the 7.2 `Discover` bools; the 009 11-27 22:46 pass did not reach them)
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage, then open the duel history; the entry names the opponent's character and Pyro (7.2: `GCGMsgNoDamageSkillResult` 1663 with the target at 4 and the element at 3).
   - see also: GCG-26
   - [ ] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
