@@ -92,19 +92,14 @@ pub(crate) fn on_start_fight(
     }
 }
 
-/// 23111 leaves the run as it is; the client runs its own dungeon quit once 21673 arrives.
+/// 23111 keeps the run; the client quits the dungeon on any 21673, a `FAIL` only adds a popup.
 pub(crate) fn on_quit_stage(
-    world: &mut World,
-    ctx: &HandlerCtx,
+    _world: &mut World,
+    _ctx: &HandlerCtx,
     _req: RoleCombatQuitStageReq,
 ) -> RoleCombatQuitStageRsp {
-    let retcode = match run(world, ctx.player) {
-        Some(_) => Retcode::SUCC,
-        None => Retcode::FAIL,
-    };
-
     RoleCombatQuitStageRsp {
-        retcode: retcode.0,
+        retcode: Retcode::SUCC.0,
         ..RoleCombatQuitStageRsp::default()
     }
 }
@@ -441,14 +436,14 @@ mod tests {
     }
 
     #[test]
-    fn quitting_the_stage_keeps_the_run_and_answers_only_during_one() {
+    fn quitting_the_stage_keeps_the_run_and_succeeds_with_or_without_one() {
         let mut idle = Harness::new();
         let mut started = started();
 
         let idle_rsp: RoleCombatQuitStageRsp = idle.request(RoleCombatQuitStageReq::default());
         let rsp: RoleCombatQuitStageRsp = started.request(RoleCombatQuitStageReq::default());
 
-        assert_eq!(idle_rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(idle_rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert!(run(&started).is_some());
     }
