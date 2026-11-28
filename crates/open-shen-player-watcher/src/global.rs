@@ -333,6 +333,7 @@ fn is_finished(world: &World, player: Entity, id: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{PushTipsChangeNotify, WatcherChangeNotify};
+    use open_shen_resources::{TriggerConfig, TypeName, WatcherTriggerType};
 
     use super::*;
 
@@ -343,6 +344,9 @@ mod tests {
         AVATAR_GLOBAL, BOWMAN, GATE_QUEST, GATED_GLOBAL, GCG_GLOBAL, Harness, ITEM, LOOSE_GLOBAL,
         SWORDSMAN, TIP,
     };
+
+    /// Not in the test pack; every 0-total global of the 7.2 pack is disused.
+    const ZERO_GLOBAL: u32 = 7006;
 
     fn global(id: u32) -> WatcherId {
         WatcherId::new(WatcherKind::Global, id)
@@ -402,6 +406,26 @@ mod tests {
         assert!(harness.progress(global(LOOSE_GLOBAL)).is_none());
         let tips = harness.world.get::<PushTips>(harness.player).unwrap();
         assert_eq!(tips.state(TIP), PushTipsState::Start);
+    }
+
+    #[test]
+    fn a_global_watcher_with_no_progress_retires_when_enabled() {
+        let mut harness = Harness::new();
+        let row = GlobalWatcherRow {
+            id: ZERO_GLOBAL,
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::ObtainMaterialNum),
+                params: ["900001", "", "", "", ""].map(Box::from),
+            },
+            ..GlobalWatcherRow::default()
+        };
+
+        harness.run(|world, player| {
+            enable(world, player, &row);
+        });
+
+        assert!(is_finished(&harness.world, harness.player, ZERO_GLOBAL));
+        assert!(harness.progress(global(ZERO_GLOBAL)).is_none());
     }
 
     #[test]

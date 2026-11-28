@@ -628,6 +628,15 @@ mod tests {
     }
 
     #[test]
+    fn an_investigation_target_with_no_progress_finishes_at_login() {
+        let harness = Harness::new();
+
+        assert!(records(&harness).targets_finished.contains(&TARGET_ZERO));
+        let id = WatcherId::new(WatcherKind::Investigation, TARGET_ZERO);
+        assert!(open_shen_player_watcher::progress(&harness.world, harness.player, id).is_none());
+    }
+
+    #[test]
     fn a_finished_watcher_finishes_its_target_and_drops_the_watcher() {
         let mut harness = Harness::new();
 
