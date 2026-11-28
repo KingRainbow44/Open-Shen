@@ -25,3 +25,12 @@ it("merges the split and medium text maps of one language and no other", async (
         ["3", "c"]
     ]);
 });
+
+it("refuses a language no text map file has, reading it literally", async () => {
+    const dump = await tempDir();
+    await writeJson(join(dump, "TextMap", "TextMapEN.json"), { "1": "a" });
+
+    await expect(loadTextMap(dump, "E.")).rejects.toThrow(
+        "no text map for language E."
+    );
+});

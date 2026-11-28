@@ -12,13 +12,16 @@ export async function loadTextMap(
     lang: string
 ): Promise<TextMap> {
     const dir = join(dump, "TextMap");
-    const ours = new RegExp(`^TextMap(_Medium)?${lang}(_\\d+)?\\.json$`);
-    const text: TextMap = new Map();
-    for (const name of (await readdir(dir)).sort()) {
-        if (!ours.test(name)) {
-            continue;
-        }
+    const ours = new RegExp(
+        `^TextMap(_Medium)?${RegExp.escape(lang)}(_\\d+)?\\.json$`
+    );
+    const names = (await readdir(dir)).filter((name) => ours.test(name));
+    if (names.length === 0) {
+        throw new Error(`no text map for language ${lang} in ${dir}`);
+    }
 
+    const text: TextMap = new Map();
+    for (const name of names.sort()) {
         const rows = await readJson<Record<string, string>>(join(dir, name));
         for (const [hash, value] of Object.entries(rows)) {
             text.set(hash, value);
