@@ -1221,6 +1221,24 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_trial_avatar_activity_grant_is_dropped_on_load() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let (guid, _) = granted(&mut harness);
+        let mut envelope = harness.snapshot();
+        let blob = envelope.components.get_mut(AVATARS.tag).unwrap();
+        let mut bin = AvatarCompBin::decode(&blob.data[..]).unwrap();
+        bin.trials[0].grant_reason = TrialGrant::BY_TRIAL_AVATAR_ACTIVITY;
+        blob.data = bin.encode_to_vec().into();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        assert!(trial_avatars(&restored.world, restored.player).is_empty());
+        let index = restored.world.resource::<GuidIndex>();
+        assert_eq!(index.get(guid), None);
+    }
+
+    #[test]
     fn an_obtained_formal_avatar_is_not_a_trial_one() {
         let mut harness = Harness::spawned();
         let player = harness.player;

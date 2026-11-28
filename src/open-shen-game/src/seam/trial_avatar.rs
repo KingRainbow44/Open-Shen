@@ -141,3 +141,195 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
     let notify = first_pass(world, player, settled.dungeon_id)?;
     Some(Detail::TrialAvatarFirstPassDungeonNotify(notify))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+    use open_shen_player_core::team::specified::is_specified;
+    use open_shen_proto::game::TrialAvatarFirstPassDungeonNotify;
+    use open_shen_resources::{
+        ActivityTables, DungeonRow, DungeonTables, NewActivityRow, NewActivityType, ResourcePack,
+        Table, TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
+        TypeName,
+    };
+    use open_shen_types::{DungeonId, RewardId, Uid, UnixMillis};
+    use open_shen_world_dungeon::{DungeonDef, DungeonScene, FailReason, SettleResult};
+
+    use super::*;
+    use crate::runtime::testing::{LEVEL, first_team, fixture_pack};
+
+    const OWNER: Uid = Uid(1);
+    const ACTIVITY: u32 = 5002;
+    const SCHEDULE: u32 = 5_002_001;
+    const INDEX: u32 = 7;
+    const DUNGEON: DungeonId = DungeonId(6131);
+    /// The minimal pack's only trial row, lending the fixture avatar `first_team` fields.
+    const TRIAL: TrialId = TrialId(1);
+    /// 2026-11-18 03:00 UTC.
+    const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
+    const DAY_MS: u64 = 86_400_000;
+
+    struct Fixture {
+        world: World,
+        player: Entity,
+        scene: Entity,
+    }
+
+    fn pack() -> ResourcePack {
+        let mut pack = fixture_pack();
+        let activity = NewActivityRow {
+            activity_id: ACTIVITY,
+            activity_type: TypeName::Known(NewActivityType::TrialAvatar),
+            ..NewActivityRow::default()
+        };
+        let schedule = TrialAvatarActivityRow {
+            schedule_id: SCHEDULE,
+            avatar_index_id_list: vec![INDEX],
+            reward_id_list: vec![RewardId(0)],
+        };
+        let trial = TrialAvatarActivityDataRow {
+            trial_avatar_index_id: INDEX,
+            dungeon_id: DUNGEON,
+            trial_avatar_id: TRIAL.0,
+            battle_avatars_list: TRIAL.0.to_string(),
+        };
+        pack.set_activity(ActivityTables {
+            activities: Table::from_rows("activities", vec![activity]).unwrap(),
+            trial_avatar: TrialAvatarActivityTables {
+                schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
+                trials: Table::from_rows("trials", vec![trial]).unwrap(),
+            },
+            ..ActivityTables::default()
+        });
+        let dungeon = DungeonRow {
+            id: DUNGEON,
+            dungeon_type: "DUNGEON_ACTIVITY".to_owned(),
+            play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
+            ..DungeonRow::default()
+        };
+        pack.set_dungeon(DungeonTables {
+            dungeons: Table::from_rows("dungeons", vec![dungeon]).unwrap(),
+            ..DungeonTables::default()
+        });
+        pack
+    }
+
+    /// The owner with its first team and the activity open, a scene of `DUNGEON` for `INDEX`.
+    fn fixture() -> Fixture {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_dungeon::PLUGIN);
+        registrar.add(open_shen_feature_activity::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(pack()),
+            now: NOW,
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, OWNER, &envelope, WorldRole::Owner)
+            .unwrap();
+        first_team(&mut world, player);
+
+        let entry = RawActivityEntry {
+            id: SCHEDULE,
+            ref_id: ACTIVITY,
+            begin: NOW,
+            end: UnixMillis(NOW.0 + DAY_MS),
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        };
+        apply_calendar(&mut world, 1, [entry]);
+
+        let scene = trial_scene(&mut world, DUNGEON);
+
+        Fixture {
+            world,
+            player,
+            scene,
+        }
+    }
+
+    /// An instance of `dungeon` holding the trial context of `INDEX`.
+    fn trial_scene(world: &mut World, dungeon: DungeonId) -> Entity {
+        let def = DungeonDef::resolve(world.resource::<GameData>(), dungeon).unwrap();
+        let context = ActivityDungeon::TrialAvatar { index: INDEX };
+
+        world
+            .spawn((DungeonScene::new(def, OWNER, None), context))
+            .id()
+    }
+
+    fn lent(fixture: &Fixture) -> Vec<Guid> {
+        let world = &fixture.world;
+        let lent = |(guid, avatar): (Guid, Entity)| {
+            let held = world.get::<TrialAvatar>(avatar)?;
+            (held.grant == GRANT).then_some(guid)
+        };
+
+        trial::trial_avatars(world, fixture.player)
+            .into_iter()
+            .filter_map(lent)
+            .collect()
+    }
+
+    fn settled(fixture: &Fixture, outcome: DungeonOutcome) -> DungeonSettled {
+        DungeonSettled {
+            scene: fixture.scene,
+            dungeon_id: DUNGEON,
+            result: SettleResult {
+                outcome,
+                use_time: Duration::from_secs(60),
+                close_at: NOW,
+                creator: OWNER,
+                fail_conds: Vec::new(),
+            },
+            players: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back() {
+        let mut fixture = fixture();
+        let player = fixture.player;
+        let own = fixture.world.get::<ActiveTeam>(player).unwrap().clone();
+
+        lend(&mut fixture.world, player, INDEX);
+        let lent_team = lent(&fixture);
+        let specified = is_specified(&fixture.world, player);
+        recall(&mut fixture.world, player);
+
+        assert_eq!(lent_team.len(), 1);
+        assert!(specified);
+        assert!(lent(&fixture).is_empty());
+        assert!(!is_specified(&fixture.world, player));
+        assert_eq!(fixture.world.get::<ActiveTeam>(player), Some(&own));
+    }
+
+    #[test]
+    fn a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing() {
+        let mut fixture = fixture();
+        lend(&mut fixture.world, fixture.player, INDEX);
+
+        let lost = settled(&fixture, DungeonOutcome::Fail(FailReason::AllDead));
+        let won = settled(&fixture, DungeonOutcome::Success);
+        let lost = settle_detail(&mut fixture.world, &lost);
+        let won = settle_detail(&mut fixture.world, &won);
+
+        let notify = TrialAvatarFirstPassDungeonNotify {
+            trial_avatar_index_id: INDEX,
+            ..TrialAvatarFirstPassDungeonNotify::default()
+        };
+        assert_eq!(lost, None);
+        assert_eq!(won, Some(Detail::TrialAvatarFirstPassDungeonNotify(notify)));
+    }
+}
