@@ -747,19 +747,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Strongbox output pools
 
 - **Plans:** `055_PLAYER_ITEM.md`, `068_FEATURE_CRAFT.md` (`open-shen-player-core`).
-- **Missing:** the server `drop_id` column of `ReliquaryDecomposeExcelConfig` and its drop tree.
-  The 7.2 `ReliquaryDecomposeExcelConfigData` rows carry no drop id, so `ReliquaryDecomposeReq`
-  answers `RELIQUARY_DECOMPOSE_PARAM_ERROR`. The set each recipe gives is client data: the
-  recipe's `rewardPreviewId` row (40101 to 40140 for the 40 recipes) names the set's preview item.
+- **Missing:** the server `drop_id` column of `ReliquaryDecomposeExcelConfig` and its drop tree
+  for the 7.2-only recipes 15 to 40. Recipes 1 to 14 carry their official 3.4 drop ids in the
+  pack and their trees are in `Server/DropTable.json`; a recipe past them reads drop id 0, so
+  `ReliquaryDecomposeReq` on it answers `FAIL` at official's drop step and takes nothing. The set
+  each recipe gives is client data: the recipe's `rewardPreviewId` row (40101 to 40140 for the 40
+  recipes) names the set's preview item.
 - **Why server-side:** official reads only `drop_id` and the tree behind it from its own excel;
   the client row has no drop column.
-- **Packets:** `ReliquaryDecomposeReq` (up, unmapped) and `ReliquaryDecomposeRsp` (down, 340),
-  using a strongbox recipe; `StoreItemChangeNotify` (down, 7608) for the artifacts made.
+- **Packets:** `ReliquaryDecomposeReq` (up, 24368) and `ReliquaryDecomposeRsp` (down, 340),
+  using a strongbox recipe from 15 to 40; `StoreItemChangeNotify` (down, 7608) for the artifacts
+  made.
 - **Derivation:** the artifacts made per recipe id, their slots, rarities and main stats, give
   the spread of the recipe's drop tree as in [Drop trees](#drop-trees). Tens of uses per recipe.
 - **Recoverable:** partial: the drop id stays a guess, and slot and main stat weights are
   estimates, as for [Drop trees](#drop-trees).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-28-2026] Recipes 1 to 14 are no longer missing: the pack carries their official 3.4 drop
+  ids (23100000 to 23100130 in steps of 10) and the strongbox decomposes on them (055, ACC-264).
+  Only recipes 15 to 40 remain.
 
 ### Duplicate character conversion
 

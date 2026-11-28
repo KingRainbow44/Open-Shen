@@ -34,7 +34,7 @@ use crate::excel::avatar::{
 };
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
-    ForgeUpdateRow,
+    ForgeUpdateRow, ReliquaryDecomposeRow,
 };
 use crate::excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRosterRow,
@@ -333,6 +333,7 @@ const COMPOUND_BOOST_EXCEL: &str = "ExcelBinOutput/CompoundBoostExcelConfigData.
 const FORGE_EXCEL: &str = "ExcelBinOutput/ForgeExcelConfigData.json";
 const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json";
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
+const RELIQUARY_DECOMPOSE_EXCEL: &str = "ExcelBinOutput/ReliquaryDecomposeExcelConfigData.json";
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
 const CATALOG_EXCEL: &str = "ExcelBinOutput/CatalogExcelConfigData.json";
@@ -570,6 +571,8 @@ pub struct CraftTables {
     /// Keyed by player level.
     pub forge_updates: Table<ForgeUpdateRow>,
     pub combines: Table<CombineRow>,
+    /// The artifact strongbox recipes.
+    pub reliquary_decomposes: Table<ReliquaryDecomposeRow>,
 }
 
 /// 049's overlay of the groups a pack's block scripts lack, keyed by scene and group.
@@ -1307,6 +1310,7 @@ impl CraftTables {
             forges: load.read_table(FORGE_EXCEL),
             forge_updates: load.read_table(FORGE_UPDATE_EXCEL),
             combines: load.read_table(COMBINE_EXCEL),
+            reliquary_decomposes: load.read_table(RELIQUARY_DECOMPOSE_EXCEL),
         };
         load.finish(tables)
     }
@@ -1320,6 +1324,7 @@ impl CraftTables {
             self.forges.len(),
             self.forge_updates.len(),
             self.combines.len(),
+            self.reliquary_decomposes.len(),
         ]
     }
 }

@@ -1535,45 +1535,16 @@ Unit tests:
 - `a_crowded_tavern_a_return_from_a_duel_an_invite_or_a_duel_keeps_the_seats`
 - `before_3309_an_entry_reseats_nothing_and_lists_nobody`
 
-In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
+In-game checks live in `docs/CATALOGUE.md` (12, Genius Invokation TCG) under the feature each
+proves:
 
-- [ ] **In-game:** finish the card game's opening quest; the deck builder opens with the initial
-  deck of three characters and 30 cards, marked valid.
-- [ ] **In-game:** edit a deck, save it, relog; the deck, its name, card back and field are as
-  saved.
-- [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-- [ ] **In-game:** start a world NPC duel; the start screen shows both players, the duel table
-  loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
-- [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
-  current and delete a third, then relog; every change is kept and the deleted deck's slot is
-  empty.
-- [ ] **In-game:** rename a deck (7.2: `GCGDSChangeDeckNameReq` 2004), relog; the new name shows
-  at once and is kept.
-- [ ] **In-game:** switch an owned golden card face on and off in the collection; the card shows
-  the chosen face, also after a relog.
-- [ ] **In-game:** use a platinum card face item, then relog; the collection lists the platinum
-  face as unlocked for its card.
-- [ ] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the
-  client closes the prompt and stays in the world, and a new duel can be started.
-- [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
-  stay done after a relog.
-- [ ] **In-game:** in co-op in the tavern, invite the guest to a duel; the guest gets the prompt
-  with a 30 s timer, accepting loads both into the duel.
-- [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's
-  exp bar rises by the reward's amount.
-- [ ] **In-game:** start one duel of each kind (world, character, boss, PvP); each loads the
-  table dungeon the recovered map names, with the right table art.
-- [ ] **In-game:** with two clients, start a random card game match on both; both get the
-  confirm prompt, accepting loads both into one duel; refusing on one client blocks its next
-  match attempt for the punish time.
-- [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge
-  screens show correct data without any client error.
-- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, challenge a tavern
-  NPC; the card table loads and the first turn plays.
-- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` maps to its 7.2 id, fill the material
-  bag, then challenge a level whose unfinished challenge reward holds a new material; the
-  exceeded-items prompt opens naming the material bag instead of the duel, and confirming it
-  starts the duel.
+- The opening quest, Invokation exp and the login burst: GCG-1, GCG-2, GCG-5.
+- Cards, faces and the card shop: GCG-6, GCG-7, GCG-15.
+- The deck builder: GCG-11, GCG-12, GCG-13, GCG-14.
+- Starting a duel (the reward check, the duel kinds, the world NPC start): GCG-19, GCG-20, GCG-24.
+- Back to duel, the settle screen and challenges: GCG-26, GCG-28, GCG-34.
+- The tavern's regulars and co-op invites: GCG-39, GCG-44.
+- Random matching and its punishment: GCG-45, GCG-46.
 
 ## References
 
@@ -1675,7 +1646,6 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   today) and its fact writer; 059's `QUEST_COND_GCG_EXP_OVERFLOW` and
   `QUEST_CONTENT_GCG_LEVEL_WIN`; tests first.
 - [x] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
-- [ ] Full gate from `rust.md`.
 - [x] Integration N review fixes: `GCGSettleNotify` carries the forbidden challenges (built at the
   settle, never finished) and multi's winner controller; tests first.
 - [x] The duel's `GCGDuel.forbid_finish_challenge_list` from multi: the start carries the
@@ -1696,11 +1666,13 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `GCGCancelArenaChallengeReq` and the arena settle, once `GCGGetArenaScheduleInfoReq`/`Rsp` have
   7.2 ids; tests first.
 - [ ] Arena run duels: the arena match (`079#gcg-arena-match-pool`), the 7.2 request that queues
-  it, and an `ARENA` business type through multi and the game glue.
+  it, and an `ARENA` business type through multi and the game glue. Blocked: server data (GCG-102).
 - [ ] PvE activity: the start from `GCGPVEStartGameReq` (330) and the PvE settle, once
-  `GCGPVEStartGameRsp` has a 7.2 id and the affix effects are recovered; tests first.
+  `GCGPVEStartGameRsp` has a 7.2 id and the affix effects are recovered; tests first. Blocked:
+  client recovery and `079#gcg-pve-affix-skills` (GCG-103).
 - [ ] Pick duels: the draft room and the journey start, once the pick and journey messages have
-  7.2 ids and the draft rules are recovered.
+  7.2 ids and the draft rules are recovered. Blocked: client recovery, and the 7.2 client lacks
+  `JourneyStartPickGameReq` (GCG-104).
 
 ## Open questions
 
@@ -2421,3 +2393,13 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   arena module is crate-private; a schedule seen again joins its history entry; an unused arena
   saves no part. Each behaviour test was seen failing first. Two in-game checks added under
   GCG-102, not run.
+- [11-28-2026] (08:31:42) Coverage sweep of the 21 open items against main
+  (`docs/plan-sweep-074-041-055-054-076-057`). No item is a GAP, so no code changed.
+  - STALE, the 17 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under GCG-1 to GCG-46, where their state lives (several are ticked there). The two
+    "once `GCGStartChallengeByCheckRewardReq` maps" items no longer wait: 834 is mapped (GCG-19,
+    GCG-39). The list now names the catalogue features.
+  - STALE, removed: "Full gate from `rust.md`": every branch runs the gate before it merges.
+  - BLOCKED, kept open: the arena run duels (`079#gcg-arena-match-pool`, GCG-102), the PvE
+    activity (no 7.2 id for `GCGPVEStartGameRsp`, `079#gcg-pve-affix-skills`, GCG-103) and the
+    pick duels (the draft rules and `JourneyStartPickGameReq`, GCG-104).

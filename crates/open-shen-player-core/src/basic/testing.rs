@@ -17,10 +17,10 @@ use open_shen_resources::{
     MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
     OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
-    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow,
+    ReliquaryRow, ReliquarySetRow, ResourcePack, RewardRow, RoundType, SpecialFurnitureType, Table,
+    TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -104,6 +104,18 @@ pub(crate) const GADGET_ITEM: ItemId = ItemId(100_225);
 /// A 7.2 chest material: `ITEM_USE_OPEN_RANDOM_CHEST` on drop 7000600, here two ores.
 pub(crate) const LOOT_CHEST: ItemId = ItemId(115_001);
 pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
+/// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
+pub(crate) const STRONGBOX_RECIPE: u32 = 1;
+/// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
+pub(crate) const STRONGBOX_DROP: DropId = DropId(23_100_000);
+/// Recipe 1 without its drop, as the 7.2-only recipes 15 to 40 read.
+pub(crate) const DROPLESS_RECIPE: u32 = 15;
+/// A made-up recipe 1 that needs rank 6 artifacts.
+pub(crate) const RANK_SIX_RECIPE: u32 = 9001;
+/// A made-up recipe 1 on `LOOT_CHEST_DROP`, so its roll is two ores.
+pub(crate) const ORE_RECIPE: u32 = 9002;
+/// A made-up recipe 1 that takes one artifact, as many as its drop makes.
+pub(crate) const ONE_PIECE_RECIPE: u32 = 9003;
 /// A made-up book whose `ITEM_USE_ADD_EXP` only a claim lets the bag use.
 pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
 /// A made-up quest item: `ITEM_USE_ADD_CUR_HP` 300 on the current team, as 7.2's 100145 with 0.
@@ -362,6 +374,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     };
     pack.set_craft(CraftTables {
         forges: Table::from_rows("forges", vec![forge]).unwrap(),
+        reliquary_decomposes: Table::from_rows("strongbox", strongbox_rows()).unwrap(),
         ..CraftTables::default()
     });
     let loot = DropRow {
@@ -375,8 +388,19 @@ pub(crate) fn test_pack() -> ResourcePack {
             weight: 10_000,
         }],
     };
+    let strongbox = DropRow {
+        id: STRONGBOX_DROP,
+        random_type: 0,
+        min_level: 0,
+        max_level: 0,
+        entries: vec![DropEntry {
+            id: RELIC_NECKLACE.0,
+            count: CountRange::Fixed(1),
+            weight: 10_000,
+        }],
+    };
     pack.set_drops(DropTables {
-        drops: Table::from_rows("drops", vec![loot]).unwrap(),
+        drops: Table::from_rows("drops", vec![loot, strongbox]).unwrap(),
         rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
         ..DropTables::default()
     });
@@ -406,6 +430,38 @@ pub(crate) fn test_pack() -> ResourcePack {
         material_deletes: Table::from_rows("deletes", material_delete_rows()).unwrap(),
     });
     pack
+}
+
+fn strongbox_rows() -> Vec<ReliquaryDecomposeRow> {
+    let recipe = ReliquaryDecomposeRow {
+        id: STRONGBOX_RECIPE,
+        need_reliquary_count: 3,
+        need_reliquary_rank_level: 5,
+        drop_id: STRONGBOX_DROP,
+    };
+    vec![
+        ReliquaryDecomposeRow {
+            id: DROPLESS_RECIPE,
+            drop_id: DropId(0),
+            ..recipe
+        },
+        ReliquaryDecomposeRow {
+            id: RANK_SIX_RECIPE,
+            need_reliquary_rank_level: 6,
+            ..recipe
+        },
+        ReliquaryDecomposeRow {
+            id: ORE_RECIPE,
+            drop_id: LOOT_CHEST_DROP,
+            ..recipe
+        },
+        ReliquaryDecomposeRow {
+            id: ONE_PIECE_RECIPE,
+            need_reliquary_count: 1,
+            ..recipe
+        },
+        recipe,
+    ]
 }
 
 fn trial_rows() -> Vec<TrialAvatarRow> {
@@ -1500,7 +1556,7 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
     .collect()
 }
 
-/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404; made-up 9001, client-opened past level 2.
+/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600; made-up 9001, client-opened.
 fn open_state_rows() -> Vec<OpenStateRow> {
     let cond = |cond_type, param| OpenStateCond {
         cond_type,
@@ -1556,6 +1612,12 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         ),
         row(54, true, false, vec![]),
         row(1404, false, false, vec![reputation]),
+        row(
+            1600,
+            false,
+            false,
+            vec![cond(OpenStateCondType::PlayerLevel, 45)],
+        ),
         row(
             9001,
             false,

@@ -1791,3 +1791,9 @@ character's stats at level 1 and after a level and ascension).
   list or that one. Tests `the_global_value_list_reads_under_its_name_or_its_7_2_key` and
   `a_global_value_ability_counts_as_a_level_element_ability`, seen failing first, and the 12-entry
   list in `the_real_pack_ability_tables_match_the_7_2_data`.
+- [11-28-2026] (09:12:38) `CraftTables::reliquary_decomposes` (`excel/craft.rs`'s `ReliquaryDecomposeRow`, keyed by
+  `id`): `needReliquaryCount`, `needReliquaryRankLevel` and the pack's 3.4-seeded `dropId`, 0 on
+  the 7.2-only recipes 15 to 40 and on a pack without the column (055's strongbox). The minimal
+  fixture pack carries one row. Tests `a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column`
+  and `the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one`, the second seen failing on
+  pack `7.2.0-wave54` (no seeded column) first.

@@ -2602,33 +2602,15 @@ Unit tests:
   `the_burst_and_every_active_skill_are_previewed_but_no_passive`
 - one test per `Effect`, `Modifier` and `Condition` variant, named for its rule
 
-In-game checks are recorded by 037 (duel play) and 074 (player side). These belong to this crate
-(on `crates/open-shen-gcg-engine` in its `INDEX.md`):
+In-game checks live in `docs/CATALOGUE.md` (12, Genius Invokation TCG) under the feature each
+proves; 037 (duel play) and 074 (player side) have their own:
 
-- [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
-  selected dice disappear and the rest keep their order.
-- [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
-  no card face is revealed until played.
-- [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
-  winner right after round 14's End phase, and no 15th round starts.
-- [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is shown to its owner,
-  then discarded, and the opponent sees only a card back.
-- [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
-  the dice roll.
-- [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent
-  still chooses; your countdown disappears and theirs keeps running.
-- [ ] **In-game:** play an event card while the opponent watches; its face shows on their client
-  before it leaves the hand.
-- [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
-  client's countdown ends where the duel times out, and the next one is shorter by the overrun.
-- [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
-  shows the reactions in the order the engine resolved them, with no desync.
-- [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens
-  for the same side, and the duel returns to Main with that side still to act.
-- [ ] **In-game:** use a skill that creates a status on your active character, then let its
-  usages run out; the status appears on that character and disappears when its count reaches 0.
-- [ ] **In-game:** play a tavern NPC duel through; the NPC rerolls, plays cards, switches and
-  attacks without stalling, and never sends an operation the duel refuses.
+- Phases, dice and operations: GCG-48, GCG-49, GCG-50.
+- Hand and round limits: GCG-51, GCG-52.
+- Operation timers: GCG-53.
+- Statuses, prepared skills and rerolls: GCG-55, GCG-56.
+- The redacted board and trigger order: GCG-57, GCG-58.
+- The NPC behaviour tree: GCG-66.
 
 ## References
 
@@ -2684,8 +2666,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   297 and NPC guests 101 to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
-- [ ] Rule 3's reaction skills 121 to 137: built-ins once their rule text is read from the
-  client; until then rule 3 duels stay refused at setup.
+- [ ] Rule 3's reaction skills 121 to 137: built-ins; until then rule 3 duels stay refused at
+  setup. The rule text is read (Rule 3 reactions (7.2)). Blocked: prerequisite, Automatic
+  Artistry, rule 3's only game (GCG-65).
 - [ ] Stage 3 (pack repository): build the text map extraction for the card game tables (see the
   reminder under Data), then author the remaining cards from their descriptions, one card per
   agent sitting.
@@ -2695,13 +2678,13 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree, with
   the never-illegal property test.
 - [ ] Stage 4 (pack repository): the tavern NPC deck trees and `AiDecks.json`, once captures
-  exist (`079#gcg-ai-trees-and-timing`); then load them into `AiTrees` from the pack.
+  exist (`079#gcg-ai-trees-and-timing`); then load them into `AiTrees` from the pack. Blocked:
+  server data (GCG-67).
 - [x] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime`, then
   read the rule's timer keys into `RuleConfig` through 017 aliases. `DuelSetup.timers` (multi's
   `operation_timers`) overrides them when set (orchestrator decision: official is the default,
   operator settings override). The order of `AGHKEPGNNDE` and `NMIOMMNKBEF` stays
   unconfirmed: the client never reads them, and both are 5 on every row.
-- [ ] Full gate from `rust.md` after each stage.
 - [x] Stage 5: `preview.rs`, the skill and switch previews on a clone, tests first; multi sends
   them after `NotifyCost`.
 - [x] Stage 5: PvE intentions replayed from `Server/Gcg/PveIntention.json` (see "PvE
@@ -2710,7 +2693,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   attack-blocking status, and the monster seat following its intentions (see "PvE intentions"),
   tests first.
 - [ ] Stage 5: hand card previews, once `is_need_preview` is recovered
-  (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded.
+  (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded. Blocked: server data
+  (GCG-68).
 - [x] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
   (protocol repository, client recovery from the 7.2 parsers of command 20893).
 - [x] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
@@ -3371,3 +3355,15 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   `CharacterDefeated` revive no longer saves a side's last character (its test now expects the
   loss; no pack script holds one). `RULES_REVISION` is 25. Tests seen failing first. In-game
   check under GCG-105, not run.
+- [11-28-2026] (08:31:42) Coverage sweep of the 17 open items against main
+  (`docs/plan-sweep-074-041-055-054-076-057`). No item is a small GAP, so no code changed.
+  - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under GCG-48 to GCG-66, where their state lives (several are ticked there). The list
+    now names the catalogue features.
+  - STALE, removed: "Full gate from `rust.md` after each stage": every branch runs the gate
+    before it merges.
+  - BLOCKED, kept open: rule 3's reaction skills (the rule text is read; Automatic Artistry is
+    unbuilt, GCG-65), the tavern NPC deck trees (`079#gcg-ai-trees-and-timing`, GCG-67) and the
+    hand card previews (`079#gcg-card-preview-flags`, GCG-68).
+  - GAP, not built: the stage 3 text map extraction and the remaining cards (GCG-81), large:
+    pack repository work whose extraction is still undesigned in 018, then one card per sitting.

@@ -220,6 +220,17 @@ pub struct CombineRow {
     pub unlock_param: Vec<String>,
 }
 
+/// A strongbox recipe, official `ReliquaryDecomposeExcelConfig`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryDecomposeRow {
+    pub id: u32,
+    pub need_reliquary_count: u32,
+    pub need_reliquary_rank_level: u32,
+    /// The pack's 3.4-seeded column; 0 on a recipe newer than 3.4 or an older pack.
+    pub drop_id: DropId,
+}
+
 /// Official `CombineUnlockMethod`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum CombineUnlockMethod {
@@ -300,6 +311,13 @@ impl Row for CombineRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.combine_id
+    }
+}
+
+impl Row for ReliquaryDecomposeRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -387,6 +405,21 @@ mod tests {
         assert_eq!(row.recipe_type, RecipeType::Convert);
         assert_eq!(row.drop_id, DropId(22005000));
         assert_eq!(row.result_item_id, ItemId(0));
+    }
+
+    #[test]
+    fn a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column() {
+        let rows: Vec<ReliquaryDecomposeRow> = serde_json::from_str(
+            r#"[{"dropId": 23100000, "effectDescTextMapHash": 1546547195, "id": 1,
+                "maxReliquaryNum": 39, "needReliquaryCount": 3, "needReliquaryRankLevel": 5,
+                "rewardPreviewId": 40101}, {"id": 15, "needReliquaryCount": 3}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].need_reliquary_count, 3);
+        assert_eq!(rows[0].need_reliquary_rank_level, 5);
+        assert_eq!(rows[0].drop_id, DropId(23100000));
+        assert_eq!(rows[1].drop_id, DropId(0));
     }
 
     #[test]

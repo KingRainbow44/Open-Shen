@@ -119,6 +119,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `set_debt` (the console's debt props), `charge_back` and `ChargeBackError` (official
   `subHcoinNegative`, the `ChargeBack` offline op's), `real_balance`, and `Currency` with its item
   ids, props, debt props, and not-enough and exceed-limit retcodes.
+- `strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
+  `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
+  artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact
+  `EQUIP_IS_LOCKED`, a worn one `FAIL` as official), then the recipe's drop rolled per target
+  (all artifacts, fewer than taken), the artifacts paid and the rolled ones granted; the response
+  lists their guids. A recipe without a drop id answers `FAIL`.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
   seam's view of the field, the current and the chosen avatar), `check_use` (count, a weapon or
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the

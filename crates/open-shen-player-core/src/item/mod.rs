@@ -14,6 +14,7 @@ mod persist;
 mod relic;
 mod relic_upgrade;
 mod stacks;
+mod strongbox;
 mod use_item;
 mod weapon;
 
@@ -228,6 +229,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(destroy::on_drop_item);
     registrar.on_request(on_mcoin_exchange_hcoin);
     registrar.on_request(on_set_is_auto_unlock_specific_equip);
+    registrar.on_request(strongbox::on_reliquary_decompose);
     registrar.on_request(on_take_material_delete_return);
     registrar.on_player(PlayerPhase::Spawned, expire::check_all);
     registrar.login_notify(BURST_RANK, notify_all);
