@@ -70,19 +70,22 @@ pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId>
     starting_authority(world, &players, entity, &viewers)
 }
 
-/// Official `beforeEnterPlayerView`: each unheld entity and its followers take a holder, unannounced.
+/// Official `beforeEnterPlayerView`, unannounced: an unheld entity's viewers and `entering` pick.
 pub(crate) fn claim_authority(world: &mut World, claims: &[(Entity, Vec<Uid>)]) {
     let mut read: Option<(Players, Followers)> = None;
-    for (entity, viewers) in claims {
+    for (entity, entering) in claims {
         if world.get::<Authority>(*entity).is_some() {
             continue;
         }
 
         let (players, followers) =
             read.get_or_insert_with(|| (Players::read(world), Followers::read(world)));
-        let Some(peer) = starting_authority(world, players, *entity, viewers) else {
+        let mut viewers = players.viewers_of(world, *entity);
+        viewers.extend(entering);
+        let Some(peer) = starting_authority(world, players, *entity, &viewers) else {
             continue;
         };
+
         world.entity_mut(*entity).insert(Authority(peer));
         for follower in followers.of(*entity) {
             world.entity_mut(*follower).insert(Authority(peer));
@@ -90,11 +93,11 @@ pub(crate) fn claim_authority(world: &mut World, claims: &[(Entity, Vec<Uid>)]) 
     }
 }
 
-/// Official `beforeEnterPlayerView` at peer 0: the player it comes into view of takes it.
-pub(crate) fn claim_on_entering(world: &mut World, uid: Uid, entering: &[Entity]) {
+/// Official `beforeEnterPlayerView` at peer 0, once the entering player's view lists them.
+pub(crate) fn claim_on_entering(world: &mut World, entering: &[Entity]) {
     let claims: Vec<(Entity, Vec<Uid>)> = entering
         .iter()
-        .map(|entity| (*entity, vec![uid]))
+        .map(|entity| (*entity, Vec::new()))
         .collect();
     claim_authority(world, &claims);
 }
@@ -2012,6 +2015,31 @@ mod tests {
         let each = |uid| (Recipient::Player(uid), 1);
         assert_eq!(shown, [each(harness.owner), each(Uid(20))]);
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_unheld_entity_coming_into_view_goes_to_the_nearest_of_all_its_viewers() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_authority);
+        let scene = harness.big_world();
+        let host = harness.field_avatar(harness.owner, scene, Vec3::new(0.0, 0.0, 1_000.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(5.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        harness.world.entity_mut(monster).remove::<Authority>();
+        let owner = harness.player(harness.owner);
+        let near = Vec3::new(30.0, 0.0, 0.0);
+        harness.world.get_mut::<PlayerLocation>(owner).unwrap().pos = near;
+        harness.clear_sent();
+
+        walk_avatar(&mut harness, host, near);
+
+        let shown = appeared_authority(&mut harness, monster);
+        assert_eq!(shown, [(Recipient::Player(harness.owner), 2)]);
     }
 
     #[test]

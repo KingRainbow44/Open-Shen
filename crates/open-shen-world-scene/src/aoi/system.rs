@@ -151,7 +151,7 @@ fn apply_diff(
     }
     push_disappear(world, uid, &diff.disappear, disappear);
     let appearing: Vec<Entity> = ids.into_iter().map(|(entity, _)| entity).collect();
-    claim_on_entering(world, uid, &appearing);
+    claim_on_entering(world, &appearing);
     owner_comes_into_view(world, uid, &appearing);
     push_appear(world, uid, &appearing, appear);
 }
@@ -234,19 +234,17 @@ fn claim_before_appear(
             continue;
         }
 
-        let mut viewers = viewers_of(world, *entity);
-        let mut entering = false;
+        let mut entering = Vec::new();
         for (player, uid) in views {
             if !entity_diff(world, *player, *uid, scene, &[*entity])
                 .appear
                 .is_empty()
             {
-                viewers.push(*uid);
-                entering = true;
+                entering.push(*uid);
             }
         }
-        if entering {
-            claims.push((*entity, viewers));
+        if !entering.is_empty() {
+            claims.push((*entity, entering));
         }
     }
     claim_authority(world, &claims);
