@@ -189,7 +189,7 @@ fn start_run(
     Ok(())
 }
 
-fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
+pub(crate) fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
     let data = &world.resource::<GameData>().0;
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();

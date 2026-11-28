@@ -16,7 +16,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
 - `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list,
   one character at most once across sources.
 - `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast, and `act_dungeon`,
-  the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam.
+  the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam, while the
+  open state is on, the run's season runs and the run waits on its fight.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run,
   `RoleCombatSetFightTeamReq`, `RoleCombatStartFightReq`'s fallback (refused when the game's
