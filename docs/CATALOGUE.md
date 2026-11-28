@@ -4615,7 +4615,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
-  - [ ] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
+  - [x] **In-game:** in co-op, the guest stands far off while the host fights a monster whose
     `Summon` sets `sightGroupWithOwner`, then the host lures it toward the guest; its summons
     appear on the guest's screen together with their summoner, not before.
   - [x] **In-game:** use item 100225 from the bag; gadget 70300080 appears a metre ahead of the
@@ -5319,7 +5319,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `engaged_players_include_a_player_this_monster_killed_last`
   - [x] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
     host kills the hilichurl and the guest gets its drops too.
-  - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
+  - [x] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
     still gets its drop.
 - [x] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly
