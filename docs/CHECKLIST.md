@@ -219,7 +219,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
-- [ ] **CMB 7.8** Elemental energy and special gauges (M3, M8): CMB-53
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146 (QST-234 and QST-237 are built, the arena kind as QST-277; their assumed slot orders wait on the human, section 4; the kinds left wait on their owners' events or on recovery, QST-181 and QST-145)
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
@@ -347,7 +346,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-35, CMB-36, CMB-39, CMB-40
 - [ ] **CMB 7.6** Team death, revive and drowning (4 tests): CMB-41, CMB-42
 - [ ] **CMB 7.7** Fall damage (2 tests): CMB-46, CMB-47
-- [ ] **CMB 7.8** Elemental energy and special gauges (1 test): CMB-51
+- [ ] **CMB 7.8** Elemental energy and special gauges (2 tests): CMB-51, CMB-53
 - [ ] **CMB 7.9** Stamina (4 tests): CMB-57, CMB-59, CMB-60, CMB-61
 - [ ] **CMB 7.10** Server buffs and satiation (2 tests): CMB-141, CMB-142
 - [ ] **CMB 7.11** HP debts (Bond of Life) (5 tests): CMB-67, CMB-68, CMB-69, CMB-70, CMB-72
