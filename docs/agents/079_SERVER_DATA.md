@@ -3992,7 +3992,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   for either flag, beside the bools no row sets.
 - **Packets:**
   - `SceneEntityAppearNotify` (down) for each summoned monster (its `SceneMonsterInfo`
-    `summoner_entity_id` and `summoned_tag` set): `is_elite`. Record a moon slime summon
+    `owner_entity_id` and `summoned_tag` set): `is_elite`. Record a moon slime summon
     (`ConfigAbility_Monster_Slime_Moon`, monster 20010102 and its siblings), the gecko's
     (26302103) and one 3.4-era summon (a Fatui cryo mage's cicin, 20011801) as the control.
   - After killing each of those summons: the drop `SceneEntityAppearNotify`s (down) that follow
