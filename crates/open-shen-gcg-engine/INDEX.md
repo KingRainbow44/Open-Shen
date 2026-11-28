@@ -14,9 +14,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `OperationBin` and one message per operation; pinned by `proto/schema.lock`.
 - `src/ai/default.json`: The reconstructed `default` AI tree: redraw, reroll and onstage choice
   outside Main; attack, card, switch-to-attack and tune plans in Main; else pass.
-- `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait, with the default operation
-  whenever the tree's choice would be refused (logged); the property tests that the tree's own
-  choice is never refused, with and without free switches.
+- `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait (a PvE monster's from its
+  intentions, else the tree's), with the default operation whenever the choice would be refused
+  (logged); the property tests that the tree's own choice is never refused, with and without free
+  switches.
+- `src/ai/monster.rs`: The PvE monster's choice, as official `GCGMonsterController::onTick`: the
+  first intended skill it has energy for, else a switch to a backstage character with one (also
+  after a defeat), else the default operation.
 - `src/ai/nodes.rs`: `AiAction`, the official `card_ai` action nodes and their parameter blocks
   (`CandidateParams`, `SkillPlanParams`, `CardPlanParams`, `ChangeParams`, `RebootParams`,
   `HandDiceParams`, `HandCardParams`).
@@ -55,8 +59,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `NightsoulGained`.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
 - `src/intention.rs`: PvE intentions from a seat's `PlannedIntention`s: each round's living
-  characters' skills after both rolls (`PveIntentionInfo`), and a used intended skill or a
-  defeated character's rest taken off (`PveIntentionChange`).
+  characters' skills after both rolls (`PveIntentionInfo`), a character living since then given
+  its row as its side's turn opens, and a used intended skill, or the rest of a defeated or
+  attack-blocked character, taken off (`PveIntentionChange`); the monster seat (a seat with a
+  plan), whose attacks and switches pay no dice.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.

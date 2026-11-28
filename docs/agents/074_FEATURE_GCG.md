@@ -2277,6 +2277,11 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `the_last_duel_result_holds_through_a_new_invite_until_the_character_is_dismissed` seen failing
   against `todo!()` first. `GcgTavern.last_duel_won` (saved) is still written on every tavern
   settle and read by nothing. In-game check under GCG-41, not run.
+=======
+- [11-27-2026] (13:37:52) `feat/feature-gcg-client-recovery`: recorded from the 7.2 tables and
+  client what a PvE affix is (`079#gcg-pve-affix-skills` for the skill affixes), the arena
+  settle's two counts (order still unread) and the gauntlet notify's two extra fields (reader not
+  located). Nothing built here.
 - [11-27-2026] (14:17:21) L22-1: the invite duel's guest seat was refused its duel table entry
   with `MP_IN_MP_MODE`. No change here: both seats still send `EnterDungeon`, as official
   `createAndEnterGCGDungeon` runs per seat; 050 now lets a `DUNGEON_GCG` entry past the owner

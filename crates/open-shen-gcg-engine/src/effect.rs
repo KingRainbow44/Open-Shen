@@ -578,6 +578,7 @@ impl Duel {
                     .find(|to| Some(*to) != holder);
                 if let Some(to) = to {
                     self.transfer(card, to);
+                    self.on_attached(catalog, to, card);
                     if *reset_round_uses {
                         self.cards.get_mut(&card).expect("moved").round_uses.clear();
                     }
@@ -2088,6 +2089,9 @@ impl Duel {
         state.tokens.extend(tokens.into_iter().chain(overrides));
         state.prepares = prepare;
         self.place_created(controller, zone, holder, card);
+        if let Some(holder) = holder {
+            self.on_attached(catalog, holder, card);
+        }
         if zone == Zone::Summon {
             self.stats[controller.index()].summons_created += 1;
         }
