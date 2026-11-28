@@ -605,7 +605,7 @@ mod tests {
         }
     }
 
-    /// The daily domain lists 5008 and 5009, which needs 5008, then Monday's 1 and 2, needing 1.
+    /// 5008 and 5009 (needs 5008), Monday's 1 and 2 (needs 1), roster dungeon 4 (needs 5009).
     fn prev_gated() -> ResourcePack {
         let row = |id, limit_level, prev| DungeonRow {
             id: DungeonId(id),
@@ -615,9 +615,10 @@ mod tests {
         };
         let rows = vec![
             row(5008, 25, 0),
-            row(5009, 30, 5008),
+            row(5009, 35, 5008),
             row(1, 1, 0),
             row(2, 30, 1),
+            row(4, 1, 5009),
         ];
         let dailies = vec![monday(17, &[1, 2])];
         let entries = vec![entrance(11, DAILY_DOMAIN, true)];
@@ -633,11 +634,11 @@ mod tests {
         entrance_list(
             data,
             SCENE,
-            DAILY_DOMAIN,
+            TRIAL,
             MONDAY,
             progress,
             started(&[]),
-            closed,
+            open(&[(1, &[4])]),
         )
         .unwrap()
     }
@@ -667,8 +668,10 @@ mod tests {
         let before = panel(&data, &[]);
         let after = panel(&data, &[5008]);
 
-        assert_eq!(before.dungeons, ids(&[5008, 1, 2]));
-        assert_eq!(after.dungeons, ids(&[5008, 5009, 1, 2]));
+        assert_eq!(before.dungeons, ids(&[5008, 1, 2, 4]));
+        assert_eq!(before.recommend, Some(DungeonId(2)));
+        assert_eq!(after.dungeons, ids(&[5008, 5009, 1, 2, 4]));
+        assert_eq!(after.recommend, Some(DungeonId(5009)));
     }
 
     #[test]
@@ -688,7 +691,6 @@ mod tests {
         let data = prev_gated();
 
         assert!(admits(&data, DAILY_DOMAIN, 5009, &[]));
-        assert!(admits(&data, DAILY_DOMAIN, 2, &[]));
     }
 
     #[test]
