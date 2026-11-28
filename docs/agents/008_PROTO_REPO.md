@@ -852,8 +852,10 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
 
 1. Plan 008 gives the pointer bump subject as `chore(proto): bump open-shen-proto to <sha>`, the
    history on Open Shen's `main` as `feat(proto): pin the protocol commits that ...` (or `fix`),
-   and `commits.md` says the history wins. Which one? Until answered, pointer commits follow the
-   history.
+   and `commits.md` says the history wins. Which one? Answered (human, 11-28-2026): "Plan's chore
+   form", with the note "Can choose to rewrite local history, as there isn’t a public release
+   yet". Pointer commits from now on are `chore(proto): bump open-shen-proto to <short sha>`.
+   Nothing needs a rewrite for that, so neither history is rewritten.
 2. Checked against the maintainer-supplied 7.2 version dump, base spells three things the
    comparer then copies. The dump gives `HomePictureFrameInfo`'s field (3.4's `picture_id`) and `ProfilePicture` field 3 two
    different keys, so base's `ProfilePicture.picture_id` is not the client's name, and its real
@@ -1125,3 +1127,5 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
     (README with the Starlight-Protocol credit, AGPL-3.0 `LICENSE`, facade, base, manifests); it
     is published at the end of the project, and the pointer subject waits on open question 1
     (PLT-195).
+- [11-28-2026] (16:35:13) Open question 1 answered (human): pointer commits take the chore form
+  above. PLT-195 keeps only the publication open. Docs only.
