@@ -29,8 +29,8 @@ and info hooks, and the moderation callout.
   `on_general_reward_taken`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
-  `ChannellerSlabEnterLoopDungeonReq` and `MistTrialSelectAvatarAndEnterDungeonReq` (with
-  `WorldState.owner`): feature-activity's start checks (the slab request also
+  `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
+  `EnterTrialAvatarActivityDungeonReq` (the last two with `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
@@ -107,7 +107,7 @@ and info hooks, and the moderation callout.
   amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
-  (result, close and use time, creator, fail conds, `tower.rs`'s tower part; no settle shows). With player-quest, a finished sub
+  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass; no settle shows). With player-quest, a finished sub
   quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`).
   The `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item goes to world-dungeon's `relax_time`
   with its play type and seconds times the count (`cond_time_relaxes`).
@@ -537,6 +537,12 @@ and info hooks, and the moderation callout.
   under `HIT_TREE_DROP`; landed items add the type to `ObtainedWoodTypes` and, with
   feature-home, report `watchers::wood_obtained` with the `MATERIAL_WOOD` count; `mark_obtained`
   and `wood_count` serve `widget/hit_tree.rs` too.
+- `trial_avatar.rs`: With feature-activity and world-dungeon, the trial avatar activity
+  (FEA-362): `ReceivedTrialAvatarActivityRewardReq` through feature-activity's `receive_reward`
+  with the world's owner; on joining a scene whose context is `TrialAvatar`, the index's battle
+  trial avatars lent through player-core's reason 2 `TrialGrant::TrialAvatarActivity` as the
+  entry team (all taken back when one fails), recalled on leaving any scene; `settle_detail`
+  puts `first_pass` of a won trial dungeon's creator into `DungeonSettleNotify`.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into

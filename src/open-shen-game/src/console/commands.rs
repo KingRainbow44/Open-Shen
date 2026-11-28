@@ -831,7 +831,9 @@ fn start_of(
         ActivityDungeon::CharAmusement { stage_id } => {
             start_char_amusement(world, player, stage_id)
         }
-        ActivityDungeon::FungusFighter(_) | ActivityDungeon::MistTrial { .. } => {
+        ActivityDungeon::FungusFighter(_)
+        | ActivityDungeon::MistTrial { .. }
+        | ActivityDungeon::TrialAvatar { .. } => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };

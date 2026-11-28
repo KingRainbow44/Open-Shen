@@ -1,14 +1,17 @@
-//! The activity dungeon starts: effigy, effigy challenge V2, the channeller slab loop, mist trial.
+//! The activity dungeon starts: effigy, effigy V2, the channeller slab loop, mist and avatar trials.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::ActivityId;
 use open_shen_feature_activity::DungeonStart;
 use open_shen_feature_activity::dungeon_context::{
     check_enter_activity_dungeon, start_effigy, start_effigy_v2, start_slab_loop,
 };
 use open_shen_feature_activity::mist_trial::start_mist_trial;
+use open_shen_feature_activity::trial_avatar::start_trial_avatar;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
     EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp,
+    EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSelectAvatarAndEnterDungeonRsp,
     StartEffigyChallengeReq, StartEffigyChallengeRsp,
 };
@@ -26,6 +29,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(effigy_challenge_v2_enter_dungeon);
     r.on_request(channeller_slab_enter_loop_dungeon);
     r.on_request(mist_trial_select_avatar_and_enter_dungeon);
+    r.on_request(enter_trial_avatar_activity_dungeon);
     r.init_world(|world, _| {
         let mut checks = world.resource_mut::<CandidateChecks>();
         checks.activity.push(candidate_activity_check);
@@ -136,6 +140,24 @@ fn mist_trial_select_avatar_and_enter_dungeon(
         retcode: enter(world, ctx, start, req.enter_point_id),
         trial_id: req.trial_id,
         ..MistTrialSelectAvatarAndEnterDungeonRsp::default()
+    }
+}
+
+/// The lending happens on joining the dungeon, in `trial_avatar.rs`.
+fn enter_trial_avatar_activity_dungeon(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: EnterTrialAvatarActivityDungeonReq,
+) -> EnterTrialAvatarActivityDungeonRsp {
+    let owner = world.resource::<WorldState>().owner;
+    let activity = ActivityId(req.activity_id);
+    let index = req.trial_avatar_index_id;
+    let start = start_trial_avatar(world, ctx.player, owner, activity, index);
+    EnterTrialAvatarActivityDungeonRsp {
+        retcode: enter(world, ctx, start, req.enter_point_id),
+        activity_id: req.activity_id,
+        trial_avatar_index_id: index,
+        ..EnterTrialAvatarActivityDungeonRsp::default()
     }
 }
 

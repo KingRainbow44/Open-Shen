@@ -354,11 +354,18 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
 
     let uids: Vec<Uid> = settled.players.iter().map(|player| player.uid).collect();
     if !uids.is_empty() {
-        #[cfg_attr(not(feature = "feature-tower"), expect(unused_mut))]
+        #[cfg_attr(
+            not(any(feature = "feature-tower", feature = "feature-activity")),
+            expect(unused_mut)
+        )]
         let mut notify = settle_notify(settled);
         #[cfg(feature = "feature-tower")]
         {
             notify.detail = super::tower::settle_detail(world, settled);
+        }
+        #[cfg(feature = "feature-activity")]
+        if notify.detail.is_none() {
+            notify.detail = super::trial_avatar::settle_detail(world, settled);
         }
         send(world, Recipient::Players(uids.clone()), notify);
     }
