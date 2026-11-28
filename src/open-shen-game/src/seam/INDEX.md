@@ -548,8 +548,8 @@ and info hooks, and the moderation callout.
   monster's script area read in the first hater's scene, and its describe id), a
   `MarkPlayerAction` (`GroupActionMarked`) and a finished commission (`DailyTaskFinished`), a
   scene entry (dungeon or not), an avatar death to a monster or a gadget it owns, as the
-  monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id)
-  and a `ChestOpened` (the opener's scene, the chest's script area and its group's block area)
+  monster's creature describe id, a successful `ChallengeFinished` (with the scene's dungeon id,
+  then feature-activity's arena `report_level_won`) and a `ChestOpened` (the opener's scene, the chest's script area and its group's block area)
   to the world owner, a
   `GadgetInteracted` with an interact row as `GadgetInteractConsumed` (its script area and
   interact id),
