@@ -8,6 +8,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
+use open_shen_player_quest::chain::{ChainCheck, Era, Outcome};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
@@ -103,6 +104,34 @@ const ACT_ONE: [u32; 15] = [
 
 /// The Act II and III mains that grant or take back a trial avatar.
 const LATER_TRIALS: [u32; 2] = [394, 20101];
+
+#[test]
+fn the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let check = ChainCheck::new(data.clone());
+    let quests = data.quest();
+    let mains: Vec<MainQuestId> = quests
+        .mains
+        .iter()
+        .map(|row| row.id)
+        .filter(|&main| !quests.subs_of(main).is_empty())
+        .collect();
+
+    let reports: Vec<_> = mains.iter().map(|&main| check.walk(main)).collect();
+
+    let ended = reports
+        .iter()
+        .filter(|report| report.era == Era::Official && report.outcome == Outcome::ReachesEnd)
+        .count();
+    eprintln!(
+        "{} mains walked, {ended} 3.4 mains reach their end",
+        reports.len()
+    );
+    assert_eq!(reports.len(), mains.len());
+    assert!(ended > 0);
+}
 
 #[test]
 fn prologue_act_one_is_startable_trial_avatar_temples_included() {
