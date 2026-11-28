@@ -4644,14 +4644,14 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `byServer` `CreateGadget` while holding that type, then walk out of the region that grants it;
     the created gadget hides together with the monster.
 - [ ] **WLD-265** The rest of the ability gadget actions: `Summon`, `FieldEntityCountChangeMixin`,
-  `ScenePropSyncMixin`, `WindSeedSpawnerMixin`, alive-by-owner sub creatures leaving with their
-  owner (WLD-304, WLD-317), and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`).
+  `ScenePropSyncMixin`, alive-by-owner sub creatures leaving with their owner (WLD-304, WLD-317),
+  and an item that makes a gadget (`ITEM_USE_MAKE_GADGET`). No 7.2 ability config holds
+  `WindSeedSpawnerMixin`, so it is not built.
   - partial: `Summon` (the summoner's `summonTags` slots, `MonsterSummonTagNotify`, the appear's
     summon fields, the HP drop ban, the summoner's sight group under `sightGroupWithOwner` and its
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
-    `affixList` joining the summoned monster's affixes built / `WindSeedSpawnerMixin` (no 7.2
-    site, no wind seed play) and the summon's `isElite` not built
+    `affixList` joining the summoned monster's affixes built / the summon's `isElite` not built
   - blocked: client recovery (the 7.2 `Summon` keys for `hasDrop` and `isElite`: two of the
     class's twelve bools, which the class's own 7.2 methods never read; until then a 7.2 summon
     drops no HP drops)
