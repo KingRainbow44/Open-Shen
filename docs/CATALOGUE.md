@@ -8874,7 +8874,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     pulls, one as Character Event Wish and one as Character Event Wish-2.
 - [x] **FEA-23** Epitomized Path on weapon event banners: `GachaWishReq` sets or clears (item 0) the wish item with the official retcodes, fate points fill on other five-stars and the wish item comes at the max, then resets.
   - unit-tested: feature-gacha `a_wish_on_a_five_star_up_item_sets_it_with_no_progress`, `setting_a_wish_item_requests_a_save`, `a_wish_of_item_0_clears_the_path`, `a_wish_on_a_gacha_type_without_a_path_fails`, `a_wish_outside_the_up_items_or_on_the_same_item_is_refused`, `the_wish_item_comes_when_progress_reaches_the_max`, `getting_the_wish_item_resets_progress_and_other_pulls_of_its_rarity_add_one`, `a_wish_for_an_item_no_longer_up_is_not_granted`
-  - partial: a Curated two-point `GachaWishConfig` row stands in / the official `wish_max_progress`
+  - partial: a one-point `GachaWishConfig` row (the 7.2 rule; 3.4 took two) stands in / the official `wish_max_progress`
   - blocked: server data (079 "Gacha banners and pools")
   - [x] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
     the dialog shows the chosen item and its fate points.
