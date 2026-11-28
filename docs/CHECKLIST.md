@@ -318,7 +318,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.27** The Archive (codex) (2 tests): QST-194, QST-268
 - [ ] **FEA 10.1** Wishes (1 test): FEA-17
 - [ ] **FEA 10.3** Battle pass (1 test): FEA-45
-- [ ] **FEA 10.4** Top-up and recharge (2 tests): FEA-294, FEA-295
+- [ ] **FEA 10.4** Top-up and recharge (3 tests): FEA-64, FEA-294, FEA-295
 - [ ] **FEA 10.5** Mail (6 tests): FEA-69, FEA-72, FEA-74, FEA-76
 - [ ] **FEA 10.6** Friends, profiles and private chat (12 tests): FEA-80, FEA-361, FEA-82, FEA-83, FEA-90, FEA-91, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (15 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-117, FEA-303, FEA-119
