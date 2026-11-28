@@ -10478,7 +10478,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`)
   - blocked: client recovery (`VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` have no 7.2 command id)
   - unit-tested: resources `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `the_open_booth_exec_opens_the_booth_and_resends_the_info`, `a_booth_never_opened_shows_closed_in_the_detail`
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016 <begin> <end>`,
     with `<begin>` three days ago and `<end>` a month later, log in, then
     `quest accept 7368101 --force` and `quest finish 7368101`; the gate trace shows an
     `ActivityInfoNotify` for 2016 whose vintage detail has `booth_data.is_open` set.
