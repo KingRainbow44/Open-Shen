@@ -1276,64 +1276,15 @@ Unit tests:
   `a_transfer_waits_for_the_save_acknowledgement`,
   `a_guest_returns_to_its_own_world_with_its_chests_intact`.
 
-In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (13, Co-op and multiplayer; 11, Serenitea Pot) under
+the feature each proves:
 
-- [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the co-op
-  menu; B sees the request and accepts; B's screen reloads in place as A's loading ends; A's loading
-  screen clears in B's world next to B, A's client accepts the second `PlayerLoginRsp`, and each
-  sees the other's avatar move.
-- [ ] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
-  stays up (the client's apply timeout this plan recovers) and that A's client shows the
-  refusal.
-- [ ] **In-game:** repeat with A and B on two game servers (forced by node's chooser); same
-  result, and the gate log shows A's session re-pointed to B's server.
-- [ ] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
-- [ ] **In-game:** B declines A's request; A's client shows the decline and A stays in A's world.
-- [ ] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the
-  spot A left from, and a chest A had opened there is still opened.
-- [ ] **In-game:** B kicks A from the co-op player list; A sees the kick message and loads into
-  A's own world.
-- [ ] **In-game:** with A in B's world, B logs out; A sees the host-left message and loads into
-  A's own world; B logs in again into B's own world alone.
-- [ ] **In-game:** only with a second protocol version feature enabled and a second patched client
-  available: A on the 7.2 client and B on the other version join each other; both see each other
-  move and fight.
-- [ ] **In-game:** enter your own Serenitea Pot, leave it; the avatar returns to the spot outside.
-- [ ] **In-game:** inside your own Serenitea Pot, teleport to a big-world waypoint from the map;
-  the loading screen clears at that waypoint.
-- [ ] **In-game:** with B's home set to "allow friends directly", A visits B's home while B is
-  offline; A spawns in B's home.
-- [ ] **In-game:** with B's home set to "need confirmation" and B offline, A tries to visit; A's
-  client shows the owner-offline prompt and A stays in A's world.
-- [ ] **In-game:** with A visiting B's home and B in it, B logs out; A stays in B's home and can
-  walk around it, then leaves normally to A's own world.
-- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
-  ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): B starts a
-  domain match from the co-op matching screen and A is matched in; B's screen reloads in place when
-  the match succeeds, A arrives in B's world, and neither is sent into the domain until B opens the
-  candidate team at the entrance.
-- [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
-  two minutes, and A logging in again within that time lands back in B's world.
-- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
-  your world" when B's reload finishes and "<A> has joined the world" only once A's avatar
-  appears in B's world; B's party list shows A.
-- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
-  shows A's join line.
-- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
-  1P marker (open question 3 lists what may drive it).
-- [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
-  screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
-- [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
-  client reconnects and loads into single-player with its full team, and B's co-op screen shows
-  the search page.
-- [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
-  the host-left message, then B reconnects into single-player as above.
-- [ ] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen
-  shows the search page, not the co-op player list.
-- [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
-  B's preset members.
-- [ ] **In-game:** with A in B's world, A types a message and an emoji in the co-op chat; both
-  clients show it under A's name, and B's reply shows on both.
+- `apply.rs`, `judge.rs`: MP-9, MP-10, MP-11, MP-12.
+- `admit.rs` and `tests/transfer.rs`: MP-13, MP-15, MP-16, MP-18, MP-59.
+- `leave.rs`: MP-27, MP-28, MP-29, MP-30, MP-31.
+- `world_chat.rs`: MP-34.
+- `matchjoin.rs`: MP-41.
+- `home.rs`, `home_entry.rs`, `home_apply.rs`: HOM-9, HOM-10, HOM-64, HOM-68, HOM-90.
 
 ## References
 
@@ -2346,3 +2297,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   admission still decides at the transfer login. The match join's own move is unchanged. Test
   `an_agreed_guests_join_request_is_answered_then_moves_it`, seen failing first; the co-op tests
   that join now send the request after the result. In-game check under PRO-226, not run.
+- [11-28-2026] (07:40:34) Coverage sweep of the 27 open items against main
+  (`docs/plan-sweep-056-033-032`). No item is a GAP, so no code changed.
+  - STALE, the 25 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under MP-9 to MP-59 and HOM-9 to HOM-90, where their state lives (most are ticked
+    there, none here). The list now names the catalogue features per file.
+  - BLOCKED, kept open: unloading a dropped home (Open questions 1 and 2, unanswered); the
+    listing conditions 1233, 1251, 1226 and 1227 (MP-7), rechecked: no island party draft
+    gallery, transfer guard, feature block or scene play battle exists on main yet.
