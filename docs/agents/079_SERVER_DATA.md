@@ -228,6 +228,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (09:05:32) A dated line under the post-3.4 quest, talk and watcher server types
   entry: `SET_MAP_LAYER_UNLOCK_STATE`'s scene is client data, so its recording only confirms
   (059, `feat/proto-v72-map-layer-and-time-lock`).
+- [11-28-2026] (10:39:35) A dated line under the post-3.4 quest, talk and watcher server types
+  entry: the map layer group unlock and the relock of a default layer to record (059,
+  `feat/proto-v72-map-layer-and-time-lock`).
 
 ## Entries
 
@@ -1201,6 +1204,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/proto-v72-map-layer-and-time-lock`): the 7.2 client places each layer in a scene itself,
   so the scene is not server data. Its recording above now checks the build: the layer in scene
   3's `unlock_map_layer_list`, and whether `unlock_map_layer_group_list` (never sent) moves.
+- [11-28-2026] (10:39:35) Groups are sent now (059, same branch): the asked-for ones and those of
+  the quest-unlocked layers. Add to the recording above: walk into a layer area of a locked group
+  and record `UnlockMapLayerGroupReq` (up, 27899), `UnlockMapLayerGroupRsp` (down, 5200) and the
+  next `PlayerWorldSceneInfoListNotify`, for the retcode and whether the group is listed there.
+  And through main 7013 (its "2401 0" on a layer only ever relocked, so one the client unlocks by
+  default), record the same three notifies: the packet, if any, that hides a default layer.
 
 ### Random tasks and encounter quests
 

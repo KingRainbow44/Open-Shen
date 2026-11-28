@@ -286,8 +286,9 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   system, duel and growth reward messages base held as plain messages (`GCGAskDuelReq`,
   `GCGStartChallengeReq`, `GCGDSDeleteDeckReq`, ...) become commands 1741 to 1763 in name order.
 - `feat/proto-v72-map-layer-and-time-lock`, owned by 059 and recovered from the 7.2 client:
-  `MapLayerInfo` (layers and groups) at `SceneDataNotify` 3 and `PlayerWorldSceneInfo` 4, and
-  `GetGameTimeLockedQuestListReq` becomes command 1893.
+  `MapLayerInfo` (layers and groups) at `SceneDataNotify` 3 and `PlayerWorldSceneInfo` 4,
+  `GetGameTimeLockedQuestListReq` becomes command 1893, and `UnlockMapLayerGroupReq` (1894,
+  `map_layer_group_id` 1) and `UnlockMapLayerGroupRsp` (1895, `retcode` 1) are added.
 
 ### Entity ids
 
@@ -5509,3 +5510,27 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `v72_get_game_time_locked_quest_list_req_takes_23169`,
     `v72_get_game_time_locked_quest_list_rsp_takes_24836_with_the_list_at_7`. Generator `--check`
     clean. In-game: PRO-311 and QST-217, not run.
+- [11-28-2026] (10:39:35) `feat/proto-v72-map-layer-and-time-lock` (059), review fixes: the map
+  layer group unlock, and `MapLayerInfo` in 6.5 and 6.6, by static analysis of the 7.2 client.
+  - Base: `UnlockMapLayerGroupReq` (command 1894, `map_layer_group_id` 1) and
+    `UnlockMapLayerGroupRsp` (1895, `retcode` 1); `MapLayerInfo.unlock_map_layer_group_list` takes
+    the alt `unlocked_layer_group_list`. Lock blessed.
+  - `UnlockMapLayerGroupReq` is 27899 (`NIJGOFKKMFC`, cmd id getter 0x151AC87B0); its writer
+    (0x151AC8680) emits tag 16 (2) from the uint32 at 0x18. The map layer module's sender
+    (0x150414A00) fills it with a group id, called from 0x14FCE6370 when the layer the avatar has
+    walked into (the 2 s check at 0x14FCE5810) belongs to a group the client shows locked, just
+    before it sends `EnterMapLayerReq` (7526). The same module's only packet handler (0x150414C30)
+    takes 5200 and shows the int32 at 0x18 as a retcode when not 0: the dump's 5200 is
+    `GENAMBFJDCI`, one int32 at 1 under retcode's obfuscated name, so `UnlockMapLayerGroupRsp` is
+    5200 with the retcode at 1. Both in `overrides.json` (`source` client).
+  - 6.5 and 6.6 paired `MapLayerInfo` and its carriers by name but none of its fields, so they
+    sent an empty info. Their group list is named (`unlocked_layer_group_list`, 6.6 at 9, 6.5's
+    `_unlocked_layer_group_list` at 2) and now pairs through the alt; their two other lists are
+    obfuscated with nothing to tell the layers apart, so the layers stay unpaired there and are
+    not written. 7.0 pairs both by name (layers 10, groups 15) and has no golden.
+  - Golden tests, each seen failing first:
+    `v72_unlock_map_layer_group_req_takes_27899_with_the_group_at_2`,
+    `v72_unlock_map_layer_group_rsp_takes_5200_with_the_retcode_at_1`,
+    `v66_map_layer_info_carries_the_groups_at_9_and_drops_the_layers`. Generator `--check`
+    clean; the `all-versions` and `runtime-schema` build and the proto tests pass. In-game:
+    PRO-312, not run.
