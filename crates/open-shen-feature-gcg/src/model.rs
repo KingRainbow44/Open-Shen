@@ -173,7 +173,7 @@ impl WeekGuest {
 /// The arena of one schedule; official 3.4 has none, built from the 7.2 client.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgArena {
-    /// A `GCGArenaScheduleExcelConfigData` id; 0 before the first arena request.
+    /// A `GCGArenaScheduleExcelConfigData` id; 0 while none is open or before the first roll over.
     pub schedule_id: u32,
     pub deck: Option<ArenaDeck>,
     pub in_challenge: bool,
@@ -303,7 +303,7 @@ pub enum LinkState {
     Settling,
 }
 
-/// `GCGGameBusinessType` without `Gm` and the activity kinds but the arena, which are not offered.
+/// `GCGGameBusinessType` without `Gm`, `ActivityJourney` and `PveActivity`, which are not offered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BusinessType {
     Match,
@@ -338,7 +338,7 @@ impl BusinessType {
         }
     }
 
-    /// `None` for `Gm`, the activity kinds but the arena, and anything unknown.
+    /// `None` for `Gm`, `ActivityJourney`, `PveActivity` and anything unknown.
     pub fn from_wire(wire: u32) -> Option<Self> {
         const ALL: [BusinessType; 12] = [
             BusinessType::Match,
