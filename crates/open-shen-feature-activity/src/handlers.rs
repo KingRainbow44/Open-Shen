@@ -411,4 +411,34 @@ mod tests {
 
         assert_eq!(harness.record(BANNER).open_anim, OpenAnim::Played);
     }
+
+    #[test]
+    fn the_played_opening_and_the_cleared_banner_ride_the_activity_info() {
+        let mut harness = Harness::open(BANNER);
+        let req = GetActivityInfoReq {
+            activity_id_list: vec![BANNER],
+            ..GetActivityInfoReq::default()
+        };
+        let played = ActivityPlayOpenAnimNotify {
+            activity_id: BANNER,
+            ..ActivityPlayOpenAnimNotify::default()
+        };
+        let cleared = ActivityBannerClearReq {
+            activity_id: BANNER,
+            ..ActivityBannerClearReq::default()
+        };
+
+        let before: GetActivityInfoRsp = harness.request(req.clone().into());
+        let ctx = harness.ctx();
+        on_play_open_anim(&mut harness.world, &ctx, played);
+        on_banner_clear(&mut harness.world, &ctx, cleared);
+        let after: GetActivityInfoRsp = harness.request(req.into());
+
+        let flags = |rsp: &GetActivityInfoRsp| {
+            let info = &rsp.activity_info_list[0];
+            (info.is_play_open_anim, info.is_banner_cleared)
+        };
+        assert_eq!(flags(&before), (false, false));
+        assert_eq!(flags(&after), (true, true));
+    }
 }

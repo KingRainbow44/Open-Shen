@@ -402,6 +402,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`ChapterStateNotify` `need_player_level`, `need_begin_time`): PRO-164
 - [ ] client recovery (`CityReputationInfo` parent quest lists): PRO-167
+- [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (`EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` cmd ids): PRO-178
 - [ ] client recovery (`ExpeditionActivityDetailInfo.cur_challenge_id`): PRO-182
 - [ ] client recovery (`FleurFairMusicGameStartReq` cmd id): PRO-179
@@ -474,7 +475,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (009 q1): PRO-26
 - [ ] human decision (009 q2): PRO-149
 - [ ] human decision (009 q5): PRO-81
-- [ ] human decision (009 q8: whether 7.2 `ActivityInfo` field 10 is the played opening animation): FEA-235
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
 - [ ] human decision (013 open question 1: past `max_handshakes`, close at once or queue with a bound): PLT-142
 
