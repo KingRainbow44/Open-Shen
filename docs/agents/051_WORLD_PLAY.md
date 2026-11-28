@@ -1114,7 +1114,7 @@ pub(crate) fn of_gallery(world: &World, scene: Entity, gallery_id: GalleryId) ->
   `updateGhostUid` (`ghost_uid` a gallery player, not a ghost before) and `updateGalleryResult`
   (`is_hunter_win` a boolean, kept, then the gallery's play ends its stage as a success). The two
   list updates queue the gallery info, whose `hide_and_seek_info` carries the visible and caught
-  lists (the 7.2 message is empty, so only older clients read them).
+  lists (7.2 at 1 and 2, 009's batch 11).
 - The result ends the seek: official's `endStage(1)` from the result is what ends the seek when
   the group's challenge does (`defs.duration`, 210 s on group 133002118); the map's 240 s seek
   (`stage_duration_vec[3]`, official `initStage`) is only its ceiling. So the stage length stays

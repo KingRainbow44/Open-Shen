@@ -4270,3 +4270,75 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Next pass, from `ServerAnnounceNotify` down: `SelectWorktopOptionRsp`, the seal battle and
     scene notifies, `SaveUgcRsp`, the coop saves, `ReliquaryUpgradeRsp`, `RegionSearchNotify` and
     on through the rest of the alphabet.
+- [11-27-2026] (22:35:35) `fix/proto-v72-field-audit-batch-11`, PRO-148's batch 11, the long
+  tail: the next 40 server-sent messages the server can send that a 7.2 client session's server
+  log never shows, in reverse name order from `ServerAnnounceNotify`, where batch 10 stopped, to
+  `PlayerQuitFromHomeNotify`, plus the nested types they carry, all from static analysis of the
+  7.2 client by batch 8's method. Skipped as read by earlier passes: `SealBattleProgressNotify`,
+  `SceneAvatarStaminaStepRsp`, `SalesmanTakeRewardRsp`, `QuestUpdateQuestVarRsp`,
+  `QuestDestroyNpcRsp` and `PlayerStartMatchRsp`; skipped as client-sent: `RefreshEntityAuthNotify`
+  and `ReadMailNotify`. A oneof is settled by its class's case enum, whose member names the 7.2
+  client keeps unobfuscated.
+  - Fixed, golden test seen failing first: `SceneGalleryHideAndSeekInfo`, the gallery info's
+    oneof member 6 (case `HideAndSeekInfo`), maps `visible_uid_list` 1 and `caught_uid_list` 2.
+    v72 mapped neither, so a 7.2 client got the info empty though the server fills both lists
+    (051's hide and seek gallery). The parser (0x1491DFCF0) reads 1 into the uid list at 0x18
+    and 2 into the one at 0x20. The gallery info apply (0x151F47950) shows the hunter every other
+    player whose uid the 0x18 list holds and hides the rest; it copies the 0x20 list into the play
+    state and raises UI event 1190 when that list is non-empty, and never tests visibility
+    against it. Golden test
+    `v72_hide_and_seek_gallery_info_puts_the_visible_uids_at_1_and_the_caught_at_2`.
+  - Checked by their readers (1, plus 3 oneofs): `AnnounceData`, which `ServerAnnounceNotify`
+    carries at 2. The top tips bar's countdown (0x14955F770) formats 7 with 15 minus now every 11
+    minutes from 4; its centre notice (0x14955F560) shows 9 every 6 minutes from 4, or on each
+    minute of the last five when the bool 1 is set. So `count_down_text` 7,
+    `count_down_frequency` 11, `center_system_text` 9 and `center_system_frequency` 6, and
+    `dungeon_confirm_text` 8 by elimination. The case enums settle `SceneGalleryInfo`'s 61
+    member oneof at the numbers mapped for every member the server fills (bullet 2, broken
+    floor 3, flower 4, balloon 5, hide and seek 6, fall 10, char amusement 197, effigy challenge
+    1127, luminance stone 1469, coin collect 1556, handball 1626), `CreateEntityInfo`'s
+    (`MonsterId` 1, `NpcId` 2, `GadgetId` 3, `ItemId` 4) and `QuickUseWidgetRsp`'s (detector
+    data 11, client collector 1, sky crystal result 2168, client detector result 9577).
+  - Already client-pinned, the parser agrees (4, plus 2 nested types): `SealBattleBeginNotify`
+    (`seal_entity_id` 8 by name), `SaveCoopDialogRsp`, `ReliquaryUpgradeRsp` (`power_up_rate` 14
+    the last uint32), `ProudSkillExtraLevelNotify` (`extra_level` 9 the last uint32);
+    `ClientCollectorData` (`max_points` 2 the other uint32), `ClientDetectorResult`.
+  - Settled by name and elimination, no change (14, plus 8 nested types):
+    `SelectWorktopOptionRsp` (`gadget_entity_id` 2 by name, `option_id` 15),
+    `SceneTransToPointRsp`, `SceneKickPlayerNotify` (`target_uid` 3 by name, `kicker_uid` 14),
+    `SaveUgcRsp` (pinned from the dump; the enum at 12 holds the music game at 1),
+    `RegionSearchNotify`, `ReceivedTrialAvatarActivityRewardRsp`, `QuestUpdateQuestVarNotify`,
+    `QuestTransmitRsp`, `QuestDestroyEntityRsp`, `QuestCreateEntityRsp`, `ProudSkillChangeNotify`,
+    `PullPrivateChatRsp`, `PrivateChatRsp` (virtualized parser; the field table holds one uint32
+    and one int32), `PlayerReportRsp` (virtualized parser; `cd_time` 5 and `target_uid` 9 by
+    name); `SceneGalleryInfo` (all six uint32s by name), `SceneGalleryProgressInfo` (`progress`
+    12 by name, `ui_form` 14), `SceneGalleryCharAmusementInfo` (`is_last_level` 3 the last
+    bool), `SceneGalleryFlowerInfo`, `BalloonPlayerInfo` (`combo_disable_time` 4 the last
+    uint32), `FallPlayerInfo`, `RegionSearch`, `CreateEntityInfo` (`client_unique_id` 12 the
+    last uint32).
+  - Checked by their parsers, single fields or one field per type (21): `SealBattleEndNotify`,
+    `SceneWeatherForcastRsp`, `ScenePlayerSoundNotify`, `SceneKickPlayerRsp`,
+    `SceneGalleryInfoNotify`, `SceneForceLockNotify`, `SceneAreaUnlockNotify`,
+    `SaveMainCoopRsp`, `RemoveRandTaskInfoNotify`, `RemoveBlacklistRsp`, `ReformFireworksRsp`,
+    `RedeemLegendaryKeyRsp`, `RechargeRsp`, `ReadPrivateChatRsp`, `QuickUseWidgetRsp`,
+    `QuestRenameAvatarRsp` and `RenameCooldownInfo` (`cd_time` 2 a `fixed32`),
+    `PushTipsReadFinishRsp`, `PrivateChatNotify`, `PlayerSignatureNotify`, `PlayerSetLanguageRsp`,
+    `PlayerQuitFromHomeNotify`; the gallery's bullet, broken floor, balloon, fall and handball
+    infos, `PlaceInfo` and `RegionSearchInfo`. The nested enums
+    `ScenePlayerSoundNotify.PlaySoundType`, `RemoveRandTaskInfoNotify.FinishReason` and
+    `PlayerQuitFromHomeNotify.QuitReason`, and `SealBattleType`, `RegionSearchState` and
+    `UgcType`, keep their values in 7.2; `GalleryStageType` gains `GALLERY_INIT` 3, which the
+    server never sends.
+  - Left unmapped, the server fills them, no reader settles which is which:
+    `SceneGalleryCoinCollectInfo`'s two uint32s at 1 and 2 (the apply, 0x151F3E380, stores 2
+    then 1 in a struct whose getter no code calls directly), so the 7.2 coin collect gallery gets
+    no coin counts, and `SceneGalleryEffigyChallengeV2Info`'s 3 and 4 (as 051's 11-23 entries
+    left them). `SceneGalleryLuminanceStoneChallengeInfo`'s 3, 4 and 8, unmapped when this pass
+    read them, were mapped meanwhile in the protocol repository by their HUD reader.
+  - Not re-read, shared types earlier passes left partly checked: `ChatInfo` (the private chat
+    reply and notify carry it) and `OneoffGatherPointDetectorData` (the quick use reply's
+    detector data).
+  - Next pass, from `PlayerQuitDungeonRsp` down: the player prop change reason and nickname
+    notifies, the match notifies and replies, the game time by Lua and death zone notifies, the
+    dungeon entry, cook, compound and chat replies, the home apply result reply and notify, and on
+    through the rest of the alphabet.
