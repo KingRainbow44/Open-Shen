@@ -2278,3 +2278,14 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   `only_the_duel_table_type_is_a_card_game_dungeon` and the game's
   `only_a_duel_table_entry_seats_a_guest_past_the_owner_check`, each seen failing on a `todo!()`
   stub first. In-game rerun under GCG-44, not run.
+- [11-27-2026] (22:08:00) DUN-110 in-game report on `fix/dungeon-handbook-entry-and-born-flow`:
+  at Adventure Rank 10 the Weapon Ascension page showed Cecilia Garden (config 2, point 50) as
+  Unknown with no row mark. No server change: point 50 was still locked, and official 3.4's
+  `onGetDailyDungeonEntryInfoReq` lists only entrances whose point is unlocked, so the answer was
+  empty. Client recovery (static read of the 7.2 handbook page): after the answer's rows the page
+  adds a bare placeholder row for each Daily entrance of the client's to-be-explored map (point
+  to config id, filled from `GetScenePointRsp` field 3 and `DungeonEntryToBeExploreNotify`); that
+  row is the Unknown one, and it fills once the entrance unlocks. The new mark is one client flag,
+  not a per-row mark: `GetScenePointRsp` field 10 or `DungeonEntryToBeExploreNotify` raises it for
+  any entrance but type 17, and the tab clears it with `InteractDailyDungeonInfoNotify`, which
+  the run's client sent. The DUN-110 check is reworded to match; still unticked, not run.
