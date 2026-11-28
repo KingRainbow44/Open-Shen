@@ -274,9 +274,13 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   Starlight V70's inline mask, which the 7.0 client reads too. Starlight-Protocol also has v65's
   three (`_dungeon_difficulty_type` 1427, `_template_loading_id` 395, `create_player_uid` 497)
   and v66's `create_player_uid` 983, each with an inline mask, and the masked field 46 under
-  obfuscated names (v65 `DLIPFDELMII`, v66 `FCKJJGAHHLI`, v70 `BGICEPHCGEO` 904); the port
-  dropped or left these, and they stay so until open question 1 is answered. v66's `template_loading_id` 344 and `dungeon_difficulty_type` 1292 are written
-  unmasked, as Starlight V66 has them.
+  obfuscated names (v65 `DLIPFDELMII` 1467, v66 `FCKJJGAHHLI` 1416, v70 `BGICEPHCGEO` 904).
+  The port dropped or left these; since open question 1 (human) they come back masked as the
+  mask tables give them: v65's three and field 46, v66's `create_player_uid` and field 46, v66's
+  `template_loading_id` 344 and `dungeon_difficulty_type` 1292 (unmasked in Starlight V66, masked
+  with its `mask.json`'s `_`-keyed values), and v70's 904, each field 46 as `extra_pos_scene_id`
+  with the `(value - 7304) ^ 7061` mask (v70's `mask.json` keys it under v66's obfuscated name).
+  No 6.5, 6.6 or 7.0 binary was read for them.
 - Batch 4 (`fix/proto-v72-batch-4`), each owned by a plan and recovered from the 7.2 client:
   `WeaponAwakenReq` gains the 7.2 shape's `item_guid_list` 4 and `awaken_material_count` 5 beside
   the old fields (055); `TakeCompoundOutputReq` gains `is_claim_all` 3 (068);
@@ -714,7 +718,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    `BGICEPHCGEO` 904), plus v66's unmasked `template_loading_id` 344 and
    `dungeon_difficulty_type` 1292. Bring them back masked as `mask.json` gives them? Only v70's
    673, 831 and 1669 were settled; no 6.5 or 6.6 binary was read, and v70's 904 was not read.
-   Until then those versions lack the fields or write them as today.
+   Until then those versions lack the fields or write them as today. Answered (human,
+   11-28-2026): "Yes, as the mask tables give them (recommended)", no note. Built as above
+   ("Base additions decided for M1"); PRO-26.
 2. The shared check cannot compare shared types the dump has no counterpart for: 36 messages
    (`ClientMassiveEntity`, `ServerMassiveEntity`, `AbilityFloatValue`, `HashedString`, the
    `*MuipData` family, ...) and 48 enums. Of the compared enums, 7.2 lacks
