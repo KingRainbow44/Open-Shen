@@ -95,10 +95,11 @@ pub(super) fn create_pattern_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<
         return Err(params.bad(1, "a dummy point of scene 3"));
     };
     let revise_level = if exec.params.len() > 2 {
-        Some(params.u32(2)?)
+        params.u32(2)?
     } else {
-        None
+        0
     };
+    let revise_level = (revise_level != 0).then_some(revise_level);
 
     let create = CreatePatternGroup {
         uid: cx.uid,
@@ -911,6 +912,42 @@ mod tests {
             format!("{create:?}")
         };
         assert_eq!(harness.intents(), [created(7, None), created(8, Some(35))]);
+    }
+
+    #[test]
+    fn create_pattern_group_takes_the_last_zone_level_for_a_blank_or_zero_level() {
+        let mut harness = with_rescue_point();
+        let create = create_pattern_group;
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            create,
+            &["7", "Q3000001RescuePos", ""],
+        )
+        .unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            create,
+            &["8", "Q3000001RescuePos", "0"],
+        )
+        .unwrap();
+
+        let created = |pattern_id| {
+            let create = CreatePatternGroup {
+                uid: UID,
+                scene_id: SceneId(3),
+                pattern_id,
+                parent_quest: MAIN,
+                pos: Vec3::new(1.0, 2.0, 3.0),
+                revise_level: None,
+            };
+            format!("{create:?}")
+        };
+        assert_eq!(harness.intents(), [created(7), created(8)]);
     }
 
     #[test]
