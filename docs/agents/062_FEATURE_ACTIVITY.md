@@ -4984,3 +4984,13 @@ entry, set through admin):
   `a_save_from_before_the_finished_set_loads_a_watcher_at_its_total_as_finished`. The drop and
   climb back test was seen failing first; the others assert the set the old gate lacked, and the
   auto claim at add is a guard the old gate already met.
+- [11-28-2026] On `fix/player-watcher-zero-total`: the engine floor the entry above kept is gone
+  (061): official 3.4 has no floor, so 1517701 (activity 5177, the only in-use 7.2 activity
+  watcher with no `progress`) is finished the moment it is added and goes through
+  `on_progressed` as any first finish: the finished set, `ActivityUpdateWatcherNotify` at 0 of 0
+  (official `fillWatcherProto` shows a finished watcher at its total) and, for an auto-grant row,
+  the claim. `watcher_info` and `restore_finished` read the row's `progress` directly. The two add
+  tests now use 1517701's shape (`PLAYER_LEVEL` 5, no `progress`, the player below level 5 so no
+  refresh can finish it): `a_watcher_finished_when_added_reaches_the_client_once` and
+  `an_auto_grant_watcher_finished_when_added_is_claimed`, both seen failing first. In-game check
+  under FEA-233, not run.
