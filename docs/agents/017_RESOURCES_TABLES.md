@@ -1813,3 +1813,10 @@ character's stats at level 1 and after a level and ascension).
   `isDefaultShowMark` is a column off; `trackShowMarkOnly` and `guestShow` are post-3.4. No code
   changed. The same table holds 3.4's `isDefaultActivate` (set on 153 of the 209), which is
   `079#group-link-bundle-server-fields`'s gap for those bundles.
+- [11-28-2026] (16:50:00) `AvatarFlycloakExcelConfigData`'s id pair (018's row): the 7.2
+  client's table loader (`MJGEEEJMICM.CNLIBMNOALB`, 0x15252BC30) keys its dictionary by the uint
+  at 0x28 of each row (`MFJCOLFGMKK`), whose dump name `FLEHHGDBLBH` is the pack's key, and the
+  table's lookup `DIELFCLGHPF(uint)` takes that id. So `FLEHHGDBLBH` is `flycloakId` and
+  `FBBOPPGICOK` (0x38) `materialId`. `AvatarFlycloakRow::flycloak_id` now reads `FLEHHGDBLBH`;
+  test `a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by`, seen failing
+  first. The 7.2 values are equal on every row, so nothing changes on the 7.2 pack.

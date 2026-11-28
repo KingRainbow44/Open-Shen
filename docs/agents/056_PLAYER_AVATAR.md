@@ -1110,7 +1110,7 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
 - `AvatarCostumeExcelConfigData` (`skinId`, `characterId`, `itemId`, `isDefault`,
   `isDefaultUnlock`);
   `AvatarFlycloakExcelConfigData` has its id under two obfuscated keys equal on every row; 017
-  reads `FBBOPPGICOK` as 3.4's `flycloakId` (`AvatarFlycloakRow`).
+  reads `FLEHHGDBLBH` as 3.4's `flycloakId` (`AvatarFlycloakRow`, 017's 11-28-2026 entry).
 - `AvatarFettersLevelExcelConfigData`, `FetterCharacterCardExcelConfigData`, and the five entry
   files `FettersExcelConfigData`, `FetterStoryExcelConfigData`, `FetterInfoExcelConfigData`,
   `PhotographExpressionExcelConfigData`, `PhotographPosenameExcelConfigData`.
