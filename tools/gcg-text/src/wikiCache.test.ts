@@ -96,11 +96,12 @@ it("caches a fetched page under the title asked and the one it redirects to", as
     const wikitext = await page({ root, request }, "Ganyu card");
 
     expect(wikitext).toBe("{{Genius Invokation TCG Infobox}}");
-    const cached = await page(
+    const asked = await page({ root, request: offline }, "Ganyu card");
+    const target = await page(
         { root, request: offline },
         "Ganyu (Character Card)"
     );
-    expect(cached).toBe(wikitext);
+    expect([asked, target]).toEqual([wikitext, wikitext]);
 });
 
 it("fetches every batch of a category listing once", async () => {
