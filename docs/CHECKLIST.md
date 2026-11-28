@@ -508,7 +508,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
 
-- [ ] client recovery (scene play invite and owner messages): WLD-352
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
 - [ ] client recovery (the 7.2 client has no command id for it, and the base schema lacks the command): FEA-92
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
@@ -608,6 +607,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 row using `HOME_DO_PLANT`; none does): HOM-108 (test)
 - [ ] prerequisite (a 7.2 row using `OBTAIN_AVATAR`; none does): QST-254 (test)
 - [ ] prerequisite (a 7.2 row using `START_AVATAR_EXPEDITION`; none does): QST-253 (test)
+- [ ] prerequisite (a 7.2 scene play an activity action opens; none does): WLD-352
 - [ ] prerequisite (a 7.2 script that starts a handball gallery): WLD-340 (test)
 - [ ] prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body): CMB-54
 - [ ] prerequisite (a 7.2 spincrystal that drops 141094 to 141098; none located yet): WLD-222 (test)

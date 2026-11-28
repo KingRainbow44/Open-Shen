@@ -6219,11 +6219,12 @@ Crates: script-world-play (`scene_play.rs`). Plans: 053. Milestones: M8.
   `GetScenePlayBattleUidValue`, `SetScenePlayBattleUidValue`, `ScenePlayBattleUidOp`,
   `SetScenePlayBattlePlayTeamEntityGadgetId`, `CreateScenePlayGeneralRewardGadget`).
   - partial: the thirteen calls answer official's failure for a missing battle / no battle can
-    start: the 7.2 protocol has no scene play owner check or invite request
+    start: a battle needs a scene play an activity action opens, and none opens in 7.2
   - unit-tested: script-world-play `every_scene_play_battle_name_is_bound_before_its_first_call`,
     `scene_play_battle_calls_answer_officials_failure_without_a_battle`,
     `scene_play_battle_calls_answer_the_same_for_wrong_arguments`
-  - blocked: client recovery (scene play invite and owner messages)
+  - blocked: prerequisite (a scene play an activity action opens; every invite and owner message has
+    a 7.2 command id, 053)
   - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`, Aster
     2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and submit
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
