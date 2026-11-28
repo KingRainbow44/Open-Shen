@@ -8,7 +8,8 @@ use open_shen_player_core::basic::open_state;
 use open_shen_player_core::basic::resin::{self, OPEN_STATE_RESIN};
 use open_shen_player_core::dungeon_records::{
     WeeklyBossCost, WeeklyBossRules, boss_chest_takes, count_boss_chest_take,
-    count_weekly_discount, discount_info, is_weekly_boss_chest, weekly_boss_cost,
+    count_dungeon_boss_chest_take, count_weekly_discount, discount_info, dungeon_boss_chest_full,
+    is_weekly_boss_chest, weekly_boss_cost,
 };
 use open_shen_player_core::item::{
     ActionReason, Cost, CostToken, auto_pick_drop_info, check_cost, check_grant, check_loose,
@@ -306,13 +307,16 @@ fn take_boss_chest(
     let reason = ActionReason::new(BOSS_CHEST_REASON);
     check_loose(world, player, &items, reason)?;
 
-    count_boss_chest_take(
-        world,
-        player,
-        claim.scene_id,
-        claim.group_id,
-        claim.config_id,
-    );
+    match claim.dungeon {
+        Some(dungeon) => count_dungeon_boss_chest_take(world, player, dungeon),
+        None => count_boss_chest_take(
+            world,
+            player,
+            claim.scene_id,
+            claim.group_id,
+            claim.config_id,
+        ),
+    }
     if let Some(token) = token {
         pay(world, token);
     }
@@ -333,11 +337,15 @@ fn boss_chest_cost(
     claim: &BossChestClaim,
 ) -> Result<WeeklyBossCost, Retcode> {
     let (scene, group, config) = (claim.scene_id, claim.group_id, claim.config_id);
-    if boss_chest_takes(world, player, scene, group, config) >= claim.take_num {
+    let full = match claim.dungeon {
+        Some(dungeon) => dungeon_boss_chest_full(world, player, dungeon),
+        None => boss_chest_takes(world, player, scene, group, config) >= claim.take_num,
+    };
+    if full {
         return Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT);
     }
     let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
-    if !is_weekly_boss_chest(&rules, None, scene, group) {
+    if !is_weekly_boss_chest(&rules, claim.dungeon, scene, group) {
         return Ok(WeeklyBossCost {
             resin: claim.resin,
             discounted: false,
@@ -347,7 +355,7 @@ fn boss_chest_cost(
     Ok(weekly_boss_cost(world, player, &rules, claim.resin))
 }
 
-/// A boss chest outside dungeons, in the player's scene.
+/// A boss chest, in the player's scene.
 fn boss_chest_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     entity_by_id(world, scene, id).filter(|gadget| boss_chest::is_boss_chest(world, *gadget))
@@ -372,7 +380,8 @@ fn boss_chest_discounts(world: &World, entity: Entity, info: &mut SceneEntityInf
         return;
     };
     let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
-    if !is_weekly_boss_chest(&rules, None, scene_id, from.group_id) {
+    let dungeon = boss_chest::chest_dungeon(world, entity);
+    if !is_weekly_boss_chest(&rules, dungeon, scene_id, from.group_id) {
         return;
     }
 
@@ -961,16 +970,18 @@ mod tests {
     use open_shen_ecs::prelude::{Outbox, SignalQueue, WallClock, spawn_player};
     use open_shen_player_core::basic::daily::DailyRules;
     use open_shen_player_core::basic::resin::{ResinRecord, ResinRules};
-    use open_shen_player_core::dungeon_records::{DungeonRecords, SceneBossChests};
+    use open_shen_player_core::dungeon_records::{
+        DungeonRecords, SceneBossChests, SerialBossChest,
+    };
     use open_shen_player_core::item::BagLimits;
     use open_shen_proto::game::GadgetBornType;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{
         ActivityScheduleRow, ActivityTables, AvatarTables, BlossomChestRow, BlossomRefreshType,
-        ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables, DungeonRow,
-        DungeonTables, ExplorationTables, FurnitureRow, ItemTables, MaterialRow,
-        OpActivityBonusRow, OpActivityRow, OpActivityTables, ReliquaryMainPropRow, ReliquaryRow,
-        ResourcePack, RewardRow, Table, WeaponTables,
+        ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables, DungeonEntryRow,
+        DungeonRow, DungeonSerialRow, DungeonTables, ExplorationTables, FurnitureRow, ItemTables,
+        MaterialRow, OpActivityBonusRow, OpActivityRow, OpActivityTables, ReliquaryMainPropRow,
+        ReliquaryRow, ResourcePack, RewardRow, Table, WeaponTables,
     };
     use open_shen_types::{
         ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, ItemId, ItemType, SceneId, Uid,
@@ -978,6 +989,7 @@ mod tests {
     };
     use open_shen_world_dungeon::{DungeonDef, DungeonScene};
     use open_shen_world_gadget::blossom_chest::BlossomChest;
+    use open_shen_world_gadget::boss_chest::BossChest;
     use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::interact::InteractEffect;
@@ -1642,6 +1654,8 @@ mod tests {
     }
 
     const STATUE_DUNGEON: DungeonId = DungeonId(6);
+    /// Childe's domain: a trial entry's dungeon of serial 1003, one take a week.
+    const WEEKLY_BOSS_DUNGEON: DungeonId = DungeonId(103);
     const STATUE_UID: Uid = Uid(100_000_001);
 
     /// In a dungeon run whose statue costs one `ONE_PER_STACK`, held, and drops two ore.
@@ -1654,8 +1668,28 @@ mod tests {
             statue_drop: LEVEL_30_CHEST,
             ..DungeonRow::default()
         };
+        let weekly_boss = DungeonRow {
+            id: WEEKLY_BOSS_DUNGEON,
+            scene_id: SceneId(20_034),
+            dungeon_type: DungeonRow::BOSS.to_owned(),
+            serial_id: 1003,
+            ..DungeonRow::default()
+        };
+        let serial = DungeonSerialRow {
+            id: 1003,
+            max_take_num: 1,
+            take_cost: 60,
+        };
+        let trial = DungeonEntryRow {
+            id: 1,
+            entry_type: DungeonEntryRow::TRIAL.to_owned(),
+            cooldown_tips_dungeon_id: vec![WEEKLY_BOSS_DUNGEON],
+            ..DungeonEntryRow::default()
+        };
         let dungeons = DungeonTables {
-            dungeons: Table::from_rows("dungeons", vec![row]).unwrap(),
+            dungeons: Table::from_rows("dungeons", vec![row, weekly_boss]).unwrap(),
+            serials: Table::from_rows("serials", vec![serial]).unwrap(),
+            entries: Table::from_rows("entries", vec![trial]).unwrap(),
             ..DungeonTables::default()
         };
         let (mut world, _) = world_with_dungeons(30, dungeons);
@@ -2173,6 +2207,7 @@ mod tests {
             resin: 60,
             take_num,
             drop: Some((LEVEL_30_CHEST, 1)),
+            dungeon: None,
         }
     }
 
@@ -2224,5 +2259,67 @@ mod tests {
         assert_eq!(halved, cost(30, true));
         assert_eq!(plain, cost(60, false));
         assert_eq!(spent, cost(60, false));
+    }
+
+    /// `boss_world` with ResinRules and Childe's chest qualifying the player, and its claim.
+    fn dungeon_boss_world() -> (World, Entity, BossChestClaim) {
+        let (mut world, player) = boss_world();
+        world.init_resource::<ResinRules>();
+        let chest = BossChest {
+            qualify: [STATUE_UID].into(),
+            remain: [STATUE_UID].into(),
+            dead_time: u32::MAX,
+            dead_level: 30,
+        };
+        let gadget = world.spawn(chest).id();
+        let claim = BossChestClaim {
+            gadget,
+            scene_id: SceneId(20_034),
+            dungeon: Some(WEEKLY_BOSS_DUNGEON),
+            ..boss_claim(GroupId(220_034_001), 1)
+        };
+
+        (world, player, claim)
+    }
+
+    #[test]
+    fn a_dungeon_boss_chest_claim_pays_the_discount_grants_the_roll_and_fills_its_serial() {
+        let (mut world, player, claim) = dungeon_boss_world();
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut world, player, &[line(RESIN, 60)], reason);
+
+        let claimed = take_boss_chest(&mut world, player, &claim, InteractOp::Finish);
+
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, RESIN), 30);
+        assert_eq!(held(&world, player, ORE), 2);
+        assert!(dungeon_boss_chest_full(&world, player, WEEKLY_BOSS_DUNGEON));
+        let records = world.get::<DungeonRecords>(player).unwrap();
+        assert_eq!(records.weekly_boss.discounts_used, 1);
+        assert!(records.boss_chests.scenes.is_empty());
+        let chest = world.get::<BossChest>(claim.gadget).unwrap();
+        assert!(chest.remain.is_empty());
+    }
+
+    #[test]
+    fn a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing() {
+        let (mut world, player, claim) = dungeon_boss_world();
+        let take = |world: &mut World| take_boss_chest(world, player, &claim, InteractOp::Finish);
+
+        let short = take(&mut world);
+        let mut records = DungeonRecords::default();
+        let serial = SerialBossChest {
+            takes: 1,
+            last_take: world.resource::<WallClock>().now(),
+        };
+        records.boss_chests.serials.insert(1003, serial);
+        world.entity_mut(player).insert(records);
+        let taken = take(&mut world);
+
+        assert_eq!(short, Err(Retcode::RESIN_NOT_ENOUGH));
+        assert_eq!(taken, Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT));
+        assert_eq!(held(&world, player, ORE), 0);
+        let chest = world.get::<BossChest>(claim.gadget).unwrap();
+        assert!(chest.remain.contains(&STATUE_UID));
     }
 }
