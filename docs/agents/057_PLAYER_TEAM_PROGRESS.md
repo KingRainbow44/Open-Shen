@@ -1435,12 +1435,13 @@ None.
   the quest lock, then the selected team. `lockTeamAvatarByQuest` has no mp check and writes the
   lock into the scene team through `setSceneTeamAndAddToScene`, `onChangeMpTeamAvatarReq` does not
   check the lock, and a host's world scene team survives the start of mp. A quest lock can start
-  in mp: only the gallery lock (`lockTeamAvatar`, `lock_team_avatar_guid_vec_`) blocks mp mode, the quest side
-  blocks it only for quests in `mp_block_quest_set_`, and in mp only the world owner's quests
-  that are not single-mode progress. So `mode` now ranks `Mp` above `QuestLock` while `MpTeam` is
+  in mp: only the gallery lock (`lockTeamAvatar`, `lock_team_avatar_guid_vec_`) blocks mp mode,
+  the quest side blocks it only for quests in `mp_block_quest_set_`, and in mp only the world
+  owner's quests that are not single-mode progress. So `mode` now ranks `Mp` above `QuestLock` while `MpTeam` is
   held; `lock_guids` in co-op also writes the lock as `MpTeam` and keeps the share it replaced,
-  which `unlock_without_sync` (the seam's candidate team stand-in) puts back; co-op starts on a
-  held lock instead of the preset snapshot. `Specified` stays first, as official: the scene
+  which `unlock_without_sync` (the seam's candidate team stand-in) puts back; a player whose own
+  world turns co-op (the host, or `world_mp`) starts on a held lock instead of the preset
+  snapshot. `Specified` stays first, as official: the scene
   teams `set_scene_team` writes are dropped by `specified::enter_scene` before an entry places
   the field, and what is left at an entry is a specified scene or a lent activity team.
   Tests `a_quest_lock_taken_in_co_op_becomes_the_share` (replacing
@@ -1451,3 +1452,25 @@ None.
   a trial made lead or a lock taken then leaves the share and the current avatar as they were;
   here `lead_with` and `lock_guids` replace `MpTeam` at once, as player-core has no
   between-scenes signal. Not run in-game.
+- [11-28-2026] (12:40:00) ACC-186 review fixes on `fix/player-core-mp-team-over-quest-lock`:
+  switching in co-op while a lock is held now also leads the lock when it lists the avatar, as
+  official `initEnterSceneAvatar` keeps the current avatar when it is in the entering list, so
+  leaving co-op no longer jumps back to the lock's first avatar
+  (`switching_inside_a_co_op_lock_keeps_the_avatar_once_co_op_ends`, seen failing first). Tests
+  now pin the share a lock replaced: a relock keeps the first lock's share and
+  `unlock_without_sync` puts it back in co-op
+  (`a_relock_in_co_op_still_brings_back_the_share_from_before_the_first_lock`), and nothing after
+  co-op ended (`unlocking_without_sync_after_co_op_ends_puts_no_co_op_team_back`); both fail with
+  the put-back or its co-op check removed. `unlock` in co-op with no avatar free to lead leaves the
+  lock as the share, as official `unlockTeamAvatarByQuest` skips its sync then
+  (`unlocking_in_co_op_with_no_avatar_free_to_lead_keeps_the_lock_as_the_share`). Not built:
+  - A guest joining co-op loses a held quest lock: `QuestTeamLock` is unsaved and the join moves
+    the player through its save, as does the return home. Official keeps
+    `quest_lock_team_avatar_guid_vec_` on the player and seeds the guest's share from it.
+  - `lockTeamAvatarByQuest` revives dead picks and refuses a lock `checkAvatarTeamCanJoinSceneTeam`
+    rejects (all dead: 102, none switchable: -1); `lock_guids` does neither, so in co-op a lock
+    of dead avatars also becomes the share.
+  - A quest lock taken inside a dungeon over the candidate team stand-in keeps the stand-in's
+    replaced share, and `DungeonLeft`'s `unlock_without_sync` drops the quest lock with it, as
+    the seam does not track which lock is held.
+  Not run in-game (ACC-186).

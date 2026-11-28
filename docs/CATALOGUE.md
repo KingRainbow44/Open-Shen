@@ -958,10 +958,13 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
 Crates: player-core (`team/active.rs`), game (seam `team.rs`, `facts.rs`). Plans: 057, 033. Milestone: M6.
 
 - **ACC-185** Co-op team share: see MP-22.
-- [x] **ACC-186** A trial character granted in co-op joins the player's share and leads it; a quest lock taken in co-op, or held when co-op starts, becomes the share, and a co-op team set over the lock fields over it (official ranks the share before the quest lock).
-  - unit-tested: player-core `a_trial_granted_in_co_op_joins_the_field_and_leads`, `a_quest_lock_taken_in_co_op_becomes_the_share`, `a_co_op_team_set_over_a_quest_lock_is_fielded`, `a_quest_lock_held_when_co_op_starts_is_the_share`, `unlocking_in_co_op_fields_the_selected_team_led_by_the_unlock_pick`
+- [x] **ACC-186** A trial character granted in co-op joins the player's share and leads it; a quest lock taken in co-op, or held by the host when its world turns co-op, becomes the share (a joining guest's lock is not kept, see 057), and a co-op team set over the lock fields over it (official ranks the share before the quest lock).
+  - unit-tested: player-core `a_trial_granted_in_co_op_joins_the_field_and_leads`, `a_quest_lock_taken_in_co_op_becomes_the_share`, `a_co_op_team_set_over_a_quest_lock_is_fielded`, `a_quest_lock_held_when_co_op_starts_is_the_share`, `unlocking_in_co_op_fields_the_selected_team_led_by_the_unlock_pick`, `unlocking_in_co_op_with_no_avatar_free_to_lead_keeps_the_lock_as_the_share`, `a_relock_in_co_op_still_brings_back_the_share_from_before_the_first_lock`, `unlocking_without_sync_after_co_op_ends_puts_no_co_op_team_back`, `switching_inside_a_co_op_lock_keeps_the_avatar_once_co_op_ends`
   - see also: WLD-32, QST-69
   - [ ] **In-game:** in co-op, reach a quest step that grants a trial avatar; the trial avatar joins your share of the field and leads it.
+  - [ ] **In-game:** in co-op as host, reach a step of a quest open in co-op that locks the team;
+    your share of the field shows only the locked avatars and the guest sees them; once the quest
+    unlocks it, your selected team returns as your share.
 
 ### 1.33 Quest team locks and scene teams
 Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`). Plans: 057, 059, 041. Milestone: M5.
