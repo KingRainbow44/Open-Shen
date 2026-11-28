@@ -239,6 +239,8 @@ dungeon settle live in the game seam (`seam/ley_line.rs`), since feature-activit
 ```rust
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
 pub struct LeyLineFight {
+    /// Kept so a fight that settles after the activity closed still finds its record.
+    pub activity: ActivityId,
     pub schedule_id: u32,
     pub difficulty: u32,
     pub teams: Vec<Vec<AvatarId>>,
@@ -269,11 +271,18 @@ pub(crate) fn level_for<'a>(
     difficulty: u32,
 ) -> Option<&'a LeyLineLevelRow>;
 
-/// Each listed team non-empty, owned and without a repeated avatar; no team keeps the current one.
+/// Each listed team one to four owned avatars, none twice; no team keeps the current one.
 pub(crate) fn validate_teams(
     teams: &[Vec<AvatarId>],
     owned: impl Fn(AvatarId) -> bool,
 ) -> Result<(), Retcode>;
+
+/// The difficulty row's dungeon, else the season's first `LeyLineDungeon` row's.
+pub(crate) fn dungeon_for(
+    tables: &LeyLineTables,
+    schedule: &LeyLineScheduleRow,
+    difficulty: u32,
+) -> Option<DungeonId>;
 
 /// Keeps the faster clear of its season and difficulty; true when `clear` is a new record.
 pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin) -> bool;
@@ -281,32 +290,49 @@ pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin
 pub fn start_ley_line(world: &World, player: Entity, req: &LeyLineChallengeConfirmTeamReq)
     -> Result<DungeonStart, Retcode>;
 pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32);
+pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight);
+
+// game seam
+/// From the attempt's first challenge start when one was seen, else from the instance start.
+fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>) -> Duration;
 ```
 
 - **Login and refresh.** The kind's `detail` is always an empty `LeyLineChallengeDetailInfo`
   (field 90 present, nothing inside): which of its fields carry the records is open question 4,
   so round 1 sets none of fields 2 to 14. The kind's `on_login` sends the popular-character list
   notify (8055) empty.
-- **Team confirm (20391).** In this order: `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) when
+- **Team confirm (20391).** In this order: `IN_LEY_LINE_CHALLENGE` (14271) when the player stands
+  in a Stygian Onslaught dungeon; `LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER` (14283) when the
+  world holds more than one player (both from the seam, which sees the scene and the world);
+  `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) when
   activity 5269 is not opening for the player or no season's window holds now;
   `_POPULAR_AVATAR_CHANGED` (14293) when the request carries any popular character, since the
   list this server sends is empty; `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
   that difficulty (the unlock rule is open question 5, so no other lock is checked);
-  `validate_teams`: `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
-  `DUNGEON_TEAM_BUILDER_AVATAR_REPEATED` (14257) for an avatar twice in one team,
-  `_INVALID_TEAM` (14276) for an avatar the player does not own. A confirm with no team at all
-  passes: the 7.2 client sends one from a second path (0x14BF26E40), and the player enters with
-  the current team. On success the player enters the dungeon of the season's first
-  `LeyLineDungeon` row (20000 in every season) through 050 at point 0, with the level's
-  `reviseLevel`, and `LeyLineFight` on the scene. The reply is 28510 with the retcode. Which
-  dungeon each boss runs in is not recovered (the confirm names no boss), so the first is an
-  agent pick; the confirmed teams are kept for the record, not fielded.
-- **Settle.** On 050's `DungeonSettled` with success for a scene holding `LeyLineFight`, each
-  settled player's clear is recorded (`record_clear`, the dungeon's own use time in seconds
-  standing in for the clear time, which 079 lists as server-only) and 26544 goes out with
-  `is_succ`, `is_new_record`, the difficulty and a team record carrying `is_finished` and
-  `cost_time`. A failed fight sends nothing. The dungeons' fights are server-only data (079), so
-  no fight finishes today.
+  `validate_teams`, after dropping every slot whose `avatar_id` is 0 (an empty slot):
+  `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
+  `DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED` (14256) for more than four avatars,
+  `DUNGEON_TEAM_BUILDER_AVATAR_REPEATED` (14257) for an avatar twice in one team (the same avatar
+  in two teams is allowed), `_INVALID_TEAM` (14276) for an avatar the player does not own;
+  `NOT_FOUND_CONFIG` when no dungeon is found. A confirm with no team at all passes: the 7.2
+  client sends one from a second path (0x14BF26E40), and the player enters with the current team.
+  On success the player enters the dungeon the `LeyLineDifficulty` row names (`JNNKOLOIOMP`:
+  20003 to 20005 on difficulties 1 to 3), else the season's first `LeyLineDungeon` row's (20000
+  in every season), through 050 at point 0, with the level's `reviseLevel`, and `LeyLineFight` on
+  the scene. The reply is 28510 with the retcode. Which dungeon each boss runs in is not
+  recovered (the confirm names no boss), so the first is an agent pick; the confirmed teams are
+  kept for the record, not fielded. No team count limit is checked (open question 10).
+- **Settle.** On 050's `DungeonSettled` for a scene holding `LeyLineFight`, only the instance's
+  creator (the confirming player) settles, and only while among the settled players. A success
+  records the clear (`record_clear`, under the fight's own activity id, so a clear that settles
+  after the activity closed is still kept while its record exists) and sends 26544 with `is_succ`,
+  `is_new_record`, the difficulty and a team record carrying `is_finished` and `cost_time`. A
+  0-second clear is sent but not kept (the clock never ran). Any other end (all dead, time out,
+  a give up, a leave) sends 26544 with `is_succ` false, `is_new_record` false, the difficulty and
+  an empty team record, and keeps nothing. The clear time runs from the first
+  `ChallengeStarted` in the scene since the instance (re)started, else from the instance start;
+  how official measures it is server-only (079). The dungeons' fights are server-only data (079),
+  so no fight finishes today.
 - Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`, the
   `SocialDetail` fields 37 to 39, co-op (the team builder, 21181), friend records, the artifact
   claim and the other requests. Their replies are not paired (open question 2), so no plain
@@ -316,10 +342,15 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
 
 - Unit (feature-activity `ley_line.rs`): `current_schedule` (inside, before the first, after the
   last, the handover second), `level_for` (each difficulty, another season's, a missing one),
-  `validate_teams` (owned, none, a repeat, an unowned avatar, an empty team), `record_clear`
-  (first, slower, equal, faster, another difficulty or season), `start_ley_line` (the start, each
-  refusal), `fight_won` (the notify and the record through a relog) and the empty detail; each
-  table loader against a fixture row (resources `ley_line.rs`).
+  `validate_teams` (owned, none, a repeat, an unowned avatar, an empty team, five avatars),
+  `record_clear` (first, slower, equal, faster, another difficulty or season), `start_ley_line`
+  (the start into the difficulty's dungeon and the season's first, each refusal, open with no
+  season, no dungeon configured, the order when several refusals apply, empty slots dropped),
+  `fight_won` (the notify and the record through a relog, a 0-second clear, after the activity
+  closed), `fight_lost`, the empty detail and the empty 8055 at login; each table loader against
+  a fixture row (resources `ley_line.rs`).
+- Unit (game `seam/ley_line.rs`): `clear_time`; a confirm from inside the fight (14271) and from a
+  co-op world (14283); a settle on a win and on a loss.
 - Golden: proto-v72 `v72_activity_info_carries_the_ley_line_challenge_detail_at_90`,
   `v72_ley_line_challenge_confirm_team_takes_20391_with_teams_at_13`,
   `v72_ley_line_challenge_confirm_team_reply_takes_28510_with_the_retcode_at_4`,
@@ -371,8 +402,10 @@ the official server: `079#stygian-onslaught-bosses-and-rewards`.
 ## In-game checks
 
 Recorded unticked under FUT-12 in `docs/CATALOGUE.md`: the page opening on the current season
-with the empty detail and the empty popular list, a team confirm entering dungeon 20000, and a
-clear reaching the settle page with its time (a later round, once a fight can finish).
+with the empty detail and the empty popular list, a team confirm with empty slots entering the
+difficulty's dungeon (20003 on difficulty 1, 20000 on 4) and a re-confirm from inside refused with
+14271, and a clear reaching the settle page with its time and a loss reaching it as a failure (a
+later round, once a fight can finish).
 
 ## Open questions
 
@@ -395,7 +428,23 @@ clear reaching the settle page with its time (a later round, once a fight can fi
    co-op, friend records or the artifact claim (q274 asks for a plain refusal; with their replies
    unpaired there is no reply to refuse with).
 9. Which dungeon each boss runs in: the confirm names no boss and every season lists dungeons 1
-   to 3; round 1 enters the first.
+   to 3. Answered for difficulties 1 to 3 (orchestrator assumption, no human answer): the
+   `LeyLineDifficulty` row's `JNNKOLOIOMP` (20003 to 20005) is entered; difficulties 4 to 6 name
+   none and enter the season's first.
+10. The team count limit. 14258 (`DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID`) exists, but no table
+    or client value read so far gives the number, so no count is checked. A team is capped at
+    four avatars (14256, orchestrator assumption).
+11. Assumptions taken without a human answer (orchestrator): a loss of any kind sends 26544 with
+    `is_succ` false and keeps nothing, and a win after the activity closed is still sent and kept
+    (the client's `is_succ` implies a loss notify); an empty slot is `avatar_id` 0 and skipped; a
+    confirm from inside the fight is refused with 14271 and one from a co-op world with 14283
+    (14282, a single player's co-op entry, needs the co-op path, which is not built); only the
+    confirming player's clear is kept until co-op is designed; the clear time runs from the
+    fight's first challenge start and a 0-second clear is not kept. Agent picks: the place-based
+    refusals (14271, 14283) come before the plan's own; the loss notify carries an empty team
+    record rather than none.
+12. The season's last listed second (09:59:59) is in no season, as the tower's end time; GCG's
+    arena reads the same format as inclusive. Left as the tower does.
 
 ## Progress
 
@@ -413,3 +462,13 @@ clear reaching the settle page with its time (a later round, once a fight can fi
   handler and `DungeonSettled` route. The detail's fields 2, 4 to 10 and 12 stay unset (open
   question 4). Not built: the watcher, `SocialDetail` 37 to 39, co-op, friend records, the
   artifact claim, the other requests, the difficulty unlock rule and fielding the confirmed teams.
+- [11-28-2026] (03:09:33) Review fixes on `feat/feature-activity-ley-line-round-1`, with main
+  merged: a loss or a leave sends 26544 with `is_succ` false and keeps nothing; a win after the
+  activity closed is still sent and kept, and a 0-second clear is sent but not kept; difficulties
+  1 to 3 enter the dungeon their `LeyLineDifficulty` row names (`LeyLineDifficultyRow`); empty
+  slots are dropped and a team is capped at four (14256); the seam refuses a confirm from inside
+  the fight (14271) or from a co-op world (14283); only the creator settles; the clear time runs
+  from the fight's first `ChallengeStarted`. New tests for an open activity with no season, a
+  missing dungeon, the refusal order, the empty 8055 at login and the seam's settle on a win and
+  a loss. The orchestrator's assumptions are open question 11; the team count limit (open
+  question 10) and 14282 stay unbuilt.
