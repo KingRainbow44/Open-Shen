@@ -4443,3 +4443,74 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     0x50 (field 11) into the weapon data's 0xA0, then raises event 359; that event's three
     listeners (0x14FCC3040, 0x1497D06B0, 0x14AD73430) are UI pages. The field model refresh was
     not reached.
+- [11-27-2026] (23:03:30) `fix/proto-v72-field-audit-batch-12`, PRO-148's batch 12, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `PlayerQuitDungeonRsp`, where batch 11 stopped, to
+  `MultistagePlayInfoNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. Skipped as read by earlier passes: `PlayerMatchSuccNotify`,
+  `PlayerMatchInfoNotify`, `PlayerEyePointStateNotify` and `NpcTalkRsp`. Some parsers dispatch
+  through a jump table on the tag rotated right by 3 instead of comparing tags; their table gives
+  each field number's store.
+  - Fixed, golden test seen failing first: `OrderFinishNotify` (28788) maps `add_mcoin` 8. v72
+    mapped it nowhere, so a 7.2 client never learned the crystals an order added though the server
+    fills them (FEA-64). The parser reads 8 into the uint32 at 0x28; the handler (0x14899E9A0) adds
+    that value, when non-zero, to the order's reward list as item 203, the Genesis Crystal (055's
+    `Currency::Genesis`), ahead of the item list at 4, and stores 10 apart. Golden test `v72_order_finish_notify_puts_the_added_genesis_crystals_at_8`.
+  - Checked by their readers (2): `PlayerCookRsp` (the result page, 0x14CCFA370, takes 1 as the
+    cooking quality, 3 when the dish was auto-cooked, and selects the quality widget at that number
+    minus one, so 1 is `qte_quality` and 14 `cook_count`; its setup, 0x14CCFD200, lists the 0x18
+    list plainly and flags each entry of the 0x20 list, `item_list` 5 and `extra_item_list` 11),
+    `OpenBlossomCircleCampGuideNotify` (no slot 12 parser; its writer, 0x148B18010, writes the
+    static-codec list the field table puts at 4, then tag 0x70 from the uint32 at 0x20).
+  - Already client-pinned, the parser agrees (2, plus 2 nested types): `PathfindingLeaveSceneRsp`,
+    `PlayerApplyCreateBlueprintResultRsp`; `CompoundQueueData` and `InferenceWordInfo`, whose
+    same-typed groups the seventh batch left unread and later entries pinned.
+  - Settled by name and elimination, no change (12, plus 9 nested types):
+    `PlayerPropChangeReasonNotify` (`cur_value` 15 as `AvatarPropChangeReasonNotify`'s 4,
+    `old_value` 1), `PlayerGetForceQuitBanInfoRsp` (`match_id` 7 and `expire_time` 11 by name),
+    `PlayerGeneralMatchConfirmNotify` and `PlayerGCGMatchConfirmNotify` (`uid` and `match_id` by
+    name), `PlayerGameTimeByLuaNotify` (`uid` 7, `game_time` 11 as `PlayerGameTimeNotify`'s 9,
+    `sim_speed` 9 the last), `PlayerEnterDungeonRsp` (`dungeon_id` 9, `point_id` 11 by name),
+    `PlayerApplyEnterHomeResultRsp` (`apply_uid` 9, `param` 12 by name), `PlatformStopRouteNotify`
+    and `PlatformChangeRouteNotify` (`entity_id` and `scene_time` by name), `PerformOperationNotify`
+    (`pos` 6, `rot` 12, `entity_id` 9, `index` 10 by name), `NormalUidOpNotify` (all four by name),
+    `MultistagePlayStageEndNotify` (`group_id` 9, `play_index` 13 by name); `PlayerOfferingData`
+    (`offering_id` 7, `level` 11 and `is_first_interact` 5 by name, `is_new_max_level` 14 the other
+    bool), `MultistagePlayInfo` (six uint32s by name, `stage_index` 4 the last),
+    `HideAndSeekStageInfo` (`map_id` 10 by name, `hunter_uid` 11), `HideAndSeekPlayerBattleInfo`,
+    `CharAmusementInfo` (`level_id` 3 and `stage_id` 5 by name, `preview_stage_index` 1 as
+    `InBattleFleurFairInfo`'s 3, `total_cost_time` 2 the last), `CharAmusementAvatarInfo` (`uid` 1,
+    `punish_time` 3), `HideAndSeekV4StageInfo` and `HideAndSeekV4PlayerBattleInfo` (as the 11-26 v4
+    entry read them), `CookRecipeData`.
+  - Shared types at base's numbering, every tag and type as the 7.2 parser reads it (8):
+    `OnlinePlayerInfo`, `PlatformInfo`, `Route`, `RoutePoint`, `MathQuaternion`, `Vector`,
+    `ProfilePicture` and `ItemParam`.
+  - Checked by their parsers, single fields or one field per type (23, plus 1 nested type):
+    `PlayerQuitDungeonRsp`, `PlayerOfferingRsp`, `PlayerNicknameNotify`, `PlayerMatchStopNotify`
+    (jump table at 0x1504DC830: 2 the uint32 at 0x20, 3 `MatchReason` at 0x18, 5 `MatchType` at
+    0x1C), `PlayerMatchAgreedResultNotify`, `PlayerGeneralMatchDismissNotify`,
+    `PlayerGCGMatchDismissNotify`, `PlayerDeathZoneNotify`, `PlayerCookArgsRsp`,
+    `PlayerConfirmMatchRsp`, `PlayerCompoundMaterialRsp`, `PlayerCompoundMaterialBoostRsp`,
+    `PlayerChatRsp`, `PlayerChatCDNotify`, `PlayerCancelMatchRsp`,
+    `PlayerApplyEnterHomeResultNotify`, `PlayerApplyEnterHomeNotify`, `PersonalSceneJumpRsp`,
+    `PersonalLineNewUnlockNotify`, `ParentQuestInferenceDataNotify`, `OtherPlayerEnterHomeNotify`,
+    `OfferingInteractRsp`, `MultistagePlayInfoNotify`; `InferencePageInfo`. `MultistagePlayInfo`'s
+    31 member oneof sits at the dump's numbers, the server's hide and seek 1117, v4 1726 and char
+    amusement 1841 among them (1841's compare, 0x398A, follows 1831's in the parser). The enums
+    `MatchReason`, `MatchType`, `MpSettingType`, `MovingPlatformType`, `HideAndSeekStageType`,
+    `CompoundBoostTakeStatusType`, the three nested `Reason`s and
+    `PerformOperationNotify.OperateType` keep their values in 7.2; `PropChangeReason` gains 14 to
+    17, which the server never sends.
+  - Left unmapped, none filled by the server: `OrderFinishNotify` 5, 11 and 14 (the handler lists 5
+    as item 244 and 14 as item 231 and hands 11 to a check that gates the popup; no reader shows
+    base's `order_id`), `PlayerOfferingData`'s map at 2 and `OfferingPariDetailData`'s 2 and 13,
+    `PlayerChatCDNotify` 11, `PlayerApplyEnterHomeNotify` 5, `ParentQuestInferenceDataNotify` 14,
+    `OnlinePlayerInfo` 14 to 23, `PlatformInfo` 17, `MultistagePlayInfo`'s 20 members v72 leaves
+    out, and the unfilled members' own fields (mechanicus, chess, Irodori chess, fleur fair, brick
+    breaker).
+  - Next pass, from `MultistagePlayEndNotify` down: the multiplayer play invites and replies, the
+    monster alert notifies, the mist trial messages, `McoinExchangeHcoinRsp`,
+    `MaterialDeleteReturnNotify`, the Lua option notify, `LaunchFireworksRsp`, the join fail
+    notifies, `ItemRenameAvatarRsp`, `InvestigationMonsterUpdateNotify`, `InterruptGalleryRsp`,
+    `InteractDailyDungeonInfoNotify`, `HuntingV2GiveUpRsp`, the home blueprint, fish farming,
+    resource and plant replies, and on through the rest of the alphabet.
