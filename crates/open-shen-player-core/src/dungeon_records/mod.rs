@@ -17,7 +17,9 @@ use tracing::warn;
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, grant_or_mail};
 
-pub use boss_chest::{boss_chest_takes, count_boss_chest_take};
+pub use boss_chest::{
+    boss_chest_takes, count_boss_chest_take, count_dungeon_boss_chest_take, dungeon_boss_chest_full,
+};
 pub use entry::entry_info;
 pub use persist::DUNGEON_RECORDS;
 pub use roster::roster_dungeons;
@@ -40,12 +42,22 @@ pub struct DungeonRecords {
     pub boss_chests: BossChestTakes,
 }
 
-/// Official `PlayerSceneComp`'s boss chest takes; only open-world chests count here.
+/// Official `PlayerSceneComp`'s open-world boss chest takes and `PlayerDungeonComp`'s per serial.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BossChestTakes {
     pub scenes: BTreeMap<SceneId, SceneBossChests>,
-    /// Every take ever, which `WORLD_BOSS_REWARD` refreshes from.
+    /// Every open-world take ever, which `WORLD_BOSS_REWARD` refreshes from.
     pub total: u32,
+    /// By `DungeonSerialConfigData` id: every dungeon of a serial shares its count.
+    pub serials: BTreeMap<u32, SerialBossChest>,
+}
+
+/// Official `DungeonSerialBossChestBin`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SerialBossChest {
+    pub takes: u32,
+    /// Once in an earlier week, `takes` starts over.
+    pub last_take: UnixMillis,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

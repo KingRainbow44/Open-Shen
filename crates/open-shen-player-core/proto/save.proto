@@ -291,6 +291,8 @@ message DungeonRecordsCompBin {
   // Scene id to its open-world boss chest takes.
   map<uint32, SceneBossChestsBin> boss_chests = 5;
   uint32 total_boss_chest_takes = 6;
+  // Dungeon serial id to its boss chest takes.
+  map<uint32, SerialBossChestBin> serial_boss_chests = 7;
 }
 
 // Official `SceneBossChestBin`, its group and config maps flattened.
@@ -303,4 +305,10 @@ message BossChestTakeBin {
   uint32 group_id = 1;
   uint32 config_id = 2;
   uint32 count = 3;
+}
+
+// Official `DungeonSerialBossChestBin`.
+message SerialBossChestBin {
+  uint32 take_num = 1;
+  fixed64 take_ms = 2;
 }
