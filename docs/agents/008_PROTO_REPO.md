@@ -850,12 +850,13 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
 
 ## Open questions
 
-1. Plan 008 gives the pointer bump subject as `chore(proto): bump open-shen-proto to <sha>`, the
-   history on Open Shen's `main` as `feat(proto): pin the protocol commits that ...` (or `fix`),
-   and `commits.md` says the history wins. Which one? Answered (human, 11-28-2026): "Plan's chore
-   form", with the note "Can choose to rewrite local history, as there isn’t a public release
-   yet". Pointer commits from now on are `chore(proto): bump open-shen-proto to <short sha>`.
-   Nothing needs a rewrite for that, so neither history is rewritten.
+1. Plan 008 gives the pointer bump subject as `chore(proto): bump open-shen-proto to <short sha>`,
+   the history on Open Shen's `main` as `feat(proto): pin the protocol commits that ...` (or
+   `fix`), and `commits.md` says the history wins. Which one? Answered (human, 11-28-2026):
+   "Plan's chore form", with the note "Can choose to rewrite local history, as there isn’t a
+   public release yet". Pointer commits from now on are
+   `chore(proto): bump open-shen-proto to <short sha>`. Nothing needs a rewrite for that, so
+   neither history is rewritten.
 2. Checked against the maintainer-supplied 7.2 version dump, base spells three things the
    comparer then copies. The dump gives `HomePictureFrameInfo`'s field (3.4's `picture_id`) and `ProfilePicture` field 3 two
    different keys, so base's `ProfilePicture.picture_id` is not the client's name, and its real
@@ -879,11 +880,10 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
    Alternative: keep `CERTAIN` and add the missing `XxxSettleInfo` messages to base, which lets
    `reconcile` pick them. Answered (human, 11-28-2026): "Keep CERTAIN, add the SettleInfo
    messages to base", no note. Base `cmd_activity.proto` gains the 16 as empty messages, since no
-   source names their fields; a plan that handles one adds its fields. On the 7.2 dump that
-   binds 5 of the 16 (`BirdBallClient`, `CookGame`, `Catcafe` and `DreamSwitching` lose their
-   wrong `XxxInfo` name and stay unnamed, 7 keep it): `reconcile` takes only names of 4 or more
-   words, and a binding to a `SettleInfo` anchor breaks the rule its oneof learned (11-28-2026
-   progress entry).
+   source names their fields; a plan that handles one adds its fields. The comparer binds a
+   label-built `XxxInfo` to a free base `XxxSettleInfo` and learns from an anchor bound that way
+   as from its `XxxInfo`, so all 16 bind on the 7.2 dump and `v72/name_translation.toml` holds
+   them (11-28-2026 progress entries).
 4. Should two equally sure same-label claims keep losing the name both? On the 7.2 dump seven
    names are contested at `CERTAIN` (`reason`, `value` as a field and as a oneof, `born_pos`,
    `card_list`, `route_points`, `extra_item_list`), which drops 7 names the first claim held and
@@ -1159,3 +1159,13 @@ In-game checks live in `docs/CATALOGUE.md` (14.17) under the feature each proves
   - Question 4: re-run on today's base, nine names are contested (`detail` and
     `player_info_list` are new) and dropping both keys loses 39; the re-ask goes to the human with
     each claim's analyzer, upstream's names and 3.4's.
+- [11-28-2026] (17:59:01) Review fixes to question 3. The comparer's `inferredOneOfs` binds a
+  predicted `XxxInfo` that base lacks to a free base `XxxSettleInfo`, and reads an anchor whose
+  type is `XxxSettleInfo` under a label without `settle` as `XxxInfo` when it learns a oneof's
+  rule (7.2 drops `settle` from the labels of both result oneofs). Two bun tests, seen failing
+  first. `v72/name_translation.toml` is regenerated from the maintainer-supplied 7.2 version
+  dump: all 16 `XxxSettleInfo` bind, `PEKPHDNJNHE` is `ShareCDBriefInfo`, and the base growth
+  since the last regeneration adds 80 names and drops 4 (`AvatarExpeditionGetRewardReq`,
+  `ClientPauseNotify`, and the contested `detail` and `player_info_list`, which another key now
+  holds or loses). 3364 stays out of `BartenderGetFormulaRsp`, as ff2972f left it. Generator
+  `--check` clean.
