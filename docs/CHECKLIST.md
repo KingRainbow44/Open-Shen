@@ -199,6 +199,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `initEnterSceneAvatar` reads the player's avatars in the world's scene team first, which keeps
   the share over a revive, a teleport and a domain round trip. The entry now keeps the share held
   in the scene, or the one held in the last world scene left (041, 11-28 entry). Tests: MP-24.
+- [ ] **CAT-5** (fixed for rerun) Every login dropped the last 143 commission step accepts: the
+  daily task start queues one accept per `DAILY_TASK_START` step (2143 after the live-or-queued
+  filter) in one drain, past the agent-picked 2000-op cap. The cap is now official 3.4's
+  1,000,000 (059, 11-28 12:38:14 entry). Tests: QST-14.
 
 ## 2. Unbuilt work
 

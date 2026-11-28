@@ -2956,10 +2956,11 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     one is the `Login` hook's `daily::on_login` start: a quest commission held makes
     `accept_by_cond(DAILY_TASK_START)` queue one `Cond` accept per step with that cond, ascending,
     in one drain. The 7.2.0-wave55 pack has 2144 such steps (1757 official 3.4 rows, the rest
-    inferred or seeded), so the drain ran 2000 refused accepts and dropped the last 143 (2501902
-    on), which then never accept at that login. The rollbacks and time var accepts before it are
-    drains of their own and stay small. The `daily reset ... after now` warning is QST-113's
-    held refresh and plays no part.
+    inferred or seeded). One of the 2001 below 2501902 was already live or queued, which
+    `accept_all` skips, so the drain queued 2143, ran 2000 refused accepts and dropped the last
+    143 (2501902 on), which then never accept at that login. The rollbacks and time var accepts
+    before it are drains of their own and stay small. The `daily reset ... after now` warning is
+    QST-113's held refresh and plays no part.
   - Official 3.4: `PlayerDailyTaskComp`'s start calls `tryAcceptQuestByCond(DAILY_TASK_START)`
     whenever a quest task is held, which queues `acceptQuest` for every step of
     `findAcceptCondQuestSet` before any runs; `QuestOperator::process` counts ops per drain and
@@ -2969,6 +2970,15 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     queue still clears and logs instead of asserting. The accepts are not pre-checked at push
     time instead: an accept earlier in the drain can make a later step's `STATE_EQUAL` cond
     hold, as official checks each one when it runs. Test (seen failing at 2000 first):
-    `a_daily_task_start_burst_of_2143_accepts_runs_whole`; the runaway test now runs the full
-    1,000,000 ops in about 2 s.
+    `the_cap_holds_a_burst_of_2143_ops`; the runaway test now runs the full 1,000,000 ops in
+    about 2 s.
   - In-game: QST-14 (time shift, reset and a guest join; no drain error), not run.
+- [11-28-2026] (13:05:12) Drain cap review fixes.
+  - A drain warns once at 10,000 ops (`DRAIN_WARN`, agent pick, about five times the largest
+    real burst), so a cycle shows in the log long before the 1,000,000 cap ends it.
+  - `parallel_steps_accepted_together_leave_the_drain_room_for_other_quests` passed with
+    `accept_all`'s live-or-queued filter removed once the cap was 1,000,000; it now counts the
+    ops of the fan's drain and bounds them at five a step (291 with the filter, 5194 without,
+    seen failing with it removed).
+  - The burst test is renamed to what it proves, `the_cap_holds_a_burst_of_2143_ops`.
+  - QST-14's FAIL line is back (CAT-5, CAT-4 was taken by 080) and stays until the check passes.
