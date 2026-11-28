@@ -5382,6 +5382,51 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     change.
   - The v72 lines match a fresh run: `--check` passes on the protocol's main once its updated
     dump fix is in.
+- [11-28-2026] (06:26:28) `fix/proto-v72-field-audit-batch-22`, PRO-148's batch 22: the fields the
+  server fills but whose 7.2 number was unmapped, so they never reached the client, from static
+  analysis of the 7.2 client. Targets: the ones PRO-148's partial line named, plus a grep of these
+  notes for every other "unmapped, the server fills" field.
+  - Fixed, golden test seen failing first: `CityReputationInfo.total_accept_request_num` at 11
+    (`GetCityReputationInfoRsp` 21262 carries the info at 12). The accept gate (0x14EBA6810), which
+    the check before the 2948 send (0x14EBA6D70) and 0x14E3CC730 call, sums the stored info's
+    uint32s at 0x54 (11) and 0x4C (2) and refuses with the limit hint once the sum reaches the daily
+    limit (config 5011, default 3), the check official 3.4 makes on `total_accept_request_num`, the
+    player's accepted requests over every city. 11 carries the obfuscated name of
+    `TribalReputationInfo`'s top-level uint32 at 15 and of the city reply 20272's 1, 2 the name of a
+    uint32 beside `is_open` inside the tribe's member at 213, so 11 is the count both infos share
+    and 2 the newer tribe-side count. The server fills only the one, so the gate's sum is the same
+    at either number. Golden test
+    `v72_city_reputation_info_carries_the_accepted_request_count_at_11`; FEA-306's check.
+  - Already mapped, no change: `CoopChapter`'s `lock_reason_list` 11 and its end counts
+    (`finished_end_count` 15, `total_end_count` 8), settled by their page readers on 11-27
+    (`fix/proto-v72-field-recovery-batch-445`); the partial line was stale.
+  - Narrowed, left unmapped: `BargainSnapshot`'s `price_low_limit` and `expected_price` against
+    7.2's 7 and 9. Two of the three bargain record builders (0x1485225B0, 0x148522C70; the third,
+    0x148522FA0, copies all four at once) store, in order, the bargain id at 0x20, the mood at 0x1C,
+    9 at 0x18, 7 at 0x24 and the config, then the config's second expected value at 0x28. That is
+    the 2.8 client's record constructor order (`bargainId`, `curMood`, `expectPrice`,
+    `priceLowLimit`, `config`), which points at 9 `expected_price` and 7 `price_low_limit`, but a
+    store order is not a reader. The only reader found is the client quest conditions 35 to 37
+    (`QUEST_COND_BARGAIN_ITEM_GT`, `EQ`, `LT`, 0x1485F5340), which compare the player's count of the
+    bargain item with 7; official 3.4's server-side counterpart,
+    `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, uses the config's second expected value instead, so it
+    does not tell which field 7 is. Nothing reads 9.
+  - Left unmapped, no reader settles which is which: `SceneGalleryCoinCollectInfo`'s 1 and 2. The
+    module's struct (0x2DC, filled by the apply 0x151F3E380 and the start 0x151F60CB0) has one
+    getter (0x151F61290), reached only through the method table, so the coin HUD reads it from
+    script. 7.2's coin collect settle class (`level_id` 1, `is_new_record` 5) carries both names,
+    the info's 1 at its 4 and the info's 2 at its 2, so a reader of the settle would settle both.
+  - Left unmapped, as batch 4 of the client recovery left them: `SceneGalleryEffigyChallengeV2Info`
+    3 and 4. The apply (0x151F44DB0) copies 1 to 5 into the module in field order and raises UI
+    event 1486; 3 and 4 fill the kills text as {0} and {1}, but its template,
+    `UI_ACTIVITY_EFFIGY_CHALLENGE_KILL_MONSTER`, is in no text map at hand.
+    `SceneGalleryTeamChainInfo` carries the same two names at 3 and 4 (apply 0x151F4A660, UI event
+    1552), so its reader would settle both.
+  - Seen in the grep, left as their own items: `InvestigationMonsterInfo.is_area_locked` (the 11-27
+    narrowing), `GCGGameBriefData`'s `game_uid` and `verify_code` and the skill result fields
+    (PRO-143); the others the notes list as filled and unmapped were mapped since
+    (`TowerMonthlyCombatRecord`'s pairs, `MainCoop`'s var maps, `DungeonReviseLevelNotify`).
+  - `--check` passes; bun tests pass.
 
 - [11-28-2026] (04:40:25) `fix/proto-v72-investigation-monster-fields` (069, FEA-153):
   `InvestigationMonsterInfo`'s uint32s at 2, 13 and 14 mapped from the client, which settles
