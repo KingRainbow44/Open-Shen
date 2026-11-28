@@ -1,13 +1,22 @@
-//! `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq`.
+//! `InterruptGalleryReq`, `GetAllSceneGalleryInfoReq` and `BackRebornGalleryReq`.
 
 use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    GetAllSceneGalleryInfoReq, GetAllSceneGalleryInfoRsp, InterruptGalleryReq, InterruptGalleryRsp,
+    BackRebornGalleryReq, GetAllSceneGalleryInfoReq, GetAllSceneGalleryInfoRsp,
+    InterruptGalleryReq, InterruptGalleryRsp,
 };
 use open_shen_types::Retcode;
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_scene::enter::{
+    ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
+};
+use tracing::debug;
 
-use crate::gallery::{Gallery, GalleryId, StopReason, find, running_with, scene_info, stop};
+use crate::gallery::{
+    Gallery, GalleryId, StopReason, find, raise_on_control_group, revive, running_with, scene_info,
+    stop,
+};
 
 pub(crate) fn on_interrupt(
     world: &mut World,
@@ -48,6 +57,60 @@ fn interrupt(world: &mut World, player: Entity, id: GalleryId) -> Result<(), Ret
     }
 
     stop(world, gallery, StopReason::ClientInterrupt, false);
+
+    Ok(())
+}
+
+/// Official `onBackRebornGalleryReq`; `BackRebornGalleryRsp` has no command, so nothing answers.
+pub(crate) fn on_back_reborn(world: &mut World, ctx: &HandlerCtx, req: BackRebornGalleryReq) {
+    let id = GalleryId(req.gallery_id);
+    if let Err(retcode) = back_reborn(world, ctx, id) {
+        debug!("{}: no way back to gallery {}: {retcode:?}", ctx.uid, id.0);
+    }
+}
+
+/// Official `backRevivePoint`: mid-transfer or with no point to resolve, it succeeds doing nothing.
+fn back_reborn(world: &mut World, ctx: &HandlerCtx, id: GalleryId) -> Result<(), Retcode> {
+    let presence = world
+        .get::<ScenePresence>(ctx.player)
+        .copied()
+        .ok_or(Retcode::FAIL)?;
+    let data = world.resource::<GameData>().0.clone();
+    if data.dungeon().galleries.get(id.0).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    let gallery = find(world, presence.scene, id).ok_or(Retcode::GALLERY_NOT_START)?;
+    let revive_point = world
+        .get::<Gallery>(gallery)
+        .filter(|held| held.stage.is_running())
+        .ok_or(Retcode::GALLERY_NOT_START)?
+        .revive_point;
+    if is_entering(world, ctx.player) {
+        return Ok(());
+    }
+    let Some((group, config)) = revive_point else {
+        return Ok(());
+    };
+    let Some((pos, rot)) = revive::point(world, presence.scene, group, config) else {
+        return Ok(());
+    };
+
+    let dest = TransferDest::Pos {
+        scene_id: presence.scene_id,
+        pos,
+        rot: Some(rot),
+    };
+    begin_transfer(world, ctx.player, dest, TransferReason::GalleryBack)?;
+
+    let evt = ScriptEvent {
+        param1: ctx.uid.0.into(),
+        param2: group.0.into(),
+        param3: config.0.into(),
+        ..ScriptEvent::default()
+    };
+    let kind = EventType::PlayerBackGalleryRevivePoint;
+    raise_on_control_group(world, gallery, kind, evt);
 
     Ok(())
 }
@@ -162,6 +225,66 @@ mod tests {
         let retcode = interrupt(&mut harness, OWNER, TIMED);
 
         assert_eq!(retcode, Retcode::SUCC);
+    }
+
+    fn back_reborn(harness: &mut Harness, id: GalleryId) {
+        let req = BackRebornGalleryReq {
+            gallery_id: id.0,
+            ..BackRebornGalleryReq::default()
+        };
+        harness.notify(OWNER, req);
+    }
+
+    #[test]
+    fn back_reborn_sends_the_player_to_the_revive_point_and_tells_the_control_group() {
+        let mut harness = Harness::new();
+        started(&mut harness, TIMED);
+        harness.sequence();
+
+        back_reborn(&mut harness, TIMED);
+
+        let entering = harness.entering(OWNER).expect("a transfer back");
+        assert_eq!(entering.reason, TransferReason::GalleryBack);
+        assert_eq!(entering.dest.scene_id, BIG_WORLD);
+        assert_eq!(
+            (entering.dest.pos, entering.dest.rot),
+            (REVIVE_POS, REVIVE_ROT)
+        );
+        assert_eq!(harness.sequence(), [format!("9 back {} 9 901", OWNER.0)]);
+    }
+
+    #[test]
+    fn back_reborn_of_an_unknown_or_stopped_gallery_moves_nobody() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        harness.sequence();
+
+        back_reborn(&mut harness, GalleryId(4242));
+        back_reborn(&mut harness, TIMED);
+
+        assert!(harness.entering(OWNER).is_none());
+        assert!(harness.sequence().is_empty());
+    }
+
+    #[test]
+    fn back_reborn_without_a_revive_point_or_mid_transfer_does_nothing() {
+        let mut pointless = Harness::new();
+        started(&mut pointless, BALLOON);
+        back_reborn(&mut pointless, BALLOON);
+
+        let mut moving = Harness::new();
+        started(&mut moving, TIMED);
+        let player = moving.player(OWNER);
+        let dest = TransferDest::Born {
+            scene_id: OTHER_SCENE,
+        };
+        begin_transfer(&mut moving.world, player, dest, TransferReason::Gm).unwrap();
+        moving.sequence();
+        back_reborn(&mut moving, TIMED);
+
+        assert!(pointless.entering(OWNER).is_none());
+        assert_eq!(moving.entering(OWNER).unwrap().reason, TransferReason::Gm);
+        assert!(moving.sequence().is_empty());
     }
 
     #[test]
