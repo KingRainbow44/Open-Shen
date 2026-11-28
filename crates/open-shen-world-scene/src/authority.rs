@@ -42,6 +42,10 @@ pub struct AuthorityPrefs {
     pub closest: bool,
 }
 
+/// Official `setAuthorityPeerId` before `enterScene`: a `Viewer` spawn starts on this peer.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthoritySeed(pub PeerId);
+
 /// Official `canChangeAuthority` false: no rule, script or view moves the holder.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AuthorityLocked;
@@ -55,7 +59,7 @@ pub(crate) const STALE_CHECK_PERIOD: Duration = Duration::from_secs(1);
 /// Official `last_force_refresh_authority_time_map_`: a stale player's re-pick waits over this.
 const FORCED_REFRESH_GAP_MS: u64 = 3_000;
 
-/// A script-forced `Viewer` holder, kept in the scene until it sees the entity or goes silent.
+/// A forced or seeded `Viewer` holder, kept in the scene until it sees the entity or goes silent.
 #[derive(Component, Clone, Copy, Debug)]
 struct ForcedAuthority;
 
@@ -63,11 +67,24 @@ struct ForcedAuthority;
 #[derive(Component, Clone, Debug, Default)]
 struct ForcedRefreshes(BTreeMap<Uid, UnixMillis>);
 
-/// The authority a new entity starts with, or None while no player holds a peer.
-pub(crate) fn initial_authority(world: &World, entity: Entity) -> Option<PeerId> {
+/// Each spawn's first holder; a seeded one is held as forced until its player sees it.
+pub(crate) fn seat_spawned(world: &mut World, spawned: &[Entity]) {
     let players = Players::read(world);
-    let viewers = players.viewers_of(world, entity);
-    starting_authority(world, &players, entity, &viewers)
+    for entity in spawned {
+        let viewers = players.viewers_of(world, *entity);
+        let held = starting_authority(world, &players, *entity, &viewers);
+        let seed = world.entity_mut(*entity).take::<AuthoritySeed>();
+        match held {
+            Some(peer) => world.entity_mut(*entity).insert(Authority(peer)),
+            None => world.entity_mut(*entity).remove::<Authority>(),
+        };
+
+        // Official moves a seeded holder only on its `onExitPlayerView`, after a first sight.
+        let seeded = seed.is_some_and(|seed| held == Some(seed.0));
+        if seeded && movable(world, *entity) {
+            world.entity_mut(*entity).insert(ForcedAuthority);
+        }
+    }
 }
 
 /// Official `beforeEnterPlayerView`, unannounced: an unheld entity's viewers and `entering` pick.
@@ -133,9 +150,11 @@ fn starting_authority(
     match *world.get::<AuthorityRule>(entity)? {
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
-        AuthorityRule::Viewer => {
-            group_holder(world, entity).or_else(|| claimant(world, players, entity, viewers))
-        }
+        AuthorityRule::Viewer => world
+            .get::<AuthoritySeed>(entity)
+            .map(|seed| seed.0)
+            .or_else(|| group_holder(world, entity))
+            .or_else(|| claimant(world, players, entity, viewers)),
         AuthorityRule::Follow(leader) => leader_holder(world, leader),
     }
 }
@@ -962,6 +981,24 @@ mod tests {
                 pos,
                 rot: Vec3::ZERO,
             },
+            visibility: Visibility::Range(VisionLevel::Normal),
+            authority: AuthorityRule::Viewer,
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: open_shen_proto::game::VisionType::MEET,
+            param: 0,
+        };
+
+        spawn_entities(&mut harness.world, vec![(Some(entity), spec)], meet).unwrap()[0]
+    }
+
+    fn spawn_seeded(harness: &mut testing::Harness, scene: Entity, seed: PeerId) -> Entity {
+        let entity = harness.world.spawn(AuthoritySeed(seed)).id();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Monster,
+            transform: Transform::default(),
             visibility: Visibility::Range(VisionLevel::Normal),
             authority: AuthorityRule::Viewer,
             id: SpawnId::Allocate,
@@ -2059,6 +2096,50 @@ mod tests {
         let shown = appeared_authority(&mut harness, summon);
         let each = |uid| (Recipient::Player(uid), 1);
         assert_eq!(shown, [each(harness.owner), each(Uid(20))]);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_seeded_spawn_appears_on_its_seed_unannounced() {
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_authority);
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(30.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        harness.clear_sent();
+
+        let summon = spawn_seeded(&mut harness, scene, PeerId(1));
+        harness.tick();
+
+        let shown = appeared_authority(&mut harness, summon);
+        let each = |uid| (Recipient::Player(uid), 1);
+        assert_eq!(shown, [each(harness.owner), each(Uid(20))]);
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+        assert!(harness.world.get::<AuthoritySeed>(summon).is_none());
+    }
+
+    #[test]
+    fn a_seed_that_does_not_see_its_spawn_keeps_it_until_it_has_seen_it() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(500.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        harness.clear_sent();
+
+        let summon = spawn_seeded(&mut harness, scene, PeerId(1));
+        harness.tick();
+
+        assert_eq!(viewers_of(&harness.world, summon), [Uid(20)]);
+        assert_eq!(
+            harness.world.get::<Authority>(summon),
+            Some(&Authority(PeerId(1)))
+        );
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
     }
 

@@ -5,7 +5,7 @@ use open_shen_proto::game::{MotionState, VisionType};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Uid, Vec3};
 
 use crate::aoi::{Visibility, place_spawned, remove_despawned, set_visibility};
-use crate::authority::{Authority, AuthorityRule, initial_authority};
+use crate::authority::{Authority, AuthorityRule, seat_spawned};
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene, unmarked};
 use crate::info::{
@@ -127,13 +127,8 @@ fn spawn(
         }
     }
     place_spawned(world, &spawned, vision, except);
-    // After placing: a viewer-ruled entity goes to whoever sees it.
-    for entity in &spawned {
-        match initial_authority(world, *entity) {
-            Some(peer) => world.entity_mut(*entity).insert(Authority(peer)),
-            None => world.entity_mut(*entity).remove::<Authority>(),
-        };
-    }
+    // After placing: a viewer-ruled entity goes to its seed or whoever sees it.
+    seat_spawned(world, &spawned);
     Ok(spawned)
 }
 
