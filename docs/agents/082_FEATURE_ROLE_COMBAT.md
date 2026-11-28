@@ -38,8 +38,9 @@ field numbers 009 says are verified from the client before use. Official 3.4 has
 nothing here has an official reference.
 
 Round 1 is built: the season, the 4700 gate, the cast pick starting a saved run, the data notify
-and the coin prop (see "Progress"). Acts, the settle, coin changes and rewards are later
-rounds.
+and the coin prop. Round 2 adds the act team, the start fight and stage quit requests, coin
+changes with 7853 and the act settle's field 677 (see "Progress"). Rewards, rentals, cards and
+settings are later rounds.
 
 ## The client module
 
@@ -63,12 +64,12 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 231 | `IGGJFNFIJGK` | 6 uint32, 7 uint64 | |
 | 300 | `OCNLCOOICGL` | 5 retcode, 6 []uint32, 12 []uint32 | reply |
 | 312 | `AHIBKDBKPHJ` | 13 `DEOJOFKEACJ` | **the data notify** (below) |
-| 1375 | `OBBOGNIJBJO` | 8 retcode | reply |
+| 1375 | `OBBOGNIJBJO` | 8 retcode | act team reply (24372) |
 | 1524 | `KFLALPNHNOJ` | 4 `BACBOCKIJAI` (card), 6 retcode | card reply |
 | 1681 | `GPODGEIMNFC` | 10 retcode, 12 []`PDJNNEDIOFJ` | friend list with `role_combat_round`, `role_combat_difficulty_id`, `role_combat_star_count` |
 | 1914 | `GEOGJHAGJNJ` | 14 retcode | reply |
 | 3330 | `PEMADOPCNDP` | 5 retcode | reply |
-| 3556 | `IEDLDMJPHEB` | 4 retcode | reply |
+| 3556 | `IEDLDMJPHEB` | 4 retcode | start fight reply (29804) |
 | 3590 | `PIHMOFOOLDE` | 7 []`GCCJEBEDFMM` (`mark_avatar_result`, `card_result`, `coin_result`, `avatar_result`, `avatar_available_count_result`, `is_add`) | chance effect results |
 | 3785 | `EBONLPEGDNB` | 10 uint32, 14 retcode | reply |
 | 5533 | `MGFNENECEBL` | 1 retcode | reply |
@@ -80,7 +81,7 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 7265 | `GANGGJFIPNI` | 11 retcode | reply |
 | 7303 | `KLMPPAGHMFD` | 1 retcode, 15 `DEOJOFKEACJ` | reply carrying the whole run |
 | 7481 | `LBKPJOIBGDM` | 6 retcode | reply |
-| 7853 | `BKEFDMBIKBO` | 2 coin change reason, 11 uint32, 12 uint32 (the coin token) | coin change notify |
+| 7853 | `BKEFDMBIKBO` | 2 coin change reason, 11 uint32 (unread by the handler), 12 uint32 (the coin token) | coin change notify |
 | 8280 | `JFLJDPIFDDI` | 14 retcode | reply |
 | 8467 | `MDCMODCENDP` | 10 retcode, 14 []uint32 | reply |
 | 8572 | `HJLODKMIAIJ` | 14 retcode | reply |
@@ -89,10 +90,10 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 9294 | `PMHNJCAEGFL` | 6 [] {11 []`Uint32Pair`, 7 `FriendBrief`}, 11 retcode | rent record reply |
 | 9452 | `OOOANFBLBOE` | 11 retcode | reply |
 | 9870 | `JCHNEKGOGIN` | 3/4/8/14 []uint32, 12 retcode | |
-| 20120 | `JLIFGIDPJLM` | 7 []level (`CPDAPFOIFLG`), 8 []uint32, 10 `difficulty_id`, 11 uint32, 13 retcode | likely the season start reply |
+| 20120 | `JLIFGIDPJLM` | 7 []level (`CPDAPFOIFLG`), 8 []uint32, 10 `difficulty_id`, 11 uint32, 13 retcode | run-end summary for the surrender page; its request is not found |
 | 20617 | `MLNOGCFDKNE` | 14 retcode | reply |
 | 21192 | `NHFNNNLMHIL` | 10 retcode | reply |
-| 21673 | `ODJEFJCNHKD` | 11 retcode | reply |
+| 21673 | `ODJEFJCNHKD` | 11 retcode | stage quit reply (23111) |
 | 22012 | `LFDCONNGIED` | 12 retcode | reply |
 | 23274 | `KKDLDGEFIDL` | 11 retcode, 15 [] {12 []rent avatar, 3 `FriendBrief`, 15 `reason` RENT_SUCC/RENT_LIMIT/RENT_REPEATED} | friend rent reply |
 | 23922 | `PEJBBHFHJOG` | 10 `avatar_guid`, 14 retcode | reply |
@@ -134,7 +135,7 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 6462 | `KKLKJBPIHEI` | 26 `is_show_brief_card_event_case`, 675 `bgm_id`, 1439 `red_point`, 1705 `is_show_animation`, 1867 `is_show_detail_build` | personal setting |
 | 8230 | `NEDFACDHGAM` | 2 uint32 | |
 | 23205 | `NENOMAGIJLH` | 5 uint32 | |
-| 24372 | `HMLLDLCDGJD` | 7 []uint32 | |
+| 24372 | `HMLLDLCDGJD` | 7 []uint32 | the act team (below) |
 | 25191 | `ECBLAJNNLOP` | 10 bool | |
 | 26127 | `FIOGJPDMEJC` | 7 []uint32, 15 []uint32 | |
 | 26711 | `NEHJNLHLONM` | 2 `index` | |
@@ -194,12 +195,23 @@ support character): every Theater character is a mirror of a source, like the to
   module's sender, which writes the list to field 12 and the difficulty to field 8. Each pick is
   one of an own character (`avatar_id`), a trial guest (`trial_config_id`, a
   `TrialAvatarExcelConfigData` id from the season's cast config) or a friend's support character
-  (`rent_avatar_id`), plus a bool. The reply is not settled; 20120 (levels, difficulty) and 7303
-  (whole run) are the candidates.
+  (`rent_avatar_id`), plus a bool. The reply is not settled; 7303 (whole run) is the candidate.
+- **Act team and fight.** The team page's start button sends 24372 with up to four avatar ids at
+  7; its reply 1375 (retcode at 8) posts event 1799, whose animation coroutine then sends the
+  empty 29804; its reply 3556 (retcode at 4) posts event 1794, which closes the page. Which act
+  dungeon the fight then enters is not in the tables (079).
+- **Stage quit.** The dungeon quit hook sends the empty 23111 and keeps a callback that the reply
+  21673 (retcode at 11) runs. 20120 sets the surrender page's pending flag (shown on event 474)
+  and carries the run-end summary; the request that asks for it was not found.
+- **Act end page buttons.** Again 4559, leave 4666, reset 25643, refresh cast 614, check end
+  20463, back trace 27539 (after a confirm dialog), next act or back to rest 666 or 29278; on
+  the enter page, review 7683, support 21938, perform 29957 or 2740. None is built yet.
 - **Act settle.** An act's fight ends in `DungeonSettleNotify` with field 677: the settle info
   (2 the act result `DNEGNBJNIHA`, 5 [] {10, 4 coin, 7 bool, 15 is_finish}, 3 []uint32,
-  11 `avatar_guid_list`, 13 []uint64, 6 `difficulty_id`, 7 the coin, 9 a third message,
-  12 `use_time`, 14 and 4 bools, 15 uint32). 25787 carries the same act result on its own.
+  11 `avatar_guid_list`, 13 []uint64, 6 `difficulty_id`, 7 the coin, 9 an enum, 12 `use_time`,
+  4 a bool, 14 a bool that skips the act end page, 15 uint32). The act result's own field 7 is
+  its `difficulty_id`. 25787 carries the same act result on its own at 4 and only posts event
+  1817; no listener of 1817 was found in the Theater's pages, so 25787 is not sent yet.
 - **Coin.** 7853 carries the coin with a reason: `INIT`, `LEVEL_REWARD`, `CARD_COST`,
   `CHANCE_EFFECT`, `GM`, `BONUS_REBATE`, `TAROT_LEVEL_REWARD`. `RoleCombatCoin` (player prop
   10053) is a separate player prop; how it relates to the in-run coin is open question 5.
@@ -290,7 +302,8 @@ pub struct Run {
 }
 ```
 
-Round 1 builds the subset it needs: `CastSource` without `Rented` (no rental exists yet),
+Round 2 uses the protocol's `RoleCombatCoinChangeReason` in place of `CoinReason`. Round 1 builds
+the subset it needs: `CastSource` without `Rented` (no rental exists yet),
 `RoleCombat { run }` only, and `Run` with its `schedule` beside the difficulty, state, cast and
 coin. The rest joins with the round that uses it.
 
@@ -314,9 +327,22 @@ pub(crate) fn validate_cast(
 impl Run {
     /// Round 1: the opening coin is server-only (079), so a run starts at 0.
     pub(crate) fn start(schedule: ScheduleId, difficulty: DifficultyId, cast: Vec<CastSource>) -> Self;
-    pub(crate) fn change_coin(&mut self, delta: i64, reason: CoinReason) -> Result<u32, Retcode>;
+    /// `None` when nothing changed; the bounds are the two coin retcodes.
+    pub(crate) fn change_coin(&mut self, delta: i64) -> Result<Option<u32>, Retcode>;
+    /// Not built: what an act's end moves the run to is open question 9.
     pub(crate) fn finish_act(&mut self, outcome: ActOutcome) -> RunState;
 }
+
+/// Checks a 24372 team: one to four distinct avatars, each in the cast (a guest by its avatar).
+pub(crate) fn check_fight_team(
+    run: &Run,
+    team: &[u32],
+    trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
+) -> Result<Vec<AvatarId>, Retcode>;
+
+/// Pays the act's coin, then builds 677's info; `None` outside a run.
+pub fn on_act_settled(world: &mut World, player: Entity, use_time: u32)
+    -> Option<RoleCombatSettleInfo>;
 ```
 
 - **Login.** Send 312 (`RoleCombatDataNotify`, burst rank 7000) with the current run, or an
@@ -334,10 +360,20 @@ impl Run {
   client's sender waits on no reply and the reply is not settled (open question 2), so round 1
   answers 5537 with nothing; a refusal is only logged. The difficulty open states 5017 and 6021
   and a cast size per difficulty are not checked yet: the size column is unconfirmed.
+- **Act team.** 24372 answers 1375: `SUCC` for a team `check_fight_team` accepts, `FAIL` outside
+  a run or for an empty, repeated or fifth slot, `CAN_NOT_FIND_AVATAR` for an avatar outside the
+  cast. The team is checked, not stored: nothing reads it until an act runs.
 - **Act.** Entering an act enters the act's dungeon (149 to 151) through 050, with mirror avatars
-  as in the tower. `on_dungeon_settled` fills field 677 from the run and advances it.
-- **Coin.** Every change sends 7853 with its reason; `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` and
-  `_NOT_ENOUGH` bound it.
+  as in the tower. Which dungeon an act loads is server-only (079), so round 2 answers 29804 with
+  3556 `FAIL` and enters nothing (agent pick). When the act's dungeon settles, the game's seam
+  asks `on_act_settled` for field 677 on a `DUNGEON_ROLE_COMBAT` dungeon whose detail is still
+  empty: the run's difficulty (in the info and its act result), its coin and the use time. The
+  run state is left as it is: what an act's end moves it to is open question 9.
+- **Stage quit.** 23111 answers 21673 `SUCC` during a run and `FAIL` without one. Leaving the
+  dungeon itself stays with 050's own quit; the run is kept, as nothing says a quit ends it.
+- **Coin.** Every change sends 7853 with its reason and then 312; a change of 0 sends nothing;
+  `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it. The act's
+  `LEVEL_REWARD` is server-only, so an act pays 0 (079); `INIT` stays 0 as in round 1.
 - **Settings.** 6462 stores the five personal settings and 7142 echoes them back.
 - Card events, chance effects, tarot exchange, friend rental and the record handbook follow once
   their pairs are recovered; until then their requests answer a plain refusal, as 062's
@@ -358,7 +394,7 @@ The 7.2 dump names only `RoleCombatSettleInfo` (and three of its fields: `avatar
 `use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677; every other Theater message is
 unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with the client
 reading that backs it. Every field number is read from the 7.2 client's own parser or writer, not
-from the obfuscated layouts (009). Base commands 1880 and 1881; v72 goldens in
+from the obfuscated layouts (009). Base commands 1880 to 1888; v72 goldens in
 `v72/tests/golden.rs`.
 
 | Base | 7.2 | Fields mapped (7.2 number) | Read from |
@@ -367,11 +403,19 @@ from the obfuscated layouts (009). Base commands 1880 and 1881; v72 goldens in
 | `RoleCombatData` | `DEOJOFKEACJ` | `level_id` 2, `coin` 3, `avatar_list` 4, `state` 5 | parser 0x149825840 |
 | `RoleCombatAvatar` | `DEECMIMOJKH` | `avatar_type` 1, `costume_id` 5, `avatar_level` 6, `avatar_id` 10 | parser 0x1543DAD00 |
 | `RoleCombatSelectAvatarReq` | 5537 `NBDPFMMKDJG` | `pick_list` 12, `difficulty_id` 8 | writer 0x151A5AD40, codec tag 98 |
-| `RoleCombatAvatarPick` | `PBKHIJDDBKM` | oneof `detail`: `trial_config_id` 2, `avatar_id` 5, `rent_avatar_id` 11 | writer 0x15283D560 |
+| `RoleCombatAvatarPick` | `PBKHIJDDBKM` | oneof `detail`: `trial_config_id` 2, `avatar_id` 5, `rent_avatar_id` 11 (v72 writes them as plain fields, as the generator does) | writer 0x15283D560 |
+| `RoleCombatCoinChangeNotify` | 7853 `BKEFDMBIKBO` | `reason` 2, `coin` 12 | handler 0x149D787A0, tags 16 and 96 |
+| `RoleCombatCoinChangeReason` | `MNMDKGBEEKN` | values 1 to 7 (base adds `NONE` 0) | the 7.2 enum |
+| `RoleCombatSetFightTeamReq`, `Rsp` | 24372 `HMLLDLCDGJD`, 1375 `OBBOGNIJBJO` | `avatar_id_list` 7 (packed), `retcode` 8 | sender 0x149D84DC0, handler 0x149D77D80 |
+| `RoleCombatStartFightReq`, `Rsp` | 29804 `CFJFJDNGOPM`, 3556 `IEDLDMJPHEB` | empty, `retcode` 4 | sender 0x149D7E510, handler 0x149D78970 |
+| `RoleCombatQuitStageReq`, `Rsp` | 23111 `MGLLAGMIJAD`, 21673 `ODJEFJCNHKD` | empty, `retcode` 11 | sender 0x149D85350, handler 0x149D819D0 |
+| `RoleCombatSettleInfo` | `LNHPNLGHINM` (`DungeonSettleNotify` 677) | `act_result` 2, `difficulty_id` 6, `coin_num` 7, `use_time` 12 | parser 0x14B6AB530 |
+| `RoleCombatActResult` | `DNEGNBJNIHA` | `difficulty_id` 7 | parser 0x148C370F0 (tag 56) |
 | `RoleCombatState`, `RoleCombatAvatarType` | `EJADLDCFKHO`, `JOCFDGNABEJ` | values 0 to 5, 0 to 3 | the 7.2 enums |
 
-Left unmapped, since nothing round 1 sends needs them: the run's fields 1, 6 to 15, 446 and 555,
-the cast entry's uint32 at 9 and the pick's bool at 4. The parser of `DEOJOFKEACJ` confirms every
+Left unmapped, since nothing rounds 1 and 2 send needs them: the run's fields 1, 6 to 15, 446
+and 555, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's
+3, 4, 5, 9, 11, 13, 14 and 15, and the rest of the act result. The parser of `DEOJOFKEACJ` confirms every
 field number of the layout table above.
 
 The run's field 1 is not the season: the apply checks a larger value with a lookup (0x152163B70)
@@ -380,21 +424,26 @@ that asks whether it is one of the current schedule's difficulty ids, so field 1
 
 ## Server-only data
 
-The Theater's act scenes and their scripts, the monster roll per act, the opening coin and the
-rewards actually paid are only on the official server: `079#imaginarium-theater-acts-and-scenes`.
+The Theater's act scenes and their scripts, the dungeon each act enters, the monster roll per act,
+the opening coin, each act's coin and the rewards actually paid are only on the official server:
+`079#imaginarium-theater-acts-and-scenes`.
 
 ## In-game checks
 
 Recorded unticked under FUT-11 in `docs/CATALOGUE.md`: the page opening on the current season
-with the empty run of the login burst, the cast pick starting a run that 312 carries, and an act
-settling with the Theater's result screen (a later round).
+with the empty run of the login burst, the cast pick starting a run that 312 carries, an act
+settling with the Theater's result screen, and from round 2: exiting a run through the stage
+quit, entering act 1 (the team accepted, then the refused start fight) and finishing act 1 with
+the result screen showing the coin (waits on the act's dungeon).
 
 ## Open questions
 
 1. Answered (orchestrator assumption, q263): Open Shen names chosen from the client module's
    handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 44 requests and 57 handlers do not pair by cmd id, and
-   the client's send path takes no reply type. Needs the reply handlers' callers or a capture.
+   the client's send path takes no reply type. Paired in round 2 by the page code around each
+   send: 24372 and 1375, 29804 and 3556, 23111 and 21673. The 5537 reply is still open: 20120
+   turned out to be the surrender page's run-end summary, so 7303 is the only candidate left.
 3. Assumed (q264): at login and on every run change. Whether official also sends it on opening
    the page is still open.
 4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 is a difficulty id of
@@ -409,6 +458,14 @@ settling with the Theater's result screen (a later round).
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
    client, so round 1 bounds a pick only by its sources.
+9. What an act's end does to the run: the state it moves to, the current act, and whether a lost
+   act ends the run. Round 2 leaves the run unchanged after a settle.
+10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
+    Round 2 builds no give-up; the stage quit (23111) is the only way out of an act.
+11. Which dungeon (149 to 151) each act enters, and 7853's field 11, which the 7.2 handler never
+    reads.
+12. The season reset while online: round 1 drops a stale run at login; nothing in the client
+    shows a push at the schedule boundary, so round 2 keeps that.
 
 ## Progress
 
@@ -423,3 +480,14 @@ settling with the Theater's result screen (a later round).
   and after the pick, and the coin prop. Not built: the 5537 reply (open question 2), acts and
   their dungeons, the settle, coin changes, rewards, rentals, cards, settings, the handbook, the
   difficulty open states 5017 and 6021, and the cast size (open question 8); later rounds.
+- [11-28-2026] (02:35:37) Round 2 on `feat/feature-role-combat-round-2`: base and v72 mapping of
+  7853, 24372 and 1375, 29804 and 3556, 23111 and 21673, and `DungeonSettleNotify` 677 with its act
+  result's difficulty, from the 7.2 parsers and senders (goldens, `names.toml`; base keeps the old
+  `role_combat_settle_info_unknown_` at 40 and adds the info at 63, as a type change breaks the
+  lock); retcodes 1602 and 1603; `check_fight_team`, `Run::change_coin`, the act team, start fight
+  and stage quit handlers, 7853 on every coin change, and `on_act_settled` behind the game's
+  dungeon seam. The generator's `--check` went stale on protocol main: `RoleCombatAvatarPick` is now
+  written as the plain fields the generator emits (same wire; base keeps the oneof), and the act
+  result maps its difficulty at 7 so the generator keeps it. Not built: the act dungeon (29804
+  refused), the give-up request, the run state after a settle, 25787, the 5537 reply (open
+  questions 2 and 9 to 12), rewards, rentals, cards, settings and the handbook; later rounds.

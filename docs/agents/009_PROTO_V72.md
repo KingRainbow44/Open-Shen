@@ -4586,3 +4586,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     scene jump and init, arrangement, resource, plant, picture frame, bgm, module and limited shop
     replies and notifies, `HomeKickPlayerRsp`, the online status and group record replies and on
     through the rest of the alphabet.
+- [11-28-2026] (02:35:37) `feat/feature-role-combat-round-2` (plan 082): the generator's
+  `--check` was stale on protocol main, since `RoleCombatAvatarPick` was committed as a oneof the
+  generator writes as three plain fields. The v72 file now holds the plain fields (same wire; base
+  keeps the oneof), and `RoleCombatActResult` maps `difficulty_id` at 7 from its 7.2 parser, as
+  the generator leaves out a message with no mapped field. `--check` passes again.
