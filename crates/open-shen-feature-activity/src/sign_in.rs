@@ -812,6 +812,18 @@ mod tests {
     }
 
     #[test]
+    fn the_spawn_daily_refresh_after_the_login_refresh_sends_no_tags() {
+        let mut harness = Harness::with_op(gem_tables());
+        harness.sent();
+
+        daily_refresh(&mut harness, NOW);
+
+        let tags: Vec<OpActivityStateNotify> = harness.sent_of();
+        assert!(tags.is_empty());
+        assert_eq!(sign_ins(&harness).0[&SCHEDULE].sign_in_count, 1);
+    }
+
+    #[test]
     fn a_level_up_meeting_the_cond_signs_in_and_resends_the_tags() {
         let mut harness = Harness::with_op(gem_tables());
         harness.set_level(5);
