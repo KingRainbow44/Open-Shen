@@ -2345,7 +2345,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - unit-tested: world-scene `entering_a_weather_area_needs_it_open_and_ignores_position`
 - [x] **WLD-83** With `[game.world] climate_meter` on (on by default; off stops the meter), standing
   in a cold or other climate area fills the climate meter each second, with the area buffs and the
-  type's debuffs.
+  type's debuffs, at the rates of the pack's `Server/ConfigClimate.json` (none rise without it).
   - unit-tested: world-scene `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
     `entering_another_type_scales_the_meter_and_takes_the_type`,
     `a_type_without_a_speed_holds_its_meter`,
@@ -2357,17 +2357,18 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `walking_into_an_area_takes_its_id_and_type_and_emits_a_change`,
     `only_a_new_area_id_emits_an_area_change`,
     `the_area_at_a_position_prefers_the_previous_type_then_any_other`
-  - partial: meter rates and buffs copied once from the 7.2 client's `ConfigClimate` / not read
-    from the pack's `Server/ConfigClimate.json`, which carries the same values (039 task)
-  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
+  - unit-tested: resources `the_common_block_and_each_template_speed_read_by_type_code`,
+    `a_fractional_damping_time_rounds_to_the_millisecond`,
+    `a_type_two_templates_name_or_an_unknown_type_fails_the_read`
+  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
     the cold debuff shows, then the second debuff once full.
 - [x] **WLD-362** Outside every climate area the meter waits out the damping second, then drains and
   the debuffs drop.
-  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
+  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
     meter drains and the debuffs drop.
 - [x] **WLD-363** The meter rides in the player props (10035 to 10038) and resumes from its saved
   value after a relog.
-  - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
 - [x] **WLD-84** Climate resistance (world-ability's resist sum) scales the meter's rise and fade,
@@ -2389,8 +2390,9 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `the_trans_climate_types_and_their_enter_reasons_follow_official`,
     `a_full_trans_climate_meter_resets_and_asks_for_the_areas_transfer`,
     `a_full_meter_of_another_type_moves_nobody`,
-    `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`
-  - [x] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
+    `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`,
+    `an_empty_trans_meter_is_never_full_even_without_a_climate_config`
+  - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
     (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills the
     player is moved to the nearest unlocked trans point of that area with enter reason 73 (75 in
     area 7), and the meter starts again from empty.
