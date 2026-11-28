@@ -4092,8 +4092,13 @@ fn the_real_pack_group_link_bundles_match_the_7_2_data() {
         (GroupId(133001184), 27)
     );
     assert!(camp.is_default_show_mark);
+    assert!(camp.is_default_activate);
     let defaults = tables.group_link_bundles.iter();
-    assert_eq!(defaults.filter(|row| row.is_default_activate).count(), 0);
+    assert_eq!(defaults.filter(|row| row.is_default_activate).count(), 153);
+    let overlay = fs::read(config.path.join("Server/GroupLinksBundleDefault.json")).unwrap();
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&overlay).unwrap();
+    let off = rows.iter().filter(|row| row["isDefaultActivate"] == false);
+    assert_eq!((rows.len(), off.count()), (209, 56));
     let paid = tables.group_link_rewards.iter();
     assert_eq!(paid.filter(|row| row.drop_id.0 != 0).count(), 6);
 }
