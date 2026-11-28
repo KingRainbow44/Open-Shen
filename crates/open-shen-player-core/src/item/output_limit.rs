@@ -171,8 +171,8 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        DAILY_LIMIT, DULL_BLADE, FINE_ORE, Harness, MYSTIC_ORE, NOW, ORE, PERSISTENT_LIMIT, UID,
-        UNCAPPED_LIMIT,
+        DAILY_LIMIT, DULL_BLADE, FINE_ORE, HUNTERS_BOW, Harness, MYSTIC_ORE, NOW, ORE,
+        PERSISTENT_LIMIT, UID, UNCAPPED_LIMIT,
     };
     use crate::intent::SendOverflowMail;
     use crate::item::{GrantOrMail, check_grant, count, grant, grant_or_mail};
@@ -258,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn a_weapon_counts_against_its_rank() {
+    fn two_weapons_of_one_rank_share_its_count() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let reason = limited(PERSISTENT_LIMIT);
@@ -267,7 +267,8 @@ mod tests {
             index: 1,
         };
 
-        grant(&mut harness.world, player, &[line(DULL_BLADE, 2)], reason);
+        grant(&mut harness.world, player, &[line(DULL_BLADE, 1)], reason);
+        grant(&mut harness.world, player, &[line(HUNTERS_BOW, 1)], reason);
         let report = grant(&mut harness.world, player, &[line(DULL_BLADE, 1)], reason);
 
         assert_eq!(report.lost, [line(DULL_BLADE, 1)]);
