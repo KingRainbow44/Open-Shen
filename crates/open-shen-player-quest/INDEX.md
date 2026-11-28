@@ -20,7 +20,7 @@ deduction pages, the quest notifies and the quest save part.
   the shape findings by main quest type.
 - `examples/quest_chain_check.rs`: Walks every main with `chain::ChainCheck` and writes
   `docs/wiki/missing-resources/quest-chain-check.md` (stalls by reason, the 3.4 stalls, touchpoint
-  totals, broken execs) and the per-step JSON to the path it is given.
+  totals, global vars group Lua writes, broken execs) and the per-step JSON to the path it is given.
 - `proto/save.proto`: Save messages `QuestCompBin`, `SubQuestBin`, `ParentQuestBin`,
   `InferenceWordBin`, `ChapterBin`, `TalkCompBin`, `GivingCompBin`, `GivingRecordBin`; pinned by
   `proto/schema.lock`.
