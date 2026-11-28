@@ -2913,5 +2913,5 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - Superseded from 09:05:32: "each replacing that scene's state" (layers add to the defaults,
     groups replace), "only once a layer was set, so an untouched save sends none" (every layer
     scene gets an info now) and "Not sent: `unlock_map_layer_group_list`" (sent).
-  - In-game: QST-289 (7719213, layer 3701 and its group 37 shown; moved off QST-217), ACC-293
+  - In-game: QST-290 (7719213, layer 3701 and its group 37 shown; moved off QST-217), ACC-293
     (walking into a locked group, and a guest going home), PRO-312 (the two ids), none run.
