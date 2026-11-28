@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
     GCGArenaDeckInfo, GCGArenaHistoryDeckBriefInfo, GCGArenaHistoryDeckDetailInfo,
     GCGArenaHistoryScheduleInfo, GCGArenaScheduleBriefInfoNotify, GCGArenaScheduleDetailInfo,
@@ -247,8 +248,14 @@ pub(crate) fn on_start(
     ctx: &HandlerCtx,
     req: GCGStartArenaChallengeReq,
 ) -> GCGStartArenaChallengeRsp {
+    let in_mp = WorldFacts::of(world, ctx.player).in_mp();
     let (done, info) = edit(world, ctx.player, |arena| {
-        (start(arena, req.schedule_id), detail(arena))
+        let done = if in_mp {
+            Err(Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE)
+        } else {
+            start(arena, req.schedule_id)
+        };
+        (done, detail(arena))
     });
     GCGStartArenaChallengeRsp {
         schedule_detail_info: Some(info),
@@ -538,6 +545,27 @@ mod tests {
         assert!(arena.in_challenge);
         assert_eq!((arena.wins, arena.fails, arena.best_wins), (0, 0, 2));
         assert_eq!(start(&mut arena, ARENA_SCHEDULE), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_start_in_co_op_is_refused_with_its_own_retcode() {
+        let mut harness = Harness::new();
+        let co_op = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert((with_deck(), co_op));
+        let req = GCGStartArenaChallengeReq {
+            schedule_id: ARENA_SCHEDULE,
+            ..GCGStartArenaChallengeReq::default()
+        };
+
+        let ctx = harness.ctx(1);
+        let rsp = on_start(&mut harness.world, &ctx, req);
+
+        let refused = Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE;
+        assert_eq!(Retcode(rsp.retcode), refused);
+        assert!(!rsp.schedule_detail_info.unwrap().is_in_challenge);
     }
 
     #[test]
