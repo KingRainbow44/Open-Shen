@@ -14,10 +14,13 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GcgChallengeCompBin`, `GcgTavernCompBin`, `GcgActiveDuelCompBin`, `GcgArenaCompBin` and their
   parts; pinned by `proto/schema.lock`.
 - `src/arena.rs`: The card game arena from the 7.2 client (no official twin): `open_schedule`,
-  `roll_over` (an ended schedule's runs to history), `set_deck` (a copy of a valid saved deck),
-  `start`, `cancel`, `count` (an `ARENA` settle on a run, ended at `ArenaLimits`), `history`,
-  `deck_detail`, and the schedule info, set deck, start, cancel, history, history deck and honor
-  (always empty) handlers; `GCGArenaScheduleBriefInfoNotify` at login.
+  `next_change`, `roll_over` (an ended schedule's runs to history, one entry per schedule, held
+  while an arena duel has yet to settle), `set_deck` (a copy of a valid saved deck), `start`
+  (refused in co-op), `cancel` (both refused during an arena duel), `count` (the active arena
+  duel's settle on its run, ended at `ArenaLimits`), `history`, `deck_detail`, and the schedule
+  info, set deck, start, cancel, history, history deck and honor (always empty) handlers;
+  `GCGArenaScheduleBriefInfoNotify` at login, re-sent by a wall timer at each schedule edge and
+  after an arena settle when the schedule changed. A part holding only its schedule is not saved.
 - `src/challenge.rs`: `Settle` and `DuelStats` (multi's settle as plain values), challenge
   judgement against the settle's counters, `settle` (a win finishes each challenge once and
   returns its reward, never a forbidden one; proficiency as official, a level kind only on its
@@ -129,7 +132,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/testing.rs`: Test-only `Harness`: one restored player over a hand-built card game pack,
   `CreateDuel`, `LeaveDungeon`, `BackToDuel`, `GiveUpDuel`, `RefreshTavernCats` and the two
   tavern broadcasts captured, the tavern unlock item 107020, a tavern of three regulars on
-  two seatings with their invite points, and two arena schedules with 7.2's value row.
+  two seatings with their invite points, and two arena schedules with 7.2's value row;
+  `advance_to` moves the wall clock and fires the timers due.
 - `src/unlock.rs`: Official `tryUnlockWorldChallenge`, `tryUnlockBossChallenge` and
   `tryUnlockBossLevel` over the world and boss level rows' `unlockCond` (`NONE`, `LEVEL`,
   `QUEST`) and the levels' `condList`: run at login, on a level-up, when 3307 or 3306 opens, when
@@ -153,4 +157,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   tavern NPCs.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every 7.2 face row is one
   face type of its card (gold 1, platinum 2), the 20 deck slots' unlock rules, and the duel
-  dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons.
+  dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons, and
+  both arena tables load with rows, the value row with its fail and win limits (3, 5).

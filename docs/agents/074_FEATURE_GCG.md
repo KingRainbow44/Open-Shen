@@ -204,14 +204,17 @@ pub struct GcgDeckRenamed(pub UnixMillis);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BusinessType { Pvp, Match, TavernChallenge, ConstChallenge, WorldChallenge,
-                        BossChallenge, WeekChallenge, BreakChallenge, Quest, GuideGroup, Other }
+                        BossChallenge, WeekChallenge, BreakChallenge, Quest, GuideGroup, Other,
+                        Arena }
 ```
 
 `BusinessType` maps to the `u32` of `GCGGameBusinessType` when 032's executor builds
 `CreateGcgDuelReq`. `Match` is random player-against-player matching (below). `Gm` is not
-offered. `Arena`, `PveActivity` and `ActivityJourney` belong to activities, which are stub-only:
-a request that would start one answers `FEATURE_CLOSED` and creates nothing. A start of level
-type `NONE`, or of a type past the known ones, answers `FAIL`, as official `startLevel`'s default.
+offered. `Arena` is the card game arena's (GCG-102): its settle counts on the arena run, and no
+start creates one yet. `PveActivity` and `ActivityJourney` belong to activities, which are
+stub-only: a request that would start one answers `FEATURE_CLOSED` and creates nothing. A start
+of level type `NONE`, or of a type past the known ones, answers `FAIL`, as official
+`startLevel`'s default.
 
 ### Deck rules (`deck.rs`, pure)
 
@@ -1172,7 +1175,16 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   arena deck (a copy of the chosen deck's characters and cards with its name, so later deck edits
   do not change it), `is_in_challenge`, the current win and fail counts, the best win count, and
   one history entry per finished schedule (characters and win count per run, best win count).
-  A part whose schedule has ended is moved to history on login and on the next request.
+  A part whose schedule has ended is moved to history on login, on the next request and at the
+  schedule's edge: a wall timer (runtime only, armed on spawn at `next_change`, the nearest
+  schedule start or close after now) rolls the part over and re-sends
+  `GCGArenaScheduleBriefInfoNotify` to the online player when the schedule changed, as tower's
+  schedule timer does. While an arena duel has yet to settle the roll over waits for it, so the
+  duel counts on the run it was played in; its settle then rolls over and re-sends the brief. A
+  duel given up or forgotten without a settle leaves the roll over to the next request or login
+  (agent). A schedule seen again after a wall clock shift joins its history entry rather than
+  adding a second one. A player who never used the arena gets no part saved: a new part holding
+  only its schedule is not inserted (agent).
   Built (`arena.rs`, `model.rs`): `GcgArena { schedule_id, deck: Option<ArenaDeck>,
   in_challenge, wins, fails, best_wins, runs: Vec<ArenaRun>, history: Vec<ArenaHistory> }`,
   `ArenaDeck { name, characters, cards }`, `ArenaRun { deck, wins }` (a run keeps its cards too,
@@ -1192,8 +1204,12 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   071's GCG matching under `matchId` 201 (`check_can_match` reads the arena deck, not the current
   one). `GCGCancelArenaChallengeReq` ends the run as it stands.
   Retcodes: the schedule checks as the set; no deck `GCG_ARENA_DECK_NOT_SET`; a start in a run
-  or a cancel outside one `FAIL`. Both replies carry the schedule detail. Not built: the run's
-  duels (below).
+  or a cancel outside one `FAIL`. A start in co-op (official `isInMpMode`) answers
+  `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346; orchestrator assumption q251, pending the human:
+  base `retcode.proto` carries it, official 3.4 has no arena to show where it is checked). A
+  start or a cancel while an arena duel is active answers `FAIL` (agent), so a run never changes
+  under the duel whose settle counts on it. Both replies carry the schedule detail. Not built:
+  the run's duels (below).
 - `GCGGetArenaScheduleInfoReq`: rolls over, then answers the open schedule's detail
   (`schedule_id`, the deck, `is_in_challenge`, the counts, `best_win_count`), or
   `GCG_ARENA_SCHEDULE_INACTIVE` with none open. `challenge_finish_info` and `look_back_info`
@@ -1220,7 +1236,8 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   names, so its `cur_win_count` is 5 and `cur_fail_count` 4; its `last_get_win_count`,
   `last_get_fail_count` and `schedule_end_time` (7.2 12, 6 and 1) stay unplaced. Official 3.4 has
   no arena and never fills the settle, so nothing is sent until the arena is built.
-  Built: `BusinessType::Arena` (15); `apply_settle` counts an `ARENA` settle on a running run
+  Built: `BusinessType::Arena` (15); `apply_settle` counts the active arena duel's settle (one
+  that names another duel counts nothing) on a running run
   (`arena::count`: a win or a loss, the best win count, the run ended and kept for history at
   either limit, read from `GCGArenaValueExcelConfigData` row 1; a pack without the row never
   ends a run by count) and the matching duel's `GCGSettleNotify` carries `arena_settle`. A settle
@@ -1345,7 +1362,7 @@ before its `GCGOperationRsp` (037 keeps them in order, this crate forwards in ar
 | `GCGLevelExcelConfigData`, `GCGProficiencyRewardExcelConfigData` | growth and proficiency rewards | exist |
 | `GCGWeekLevelExcelConfigData`, `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`, `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData` | stage 3 | exist; the refresh and seating keys scrambled, read through aliases located by value (Weekly guests); `openQuestId` holds no quest id on 7.2 and the client never reads it (`079#gcg-week-guest-open-conditions`) |
 | `MaterialExcelConfigData` (`ITEM_USE_GAIN_GCG_*`), `OpenStateConfigData`, `ConstValueExcelConfigData` (`CONST_VALUE_GCG_*`) | items, gates, limits | exist |
-| `GCGArenaScheduleExcelConfigData`, `GCGArenaValueExcelConfigData` | arena schedules, run limits | exist, both optional; the value row's limits read through `IJIPPEKAPHJ` (fails) and `MGDDHIIPHBD` (wins), the rest unnamed |
+| `GCGArenaScheduleExcelConfigData`, `GCGArenaValueExcelConfigData` | arena schedules, run limits | exist, both optional; the value row's limits read through `IJIPPEKAPHJ` (fails) and `MGDDHIIPHBD` (wins), a row without either key fails the load, the rest unnamed |
 | `ConstValueExcelConfigData` `CONST_VALUE_GCG_TAVERN_SCENE_ID`, `_GROUP_ID`, `_CONST_NPC_COUNT`; `GCGWeekLevelExcelConfigData.isUseStandScenePoint` | tavern scene | exist (1076, 201076002, 4; six standing guests); `CONST_VALUE_GCG_TAVERN_REFRESH_INTERVAL` is not in the 7.2 table (`079#gcg-tavern-refresh-interval`) |
 | `RewardExcelConfigData` rows with item 146 | Invokation exp | exist (254 rows) |
 | `GCGMatchExcelConfigData` | match ids, `punishTimeList` | exist, `id` only; the punish list is server data (`079#gcg-match-punish-times`), config fallback |
@@ -1387,6 +1404,16 @@ Unit tests:
 - `the_limits_come_from_the_value_row_and_without_it_never_end_a_run`
 - `login_names_the_open_schedule_and_whether_a_run_is_on`
 - `the_active_arena_duel_s_settle_carries_the_run_s_counts`
+- `a_start_in_co_op_is_refused_with_its_own_retcode`
+- `an_arena_duel_in_flight_refuses_the_cancel_and_the_start`
+- `only_the_active_arena_duel_s_settle_counts_on_the_run`
+- `an_arena_duel_settling_after_its_schedule_closed_counts_on_its_run`
+- `the_next_change_is_the_nearest_schedule_edge_after_now`
+- `the_schedule_close_rolls_the_arena_over_and_re_sends_the_brief`
+- `a_schedule_played_again_after_a_clock_shift_joins_its_history_entry`
+- `a_player_who_never_used_the_arena_gets_no_arena_part_saved`
+- `an_arena_value_row_without_its_limit_keys_fails_to_load`
+- `both_7_2_arena_tables_load_with_rows_and_the_value_row_holds_the_run_limits` (real pack)
 - `the_arena_part_encoding_matches_the_golden_bytes`
 - `check_start_refuses_a_locked_level_and_an_invalid_deck`
 - `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`
@@ -1691,6 +1718,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
    sits on point 8 or 9 (see "Tavern characters", client recovery 11-27-2026), while the build
    seats it on the seating's `inviteScenePoint` 1 or 4 as official reads the 7.2 rows (human,
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
+4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
+   orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
+   official 3.4 has no arena to show the check. Keep the refusal?
 
 ## Progress
 
@@ -2378,3 +2408,12 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   is oldest first, `deck_index` is 0-based, an arena win grants no proficiency, the honor request
   answers an empty list. Not built: the run's duels (`079#gcg-arena-match-pool`). Six in-game checks
   under GCG-102, not run.
+- [11-27-2026] (21:58:06) GCG-102 review fixes on `feat/feature-gcg-arena-duels`: an arena settle
+  counts only when it names the active duel, start and cancel answer `FAIL` during an arena duel,
+  and the schedule roll over waits for that duel's settle; a start in co-op answers
+  `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (orchestrator assumption q251, pending the human); a wall
+  timer at each schedule edge rolls the part over and re-sends the brief; a value row without its
+  limit keys fails the load; the schedule readers take the region zone with no fallback; the
+  arena module is crate-private; a schedule seen again joins its history entry; an unused arena
+  saves no part. Each behaviour test was seen failing first. Two in-game checks added under
+  GCG-102, not run.
