@@ -412,26 +412,23 @@ mod tests {
         closed.close_theater();
         let mut off_season = Harness::new();
         off_season.set_now(at("2027-01-15 12:00:00"));
-        let unowned = vec![pick(Detail::AvatarId(10_000_002))];
+
+        let valid = cast_pick(DIFFICULTY, furina_and_the_guest());
+        let unowned = cast_pick(DIFFICULTY, vec![pick(Detail::AvatarId(10_000_002))]);
+        let wrong_difficulty = cast_pick(DIFFICULTY + 1, furina_and_the_guest());
         let cases = [
-            (closed, furina_and_the_guest(), Retcode::OPEN_STATE_NOT_OPEN),
-            (
-                off_season,
-                furina_and_the_guest(),
-                Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET,
-            ),
+            (closed, valid.clone(), Retcode::OPEN_STATE_NOT_OPEN),
+            (off_season, valid, Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET),
             (Harness::new(), unowned, Retcode::CAN_NOT_FIND_AVATAR),
+            (Harness::new(), wrong_difficulty, Retcode::FAIL),
         ];
 
-        for (mut harness, picks, retcode) in cases {
-            let rsp = harness.select(cast_pick(DIFFICULTY, picks));
+        for (mut harness, req, retcode) in cases {
+            let rsp = harness.select(req);
 
             assert_eq!(rsp.retcode, retcode.0);
+            assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
         }
-
-        let mut running = started();
-        let rsp = running.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
-        assert_eq!(rsp.retcode, Retcode::FAIL.0);
     }
 
     #[test]
@@ -449,16 +446,17 @@ mod tests {
     }
 
     #[test]
-    fn a_second_cast_pick_leaves_the_running_one_alone() {
+    fn a_second_cast_pick_fails_and_leaves_the_running_one_alone() {
         let mut harness = Harness::new();
         harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
         harness.sent();
 
-        harness.select(cast_pick(
+        let rsp = harness.select(cast_pick(
             DIFFICULTY,
             vec![pick(Detail::AvatarId(BENNETT.0))],
         ));
 
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
         assert_eq!(run(&harness).unwrap().cast[0], CastSource::Own(FURINA));
         assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
     }
