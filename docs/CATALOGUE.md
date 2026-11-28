@@ -7794,9 +7794,9 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (Progress, 11-28, the touchpoint pass), 059
   - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`, `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`
   - partial: every 3.4 kind but `ENTER_ROGUE_DUNGEON` has its handler, and all but it and the three Irodori contents a client path / `ENTER_ROGUE_DUNGEON` waits on the roguelike activity (QST-260), the Irodori flower and poetry contents on 7.2 ids for their requests, and the 18 post-3.4 kinds 059 leaves unbuilt stay unbuilt (080 Progress names why for each)
-  - [ ] **In-game:** talk: `quest accept 45102 --force @<uid>` (main 451, Wolves' Territory) and talk to the NPC its marker points at; talk 45101 plays to its end, `NpcTalkRsp` carries retcode 0 and 45102 finishes.
-  - [ ] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
-  - [ ] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
+  - [x] **In-game:** talk: `quest accept 45102 --force @<uid>` (main 451, Wolves' Territory) and talk to the NPC its marker points at; talk 45101 plays to its end, `NpcTalkRsp` carries retcode 0 and 45102 finishes.
+  - [x] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
+  - [x] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
   - [ ] **In-game:** `QUEST_COND_ACTIVITY_COND`: with activity cond 2002508 met in the calendar, relog; 4133126 (main 41331, Qingce's Lanterns) is accepted by the login refresh and its plot can be played.
   - [ ] **In-game:** `QUEST_COND_ACTIVITY_END`: at adventure rank 20 or more, with schedule 5016001 past its end in the calendar, relog; 4140204 (main 41402, Perfect Shot) is accepted and its plot can be played.
   - [ ] **In-game:** `QUEST_COND_ARANARA_COLLECTION_STATE_EQ`: `quest accept 7323401 --force @<uid>` and `quest finish 7323401 @<uid>`, then finish the step whose exec `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection type 1 id 9 to state 2; 7323402 is accepted as the state changes.
@@ -9731,7 +9731,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - blocked: client recovery (which of `InvestigationMonsterInfo`'s bools 3 and 4 is `is_area_locked`: the 7.2 Enemies page copies both into its records beside `is_alive`, readers not located, 069 11-28-2026)
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`; game `a_place_lists_its_group_s_refresh_interval`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`, `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, `an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out`, `a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh`; resources `an_interval_or_day_begin_policy_refreshes_every_period`, `a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next`
   - partial: places, locks, refresh times and intervals (0 for both without a refresh id or policy row, where official sends `u32::MAX`, which the 7.2 client would count down on a dead place as about 694000 hours; 069 11-28-2026) and boss chest resin / the 7.2 `InvestigationMonsterInfo` bools at 3 and 4 (3.4's `is_area_locked`, and one 3.4 lacks that Starlight-Protocol's 7.0 dump calls `is_respawning`) stay unmapped, so the area lock is not sent
-  - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, then open its
+  - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, then open its
     Enemies tab entry while its group is still loaded; the respawn countdown counts down each
     second.
   - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, walk away until
@@ -10514,7 +10514,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** with FEA-356's 2016 schedule, finish bargain quests until coin A reaches 40000; the gate trace shows exactly one `ActivityUpdateWatcherNotify` for watcher 12016042 (`isAutoGrant`), at 1 of 1 with `is_taken_reward` set, reward 3057419's items arrive unclaimed, and after a relog `GetActivityInfoRsp` lists 12016042 at 1 of 1 and taken.
 - [x] **FEA-337** `ActivityTakeWatcherRewardReq` (1504) pays a finished watcher once, refusing unfinished, taken or closed ones, and answers with its response alone (no `ActivityUpdateWatcherNotify`, as official; the 7.2 reply handler marks the watcher taken).
   - unit-tested: feature-activity `claiming_an_unfinished_watcher_fails_with_not_finished`, `claiming_twice_fails_with_reward_taken`, `a_watcher_of_another_activity_is_refused_as_closed`, `a_record_past_its_end_refuses_claims_before_the_first_calendar`, `a_claim_and_a_batch_claim_send_no_watcher_notify`
-  - [ ] **In-game:** claim one finished activity watcher on a page with a claim button; the gate
+  - [x] **In-game:** claim one finished activity watcher on a page with a claim button; the gate
     trace shows `ActivityTakeWatcherRewardRsp` (6246) and no `ActivityUpdateWatcherNotify`, and
     the entry still turns claimed at once, without a relog.
     - blocked: client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
