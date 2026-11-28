@@ -2561,3 +2561,11 @@ None.
   level, quest and explore rewards, and `reward_info_list` lists the tribes beside the cities
   under each kind; tests seen failing against `todo!()` stubs first. Hunting stays empty for
   tribes. The new Natlan check under PRO-97 is not run.
+- [11-28-2026] (03:42:38) On `fix/game-verifier-side-findings`, from run logs: the Enemies reply
+  gives a never loaded group a `next_refresh_time` of 300, 32400 or 43200 with `is_alive` set.
+  Official 3.4 `getStatusByInvestigationMonsterConfig` does the same: `getGroupLastRefreshTime`
+  answers 0 for a group with neither a loaded group nor a saved bin, the interval policy adds its
+  interval to that 0, and with now past it the enemy is alive and the value is sent as is. On the
+  7.2 client, the Enemies page fill (0x14B931880) only copies the field into its page record; no
+  reader of that record was located, and FEA-152's ticked check saw such places alive with no
+  respawn line. No change.
