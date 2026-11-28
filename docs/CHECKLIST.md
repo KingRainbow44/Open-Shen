@@ -525,7 +525,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
-- [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
+- [ ] client recovery (what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them): WLD-300
 - [ ] client recovery (when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (whether the 7.2 boss chest dialog offers Condensed Resin): WLD-241

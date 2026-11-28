@@ -1742,3 +1742,16 @@ feature each proves:
   owner check. Official feeds every one of those, banned or not, from the same list of players
   whose current avatar is within the range. One candidate row, unconfirmed (Open question 5);
   details and the owner-in-simulation shortcut under 079#drop-landing-and-spread-constants.
+- [11-28-2026] (18:14:00) Live trace result, WLD-300 (a runtime trace of the 7.2 client on
+  MAIN101-OPT): uid 9 near group 133002114's Eye of the Storm (config 290) sees the named top bar
+  "Eye of the Storm, Restless Pure Elemental"; uid 12 fighting 133001112's (config 544) sees only
+  the overhead bar. Both appears carry the same `title_id` 1201, `special_name_id` 2120101, affix
+  3015 and born type, and differ only in group, config, level, block and position. Each client
+  monster entity (`GHADAKGCNPJ`, reached from its collision helper) was snapshotted at depth 2 next
+  to the player and diffed: beyond ids, position, tick level of detail and AI state only a few
+  counters differ (`KKJOHALMHMM` 1535332 against 1001004, two dictionary entries), none of them a
+  bar flag. Conclusion: not settled; no server-sent field separates the two, so the trigger is
+  client-side (by group or config, or in the HUD) and the HUD's reader is the next place to trace.
+  Static difference: 133002114's region raises `ShowReminder` 1003, 133001112's creates the monster
+  with a camera look. Log and shots (session scratch `agents/trace632/`): wld300-diff2.txt,
+  c2-28.png, c1-34.png.
