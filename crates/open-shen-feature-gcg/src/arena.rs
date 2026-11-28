@@ -465,9 +465,7 @@ fn card_ids(cards: &[GcgCardId]) -> Vec<u32> {
 
 /// Rolls over to the open schedule first, unless an arena duel still has to settle on the run.
 fn edit<T>(world: &mut World, player: Entity, edit: impl FnOnce(&mut GcgArena) -> T) -> T {
-    let zone = world
-        .get_resource::<DailyRules>()
-        .map_or_else(TimeZone::default, |rules| rules.timezone);
+    let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
     let open = open_schedule(data.gcg(), zone, now);
