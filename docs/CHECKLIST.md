@@ -177,6 +177,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   fight at the despawn (083, 11-28 entry). The five-item dropdown is the client hiding Dire until
   a Fearless clear (read from the table); the check now expects five. Still open: the domain's
   exit button sends nothing (083 open question 14). Tests: FUT-12.
+- [ ] **L25-3** (fixed for rerun on 7.2.0-wave54) Main 24007 finished, then 2400702 was accepted
+  again 2 ms later and the main was open again after a relog. Official 3.4 does the same with
+  these rows: ending a repeatable parent removes its steps, each removal runs its post quests, and
+  2400702's seed row (`STATE_EQUAL [2400701, 3]` alone) still holds on the parent's child record.
+  Official keeps a commission shut through its rows instead: each of its 1,757 rows of a
+  commission step also needs that commission's `DAILY_TASK_START`, false once the task is
+  finished, and the seed's 329 rows over 44 post-3.4 commission mains lacked it. The resource
+  pack's commission rule gives it to them from 7.2.0-wave54 on (058 and 080, 11-28 entries).
+  Rerun on that pack, starting with `dailytask set 43150 @<uid>` instead of the forced accept,
+  which leaves the main at 2400701 as official does. Tests: QST-284.
 
 ## 2. Unbuilt work
 

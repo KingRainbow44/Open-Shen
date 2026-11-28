@@ -921,17 +921,20 @@ mod tests {
     use open_shen_types::{DungeonId, ItemCount, Retcode, SceneId, Vec3};
 
     use super::*;
+    use crate::daily::{DailyTask, DailyTasks};
     use crate::handler::Handlers;
+    use crate::persist::{from_bin, to_bin};
     use crate::rewind::{PendingRewindMove, take_rewind_move};
     use crate::scripts::{AvatarScript, QuestScript, ScriptPoint};
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING,
-        ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE, FREE_REFRESH_QUEST, GAIN_QUEST,
-        HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, MAIN, MAIN_PICTURE,
-        MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REPEAT_MAIN,
-        REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN,
-        ROLLBACK_VAR, ROOM_QUEST, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND,
-        WATCH_SINGLE, kinds, of,
+        COMMISSION_TASK, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE, FREE_REFRESH_QUEST,
+        GAIN_QUEST, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, MAIN,
+        MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR,
+        REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT,
+        ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST,
+        STARTED_COMMISSION_MAIN, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE,
+        commission_step, kinds, of, test_tables,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -1433,6 +1436,75 @@ mod tests {
         let parent = book.parent(COMMISSION_MAIN).unwrap();
         assert_eq!(parent.state, ParentQuestState::Finished);
         assert_eq!(parent.total_finish_count, 1);
+    }
+
+    /// Holds `COMMISSION_TASK` as today's, `finished` as `NOTIFY_DAILY_TASK` would leave it.
+    fn hold_commission_task(harness: &mut Harness, finished: bool) {
+        let now = harness.world.resource::<WallClock>().now();
+        let mut tasks = harness.world.get_mut::<DailyTasks>(harness.player).unwrap();
+        tasks.last_refresh = now;
+        let task = DailyTask {
+            finished,
+            ..DailyTask::default()
+        };
+        tasks.tasks.insert(COMMISSION_TASK, task);
+    }
+
+    /// The order the client finished 24007 in: 3 and 5 first, then 2, 4 and the end, 6.
+    fn play_commission(harness: &mut Harness, main: MainQuestId) {
+        let step = |order| commission_step(main, order);
+
+        hold_commission_task(harness, false);
+        harness.push(QuestOp::Accept {
+            quest: step(1),
+            source: AcceptSource::Cond,
+            gate: Gate::Skip,
+        });
+
+        for order in [1, 3, 5, 2, 4] {
+            harness.push(QuestOp::Finish { quest: step(order) });
+        }
+        hold_commission_task(harness, true);
+        harness.push(QuestOp::Finish { quest: step(6) });
+    }
+
+    #[test]
+    fn a_finished_commission_whose_steps_wait_on_its_task_accepts_none_again_past_a_relog() {
+        let mut harness = Harness::new();
+
+        play_commission(&mut harness, STARTED_COMMISSION_MAIN);
+
+        let parent = harness.book().parent(STARTED_COMMISSION_MAIN).unwrap();
+        assert_eq!(parent.state, ParentQuestState::Finished);
+        assert_eq!(parent.children.len(), 6);
+        assert!(children_of(harness.book(), STARTED_COMMISSION_MAIN).is_empty());
+
+        let book = from_bin(to_bin(harness.book()), &test_tables()).unwrap();
+        harness.world.entity_mut(harness.player).insert(book);
+        harness.login();
+
+        let parent = harness.book().parent(STARTED_COMMISSION_MAIN).unwrap();
+        assert_eq!(parent.state, ParentQuestState::Finished);
+        assert_eq!(parent.children.len(), 6);
+        assert!(children_of(harness.book(), STARTED_COMMISSION_MAIN).is_empty());
+    }
+
+    /// Official 3.4 too: its parent end's removals run the entrance's post quests on its record.
+    #[test]
+    fn a_finished_commission_whose_steps_wait_only_on_its_entrance_accepts_the_first_again() {
+        let mut harness = Harness::new();
+
+        play_commission(&mut harness, SEEDED_COMMISSION_MAIN);
+
+        let book = harness.book();
+        let parent = book.parent(SEEDED_COMMISSION_MAIN).unwrap();
+        assert_eq!(parent.state, ParentQuestState::Finished);
+        assert!(parent.children.is_empty());
+        let again = (
+            commission_step(SEEDED_COMMISSION_MAIN, 2),
+            QuestState::Unfinished,
+        );
+        assert_eq!(children_of(book, SEEDED_COMMISSION_MAIN), [again]);
     }
 
     #[test]

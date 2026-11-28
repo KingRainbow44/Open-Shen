@@ -10,6 +10,7 @@ use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::chain::{ChainCheck, Era, Outcome, Stall, Touch, Touchpoint};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
+use open_shen_player_quest::daily::set_by_gm;
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
@@ -1828,7 +1829,7 @@ fn derived_findings_in(data: &ResourcePack, mains: &[u32]) -> Vec<ShapeFinding> 
         .collect()
 }
 
-/// Mains whose parent never finishes when each live step is forced through in data order.
+/// Mains left open when each live step is forced in data order, after setting a commission's task.
 fn left_open_after_forced_play(
     data: &Arc<ResourcePack>,
     mains: impl Iterator<Item = MainQuestId>,
@@ -1852,7 +1853,14 @@ fn left_open_after_forced_play(
             ANY_CHAPTER_LEVEL,
         );
 
-        force_accept(&mut world, player, steps[0], Gate::Skip).unwrap();
+        if let Some(task) = commission_task(data, main) {
+            set_by_gm(&mut world, player, &[task]).unwrap();
+            settled(&mut world, &registry, &mut react);
+        }
+        let book = world.get::<QuestBook>(player);
+        if book.is_none_or(|book| book.quest(steps[0]).is_none()) {
+            force_accept(&mut world, player, steps[0], Gate::Skip).unwrap();
+        }
         settled(&mut world, &registry, &mut react);
         for _ in 0..steps.len() * 2 {
             if parent_state(&world, player, main) == Some(ParentQuestState::Finished) {
@@ -1874,6 +1882,18 @@ fn left_open_after_forced_play(
     }
 
     open
+}
+
+/// The daily task whose quest is a step of `main`; its rows wait on that task's start.
+fn commission_task(data: &ResourcePack, main: MainQuestId) -> Option<u32> {
+    let quest = data.quest();
+    let task = quest.daily.tasks.iter().find(|task| {
+        quest
+            .subs
+            .get(task.quest_id)
+            .is_some_and(|step| step.main == main)
+    });
+    task.map(|task| task.id)
 }
 
 fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState> {
