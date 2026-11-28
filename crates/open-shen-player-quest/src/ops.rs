@@ -3,13 +3,16 @@ use std::collections::VecDeque;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DelNotify;
 use open_shen_types::{MainQuestId, QuestId};
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::content::ContentEvent;
 use crate::gate::Gate;
 
 /// Official `QuestOperator::process` asserts past this many; we clear the queue and log instead.
 pub(crate) const DRAIN_CAP: usize = 1_000_000;
+
+/// Well past the largest real burst (2143 accepts), so a runaway shows long before the cap.
+const DRAIN_WARN: usize = 10_000;
 
 /// Why a quest is being accepted; `Gm` and `Coop` (official `is_force`) skip the accept conds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,6 +195,9 @@ pub(crate) fn push_with(
         if ran == DRAIN_CAP {
             give_up(world, player, op);
             break;
+        }
+        if ran == DRAIN_WARN {
+            warn!("quest ops for {player} passed {DRAIN_WARN} in one drain, now at {op:?}");
         }
         run(world, player, op);
         ran += 1;
