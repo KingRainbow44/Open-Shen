@@ -4586,3 +4586,167 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     scene jump and init, arrangement, resource, plant, picture frame, bgm, module and limited shop
     replies and notifies, `HomeKickPlayerRsp`, the online status and group record replies and on
     through the rest of the alphabet.
+- [11-27-2026] (23:47:06) `fix/proto-v72-field-audit-batch-14`, PRO-148's batch 14, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `HomeSetBlueprintFriendOptionRsp`, where batch 13 stopped, to
+  `HomeBlueprintInfoNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. None was read by an earlier pass. `HomePlantInfoRsp` is in the batch
+  though no handler builds it yet. Settles the clash batch 13 saw in passing.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and every obfuscated field name pairs only with v72 fields of
+    the same name, so no override, proto line or golden test changes.
+  - Settled, no change: no position is read as a rotation. `MapMarkPoint.pos` (its only Vector) is
+    the instance every v72 `pos` pairs with; the rotation one is the instance `PlayerLocationInfo`
+    13 and `VehicleLocationInfo` 15 carry. `WeekendDjinnInfo`'s parser (0x14BD91DB0) reads 14 into
+    the position instance at 0x18 and 5 into the rotation one at 0x20, and
+    `HomeBlockSubFieldData`'s (0x14EC744C0) reads 7 into the position at 0x20 and 1 into the
+    rotation at 0x18, as v72 maps them (`pos` 14 and `rot` 5, `pos` 7 and `rot` 1), so batch 13's
+    note does not hold; each tag loads its own instance before a store tail the two tags share.
+    `HomeBlockPlaceInfo`'s parser (0x14CAED3E0) dispatches through a jump table
+    (0x14CAED5B4): 1 the position at 0x20, 2 the rotation at 0x18, 3 the uint32 at 0x28, so `pos`
+    1, `rot` 2 and `block_id` 3.
+  - Already client-pinned, the parser agrees (5, plus 5 nested types):
+    `HomeSetBlueprintFriendOptionRsp` and `HomeBlueprintInfoNotify` (both bools by the request's
+    names), `HomeResourceTakeHomeCoinRsp`, `HomeResourceTakeFetterExpRsp`, `HomeExchangeWoodRsp`;
+    `HomeResource` (`next_refresh_time` 15 read as a fixed32), `HomeSceneArrangementInfo`
+    (`is_set_born_pos` 4, `born_rot` 7, `djinn_pos` 14, `stair_list` 8, `door_list` 10; `born_pos` 5
+    by name), `HomeBlockArrangementInfo` (`deploy_furniture_list` 1, `persistent_furniture_list`
+    9), `HomePlantSubFieldData` (`end_time` 4 read as a fixed32) and `HomeLimitedShopGoods`
+    (`bought_num` 4 by name).
+  - Settled by name and elimination, no change (14 nested types): `HomeBlueprintSearchInfo`,
+    `HomeScenePointFishFarmingInfo` (`scene_id` 13 by name, `local_entity_id` 14),
+    `HomeFurnitureData`, `HomeBlockFieldData` (`pos` 9, `rot` 13), `HomeAnimalData`,
+    `HomeNpcData`, `HomeFurnitureSuiteData`, `HomeBlockDotPattern`, `HomePlantFieldData`,
+    `HomeBlueprintSlotInfo` (five uint32s by name), `HomeBalloonGalleryRecord`,
+    `HomeRacingGalleryRecord`, `HomeGroupPlayerInfo` and `HomeGroupRecord` (`group_id` 9; its
+    case enum keeps the oneof at seek furniture 1251, stake 1262, balloon 1431 and racing 1978).
+  - Shared types at base's numbering, as earlier passes read them (3): `ItemParam`,
+    `ProfilePicture` and `Vector`.
+  - Checked by their parsers, single fields or one field per type (35, plus 13 nested types):
+    `HomeSearchBlueprintRsp`, `HomeScenePointFishFarmingInfoNotify`, `HomeSceneJumpRsp`,
+    `HomeSceneInitFinishRsp`, `HomeSaveArrangementNoChangeRsp`, `HomePreviewBlueprintRsp`,
+    `HomePreChangeEditModeNotify`, `HomePlantWeedRsp`, `HomePlantSeedRsp`, `HomePlantInfoRsp`,
+    `HomePlantInfoNotify`, `HomePlantFieldNotify`, `HomePictureFrameInfoNotify`,
+    `HomeNewUnlockedBgmIdListNotify`, `HomeModuleUnlockNotify`, `HomeModuleSeenRsp`,
+    `HomeLimitedShopInfoChangeNotify`, `HomeLimitedShopGoodsListRsp`, `HomeLimitedShopBuyGoodsRsp`,
+    `HomeKickPlayerRsp`, `HomeGetGroupRecordRsp`, `HomeGetBlueprintSlotInfoRsp`,
+    `HomeGetArrangementInfoRsp`, `HomeFishFarmingInfoNotify`, `HomeEnterEditModeFinishRsp`,
+    `HomeEditCustomFurnitureRsp`, `HomeDeleteBlueprintRsp`, `HomeCustomFurnitureInfoNotify`,
+    `HomeCreateBlueprintRsp`, `HomeClearGroupRecordRsp`, `HomeChooseModuleRsp`,
+    `HomeChangeModuleRsp`, `HomeChangeEditModeRsp`, `HomeChangeBgmRsp`, `HomeChangeBgmNotify`;
+    `HomeLimitedShop`, `HomeFishFarmingInfo`, `HomeCustomFurnitureInfo`, `CustomCommonNodeInfo`,
+    `HomeFurnitureCustomSuiteData`, `HomeFurnitureGroupData`, `HomeSeekFurnitureAllRecord`,
+    `HomeSeekFurnitureOneRecord`, `HomeSeekFurniturePlayerScore`, `HomeStakeRecord`,
+    `HomeStakePlayRecord`, `HomeBalloonRecord` and `HomeRacingRecord`. `HomePlantFieldStatus`
+    keeps its values in 7.2.
+  - Left unmapped, none filled by the server: `HomeSceneArrangementInfo`'s Vectors at 3 and 512 and
+    bool at 11, `HomeBlueprintSlotInfo`'s bool at 4 (base's `is_save_from_other` is the only
+    candidate; the server never sets it), `HomeGroupRecord`'s explosion member at 130,
+    `HomeGroupPlayerInfo`'s strings at 2 and 14 (the dump's `xbox_id` 14) and
+    `CustomCommonNodeInfo`'s int32 list at 4 (the dump's `param_list`).
+  - Next pass, from `HomeAvatarTalkRsp` down: the home avatar summon, reward event and costume
+    replies and notifies, the hide and seek replies and notifies, the group link notifies,
+    `GivingRecordChangeNotify`, the `Get*` replies from `GetWorldMpInfoRsp` and on through the
+    rest of the alphabet. `HitTreeNotify` is client-sent and `GuestPostEnterSceneNotify` was
+    batch 9's.
+- [11-28-2026] (00:08:25) `fix/proto-v72-field-audit-batch-16`, PRO-148's batch 16, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `HomeAvatarTalkRsp`, where batch 14 stopped, to
+  `GetAvatarRecommendationRsp`, plus the nested types they carry, all from static analysis of the
+  7.2 client by batch 8's method. Skipped as read by earlier passes: `GetGachaInfoRsp`,
+  `GetCityHuntingOfferRsp` and `GetBattlePassProductRsp`; `HitTreeNotify` is client-sent and
+  `GuestPostEnterSceneNotify` was batch 9's. `GetAllMailRsp`, further down, was read by the 11-26
+  batch and stays skipped.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, so no override, proto line or golden test changes.
+  - Named wrong, no wire effect: `LanV5CardBriefInfo` maps base's `import_from_ugc_guid` at 5, as
+    the version dump labels it, but 5 is the class's only uint64 and carries the obfuscated name
+    of every 7.2 `ugc_guid` (`GetUgcReq` 7, `SaveUgcRsp` 11, `GetUgcRsp` 8, `UgcMusicBriefInfo` 5);
+    AstaPS and Starlight-Protocol's 6.6 and 7.0 classes also name it `ugc_guid`. The server never
+    fills the brief, so nothing reaches the wire. Not changed: base has no `ugc_guid` here and the
+    overrides cannot unmap a field, so it needs a base decision (rename base's field or add
+    `ugc_guid`).
+  - Checked by their readers (1, plus 1 nested type): `HomeAvatarSummonAllEventNotify` and
+    `HomeAvatarSummonEventInfo` (the expiry check, 0x151B6C9C0, takes the server time in seconds
+    and reports the event over once it passes the uint32 at 0x20, which the parser fills from 14,
+    so 14 is `event_over_time` and `suit_id` 3 the other unnamed uint32; the server fills both).
+  - Already client-pinned, the parser agrees (11, plus 4 nested types):
+    `GetAvatarRecommendationRsp`, `GetBeyondPlayerInfoRsp`, `GetHomeLevelUpRewardRsp`,
+    `GetParentQuestVideoKeyRsp`, `GetProfilePictureDataRsp`, `GetReliquaryRecommendationRsp`,
+    `GetTribalReputationInfoRsp`, `GetHuntingV2OfferRsp`, `HideAndSeekPlayerReadyNotify`,
+    `HideAndSeekPlayerSetAvatarNotify`, `HideAndSeekSelectSkillRsp`; `TribalReputationInfo`
+    (`tribe_id` 14 by `HuntingV2OfferData`'s 4), `HuntingV2OfferData`, `CityReputationQuestInfo`
+    and `CompoundQueueData`.
+  - Settled by name and elimination, no change (6, plus 15 nested types):
+    `HomeAvatarCostumeChangeNotify` (`avatar_id` 2 and `costume_id` 4 by name),
+    `GetOnlinePlayerInfoRsp` (`target_uid` 3 and `param` 14 by name),
+    `GetPlayerMpModeAvailabilityRsp` (`retcode` 8 by name, `mp_ret` 15 the other int32),
+    `GetGameplayRecommendationRsp` (`type` 3 and `avatar_id` 9 by name), `GetSignInRewardRsp`,
+    `GetBlossomBriefInfoListRsp`; `GivingRecord` (`config_id` 5, `group_id` 6 and `giving_id` 11
+    by name, `last_group_id` 1 the last; `is_finished` 13 by name, `is_gadget_giving` 14 the other
+    bool), `HuntingPair` (`monster_config_id` 3 and `refresh_id` 4 by name), `SignInInfo` (six
+    uint32s by name), `BlossomBriefInfo` (seven uint32s by name, `monster_level` 4 the last),
+    `CityReputationInfo` (`next_refresh_time` 4, `exp` 6 and `level` 12 by name),
+    `CityReputationHuntInfo` (`is_open` 15 and `has_reward` 9 by name),
+    `CityReputationRequestInfo.RequestInfo` (`request_id` 11 and `quest_id` 12 by name),
+    `DailyDungeonEntryInfo`
+    (`recommend_dungeon_id` 5 and `dungeon_entry_config_id` 14 by name, `dungeon_entry_id` 15 the
+    last), `DungeonEntryInfo` (`dungeon_id` 1 and `next_refresh_time` 9 by name),
+    `BonusActivityInfo` (`state` 13 by name, `bonus_activity_id` 2), `GroupLinkBundle`
+    (`bundle_id` 5, `radius` 10 and `scene_id` 15 by name; `is_activated` 1 by name,
+    `is_show_mark` 14), `GameplayRecommendationElementReliquaryResponse` (`equip_type` 3 and
+    `element_type` 7 by name), `SocialShowAvatarInfo` (`avatar_id` 1, `level` 2 and `costume_id` 3
+    by name), `UgcMusicNote` (`end_time` 11 and `start_time` 12 by name), `LanV5CardEntry` (`id`
+    11 and `value` 13 by name).
+  - Shared types at base's numbering, as earlier passes read them (14): `ItemParam`, `Vector`,
+    `ProfilePicture`, `OnlinePlayerInfo`, `EquipParam`, `ShowAvatarInfo`, `ShowEquip`,
+    `PropValue`, `AvatarFetterInfo`, `FetterData`, `AvatarExcelInfo`, `Reliquary`, `Weapon` and
+    `WeeklyBossResinDiscountInfo`.
+  - Checked by their parsers, single fields or one field per type (22, plus 20 nested types):
+    `HomeAvatarTalkRsp`, `HomeAvatarSummonFinishRsp`, `HomeAvatarSummonEventRsp`,
+    `HomeAvatarRewardEventGetRsp`, `GroupLinkMarkUpdateNotify`, `GroupLinkDeleteNotify`,
+    `GivingRecordChangeNotify`, `GetWorldMpInfoRsp`, `GetUgcRsp` (its two oneofs at the dump's
+    numbers, record 9, 11 and 15 and brief 527, 798 and 861), `GetShopmallDataRsp`,
+    `GetRecentMpPlayerListRsp`, `GetPushTipsRewardRsp`, `GetOnlinePlayerListRsp`,
+    `GetMailItemRsp`, `GetHuntingOfferRewardRsp`, `GetFriendShowAvatarInfoRsp`,
+    `GetDungeonEntryExploreConditionRsp`, `GetDailyDungeonEntryInfoRsp`, `GetCompoundDataRsp`,
+    `GetCityReputationInfoRsp`, `GetBonusActivityRewardRsp`, `GetBargainDataRsp`;
+    `HomeAvatarTalkFinishInfo`, `UgcMusicRecord`, `UgcMusicTrack`, `LanV5CardRecord`,
+    `LanV5CardSocial`, `TribalReputationQuestInfo`, `TribalReputationHuntInfo`,
+    `TribalReputationExploreInfo`, `CityReputationExploreInfo`, `DungeonEntryCond`,
+    `BeyondPlayerInfo`, `BargainSnapshot`, the gameplay recommendation skill, reliquary, reliquary
+    set, element reliquary set, element weapon and weapon responses, its main prop data and its
+    weapon data. The enums
+    `UgcType` (7.2 adds 2 and 3), `RecordUsage` (adds 5), `FriendOnlineState`,
+    `FriendEnterHomeOption`, `PlatformType` (adds 15 to 22), `HuntingOfferState`,
+    `DungeonEntryBlockReason` and `BeyondPlayerInfo`'s online state and world type keep their
+    values in 7.2.
+  - Left unmapped, the server fills them: `BargainSnapshot`'s `price_low_limit` and
+    `expected_price` (the server fills both now, so batch 9's "none filled" no longer holds).
+    7.2 has two unmapped uint32s, 7 and 9; the reply handler (0x148522C70) copies 9 into the
+    bargain record's 0x18 and 7 into its 0x24, and the quest conditions 35 to 37
+    (`QUEST_COND_BARGAIN_ITEM_GT`, `EQ` and `LT`, 0x1485F54C8) compare the player's count of the
+    bargain item with 7; the bargain page (0x14834C3B0) reads only the record's mood and the
+    value derived beside it. That did not settle which of base's two 7 is, so neither is mapped.
+    `CityReputationInfo.total_accept_request_num` (base 8), against the unmapped uint32s at 2 and
+    11 (2 shares its name with the uint32 of `TribalReputationInfo`'s unmapped member at 213, 11
+    with `TribalReputationInfo`'s unmapped 15; the reply handler, 0x14EBAD3F0, keeps the info
+    whole, and no reader of either was reached).
+  - Not settled, none filled by the server: `UgcMusicBriefInfo`'s `publish_time` 2 against
+    `save_time` 15 and its four bools, and `SocialShowAvatarInfo`'s `talent_level` 4 against
+    `avatar_element_type` 5. `FriendBrief`'s groups stay as the seventh batch left them.
+  - Left unmapped, none filled by the server: `HomeAvatarTalkFinishInfo` 9,
+    `HomeAvatarCostumeChangeNotify` 7, `GroupLinkBundle` 7 and 12, `GetUgcRsp`'s short video
+    members 15 and 527, `UgcMusicBriefInfo`'s 13 other fields, `LanV5CardBriefInfo` 4, 6 to 11 and
+    15 (base's `is_liked` and `is_stored` among the bools), `LanV5CardEntry` 1, 5, 8, 10 and 15,
+    `TribalReputationHuntInfo` 4, `SignInInfo`'s bools 3 and 13 (base's `is_cond_satisfied`),
+    `GetShopmallDataRsp` 4, 10 and 14, `GetReliquaryRecommendationRsp` 2, 5, 8 and 14,
+    `GetRecentMpPlayerListRsp` 11, `GetProfilePictureDataRsp` 5, `GetParentQuestVideoKeyRsp` 3,
+    `GetMailItemRsp` 5, `GetAvatarRecommendationRsp` 6, `HuntingV2OfferData` 8, `ShowAvatarInfo`
+    14 to 18, `Reliquary` 6 to 8, `Weapon` 5 and 6, `DungeonEntryCond` 1, 2 and 4 to 6,
+    `DailyDungeonEntryInfo` 7 and 12, `DungeonEntryInfo` 5 and 15, `CityReputationInfo` 3,
+    `BonusActivityInfo` 3, `BeyondPlayerInfo` 11 and the gameplay recommendation responses' lists
+    and maps base has no counterpart for.
+  - Next pass, from `GetAuthkeyRsp` down: `GetAllUnlockNameCardRsp`, the all-mail notifies,
+    `GetActivityShopSheetInfoRsp`, the `GCG*` replies and notifies from
+    `GCGWorldChallengeUnlockNotify` and on through the rest of the alphabet.
