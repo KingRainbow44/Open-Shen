@@ -998,63 +998,18 @@ Unit tests:
   `an_unknown_point_array_or_point_is_refused`, `an_empty_or_overlong_point_list_is_refused`,
   `a_player_outside_the_scene_is_refused`.
 
-In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (2, World: scenes, sight and movement) under the
+feature each proves:
 
-- `handlers.rs`:
-  - [ ] **In-game:** log in with an existing account; the loading screen clears, the avatar stands
-    at its saved position with the party bar showing the team, and the time of day matches the
-    clock menu.
-  - [ ] **In-game:** log in with a fresh account after the born flow; the avatar appears at the
-    scene's born position.
-  - [ ] **In-game:** teleport to a waypoint in the same map, then to one in another map (Enkanomiya
-    or the Chasm underground); both loading screens clear on the chosen waypoint.
-  - [ ] **In-game:** after each of the above, the party bar and the own avatar show before other
-    entities pop in, and no step of the loading screen hangs (the handshake and burst order).
-  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
-    host's avatar shows at the waypoint once, switching characters still works, and no duplicate
-    of the old avatar stays behind (ids kept, short burst).
-  - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
-    afterwards (the empty `SceneAreaWeatherNotify` at done).
-- `area.rs`:
-  - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
-    not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
-- `burst.rs`:
-  - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
-    character; the team counter shows on the party bar (the two counter notifies after row 14).
-- `dest.rs`:
-  - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat
-    from the map; both loading screens clear and the avatar stands on the chosen waypoint (in
-    with `EnterHome` 64, out with `TransPoint` 42 and `ENTER_JUMP`, as official, 033).
-- `team/mod.rs`:
-  - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
-    the swap effect and the party bar highlights the new character every time.
-  - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
-    party's first member and the party bar lists the new members (scene team update alone, no
-    replace pair).
-  - [ ] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
-    party bar loses the trial slot.
-  - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
-    see each other's avatars and names, and switching on either side shows on the other.
-- `membership.rs`:
-  - [ ] **In-game:** in co-op, the guest leaves; the host's party bar returns to four members and
-    the guest's avatar vanishes.
-- `transfer.rs`:
-  - [ ] **In-game:** a guest joins a host standing in the open world; the host's screen shows a
-    short loading screen and the host stays on the same spot facing the same way afterwards
-    (`jump_in_place`).
-  - [ ] **In-game:** close the client during a waypoint's loading screen and log in again; the
-    loading screen clears and the avatar stands where it was (a relogin replaces the entry).
-- `avatar_route.rs`:
-  - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
-    travels along the path facing its way with its effect and ends at the last point, and a
-    co-op partner sees the same movement.
-- `points.rs`:
-  - [ ] **In-game:** let the whole party fall in a fight and pick revive; the party revives at the
-    nearest unlocked waypoint, not at the world's born point.
-  - [ ] **In-game:** let the whole party drown; it revives at the last spot on solid ground before
-    the water, not at a waypoint.
-  - [ ] **In-game:** walk up to a locked waypoint and unlock it; the unlock animation plays and the
-    waypoint is usable from the map at once.
+- `handlers.rs`: WLD-1, WLD-2, WLD-3, WLD-6, WLD-13, WLD-14.
+- `area.rs`: WLD-77.
+- `burst.rs`: WLD-5.
+- `dest.rs`: WLD-19.
+- `team/mod.rs`: WLD-30, WLD-31, WLD-32, WLD-33.
+- `membership.rs`: WLD-25, WLD-27.
+- `transfer.rs`: WLD-8, WLD-17.
+- `avatar_route.rs`: WLD-102.
+- `points.rs`: WLD-15, WLD-20, WLD-21.
 
 ## References
 
@@ -1478,3 +1433,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-28-2026] On `feat/recovered-id-behaviours`: `TransferReason::GalleryBack` (official
   `ENTER_REASON_GALLERY_BACK`, 83, vision TRANSPORT) for 051's `BackRebornGalleryReq`; the reason
   code test gained its row and was seen failing on `todo!()` first.
+- [11-28-2026] (08:31:42) Coverage sweep of the 20 open items against main
+  (`docs/plan-sweep-074-041-055-054-076-057`). No item is a GAP, so no code changed.
+  - STALE, all 20 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under WLD-1 to WLD-102, where their state lives (most are ticked there). Two copies
+    predate an official correction: a party change fields the avatar the client names, not the
+    first member (WLD-31), and the last guest leaving keeps the host in co-op, so the host's
+    party bar stays cut until Return to Single-Player (WLD-27). The list now names the catalogue
+    features per file.
