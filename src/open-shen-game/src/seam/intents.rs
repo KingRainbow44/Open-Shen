@@ -369,6 +369,7 @@ mod tests {
             without_one_executor::<quest::RemovePatternGroup>,
             without_one_executor::<quest::NotifyGroupLua>,
             without_one_executor::<quest::SetSceneTag>,
+            without_one_executor::<quest::ReloadTerrain>,
             without_one_executor::<quest::ChangeLevelTag>,
             without_one_executor::<quest::SetWeatherArea>,
             without_one_executor::<quest::SetClimateArea>,

@@ -7633,12 +7633,17 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - blocked: server data (079 "Post-3.4 quest, talk and watcher server types")
 - [ ] **QST-222** The 3.4 execs once without a target on main: `CREATE_PATTERN_GROUP` (the pattern at a dummy point of scene 3, in the player's own world, owned by the exec's parent quest) and `REMOVE_PATTERN_GROUP` (that parent's group of the pattern), and `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` (no world entry point for the bored play).
   - plan: 059 (the M5 exec rows with no target)
-  - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`)
-  - partial: the two pattern execs built, as official (only the 7.2 random quest templates of mains 30000 to 30033 use them) / `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` not built: no 7.2 quest, random quest, talk or overlay row uses them
-  - unit-tested: player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`, `create_pattern_group_fails_on_a_missing_point_or_a_bad_param`, `remove_pattern_group_names_the_pattern_of_the_exec_s_parent`; world-group `a_pattern_group_is_found_by_its_parent_quest_and_pattern`
-  - see also: WLD-150, QST-16
-  - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3; its pattern group's monsters appear at the quest's rescue point, and failing the quest removes them.
+  - crates: player-quest (`exec/world.rs`, `intent.rs`), game (seam `quest_exec.rs`), world-group (`dynamic.rs`), world-scene (`tags.rs`)
+  - partial: the two pattern execs (only the 7.2 random quest templates of mains 30000 to 30033 use them), `RELOAD_SCENE_TAG` (each player of the scene in the player's own world jumps in place to reload its terrain) and `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` (the plain exec's pairs on an active group only, forced by `params[1]`) built, as official; no 7.2 quest, random quest, talk or overlay row uses the last two / `OPEN_BORED` not built
+  - blocked: prerequisite (a plan for the bored play, official `PlayerBoredComp`, which `OPEN_BORED` switches on; no 7.2 row uses the exec)
+  - unit-tested: player-quest `create_pattern_group_asks_for_the_pattern_at_a_big_world_point`, `create_pattern_group_fails_on_a_missing_point_or_a_bad_param`, `remove_pattern_group_names_the_pattern_of_the_exec_s_parent`, `reload_scene_tag_reloads_only_a_scene_with_a_row`, `the_builtin_flow_refresh_takes_an_active_group_forced_only_by_params_1`; world-group `a_pattern_group_is_found_by_its_parent_quest_and_pattern`
+  - see also: WLD-150, QST-16, QST-70
+  - [ ] **In-game:** alone in your world, take a random quest of main 30001 in scene 3 (its begin exec `CREATE_PATTERN_GROUP`); its pattern group's monsters appear at the quest's rescue point.
     - blocked: prerequisite (QST-16)
+  - [ ] **In-game:** with a random quest of main 30001 in the log and its pattern group's monsters standing, let a friend join your world; the quest fails and its fail exec `REMOVE_PATTERN_GROUP` takes the monsters away.
+    - blocked: prerequisite (QST-16)
+  - [ ] **In-game:** no 7.2 quest uses `RELOAD_SCENE_TAG`, so with a pack edit adding it with `["3"]` to the begin execs of step 1000501, stand in Mondstadt alone and `quest accept 1000501 --force`; a short loading screen plays and the player stands where they were, in scene 3.
+  - [ ] **In-game:** no 7.2 quest uses `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN`, so with a pack edit turning step 7301415's finish exec into it with `["133303011,4", "1"]`, stand by group 133303011 in scene 3 with 73014 running and `quest finish 7301415`; the group's gadgets change to its suite 4.
 - [x] **QST-223** Step 39808 of 398 seats the player on the bench by `Q39808SitTarget` and finishes in play: the 7.2 client's chair lock is answered (CMB-80), then its `FINISH_PLOT` 39808 finishes the step.
   - see also: CMB-80, PRO-203
   - [ ] **In-game:** on main 398, finish 39807's talks, then walk to the step's marker by the bench; the avatar sits (the gate trace shows `EvtAvatarLockChairRsp` on 29981 with retcode 0), the plot plays and 39808 finishes with no console command.

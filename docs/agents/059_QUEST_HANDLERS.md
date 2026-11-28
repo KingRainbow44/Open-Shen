@@ -403,7 +403,9 @@ pub struct UnregisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub gro
                                     pub unload: GroupUnload }
 pub enum GroupUnload { Now, WhenOutOfRange }   // official is_force_unload true or false
 pub struct RefreshWorldQuestFlowSuite { pub uid: Uid, pub scene_id: SceneId,
-                                        pub group_id: GroupId, pub suite: u32 }
+                                        pub group_id: GroupId, pub suite: u32, pub force: bool,
+                                        pub load: FlowGroupLoad }
+pub enum FlowGroupLoad { IfMissing, ActiveOnly }   // the plain exec, the builtin one
 pub struct CreatePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub pattern_id: u32,
                                 pub main: MainQuestId }   // official passes a pattern id
 pub struct RemovePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
@@ -411,6 +413,7 @@ pub struct NotifyGroupLua { pub uid: Uid, pub scene_id: SceneId, pub group_id: G
                             pub event: QuestLuaEvent }
 pub struct SetSceneTag { pub uid: Uid, pub scene_id: SceneId, pub tag: u32, pub op: TagOp }
 pub enum TagOp { Add, Del, Reload }   // 032 maps it to 039's TagOp (Del is Remove)
+pub struct ReloadTerrain { pub uid: Uid, pub scene_id: SceneId }   // RELOAD_SCENE_TAG
 pub struct ChangeLevelTag { pub uid: Uid, pub scene_id: SceneId, pub level_tag: u32 }
 pub struct SetWeatherArea { pub uid: Uid, pub area_id: u32, pub state: AreaState }
 pub enum AreaState { Open, Closed }   // 032 calls 039's open_weather_area or close_weather_area
@@ -683,8 +686,8 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` | 0 | trial avatar ids, force flag | 056 `trial::grant`, 057 `team::lock::lock_guids` | M5 | - |
 | `LOCK_FORCE` | 0 | scene id, force ids | 057 `scene_progress::set_forces` | M5 | - |
 | `LOCK_PLAYER_WORLD_SCENE` | 0 | scene id | 057 `scene_progress::lock_scene` | M5 | - |
-| `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` | 0 | group id | intent `RefreshGroupSuite` | M5 | - |
-| `RELOAD_SCENE_TAG` | 0 | scene id | intent `SetSceneTag` | M5 | - |
+| `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` | 0 | `group,suite;group,suite`, `is_force` | intent `RefreshWorldQuestFlowSuite` per pair, active group only | M5 | - |
+| `RELOAD_SCENE_TAG` | 0 | scene id | intent `ReloadTerrain` (039 `reload_terrain`) | M5 | - |
 | `REMOVE_PATTERN_GROUP` | 0 | pattern id | intent `RemovePatternGroup` (046 `find_pattern_group`, `remove_pattern_group`); 18 random quest template uses | M5 | - |
 | `SET_IS_TRANSFERABLE` | 0 | 0 or 1 | 054 `set_prop(IsTransferable)` | M5 | - |
 | `UNLOCK_FORCE` | 0 | scene id, force ids | 057 `scene_progress::set_forces` | M5 | - |
@@ -1087,14 +1090,15 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   - [x] `CUR_CLIMATE` on 039's climate meter, as designed under "Climate cond"; tests first.
   - [x] `PLAYER_ENTER_REGION` on world-group's region enters (Progress, 11-25); tests first.
 - [x] The M5 contents the 7.2 data uses with no driver on main: `LEAVE_SCENE_RANGE_AND_ROOM` and
-  `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. The execs
-  `RELOAD_SCENE_TAG`, `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` stay
-  unbuilt: no 7.2 row uses them.
+  `OBTAIN_MATERIAL_WITH_SUBTYPE` (Progress, 11-25); tests first. The exec `OPEN_BORED` stays
+  unbuilt: no plan has the bored play.
   - [x] `OPEN_CHEST_WITH_GADGET_ID`, `PATTERN_GROUP_CLEAR_MONSTER` and
     `UNLOCK_TRANS_POINT_WITH_TYPE`, which no 7.2 quest row uses, as official 3.4 (Progress,
     11-26); tests first.
   - [x] `CREATE_PATTERN_GROUP` and `REMOVE_PATTERN_GROUP`, which the 7.2 random quest templates use
     (Progress, 11-25); tests first.
+  - [x] `RELOAD_SCENE_TAG` and `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN`, which no 7.2 row
+    uses, as official 3.4 (Progress, 11-27); tests first.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [x] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
@@ -2632,3 +2636,28 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   born point of the point (1003's four are one spot) for any entity within `vehicleRadius` (6 m,
   plane distance), with no owner test, and on none free says "No space to summon" and sends
   nothing, so official does the same. The check now says to clear the spot first; still not run.
+- [11-27-2026] (19:33:04) QST-222's rest on `feat/player-quest-pattern-group-execs`, design. The
+  pattern execs are built (11-25). Use counts over the newest 7.2 pack: `RELOAD_SCENE_TAG`,
+  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN` and `OPEN_BORED` still none. The first two have
+  their targets on main now, so they are built as official 3.4 `execAction`:
+  - `RELOAD_SCENE_TAG` (`exec/world.rs`): `params[0]` the scene (missing or unparsable fails),
+    which needs a scene row (else fails). Intent `ReloadTerrain { uid, scene_id }`; the seam, in
+    the player's own world with that scene loaded, calls world-scene's `reload_terrain` (made
+    public) with no jump spot: each player of the scene jumps in place with
+    `ENTER_REASON_RELOAD_TERRAIN` (official `notifyClientReloadTerrain(nullptr)`). No scene tag
+    moves, so the exec table's `SetSceneTag` for it is corrected.
+  - `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE_BUILTIN`: fewer than two params fails; `params[0]` the
+    plain exec's `group,suite;group,suite` list (no pair fails), `params[1]` `is_force` (official
+    `strToNum<bool>`, so 0 or 1). Each pair as the plain exec (a group outside a player scene
+    stops the list). `RefreshWorldQuestFlowSuite` gains `force: bool` and `load: FlowGroupLoad`:
+    `IfMissing` and forced for the plain exec as before, `ActiveOnly` for the builtin (official
+    `getActiveGroup`), so a group that is not loaded is skipped.
+  - `OPEN_BORED` stays unbuilt: official `PlayerBoredComp::open` switches on the whole bored play
+    (the bored meter, its event timer and the ambush monster actions), which no plan has.
+  - Tests: each exec's intents and param failures; the exec table test moves both kinds from
+    waiting to built. The seam executors are wiring. In-game: no 7.2 quest uses either exec, so
+    each check rides a pack edit of a step that exists.
+- [11-27-2026] (20:33:05) Built as designed above; both new exec tests were seen failing on a
+  `todo!()` stub first, and the seam's exactly-one-executor check covers `ReloadTerrain`. In-game
+  checks recorded on QST-222 (the pattern pair still blocked on QST-16, the other two on pack
+  edits), not run.
