@@ -506,6 +506,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
 - [ ] client recovery (a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
+- [ ] client recovery (a 7.2 sender of `GetActivityScheduleReq` or `GetOpActivityInfoReq`): FEA-228
 - [ ] client recovery (a captured 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
 
@@ -526,7 +527,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
 - [ ] client recovery (the row reader's byte for the flag): DUN-15
 
-- [ ] client recovery (the three requests have no 7.2 command id): FEA-228
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
 - [ ] client recovery (their 7.2 inputs, see 045's progress): CMB-109
 - [ ] client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped): HOM-76
@@ -618,7 +618,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler for the 18 post-3.4 contents 059 leaves unbuilt, or QST-260's roguelike activity): QST-286 (test)
-- [ ] prerequisite (a kind that raises an activity score): FEA-234 (test), FEA-363 (test)
+- [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
 - [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)

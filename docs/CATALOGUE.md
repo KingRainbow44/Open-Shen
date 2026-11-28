@@ -10515,9 +10515,11 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` for each of 2004, 2010, 2016, 2017, 5014, 5099, 5107
     and 5357, log in and open Events Overview; a Wavebinder tab is listed and opens its page.
 - [ ] **FEA-228** `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq` and `GetOpActivityInfoReq` answered.
-  - unit-tested: feature-activity `take_all_grants_every_reached_row_in_id_order`
-  - partial: the take-all (every reached score row in id order) is built / none of the three can arrive from a 7.2 client
-  - blocked: client recovery (the three requests have no 7.2 command id)
+  - unit-tested: feature-activity `take_all_grants_every_reached_row_in_id_order`, `take_all_answers_every_taken_row_and_pays_the_reached_ones`, `take_all_refuses_a_closed_activity_and_fails_one_without_score_rows`, `every_cmd_activity_request_has_a_handler_or_a_stub`; proto-v72 `v72_activity_take_all_score_reward_req_takes_7388_with_the_activity_at_15`, `v72_activity_take_all_score_reward_rsp_takes_5544_with_the_list_at_10`
+  - partial: the take-all on 7388 (every reached score row in id order, answered with every row taken so far, as official) is built / `GetActivityScheduleReq` and `GetOpActivityInfoReq` are not: the 7.2 client's 3417 handler is empty and no 7.2 sender of either is known
+  - blocked: client recovery (a 7.2 sender of `GetActivityScheduleReq` or `GetOpActivityInfoReq`; 062 Progress 11-28 15:38)
+  - [ ] **In-game:** with a calendar entry for Film Festival 2027 and its score past its first score reward row, open its event page and press the lit claim-all button; the gate trace shows 7388 for 2027 answered by 5544 with retcode 0 listing the row, the reward popup shows its items and the button goes dark.
+    - blocked: prerequisite (a kind that raises an activity score)
 - [x] **FEA-229** Every official activity type has its type code (the 128 post-3.4 codes recovered from the 7.2 client); a registered kind is found before the base, and any other scheduled activity runs on the base kind (its conds, watchers and score rewards).
   - unit-tested: feature-activity `a_registered_kind_is_found_before_the_base`, `registering_a_type_twice_is_refused`, `a_3_4_type_reports_its_own_code_and_a_later_one_its_recovered_code`, `the_7_2_activity_tables_load_with_their_scrambled_cond_params`
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one

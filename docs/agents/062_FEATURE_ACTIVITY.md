@@ -559,7 +559,8 @@ pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &A
 ```
 
 `ActivityTakeScoreRewardReq` grants one row (`score <= record.score`, not taken);
-`ActivityTakeAllScoreRewardReq` grants every claimable row in id order and answers the list.
+`ActivityTakeAllScoreRewardReq` grants every claimable row in id order and answers every row
+taken so far, as official `getTakenScoreRewardVec` does; an activity without score rows `FAIL`.
 Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed or outside the window (`is_opening`)
 `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
 in retcode.proto).
@@ -3431,8 +3432,9 @@ are 053 stubs; their requests get the stub answer above. Mist trial fight statis
 All `on_request`, so notifies precede the response (020).
 
 - `GetActivityScheduleReq`: `now_and_future` as `ActivityScheduleInfo { activity_id,
-  schedule_id, begin_time, end_time, is_open }` (times in seconds). Not built: the request has no
-  7.2 command id yet.
+  schedule_id, begin_time, end_time, is_open }` (times in seconds). Not built: the 7.2 client's
+  `GetActivityScheduleRsp` (3417) handler does nothing, and no 7.2 sender of the request was
+  found (009, 11-28 entry).
 - `GetActivityInfoReq { activity_id_list }`: one `ActivityInfo` per id whose record is opening
   (official `isOpening`, as `onGetActivityInfoReq` checks), built by `info::activity_info`: ids,
   `activity_type` code (from the client code table under Data), times, `first_day_start_time`
@@ -3448,8 +3450,8 @@ All `on_request`, so notifies precede the response (020).
   first; only the salesman and salesman MP kinds override it (they refresh the day index). Not
   built: the hook goes on `ActivityKind` with those kinds.
 - `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
-  `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`: above;
-  `ActivityTakeAllScoreRewardReq` waits on its 7.2 command id.
+  `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`: above. The 7.2 client sends the
+  take-all on 7388 only from the Film Festival page (activity type 4300).
 - `ActivityPlayOpenAnimNotify` comes from the client once it has played the opening animation;
   an `Open` record goes from `OpenAnim::Pending` to `Played` (official `playOpenAnim`). 7.2 sends
   it on 1920 and reads `Played` back from `ActivityInfo` field 10 (009 open question 8). 7.2's
@@ -3556,8 +3558,8 @@ dropped, and its `payload` stays empty.
 Handled: `GetActivityInfoReq`, `ActivityTakeWatcherRewardReq`,
 `ActivityTakeWatcherRewardBatchReq`, `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`,
 `ActivitySelectAvatarCardReq`, `SignInInfoReq`, `GetSignInRewardReq`, `BonusActivityInfoReq`,
-`GetBonusActivityRewardReq`. Waiting on a 7.2 command id, so unanswered for now:
-`GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`. Stubbed
+`GetBonusActivityRewardReq`, `ActivityTakeAllScoreRewardReq`. Never sent by the 7.2 client as
+far as found, so unanswered: `GetActivityScheduleReq`, `GetOpActivityInfoReq`. Stubbed
 (`stubs.rs`, `ACTIVITY_CLOSE`): every other `*Req` of `cmd_activity.proto` with no designed
 handler, for example `SeaLampFlyLampReq`, `SalesmanDeliverItemReq`, `StartEffigyChallengeReq`,
 `FlightActivityRestartReq`.
@@ -3892,10 +3894,10 @@ most need an operator calendar entry, set through admin:
 - [x] `watcher.rs` and `score.rs`: tests, then claims.
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
-  - [ ] The handlers whose request has no 7.2 command id: `GetActivityScheduleReq`,
-    `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; they wait on those ids. Blocked
-    (client recovery): no 7.2 client sender is tied to any of them (Progress, 11-21 20:48); only
-    the replies `GetActivityScheduleRsp` (3417) and `GetOpActivityInfoRsp` (8609) have ids.
+  - [x] `ActivityTakeAllScoreRewardReq` on 7388 (Progress, 11-28 take-all entry).
+  - [ ] `GetActivityScheduleReq` and `GetOpActivityInfoReq`. Blocked (client recovery): the
+    7.2 client's 3417 handler is empty and its op activity module sends no request, so no 7.2
+    sender of either is known; only the replies 3417 and 8609 have ids.
   - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
     schedule open or next; FEA-364 lists them).
   - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
@@ -5120,3 +5122,12 @@ most need an operator calendar entry, set through admin:
   settle of `playerLeave`: it counts the try, raises no finish event on a cancel and sends nothing
   of its own, and the gallery goes with the scene, so no `MistTrialSettleNotify`; only
   `DungeonSettleNotify` result 3. FEA-252 gains an unticked in-game check.
+- [11-28-2026] (15:38:00) Take-all on `feat/protocol-minigame-command-ids` (FEA-228), from static
+  analysis of the 7.2 client. `ActivityTakeAllScoreRewardReq` is 7388 (`activity_id` 15) and its
+  reply 5544 (009). The handler follows official `onActivityTakeAllScoreRewardReq`: a closed
+  record `ACTIVITY_CLOSE`, an activity without score rows `FAIL`, otherwise the claimable rows
+  are paid and the reply lists every row taken so far (official `getTakenScoreRewardVec`), with
+  no `activity_id`. `GetActivityScheduleReq` and `GetOpActivityInfoReq` stay unbuilt: the 7.2
+  3417 handler does nothing and the op activity module (dispatcher 0x14A757280, 1348, 4670 and
+  8609) sends no request. Tests seen failing on `todo!()` first; FEA-228's in-game check is
+  unticked.
