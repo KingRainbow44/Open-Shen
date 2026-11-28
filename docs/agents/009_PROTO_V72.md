@@ -4586,3 +4586,60 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     scene jump and init, arrangement, resource, plant, picture frame, bgm, module and limited shop
     replies and notifies, `HomeKickPlayerRsp`, the online status and group record replies and on
     through the rest of the alphabet.
+- [11-28-2026] (00:01:20) `fix/proto-v72-field-audit-batch-15`, PRO-148's batch 15, the most-sent
+  pass: the server-sent messages a 7.2 client session's server log (two fresh sessions, 150
+  server-sent kinds) shows that no earlier pass had read in the 7.2 client, by count, plus the
+  nested types they carry and `MaterialDeleteReturnNotify`, which batch 13 handed over. Only 15
+  qualify: every other kind in the log is checked by an earlier batch, so the pass stops short of
+  40. Method as batch 8: each class by its cmd id, its field table for every tag's wire type and
+  instance offset, and a parser or reader for each group of same-typed fields.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the field
+    table gives, and no shared instance name pairs with a different v72 field, so no override,
+    proto line or golden test changes.
+  - Checked by their readers (4, plus 2 nested types): `DailyAttendanceDataNotify` (the 7297
+    handler, 0x1501B8480, copies the seven uint32s into the daily task module; the stage check,
+    0x1501B3AB0, divides 10 by the stage count for one stage's points, divides 12 by that to count
+    reached stages and subtracts 7 from the stage total, the long-term ratio, 0x1501B67B0, divides 2
+    by the same stage points, and the reset countdown, 0x1501B32A0, reads 4, all as overrides.json
+    has them; 13 stays unmapped), `MaterialDeleteReturnNotify` (the parser, 0x1530FAC70, reads tag
+    114 into the map at +0x18 and tag 122 into +0x20; the bag's reader, 0x14A8D3750, acts only
+    while the enum at 4 is 0, the bag type, and opens the recycle dialog with +0x18 first),
+    `SceneTeamUpdateNotify` and `SceneTeamAvatar` (the team builder, 0x1507CFFD0, looks the avatar
+    entity up by the guid at 11, keys it by the entity id at 9 beside the uid at 3, compares 10
+    with the current scene and copies the bool at 2 into the team manager only for the local
+    player's avatar; `is_in_mp` 13 is the notify's only bool), `PlayerLoginRsp` (the 20835
+    handler, 0x150803AE0, switches on the retcode at 8, folds the double at 1852 into a global
+    time and compares 11 and 10 with two globals, named as `DataResVersionNotify`'s 1 and 11; the
+    server fills only 1852 and `player_data_version` 7, which this handler does not read).
+  - Already client-pinned, the field table agrees (5, plus 1 nested type):
+    `GetWidgetQuickSlotListRsp`, `TeamHexenzirkelChangeNotify` and `TeamHexenzirkelInfo` (the
+    handler sums 1 and 4, so a level at 1 reads the same), `GCGArenaScheduleBriefInfoNotify`
+    (`cur_schedule_id` 2 as `GetBattlePassProductRsp`'s 15, `end_schedule_id` 6 the other uint32),
+    `PathfindingEnterSceneRsp`.
+  - Checked by their field tables, one field per type (6): `SceneEntityAppearNotify` (2, 9 and 1;
+    batch 5 reached it only by its static constructor), `SceneInitFinishRsp`, `PostEnterSceneRsp`,
+    `EnterSceneReadyRsp`, `EnterSceneDoneRsp` (each a uint32 token and an int32 retcode, their masks
+    proven by scene entry) and `DeathZoneInfo` (`id` 5, `is_open` 6).
+  - Settled by name, official numbering and elimination, no change (2, plus 1 nested type):
+    `PlatformStartRouteNotify` (`entity_id` 1 and `scene_time` 14 by name, the latter as
+    `PlatformStopRouteNotify`'s 15), `PlatformInfo` (official 3.4's numbering throughout;
+    `route_id` 1 as `SceneRouteChangeInfo`'s 3, `point_id` 16 as the dungeon replies', `is_started`
+    8 as `HuntingOngoingNotify`'s 7, `is_active` 14 as `WidgetSlotData`'s 15), `GetPlayerTokenRsp`
+    (the uint32s and strings the server fills carry the version dump's names, `country_code` 1847
+    also as the token request's 8; `sign` 208 and `server_rand_key` 477 are proven by the key
+    exchange the login completes).
+  - Not settled, no reader reached (the numbers and types match; which is which rests on the
+    dump's labels): `SceneTeamAvatar`'s `is_on_scene` 549 against `is_player_cur_avatar` 15 (every
+    reader the team builder has tests both together), `GetPlayerTokenRsp`'s
+    `client_version_random_key` 658 against its other strings (the 27808 handler is a hotfix stub),
+    and `HomeExchangeWoodInfo`'s `exchanged_count` 2 against `exchange_limit` 14 (the 25452 handler,
+    0x151B84280, copies 13, 2, 14 and 10 into a sorted list whose consumers it does not reach;
+    `wood_id` 13 by the exchange request's name).
+  - Left unmapped, none filled by the server: `EnterSceneDoneRsp`'s message at 12, `PlayerLoginRsp`'s
+    `msg` 154, `platform_type` 120, the uint32s at 259 and 1331, the bools at 548, 972 and 451 and
+    the messages at 265, 288 and 470, `GetPlayerTokenRsp`'s strings at 410 (`game_biz` by name),
+    1170, 1726, 1745 and 808, its bytes at 838, its bools at 646, 1352 and 74 and the uint32s at
+    1031 and 1570, `DailyAttendanceDataNotify` 13, `PlatformInfo` 17 and `SceneTeamAvatar` 645.
+  - Left for later passes: `SceneEntityMoveNotify` and `MassiveEntityElementOpBatchNotify`, batch
+    5's other two partly checked messages, do not show in this log; `SceneEntityInfo` stays as
+    earlier passes graded it.
