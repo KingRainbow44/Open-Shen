@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1174 mapped, 37 partial, 127 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1174 mapped, 36 partial, 128 missing for 7.2.
 
 ## How to use
 
@@ -717,10 +717,6 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `BartenderCompleteOrderRsp` | S->C | 22650 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BartenderGetFormulaReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id, and its Rsp has no 7.2 type | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `BartenderGetFormulaRsp` | S->C | none | retcode* | missing | no 7.2 type: 3364, once paired with it, is the tower defense enter reply (009 11-27 third pass) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BlessingAcceptGivePicReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BlessingAcceptGivePicRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BartenderGetFormulaReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id; its Rsp is mapped (3364) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BartenderGetFormulaRsp` | S->C | 3364 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BlessingAcceptGivePicReq` | C->S | none | none | missing | absent from the 7.2 client: the export's two classes holding only `uid` and `index` have no cmd id, and no command holds the pair (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `BlessingAcceptGivePicRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BonusActivityInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; its Rsp is mapped (867) | `src/op.rs` `on_bonus_activity_info` |
@@ -2129,8 +2125,7 @@ Missing or partial messages across every component, the ones a player hits in no
 22. `ActivityInfoNotify`, `GetActivityInfoRsp` (feature-activity, script-feature-activity): `ActivityInfo` has no `is_starting` or `is_banner_cleared` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped (079 "Activity schedules and conditions"). The cond lists of `ActivityInfo` (3, 12) and `ActivityCondStateChangeNotify` (11, 6) were recovered in the seventh client batch.
 23. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
 24. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
-25. Trial avatar and bartender (feature-activity): `EnterTrialAvatarActivityDungeonRsp`, `ReceivedTrialAvatarActivityRewardRsp`, `BartenderCompleteOrderRsp` are mapped while their requests are not (`BartenderGetFormulaRsp` has no 7.2 type); `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
-25. Trial avatar and bartender (feature-activity): `BartenderCompleteOrderRsp` and `BartenderGetFormulaRsp` are mapped while their requests are not; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
+25. Trial avatar and bartender (feature-activity): `BartenderCompleteOrderRsp` is mapped while its request is not, and `BartenderGetFormulaRsp` has no 7.2 type; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
 26. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show. `MistTrialSelectAvatarAndEnterDungeonReq` is mapped (9887); the mist trial gallery check waits on its handler.
 27. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
 
