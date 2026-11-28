@@ -748,8 +748,11 @@ Rules (official 3.4, agent reading):
   record of a schedule no longer open goes, each open schedule whose activity has an
   `OpActivityExcelConfigData` row gets one, and a record with a reset between its last refresh
   and now has its spent count and extra rolls zeroed. It runs at login, the daily refresh, on the 60 s timer and before a
-  bonus pick; the timer and the pick send `OpActivityDataNotify` on a change, the daily refresh
-  and a level up always (official `notifyAllData`).
+  bonus pick; the timer, the pick and the daily refresh send `OpActivityDataNotify` on a change,
+  a level up always (official `notifyAllData`). Official's `onDailyRefresh` sends it always; here
+  player-core's refresh at spawn is handled after `on_login` has refreshed, and the burst (or,
+  for a new player, the burst after born) already carries it, so a refresh with nothing to change
+  sends nothing. A live reset always changes an open record, so only an empty list is not resent.
 - `OpActivityDataNotify` (1348) in the login burst at rank 4900, sent even when empty: one
   `OpActivityInfo` per record (activity id, schedule id, begin, end) with
   `bonus_info.left_bonus_count` the activity's `bonusValue` less today's spent count, 0 at most.
@@ -4924,3 +4927,9 @@ entry, set through admin):
   `GetSignInRewardReq`/`Rsp` and `OpActivityUpdateNotify` went into the protocol. Whether the
   7.2 client needs `OpActivityInfo`'s list at 4 to offer the double drop claim is not settled
   (no client read this round); DUN-96 and WLD-397 record that outcome against PRO-128.
+- [11-28-2026] Gate fix on `feat/feature-activity-sign-in-records`: player-core's daily refresh at
+  spawn is dispatched after the login hooks and the burst, so the unconditional
+  `OpActivityDataNotify` on `DailyRefresh` leaked ahead of `SetPlayerBornDataRsp` for a new player
+  and doubled the burst's on the first login of a day. The daily refresh now notifies only on a
+  change (`the_spawn_daily_refresh_after_the_login_refresh_sends_no_data`, seen failing first);
+  sign-in already did (`the_spawn_daily_refresh_after_the_login_refresh_sends_no_tags`).
