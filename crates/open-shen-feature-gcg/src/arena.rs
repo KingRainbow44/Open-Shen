@@ -20,8 +20,8 @@ use tracing::warn;
 
 use crate::deck::{self, DeckLimits};
 use crate::model::{
-    ArenaDeck, ArenaHistory, ArenaRun, BusinessType, DeckSlot, GcgActiveDuel, GcgArena, GcgCardId,
-    GcgDeckSystem,
+    ArenaDeck, ArenaHistory, ArenaRun, BusinessType, Deck, DeckSlot, GcgActiveDuel, GcgArena,
+    GcgCardId, GcgDeckSystem,
 };
 
 /// The id of `GCGArenaValueExcelConfigData`'s only row.
@@ -95,8 +95,7 @@ fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
 fn set_deck(
     arena: &mut GcgArena,
     schedule_id: u32,
-    sys: &GcgDeckSystem,
-    slot: DeckSlot,
+    saved: Option<&Deck>,
     tables: &GcgTables,
     limits: &DeckLimits,
 ) -> Result<(), Retcode> {
@@ -104,7 +103,6 @@ fn set_deck(
     if arena.in_challenge {
         return Err(Retcode::GCG_ARENA_IN_CHALLENGE_CANNOT_SET_DECK);
     }
-    let saved = sys.decks.get(&slot);
     let Some(saved) = saved.filter(|saved| deck::is_valid(saved, tables, limits)) else {
         return Err(Retcode::GCG_ARENA_DECK_INVALID);
     };
@@ -219,15 +217,17 @@ pub(crate) fn on_schedule_info(
     ctx: &HandlerCtx,
     _: GCGGetArenaScheduleInfoReq,
 ) -> GCGGetArenaScheduleInfoRsp {
-    let arena = edit(world, ctx.player, |arena| arena.clone());
-    if arena.schedule_id == 0 {
+    let open = edit(world, ctx.player, |arena| {
+        (arena.schedule_id != 0).then(|| detail(arena))
+    });
+    let Some(detail) = open else {
         return GCGGetArenaScheduleInfoRsp {
             retcode: Retcode::GCG_ARENA_SCHEDULE_INACTIVE.0,
             ..GCGGetArenaScheduleInfoRsp::default()
         };
-    }
+    };
     GCGGetArenaScheduleInfoRsp {
-        detail_info: Some(detail(&arena)),
+        detail_info: Some(detail),
         ..GCGGetArenaScheduleInfoRsp::default()
     }
 }
@@ -239,14 +239,13 @@ pub(crate) fn on_set_deck(
 ) -> GCGSetArenaDeckRsp {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
-    let sys = world
+    let saved = world
         .get::<GcgDeckSystem>(ctx.player)
-        .cloned()
-        .unwrap_or_default();
-    let slot = DeckSlot(req.deck_id);
+        .and_then(|sys| sys.decks.get(&DeckSlot(req.deck_id)))
+        .cloned();
 
     let (done, info) = edit(world, ctx.player, |arena| {
-        let done = set_deck(arena, req.schedule_id, &sys, slot, data.gcg(), &limits);
+        let done = set_deck(arena, req.schedule_id, saved.as_ref(), data.gcg(), &limits);
         (done, deck_info(arena))
     });
 
@@ -489,7 +488,7 @@ mod tests {
     use super::*;
     use crate::challenge::Settle;
     use crate::duel::apply_settle;
-    use crate::model::{Deck, GameId};
+    use crate::model::GameId;
     use crate::testing::{ARENA_SCHEDULE, Harness, NOW, UID, gcg_tables};
 
     const LIMITS: ArenaLimits = ArenaLimits { wins: 5, fails: 3 };
@@ -530,16 +529,12 @@ mod tests {
     }
 
     fn with_deck() -> GcgArena {
+        let sys = decks();
+        let saved = sys.decks.get(&DeckSlot(1));
         let mut arena = fresh();
-        let set = set_deck(
-            &mut arena,
-            ARENA_SCHEDULE,
-            &decks(),
-            DeckSlot(1),
-            &gcg_tables(),
-            &limits(),
-        );
+        let set = set_deck(&mut arena, ARENA_SCHEDULE, saved, &gcg_tables(), &limits());
         assert_eq!(set, Ok(()));
+
         arena
     }
 
@@ -585,7 +580,8 @@ mod tests {
     fn setting_the_deck_refuses_another_schedule_a_running_run_and_an_invalid_deck() {
         let (sys, tables, limits) = (decks(), gcg_tables(), limits());
         let set = |arena: &mut GcgArena, schedule_id, slot| {
-            set_deck(arena, schedule_id, &sys, DeckSlot(slot), &tables, &limits)
+            let saved = sys.decks.get(&DeckSlot(slot));
+            set_deck(arena, schedule_id, saved, &tables, &limits)
         };
 
         let mut closed = GcgArena::default();
