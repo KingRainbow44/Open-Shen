@@ -1,7 +1,10 @@
 //! Profiles: this player's brief for multi, other players' briefs as the client shows them.
 
 use open_shen_common::proto::{BriefStat, PlayerBrief, ShowAvatar};
-use open_shen_common::{SHOW_AVATAR_DETAILS, shows_avatar_details};
+use open_shen_common::{
+    LEY_LINE_BEST_TIME_S, LEY_LINE_DIFFICULTY, LEY_LINE_SCHEDULE_ID, SHOW_AVATAR_DETAILS,
+    shows_avatar_details,
+};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
@@ -167,8 +170,16 @@ pub(crate) fn social_detail(world: &World, entry: &BriefEntry) -> SocialDetail {
         show_name_card_id_list: brief.show_name_cards.clone(),
         profile_picture: Some(picture(brief)),
         is_mp_mode_available: brief.mp_available,
+        ley_line_challenge_last_difficulty: stat(brief, LEY_LINE_DIFFICULTY),
+        ley_line_challenge_last_best_time: stat(brief, LEY_LINE_BEST_TIME_S),
+        ley_line_challenge_last_schedule_id: stat(brief, LEY_LINE_SCHEDULE_ID),
         ..SocialDetail::default()
     }
+}
+
+fn stat(brief: &PlayerBrief, kind: u32) -> u32 {
+    let found = brief.stats.iter().find(|stat| stat.kind == kind);
+    found.map_or(0, |stat| stat.value)
 }
 
 pub(crate) fn on_get_social_detail(
@@ -614,6 +625,44 @@ mod tests {
 
         assert_eq!(social_detail(&world, &offline).param, 2);
         assert_eq!(social_detail(&world, &online).param, 0);
+    }
+
+    #[test]
+    fn a_detail_carries_the_published_stygian_onslaught_record() {
+        let (world, _) = world_with_player();
+        let mut found = entry(100_000_002, "Aether", true);
+        let stat = |kind, value| BriefStat {
+            kind,
+            value,
+            ..BriefStat::default()
+        };
+        found.brief.stats = vec![
+            stat(SHOW_AVATAR_DETAILS, 1),
+            stat(LEY_LINE_SCHEDULE_ID, 5_269_013),
+            stat(LEY_LINE_DIFFICULTY, 6),
+            stat(LEY_LINE_BEST_TIME_S, 95),
+        ];
+
+        let detail = social_detail(&world, &found);
+
+        assert_eq!(detail.ley_line_challenge_last_difficulty, 6);
+        assert_eq!(detail.ley_line_challenge_last_best_time, 95);
+        assert_eq!(detail.ley_line_challenge_last_schedule_id, 5_269_013);
+    }
+
+    #[test]
+    fn a_detail_without_a_record_leaves_the_stygian_onslaught_part_zero() {
+        let (world, _) = world_with_player();
+        let found = entry(100_000_002, "Aether", true);
+
+        let detail = social_detail(&world, &found);
+
+        let part = (
+            detail.ley_line_challenge_last_difficulty,
+            detail.ley_line_challenge_last_best_time,
+            detail.ley_line_challenge_last_schedule_id,
+        );
+        assert_eq!(part, (0, 0, 0));
     }
 
     #[test]
