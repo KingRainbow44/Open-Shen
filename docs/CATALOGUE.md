@@ -4989,7 +4989,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `an_env_animal_beyond_the_reject_distance_answers_distance_long`
   - [x] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
   - [x] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
-  - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
+  - [x] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
   - [x] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
