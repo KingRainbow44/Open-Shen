@@ -906,10 +906,14 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   `last_refresh_time`, else 0. World-group answers it with `load::last_refresh(world, scene,
   group_id) -> UnixMillis` (the loaded `GroupRecords`, else the `world-group/group` part of the
   group's saved envelope in the block store or the instance seeds, else 0), and the seam takes the
-  policy from the block entry's `refresh_id`, loaded or not. A group without a policy row sends 0
-  and keeps the alive rule above (agent: the decompiled sources lack the refresh id overload's
-  missing-row value). Test (world-group): a loaded group's, an unloaded saved group's and a never
-  saved group's last refresh.
+  policy from the block entry's `refresh_id`, loaded or not. Official answers `u32::MAX` for both
+  `next_refresh_time` and `refresh_interval` when the group has no refresh id (0), its id has no
+  policy row (logged as `can not find refresh config`), the row has no time points, or its type is
+  none of the four it refreshes on; now never passes it, so the alive rule above holds. Open Shen
+  sends 0 for both in those cases instead (agent decision, 11-28-2026 entry): the 7.2 client runs
+  a dead place's respawn countdown from `u32::MAX`, about 694000 hours. Tests (world-group): a
+  loaded group's, an unloaded saved group's and a never saved group's last refresh; (seam)
+  `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`.
 - The tracked enemy (`TrackedMonster`, set by `MarkTargetInvestigationMonsterNotify`) is
   refreshed as official `refreshTrackingTarget`: on `MonsterDied` of the tracked scene, group and
   monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
@@ -929,9 +933,10 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   player-core's `boss_chest_takes` for the place's scene, group and chest (official
   `refreshAndGetBossChestTakeNum`), both 0 without a chest. `refresh_interval` is the interval half
   of the policy's `getNextRefreshTimeAndRefreshInterval`
-  (`RefreshPolicyRow::refresh_interval`), 0 without a policy as `next_refresh_time`. The 7.2
-  client shows the chest line as `max - takes` over `max` while `max` is 1 to 99, and runs a
-  place's respawn countdown only while `refresh_interval` is nonzero (009, 11-28 entry). Tests
+  (`RefreshPolicyRow::refresh_interval`), 0 without a policy as `next_refresh_time` (official
+  `u32::MAX`, kept at 0 as above). The 7.2 client shows the chest line as `max - takes` over
+  `max` while `max` is 1 to 99, and runs a place's respawn countdown only while
+  `refresh_interval` is nonzero (009, 11-28 entry). Tests
   (seam): `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`,
   `a_place_lists_its_group_s_refresh_interval`,
   `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`.
@@ -2594,3 +2599,17 @@ None.
   failing against `todo!()` stubs first. Official 3.4 sends `u32::MAX` for both
   `next_refresh_time` and `refresh_interval` when the group has no refresh id or its row is
   missing; the list keeps sending 0 for both, as before.
+- [11-28-2026] (06:01:33) On `fix/game-enemies-tab-missing-refresh-policy` (FEA-152): the
+  no-policy Enemies tab refresh values. Official 3.4's refresh id overload of
+  `getNextRefreshTimeAndRefreshInterval` answers `u32::MAX` for both halves when the id is 0 or
+  has no row (logging `can not find refresh config`), and the time-point overload does the same
+  for an empty point list or a type outside the four; the earlier note that the missing-row value
+  was absent from the sources was wrong. Open Shen's `group_next_refresh` is None in exactly those
+  cases. On the 7.2 client a dead place hands both values to the respawn countdown (list cell
+  0x14B96BA30, detail fill 0x14B94E630); the tick (0x14FFB5030) runs on the nonzero interval and
+  prints `(u32::MAX - now) / 3600`, about 694000 hours, and the detail fill also shows its respawn
+  line while now is before `next_refresh_time`. With 0 the tick never runs and that line stays
+  hidden, so the reply keeps 0 for both (agent decision). Live places take the level branch and
+  never read either value. Pinning test (seam)
+  `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, green on its first run since
+  no behaviour changed. The new FEA-152 check is not run.

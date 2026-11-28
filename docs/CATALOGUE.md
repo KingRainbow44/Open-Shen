@@ -9571,7 +9571,8 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
 - [ ] **FEA-151** The daily investigation quest notify and its ack flag.
   - blocked: client recovery (the client ack has no 7.2 command)
 - [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved; a group never loaded counts from 0, as official, so an interval policy sends its bare interval) and its policy's refresh interval, and a boss chest's resin with the weekly boss discount.
-  - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`; game `a_place_lists_its_group_s_refresh_interval`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`; resources `an_interval_or_day_begin_policy_refreshes_every_period`, `a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next`
+  - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`; game `a_place_lists_its_group_s_refresh_interval`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`, `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`; resources `an_interval_or_day_begin_policy_refreshes_every_period`, `a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next`
+  - partial: places, locks, refresh times and intervals (0 for both without a refresh id or policy row, where official sends `u32::MAX`, which the 7.2 client would count down on a dead place as about 694000 hours; 069 11-28-2026) and boss chest resin / the 7.2 `InvestigationMonsterInfo` bools at 3 and 4 (3.4's `is_area_locked`, and one 3.4 lacks that Starlight-Protocol's 7.0 dump calls `is_respawning`) stay unmapped, so the area lock is not sent
   - [ ] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, then open its
     Enemies tab entry while its group is still loaded; the respawn countdown counts down each
     second.
@@ -9587,6 +9588,9 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
+  - [ ] **In-game:** defeat an Enemies tab monster whose group has no refresh policy (no
+    `refresh_id` in its block entry), then open its Enemies tab entry; the place shows defeated
+    with no running respawn countdown, not one of hundreds of thousands of hours.
 - [x] **FEA-153** The Enemies tab's boss chest counts: the chest's `take_num` and the week's takes of it (7.2 fields 14 and 2).
   - unit-tested: game `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`
   - [ ] **In-game:** claim a world boss's chest, then open that boss in the handbook's Enemies tab;
