@@ -67,6 +67,11 @@ pub(crate) fn local_month(at: UnixMillis, rules: DailyRules) -> u32 {
     (year * 12 + i64::from(month)).max(0) as u32
 }
 
+/// The local day of the Monday whose reset opens `at`'s week.
+pub(crate) fn local_week(at: UnixMillis, rules: DailyRules) -> i64 {
+    rules.timezone.monday(at, reset_ms(rules))
+}
+
 /// Index of the last boundary at or before `at`, counted in local days.
 fn boundary_day(at: UnixMillis, rules: DailyRules) -> i64 {
     rules.timezone.local_day(at, reset_ms(rules))

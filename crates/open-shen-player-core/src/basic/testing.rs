@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -13,18 +13,20 @@ use open_shen_resources::{
     DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
     FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
-    InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime,
-    MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
-    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
-    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
-    ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow,
-    ReliquaryRow, ReliquarySetRow, ResourcePack, RewardRow, RoundType, SpecialFurnitureType, Table,
-    TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
-    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
+    ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
+    MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
+    OutputLimit, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
+    PropGrowCurve, ProudSkillRow, QualityType, QuestTables, ReliquaryAffixRow,
+    ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
+    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
-    ItemType, MainQuestId, QuestId, RewardId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
+    ItemLimitType, ItemType, MainQuestId, QuestId, RewardId, SkillDepotId, SkillId, Uid,
+    UnixMillis, WeaponType,
 };
 
 use super::cond::{self, CondKind};
@@ -72,6 +74,12 @@ pub(crate) const ORE: ItemId = ItemId(104_011);
 /// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
 pub(crate) const FINE_ORE: ItemId = ItemId(104_012);
 pub(crate) const MYSTIC_ORE: ItemId = ItemId(104_013);
+/// Made-up caps kept for all time: ore 100 and Dull Blade's rank 1 forbid, fine ore 1 doesn't.
+pub(crate) const PERSISTENT_LIMIT: ItemLimitType = ItemLimitType(7);
+/// Made-up output caps, kept for the day: ore 10, forbidding.
+pub(crate) const DAILY_LIMIT: ItemLimitType = ItemLimitType(22);
+/// Refreshed daily and capping nothing, as gathering's 3.4 type.
+pub(crate) const UNCAPPED_LIMIT: ItemLimitType = ItemLimitType(40);
 /// The 7.2 Sanctifying Unction: `ITEM_USE_ADD_RELIQUARY_EXP` 2500.
 pub(crate) const UNCTION: ItemId = ItemId(105_003);
 /// Made-up promote materials of the Aquila Favonia's first ascension.
@@ -428,8 +436,45 @@ pub(crate) fn test_pack() -> ResourcePack {
         buffs: Table::default(),
         share_cds: Table::default(),
         material_deletes: Table::from_rows("deletes", material_delete_rows()).unwrap(),
+        item_limits: item_limits(),
     });
     pack
+}
+
+fn item_limits() -> ItemLimits {
+    let material = |item: ItemId| ItemLimitKey {
+        item_type: ItemType::Material,
+        index: item.0,
+    };
+    let rank_1_weapon = ItemLimitKey {
+        item_type: ItemType::Weapon,
+        index: 1,
+    };
+    let persistent = OutputLimit {
+        refresh: ItemLimitRefresh::Persistent,
+        caps: HashMap::from([
+            (material(ORE), 100),
+            (material(FINE_ORE), 1),
+            (rank_1_weapon, 1),
+        ]),
+        forbiddable: HashSet::from([material(ORE), rank_1_weapon]),
+    };
+    let daily = OutputLimit {
+        refresh: ItemLimitRefresh::Daily,
+        caps: HashMap::from([(material(ORE), 10)]),
+        forbiddable: HashSet::from([material(ORE)]),
+    };
+
+    let uncapped = OutputLimit {
+        refresh: ItemLimitRefresh::Daily,
+        ..OutputLimit::default()
+    };
+
+    ItemLimits(HashMap::from([
+        (PERSISTENT_LIMIT, persistent),
+        (DAILY_LIMIT, daily),
+        (UNCAPPED_LIMIT, uncapped),
+    ]))
 }
 
 fn strongbox_rows() -> Vec<ReliquaryDecomposeRow> {

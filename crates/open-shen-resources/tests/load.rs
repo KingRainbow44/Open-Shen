@@ -12,22 +12,22 @@ use open_shen_resources::{
     DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType, DestroyRule, DropEntry,
     DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, ExpireRule, ForgeUnlockMethod,
     GivingMethod, GroupVarOp, HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty,
-    HuntingPointType, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
-    LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind,
-    NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
-    PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
-    TalentMixin, TalentType, Token, TypeName, VintageTraderDemand, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
-    monster_base_props,
+    HuntingPointType, ItemLimitKey, ItemLimitRefresh, ItemUseOp, ItemUseTarget, Lang,
+    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind,
+    MixinParams, MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
+    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
+    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType, RefreshType, ResourcePack,
+    ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
+    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
+    VintageTraderDemand, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
+    ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
-    GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, NpcId, PointId,
-    QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, TalkId, UnixMillis, Vec3,
-    WeaponType,
+    GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId, NpcId,
+    PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, TalkId, UnixMillis,
+    Vec3, WeaponType,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -3996,6 +3996,10 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(wealth.drop_vec.len(), 9);
     let island = tables.blossom_refreshes.get(17).unwrap();
     assert_eq!(island.reward_type, BlossomRewardType::ToBag);
+    let limit = |id| tables.blossom_refreshes.get(id).unwrap().item_limit_type;
+    assert_eq!(limit(1), ItemLimitType::NONE);
+    assert_eq!(limit(13), ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP);
+    assert_eq!(limit(17), ItemLimitType::ACTIVITY_SUMMER_TIME_REWARD);
     let camp = tables.blossom_camps.get(101001001).unwrap();
     assert_eq!(camp.new_group_vec, [GroupId(133001374)]);
     assert_eq!(camp.refresh_type_vec, [1, 3]);
@@ -4798,4 +4802,26 @@ fn the_real_pack_material_delete_rows_load_from_the_seed() {
         .filter(|row| matches!(row.rule, ExpireRule::DateTime { .. }));
     assert_eq!(dated.count(), 97);
     assert!(deletes.iter().all(|row| row.returns.is_empty()));
+}
+
+#[test]
+fn the_real_pack_item_limits_cap_realm_currency_from_the_realm_by_the_day() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Item]).unwrap();
+
+    let limits = &resources.item().item_limits;
+    assert_eq!(limits.0.len(), 193);
+    let realm = limits.get(ItemLimitType::HOME_RESOURCE).unwrap();
+    let realm_currency = ItemLimitKey {
+        item_type: ItemType::Virtual,
+        index: 204,
+    };
+    assert_eq!(realm.refresh, ItemLimitRefresh::Daily);
+    assert_eq!(realm.caps[&realm_currency], 10_000);
+    assert!(realm.forbiddable.contains(&realm_currency));
+    let caps: usize = limits.0.values().map(|limit| limit.caps.len()).sum();
+    assert_eq!(caps, 367);
 }

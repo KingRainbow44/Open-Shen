@@ -14,6 +14,7 @@ use super::notify::{
     BagCheck, Exceeded, queue_change, queue_hint, queue_stack_change, send_exceed_limit,
     send_store_change,
 };
+use super::output_limit::{check_output_limit, limit_output};
 use super::stacks::{CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify, stack_limit};
 use crate::avatar;
@@ -52,7 +53,7 @@ pub struct ObtainedItem {
     pub by_overflow_transform: bool,
 }
 
-/// Adds everything, unchecked, as official `addItemBatch`; the caller runs its bag check first.
+/// Adds all but lines past an output cap, as official `addItemBatch`; bag checks are the caller's.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -64,6 +65,8 @@ pub fn grant(
         return GrantReport::default();
     }
     let mut report = GrantReport::default();
+    let (items, forbidden) = limit_output(world, player, items, reason);
+    report.lost.extend(forbidden);
     let data = world.resource::<GameData>().0.clone();
     let (furniture, rest): (Vec<ItemCount>, Vec<ItemCount>) = items
         .iter()
@@ -196,13 +199,14 @@ fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
     row.is_some_and(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
 }
 
-/// Strict, all or nothing: an exceed code past a soft limit or a cap, `FAIL` for a refused id.
+/// Strict, all or nothing: an exceed code past an output cap, soft limit or cap; bad ids `FAIL`.
 pub fn check_grant(
     world: &mut World,
     player: Entity,
     items: &[ItemCount],
     reason: ActionReason,
 ) -> Result<(), Retcode> {
+    check_output_limit(world, player, items, reason)?;
     let data = world.resource::<GameData>().0.clone();
     let mut equipment = EquipmentSums::default();
     let mut new_kinds = StackKinds::default();
@@ -378,8 +382,13 @@ pub fn grant_or_mail(
     };
     let (mut items, past_u32) = merge(items);
     items.extend(past_u32);
-    let reason = reason.reason_type;
-    request(world, SendOverflowMail { uid, items, reason });
+    let mail = SendOverflowMail {
+        uid,
+        items,
+        reason: reason.reason_type,
+        item_limit: reason.item_limit,
+    };
+    request(world, mail);
     GrantOrMail::Mailed
 }
 
@@ -908,6 +917,7 @@ mod tests {
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::AvatarTables;
+    use open_shen_types::ItemLimitType;
 
     use super::*;
     use crate::avatar::{AddNotify, AvatarCore, by_id, obtain};
@@ -1509,6 +1519,7 @@ mod tests {
             uid: UID,
             items: batch.clone(),
             reason: ActionReasonType::QUEST_REWARD,
+            item_limit: ItemLimitType::NONE,
         };
         assert_eq!(harness.mailed(), [mailed]);
 

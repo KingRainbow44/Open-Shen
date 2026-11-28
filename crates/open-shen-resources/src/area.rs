@@ -109,6 +109,7 @@ use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
+use crate::server::item_limit::{ItemLimits, item_limits};
 use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::role_combat_act::RoleCombatActRow;
@@ -391,6 +392,8 @@ const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
+const ITEM_LIMIT_OVERLAY: &str = "Server/ItemLimit.json";
+const OUTPUT_CONTROL_LIMIT_OVERLAY: &str = "Server/OutputControlLimit.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
 const WORLD_SPAWNS_OVERLAY: &str = "Server/WorldSpawns.json";
 const GACHA_BANNER_OVERLAY: &str = "Server/GachaScheduleConfig.json";
@@ -479,6 +482,8 @@ pub struct ItemTables {
     pub share_cds: Table<ShareCdRow>,
     /// Expiring materials, from the optional server overlay; a material without a row never expires.
     pub material_deletes: Table<MaterialDeleteRow>,
+    /// Official item output caps, from the optional server overlays; empty caps nothing.
+    pub item_limits: ItemLimits,
 }
 
 #[derive(Debug, Default)]
@@ -1078,6 +1083,10 @@ impl ItemTables {
                 load.errors.push(error);
                 Table::default()
             });
+        let item_limits = load_item_limits(pack).unwrap_or_else(|error| {
+            load.errors.push(error);
+            ItemLimits::default()
+        });
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
@@ -1092,6 +1101,7 @@ impl ItemTables {
             buffs: load.read_table(BUFF_EXCEL),
             share_cds: load.read_table(SHARE_CD_EXCEL),
             material_deletes,
+            item_limits,
         };
         load.finish(tables)
     }
@@ -1112,6 +1122,17 @@ impl ItemTables {
             self.share_cds.len(),
         ]
     }
+}
+
+fn load_item_limits(pack: &PackDir) -> Result<ItemLimits, PackError> {
+    let caps = read_rows(pack, ITEM_LIMIT_OVERLAY, Presence::Optional)?;
+    let controls = read_rows(pack, OUTPUT_CONTROL_LIMIT_OVERLAY, Presence::Optional)?;
+    item_limits(
+        ITEM_LIMIT_OVERLAY,
+        caps,
+        OUTPUT_CONTROL_LIMIT_OVERLAY,
+        controls,
+    )
 }
 
 impl DropTables {

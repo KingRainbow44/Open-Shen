@@ -9,6 +9,7 @@ mod expire;
 mod grant;
 mod limits;
 mod notify;
+mod output_limit;
 mod pay;
 mod persist;
 mod relic;
@@ -23,7 +24,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
 use open_shen_resources::{ItemUseOp, ResourcePack};
-use open_shen_types::{ItemId, ItemType};
+use open_shen_types::{ItemId, ItemLimitType, ItemType};
 use tracing::warn;
 
 pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
@@ -43,6 +44,7 @@ pub use grant::{
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{Exceeded, auto_pick_drop_info, flush_item_notifies, item_proto, notify_all};
+pub use output_limit::{ItemLimitRecord, ItemLimitRecords};
 pub use pay::{Cost, CostToken, check_cost, check_equipment_cost, pay};
 pub use persist::ITEMS;
 pub use relic_upgrade::{
@@ -68,15 +70,23 @@ pub struct ActionReason {
     pub item_exceed_msg_type: ItemExceedLimitMsgType,
     /// The parent quest a quest reward is for, 0 otherwise; the hint carries it.
     pub quest_id: u32,
+    /// The output caps the grant counts against; `NONE` caps nothing.
+    pub item_limit: ItemLimitType,
 }
 
 impl ActionReason {
     pub const fn new(reason_type: ActionReasonType) -> Self {
+        Self::limited(reason_type, ItemLimitType::NONE)
+    }
+
+    /// Official `ActionReason(reason, limit_type)`.
+    pub const fn limited(reason_type: ActionReasonType, item_limit: ItemLimitType) -> Self {
         Self {
             reason_type,
             is_show_check_add_item_exceed_limit_notify: true,
             item_exceed_msg_type: ItemExceedLimitMsgType::DEFAULT,
             quest_id: 0,
+            item_limit,
         }
     }
 }

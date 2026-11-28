@@ -5,7 +5,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    DungeonId, Guid, ItemCount, ItemId, PointId, SceneId, Uid, UnixMillis, Vec3,
+    DungeonId, Guid, ItemCount, ItemId, ItemLimitType, PointId, SceneId, Uid, UnixMillis, Vec3,
 };
 
 use crate::basic::audit::AuditKind;
@@ -107,6 +107,8 @@ pub struct SendOverflowMail {
     pub uid: Uid,
     pub items: Vec<ItemCount>,
     pub reason: ActionReasonType,
+    /// Official `addMailById` keeps it, so the claim counts the items against it.
+    pub item_limit: ItemLimitType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

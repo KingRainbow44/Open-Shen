@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     HomeResourceTakeFetterExpRsp, HomeResourceTakeHomeCoinReq, HomeResourceTakeHomeCoinRsp,
     Retcode,
 };
-use open_shen_types::{ItemCount, ItemId};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType};
 use tracing::warn;
 
 use crate::snapshot::HomeSnapshot;
@@ -271,7 +271,10 @@ pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retc
         item: REALM_CURRENCY,
         count: res.coin.stored,
     }];
-    let reason = ActionReason::new(ActionReasonType::HOME_COIN_COLLECT);
+    let reason = ActionReason::limited(
+        ActionReasonType::HOME_COIN_COLLECT,
+        ItemLimitType::HOME_RESOURCE,
+    );
     item::check_grant(world, player, &coin, reason)?;
     let (terms, _) = terms(world, player);
     take_all(&mut res.coin, terms.cap, now_secs(world));

@@ -236,6 +236,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
+- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (common chests, monster drops, boss chests, statues, investigations and activities pass no limit type yet; overflow mail claims are not counted)
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-148
@@ -272,7 +273,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73, ACC-75
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.12** The bag: granting items (2 tests): ACC-88, ACC-91
-- [ ] **ACC 1.13** Bag limits and overflow (3 tests): ACC-95, ACC-97, ACC-99
+- [ ] **ACC 1.13** Bag limits and overflow (5 tests): ACC-95, ACC-97, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (2 tests): ACC-107, ACC-114
@@ -737,7 +738,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11
 - [ ] server data (079 "Instable spray buff gacha"): WLD-343
-- [ ] server data (079 "Item output limits"): ACC-101
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99
 - [ ] server data (079 "Lua key server messages"): WLD-174
 - [ ] server data (079 "Mail by reason"): ACC-98, FEA-77

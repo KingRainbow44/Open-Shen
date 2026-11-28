@@ -46,6 +46,10 @@ id!(
     /// Hash of an ability or modifier name.
     AbilityHash(u32)
 );
+id!(
+    /// Official `ItemLimitType`, the code a `Server/ChestDrop` row's `sourceType` carries.
+    ItemLimitType(u32)
+);
 
 impl Guid {
     pub const fn new(owner: Uid, seq: u32) -> Self {
@@ -59,6 +63,19 @@ impl Guid {
     pub const fn seq(self) -> u32 {
         self.0 as u32
     }
+}
+
+/// The 3.4 codes; the 7.2 client names the same types, numbers unrecovered.
+impl ItemLimitType {
+    pub const NONE: Self = Self(0);
+    pub const UNLIMITED: Self = Self(1);
+    pub const GM: Self = Self(2);
+    pub const ENV_ANIMAL: Self = Self(39);
+    pub const GATHER: Self = Self(40);
+    pub const BLOSSOM_CHEST_DROP: Self = Self(56);
+    pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
+    pub const HOME_RESOURCE: Self = Self(1512);
+    pub const ACTIVITY_SUMMER_TIME_REWARD: Self = Self(1601);
 }
 
 impl AbilityHash {

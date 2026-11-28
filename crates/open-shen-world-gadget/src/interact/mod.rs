@@ -4,7 +4,9 @@ mod check;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{InterOpType, InteractType, Retcode};
-use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, ItemCount, Uid, Vec3};
+use open_shen_types::{
+    ConfigId, DropId, EntityId, GadgetId, GroupId, ItemCount, ItemLimitType, Uid, Vec3,
+};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
@@ -82,8 +84,8 @@ pub struct InteractCost {
 pub enum ItemLimit {
     None,
     Chest,
-    /// Official `ITEM_LIMIT_BLOSSOM_CHEST_DROP`; rows 13 to 17's own activity limits aren't kept.
-    BlossomChestDrop,
+    /// The code `blossom_chest::plan` resolved from the chest's refresh row.
+    Blossom(ItemLimitType),
     Gather,
     EnvAnimal,
 }
@@ -101,6 +103,24 @@ pub enum InteractReward {
         items: Vec<ItemCount>,
         limit: ItemLimit,
     },
+}
+
+impl InteractReward {
+    /// The official output limit code the grant counts against; a chest's own is not built.
+    pub const fn item_limit(&self) -> ItemLimitType {
+        let limit = match self {
+            Self::None => return ItemLimitType::NONE,
+            Self::Drop { owner_items, .. } => *owner_items,
+            Self::Items { limit, .. } => *limit,
+        };
+
+        match limit {
+            ItemLimit::None | ItemLimit::Chest => ItemLimitType::NONE,
+            ItemLimit::Blossom(limit) => limit,
+            ItemLimit::Gather => ItemLimitType::GATHER,
+            ItemLimit::EnvAnimal => ItemLimitType::ENV_ANIMAL,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

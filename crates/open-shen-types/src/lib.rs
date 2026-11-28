@@ -21,8 +21,8 @@ pub use enums::{
 pub use fight_prop::FightProp;
 pub use ids::{
     AbilityHash, AccountId, AvatarId, BlockId, ChapterId, ConfigId, DropId, DungeonId, GadgetId,
-    GroupId, Guid, ItemId, MainQuestId, MonsterId, NpcId, PeerId, PointId, QuestId, RewardId,
-    SceneId, SkillDepotId, SkillId, TalkId, Uid,
+    GroupId, Guid, ItemId, ItemLimitType, MainQuestId, MonsterId, NpcId, PeerId, PointId, QuestId,
+    RewardId, SceneId, SkillDepotId, SkillId, TalkId, Uid,
 };
 pub use item::ItemCount;
 pub use math::{Vec2, Vec3};

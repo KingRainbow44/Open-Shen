@@ -454,6 +454,7 @@ mod tests {
     use open_shen_ecs::prelude::{Plugin, Registry, request};
     use open_shen_resources::{DropTables, MailRow, RewardRow, Table};
     use open_shen_transport::proto::{AppendOfflineOpRsp, SendMailRsp};
+    use open_shen_types::ItemLimitType;
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -640,6 +641,7 @@ mod tests {
             uid: Uid(UID),
             items,
             reason: ActionReasonType::GM,
+            item_limit: ItemLimitType::NONE,
         };
 
         push(&harness, overflow).await;

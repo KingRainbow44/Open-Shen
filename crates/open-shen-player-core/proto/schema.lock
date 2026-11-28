@@ -101,6 +101,14 @@ message ItemCompBin
   field 7 deletes map<uint32,DeleteBatchesBin> repeated
   field 8 deleted_owed map<uint32,uint32> repeated
   field 9 returns_owed map<uint32,uint32> repeated
+  field 10 item_limits map<uint32,ItemLimitRecordBin> repeated
+message ItemLimitCountBin
+  field 1 item_type uint32 implicit
+  field 2 index_value uint32 implicit
+  field 3 count uint32 implicit
+message ItemLimitRecordBin
+  field 1 last_refresh_ms fixed64 implicit
+  field 2 counts ItemLimitCountBin repeated
 message MapMarkBin
   field 1 scene_id uint32 implicit
   field 2 name string implicit

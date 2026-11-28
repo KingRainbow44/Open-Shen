@@ -1,6 +1,6 @@
 use open_shen_types::{
-    DropId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId,
-    RewardId, SceneId,
+    DropId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, MainQuestId, MonsterId,
+    QuestId, RewardId, SceneId,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -31,6 +31,9 @@ pub struct BlossomRefreshRow {
     /// By world level, the last entry for any level past it.
     pub drop_vec: Vec<BlossomDrop>,
     pub reward_type: BlossomRewardType,
+    /// `NONE` when unset, which official reads as `BLOSSOM_CHEST_DROP`.
+    #[serde(deserialize_with = "item_limit_type")]
+    pub item_limit_type: ItemLimitType,
 }
 
 impl Row for BlossomRefreshRow {
@@ -139,6 +142,21 @@ fn blossom_conds<'de, D: Deserializer<'de>>(
         .into_iter()
         .filter(|cond| cond.kind != BlossomRefreshCondType::None)
         .collect())
+}
+
+/// The 3.4 codes of the names 7.2 rows carry; any other name fails the row.
+fn item_limit_type<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ItemLimitType, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    match name.as_str() {
+        "ITEM_LIMIT_NONE" => Ok(ItemLimitType::NONE),
+        "ITEM_LIMIT_BLOSSOM_CHEST_DROP" => Ok(ItemLimitType::BLOSSOM_CHEST_DROP),
+        "ITEM_LIMIT_ACTIVITY_DRAGON_SPINE_DROP" => Ok(ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP),
+        "ITEM_LIMIT_ACTIVITY_SUMMER_TIME_REWARD" => Ok(ItemLimitType::ACTIVITY_SUMMER_TIME_REWARD),
+        _ => {
+            let message = format!("item limit type {name:?} has no known 3.4 code");
+            Err(serde::de::Error::custom(message))
+        }
+    }
 }
 
 /// Official `getTimeByTimeStr`: `"HH:MM:SS"` as seconds.
@@ -866,6 +884,25 @@ mod tests {
         assert_eq!(row.refresh_cond_vec, [level]);
         assert_eq!(row.drop_vec[0].drop_id, DropId(207000400));
         assert_eq!(row.drop_vec[0].preview_reward, RewardId(4101));
+    }
+
+    #[test]
+    fn a_blossom_refresh_row_reads_its_item_limit_name_as_the_3_4_code() {
+        let read = |json: &str| serde_json::from_str::<BlossomRefreshRow>(json);
+
+        let dragon_spine = read(r#"{"itemLimitType": "ITEM_LIMIT_ACTIVITY_DRAGON_SPINE_DROP"}"#);
+        let summer = read(r#"{"itemLimitType": "ITEM_LIMIT_ACTIVITY_SUMMER_TIME_REWARD"}"#);
+
+        assert_eq!(
+            dragon_spine.unwrap().item_limit_type,
+            ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP
+        );
+        assert_eq!(
+            summer.unwrap().item_limit_type,
+            ItemLimitType::ACTIVITY_SUMMER_TIME_REWARD
+        );
+        assert_eq!(read("{}").unwrap().item_limit_type, ItemLimitType::NONE);
+        assert!(read(r#"{"itemLimitType": "ITEM_LIMIT_NEVER_NAMED"}"#).is_err());
     }
 
     #[test]

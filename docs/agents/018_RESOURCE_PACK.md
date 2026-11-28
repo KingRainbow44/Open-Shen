@@ -539,6 +539,8 @@ Initial tables:
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
 | `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
 | `MaterialDelete` | `id` | the official 3.4 server's 98 rows (hk4e-sources), `source` `Extracted`; the 7.2 client holds no general rows, so newer materials come from recorded play (`079#expiring-material-delete-rows`) or an operator | seeded (pack format 2.13); read (`server/material_delete.rs`) | 055, M4 |
+| `ItemLimit` | `itemLimitType`, `itemType`, `indexValue` | the official 3.4 server's 367 `ItemLimitData` rows (hk4e-sources), `source` `Extracted`: the item output caps, `indexValue` an item id or, for a weapon or an artifact, its rank; items newer than 3.4 have none (`079#item-output-limits`) | seeded (pack format 2.20); read (`server/item_limit.rs`) | 055, M2 |
+| `OutputControlLimit` | `itemLimitType` | the official 3.4 server's 193 `OutputControlLimitData` rows (hk4e-sources), `source` `Extracted`, only `refreshType` kept | seeded (pack format 2.20); read (`server/item_limit.rs`) | 055, M2 |
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default; an entry may carry `refreshId` (046's refresh policy), which the seed lacks, so seeded kills never come back | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
@@ -1355,3 +1357,7 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   column, and a dump's own value wins. Pack format 2.19; other pack branches may take the number
   first, so it may move at merge. Pack `7.2.0-wave55` is `7.2.0-wave54` with that file and
   `pack.toml` regenerated (055, `079#strongbox-output-pools`).
+- [11-28-2026] (15:47:11) The item output caps seeded (resource pack repository branch
+  `feat/resources-item-limits`, unmerged): `overlay/common/ItemLimit.json` and
+  `OutputControlLimit.json` carry the official 3.4 server's 367 and 193 rows, `Extracted`, read
+  by `server/item_limit.rs` (055 "Item output caps"). Pack format 2.20; it may move at merge.
