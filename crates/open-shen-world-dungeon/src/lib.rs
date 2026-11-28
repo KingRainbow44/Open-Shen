@@ -108,6 +108,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<CandidateChecks>();
     world.init_resource::<CandidateTeam>();
     world.init_resource::<DungeonConfig>();
+    world.init_resource::<tower::DespawnedLevels>();
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.despawning.push(instance::on_scene_despawning);
     hooks.dungeon_id.push(instance::scene_dungeon_id);

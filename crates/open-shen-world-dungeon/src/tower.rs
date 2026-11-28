@@ -1,6 +1,6 @@
 //! Tower levels, official `PlayerTowerComp`'s world half: level entry, star conditions, buffs.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -232,6 +232,10 @@ fn gadget_hp(world: &World, scene: Entity, group: GroupId, config: ConfigId) -> 
     }
     Some((props.cur_hp() / props.max_hp()).min(1.0))
 }
+
+/// Outcomes of levels a teleport or logout despawned mid-run, until 032 takes them at the settle.
+#[derive(Resource, Default)]
+pub(crate) struct DespawnedLevels(HashMap<Entity, TowerOutcome>);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TowerOutcome {
@@ -678,6 +682,23 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome> {
     })
 }
 
+/// `outcome`, or the one kept when a teleport or logout despawned the level before its settle.
+pub fn settled_outcome(world: &mut World, scene: Entity) -> Option<TowerOutcome> {
+    let kept = world.get_resource_mut::<DespawnedLevels>();
+    let kept = kept.and_then(|mut kept| kept.0.remove(&scene));
+    outcome(world, scene).or(kept)
+}
+
+/// Right after a despawn's cancel settle, while the scene still holds what `outcome` reads.
+pub(crate) fn keep_despawned(world: &mut World, scene: Entity) {
+    if let Some(outcome) = outcome(world, scene) {
+        world
+            .resource_mut::<DespawnedLevels>()
+            .0
+            .insert(scene, outcome);
+    }
+}
+
 /// Official `onDoHurt`: a damaging hit on an avatar of the run's player, before the settle.
 pub(crate) fn on_avatar_beaten(world: &mut World, beaten: &AvatarBeaten) {
     if !is_open(world, beaten.scene) {
@@ -872,20 +893,29 @@ fn is_settled(world: &World, scene: Entity) -> bool {
 
 /// Official `onDungeonSettle` starts with `delAllBuffs`, then the level's combat end.
 pub(crate) fn on_settled(world: &mut World, settled: &DungeonSettled) {
-    if !is_settled(world, settled.scene) {
-        return;
-    }
-    let Some(mut run) = world.get_mut::<TowerRun>(settled.scene) else {
+    let Some(uid) = settled_run_uid(world, settled.scene) else {
         return;
     };
-    let (timer, uid) = (run.timer.take(), run.uid);
-    if let Some(timer) = timer {
-        cancel(world, timer);
-    }
     if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
         del_all_buffs(world, player);
         combat_end::trigger(world, player, CombatEnd::TowerLevelEnd);
     }
+}
+
+/// The settled run's player with its star timer stopped; a despawned level's from its outcome.
+fn settled_run_uid(world: &mut World, scene: Entity) -> Option<Uid> {
+    if !is_settled(world, scene) {
+        let kept = world.resource::<DespawnedLevels>().0.get(&scene);
+        return kept.map(|outcome| outcome.uid);
+    }
+
+    let mut run = world.get_mut::<TowerRun>(scene)?;
+    let (timer, uid) = (run.timer.take(), run.uid);
+    if let Some(timer) = timer {
+        cancel(world, timer);
+    }
+
+    Some(uid)
 }
 
 #[cfg(test)]
@@ -900,7 +930,7 @@ mod tests {
     use open_shen_world_group::challenge::cond::InitCx;
     use open_shen_world_group::challenge::kind::{CondKind, CondSpec};
     use open_shen_world_group::challenge::{ChallengeId, ChallengeResult};
-    use open_shen_world_scene::enter::TransferReason;
+    use open_shen_world_scene::enter::{TransferReason, leave_world};
     use open_shen_world_scene::team::on_field;
 
     use super::*;
@@ -1294,6 +1324,45 @@ mod tests {
             .map(|(_, notify)| notify.combat_end_type_list)
             .collect();
         assert_eq!(lists, [vec![level_end]]);
+    }
+
+    #[test]
+    fn a_level_left_by_logout_still_ends_its_combat_and_drops_its_buffs() {
+        let mut harness = Harness::new();
+        let blessed = TowerLevelPlan {
+            buffs: vec![BLESSING],
+            ..plan(TOWER, vec![LEFT_TIME])
+        };
+        enter_tower(&mut harness, blessed);
+        let player = harness.player(OWNER);
+        harness.sent::<ServerCombatEndNotify>();
+
+        leave_world(&mut harness.world, player);
+        harness.settle();
+
+        let sent = harness.sent::<ServerCombatEndNotify>();
+        let level_end = CombatEnd::TowerLevelEnd.code();
+        let lists: Vec<_> = sent
+            .into_iter()
+            .map(|(_, notify)| notify.combat_end_type_list)
+            .collect();
+        assert_eq!(lists, [vec![level_end]]);
+        assert!(team_buffs(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_level_left_by_logout_hands_its_outcome_over_once() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let player = harness.player(OWNER);
+
+        leave_world(&mut harness.world, player);
+        harness.settle();
+
+        let outcome = settled_outcome(&mut harness.world, scene);
+        let handed = outcome.map(|outcome| (outcome.uid, outcome.attempt));
+        assert_eq!(handed, Some((OWNER, 1)));
+        assert_eq!(settled_outcome(&mut harness.world, scene), None);
     }
 
     #[test]

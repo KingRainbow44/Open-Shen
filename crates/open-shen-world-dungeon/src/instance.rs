@@ -402,6 +402,7 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
         .is_some_and(|instance| instance.phase == DungeonPhase::Running);
     if running {
         settle(world, scene, DungeonOutcome::Cancel);
+        crate::tower::keep_despawned(world, scene);
     }
 }
 
