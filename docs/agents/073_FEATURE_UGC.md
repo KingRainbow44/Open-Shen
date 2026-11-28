@@ -233,3 +233,32 @@ None.
     responses and none of the requests, so answering them waits on recovering the requests' 7.2
     command ids (protocol repository).
   - BLOCKED, kept open: the 7.2-only requests, which the in-game checks have to find first.
+- [11-28-2026] (11:10:39) `feat/proto-v72-ugc-requests`, static analysis of the 7.2 client for
+  the requests' command ids. Nothing was settled, so no base `command`, v72 line or handler
+  changed; the base `command` task stays blocked.
+  - Candidates, from the single-file export's shapes, each with a cmd id getter in the client:
+    `ugc_type` alone 25527, 24329 and 23153 (one is `CheckUgcUpdateReq`); `ugc_type` and a guid
+    alone 2688, 26369 and 7662 (the shape of `GetUgcBriefInfoReq`, `PublishUgcReq` and
+    `DelUgcReq`).
+  - 2688 and 26369 are both share code searches: each sender parses at most 20 digits into the
+    guid and sends type 1, 2688 from the music module (0x149835A80, guid 4, type 9), 26369 from
+    the general UGC module (0x14ED149D0, guid 4, type 12). With two searches and two search
+    replies (`GetUgcBriefInfoRsp` 24012, and 29889 with a music info oneof at 12), which one is
+    `GetUgcBriefInfoReq` is not settled.
+  - 7662 (type 14, guid 5) goes out from a confirm dialog with the selected beatmap's guid
+    (0x149836710 from 0x1536825C0); publish or delete is not settled. No 7.2 class has
+    `DelUgcRsp`'s shape: 6215 and 1814 carry it plus a bool.
+  - Reply events: the music module's event ids are the 7.1 client's plus 6 (Genshin-Reverse 7.1
+    metadata). `CheckUgcUpdateRsp` 8003 raises 1349 (7.1 `CheckHistorySavesUpdateNotify`),
+    `PublishUgcRsp` 8483 raises 1351 (`MusicGameRefreshUgcArchivesNotify`), 1189 raises 1367
+    (`GetUgcRecordBriefInfoRsp`) and 29889 raises 1365 (`GetSearchUgcInfoRsp`). The UGC reply
+    dispatcher is 0x14ED85190. The music handlers of 8003, 8483, 6215 and 29889 show a non-zero
+    retcode through 0x14CD33EA0 and stop, so a refusal reaches the client as a tip.
+  - Custom dungeon: the 7.2 client keeps the `CustomDungeon`, `CustomDungeonBrief`,
+    `CustomDungeonSetting` and `CustomDungeonAbstract` classes, but no command carries them and no
+    class has `OtherCustomDungeonBrief`'s shape (the setting class is held only by the first two),
+    so the menu's list, enter and save requests have no 7.2 counterpart. `RemoveCustomDungeonRsp`
+    5971 is the one named command; 29612 (`dungeon_guid` 2 alone, sender 0x150338150) is the only
+    class shaped like `RemoveCustomDungeonReq`, and which menu sends it is not settled.
+  - Not reached: the UGC dungeon requests, and `CheckUgcStateReq` (an empty request with a
+    retcode-only reply, which the shapes alone cannot pick out).
