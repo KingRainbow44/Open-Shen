@@ -3692,3 +3692,38 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the request and business type are full, the level band and pool size
   stay a guess.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.
+
+### Imaginarium Theater acts and scenes
+
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, not built).
+- **Missing:** what an Imaginarium Theater act runs on the server: the block and group scripts of
+  scenes 48001 to 48003 (dungeons 149 to 151; the pack holds only `scene4800N.lua`), which
+  `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, the coin
+  a run opens with and each act and card pays, and the reward items each round, medal and one-off
+  row actually grants. Nothing of the Theater is built, so nothing runs today.
+- **Why server-side:** official 3.4 has no Theater; the 7.2 client holds the tables (schedule,
+  difficulty, pools, rewards) but never the scene scripts or the server's rolls and payouts, which
+  reach it only as results.
+- **Packets** (7.2 cmd ids verified against the 7.2 client; the types are unnamed, so their 7.2
+  type names stand in):
+  - The data notify (down, 312, `AHIBKDBKPHJ`) at login and on opening the Theater page, and the
+    replies carrying the whole run (down, 7303 and 28867): the run state, level list, coin.
+  - The cast pick (up, 5537: `difficulty_id` at 8, picks at 12) and the replies right after it
+    (down, 20120 and 7303 are the candidates): the levels the server rolled for the run.
+  - `SceneEntityAppearNotify` (down) in each act's dungeon scene: the monsters, levels and gadgets
+    the act spawned, and the group ids they carry.
+  - The coin change notify (down, 7853: reason at 2, the coin at 12) on every coin change: the
+    opening coin (`INIT`) and each payout (`LEVEL_REWARD`, `CARD_COST`, `CHANCE_EFFECT`,
+    `BONUS_REBATE`, `TAROT_LEVEL_REWARD`).
+  - `DungeonSettleNotify` (down, 26907, field 677) at each act's end, and the act result notify
+    (down, 25787).
+  - `ItemAddHintNotify` (down) with `ACTION_REASON_ROLE_COMBAT_REWARD` (117),
+    `_ONEOFF_REWARD` (118) and `_MEDAL_REWARD` (131) after taking a reward.
+- **Derivation:** the appear notifies per act against `RoleCombatLevel` and the difficulty's pool
+  ids give the monster roll per act and difficulty (one recording per act, per difficulty, per
+  season); the scene scripts come from the group block entry
+  (`079#server-group-block-and-scene-lua`); the 7853 sequence gives the opening coin and each
+  payout; the hint items per reward row give the paid rewards (one take of each row).
+- **Recoverable:** partial: the rolls' weights and the scripts' logic beyond what the notifies
+  show stay a guess; the coin amounts and rewards are full.
+- **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`.

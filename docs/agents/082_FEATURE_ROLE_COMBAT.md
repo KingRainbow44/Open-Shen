@@ -1,0 +1,371 @@
+# Human - Imaginarium Theater
+
+TASK: client recovery for FUT-11, Imaginarium Theater (docs/CATALOGUE.md; blocked: client
+recovery "Imaginarium Theater rules and messages"). Official 3.4 has no Theater, so the 7.2 client
+is the only source: recover what a server needs to run it, and write it down as a design. Steps:
+(1) find the Theater's messages in the 7.2 protocol (grep the protocol submodule's v72 proto and
+the dump names for RoleCombat*: requests, replies, notifies, the data notify sent at login, and
+their cmd ids), list each with fields and whether the v72 mapping has it; (2) find its client
+excel tables in the pack (grep [the live pack] for RoleCombat*: seasons/schedules, acts/rounds,
+difficulty, cast and support rules, buffs, rewards, `RoleCombatCoin`) and summarise each table's
+columns; (3) static reads of the 7.2 client ([static analysis], SMALL calls) for what the client
+expects from the server where tables don't say: how the season opens, how the cast is picked and
+sent, what the act-settle reply carries, which fields of the data notify the Theater page reads
+first (blank page risk). Write a new plan section in docs/agents/ (the owning feature plan for
+activities or a new plan file per docs/agents/README.md, with its INDEX.md entry): types,
+signatures and behaviour, which parts get unit tests and which in-game checks, which data is
+server-only (add a 079 entry for it), and the open questions. Map any v72 field you can prove
+(protocol submodule rule below; golden test each). Reword FUT-11's blocker to what remains and
+add the plan pointer. Do not build the feature this round.
+
+---
+
+# Agent - Imaginarium Theater
+
+## Scope
+
+The recovery behind FUT-11 and the design a later agent builds from:
+`crates/open-shen-feature-role-combat` (not created yet), the player side of the Imaginarium
+Theater ("role combat" in the client): which season is current, the cast, support and rented
+characters, the run state and its acts, the in-run coin, the rewards, the personal settings and
+the friend rental. The act fight itself runs in a `DUNGEON_ROLE_COMBAT` dungeon (050), ends in
+`DungeonSettleNotify.role_combat_settle_info`, and crosses the seam like the tower's (032).
+
+Sources, strongest first: the 7.2 client binary (cmd id getters, the Theater module's handlers
+and senders, two decompiled functions), the 7.2 client tables in the pack, the maintainer-supplied
+7.2 version dump (field names it carries), and the obfuscated 7.2 message layouts beside it, whose
+field numbers 009 says are verified from the client before use. Official 3.4 has no Theater, so
+nothing here has an official reference.
+
+Nothing is built and nothing is mapped in v72 yet (see "Protocol mapping").
+
+## The client module
+
+The client keeps the Theater in one module class, `KNHOHKIKNEC` (7.2 names, version-specific),
+which handles 57 server messages and sends 44 requests. They were found by the message types of
+its handler parameters and by the type each sender allocates; every cmd id below matches the
+constant the class's cmd id getter returns in the 7.2 binary (101 of 101). The 7.2 dump names
+none of these messages, so each carries its obfuscated 7.2 type name until a base name is chosen
+(open question 1). Field names come from the dump's names for the same obfuscated field token
+elsewhere in 7.2, which holds within one version; unnamed fields show only number and type.
+
+### Server to client (57)
+
+`DungeonSettleNotify` (26907, mapped) also reaches the module; its field 677 is
+`RoleCombatSettleInfo` (base keeps it as `role_combat_settle_info_unknown_ = 40`).
+
+| 7.2 cmd | 7.2 type | Fields (number, type, dump name) | Reading |
+|---|---|---|---|
+| 163 | `GDCFHAKONGE` | 8 `combat_detail` (`JAPEBHGGEMD`) | combat detail notify |
+| 210 | `LONCPPPKIEF` | 12 retcode | reply |
+| 231 | `IGGJFNFIJGK` | 6 uint32, 7 uint64 | |
+| 300 | `OCNLCOOICGL` | 5 retcode, 6 []uint32, 12 []uint32 | reply |
+| 312 | `AHIBKDBKPHJ` | 13 `DEOJOFKEACJ` | **the data notify** (below) |
+| 1375 | `OBBOGNIJBJO` | 8 retcode | reply |
+| 1524 | `KFLALPNHNOJ` | 4 `BACBOCKIJAI` (card), 6 retcode | card reply |
+| 1681 | `GPODGEIMNFC` | 10 retcode, 12 []`PDJNNEDIOFJ` | friend list with `role_combat_round`, `role_combat_difficulty_id`, `role_combat_star_count` |
+| 1914 | `GEOGJHAGJNJ` | 14 retcode | reply |
+| 3330 | `PEMADOPCNDP` | 5 retcode | reply |
+| 3556 | `IEDLDMJPHEB` | 4 retcode | reply |
+| 3590 | `PIHMOFOOLDE` | 7 []`GCCJEBEDFMM` (`mark_avatar_result`, `card_result`, `coin_result`, `avatar_result`, `avatar_available_count_result`, `is_add`) | chance effect results |
+| 3785 | `EBONLPEGDNB` | 10 uint32, 14 retcode | reply |
+| 5533 | `MGFNENECEBL` | 1 retcode | reply |
+| 6617 | `PLMPFJKHEDA` | 3 retcode, 13 map<uint32,float> | reply |
+| 6723 | `KPNLNFGAAOC` | 3 []`HOCEGPJFANH` | |
+| 7019 | `HFMADOMKMEM` | 1 retcode | reply |
+| 7142 | `ANMHACGGGFK` | 15 retcode, 177 `red_point`, 549 `is_show_brief_card_event_case`, 945 `is_show_animation`, 960 `bgm_id`, 1198 `is_show_detail_build` | personal setting reply |
+| 7148 | `AMLBKINONLL` | 2 retcode, 3/5/11/14 []uint32 | |
+| 7265 | `GANGGJFIPNI` | 11 retcode | reply |
+| 7303 | `KLMPPAGHMFD` | 1 retcode, 15 `DEOJOFKEACJ` | reply carrying the whole run |
+| 7481 | `LBKPJOIBGDM` | 6 retcode | reply |
+| 7853 | `BKEFDMBIKBO` | 2 coin change reason, 11 uint32, 12 uint32 (the coin token) | coin change notify |
+| 8280 | `JFLJDPIFDDI` | 14 retcode | reply |
+| 8467 | `MDCMODCENDP` | 10 retcode, 14 []uint32 | reply |
+| 8572 | `HJLODKMIAIJ` | 14 retcode | reply |
+| 8665 | `HGKHGDPGPNP` | 3 uint64, 10 retcode | reply |
+| 8922 | `OKJEHNJLENB` | 8 retcode | reply |
+| 9294 | `PMHNJCAEGFL` | 6 [] {11 []`Uint32Pair`, 7 `FriendBrief`}, 11 retcode | rent record reply |
+| 9452 | `OOOANFBLBOE` | 11 retcode | reply |
+| 9870 | `JCHNEKGOGIN` | 3/4/8/14 []uint32, 12 retcode | |
+| 20120 | `JLIFGIDPJLM` | 7 []level (`CPDAPFOIFLG`), 8 []uint32, 10 `difficulty_id`, 11 uint32, 13 retcode | likely the season start reply |
+| 20617 | `MLNOGCFDKNE` | 14 retcode | reply |
+| 21192 | `NHFNNNLMHIL` | 10 retcode | reply |
+| 21673 | `ODJEFJCNHKD` | 11 retcode | reply |
+| 22012 | `LFDCONNGIED` | 12 retcode | reply |
+| 23274 | `KKDLDGEFIDL` | 11 retcode, 15 [] {12 []rent avatar, 3 `FriendBrief`, 15 `reason` RENT_SUCC/RENT_LIMIT/RENT_REPEATED} | friend rent reply |
+| 23922 | `PEJBBHFHJOG` | 10 `avatar_guid`, 14 retcode | reply |
+| 24313 | `DJNFKOPFAAB` | 3 retcode | reply |
+| 24383 | `MMLIMGFENME` | 2 `monthly_detail_list`, 14 retcode | record handbook reply |
+| 24569 | `MFNGLCGDCFN` | 1 []`FriendBrief`, 13 [] {6 uid, 7 `timestamp`, 3, 13}, 14 retcode | help record reply |
+| 25787 | `DMGIMALBKKA` | 4 `DNEGNBJNIHA` (also field 2 of the settle info) | round or act result notify |
+| 25789 | `LGMCKNIPBMH` | 3 []`AvatarInfo`, 6 map<uint32,float>, 12 retcode | avatar detail reply (likely) |
+| 26084 | `IGGJACEAIJH` | 1 retcode | reply |
+| 27094 | `FDCPNPFAJEG` | 14 {two invite sides, a chat channel `ROLE_COMBAT_TAROT_EXCHANGE1`/`2`} | tarot exchange notify |
+| 28299 | `MPFDEMPACFH` | 2 retcode | reply |
+| 28678 | `BECKHNJMHAF` | 4 retcode, 14 [] {1 uid, 7 retcode} | reply |
+| 28811 | `DCHDBNCCJKN` | 15 retcode | reply |
+| 28867 | `MKGEEABCKKJ` | 11 `combat_detail`, 12 retcode, 15 `DEOJOFKEACJ` | reply carrying run and detail |
+| 29226 | `MGONJEPAPGN` | 4, 15 uint32, 12 `invite_deadline_time` | tarot exchange invite notify |
+| 29415 | `KELMEPMAOPG` | 12 `BACBOCKIJAI` | card notify |
+| 29439 | `IJANIHDMFAJ` | 11 retcode | reply |
+| 29717 | `OGMOCLALEHB` | 11 retcode | reply |
+| 29855 | `LIBNJMKAMEB` | 5 []`Uint32Pair`, 10 bool, 12 uint32 | |
+| 29943 | `OHHIEAPEOIO` | 1 []uint32, 3 bool, 9 retcode, 10 []`ShowAvatarInfo` | |
+| 29996 | `IEKILPFBBDA` | 4 `uid`, 11 `is_agree` | tarot exchange answer notify |
+
+### Client to server (44)
+
+| 7.2 cmd | 7.2 type | Fields | Reading |
+|---|---|---|---|
+| 215 | `OBKCADAFJHD` | 5 uint32 | |
+| 614, 2689, 2740, 3156, 4559, 4666, 5469, 6204, 6924, 7683, 8022, 8423, 20463, 21938, 22053, 22557, 23111, 25643, 25906, 27539, 28667, 29278, 29804 | (23 types) | empty | data, record, reward and reset requests; which is which is open |
+| 666 | `DKIPDHGGDBG` | 12 uint32 | |
+| 1291 | `GIPIOAAPGGP` | 9 uint32 | |
+| 1421 | `KNFDKGDINLK` | 3 []uint32 | |
+| 3438 | `EPOJOANFGEE` | 1 []uint32 | |
+| 4700 | `GAPIANNMLFN` | 1 `is_agree` | tarot exchange answer |
+| 5150 | `HNAJFFEPMNK` | 13 uint32 | |
+| 5260 | `KANFGFMEPKG` | 4 bool, 11 [] {14 `avatar_id_list`, 9 uint32} | |
+| 5537 | `NBDPFMMKDJG` | 8 `difficulty_id`, 12 [] {5 `avatar_id`, 2 `trial_config_id`, 11 `rent_avatar_id`, 4 bool} | **the cast pick** (below) |
+| 5824 | `BMIDFHLCLOF` | 6 []uint32, 12 []uint32 | |
+| 6253 | `HDFGCLBLINA` | 1 uint32, 11 `index` | |
+| 6462 | `KKLKJBPIHEI` | 26 `is_show_brief_card_event_case`, 675 `bgm_id`, 1439 `red_point`, 1705 `is_show_animation`, 1867 `is_show_detail_build` | personal setting |
+| 8230 | `NEDFACDHGAM` | 2 uint32 | |
+| 23205 | `NENOMAGIJLH` | 5 uint32 | |
+| 24372 | `HMLLDLCDGJD` | 7 []uint32 | |
+| 25191 | `ECBLAJNNLOP` | 10 bool | |
+| 26127 | `FIOGJPDMEJC` | 7 []uint32, 15 []uint32 | |
+| 26711 | `NEHJNLHLONM` | 2 `index` | |
+| 26752 | `APIGMAFAIEL` | 1 bool | |
+| 29629 | `KCGKBGLGPJJ` | 10 []uint32 | |
+| 29957 | `NDALLKBJNAK` | 15 bool | |
+
+The 7.2 binary also writes field 8 of 5537, which one copy of the obfuscated layouts lacks:
+another reason the numbers are verified from the client before mapping.
+
+### The run state (`DEOJOFKEACJ`)
+
+Carried by 312, 7303 and 28867:
+
+```text
+1   uint32         compared with the module's copy; the larger one is checked against a client
+                   table lookup of the current schedule (difficulty or round, open question 4)
+2   uint32         level_id
+3   uint32         the in-run coin (the same token is the coin in the settle info and in 7853)
+4   []  {6 avatar_level, 10 avatar_id, 5 costume_id, 9, 1 avatar_type}          cast (likely)
+5   enum           run state: NONE, READY_SELECT_AVATAR, READY_SELECT_CARD,
+                   READY_ENTER_FIGHT, ALL_FINISH, WAIT_ALL_FINISH
+6   {4 []card, 5 []card group, 11 uint32, 10 int32}                            cards
+7   uint32         compared with the module's copy, a larger value raises a "new" flag
+8   uint32
+9   []  Uint32Pair
+10  []  level      {9 level_id, 8, 7, 5, 6 []uint32, 11 bool, 15 is_finish}
+11  []  uint64     avatar_guid_list
+12  []  {1 avatar_guid, 4 avatar_type, 11 use_time}                             used (likely)
+13  []  {4 avatar_id, 6 point_id, 5 avatar_type, 3 costume_id}                  stage (likely)
+14  {15 level_id, 5 uint32, 13 [] {10, 4 coin, 7 bool, 15 is_finish}}        current act
+15  []  uint32
+446 uint32         compared with the module's copy, raises a flag
+555 bool
+```
+
+`avatar_type` is `FORMAL_MIRROR` (own), `TRIAL_MIRROR` (trial guest) or `RENT_MIRROR` (a friend's
+support character): every Theater character is a mirror of a source, like the tower's.
+
+### What the client does with it
+
+- **Data notify (312).** The handler passes field 13 straight to the module's apply function,
+  which stores fields 7, 5, 3, 2, 8, 1, 446 and 555, rebuilds every list and the current act, and
+  then: run state 5 = `NONE` takes the module's clear path; any other state keeps the run for the
+  page to open where it stands. While the module's stored field 7 is still 0 (no notify yet),
+  the "new" comparisons are skipped. Read statically, nothing in the apply refuses an empty
+  message, so an empty `DEOJOFKEACJ` is the safe default: state `NONE`, no levels, coin 0.
+  Whether the Theater page opens blank without any 312 at all is not settled statically
+  (in-game check below).
+- **Season.** `RoleCombatScheduleExcelConfigData` holds every season's open and close times, its
+  difficulties, cast config, reward group and shop goods; the client can show the season from its
+  own table. The server picks the row whose window holds the server time, as official does for
+  the tower's schedule. The open state is `OPEN_STATE_ROLE_COMBAT` (4700, quest 7067602), with
+  difficulties four and five behind 5017 and 6021; retcodes 1601 to 1624 name the refusals
+  (`ROLE_COMBAT_TOWER_NOT_MEET`, `_SCHEDULE_NOT_MEET`, `_QUEST_NOT_MEET`, coin limits and others).
+- **Cast pick (5537).** The team confirm dialog hands a list of picks and a difficulty id to the
+  module's sender, which writes the list to field 12 and the difficulty to field 8. Each pick is
+  one of an own character (`avatar_id`), a trial guest (`trial_config_id`, a
+  `TrialAvatarExcelConfigData` id from the season's cast config) or a friend's support character
+  (`rent_avatar_id`), plus a bool. The reply is not settled; 20120 (levels, difficulty) and 7303
+  (whole run) are the candidates.
+- **Act settle.** An act's fight ends in `DungeonSettleNotify` with field 677: the settle info
+  (2 the act result `DNEGNBJNIHA`, 5 [] {10, 4 coin, 7 bool, 15 is_finish}, 3 []uint32,
+  11 `avatar_guid_list`, 13 []uint64, 6 `difficulty_id`, 7 the coin, 9 a third message,
+  12 `use_time`, 14 and 4 bools, 15 uint32). 25787 carries the same act result on its own.
+- **Coin.** 7853 carries the coin with a reason: `INIT`, `LEVEL_REWARD`, `CARD_COST`,
+  `CHANCE_EFFECT`, `GM`, `BONUS_REBATE`, `TAROT_LEVEL_REWARD`. `RoleCombatCoin` (player prop
+  10053) is a separate player prop; how it relates to the in-run coin is open question 5.
+
+Other 7.2 values the build needs: watcher triggers 4706 to 4714 and 6001
+(`TRIGGER_ROLE_COMBAT_*`), quest conds 128, 130, 133, 143 and 147 (`QUEST_COND_*ROLE_COMBAT*`),
+item limits 4700, 4705 and 5605, action reasons 117, 118 and 131, dungeons 149 to 151 (scenes
+48001 to 48003, type `DUNGEON_ROLE_COMBAT`, single player only).
+
+## Client tables
+
+Every table below is in the 7.2 pack. Most columns are obfuscated; the reading is from values.
+
+| Table | Rows | Key | Columns |
+|---|---|---|---|
+| `RoleCombatSchedule` | 33 | `scheduleId` | `beginTimeStr`, end time (`LDIDGKJFPFA`), difficulty ids (`OAAHLKHCGIO`), `avatarConfigId`, reward group (`CMCEJEONCPF`), Theater shop goods ids (`CBCIPFMMIFK`, shop type 2100), `EHAFOOGLLEN` [1, 2], `INEPBPKDAGP` 15, two later flags |
+| `RoleCombatAvatarConfig` | 31 | `avatarConfigId` | opening cast (4 avatar ids), alternate cast (6 avatar ids) and their trial ids (6, `TrialAvatarExcelConfigData`), 4 small codes (elements, likely), two counts (40, 25) |
+| `RoleCombatDifficulty` | 133 | `difficultyId` | `difficultyLevel`, six pool ids (1001, 2001 up to 6001 series, the `poolId` of `RoleCombatFightRule`), small counts and codes, a `"1:2,2:5"` string |
+| `RoleCombatLevel` | 962 | `id` | the act: tag, boss text, `monsterPreviewId`, id lists (its extra targets among them, 061), a level value |
+| `RoleCombatFightRule` | 970 | `ruleId` | `poolId`, `monsterLevel`, weighted entries `{param, tagList, weight}` |
+| `RoleCombatExtraLevelTarget` | 139 | `id` | `type` (`TIME`, `KILL_MONSTER`, `TRIGGER_ELEMENT_REACTION`, ...), text params (QST-240) |
+| `RoleCombatLevelDesc`, `RoleCombatLevelEntity`, `RoleCombatLevelTopicTag` | 14, 20, 42 | `id` | act types (`PROTECT`, ...), level entities, topic text |
+| `RoleCombatBuff` | 54 | `id` | ability group, timing (`ROUND_TIMING_TYPE_LASTING`), text params |
+| `RoleCombatBuild`, `RoleCombatBuildExtra`, `RoleCombatBuildGroupDesc`, `RoleCombatBuildTag` | 160, 35, 20, 100 | `id` | blessing cards: ability groups, tags, extras |
+| `RoleCombatChance`, `RoleCombatChanceEffect` | 63, 59 | `id`, `effectId` | chance events: conds (`TAG_AVATAR_NUM_LESS_THAN`), effects (`REFRESH_ADD_AVATAR_CARD_EVENT_CASE`), finish conds |
+| `RoleCombatAvatarTag`, `RoleCombatAvatarSort` | 10, 5 | `tag`, `sortId` | cast list tags and sorts |
+| `RoleCombatReward`, `RoleCombatMedalReward`, `RoleCombatOneoffReward`, `RoleCombatOneoffTarotLevelReward` | 42, 7, 10, 2 | reward group | reward ids per round, per medal count, one-off and tarot level |
+| `RoleCombatTarotCard`, `RoleCombatTarotAvatar` | 22, 122 | `id`, `avatarID` | tarot cards and the avatars' outsider buffs |
+| `RoleCombatFortuneTeller`, `RoleCombatPhonograph`, `RoleCombatScenePoint` | 40, 10, 4 | | NPC texts, BGM list (`bgmPath`), the stage's scene points |
+
+## Design
+
+### Crate and data
+
+`crates/open-shen-feature-role-combat`, a leaf like feature-tower (020, 021 contracts). 017 adds
+`Area::RoleCombat` with the schedule, avatar config, difficulty, level and reward tables above,
+loaded by obfuscated column where the pack keeps it, each column pinned by a loader test.
+
+### Types
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ScheduleId(u32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DifficultyId(u32);
+
+/// The 7.2 run state enum, in its wire order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RunState {
+    #[default]
+    None,
+    ReadySelectAvatar,
+    ReadySelectCard,
+    ReadyEnterFight,
+    AllFinish,
+    WaitAllFinish,
+}
+
+/// Where a cast slot's character comes from; every slot plays as a mirror.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastSource {
+    Own(AvatarId),
+    Trial(TrialAvatarId),
+    Rented { owner: Uid, avatar: AvatarId },
+}
+
+/// The 7.2 coin change reasons, in wire order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoinReason { Init, LevelReward, CardCost, ChanceEffect, Gm, BonusRebate, TarotLevelReward }
+
+#[derive(Component, Debug, Default)]
+pub struct RoleCombat {
+    schedule: Option<ScheduleId>,
+    run: Option<Run>,
+    best: BTreeMap<ScheduleId, Record>,
+    settings: Settings,
+}
+
+pub struct Run {
+    difficulty: DifficultyId,
+    state: RunState,
+    cast: Vec<CastSource>,
+    coin: u32,
+    acts: Vec<ActRecord>,
+}
+```
+
+### Behaviour
+
+```rust
+/// The row whose window holds `now`; the far-future test rows (2099) never match.
+pub(crate) fn current_schedule(rows: &[ScheduleRow], now: UnixMillis) -> Option<&ScheduleRow>;
+
+/// Checks a 5537 pick against the season's cast config and the player's roster.
+pub(crate) fn validate_cast(
+    picks: &[CastPick],
+    config: &AvatarConfigRow,
+    owned: &impl Fn(AvatarId) -> bool,
+) -> Result<Vec<CastSource>, Retcode>;
+
+impl Run {
+    pub(crate) fn start(difficulty: DifficultyId, cast: Vec<CastSource>, start_coin: u32) -> Self;
+    pub(crate) fn change_coin(&mut self, delta: i64, reason: CoinReason) -> Result<u32, Retcode>;
+    pub(crate) fn finish_act(&mut self, outcome: ActOutcome) -> RunState;
+}
+```
+
+- **Login.** Send 312 with the current run, or an empty `DEOJOFKEACJ` (state `None`) when there
+  is none. Whether official sends it at login or on the page's first request is open question 3;
+  sending it at login costs nothing since the client accepts an empty one.
+- **Season change.** At the schedule boundary the run ends (`AllFinish` kept for the record) and
+  the next 312 carries the new season's state.
+- **Cast pick.** 5537: refuse unless the open state is on, the season's schedule is current and
+  the difficulty is one of the row's; `validate_cast` checks each pick (own avatar owned, trial id
+  in the row's cast config, rented avatar in a live rental). On success the run starts in
+  `ReadySelectCard` or `ReadyEnterFight` (open question 6) and the reply carries the run.
+- **Act.** Entering an act enters the act's dungeon (149 to 151) through 050, with mirror avatars
+  as in the tower. `on_dungeon_settled` fills field 677 from the run and advances it.
+- **Coin.** Every change sends 7853 with its reason; `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` and
+  `_NOT_ENOUGH` bound it.
+- **Settings.** 6462 stores the five personal settings and 7142 echoes them back.
+- Card events, chance effects, tarot exchange, friend rental and the record handbook follow once
+  their pairs are recovered; until then their requests answer a plain refusal, as 062's
+  undesigned activity requests do.
+
+### Tests
+
+- Unit: `current_schedule` (inside, outside, the 2099 rows, the boundary second), `validate_cast`
+  (each source, a duplicate, an unowned avatar, a trial id outside the row, too many picks),
+  `Run` state transitions and coin bounds, and each table loader against a fixture row.
+- Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
+- In-game: below, recorded under FUT-11.
+
+## Protocol mapping
+
+Nothing is mapped this round. The 7.2 dump names only `RoleCombatSettleInfo` (and three of its
+fields: `avatar_guid_list` 11, `use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677;
+every other Theater message is unnamed, so mapping needs base names first (open question 1), and
+every field number from the obfuscated layouts is verified from the client before use (009). The
+cmd ids above are already verified against the 7.2 cmd id getters.
+
+## Server-only data
+
+The Theater's act scenes and their scripts, the monster roll per act, the opening coin and the
+rewards actually paid are only on the official server: `079#imaginarium-theater-acts-and-scenes`.
+
+## In-game checks
+
+Recorded unticked under FUT-11 in `docs/CATALOGUE.md`: the page opening with an empty run, the
+cast pick starting a run, and an act settling with the Theater's result screen.
+
+## Open questions
+
+1. Base names for the 100 unnamed messages (and their nested types): who names them, and on what
+   evidence beyond the client module's handler and sender method names (also obfuscated).
+2. Which reply answers which request: the 44 requests and 57 handlers do not pair by cmd id, and
+   the client's send path takes no reply type. Needs the reply handlers' callers or a capture.
+3. When official sends 312: at login, on opening the page, or both.
+4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555 (schedule id, round and
+   difficulty are the candidates for 1 and 7).
+5. How the in-run coin relates to `RoleCombatCoin` (prop 10053), which 7.2 sends as a player prop.
+6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
+   `ReadyEnterFight`.
+7. The crate: a new feature crate (this plan's pick) or a module of feature-tower.
+
+## Progress
+
+- [11-28-2026] (00:36:25) Recovery on `docs/role-combat-recovery`: 101 Theater messages found
+  through the 7.2 client module and every cmd id checked against the 7.2 getters; the data notify
+  apply and the cast pick sender read; 27 client tables summarised; design, open questions and
+  the 079 entry written. Nothing built or mapped.
