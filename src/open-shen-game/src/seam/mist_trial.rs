@@ -1,5 +1,7 @@
 //! With world-play and feature-activity, the mist trial's lent team, floor level, stats and settle.
 
+use std::collections::HashMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::mist_trial::{
@@ -14,7 +16,7 @@ use open_shen_proto::game::{AvatarType, MistTrialBestAvatar};
 use open_shen_types::{Guid, SceneId, Uid};
 use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_combat::{MistTrialStatRaised, MistTrialStats, WatchedReaction, mist_trial};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
+use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled};
 use open_shen_world_gadget::state::GadgetStateChanged;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_play::{
@@ -45,7 +47,11 @@ const DEF: GalleryKindDef = GalleryKindDef {
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         register_gallery_kind(world, DEF);
-        world.resource_mut::<InfoHooks>().joining.push(on_joining);
+        world.init_resource::<DespawnedTrials>();
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.joining.push(on_joining);
+        // Ahead of world-dungeon's hook, whose settle event arrives once the scene is gone.
+        hooks.despawning.insert(0, keep_despawned_trial);
     });
     r.on_event(on_left_scene);
     r.on_event(on_gallery_settled);
@@ -55,6 +61,10 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_challenge_finished);
     r.on_event(on_dungeon_settled);
 }
+
+/// Levels of trials whose scene despawned mid-run, a teleport or logout out, kept for their settle.
+#[derive(Resource, Default)]
+struct DespawnedTrials(HashMap<Entity, u32>);
 
 /// Registered after player-core's `specified::enter_scene`, which drops the scene team.
 fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
@@ -207,10 +217,32 @@ fn on_challenge_finished(world: &mut World, event: &ChallengeFinished) {
     mist_trial::on_challenge_finished(world, scene, event.index.0, success);
 }
 
+fn keep_despawned_trial(world: &mut World, scene: Entity) {
+    let running = world
+        .get::<DungeonScene>(scene)
+        .is_some_and(|instance| instance.phase == DungeonPhase::Running);
+    let context = world.get::<ActivityDungeon>(scene).filter(|_| running);
+    let Some(&ActivityDungeon::MistTrial { level_id, .. }) = context else {
+        return;
+    };
+
+    world
+        .resource_mut::<DespawnedTrials>()
+        .0
+        .insert(scene, level_id);
+}
+
 /// Official `onMistTrialDungeonSettle`, for each player the dungeon settles.
 fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
-    let context = world.get::<ActivityDungeon>(event.scene);
-    let Some(ActivityDungeon::MistTrial { level_id, .. }) = context.cloned() else {
+    let kept = world
+        .resource_mut::<DespawnedTrials>()
+        .0
+        .remove(&event.scene);
+    let level_id = match world.get::<ActivityDungeon>(event.scene) {
+        Some(ActivityDungeon::MistTrial { level_id, .. }) => Some(*level_id),
+        _ => kept,
+    };
+    let Some(level_id) = level_id else {
         return;
     };
     mist_trial::settle(world, event.scene);
@@ -302,9 +334,12 @@ pub(super) fn team_entity(world: &World, owner: Uid, scene: Entity) -> Option<En
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+    use open_shen_feature_activity::proto::MistTrialDetailBin;
+    use open_shen_feature_activity::record::Activities;
+    use open_shen_feature_activity::{ActivityId, RawActivityEntry, apply_calendar};
     use open_shen_player_core::avatar::TrialId;
     use open_shen_player_core::team::specified::is_specified;
+    use open_shen_protobuf::Message;
     use open_shen_resources::{
         ActivityMistTrialLevelRow, ActivityTables, DungeonRow, DungeonTables, NewActivityRow,
         NewActivityType, ResourcePack, Table, TypeName, key_hash,
@@ -312,6 +347,7 @@ mod tests {
     use open_shen_types::{DungeonId, EntityId, UnixMillis};
     use open_shen_world_ability::ServerGlobalValues;
     use open_shen_world_dungeon::DungeonDef;
+    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::runtime::testing::{
@@ -329,6 +365,7 @@ mod tests {
     const DAY_MS: u64 = 86_400_000;
     /// The minimal pack's only trial row.
     const TRIAL: TrialId = TrialId(1);
+    const LEVEL_ID: u32 = 16;
 
     struct Fixture {
         world: World,
@@ -346,7 +383,7 @@ mod tests {
             ..NewActivityRow::default()
         };
         let level = ActivityMistTrialLevelRow {
-            id: 16,
+            id: LEVEL_ID,
             schedule_id: SCHEDULE,
             dungeon_id: DUNGEON,
             server_global_value_key: KEY.to_owned(),
@@ -438,6 +475,46 @@ mod tests {
     fn floor_level(fixture: &Fixture) -> Option<f32> {
         let values = fixture.world.get::<ServerGlobalValues>(fixture.team)?;
         values.get(key_hash(KEY))
+    }
+
+    fn try_times(fixture: &Fixture) -> u32 {
+        let player = fixture.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        let activities = fixture.world.get::<Activities>(player).unwrap();
+        let record = activities.get(ActivityId(MIST_TRIAL)).unwrap();
+        let detail = MistTrialDetailBin::decode(&record.detail[..]).unwrap();
+
+        detail
+            .levels
+            .get(&LEVEL_ID)
+            .map_or(0, |level| level.try_times)
+    }
+
+    #[test]
+    fn a_trial_whose_scene_goes_with_its_last_player_still_counts_a_try() {
+        let mut fixture = fixture(Some(DUNGEON));
+        open_mist_trial(&mut fixture.world);
+        let context = ActivityDungeon::MistTrial {
+            level_id: LEVEL_ID,
+            lends: Vec::new(),
+        };
+        fixture.world.entity_mut(fixture.scene).insert(context);
+        let mut instance = fixture
+            .world
+            .get_mut::<DungeonScene>(fixture.scene)
+            .unwrap();
+        instance.phase = DungeonPhase::Running;
+        instance.players = vec![OWNER];
+
+        despawn_scene(&mut fixture.world, fixture.scene);
+        let routes = fixture.registry.routes();
+        settle(
+            &mut fixture.world,
+            routes,
+            &mut fixture.react,
+            SettleLimits::default(),
+        );
+
+        assert_eq!(try_times(&fixture), 1);
     }
 
     #[test]
