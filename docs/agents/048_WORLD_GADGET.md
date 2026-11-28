@@ -1824,10 +1824,10 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
 
 `init_world` registers in 045's `Executors`: the actions `CreateGadget`, `Summon`
 (`monster/summon.rs`), `KillServerGadget`, `ChangeGadgetState`, `CreateMovingPlatform` and
-`DropSubfield`; the mixin hooks `ServerCreateGadgetOnKillMixin` (`on_owner_killed`) and
-`WindSeedSpawnerMixin`. `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` keep only their
-invoke for the recover info, so world-ability registers them beside its `MixinState` (agent);
-`MoveStateMixin` has no official hook. There is no `SpawnTrifles`
+`DropSubfield`; the mixin hook `ServerCreateGadgetOnKillMixin` (`on_owner_killed`), and none for
+`WindSeedSpawnerMixin`, which no 7.2 ability config holds. `FieldEntityCountChangeMixin` and
+`ScenePropSyncMixin` keep only their invoke for the recover info, so world-ability registers them
+beside its `MixinState` (agent); `MoveStateMixin` has no official hook. There is no `SpawnTrifles`
 intent: `GenerateElemBall` runs here (`elem_ball.rs`) and spawns its trifles itself. What was
 built and what waits is in the 20:59:25 progress line of 11-20-2026, as corrected at 22:26:41:
 a created gadget is `Viewer`, first held by its owner's authority peer (official
@@ -2070,7 +2070,6 @@ Unit tests:
 - `interact/`: `plan_refuses_a_disabled_gadget`, `plan_refuses_a_gadget_beyond_the_reject_distance`,
   `plan_accepts_a_gadget_at_the_reject_distance`,
   `plan_accepts_a_gadget_between_the_log_and_reject_distances`,
-  `a_pick_item_gadget_skips_the_distance_check`,
   `interact_distance_reads_both_const_rows`, `interact_distance_falls_back_to_50_without_the_row`,
   `the_reject_log_flushes_on_the_first_record_then_once_per_interval`,
   `the_beyond_log_aggregate_flushes_only_within_its_window_limit`,
@@ -2092,7 +2091,8 @@ Unit tests:
   `a_fake_absorbate_or_wood_bag_item_is_shown_in_the_bag`,
   `weapons_artifacts_and_plain_materials_land_on_the_ground`,
   `a_split_drop_material_becomes_single_count_lines_up_to_the_cap_then_the_rest`,
-  `lines_without_is_split_drop_stay_whole`, `bag_items_keep_bag_and_shown_lines_in_order`,
+  `weapons_and_artifacts_drop_one_line_per_piece_and_other_lines_stay_whole`,
+  `bag_items_keep_bag_and_shown_lines_in_order`,
   `each_ground_line_spawns_a_trifle_only_its_owner_sees`,
   `a_trifle_takes_its_items_gadget_or_the_default_material_gadget`,
   `a_trifle_lands_inside_the_official_scatter_ring`,
@@ -2191,7 +2191,7 @@ Unit tests:
   `a_player_vehicle_killed_by_a_monster_names_the_attacker_to_its_owner`,
   `scene_locations_list_each_player_vehicle_with_its_riders`. 017 adds
   `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none` and
-  `vehicle_types_carry_the_3_4_codes_and_later_ones_none`; 042 adds
+  `vehicle_types_carry_their_client_codes_and_unknown_ones_none`; 042 adds
   `the_timer_ticks_the_driven_vehicle_only_where_the_avatar_would_recover`; 045 adds
   `a_vehicle_pays_the_ratio_of_its_own_limit_plus_the_delta_per_interval` and
   `revive_fills_a_vehicles_own_stamina`; 061 adds
@@ -2254,106 +2254,19 @@ Pack test, run when `OPEN_SHEN_TEST_PACK` names the 7.2 pack and skipped with a 
 
 - `tests/pack.rs`: `every_big_world_gather_point_spawns_as_a_modelled_gadget`.
 
-In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature each proves:
 
-- `gadget.rs`:
-  - [ ] **In-game:** a group script kills a gadget (after a worktop option, say); it vanishes at
-    once. If it lingers, suspect the spawn `life_state` of 1 for an HP-less gadget.
-- `chest.rs`:
-  - [ ] **In-game:** open a common chest near Starfell Lake; it plays the open animation and
-    fades, items appear in the inventory, and it is still gone after walking away and back.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
-    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal is in
-    the bag.
-  - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
-    (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
-  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
-    has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
-  - [ ] **In-game:** try a locked chest guarded by monsters; the client shows it locked and
-    nothing is granted.
-  - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
-    full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
-    weapons adds both.
-  - [ ] **In-game:** claim the open-world weekly boss reward three times in one week; the first
-    three claims cost the discounted resin (30), the fourth the full cost.
-- `gather.rs`:
-  - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
-    show (berries on the bush, apples on their tree) and one can be picked.
-  - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
-  - [ ] **In-game:** pick an apple; it vanishes at once.
-  - [ ] **In-game:** pick a Windwheel Aster; the flower disappears, one item is added, and it is
-    back after its respawn time.
-  - [ ] **In-game:** pick a gather point a group script watches with an `ANY_GADGET_DIE` trigger;
-    the script reacts (both events raised).
-  - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
-    `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
-    is in the bag.
-  - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
-- `env_animal.rs`:
-  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group
-    places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
-    spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
-    after the spawn.
-  - [ ] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand
-    still until `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m
-    from it and wait 7 s; it disappears.
-  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m
-    and 40 m from it for 61 s; it flies off (gather escape) without a death.
-  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m
-    of it; it flies off and is gone within 3 s.
-  - [ ] **In-game:** in scene 3, `spawn gadget 70590008`; it blinks 5 m away at once, blinks
-    again when approached within 3 m, and the third one flies off 3 to 4 s after the approach
-    (WLD-288).
-- `interact/`:
-  - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
-    it, from several angles; the server never answers `DISTANCE_LONG` and logs no beyond-distance
-    line (the client's trigger radius against the 5 m log and 50 m reject limits).
-- `consts.rs`:
-  - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
-    animates as in the official game (the recovered or fallback state values).
-- `trifle.rs`:
-  - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and other
-    drops fall around it, only adventure and character exp and the `autoPick` materials (Anemo
-    Sigils) reach the bag at once, and walking to each drop picks it into the bag.
-  - [ ] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config
-    344 (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoPick` in
-    `Server/DropMaterial.json`) go straight to the bag while the rest falls.
-  - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
-    `max_split_count`, plus one piece holding the rest.
-  - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
-  - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
-    particle lies on the ground and touching it removes it (no energy until 042).
-  - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
-- `worktop.rs`:
-  - [ ] **In-game:** use a worktop option on a puzzle pedestal (talk option on a gadget); the
-    option disappears and the puzzle reacts.
-- `client.rs`:
-  - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
-    off the avatar, and the server log has no `client gadget` drop warning.
-  - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner sees
-    the gadget and it vanishes when it expires.
-- `vehicle.rs`:
-  - [ ] **In-game:** at the unlocked Waverider waypoint 1003 (`tp 4887 440 4703 3`), summon a
-    Waverider, board it and sail; the boat appears on the water, the avatar sits in it and steers
-    it, and a co-op guest sees the avatar seated.
-  - [ ] **In-game:** summon a second Waverider at the same waypoint; the first one disappears and
-    the new one stays.
-  - [ ] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
-    host sees the boat disappear.
-  - [ ] **In-game:** board a Waverider near a monster on the shore and let it attack; the seated
-    avatar takes no damage and is not targeted, and after getting off it is.
-  - [ ] **In-game:** sail a Waverider and hold dash until the boat's stamina bar runs low, then
-    sail without dashing; the bar drains while dashing and refills about 1.5 s after the last dash.
-  - [ ] **In-game:** in co-op, the host sails a Waverider while the guest opens the map; the
-    guest's map shows the host's boat moving.
-  - [ ] **In-game:** on an account without achievement 81077, sail a Waverider into monsters and
-    let them destroy the boat; hidden achievement 81077 (`VEHICLE_KILLED_BY_MONSTER` type 2)
-    completes.
-- `weapon.rs`:
-  - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
-    hand changes for the player and for a co-op partner.
-  - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the
-    weapon entity; the hilichurl takes damage and the server log has no unknown attacker line.
+- `gadget.rs`: WLD-211.
+- `chest.rs`: WLD-222 to WLD-227, WLD-229, WLD-240.
+- `gather.rs`: WLD-244, WLD-246, WLD-248.
+- `env_animal.rs`: WLD-284, WLD-288.
+- `interact/`: WLD-217.
+- `consts.rs`: WLD-212.
+- `trifle.rs`: WLD-222, WLD-252, WLD-253.
+- `worktop.rs`: WLD-280.
+- `client.rs`: WLD-258, WLD-260.
+- `vehicle.rs`: WLD-291, WLD-293, WLD-295.
+- `weapon.rs`: WLD-268.
 
 ## References
 
@@ -2414,7 +2327,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (11-27-2026 progress).
 - [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `hasDrop` and `isElite`, then apply
   `isElite` at the spawn.
-- [ ] `WindSeedSpawnerMixin` with the scene's wind seed play (no 7.2 site).
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
 - [x] `persist.rs` and `proto/save.proto`.
@@ -2469,7 +2381,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes (no read of the
   row was found in the 7.2 client's native code), then add
   `GatherRow.save_type` and 017's `RefreshPolicyExcelConfigData` rows and respawn by interval or
-  day begin; keep `respawn_after` for a row with no save type.
+  day begin; keep `respawn_after` for a row with no save type. Blocked: the 3.4 source dump has
+  the getter of the slot map but no code filling it (`079#gather-respawn-and-gather-point-lists`).
 - [x] Respawn due gather points at group load, once 046 has a hook between restore and create.
 - [x] Worktop `init_options` and `is_persistent`, once 019 parses `worktop_config`.
 - [x] Chest revert under `ChestRecords::Clear`: once 046's suite `clean` runs
@@ -4012,3 +3925,23 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `a_guest_held_summoners_summon_appears_held_by_the_guest_unannounced` and
   `a_guest_created_gadget_appears_held_by_the_guest_unannounced`, seen failing first; two
   in-game checks under WLD-70, not run.
+- [11-28-2026] (07:09:56) Coverage sweep of the 46 open items against main
+  (`feat/world-gadget-plan-sweep`). Nothing was DONE but unticked and nothing is a GAP, so no code
+  changed.
+  - STALE, the 40 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under WLD-211 to WLD-295, where their state lives (several are ticked there, none here,
+    as none was run in this task). The list now names the catalogue features per file.
+  - STALE, `WindSeedSpawnerMixin`: no ability config of the 7.2.0 pack holds the mixin, so no 7.2
+    client invokes it. Task removed; Ability executors and WLD-265 reworded.
+  - BLOCKED, kept open: `Summon`'s `hasDrop` and `isElite` (client recovery, WLD-265);
+    `CONST_VALUE_DISTANCE_CHECK` slots (079 "Distance check const slot order", WLD-218);
+    `MAX_SPLIT_COUNT` (079 "Drop landing and spread constants", WLD-254: the 3.4 source dump's
+    `dropAndSplitItems` reads a function-local static whose value it never shows); gather save
+    types (079 "Gather respawn and gather point lists", WLD-247: `gather_refresh_id_map_` has a
+    getter but no filling code in the dump); `CONST_VALUE_VEHICLE_CONFIG` slots (079 "Vehicle
+    const slot order", WLD-294).
+  - Tests list: `a_pick_item_gadget_skips_the_distance_check` dropped (trifle's
+    `a_trifle_far_away_plans_its_pickup_without_a_distance_check` covers it), and two renamed tests
+    listed under their names on main
+    (`weapons_and_artifacts_drop_one_line_per_piece_and_other_lines_stay_whole`,
+    `vehicle_types_carry_their_client_codes_and_unknown_ones_none`).
