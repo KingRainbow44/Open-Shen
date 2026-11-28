@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::AbilityAttachedModifier;
+use open_shen_proto::game::{AbilityAttachedModifier, ModifierSource};
 use open_shen_resources::{AbilityKey, AbilityState};
 use open_shen_types::{AbilityHash, UnixMillis};
 use tracing::debug;
@@ -48,6 +48,26 @@ const MODIFIER_GRACE: Duration = Duration::from_secs(1);
 pub enum ModifierScope {
     Ability,
     ServerBuff,
+}
+
+impl From<ModifierSource> for ModifierScope {
+    /// 7.2's `SERVER` source has no 3.4 counterpart; it reads as the bool's true did.
+    fn from(source: ModifierSource) -> Self {
+        if source == ModifierSource::NORMAL {
+            Self::Ability
+        } else {
+            Self::ServerBuff
+        }
+    }
+}
+
+impl From<ModifierScope> for ModifierSource {
+    fn from(scope: ModifierScope) -> Self {
+        match scope {
+            ModifierScope::Ability => Self::NORMAL,
+            ModifierScope::ServerBuff => Self::SERVER_BUFF,
+        }
+    }
 }
 
 pub type ModifierKey = (ModifierScope, InstancedModifierId);
@@ -231,6 +251,19 @@ mod tests {
 
     fn guards(harness: &Harness, entity: Entity) -> HpGuards {
         *harness.world.get::<HpGuards>(entity).unwrap()
+    }
+
+    #[test]
+    fn a_scope_writes_the_source_its_own_reads_back() {
+        let scopes = [ModifierScope::Ability, ModifierScope::ServerBuff];
+
+        let sources = scopes.map(ModifierSource::from);
+
+        assert_eq!(
+            sources,
+            [ModifierSource::NORMAL, ModifierSource::SERVER_BUFF]
+        );
+        assert_eq!(sources.map(ModifierScope::from), scopes);
     }
 
     #[test]
