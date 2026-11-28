@@ -241,7 +241,7 @@ pub(crate) const V2_LATE_DUNGEON: DungeonId = DungeonId(4053);
 pub(crate) const V2_UNLISTED_DUNGEON: DungeonId = DungeonId(4099);
 /// A `DUNGEON_CHESS` dungeon: `CHESS`'s teach map `CHESS_TEACH_MAP`, open on day 1.
 pub(crate) const CHESS_DUNGEON: DungeonId = DungeonId(20_021);
-/// A `CHESS`, as 7.2's 5037: levels 1 to 3, schedule rows up to day `CHESS_LAST_DAY`.
+/// A `CHESS` on 7.2's id 5037: levels 1 to 3, schedule rows up to day `CHESS_LAST_DAY`.
 pub(crate) const CHESS: u32 = 5037;
 pub(crate) const CHESS_TEACH_MAP: u32 = 9999;
 /// Day 1, after the teach map.
@@ -254,7 +254,7 @@ pub(crate) const CHESS_LATE_DUNGEON: DungeonId = DungeonId(7402);
 pub(crate) const CHESS_UNMAPPED_DUNGEON: DungeonId = DungeonId(7499);
 pub(crate) const CHESS_MAX_LEVEL: u32 = 3;
 pub(crate) const CHESS_LAST_DAY: u32 = 14;
-/// The chess's: met on `CHESS_CLOSE_DAY`, closing the content.
+/// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
 pub(crate) const COND_CHESS_CLOSE: u32 = 50_370_104;
 pub(crate) const CHESS_CLOSE_DAY: u32 = 3;
 pub(crate) const V2_REVISE_LEVEL: u32 = 38;
