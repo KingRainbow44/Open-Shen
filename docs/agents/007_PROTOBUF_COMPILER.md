@@ -556,10 +556,10 @@ pub mod combat_invoke_entry {
   message, two constants of one number (`allow_alias`) cannot both name one, and a version that
   keeps the payload field must keep its selector (`PayloadInvalid`). A variant named `Raw`, or two
   constants with one camel name, is `NameCollision`.
-- Until Open questions 2 is settled the compiler also refuses with `PayloadInvalid` a payload
-  field that is not an implicit `bytes` outside a oneof, a selector that is not an implicit enum
-  outside a oneof, a second `payload_by` in one message, and a `payload_by` on a `command` or
-  `standalone` message.
+- The compiler still refuses with `PayloadInvalid` a payload field that is not an implicit
+  `bytes` outside a oneof, a selector that is not an implicit enum outside a oneof, a second
+  `payload_by` in one message, and a `payload_by` on a `command` or `standalone` message: the
+  human asked for them to be supported, and each still needs a decision Open questions 2 lists.
 - The gate counts the `Raw` entries it forwards per argument, which is the list of mappings the
   base schema still lacks (008), and reads the drops per receiver version from
   `Version::encode_drops` (027).
@@ -1189,7 +1189,15 @@ Numbering is kept so the references above and in the progress notes stay valid.
    take?), and a payload on a `command` or `standalone` message (a top-level message has no
    enclosing field to leave out under the delivery rule: drop only the payload, or refuse the
    packet?). Recommended: keep refusing them until a real schema needs one, since
-   `CombatInvokeEntry` and `AbilityInvokeEntry` fit.
+   `CombatInvokeEntry` and `AbilityInvokeEntry` fit. Answered (human, 11-28-2026): "Support them
+   now", no note. Not built yet, since each shape needs a decision the answer did not make: an
+   `optional` selector (is argument 0 written, where does presence live once the selector
+   leaves the struct), a selector or payload in a oneof (which side of the oneof holds the
+   folded variant), a payload other than implicit `bytes` (which types, and the presence of an
+   `optional bytes`), a second payload (which number carries its origin, `MAX_FIELD_NUMBER - 1`
+   or another), and a payload on a `command` or `standalone` message (a raw payload from another
+   version leaves out the whole entry today, which a top-level message cannot: drop only the
+   payload and keep the selector, or refuse the packet).
 3. A later chunk carrying the selector with another argument and no payload. proto3 keeps the
    earlier bytes and re-reads them under the new argument, but a typed payload no longer holds
    its bytes: re-encode it in the decoding numbering and decode that, or start an empty payload
@@ -1385,3 +1393,7 @@ Numbering is kept so the references above and in the progress notes stay valid.
   argument and no payload starts an empty payload, as built. Fixture test
   `selector_only_chunk_with_another_argument_starts_an_empty_payload` pins it on the compiled and
   the reflective decoder (it passes as written, the behaviour predates the answer).
+- [11-28-2026] (17:10:00) Open question 2 answered (human: "Support them now"), nothing built:
+  a payload on a command looked settled by the delivery rule, but a fixture showed the rule
+  leaves out the whole payload-bearing entry, so a top-level message needs its own decision like
+  the other four shapes (Open questions 2). The fixture and the compiler change were dropped.
