@@ -734,9 +734,10 @@ impl Row for GcgArenaScheduleRow {
 
 /// The arena's one value row; its other three numbers are unnamed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase")]
 pub struct GcgArenaValueRow {
     pub id: u32,
+    #[serde(default)]
     pub match_id: u32,
     /// Read by the 7.2 settle page as the hearts a run has.
     #[serde(alias = "IJIPPEKAPHJ")]
@@ -1230,6 +1231,15 @@ mod tests {
             (value.match_id, value.fail_limit, value.win_limit),
             (201, 3, 5)
         );
+    }
+
+    #[test]
+    fn an_arena_value_row_without_its_limit_keys_fails_to_load() {
+        let renamed = r#"{"id": 1, "matchId": 201, "AAAAAAAAAAA": 3, "BBBBBBBBBBB": 5}"#;
+
+        let value = serde_json::from_str::<GcgArenaValueRow>(renamed);
+
+        assert!(value.is_err(), "{value:?}");
     }
 
     #[test]
