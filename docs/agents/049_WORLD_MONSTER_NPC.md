@@ -1678,3 +1678,12 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   (orchestrator assumption q162, pending the human; it matches the official 3.4 Summon rows), so
   a Cryo Cicin Mage's cicins are alive by her: WLD-304 and WLD-317 are no longer blocked, their
   in-game checks not run.
+- [11-27-2026] (19:48:49) CAT-3 (WLD-288's `+1d` crab check, MAIN73): crab zones 260 and 290
+  each gave four crabs from a fresh count and none after, cap five. Statically the pass matches
+  official 3.4 `refreshEnvAnimal` and `randomAnimal`: the avatar stood still at -2785,-4618, where
+  94% of ring points land in zone 260, the group held three crabs (cap six) and a butterfly of
+  zone 259 still came at 21:32:38, so the pass ran and zone 260 refused. In both zones the first
+  pass after the teleport showed nothing, so one admit was likely counted with no crab seen; the
+  log cannot tell which. Each admit now logs the zone's count, cap and refresh stamp at debug, and
+  each draw what it drew and the new count. Next: rerun the check and read those lines for zone
+  260 from the teleport on.
