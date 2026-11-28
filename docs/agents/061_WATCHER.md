@@ -336,7 +336,10 @@ use client-mode triggers, and the server has no way to recompute them.
 
 Global watchers are owned by this crate: the 973 rows of `GlobalWatcherConfigData` (120
 `isDisuse`, never added). A finished global watcher is never added again. Disabling one (its
-predicate stopped holding at login) keeps its progress dormant for a later enable.
+predicate stopped holding at login) keeps its progress dormant for a later enable. A row with no
+`progress` retires inside its own enable, so the client gets one `WatcherChangeNotify` with it
+removed; official lists it new first, since its finish event is queued behind the caller's
+notify, and the net is the same.
 
 1. At `PlayerPhase::Login` each row whose `predicateConfigs` all hold is added as
    `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`);
@@ -2650,3 +2653,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `an_achievement_with_no_progress_finishes_at_spawn`, feature-shop
   `a_mission_with_no_progress_starts_finished` and feature-exploration
   `an_investigation_target_with_no_progress_finishes_at_login`, each seen failing first.
+- [11-28-2026] Review fix on `fix/player-watcher-zero-total`: enabling a global with no
+  `progress` sent two `WatcherChangeNotify` removing it, `finish` inside the add and then the
+  caller's announce of the enabled list. `enable` now reports only a row still live after its
+  add. Official `internalEnableGlobalWatcher` reports success and `onFinishQuest` announces it
+  new, then the queued `WatcherProgressUpdateEvent` retires it; ours finishes inside the add, so
+  one removal is what is left. The catalog notify at login stays as is: official
+  `PlayerAranaraCollectionComp::onWatcherProgressUpdate` sends
+  `CataLogNewFinishedGlobalWatcherNotify` on every finish, at login too, and its `notifyAllData`
+  lists it again. Test
+  `a_global_watcher_with_no_progress_retires_when_enabled` now enables the row through a quest
+  finish after the burst (pack row 7006 on quest 35102) and asserts the one notify, seen failing
+  first.
