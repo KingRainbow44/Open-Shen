@@ -110,9 +110,11 @@ pub(crate) const STRONGBOX_RECIPE: u32 = 1;
 pub(crate) const STRONGBOX_DROP: DropId = DropId(23_100_000);
 /// Recipe 1 without its drop, as the 7.2-only recipes 15 to 40 read.
 pub(crate) const DROPLESS_RECIPE: u32 = 15;
-/// Made-up recipes like 1: one needs rank 6, one drops `LOOT_CHEST_DROP`'s ores, one takes one.
+/// A made-up recipe 1 that needs rank 6 artifacts.
 pub(crate) const RANK_SIX_RECIPE: u32 = 9001;
+/// A made-up recipe 1 on `LOOT_CHEST_DROP`, so its roll is two ores.
 pub(crate) const ORE_RECIPE: u32 = 9002;
+/// A made-up recipe 1 that takes one artifact, as many as its drop makes.
 pub(crate) const ONE_PIECE_RECIPE: u32 = 9003;
 /// A made-up book whose `ITEM_USE_ADD_EXP` only a claim lets the bag use.
 pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
@@ -1554,7 +1556,7 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
     .collect()
 }
 
-/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut), 1002, 1404, 1600; made-up 9001, client-opened past level 2.
+/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600; made-up 9001, client-opened.
 fn open_state_rows() -> Vec<OpenStateRow> {
     let cond = |cond_type, param| OpenStateCond {
         cond_type,

@@ -118,7 +118,7 @@ fn check_piece(
     Ok(())
 }
 
-/// Official refuses a roll that is not all artifacts, or no fewer pieces than were taken.
+/// Official refuses a roll that is not all artifacts, or at least as many pieces as were taken.
 fn roll_made(
     world: &mut World,
     data: &ResourcePack,
