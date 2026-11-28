@@ -150,6 +150,7 @@ fn monster(spawn: &WorldSpawn) -> Option<MonsterScript> {
         vision_level: None,
         tag: 0,
         kill_score: 0,
+        guest_ban_drop: 0,
     })
 }
 
@@ -190,6 +191,7 @@ fn gadget(spawn: &WorldSpawn) -> Option<GadgetScript> {
         is_guest_can_operate: false,
         fishing_id: None,
         fishing_areas: Vec::new(),
+        guest_ban_drop: 0,
     })
 }
 

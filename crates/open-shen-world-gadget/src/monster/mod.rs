@@ -619,6 +619,7 @@ mod tests {
             vision_level: None,
             tag: 0,
             kill_score: 0,
+            guest_ban_drop: 0,
         }
     }
 

@@ -1050,6 +1050,7 @@ mod tests {
             vision_level: None,
             tag: 2,
             kill_score: 0,
+            guest_ban_drop: 0,
         };
         let pool = MonsterPoolScript {
             pool_id: 5,
