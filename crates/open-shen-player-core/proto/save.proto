@@ -189,6 +189,20 @@ message ItemCompBin {
   // The official `MaterialDeleteReturnRecordBin`, owed until `TakeMaterialDeleteReturnReq`.
   map<uint32, uint32> deleted_owed = 8;
   map<uint32, uint32> returns_owed = 9;
+  // Item limit type to its record, the official `item_limit_record_map_`.
+  map<uint32, ItemLimitRecordBin> item_limits = 10;
+}
+
+message ItemLimitRecordBin {
+  fixed64 last_refresh_ms = 1;
+  repeated ItemLimitCountBin counts = 2;
+}
+
+// The official `ItemIndexKey` (item type code, then the item id or a weapon or artifact rank).
+message ItemLimitCountBin {
+  uint32 item_type = 1;
+  uint32 index_value = 2;
+  uint32 count = 3;
 }
 
 message DeleteBatchesBin {

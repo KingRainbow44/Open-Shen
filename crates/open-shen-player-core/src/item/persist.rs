@@ -1,15 +1,20 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::{Guid, ItemId};
+use open_shen_resources::ItemLimitKey;
+use open_shen_types::{Guid, ItemId, ItemLimitType, ItemType, UnixMillis};
 use tracing::{error, warn};
 
 use super::cooldown::ItemCooldowns;
 use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
 use super::expire::{DeleteReturns, MaterialDeletes};
+use super::output_limit::{ItemLimitRecord, ItemLimitRecords};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
-use crate::proto::{DeleteBatchesBin, ItemCompBin, ReliquaryBin, StackBin, WeaponBin};
+use crate::proto::{
+    DeleteBatchesBin, ItemCompBin, ItemLimitCountBin, ItemLimitRecordBin, ReliquaryBin, StackBin,
+    WeaponBin,
+};
 
 pub const ITEMS: PersistEntry = PersistEntry {
     tag: "player-core/items",
@@ -28,6 +33,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ItemCooldowns>(cx)
         || changed_on_root::<MaterialDeletes>(cx)
         || changed_on_root::<DeleteReturns>(cx)
+        || changed_on_root::<ItemLimitRecords>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -74,6 +80,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<DeleteReturns>()
             .map(|owed| ids_to_bin(&owed.returns))
             .unwrap_or_default(),
+        item_limits: root
+            .get::<ItemLimitRecords>()
+            .map(item_limits_to_bin)
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -93,10 +103,17 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         deleted: ids_from_bin(bin.deleted_owed),
         returns: ids_from_bin(bin.returns_owed),
     };
+    let item_limits = item_limits_from_bin(bin.item_limits);
     let root = cx.root();
-    cx.world()
-        .entity_mut(root)
-        .insert((stacks, history, debt, cooldowns, deletes, owed));
+    cx.world().entity_mut(root).insert((
+        stacks,
+        history,
+        debt,
+        cooldowns,
+        deletes,
+        owed,
+        item_limits,
+    ));
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
@@ -154,6 +171,63 @@ fn deletes_from_bin(bins: BTreeMap<u32, DeleteBatchesBin>) -> MaterialDeletes {
         .into_iter()
         .map(|(item, bin)| (ItemId(item), bin.count_by_delete_time));
     MaterialDeletes(batches.collect())
+}
+
+/// Counts in key order, so an unchanged record saves the same bytes.
+fn item_limits_to_bin(records: &ItemLimitRecords) -> BTreeMap<u32, ItemLimitRecordBin> {
+    let record_bin = |record: &ItemLimitRecord| {
+        let mut counts: Vec<ItemLimitCountBin> = record
+            .counts
+            .iter()
+            .map(|(key, &count)| ItemLimitCountBin {
+                item_type: key.item_type.code(),
+                index_value: key.index,
+                count,
+                ..Default::default()
+            })
+            .collect();
+        counts.sort_by_key(|bin| (bin.item_type, bin.index_value));
+        ItemLimitRecordBin {
+            last_refresh_ms: record.last_refresh.0,
+            counts,
+            ..Default::default()
+        }
+    };
+
+    records
+        .0
+        .iter()
+        .map(|(limit, record)| (limit.0, record_bin(record)))
+        .collect()
+}
+
+/// A count of an item type this server does not know is dropped.
+fn item_limits_from_bin(bins: BTreeMap<u32, ItemLimitRecordBin>) -> ItemLimitRecords {
+    let mut records = BTreeMap::new();
+    for (limit, bin) in bins {
+        let mut counts = HashMap::with_capacity(bin.counts.len());
+        for count in bin.counts {
+            let Some(item_type) = ItemType::from_code(count.item_type) else {
+                warn!(
+                    "item limit {limit} counts unknown item type {}",
+                    count.item_type
+                );
+                continue;
+            };
+            let key = ItemLimitKey {
+                item_type,
+                index: count.index_value,
+            };
+            counts.insert(key, count.count);
+        }
+        let record = ItemLimitRecord {
+            last_refresh: UnixMillis(bin.last_refresh_ms),
+            counts,
+        };
+        records.insert(ItemLimitType(limit), record);
+    }
+
+    ItemLimitRecords(records)
 }
 
 fn ids_to_bin(counts: &BTreeMap<ItemId, u32>) -> BTreeMap<u32, u32> {

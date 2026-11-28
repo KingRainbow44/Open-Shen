@@ -45,7 +45,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `grant.rs`: `grant`, `check_grant`, `check_loose` (its sets with no notify from
   `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
-  `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `grant` loses Genesis;
+  `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
+  the output caps' check and `grant` their filter (`output_limit.rs`). `grant` loses Genesis;
   recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint),
   the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same way). A material
   added records its expiry batch, and `grant` checks the added ids for expiry.
@@ -82,8 +83,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
   treasure map token and the chess exp, obtained for their feature to apply),
-  `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
-  and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
+  `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag,
+  message type and item limit type, `limited` official's two-argument constructor) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts; an expiring material's stack carries its
   `delete_info`), `notify_all` (`StoreWeightLimitNotify` from
@@ -101,9 +102,14 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   batches), `check_equipment_cost` for weapons and
   artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
+- `output_limit.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the
+  per limit type counts since the last refresh, capped keys only), `check_output_limit` (official
+  `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
+  row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line: such a
+  line cut, the rest counted), each after the daily, weekly or monthly refresh.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history, the cooldowns, the currency debt, the expiry batches and the owed delete returns;
-  trial gear is not saved.
+  history, the cooldowns, the currency debt, the expiry batches, the owed delete returns and the
+  item limit counts; trial gear is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
