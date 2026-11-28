@@ -349,6 +349,7 @@ Times, in `[game.coop]`:
 | `applying_window_ms` | 10000 | official `mp_apply_timer_` (`startS(10)`) |
 | `apply_ttl_ms` | 15000 | 5 s past the 7.2 client's apply prompt timeout, recovered at runtime: with two 7.2 clients the host's prompt auto-rejects after 10 s (the run-out check in `coop/INDEX.md`, 11-20); the margin lets that decline land before the expiry instead of being answered `FAIL` (margin size: agent pick) |
 | `enter_ttl_ms` | 60000 | official `getValidAllowEnterPlayerNum`: an allowance is valid while `timestamp + 60 > now` |
+| `refuse_home_apply_run_out` | true | beyond official: a home visitor whose owner never answered gets a refusal when its 10 s wait runs out (human, on by default) |
 
 `enter_ttl` runs from accept to arrival and covers the save and the gate's retries.
 
@@ -747,7 +748,15 @@ runs on the visitor's game (A):
      becomes a refusal), then hands the result to A. A, only while `ApplyingHome` waits for that
      owner, sends `PlayerApplyEnterHomeResultNotify`; agreed, `visitor_refusal` again, then
      `TryEnterHomeRsp` 0 and the transfer; refused, `TryEnterHomeRsp` 9737 (9742 for
-     `PRIOR_CHECK`). Nothing is sent when either 10 s window runs out, as official.
+     `PRIOR_CHECK`). Official sends nothing when either 10 s window runs out, which leaves the
+     7.2 visitor on "Pending Approval", as the 7.2 owner client's own decline lands about 0.1 s
+     past the visitor's window. Beyond official (human, on by default, `[game.coop]
+     refuse_home_apply_run_out`): when A's `ApplyingHome` runs out unanswered, A sends
+     `PlayerApplyEnterHomeResultNotify { is_agreed: false, reason: SYSTEM_JUDGE }`, then
+     `TryEnterHomeRsp` 9737; an answer arriving after it is dropped as before. `SYSTEM_JUDGE`,
+     not the owner decline's `PLAYER_JUDGE`, because A's game does not know the owner's
+     nickname, which `PLAYER_JUDGE`'s toast names (agent pick). Off, nothing is sent, as
+     official.
 5. On A, an allowed result: `PlayerApplyEnterHomeResultNotify` (after an owner's confirmation
    only), then `leave_world(visitor, Transfer(home_owner_uid = owner))`. The requested point and
    flags are stored on the home world's allowance and used by 052 at entry.
@@ -2396,3 +2405,13 @@ the feature each proves:
   `a_home_drop_naming_another_epoch_leaves_the_home_running`, seen failing on `todo!()` stubs
   first. The players' move needs two games and a node restart race: HOM-14's in-game check, not
   run.
+- [11-28-2026] (18:01:02) On `feat/feature-home-answered-decisions` (HOM-65), backlog q180
+  answered (human): "Send not-agreed + TryEnterHomeRsp 9737, off by default", note "On by
+  default". When a visitor's `ApplyingHome` wait runs out with no owner answer, the visitor now
+  gets `PlayerApplyEnterHomeResultNotify` not agreed and `TryEnterHomeRsp` 9737, behind
+  `[game.coop] refuse_home_apply_run_out`, on by default (`home_apply::refuse_when_run_out`, a
+  wall timer on the visitor that leaves an answered or renewed wait alone). Agent pick: reason
+  `SYSTEM_JUDGE`, as the visitor's game has no owner nickname for `PLAYER_JUDGE`'s toast. Tests
+  `a_visitor_whose_owner_never_answers_is_refused_when_its_wait_runs_out` and
+  `with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official`, seen failing on `todo!()`
+  stubs first. HOM-65's run-out check is reworded and unticked; not run.

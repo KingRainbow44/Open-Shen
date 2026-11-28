@@ -170,6 +170,8 @@ match_punish_secs = []
 applying_window_ms = 10000
 apply_ttl_ms = 15000
 enter_ttl_ms = 60000
+# Refuse a realm visitor whose owner never answered when its 10 s wait runs out (official: nothing).
+refuse_home_apply_run_out = true
 
 [game.console]
 chat = true

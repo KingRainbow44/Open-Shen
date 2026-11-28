@@ -590,6 +590,7 @@ fn settle(
         world
             .entity_mut(player)
             .insert(ApplyingHome::new(owner, now));
+        home_apply::refuse_when_run_out(world, player);
         return Some(Ok(()));
     }
     let outcome = match verdict {
@@ -913,6 +914,57 @@ mod tests {
             (location.last_valid_pos, location.last_valid_rot)
         );
         assert!(saved.resume_at_prev);
+    }
+
+    async fn asked_and_left_waiting(coop: &Coop, refuse_run_out: bool) {
+        let world = coop.world(GUEST);
+        let asked = world.run(move |cx| {
+            let times = CoopTimes {
+                refuse_home_apply_run_out: refuse_run_out,
+                ..CoopTimes::default()
+            };
+            cx.world.insert_resource(times);
+            let player = cx.world.resource::<PlayerIndex>().get(GUEST).unwrap();
+            trying(cx.world, player, HOST);
+            conclude(cx, GUEST, HOST, Ok(Entry::Asked));
+        });
+        asked.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_visitor_whose_owner_never_answers_is_refused_when_its_wait_runs_out() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        asked_and_left_waiting(&coop, true).await;
+
+        let early = coop.none(8, MessageKind::TryEnterHomeRsp).await;
+        coop.pass(10).await;
+        let notify = coop
+            .next(8, MessageKind::PlayerApplyEnterHomeResultNotify)
+            .await;
+        let rsp = coop.next(8, MessageKind::TryEnterHomeRsp).await;
+
+        assert!(early, "refused before the wait ran out");
+        let Packet::PlayerApplyEnterHomeResultNotify(notify) = notify else {
+            unreachable!("next stops at its kind");
+        };
+        assert!(!notify.is_agreed);
+        assert_eq!(notify.target_uid, HOST.0);
+        let Packet::TryEnterHomeRsp(rsp) = rsp else {
+            unreachable!("next stops at its kind");
+        };
+        assert_eq!(rsp.retcode, Retcode::HOME_APPLY_ENTER_OTHER_HOME_FAIL.0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        asked_and_left_waiting(&coop, false).await;
+
+        coop.pass(11).await;
+
+        assert!(coop.none(8, MessageKind::TryEnterHomeRsp).await);
+        coop.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]

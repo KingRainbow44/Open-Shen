@@ -58,7 +58,8 @@ and the world chat channel.
   (`HomeApplies`, 10 s), the `PlayerApplyEnterHomeResultReq` handler, and `deliver`: the home
   allows an agreed visitor (`PendingVisits`), then the visitor (`ApplyingHome`, 10 s) gets
   `PlayerApplyEnterHomeResultNotify` and moves, or `TryEnterHomeRsp` 9737 (9742 for a prior
-  check).
+  check); `refuse_when_run_out`, beyond official and on by default, refuses a visitor whose
+  wait ran out unanswered.
 - `home_entry.rs`: With world-home and feature-home: the `EnterHome` executor
   (`visitor_refusal` in official order: combat, match, dungeon, a gallery in the own world, a
   started mp-blocking quest with its ids, a pending try or a move, the friendship; then the
