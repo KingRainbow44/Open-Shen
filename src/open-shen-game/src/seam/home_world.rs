@@ -507,7 +507,7 @@ fn on_edit_custom_furniture(
     }
 }
 
-/// Official `onHomeUpdateFishFarmingInfoReq`; the 7.2 reply has no command id and is dropped.
+/// Official `onHomeUpdateFishFarmingInfoReq`.
 fn on_update_fish(
     world: &mut World,
     ctx: &HandlerCtx,

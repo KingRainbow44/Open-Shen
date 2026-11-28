@@ -166,6 +166,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102
+- [ ] **WLD 6.1** Galleries (timed minigames) (M8): WLD-330 (`BackRebornGalleryReq` is 7.2 2858; needs 041's `GALLERY_BACK` reason)
+- [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the owner-confirm apply, `PlayerApplyCreateBlueprintNotify` 7.2 9827)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
@@ -185,8 +187,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (17 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17
 - [ ] **Batch 3** Needs a pack edit (31 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128
 - [ ] **Batch 4** Needs time shift / reset (34 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (40 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341
-- [ ] **Batch 6** Serenitea Pot (own realm) (27 tests): WLD-333, HOM-7, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (43 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365
+- [ ] **Batch 6** Serenitea Pot (own realm) (28 tests): WLD-333, HOM-7, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (9 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (18 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97
@@ -343,7 +345,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (3 tests): FEA-250, FEA-254
-- [ ] **FEA 10.22** Open-world activities (17 tests): FEA-257, FEA-265, FEA-273, FEA-348, FEA-356, FEA-359, FEA-362
+- [ ] **FEA 10.22** Open-world activities (20 tests): FEA-257, FEA-265, FEA-273, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
@@ -406,13 +408,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop` and `isElite`): WLD-265
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
+- [ ] client recovery (Imaginarium Theater base names and request-reply pairs, 082 open questions): FUT-11
 - [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
-- [ ] client recovery (Imaginarium Theater rules and messages): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught rules and messages): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 - [ ] client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout): PLT-282
-- [ ] client recovery (`BackRebornGalleryReq` 7.2 command id): WLD-330
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (which `ChapterStateNotify` nested message is the level, which the begin time): PRO-164
@@ -425,17 +426,15 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags: 7.2 sends a reward-type entry list with two city sets each, 009 11-27-2026 22:21:02): PRO-97
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader): PRO-97
 - [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
-- [ ] client recovery (`HomeUpdateFishFarmingInfoRsp` command id: 28284 left, 314 and 23189 belong to another page): HOM-57
 - [ ] client recovery (`JourneyInvitePickGameReq`, and which of 23809 and 26712, 24510 and 6993, 25599 and 21488 is which `GCGPick*` request and reply): GCG-104
 - [ ] client recovery (`JourneyInvitePickGameReq` and the `GCGPick*` replies have no 7.2 command id): GCG-104
 - [ ] client recovery (`LevelEntity` and `dungeonAbilities` binout keys): PLT-172
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): PRO-34
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): WLD-360
-- [ ] client recovery (`PlayerApplyCreateBlueprintNotify` command id): HOM-77
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
 
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
-- [ ] client recovery (`TrialAvatarActivityRewardDetailInfo` passed, received and can-take fields, `TrialAvatarInDungeonIndexNotify` cmd id): PRO-308
+- [ ] client recovery (`TrialAvatarActivityRewardDetailInfo` passed, received and can-take fields): PRO-308
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340
 - [ ] client recovery (a 7.2 screen listing finished quests): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
@@ -669,6 +668,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Home group follow members"): HOM-100
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
+- [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11
 - [ ] server data (079 "Instable spray buff gacha"): WLD-343
 - [ ] server data (079 "Item output limits"): ACC-101
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99

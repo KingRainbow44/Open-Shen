@@ -1,4 +1,4 @@
-use open_shen_types::{DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId, Vec3};
+use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId, Vec3};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -468,6 +468,9 @@ pub struct TreasureSeelieRegionRow {
     /// Scrambled in 7.2; 018 locates it.
     #[serde(alias = "BCOAHGHJBDM")]
     pub chest_group_id: GroupId,
+    /// Scrambled in 7.2; 018 locates it.
+    #[serde(alias = "FLCEHMHBBLC")]
+    pub chest_config_id_list: Vec<ConfigId>,
 }
 
 impl Row for TreasureSeelieRegionRow {
@@ -1347,12 +1350,15 @@ mod tests {
 
     #[test]
     fn a_treasure_seelie_region_reads_the_scrambled_chest_group_key() {
-        let json = r#"{"BCOAHGHJBDM": 133315072, "BDFHBDDOOAE": 72035, "galleryId": 26001,
-            "id": 1, "openDay": 1, "scheduleId": 5091001}"#;
+        let json = r#"{"BCOAHGHJBDM": 133315072, "BDFHBDDOOAE": 72035,
+            "FLCEHMHBBLC": [72017, 72028, 72034], "galleryId": 26001, "id": 1, "openDay": 1,
+            "scheduleId": 5091001}"#;
 
         let row: TreasureSeelieRegionRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.chest_group_id, GroupId(133315072));
+        let chests = [72017, 72028, 72034].map(ConfigId);
+        assert_eq!(row.chest_config_id_list, chests);
         assert_eq!((row.id, row.schedule_id, row.open_day), (1, 5091001, 1));
     }
 

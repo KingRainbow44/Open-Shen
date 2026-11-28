@@ -6,6 +6,7 @@ use open_shen_feature_activity::lifecycle::on_general_reward_taken;
 use open_shen_feature_activity::quest_content::quest_content;
 use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
 use open_shen_feature_activity::treasure_map::{self, TreasureReads};
+use open_shen_feature_activity::treasure_seelie;
 use open_shen_feature_activity::{
     ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId, ActivitySettled,
     ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, set_cond_state,
@@ -13,6 +14,7 @@ use open_shen_feature_activity::{
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{IrodoriKind, QuestTrigger, WorldReads, trigger};
 use open_shen_types::{GadgetId, GroupId, UnixMillis, Vec3};
+use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::reward::GeneralRewardTaken;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::load::block_group_script;
@@ -23,6 +25,7 @@ use crate::multi::calendar;
 pub(super) fn register(r: &mut Registrar) {
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         r.on_event(general_reward_taken);
+        r.on_event(chest_opened);
     }
     r.on_event(challenge_finished);
     r.init_world(|world, _| world.insert_resource(TreasureReads { worktop_pos }));
@@ -42,6 +45,14 @@ pub(super) fn register(r: &mut Registrar) {
 
 fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
     on_general_reward_taken(world, event.uid, event.group_id, event.gadget_id);
+}
+
+/// Official `ChestOpenEvent` reaches the scene's own player, as the watcher seam's.
+fn chest_opened(world: &mut World, event: &ChestOpened) {
+    let owner = world.resource::<WorldOwner>().uid;
+    if let Some(player) = world.resource::<PlayerIndex>().get(owner) {
+        treasure_seelie::on_chest_opened(world, player, event.group_id, event.config_id);
+    }
 }
 
 /// Official `ChallengeFinishEvent` reaches each player of the challenge.

@@ -43,8 +43,8 @@ use open_shen_resources::{
     WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId,
-    MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
+    MainQuestId, MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -256,7 +256,13 @@ pub(crate) const CHESS_LATE_DUNGEON: DungeonId = DungeonId(7402);
 /// A `DUNGEON_CHESS` dungeon no map names.
 pub(crate) const CHESS_UNMAPPED_DUNGEON: DungeonId = DungeonId(7499);
 pub(crate) const CHESS_MAX_LEVEL: u32 = 3;
+/// Each level's `expToNext`, from level 1.
+pub(crate) const CHESS_EXP_TO_NEXT: [u32; 3] = [500, 2000, 1000];
+/// Days 1, 2 and `CHESS_LAST_DAY`'s `expUpLimit`.
+pub(crate) const CHESS_DAY_EXP: [u32; 3] = [1200, 1000, 2000];
 pub(crate) const CHESS_LAST_DAY: u32 = 14;
+/// A `TRIGGER_CHESS_REACH_LEVEL` watcher of the chess: level 2, once.
+pub(crate) const CHESS_LEVEL_WATCHER: u32 = 5_037_901;
 /// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
 pub(crate) const COND_CHESS_CLOSE: u32 = 50_370_104;
 pub(crate) const CHESS_CLOSE_DAY: u32 = 3;
@@ -424,6 +430,13 @@ pub(crate) const LATE_CAMP_GROUP: GroupId = GroupId(133_315_305);
 pub(crate) const SEELIE: u32 = 5091;
 pub(crate) const SEELIE_SCHEDULE: u32 = 5_091_001;
 pub(crate) const SEELIE_GROUPS: [GroupId; 2] = [GroupId(133_315_072), GroupId(133_301_019)];
+/// Each region's `chestConfigIdList`.
+pub(crate) const SEELIE_CHESTS: [[ConfigId; 2]; 2] = [
+    [ConfigId(72_017), ConfigId(72_028)],
+    [ConfigId(19_017), ConfigId(19_028)],
+];
+/// A `TRIGGER_TREASURE_SEELIE_DONE_REGION` watcher of each region of `SEELIE_SCHEDULE`.
+pub(crate) const SEELIE_REGION_WATCHERS: [u32; 2] = [5_091_901, 5_091_902];
 /// A `DELIVERY`: day 1 lists quests 0 (fly) and 1 (fly, dash), day 2 quest 2 (dash).
 pub(crate) const DELIVERY: u32 = 5006;
 pub(crate) const DELIVERY_SCHEDULE: u32 = 5_006_001;
@@ -533,6 +546,25 @@ fn exhibition_watcher(
     ActivityWatcherRow {
         trigger_config,
         progress,
+        ..watcher_row(id, "", false)
+    }
+}
+
+/// Params `[SEELIE, SEELIE_SCHEDULE, region]`.
+fn seelie_watcher(id: u32, region: u32) -> ActivityWatcherRow {
+    let mut params: [Box<str>; 5] = Default::default();
+    let place = [SEELIE, SEELIE_SCHEDULE, region];
+    for (slot, param) in params.iter_mut().zip(place) {
+        *slot = param.to_string().into();
+    }
+
+    let trigger_config = TriggerConfig {
+        trigger: TypeName::Known(WatcherTriggerType::TreasureSeelieDoneRegion),
+        params,
+    };
+
+    ActivityWatcherRow {
+        trigger_config,
         ..watcher_row(id, "", false)
     }
 }
@@ -755,6 +787,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         params: Default::default(),
     };
     let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
+    let chess_level = WatcherTriggerType::ChessReachLevel;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -783,6 +816,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..watcher_row(DELIVERY_FINISH_WATCHER, "", false)
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
+        exhibition_watcher(CHESS_LEVEL_WATCHER, chess_level, [2, 0], 1),
+        seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
+        seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
@@ -829,11 +865,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         day_index: stage_id,
     };
     let stages = vec![stage(1), stage(2), stage(3)];
-    let region = |id, open_day, chest_group_id| TreasureSeelieRegionRow {
+    let region = |id: u32, open_day, chest_group_id| TreasureSeelieRegionRow {
         id,
         schedule_id: SEELIE_SCHEDULE,
         open_day,
         chest_group_id,
+        chest_config_id_list: SEELIE_CHESTS[id as usize - 1].to_vec(),
     };
     let regions = vec![
         region(1, 1, SEELIE_GROUPS[0]),
@@ -928,7 +965,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 FUNGUS_CULTIVATE_STEP_WATCHER,
             ],
         ),
-        kind(SEELIE, NewActivityType::TreasureSeelie),
+        with_watchers(
+            SEELIE,
+            NewActivityType::TreasureSeelie,
+            SEELIE_REGION_WATCHERS.to_vec(),
+        ),
         kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
         with_conds(
@@ -954,7 +995,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Irodori,
             vec![IRODORI_THEME_WATCHER],
         ),
-        with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE]),
+        NewActivityRow {
+            watchers: vec![CHESS_LEVEL_WATCHER],
+            ..with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE])
+        },
         kind(TRIAL_AVATAR, NewActivityType::TrialAvatar),
     ];
     let level =
@@ -1507,8 +1551,17 @@ fn chess_tables() -> ChessTables {
         map(CHESS_FIRST_MAP, CHESS_FIRST_DUNGEON, 1, CHESS_TEACH_MAP),
         map(CHESS_LATE_MAP, CHESS_LATE_DUNGEON, 2, CHESS_FIRST_MAP),
     ];
-    let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow { level });
-    let schedules = [1, 2, CHESS_LAST_DAY].map(|day| ChessScheduleRow { day });
+    let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow {
+        level,
+        exp_to_next: CHESS_EXP_TO_NEXT[level as usize - 1],
+    });
+    let schedule = |day, exp_up_limit| ChessScheduleRow { day, exp_up_limit };
+    let [first_day, second_day, last_day] = CHESS_DAY_EXP;
+    let schedules = [
+        schedule(1, first_day),
+        schedule(2, second_day),
+        schedule(CHESS_LAST_DAY, last_day),
+    ];
 
     ChessTables {
         maps: Table::from_rows("chess maps", maps).unwrap(),

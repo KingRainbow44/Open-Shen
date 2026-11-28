@@ -162,7 +162,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   server columns written on from `server/activity_cond_server.rs`),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ScoreLimitRow` (the scrambled `limitValue` read as an
   alias), `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
-  scrambled `chestGroupId` read as an alias), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
+  scrambled `chestGroupId` and `chestConfigIdList` read as aliases), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
   `ActivityMistTrialAvatarRow`, `ActivityMistTrialStatRow` and its `MistTrialStatType`,
@@ -195,7 +195,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   one of 7.2's two scrambled keys, equal on every row.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
-- `excel/chess.rs`: 062's `ChessTables` (map, level and schedule rows), `map_of_dungeon`,
+- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and schedule with
+  `expUpLimit` rows), `map_of_dungeon`,
   `max_level` and `max_day`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).

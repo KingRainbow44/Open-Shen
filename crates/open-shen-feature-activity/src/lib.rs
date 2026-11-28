@@ -44,7 +44,7 @@ mod summer_time;
 #[cfg(test)]
 mod testing;
 pub mod treasure_map;
-mod treasure_seelie;
+pub mod treasure_seelie;
 pub mod trial_avatar;
 pub mod vintage;
 mod vintage_booth;
@@ -115,6 +115,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
+    r.on_event::<PlayerEvent>(chess::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
