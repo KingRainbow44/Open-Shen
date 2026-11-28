@@ -895,15 +895,15 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead or its saved
   group bin's killed record names it (official `isGroupMonsterAlive` reads the bin's
   `del_monster_list` for a group not loaded). World-group answers both with
-  `load::is_monster_dead(world, scene, group_id, config_id) -> bool`, the loaded `GroupRecords`
-  else the saved `world-group/group` part, as `load::last_refresh`. A killed
+  `load::is_monster_dead(world, scene_id, group_id, config_id) -> bool`, the loaded
+  `GroupRecords` else the saved `world-group/group` part, as `load::last_refresh`. A killed
   one-off monster also lists as dead, though official reads only the init-suite record, which a
   refresh clears (agent: world-group never respawns a one-off kill).
 - `next_refresh_time` is official `getNextRefreshTimeAndRefreshInterval` over the group entry's
   `refresh_id` policy and the group's last refresh; once now is past it, the enemy lists alive
   (official `isGroupMonsterAlive` is read only before it). The last refresh is official
   `SceneBlockGroupComp::getGroupLastRefreshTime`: the loaded group's, else the saved group bin's
-  `last_refresh_time`, else 0. World-group answers it with `load::last_refresh(world, scene,
+  `last_refresh_time`, else 0. World-group answers it with `load::last_refresh(world, scene_id,
   group_id) -> UnixMillis` (the loaded `GroupRecords`, else the `world-group/group` part of the
   group's saved envelope in the block store or the instance seeds, else 0), and the seam takes the
   policy from the block entry's `refresh_id`, loaded or not. Official answers `u32::MAX` for both
@@ -914,6 +914,20 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   a dead place's respawn countdown from `u32::MAX`, about 694000 hours. Tests (world-group): a
   loaded group's, an unloaded saved group's and a never saved group's last refresh; (seam)
   `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`.
+- Official `getInvestigationMonsterStatus` skips a group (logging why) when `World::getScene`
+  fails, when the scene has no script config, and when the group has no script or no group info;
+  it skips a monster config the group script lacks. `getScene` makes a scene not made yet, and
+  `PlayerWorld::createScene` fails only for a scene without a row or whose type is neither world
+  nor room (`isPlayerScene`). So a place is skipped when its group is in no scene script, its
+  script does not load, or its scene's row is missing or neither world nor room; a scene Open
+  Shen has not spawned is not skipped, and its places read their saved state as an unloaded
+  group's. World-group's `load::last_refresh`, `load::is_monster_dead` and `load::is_dead` take
+  the scene id and read the block store when the scene is not spawned (agent: read rather than
+  spawn the scene, so the request spawns nothing; the reply is the same). The lock is settled
+  before any group (official returns the lock state first), so a skip never touches a locked
+  enemy; an open enemy left with no place is left out, as above. Tests (seam):
+  `an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out`,
+  `a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh`.
 - The tracked enemy (`TrackedMonster`, set by `MarkTargetInvestigationMonsterNotify`) is
   refreshed as official `refreshTrackingTarget`: on `MonsterDied` of the tracked scene, group and
   monster while the tracker stands in that scene, and on `GroupsReplaced` naming the tracked
@@ -2626,3 +2640,15 @@ None.
   never read either value. Pinning test (seam)
   `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, green on its first run since
   no behaviour changed. The new FEA-152 check is not run.
+- [11-28-2026] (06:49:27) On `fix/game-enemies-tab-skip-missing-scene` (FEA-152): the Enemies
+  tab's per-group failures. Official 3.4 `getInvestigationMonsterStatus` skips a group when
+  `World::getScene` fails, the scene has no script config, or the group has no script or group
+  info, and skips a monster config its script lacks; the lock state is settled before any group,
+  and an enemy left with no place is left out. `World::getScene` makes a scene it does not hold
+  through `PlayerWorld::createScene`, which fails only without a scene row or for a type other
+  than world or room, so a scene not made yet is not a failure: its groups read as unloaded ones.
+  Open Shen listed a place in a scene it had not spawned as alive with refresh 0; skipping it
+  would have hidden places official lists. Built as designed under
+  `investigation`: such places read their saved kill and last refresh by scene id, and a group
+  whose scene row is missing or neither world nor room is skipped. Seam tests seen failing
+  against the old code first. The new FEA-152 check is not run.

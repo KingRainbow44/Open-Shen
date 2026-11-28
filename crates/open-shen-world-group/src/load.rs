@@ -256,42 +256,26 @@ pub(crate) fn is_group_replaceable(
 }
 
 /// Official `getGroupLastRefreshTime`: the loaded group's, else its saved bin's, else 0.
-pub fn last_refresh(world: &World, scene: Entity, id: GroupId) -> UnixMillis {
-    let loaded = world
-        .resource::<GroupIndex>()
-        .get(GroupKey { scene, group: id });
-    if let Some(group) = loaded {
+pub fn last_refresh(world: &World, scene_id: SceneId, id: GroupId) -> UnixMillis {
+    if let Some(group) = loaded_group(world, scene_id, id) {
         let records = world.get::<GroupRecords>(group);
         return records.map_or(UnixMillis(0), |records| records.last_refresh);
     }
-    let Some(groups) = scene_groups(world, scene) else {
-        return UnixMillis(0);
-    };
 
-    let saved = saved_envelope(world, scene, &groups, id);
-    let state = saved.components.get(GROUP_STATE.tag);
-    let bin = state.and_then(|blob| GroupStateCompBin::decode(&blob.data).ok());
+    let bin = saved_state(world, scene_id, id);
     UnixMillis(bin.map_or(0, |bin| bin.last_refresh_ms))
 }
 
 /// Official `isGroupMonsterAlive`'s kill check: the loaded group's records, else its saved bin's.
-pub fn is_monster_dead(world: &World, scene: Entity, id: GroupId, config: ConfigId) -> bool {
+pub fn is_monster_dead(world: &World, scene_id: SceneId, id: GroupId, config: ConfigId) -> bool {
     let key = (MemberKind::Monster, config);
-    let loaded = world
-        .resource::<GroupIndex>()
-        .get(GroupKey { scene, group: id });
-    if let Some(group) = loaded {
+    if let Some(group) = loaded_group(world, scene_id, id) {
         return world.get::<GroupRecords>(group).is_some_and(|records| {
             records.dead.contains(&key) || records.oneoff_dead.contains_key(&key)
         });
     }
-    let Some(groups) = scene_groups(world, scene) else {
-        return false;
-    };
 
-    let saved = saved_envelope(world, scene, &groups, id);
-    let state = saved.components.get(GROUP_STATE.tag);
-    let Some(bin) = state.and_then(|blob| GroupStateCompBin::decode(&blob.data).ok()) else {
+    let Some(bin) = saved_state(world, scene_id, id) else {
         return false;
     };
     let oneoffs = bin
@@ -302,6 +286,25 @@ pub fn is_monster_dead(world: &World, scene: Entity, id: GroupId, config: Config
         .iter()
         .chain(oneoffs)
         .any(|member| member_key(member) == Some(key))
+}
+
+fn loaded_group(world: &World, scene_id: SceneId, id: GroupId) -> Option<Entity> {
+    let scene = scene_entity(world, scene_id)?;
+    world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene, group: id })
+}
+
+/// A scene not spawned holds no seeds, so only the block store can have its group.
+fn saved_state(world: &World, scene_id: SceneId, id: GroupId) -> Option<GroupStateCompBin> {
+    let groups = world.get_resource::<SceneScripts>()?.0.get(&scene_id)?;
+    let saved = match scene_entity(world, scene_id) {
+        Some(scene) => saved_envelope(world, scene, groups, id),
+        None => stored_envelope(world, groups, id),
+    };
+
+    let state = saved.components.get(GROUP_STATE.tag)?;
+    GroupStateCompBin::decode(&state.data).ok()
 }
 
 /// Deferred to a signal while a Lua call runs.
@@ -484,7 +487,8 @@ pub(crate) fn load_strategy_allows(world: &World, strategy: Option<u32>) -> bool
     }
 }
 
-pub(crate) fn is_dead(world: &World, scene_id: open_shen_types::SceneId, id: GroupId) -> bool {
+/// In the owner's dead-group set; the scene need not be spawned.
+pub fn is_dead(world: &World, scene_id: SceneId, id: GroupId) -> bool {
     let owner = world.resource::<WorldOwner>().uid;
     world
         .resource::<PlayerIndex>()
@@ -1034,6 +1038,11 @@ fn saved_envelope(
             .and_then(|seeds| seeds.0.0.get(&group_id).cloned())
             .unwrap_or_default();
     }
+
+    stored_envelope(world, groups, group_id)
+}
+
+fn stored_envelope(world: &World, groups: &SceneGroups, group_id: GroupId) -> SaveEnvelope {
     let Some((block, _)) = block_entry(world, groups, group_id) else {
         return SaveEnvelope::default();
     };
@@ -2292,9 +2301,12 @@ suites = { { rand_weight = 100 }, { rand_weight = 100, ban_refresh = true } }
     fn last_refresh_reads_the_loaded_group_then_the_saved_bin_then_zero() {
         let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
         let saved_at = harness.world.resource::<WallClock>().now();
-        assert_eq!(last_refresh(&harness.world, scene, GroupId(1)), saved_at);
         assert_eq!(
-            last_refresh(&harness.world, scene, GroupId(99)),
+            last_refresh(&harness.world, BIG_WORLD, GroupId(1)),
+            saved_at
+        );
+        assert_eq!(
+            last_refresh(&harness.world, BIG_WORLD, GroupId(99)),
             UnixMillis(0)
         );
 
@@ -2302,7 +2314,7 @@ suites = { { rand_weight = 100 }, { rand_weight = 100, ban_refresh = true } }
         harness.load(scene, 1);
 
         let now = harness.world.resource::<WallClock>().now();
-        assert_eq!(last_refresh(&harness.world, scene, GroupId(1)), now);
+        assert_eq!(last_refresh(&harness.world, BIG_WORLD, GroupId(1)), now);
     }
 
     #[test]
