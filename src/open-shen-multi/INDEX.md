@@ -18,11 +18,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   records store common's `BlueprintBin`.
 - `src/activity/calendar.rs`: `CalendarKind` and the set check (a known kind, `begin < end`, a
   `GachaBanner` entry naming a banner row the pack has); set by kind and id, remove, each change
-  bumping the revision.
+  bumping the revision; `pack_entries` from `Server/ActivitySchedule` rows and `merged`, an
+  operator entry replacing the pack entry with its kind and id.
 - `src/activity/mod.rs`: `start`: serves `activity.global.get`, `activity.calendar.set` and
   `activity.calendar.remove` on partition 0.
 - `src/activity/service.rs`: `ActivityService`: the stored operator calendar (`CalendarBin`),
-  loaded on first use, write-through saves and the `R.game.activity.changed` notice.
+  loaded on first use, served merged over the pack entries, write-through saves and the
+  `R.game.activity.changed` notice.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
@@ -80,13 +82,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   official `GCGSkillPreviewInfo::toClient` fills it (the 7.2 codec keeps only side and active);
   PvE intentions as `GCGMsgPVEIntentionInfo`, `GCGMsgPVEIntentionChange` (`RM`) and the snapshot's
   `intention_list`.
-- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
-  and dungeon areas read into `Limits` on a blocking thread, the mail, social
+- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item,
+  dungeon, gacha and activity areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
   pools on partition 0, the duel rooms of each gcg partition, node presence with the `services` and `partitions` endpoints) and
   `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
   index, the match confirm deadlines and the duel rooms read wall time through.
-- `src/limits.rs`: `Limits`, the pack's banner row ids, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
+- `src/limits.rs`: `Limits`, the pack's banner row ids and calendar entries, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
   cap `[multi.social]` sets left unread; `MissingConst`; `MatchSizes` (2 for a
   `DUNGEON_CHESS` match, else 4; the mp play caps, 4 without a row; `GeneralTeam`, the general

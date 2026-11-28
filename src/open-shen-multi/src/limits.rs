@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
+use open_shen_common::proto::CalendarEntryBin;
 use open_shen_resources::{ConstValues, DungeonRow, DungeonTables, MatchNewRuleRow, MatchRow};
 use open_shen_types::DungeonId;
 
@@ -22,13 +23,15 @@ pub struct MissingConst {
     pub slot: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Limits {
     pub(crate) mail: MailCaps,
     pub(crate) social: SocialLimits,
     pub(crate) match_sizes: MatchSizes,
     /// Banner row ids, filled by `read_limits` from the gacha area; others' entries are refused.
     pub(crate) banners: BTreeSet<u32>,
+    /// The `Server/ActivitySchedule` entries, filled by `read_limits` from the activity area.
+    pub(crate) pack_calendar: Vec<CalendarEntryBin>,
 }
 
 /// Official `MatchUnitBase`'s cap, kept when `initMaxPlayers` finds no row.
@@ -177,6 +180,7 @@ impl Limits {
             social,
             match_sizes: MatchSizes::read(matches),
             banners: BTreeSet::new(),
+            pack_calendar: Vec::new(),
         })
     }
 }
