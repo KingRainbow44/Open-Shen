@@ -593,8 +593,6 @@ impl Rolls {
 
 /// What an op activity bonus claim takes its double drop for.
 #[derive(Clone, Copy)]
-// Only feature-activity's bonus pick reads the ids.
-#[cfg_attr(not(feature = "feature-activity"), expect(dead_code))]
 enum BonusOf {
     Statue(DungeonId),
     Blossom(u32),
@@ -622,9 +620,22 @@ fn op_activity_rolls(world: &mut World, player: Entity, of: BonusOf) -> Result<R
     })
 }
 
-/// Without feature-activity no op activity ever opens.
+/// Without feature-activity no op activity opens; a source no bonus covers still fails.
 #[cfg(not(feature = "feature-activity"))]
-fn op_activity_rolls(_: &mut World, _: Entity, _: BonusOf) -> Result<Rolls, Retcode> {
+fn op_activity_rolls(world: &mut World, _: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let covered = data
+        .activity()
+        .op_activity_bonuses
+        .iter()
+        .any(|row| match of {
+            BonusOf::Statue(dungeon_id) => row.dungeons().contains(&dungeon_id),
+            BonusOf::Blossom(refresh_id) => row.blossom_refreshes().contains(&refresh_id),
+        });
+    if !covered {
+        return Err(Retcode::FAIL);
+    }
+
     Err(Retcode::OP_ACTIVITY_NOT_OPEN)
 }
 
@@ -944,10 +955,11 @@ mod tests {
     use open_shen_proto::game::GadgetBornType;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{
-        AvatarTables, BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange,
-        DropEntry, DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
-        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow,
-        Table, WeaponTables,
+        ActivityScheduleRow, ActivityTables, AvatarTables, BlossomChestRow, BlossomRefreshType,
+        ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables, DungeonRow,
+        DungeonTables, ExplorationTables, FurnitureRow, ItemTables, MaterialRow,
+        OpActivityBonusRow, OpActivityRow, OpActivityTables, ReliquaryMainPropRow, ReliquaryRow,
+        ResourcePack, RewardRow, Table, WeaponTables,
     };
     use open_shen_types::{
         ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, ItemId, ItemType, SceneId, Uid,
@@ -1237,12 +1249,45 @@ mod tests {
             ..ExplorationTables::default()
         });
         pack.set_avatar(AvatarTables::default());
+        pack.set_activity(statue_bonus_activity());
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         world.insert_resource(WorldRng::from_seed(7));
         world.insert_resource(BagLimits::default());
         let player = world.spawn(PlayerLevel(level)).id();
         (world, player)
+    }
+
+    /// Op activity 201, always open, doubles `STATUE_DUNGEON`'s statue three times a day.
+    fn statue_bonus_activity() -> ActivityTables {
+        let bonus = OpActivityBonusRow {
+            bonus_id: 1005,
+            source_type: "SOURCE_TYPE_DUNGEON".into(),
+            source_param: STATUE_DUNGEON.0.to_string(),
+            bonus_ratio: 2,
+            open_level: 1,
+        };
+        let activity = OpActivityRow {
+            op_activity_id: 201,
+            bonus_value: 3,
+            bonus_list: vec![1005],
+        };
+        let schedule = ActivityScheduleRow {
+            schedule_id: 201_001,
+            activity_id: 201,
+            begin_time: UnixMillis(0),
+            end_time: UnixMillis(u64::MAX),
+        };
+        let op = OpActivityTables {
+            op_activities: Table::from_rows("op activities", vec![activity]).unwrap(),
+            op_activity_schedules: Table::from_rows("op schedules", vec![schedule]).unwrap(),
+            ..OpActivityTables::default()
+        };
+        ActivityTables {
+            op,
+            op_activity_bonuses: Table::from_rows("bonuses", vec![bonus]).unwrap(),
+            ..ActivityTables::default()
+        }
     }
 
     fn drop_reward(count: u32) -> InteractReward {
@@ -1734,6 +1779,35 @@ mod tests {
         assert_eq!(started, Ok(()));
         assert_eq!(held(&world, player, ONE_PER_STACK), 1);
         assert!(world.get::<StatueClaims>(statue).is_none());
+    }
+
+    #[cfg(not(feature = "feature-activity"))]
+    #[test]
+    fn without_feature_activity_a_covered_claim_is_not_open_and_an_uncovered_one_fails() {
+        let (mut world, player, statue) = statue_world();
+        let (mut blossom, blossom_player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut blossom, blossom_player, &[line(RESIN, 20)], reason);
+
+        let covered = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::OP_ACTIVITY,
+            1,
+        );
+        let uncovered = claim_blossom_chest(
+            &mut blossom,
+            blossom_player,
+            chest,
+            InteractOp::Finish,
+            ResinCostType::OP_ACTIVITY,
+            1,
+        );
+
+        assert_eq!(covered, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
+        assert_eq!(uncovered, Err(Retcode::FAIL));
     }
 
     /// The statue world's player, owning the world, with a blossom chest of that row qualifying it.
