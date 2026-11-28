@@ -124,7 +124,7 @@ pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Ent
 }
 
 /// In mp the held field survives a switch: official mp switches only move the lead.
-pub(crate) fn next_field(
+fn next_field(
     held: &[Entity],
     team: &[Entity],
     current: Entity,
@@ -142,6 +142,32 @@ pub(crate) fn next_field(
         return held.to_vec();
     }
     field_avatars(team, current, allowed)
+}
+
+/// Official mp `initEnterSceneAvatar`: the share, led by `current` if in it, else by its first.
+pub(crate) fn entry_field(
+    share: &[Entity],
+    team: &[Entity],
+    current: Entity,
+    allowed: u32,
+    in_mp: bool,
+) -> (Vec<Entity>, Entity) {
+    let full = usize::try_from(allowed)
+        .unwrap_or(usize::MAX)
+        .min(team.len());
+    let fits = share.len() >= full && share.iter().all(|avatar| team.contains(avatar));
+
+    match share.first() {
+        Some(&first) if in_mp && fits => {
+            let lead = if share.contains(&current) {
+                current
+            } else {
+                first
+            };
+            (resized_field(share, lead, allowed), lead)
+        }
+        _ => (field_avatars(team, current, allowed), current),
+    }
 }
 
 pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
@@ -882,6 +908,53 @@ mod tests {
         let reordered = [team[1], team[0], team[2], team[3]];
         assert_eq!(next_field(&team, &reordered, team[0], 4, true), team);
         assert_eq!(next_field(&team, &reordered, team[0], 4, false), reordered);
+    }
+
+    #[test]
+    fn an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it() {
+        let team = entities(4);
+        let share = [team[2], team[0]];
+
+        assert_eq!(
+            entry_field(&share, &team, team[0], 2, true),
+            (share.to_vec(), team[0])
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[1], 2, true),
+            (share.to_vec(), team[2])
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[1], 1, true),
+            (vec![team[2]], team[2])
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[0], 1, true),
+            (vec![team[0]], team[0])
+        );
+    }
+
+    #[test]
+    fn an_entry_fields_the_team_solo_or_without_a_share_that_fits_it() {
+        let team = entities(4);
+        let share = [team[2], team[0]];
+        let head = vec![team[0], team[1]];
+
+        assert_eq!(
+            entry_field(&share, &team, team[1], 2, false),
+            (head.clone(), team[1])
+        );
+        assert_eq!(
+            entry_field(&[], &team, team[0], 2, true),
+            (head.clone(), team[0])
+        );
+        assert_eq!(
+            entry_field(&share, &team[1..], team[1], 2, true).0,
+            [team[1], team[2]]
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[0], 4, true),
+            (team.clone(), team[0])
+        );
     }
 
     #[test]

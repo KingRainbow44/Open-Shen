@@ -24,8 +24,8 @@ use crate::players::{scene_player_info, world_player_info};
 use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity};
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::{
-    CurrentAvatar, OnField, Unentered, allowed_avatars_now, field_in_mp, field_players, next_field,
-    on_field, resize_fields, resized_field, send_team_change, world_host,
+    CurrentAvatar, OnField, Unentered, allowed_avatars_now, entry_field, field_in_mp,
+    field_players, on_field, resize_fields, send_team_change, world_host,
 };
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
@@ -184,8 +184,7 @@ fn place_field_avatars(
     let share = held_share(world, player, &held, dest.kind);
     let allowed = allowed_avatars_now(world, field_players(world), world_host(world, uid));
     let in_mp = field_in_mp(world, uid);
-    let kept = next_field(&share, &team.avatars, current, allowed, in_mp);
-    let desired = resized_field(&kept, current, allowed);
+    let (desired, current) = entry_field(&share, &team.avatars, current, allowed, in_mp);
     let transform = Transform {
         pos: dest.pos,
         rot: dest.rot,
@@ -442,6 +441,7 @@ mod tests {
     use crate::enter::{TransferDest, TransferReason};
     use crate::peer::peer_of;
     use crate::scene::scene_entity;
+    use crate::team::current_avatar;
     use crate::team::entities::team_entity;
     use crate::testing;
 
@@ -637,7 +637,7 @@ mod tests {
         harness.done_and_post(harness.owner);
     }
 
-    /// A co-op guest of three avatars on `[first, third]`, `first` leading: not the team's head.
+    /// A co-op guest of three avatars fielding `[first, third]`, not the team head's two.
     fn guest_on_a_share(harness: &mut testing::Harness) -> (Entity, [Entity; 3]) {
         harness.entered_owner();
         harness.add_player(GUEST);
@@ -701,6 +701,102 @@ mod tests {
         harness.transfer(guest, scene_3(), TransferReason::DungeonQuit);
 
         assert_eq!(on_field(&harness.world, guest), [first, third]);
+    }
+
+    /// Player-core's part, the seam's joined hook: the team's lead follows an entry's lead.
+    fn lead_follows_the_field(world: &mut World, player: Entity) {
+        let field = on_field(world, player);
+        let Some(lead) = current_avatar(world, player) else {
+            return;
+        };
+        let mut team = world.get_mut::<ActiveTeam>(player).unwrap();
+        if !field.contains(&team.current) {
+            team.current = lead;
+        }
+    }
+
+    #[test]
+    fn a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it() {
+        let mut harness = testing::harness();
+        let mut hooks = harness.world.resource_mut::<InfoHooks>();
+        hooks.joined.push(lead_follows_the_field);
+        let (guest, [first, second, third]) = guest_on_a_share(&mut harness);
+        harness.transfer(guest, dungeon(), TransferReason::DungeonEnter);
+        harness.world.get_mut::<ActiveTeam>(guest).unwrap().current = second;
+        harness.settle();
+        assert_eq!(current_avatar(&harness.world, guest), Some(second));
+
+        harness.transfer(guest, scene_3(), TransferReason::DungeonQuit);
+
+        assert_eq!(on_field(&harness.world, guest), [first, third]);
+        assert_eq!(current_avatar(&harness.world, guest), Some(first));
+    }
+
+    #[test]
+    fn a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside() {
+        let mut harness = testing::harness();
+        let (guest, [first, second, third]) = guest_on_a_share(&mut harness);
+        let shared = harness.world.get::<ActiveTeam>(guest).unwrap().clone();
+        let picks = ActiveTeam {
+            avatars: vec![third, second],
+            current: third,
+        };
+        crate::enter::begin_transfer(
+            &mut harness.world,
+            guest,
+            dungeon(),
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+        harness.world.entity_mut(guest).insert(picks);
+        harness.ready_and_init(GUEST);
+        harness.done_and_post(GUEST);
+        assert_eq!(on_field(&harness.world, guest), [third, second]);
+        harness.world.get_mut::<ActiveTeam>(guest).unwrap().current = second;
+        harness.settle();
+
+        crate::enter::begin_transfer(
+            &mut harness.world,
+            guest,
+            scene_3(),
+            TransferReason::DungeonQuit,
+        )
+        .unwrap();
+        harness.world.entity_mut(guest).insert(shared);
+        harness.ready_and_init(GUEST);
+        harness.done_and_post(GUEST);
+
+        assert_eq!(on_field(&harness.world, guest), [first, third]);
+        assert_eq!(current_avatar(&harness.world, guest), Some(first));
+    }
+
+    #[test]
+    fn a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined() {
+        let mut harness = testing::harness();
+        let (guest, [first, _, third]) = guest_on_a_share(&mut harness);
+        harness.world.get_mut::<ActiveTeam>(guest).unwrap().current = third;
+        harness.settle();
+        assert_eq!(on_field(&harness.world, guest), [first, third]);
+        harness.transfer(guest, dungeon(), TransferReason::DungeonEnter);
+        harness.add_player(Uid(21));
+        harness.arrive_until_init(Uid(21));
+        harness.done_and_post(Uid(21));
+
+        harness.transfer(guest, scene_3(), TransferReason::DungeonQuit);
+
+        assert_eq!(on_field(&harness.world, guest), [third]);
+    }
+
+    #[test]
+    fn leaving_the_world_drops_the_share() {
+        let mut harness = testing::harness();
+        let (guest, _) = guest_on_a_share(&mut harness);
+        harness.transfer(guest, dungeon(), TransferReason::DungeonEnter);
+        assert!(harness.world.get::<WorldShare>(guest).is_some());
+
+        leave_world(&mut harness.world, guest);
+
+        assert!(harness.world.get::<WorldShare>(guest).is_none());
     }
 
     #[test]
