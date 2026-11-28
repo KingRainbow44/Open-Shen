@@ -4,6 +4,7 @@ mod archive;
 mod area;
 mod binout;
 mod climate_area;
+mod climate_config;
 mod common_polygon;
 mod config;
 mod environment_zone;
@@ -89,6 +90,7 @@ pub use binout::widget::{
 };
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use climate_area::{ClimateAreaShape, ClimateAreaTypes, json_climate_type_code};
+pub use climate_config::ClimateConfig;
 pub use common_polygon::{CommonPolygon, CommonPolygons, PolygonKind};
 pub use config::ResourcesConfig;
 pub use environment_zone::{
