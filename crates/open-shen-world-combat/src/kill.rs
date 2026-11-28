@@ -139,6 +139,18 @@ pub(crate) fn gadget_owner(world: &World, gadget: Entity) -> Option<Entity> {
     owner(world, gadget)
 }
 
+/// Official `findTopOwner`: up the gadget owners, none for an entity nobody owns.
+pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
+    let mut top = gadget_owner(world, entity)?;
+    for _ in 0..MAX_OWNER_HOPS {
+        match gadget_owner(world, top) {
+            Some(owner) => top = owner,
+            None => return Some(top),
+        }
+    }
+    None
+}
+
 /// HP to zero under `reason`, as official `subCurHpToZero`; limbo and godmode still apply.
 pub fn kill(
     world: &mut World,
