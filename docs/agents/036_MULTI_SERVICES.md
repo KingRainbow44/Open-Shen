@@ -1534,6 +1534,9 @@ reading of official 3.4: `ConstValueExcelConfigMgr` keeps `mp_chat_cached_max_co
 `CHAT_TEXT_MAX_CHARS`, which `limits.rs`'s real-pack test pins.
 Calendar: `Server/ActivitySchedule` (overlay, no 7.2 rows) is the only pack source. Gacha
 banner windows and battle pass seasons have no data source (063, 064) and are operator entries.
+Sign-in and op activity schedules (`Server/SignInSchedule`, `Server/OpActivitySchedule`) are no
+calendar kind: the game reads them from the pack (062 "Operation activities", agent; 062 Open
+questions asks whether operators should set them here).
 
 ## Tests
 
@@ -2056,3 +2059,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   entry on the same kind and id replacing the row (`calendar::merged`). The pack side is format
   2.17 on the pack repository's `feat/pack-activity-schedule`, the table seeded empty. Tests seen
   failing on `todo!()` first.
+- [11-27-2026] (23:08:33) 062 knock-on, nothing built here: the sign-in and op activity schedule
+  overlays (pack format 2.18) are read by the game, as official gameservers read their schedule
+  tables, so the calendar gains no kind; whether they become operator calendar kinds is 062's
+  open question (Configuration).

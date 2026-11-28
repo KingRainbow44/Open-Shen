@@ -10329,20 +10329,29 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: feature-activity `activities_round_trip_through_the_save_part`, `activities_part_matches_the_golden_bytes`, `a_record_for_an_activity_missing_from_the_pack_is_written_back_unchanged`, `schema_matches_the_lock_file`
 
 ### 10.20 Sign-in, bonus and operation activities
-Crates: feature-activity (`op.rs`). Plans: 062. Milestone: M8 (last).
+Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 062, 018. Milestone: M8 (last).
 
 - [x] **FEA-242** `SignInInfoReq` (28108) and `BonusActivityInfoReq` answer an empty list; the sign-in and bonus reward requests answer not open.
   - unit-tested: feature-activity `sign_in_info_answers_an_empty_list`, `bonus_activity_info_answers_an_empty_list`, `sign_in_and_bonus_rewards_answer_not_open`
   - partial: the bonus requests have no 7.2 type
   - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
     does not hang.
-- [ ] **FEA-243** `OpActivityStateNotify` (20380) sent where official `notifyAllOpActivityTagBriefInfo` does, login first, so the 7.2 client asks for sign-in; sign-in, bonus and op activity schedules designed.
+- [x] **FEA-243** `OpActivityStateNotify` (20380) sent in the login burst (rank 2700, official `notifyAllOpActivityTagBriefInfo`), one sign-in tag per open sign-in schedule whose conds hold, so the 7.2 client asks for sign-in.
+  - unit-tested: feature-activity `a_sign_in_tag_names_each_open_schedule_whose_conds_hold`, `a_window_opens_at_its_begin_and_closes_at_its_end`, `the_burst_ranks_match_the_game_table`
+  - partial: the sign-in tags at login / bonus activity tags, `has_reward` (no sign-in record), the re-send when a window opens or closes mid-session
   - blocked: server data (079 "Sign-in, bonus and op activity schedules")
-  - [ ] **In-game:** waits on 062's `OpActivityStateNotify` task: with a sign-in schedule open, log
-    in; right after `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108
-    answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list), and no sign-in
-    page hangs.
+  - [ ] **In-game:** add the FEA-363 sign-in row (schedule 1001001, config 1001) to the pack,
+    restart the game and log in on a player at level 10 or above; right after
+    `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108 answered by
+    `SignInInfoRsp` on 27018 listing schedule 1001001 (retcode 0), and no sign-in page hangs.
 - **FEA-244** Stellar Reunion: see FUT-13.
+- [x] **FEA-363** Sign-in and op activity schedules come from the pack (`Server/SignInSchedule`, `Server/OpActivitySchedule`, pack format 2.18), checked at load as official; `SignInInfoRsp` lists the open sign-ins whose conds hold (with none open, the next ones) with their day rewards, and `OpActivityDataNotify` (1348, login burst rank 4900) lists the open op activities with their full bonus count.
+  - unit-tested: resources `a_sign_in_schedule_row_reads_its_window_as_utc_instants`, `a_sign_in_schedule_row_refuses_a_zone_less_time_or_an_unknown_field`, `an_op_activity_schedule_row_reads_its_window_as_utc_instants`, `an_op_activity_schedule_row_refuses_a_zone_less_time_or_an_unknown_field`, `sign_in_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `a_sign_in_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `a_sign_in_schedule_naming_a_config_without_conds_fails_the_load`, `op_activity_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `an_op_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `an_op_activity_schedule_naming_an_unknown_activity_fails_the_load`, `two_overlapping_schedules_of_one_op_activity_fail_the_load`, `sign_in_rows_read_their_conds_and_day_rewards_without_padding`, `an_op_activity_row_reads_its_bonus_value`; feature-activity `an_open_sign_in_lists_its_window_and_each_day_reward_in_day_order`, `with_a_sign_in_open_only_the_open_ones_whose_conds_hold_are_listed`, `with_none_open_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`, `an_open_op_activity_lists_its_window_and_a_full_bonus_count`, `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`
+  - partial: the tables, their checks, the sign-in list and the op activity notify / sign-in records, auto sign-in and claims, op activity bonus counts and their double drops, the mid-session refresh, operator overrides (062 Open questions), the table rows
+  - blocked: server data (079 "Sign-in, bonus and op activity schedules")
+  - [ ] **In-game:** add a `Server/SignInSchedule.json` row `{"scheduleId": 1001001, "configId": 1001, "beginTime": <a day ago>, "endTime": <a week ahead>}` (times like `2026-11-26T04:00:00Z`) to the pack, restart the game and log in on a player at level 10 or above; the events menu shows the sign-in with its seven days of rewards and none signed.
+  - [ ] **In-game:** with the same row, log in on a player below level 10; the sign-in is not shown.
+  - [ ] **In-game:** add a `Server/OpActivitySchedule.json` row `{"scheduleId": 201001, "activityId": 201, "beginTime": <a day ago>, "endTime": <a week ahead>}` to the pack, restart the game and log in; the gate trace shows `OpActivityDataNotify` (1348) listing schedule 201001 with `left_bonus_count` 3, and the events menu shows the double reward event.
 
 ### 10.21 Activity domains: effigy, slab loop, char amusement and mist trial
 Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.rs`, `mist_trial.rs`), script-feature-activity (`effigy.rs`, `mist_trial.rs`), game (`seam/activity_dungeon.rs`, `seam/effigy_v2.rs`, `seam/char_amusement.rs`, `seam/mist_trial.rs`, console `actdungeon`), world-play (galleries), world-dungeon. Plans: 062, 050, 051, 053. Milestone: M8 (last).
@@ -14265,8 +14274,8 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [x] **PRO-128** Sign-in decodes: `SignInInfoReq` (28108, empty) and `Rsp` (27018, list 9, retcode 6), sent by the client after a sign-in entry of `OpActivityStateNotify` (20380).
   - unit-tested: proto-v72 `v72_sign_in_info_req_is_the_empty_class_at_28108`, `v72_sign_in_info_rsp_takes_27018_with_the_list_at_9_and_retcode_at_6`
   - partial: `SignInInfo.is_cond_satisfied` is unmapped; `BonusActivityInfoReq` and `GetBonusActivityRewardReq` have no 7.2 type
-  - blocked: server data (079 "Sign-in, bonus and op activity schedules"); nothing sends `OpActivityStateNotify` yet
-  - [ ] **In-game:** with a sign-in schedule open, log in; right after `OpActivityStateNotify` on 20380 the gate trace shows `SignInInfoReq` on 28108 with an empty body, not undecodable, answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list).
+  - blocked: server data (079 "Sign-in, bonus and op activity schedules")
+  - [ ] **In-game:** with the FEA-363 sign-in row open, log in; right after `OpActivityStateNotify` on 20380 the gate trace shows `SignInInfoReq` on 28108 with an empty body, not undecodable, answered by `SignInInfoRsp` on 27018 with the schedule in the list at 9 (retcode 0).
 - [x] **PRO-129** Activity task rewards decode: `ActivityTakeWatcherRewardReq` (1504, watcher 6, activity 8) and `ActivityTakeWatcherRewardBatchReq` (24101, watchers 4, activity 5), answered on 6246 and 8777.
   - unit-tested: proto-v72 `v72_activity_take_watcher_reward_req_is_1504_with_the_activity_at_8_and_the_watcher_at_6`, `v72_activity_take_watcher_reward_batch_pair_is_24101_and_8777`
   - [ ] **In-game:** claim one finished activity task reward, then use claim all; the gate trace shows `ActivityTakeWatcherRewardReq` on 1504 (watcher at 6, activity at 8) and `ActivityTakeWatcherRewardBatchReq` on 24101 (watchers at 4, activity at 5), answered on 6246 and 8777, and the rewards reach the bag.

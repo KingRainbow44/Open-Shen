@@ -1415,11 +1415,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Sign-in, bonus and op activity schedules
 
-- **Plans:** `036_MULTI_SERVICES.md`, `062_FEATURE_ACTIVITY.md` (`op.rs`).
-- **Missing:** official `t_op_activity_schedule_config`, `t_sign_in_schedule_config`,
-  `t_login_reward_config` and `OpActivityScheduleData`: the windows for sign-in, bonus and op
-  activities (double drops) and login reward mails. Their client tables are present; the stubs
-  answer empty or `OP_ACTIVITY_NOT_OPEN`, and login rewards send nothing.
+- **Plans:** `018_RESOURCE_PACK.md`, `036_MULTI_SERVICES.md`, `062_FEATURE_ACTIVITY.md`
+  (`op.rs`).
+- **Missing:** the rows of official `t_sign_in_schedule_config` and
+  `t_op_activity_schedule_config`, whose tables ship empty, so no sign-in or op activity opens;
+  official `t_login_reward_config` and `OpActivityScheduleData`, the bonus activity windows and
+  the login reward mails, which have no table: bonus activities answer empty or
+  `OP_ACTIVITY_NOT_OPEN`, and login rewards send nothing.
 - **Why server-side:** ops database tables.
 - **Packets:** `SignInInfoRsp` (down, 27018) and `GetSignInRewardRsp` (down, 9501) opening and
   claiming a sign-in; `BonusActivityInfoRsp` (down, 867); `GetOpActivityInfoRsp` (down, 8609);
@@ -1431,6 +1433,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial, as for
   [Activity schedules and conditions](#activity-schedules-and-conditions).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-27-2026]` The sign-in and op activity windows' resources are the optional
+  `Server/SignInSchedule.json` (`{"scheduleId", "configId", "beginTime", "endTime"}`) and
+  `Server/OpActivitySchedule.json` (`{"scheduleId", "activityId", "beginTime", "endTime"}`), pack
+  format 2.18, times RFC 3339 UTC, keyed by `scheduleId` (018, 062 "Operation activities"); the
+  game reads them, with no operator override. Both ship empty: still missing are every official
+  window, past schedules (which cannot be recorded), the bonus activity windows and the login
+  reward entries.
 
 ### Gacha banners and pools
 
