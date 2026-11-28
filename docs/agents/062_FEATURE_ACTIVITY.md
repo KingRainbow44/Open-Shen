@@ -2618,7 +2618,8 @@ answer lets calendar batches add per-activity logic). Each kind keeps only the s
   (1505, official `FindHilichurlActivity`, `find_hilichurl.rs`): built past this reduced state,
   under "Winter camp and find hilichurl kinds".
 - `CRYSTAL_LINK` and `DIG` get no kind: the crystal link dungeon context comes only from
-  `CrystalLinkEnterDungeonReq` (7.2 has its command; its level and team data are not built), so
+  `CrystalLinkEnterDungeonReq` (the 7.2 schema has the message without a command id; its level
+  and team data are not built), so
   053 answers official's no-context -1.
 
 ### Treasure map regions, detector and bonus spots (`treasure_map.rs`, agent, FEA-273)
@@ -3824,33 +3825,15 @@ Unit tests:
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
 
-In-game checks, on `crates/open-shen-feature-activity/INDEX.md` (they need an operator calendar
-entry, set through admin):
+In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feature each proves;
+most need an operator calendar entry, set through admin:
 
-- [ ] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
-  lists it with its begin and end dates and opens without hanging.
-- [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
-  the events menu; the reward items appear in the bag and the claim button turns to claimed.
-- [ ] **In-game:** waits on `079#exhibition-keys-series-and-displays` recovering the key of a
-  watched id: schedule activity 2014 and play the 2.8 summer group that writes exhibition
-  11401101; watcher 12014001 (`EXHIBITION_ACCUMULABLE_VALUE`) shows finished without a relog.
-- [ ] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
-  after it passes the activity shows as ended without relogging.
-- [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
-  does not hang.
-- [ ] **In-game:** add the FEA-364 sign-in row (schedule 1001001, config 1001) to the pack,
-  restart the game server and log in on a player at level 10 or above; right after
-  `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108 answered by
-  `SignInInfoRsp` on 27018 listing schedule 1001001 (retcode 0), and no sign-in page hangs.
-- [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
-  buttons answer with the activity-closed message, and nothing hangs.
-- [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
-  look at the activity; the expired part shows as ended, matching the client's own countdown.
-- [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
-  below it; the events menu does not list it; level the account past 30 and it appears without
-  relogging.
-- [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
-  activity of that type; the events menu shows it with its own page.
+- `calendar.rs`, `lifecycle.rs`, `info.rs`: FEA-224, FEA-226, FEA-227, FEA-229.
+- `cond.rs`: FEA-335.
+- `watcher.rs`: FEA-337.
+- `exhibition.rs`: FEA-289 (blocked with it on 079 "Exhibition keys, series and displays").
+- `op.rs`, `sign_in.rs`: FEA-242, FEA-243.
+- `stubs.rs`: FEA-238.
 
 ## References
 
@@ -3910,7 +3893,9 @@ entry, set through admin):
 - [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
   - [ ] The handlers whose request has no 7.2 command id: `GetActivityScheduleReq`,
-    `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; they wait on those ids.
+    `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; they wait on those ids. Blocked
+    (client recovery): no 7.2 client sender is tied to any of them (Progress, 11-21 20:48); only
+    the replies `GetActivityScheduleRsp` (3417) and `GetOpActivityInfoRsp` (8609) have ids.
   - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
     schedule open or next; FEA-364 lists them).
   - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
@@ -3919,7 +3904,9 @@ entry, set through admin):
     and checks, `SignInInfoRsp` and `OpActivityDataNotify` from them (FEA-364).
   - [x] Sign-in records, auto sign-in and claims; op activity bonus counts and the double drops
     of 050's statues and 069's blossom chests; the 60 s refresh timer (Operation activities).
-  - [ ] Bonus activities (Operation activities, Not built).
+  - [ ] Bonus activities (Operation activities, Not built). Blocked: `BonusActivityInfoReq` and
+    `GetBonusActivityRewardReq` have no 7.2 command id (client recovery, FEA-242), and their
+    schedules are server data (079 "Sign-in, bonus and op activity schedules").
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
@@ -3949,6 +3936,7 @@ entry, set through admin):
   tests first.
   - [ ] Cultivation, renaming, the training runtime, round settle and snapshots; stubbed until
     their command ids are recovered from the 7.2 client (client recovery under "Fungus fighter").
+    Of their messages only `EnterFungusFighterTrainingDungeonRsp` (8054) has a 7.2 id.
 - [x] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
@@ -3970,26 +3958,31 @@ entry, set through admin):
   rogue diary": the first waits on `079#roguelike-dungeon-weights`, the second on the 7.2
   command ids of its start requests and its round room pool fields.
 - [ ] The treasure map, winter camp and find hilichurl kinds past their reduced state ("Treasure
-  map, winter camp and find hilichurl kinds"), and a seam for a kind to register its group link
-  bundles with 069.
+  map, winter camp and find hilichurl kinds"). The seam for a kind to register its group link
+  bundles with 069 is `group_bundle.rs` ("Group link bundles"), which the winter camp stages use.
   - [x] The treasure map kind's regions, tokens, bonuses, detector and detail ("Treasure map
-    regions, detector and bonus spots"); its mp groups and the token spend are not built.
+    regions, detector and bonus spots"); its mp groups and the token spend are not built, and
+    7.2 gives neither anything to do (Progress, 11-28 08:26).
   - [x] The winter camp and find hilichurl kinds, as designed under "Winter camp and find
     hilichurl kinds"; tests first.
   - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart; they wait on their
     requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
-- [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context.
+- [ ] The crystal link entry (`CrystalLinkEnterDungeonReq`) and its dungeon context. Blocked
+  (client recovery): the 7.2 request and reply have no command id.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
   described under "Fleur fair and Irodori"; tests first.
 - [ ] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
-  `fleur_fair_info` detail.
+  `fleur_fair_info` detail. Blocked: its section execs are server data (079 "Fleur fair dungeon
+  params and section execs", FEA-279); not designed yet, official `FleurFairActivity` is read
+  first.
 - [x] `irodori.rs`, a `KINDS` entry: the GM flower theme finish, its event, the detail's flower
   themes and the save, as designed under "Irodori flower themes"; 017's theme rows, 059's three
   contents, the seam and 034's `irodori`; tests first.
 - [x] The `TRIGGER_IRODORI_FINISH_FLOWER_THEME` report and 061's leaf, as designed under "Irodori
   flower themes"; tests first.
 - [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358): client recovery of their
-  7.2 command ids first.
+  7.2 command ids first. Only the edit's reply, `IrodoriEditFlowerCombinationRsp` (27629), has
+  one.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
   amusement stage records and effigy V2 rooms": stage records, the detail, both watcher reports
   and 061's two leaves; 017's V2 rows; tests first.
@@ -4016,7 +4009,10 @@ entry, set through admin):
     "Mist trial fight statistics"; tests first.
   - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
     under "Luminance stone final gallery score"; tests first.
-  - [ ] The kinds listed there as not built, each with its play or settle.
+  - [ ] The kinds listed there as not built, each with its play or settle. Blocked: the sprint
+    boat race groups are server data (079 "Summer time sprint boat race groups"); the fungus
+    training runtime, `InstableSprayEnterDungeonReq`, the vintage hunting requests and
+    `VintageDecorateBoothReq` have no 7.2 command id (client recovery).
   - [x] `VINTAGE_COLLECT_DECORATION_NUM`, as designed under "Vintage booth decorations"; tests
     first.
   - [x] The vintage market's bargain coins, coin A cond and watchers and trader demands, as
@@ -5090,3 +5086,37 @@ entry, set through admin):
     not read (per page view, no runtime read). Test
     `an_unfinished_watcher_that_is_not_live_is_an_all_zero_entry`, seen failing first. No
     in-game check changes.
+- [11-28-2026] (08:26:10) Coverage sweep of the 25 open items against main
+  (`docs/plan-sweep-062-068-075-061-043`). No GAP, so no code changed.
+  - DONE in part, the treasure map, winter camp and find hilichurl item: its group link bundle
+    seam is `group_bundle.rs`, used by `winter_camp.rs`'s `register_bundles`; the item stays open
+    for the winter camp requests below it.
+  - STALE, the 10 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-224 to FEA-337, where their state lives (some are ticked there, none here,
+    as none was run in this task). The list now names the catalogue features per file. The
+    crystal link note under "Treasure map, winter camp and find hilichurl kinds" said 7.2 has the
+    request's command; the 7.2 schema has the message without one.
+  - BLOCKED, kept open, client recovery (no 7.2 command id, checked against the v72 schema):
+    `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; the bonus
+    activity requests (also 079 "Sign-in, bonus and op activity schedules"); the expedition
+    paths and assists; the fungus cultivation, rename and training; the rogue diary starts (the
+    roguelike dungeon on 079 "Roguelike dungeon weights"); the winter camp snowmen, gifts, wishes
+    and rewards; `CrystalLinkEnterDungeonReq`; Irodori's flower edit, scan and poetry; the gear,
+    gacha and vintage hunting callers; the runtime cultivation's `taskId`; the play leaves listed
+    as not built (the sprint boat also on 079 "Summer time sprint boat race groups").
+  - BLOCKED, kept open, server data: the mist trial settle's exhibition keys (079 "Mist trial
+    exhibition server keys"); the chess settle (079 "Tower defense controller scripts", and
+    `EnterChessDungeonReq` has no 7.2 command id).
+  - BLOCKED, kept open: the `FLEUR_FAIR` kind (FEA-279, 079 "Fleur fair dungeon params and
+    section execs"); it also has no design yet, so official `FleurFairActivity`'s unlock exec,
+    entry gate and detail are read first once the execs are recorded.
+  - STALE, not built and nothing to build: the treasure map's mp groups (no 7.2 region row
+    carries an `mpGroupId`) and its token spend (official `subToken` through the shop's cost
+    path, but no 7.2 `ShopGoodsExcelConfigData` row costs item 114).
+- [11-28-2026] (08:02:22) On `fix/game-settle-after-scene-despawn`: a teleport or logout out of a
+  running mist trial despawned its scene before the cancel settle reached the seam, so the try
+  was not counted. The seam now keeps the level id at the despawn, as the Stygian Onslaught seam
+  keeps its fight (050, 11-28 entry). Official 3.4's `onMistTrialDungeonSettle` runs inside the
+  settle of `playerLeave`: it counts the try, raises no finish event on a cancel and sends nothing
+  of its own, and the gallery goes with the scene, so no `MistTrialSettleNotify`; only
+  `DungeonSettleNotify` result 3. FEA-252 gains an unticked in-game check.

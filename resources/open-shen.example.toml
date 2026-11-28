@@ -140,6 +140,8 @@ auto_pass_hours = 72
 # timezone = "Etc/GMT+5"
 
 [game.dungeon]
+# Stricter than official 3.4: a host with guests is refused single-player dungeons and those the
+# 7.2 data forbids in co-op (event dungeons such as the Imaginarium Theater, and plot ones).
 single_only_in_co_op = false
 forbid_restart = false
 

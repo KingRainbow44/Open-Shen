@@ -11,11 +11,11 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 
 - `proto/save.proto`: The `world-home/*` save messages (`HomeBasicCompBin`, `HomeSceneCompBin`,
   `HomePlantCompBin`, `HomeFishCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`,
-  `HomeCustomFurnitureCompBin`) and `schema.lock`.
+  `HomeCustomFurnitureCompBin`, `HomeGroupRecordCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions (weekend djinn spots stay server side), `arrange_counts`,
   `keep_unsent_blocks` (a 7.2 save lists only its edited blocks), `drop_unmatched_groups` and
-  `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, plant, frame and custom furniture sync, the plant notify,
+  `remove_deployed` (a group short of its config's units goes with its piece), and `apply` (store, room change on a new main house, the records of moved groups dropped, plant, frame and custom furniture sync, the plant notify,
   shop refresh, respawn, `HomeArrangementChanged` for the scene, and on a new house the old and
   new room).
 - `src/bgm.rs`: The realm music: `check_bgm` (official `checkHomeBgmUsable`: a music box piece in
@@ -60,14 +60,19 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
   `apply_custom_edit` (the repair against owned parts), `custom_info`
   (`HomeCustomFurnitureInfoNotify`).
+- `src/galleries.rs`: The home gallery kinds on world-play's engine, registered in a home world
+  (official `HomeRacingGallery`, `HomeBalloonGallery`, `HomeSeekFurnitureGallery`): the control
+  group from the row's `groupFurnitureId` config, `HomeGalleryInPlayingNotify` to a player entering
+  who is not in it, the scores, the settle notifies and the runs added to the group's record.
 - `src/groups.rs`: `home_groups` (official `updateSceneGroups` and `updateHomeGroupData`: each
   group piece's scene group from 017's `furniture_groups`, centred on the root, its virtual pieces
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's
   `reload_home_groups` for a live scene, from `spawn::respawn`), `GroupRecordType` and
-  `record_type` (official `getRecordTypeByGroupId`).
+  `record_type` (official `getRecordTypeByGroupId`), `moved_groups` (the groups whose root piece
+  left or changed guid in a save).
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
-  transfer, kick, weed, picture frame and companion summon requests, the group record get and clear (no record kept yet; the get
-  answers the group's record type), the basic info get (`HomeBasicInfoNotify` to the asker, none
+  transfer, kick, weed, picture frame and companion summon requests, the group record get (the group's record and record type) and
+  clear (the owner's only), the basic info get (`HomeBasicInfoNotify` to the asker, none
   outside a home), the online status (the map's guest list: the visitors' cards to the owner, empty
   to anyone else),
   `notify_after_init` (running summon events, plant, pond fish, scene point fish, mark point, custom furniture, then
@@ -86,13 +91,19 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   comfort; `change_companion_costume` (official `notifyHomeAvatarCostumeChange` in the owner's
   home: the module's companions dressed, `HomeAvatarCostumeChangeNotify` and the mark points to
   everyone); `dress_companions` (official `modifyHomeAvatarCostume` over a map, nothing sent).
-- `src/persist.rs`: The seven `world-home/*` save entries and their bin conversions; a sown sub
+- `src/persist.rs`: The eight `world-home/*` save entries and their bin conversions; a sown sub
   field saved without `gathers_left` loads with its crop's fresh set, and a stored group without
   its config's units loads without it and its piece.
 - `src/plant.rs`: `HomeFields`, `SubFieldStatus` by wall time, `next_change`, `fresh_gathers`
   (a tree's typed bundle points, else point 0), `sown_gathers`, `check_sow`, `apply_sow` (then
   the crops and the timer), `weed` (and its crop), `sync_fields`, `field_list`, `on_arranged`
   (`HomePlantInfoNotify` to the owner after a save).
+- `src/records.rs`: `HomeGroupRecords` (official `HomeGroupRecordComp`: one record per home group,
+  made from its piece's record type and kept when an add fails), `group_player` (official
+  `fromPlayer`, from the player's card), `add_stake_play` (Lua `UpdateStakeHomePlayRecord`: the
+  listed players standing in a home scene, 1 to 4, newest first, trimmed to
+  `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT`), `add_run` (racing and balloon runs placed
+  by time or score, with their rank) and `add_seek_round`, `to_client` and `seek_to_client`.
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
@@ -114,8 +125,9 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/summon.rs`: `HomeSummons`, `SummonEvent`, `summon_row` (official `isEventCanSummon`),
   `summon` and `finish` (`HomeAvatarSummonEventReq`, `HomeAvatarSummonFinishReq`, the running
   list to everyone in the home), `clear_all` (after a save or realm change), `notify_after_init`.
-- `src/testing.rs`: Home tables, arrangements, a bare home world, and a live one
-  (`live_world_with`) with `crop_gadgets` for the crop tests.
+- `src/testing.rs`: Home tables (the four record-keeping group pieces among them),
+  arrangements, a bare home world, and a live one (`live_world_with`, or `live_world_from` a
+  changed `live_pack`) with `crop_gadgets` for the crop tests.
 - `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
   the main house's room), `furniture_needed`, `block_load_cost`; block by block as official
   `checkArrangementData` after the persistent check against the default save's blocks (official

@@ -999,47 +999,14 @@ Unit tests:
   `window_drops_entries_older_than_its_length`,
   `reaction_kill_count_triggers_at_the_threshold_inside_the_window`.
 
-In-game checks, on the module entries in `crates/open-shen-player-watcher/src/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (9, Quests, talks, commissions, watchers and
+achievements) under the feature each proves:
 
-- [ ] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
-  `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the tip
-  is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
-- [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client
-  watcher), then ride an airflow without relogging; the gate trace shows `WatcherChangeNotify`
-  with 1026 in its new list and tip 1026 enters the tips list.
-- [ ] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's
-  `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
-- [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row 2009,
-  a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
-- [ ] **In-game:** on an account whose burst still lists 8001 (`WIND_CRYSTAL`), walk up to an
-  uncollected Anemoculus near Stormterror's Lair (scene 3 group 133007007 config 20, gadget
-  70590004) from out of its sight, never `tp` onto it (the client reports type 11 on sighting
-  it, so a teleport gathers it first and nothing is sent); the camera stays free and the Anemoculus is collected, the Anemoculus count rises,
-  the gate trace shows one `WatcherEventTypeNotify` of type 11 answered by `WatcherChangeNotify`
-  removing 8001, and tip 1037 enters the tips list.
-- [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013; unlock
-  waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
-- [ ] **In-game** (in `docs/CATALOGUE.md`): finish quest 7104409 (global row 1138, a
-  `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
-- [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001, a
-  `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.
-- [ ] **In-game:** once 067 adds achievements, log in with a team holding an avatar whose
-  feature tags include 1055 and one without; achievement 82003's watcher (group
-  `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's
-  scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added
-  mid-session).
-- [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
-  open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip
-  shows as claimed and its reward cannot be claimed again.
-- [ ] **In-game:** run `give 101301 50` so achievement 81057 (stage two of 81056) counts up, note
-  its count in the achievements menu, then relog; it shows the same count.
-- [ ] **In-game:** for each recovered type, make progress on one goal that uses it (named in its
-  catalog note); the goal's counter moves as the client shows it.
-- [ ] **In-game:** the M5 world and equipment kinds (`table/equip.rs`, `table/scene.rs` and the
-  game's `seam/watcher.rs` entries): achievements 80017, 80027, 80030, 80061 and 81120 and
-  handbook rows 60010 and 62029, each with its commands there.
-- [ ] **In-game:** the vehicle kinds (`table/scene.rs`): achievements 81074 (`ENTER_VEHICLE`) and
-  81075 (`VEHICLE_DURATION`), with the commands there.
+- `global.rs` and `push_tips.rs`: QST-151, QST-152, QST-154, QST-163, QST-169.
+- `client.rs` and the client types: QST-147 (the recovered types too), QST-149.
+- `persist.rs`: QST-140.
+- `table/equip.rs`, `table/scene.rs` and the game's `seam/watcher.rs` entries: QST-159, QST-169,
+  QST-170, QST-171, QST-173.
 
 ## References
 
@@ -1076,7 +1043,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     `WORLD_GATHER` and the `ANY_*_UPGRADE*` kinds stay out (Progress, 11-22).
 - [ ] `ELEMENT_REACTION` (29 7.2 rows): no 3.4 type and no watcher row, all 29 are
   `RoleCombatExtraLevelTargetExcelConfigData` targets; out of this crate's scope.
-  Blocked on client recovery (Progress, 11-26).
+  Blocked on client recovery (Progress, 11-26; QST-240): 082 now runs the Theater's acts, but who
+  counts such a target and what its params mean is still not recovered.
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
 - [x] `WatcherEventTypeNotify`: tests, then the handler.
@@ -1096,7 +1064,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     `FINISH_ACTIVITY_PLAY_LEVEL`, `GCG_PVE_*` and the rest): the 7.2 client holds their codes,
     not what the server counts for them. `FINISH_CHAPTER`,
     `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` are built on
-    assumed readings (Progress 11-26).
+    assumed readings (Progress 11-26). Blocked: 079 "Post-3.4 quest, talk and watcher server
+    types" (QST-145).
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
@@ -1106,7 +1075,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `COLLECT_SET_OF_READINGS`, `GROUP_VARIABLE_SET_VALUE_TO`, `TAKE_GENERAL_REWARD` and the
   `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` leaves (Progress, 11-26 16:25).
   Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
-  their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10).
+  their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10). Blocked on those
+  producers (QST-146); none landed by 11-28 (Progress, 11-28 08:20).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -1116,19 +1086,12 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   feeds from 051's `GallerySettled`; tests first.
 - [x] M8 leaf entries: `UNLOCK_SPECIFIC_ANIMAL_CODEX` (067's codex reports, which a missing entry
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
-- [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner: the
-  three `GCG_*` kinds of the card game task below, and: `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner
-  check and start invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), `HOME_DO_PLANT` (052 and 075), the custom dungeon
-  and music game kinds (073), `CAPTURE_ANIMAL` and the miracle ring kinds (072), the client-side
-  vehicle kinds (`UNLOCK_SPECIFIC_FORGE_OR` built since 11-26-2026, 068; `RAND_TASK` since
-  11-26, Progress).
-- [ ] M8 leaf entries with no table entry on main (11-23-2026), each waiting on its owner
-  (`HOME_DO_PLANT` and `KILL_MONSTERS_WITHOUT_VEHICLE` built 11-26): `GCG_OBTAIN_COIN` (3.4
-  never raises it), `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner check and start
-  invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), the custom
-  dungeon and music game kinds (073, stubs only), `CAPTURE_ANIMAL` (072 open question) and the
-  miracle ring kinds (072, stub-only widget). `RAND_TASK` is built (Progress, 11-26 15:36), and
-  `UNLOCK_SPECIFIC_FORGE_OR` (068, FEA-100, Progress 11-26).
+- [ ] M8 leaf entries with no table entry on main, each waiting on its owner: `MP_PLAY_*` and
+  `REACH_MP_PLAY_*` (051 and feature-match: no mp play battle settles), the custom dungeon and
+  music game kinds (073, stubs only), `CAPTURE_ANIMAL` (072 open question) and the miracle ring
+  kinds (072, stub-only widget). Built: the card game, `HOME_DO_PLANT`,
+  `KILL_MONSTERS_WITHOUT_VEHICLE`, the vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`;
+  `GCG_OBTAIN_COIN` gets no entry, as 3.4 never raises it (Progress, 11-28 08:20).
 - [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
   missions use, each a `Leaf` entry its 062 play reports, tests first.
   `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` is built; `..._FINISH_ALL_ONEOFF_DUNGEON` gets no
@@ -1136,7 +1099,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
   `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
   `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); the other 51 wait on
-  their plays (Progress, 11-26 17:00, 11-27 20:41 and 11-28 00:02).
+  their plays (Progress, 11-26 17:00, 11-27 20:41 and 11-28 00:02). Blocked on those plays, most
+  on their requests' 7.2 command ids or server data (062).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -1192,23 +1156,12 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   producers; tests first.
 - [x] M8 avatar kinds (Progress, 11-25, 22:58): `START_AVATAR_EXPEDITION`,
   `FULL_SATIATION_TEAM_AVATAR_NUM` and `SHIELD_SOURCE_NUM`, with their producers; tests first.
-- [ ] The 3.4 kinds that had no entry (QST-234, QST-237): `GADGET_INTERACTABLE`,
-  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (Progress, 11-26 05:37),
-  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (Progress, 11-26 06:30) are built, and
-  `OBTAIN_AVATAR` on open question 1's recommended slots (Progress, 11-26 00:16). Still out:
-  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (no row) on open question 2 (Progress, 11-26 19:27);
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` is built (Progress, 11-27 21:10).
-- [ ] The 3.4 kinds the 7.2 rows use that still have no entry, most used first:
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3), `GADGET_INTERACTABLE`,
-  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` (1 each);
-  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` are built (Progress, 11-26 06:30).
-  `OBTAIN_AVATAR` and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` have no 7.2 row and are built on
-  assumed slot orders (open questions 1 and 2).
-  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (3, built 11-27 21:10),
-  `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (1 each); `GADGET_INTERACTABLE`,
-  `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED` are built (Progress,
-  11-26 05:37). `OBTAIN_AVATAR` (open question 1) and `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (open
-  question 2, Progress 11-26 19:33) have no 7.2 row and are built on assumed slot orders.
+- [x] The 3.4 kinds that had no entry (QST-234, QST-237) and the 3.4 kinds the 7.2 rows use:
+  `GADGET_INTERACTABLE`, `KILL_GADGETS_BY_SPECIFIC_SKILL` and `DUNGEON_ENTRY_TO_BE_EXPLORED`
+  (Progress, 11-26 05:37), `SIT_DOWN_IN_POINT` and `CAPTURE_ENV_ANIMAL_REACH_NUM` (11-26 06:30),
+  `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (11-27 21:10), and `OBTAIN_AVATAR` and
+  `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` on the assumed slot orders of open questions 1 and 2
+  (11-26 00:16 and 19:33), which the human still confirms.
 
 ## Open questions
 
@@ -2671,3 +2624,28 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   and a dormant save of the id goes too. Tests
   `delete_drops_a_live_watcher_and_a_dormant_save_with_no_change_notify` and
   `deleting_a_combat_watcher_takes_its_grant_back`, seen failing first.
+- [11-28-2026] (08:20:31) Coverage sweep of the 23 open items against main
+  (`docs/plan-sweep-062-068-075-061-043`). No small GAP, so no code changed.
+  - DONE, the two 3.4 kinds items (now one): every kind they list has its entry. Tests in
+    `table/world.rs` (`gadget_interactable_counts_its_gadget_turning_interactable`,
+    `kill_gadgets_by_specific_skill_counts_a_kill_every_filled_param_lists`,
+    `capture_env_animal_reach_num_counts_a_listed_animal`), `table/dungeon.rs`
+    (`dungeon_entry_to_be_explored_counts_its_entrance`,
+    `a_listed_domain_won_with_a_listed_avatar_at_the_level_counts`), `table/avatar.rs`
+    (`obtain_avatar_counts_an_avatar_whose_filter_param_matches`) and `table.rs`
+    (`sit_down_in_point_is_a_leaf_the_seam_reports`,
+    `finish_all_arena_challenge_is_a_leaf_the_arena_reports`). Open questions 1 and 2 stay for
+    the human.
+  - STALE, the second "M8 leaf entries" item: a copy of the first with newer notes. The two are
+    one item naming only what still waits; the card game, vehicle, `HOME_DO_PLANT`,
+    `KILL_MONSTERS_WITHOUT_VEHICLE`, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR` kinds are built.
+  - STALE, the 14 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under QST-140 to QST-173, where their state lives (most are ticked there, none here, as
+    none was run in this task). The list now names the catalogue features per file.
+  - BLOCKED, kept open: `ELEMENT_REACTION` (QST-240, client recovery; 082's Theater acts give it
+    a place to report, not a rule); the server-mode post-3.4 types (QST-145, 079 "Post-3.4
+    quest, talk and watcher server types"); the routes and leaves waiting on their producers
+    (QST-146: mp play settles, 073's custom dungeons, 072's `CAPTURE_ANIMAL` question and miracle
+    ring) and the 51 battle pass activity kinds waiting on their 062 plays (QST-181). The commits
+    since sweep 3 (11-27 21:10) add no producer for a 3.4 kind without an entry: the Stygian
+    Onslaught and Theater work raise only post-3.4 kinds, if any.

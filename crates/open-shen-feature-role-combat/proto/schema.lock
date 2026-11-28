@@ -10,3 +10,5 @@ message RunBin
   field 3 state uint32 implicit
   field 4 coin uint32 implicit
   field 5 cast CastBin repeated
+  field 6 act uint32 implicit
+  field 7 team uint32 repeated

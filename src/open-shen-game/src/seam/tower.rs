@@ -377,7 +377,7 @@ fn level_fight(fight: &DungeonFightStatistic) -> FightStatistic {
 
 /// Official `onDungeonSettle` fills the settle notify's tower part; `None` off a tower level.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
-    let outcome = tower::outcome(world, settled.scene)?;
+    let outcome = tower::settled_outcome(world, settled.scene)?;
     let player = world.resource::<PlayerIndex>().get(outcome.uid)?;
 
     let run = world.get::<TowerProgress>(player);

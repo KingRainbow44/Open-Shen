@@ -1064,62 +1064,19 @@ Unit tests:
   `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp` (from below max HP, so a missing
   clamp shows as a heal).
 
-In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (7, Combat and abilities) under the feature each
+proves:
 
-- `hit.rs`:
-  - [ ] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
-    the client shows and it dies when the bar is empty.
-  - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
-    clients show the same HP bar and the monster dies on both screens at the same time.
-  - [ ] **In-game:** stand in a monster's attack; the avatar's HP bar drops and the party HUD on a
-    co-op partner's screen shows the same HP.
-  - [ ] **In-game:** with `max_hit_damage = 1.0`, hit a hilichurl; its HP bar does not move and
-    the server log warns of hits over the limit.
-  - [ ] **In-game:** with `recompute_damage = true`, hit a hilichurl with normal attacks, a skill
-    and a reaction; the server log shows no client and server damage mismatch above 0.01 and the
-    HP bar follows the damage numbers.
-- `kill.rs`:
-  - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
-    its burst bar is empty, and stays empty after a relog.
-  - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
-    loading screen no monster hit lowers HP.
-- `revive.rs`:
-  - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
-    avatar revives at a statue/waypoint.
-  - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
-    every avatar stands with about a third of its max HP.
-  - [ ] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
-    the shore, each avatar a tenth of its max HP down.
-  - [ ] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
-    above; the living one loads in as the current avatar.
-  - [ ] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
-    wheel is about a third full, not empty.
-- `stamina.rs`:
-  - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
-    plays and the team loads back in at the shore.
-- `fall.rs`:
-  - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
-    client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
-  - [ ] **In-game:** with a shield up (Zhongli's Jade Shield), land from the same height; HP
-    drops by as much as without it, as official, whose fall hurt never consults a shield.
-  - [ ] **In-game:** with `godmode` on, land from the same height; no HP is lost.
-  - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
-    before landing; no HP is lost on landing, while the same fall without the burst hurts.
-- `buff.rs`:
-  - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
-    once, with the second dish's duration; log out and in, the buff is still there.
-- `satiation.rs`:
-  - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
-    is refused, and after about thirty seconds plus the decay time eating works again.
-- `debt.rs`:
-  - [ ] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal;
-    the debt bar fills, then drains, and HP does not rise until the debt is paid.
-- `invoke.rs`:
-  - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
-    screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
-- `persist.rs`:
-  - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the
-    debt bar shows the same debt.
+- `hit.rs`: CMB-19, CMB-21, CMB-123, CMB-23, CMB-25.
+- `kill.rs`: CMB-37, CMB-39.
+- `revive.rs`: CMB-42, CMB-134, CMB-43, CMB-135.
+- `stamina.rs`: CMB-44.
+- `fall.rs`: CMB-46, CMB-47.
+- `buff.rs`: CMB-62.
+- `satiation.rs`: CMB-66.
+- `debt.rs`: CMB-67.
+- `invoke.rs`: CMB-79.
+- `persist.rs`: CMB-68.
 
 ## References
 
@@ -1166,7 +1123,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   044's site resolution and 045's damage mixins, and `recompute_damage` as the third
   `CombatLimits` field.
 - [ ] `recompute.rs`: capture golden hits from a 7.2 session for
-  `server_damage_matches_captured_hits`.
+  `server_damage_matches_captured_hits`. Blocked: no captured 7.2 session of hits with their
+  client numbers exists (CMB-31).
 - [x] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature. Built:
   `crates/open-shen-world-combat/src/kill.rs`, with `team_death` in `revive.rs`; 032 lists its
@@ -1848,3 +1806,10 @@ None.
   unnamed. The element tests' `MELT` constant held 3, which is `Burning`; it is gone and the tests
   use `ReactionType::MELT` (7). No unit test for the constants (nothing in the repository holds
   the client's values) and no in-game check: nothing reads them yet (047).
+- [11-28-2026] (08:09:40) Coverage sweep of the 22 open items against main
+  (`docs/plan-sweep-062-068-075-061-043`). No GAP, so no code changed.
+  - STALE, the 21 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under CMB-19 to CMB-135, where their state lives (most are ticked there, none here, as
+    none was run in this task). The list now names the catalogue features per file.
+  - BLOCKED, kept open: the golden hits for `server_damage_matches_captured_hits` (CMB-31), which
+    need a captured 7.2 session of hits with the client's numbers.

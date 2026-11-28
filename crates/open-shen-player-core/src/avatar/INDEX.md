@@ -114,7 +114,7 @@ the avatar save part and the avatar login notifies.
   at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left (`SkillCdBin`); equip affix cooldowns
   still running (`EquipAffixCdBin`, official `avatar_equip_affix_list`); costumes, friendship,
   taken promote rewards, expeditions and renames; mirrors with their kind, source and gear by value
-  (`MirrorBin`).
+  (`MirrorBin`), a mirror being removed left out.
 - `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
   and start cost into `Base`), `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
@@ -153,7 +153,7 @@ the avatar save part and the avatar login notifies.
   the `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, `MistTrial`, reason 4, or `TrialAvatarActivity`, reason 2, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, or `RoleCombat`, reason 0, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
   team's `AvatarTeamUpdateNotify`, then it leads), `taken_by_another` (official `addTrialAvatar`'s

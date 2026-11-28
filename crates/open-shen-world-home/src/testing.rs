@@ -59,10 +59,23 @@ pub(crate) const CUSTOM_NODE: ItemId = ItemId(371201);
 pub(crate) const CAT: ItemId = ItemId(369101);
 pub(crate) const FIELD: ItemId = ItemId(372501);
 /// A group furniture piece whose config puts group 420010001 in `EXTERIOR` with one `UNIT`.
+/// The racing piece: `RACING_GROUP` in `EXTERIOR`, record type racing.
 pub(crate) const GROUP_PIECE: ItemId = ItemId(376101);
+pub(crate) const RACING_GROUP: GroupId = GroupId(420010001);
 pub(crate) const UNIT: ItemId = ItemId(376102);
 pub(crate) const GROUP_RADIUS: f32 = 10.0;
 pub(crate) const GROUP_HEIGHT: f32 = 3.0;
+/// A stake piece whose config puts `STAKE_GROUP` in `EXTERIOR`; its row's record type is stake.
+pub(crate) const STAKE_PIECE: ItemId = ItemId(376161);
+pub(crate) const STAKE_GROUP: GroupId = GroupId(420070001);
+/// The balloon range's piece: `BALLOON_GROUP` in `EXTERIOR`, record type balloon.
+pub(crate) const BALLOON_PIECE: ItemId = ItemId(376151);
+pub(crate) const BALLOON_GROUP: GroupId = GroupId(420020001);
+/// The seek piece: `SEEK_GROUP` in `EXTERIOR`, record type seek.
+pub(crate) const SEEK_PIECE: ItemId = ItemId(376171);
+pub(crate) const SEEK_GROUP: GroupId = GroupId(420080001);
+/// `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` here; 20 in 7.2.
+pub(crate) const RECORD_LIMIT: usize = 3;
 pub(crate) const FRAME: ItemId = ItemId(373001);
 /// Custom base furniture on `POT_GADGET`: slot `Base` takes a base, `Flower1` a flower.
 pub(crate) const POT: ItemId = ItemId(373701);
@@ -133,6 +146,15 @@ fn area(
         area_id,
         max_comfort,
         high_load_limit,
+    }
+}
+
+/// A group piece keeping `record_type`'s record.
+fn group_row(id: ItemId, record_type: &str) -> HomeFurnitureRow {
+    HomeFurnitureRow {
+        special_furniture_type: "GroupFurnitrue".to_owned(),
+        group_record_type: record_type.to_owned(),
+        ..furniture_row(id, 0, 0, 0, "")
     }
 }
 
@@ -311,10 +333,10 @@ pub(crate) fn tables() -> HomeTables {
                 furniture_row(CAT, 30, 0, 0, "Animal"),
                 furniture_row(FIELD, 0, 0, 0, ""),
                 furniture_row(ItemId(376102), 5, 0, 0, ""),
-                HomeFurnitureRow {
-                    special_furniture_type: "GroupFurnitrue".to_owned(),
-                    ..furniture_row(GROUP_PIECE, 0, 0, 0, "")
-                },
+                group_row(GROUP_PIECE, "GROUP_RECORD_TYPE_RACING"),
+                group_row(STAKE_PIECE, "GROUP_RECORD_TYPE_STAKE"),
+                group_row(BALLOON_PIECE, "GROUP_RECORD_TYPE_BALLOON"),
+                group_row(SEEK_PIECE, "GROUP_RECORD_TYPE_SEEK"),
                 furniture_row(ItemId(360101), 0, 0, 0, ""),
                 HomeFurnitureRow {
                     special_furniture_type: "NPC".to_owned(),
@@ -410,7 +432,12 @@ pub(crate) fn tables() -> HomeTables {
         ]),
         custom_slots: custom_slots(),
         custom_configs: custom_configs(),
-        furniture_groups: HashMap::from([(GROUP_PIECE, group_config())]),
+        furniture_groups: HashMap::from([
+            (GROUP_PIECE, group_config()),
+            (STAKE_PIECE, named_config(STAKE_GROUP)),
+            (BALLOON_PIECE, named_config(BALLOON_GROUP)),
+            (SEEK_PIECE, named_config(SEEK_GROUP)),
+        ]),
         raise_fish: vec![
             raise_fish("Fishpond", "Fish"),
             raise_fish("Fishtank", "Fish"),
@@ -517,8 +544,16 @@ fn group_config() -> HomeGroupConfig {
     HomeGroupConfig {
         radius: Some(GROUP_RADIUS),
         height: Some(GROUP_HEIGHT),
-        scene_groups: BTreeMap::from([(EXTERIOR, GroupId(420010001))]),
+        scene_groups: BTreeMap::from([(EXTERIOR, RACING_GROUP)]),
         units: BTreeMap::from([(UNIT, 1001)]),
+    }
+}
+
+/// A group piece that only names `group` in `EXTERIOR`.
+fn named_config(group: GroupId) -> HomeGroupConfig {
+    HomeGroupConfig {
+        scene_groups: BTreeMap::from([(EXTERIOR, group)]),
+        ..HomeGroupConfig::default()
     }
 }
 
@@ -596,6 +631,10 @@ pub(crate) fn const_values() -> ConstValues {
             row(
                 "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM",
                 &["20", "", "", "", "", ""],
+            ),
+            row(
+                "CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT",
+                &["3", "", "", "", "", ""],
             ),
             row(
                 "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM",
@@ -715,19 +754,31 @@ pub(crate) fn live_world() -> World {
 
 /// `live_world` with `gadgets` in its pack.
 pub(crate) fn live_world_with(gadgets: GadgetTables) -> World {
-    let mut registrar = Registrar::new();
-    registrar.add(crate::PLUGIN);
-    let registry = Arc::new(registrar.finish().unwrap());
+    let mut pack = live_pack();
+    pack.set_gadget(gadgets);
+    live_world_from(pack)
+}
+
+/// The pack `live_world` runs on.
+pub(crate) fn live_pack() -> ResourcePack {
     let mut pack = pack();
     pack.set_scene(scene_tables());
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
-    pack.set_gadget(gadgets);
+    pack.set_gadget(GadgetTables::default());
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
     pack.set_dungeon(DungeonTables::default());
+    pack
+}
+
+/// A home world of `OWNER` on `pack`, built by the real plugins.
+pub(crate) fn live_world_from(pack: ResourcePack) -> World {
+    let mut registrar = Registrar::new();
+    registrar.add(crate::PLUGIN);
+    let registry = Arc::new(registrar.finish().unwrap());
     let init = WorldInit {
         owner: OWNER,
         kind: WorldKind::Home,

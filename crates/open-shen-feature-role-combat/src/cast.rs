@@ -7,7 +7,7 @@ use crate::TrialAvatarId;
 
 /// Where a cast slot's character comes from; every slot plays as a mirror of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CastSource {
+pub enum CastSource {
     Own(AvatarId),
     Trial(TrialAvatarId),
 }

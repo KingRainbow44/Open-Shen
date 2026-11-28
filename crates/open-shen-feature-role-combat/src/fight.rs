@@ -4,15 +4,12 @@ use open_shen_resources::{MultiTable, RoleCombatActRow};
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
 use crate::cast::CastSource;
-use crate::handlers::current_row;
-use crate::run::{RoleCombat, Run, RunState};
+use crate::handlers::{current_row, lent_avatar};
+use crate::run::{Fight, RoleCombat, Run, RunState};
 use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
 
 /// The act team page's slot count.
 const TEAM_SLOTS: usize = 4;
-
-/// Nothing moves a run past its first act yet: what an act's end does is 082's question 9.
-const CURRENT_ACT: u32 = 1;
 
 /// Checks a 24372 team against the run's cast; a guest counts as the avatar its trial lends.
 pub(crate) fn check_fight_team(
@@ -66,17 +63,98 @@ pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> 
     }
 
     let data = &world.resource::<GameData>().0;
-    dungeon_of_act(&data.role_combat().acts, run, CURRENT_ACT).ok_or(Retcode::FAIL)
+    dungeon_of_act(&data.role_combat().acts, run, run.act).ok_or(Retcode::FAIL)
+}
+
+/// For the game's seam once 29804 sent the player into `dungeon`: the fight starts on arrival.
+pub fn begin_act(world: &mut World, player: Entity, dungeon: DungeonId) {
+    with_fight(world, player, |run| run.fight = Fight::Entering(dungeon));
+}
+
+/// For the game's seam on joining a Theater act's scene, a die retry's rejoin included.
+pub fn arrive_in_act(world: &mut World, player: Entity, dungeon: DungeonId) {
+    with_fight(world, player, |run| run.arrive(dungeon));
+}
+
+/// For the game's seam on leaving a scene: a fight a loss kept for its retry ends.
+pub fn leave_act(world: &mut World, player: Entity) {
+    with_fight(world, player, Run::leave);
+}
+
+/// The fight is unsaved, so the save part is not marked for it.
+fn with_fight(world: &mut World, player: Entity, change: impl FnOnce(&mut Run)) {
+    let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
+        return;
+    };
+    if let Some(run) = role_combat.bypass_change_detection().run.as_mut() {
+        change(run);
+    }
+}
+
+/// A won settle pays only while the fight 29804 entered is under way.
+pub fn act_under_way(world: &World, player: Entity) -> bool {
+    world
+        .get::<RoleCombat>(player)
+        .and_then(|role_combat| role_combat.run.as_ref())
+        .is_some_and(|run| run.fight == Fight::UnderWay)
+}
+
+/// The run's act team as cast slots, in team order; empty without a run or a team.
+pub fn act_team(world: &World, player: Entity) -> Vec<CastSource> {
+    let Some(run) = world
+        .get::<RoleCombat>(player)
+        .and_then(|role_combat| role_combat.run.as_ref())
+    else {
+        return Vec::new();
+    };
+    team_slots(run, &|trial| lent_avatar(world, trial))
+}
+
+/// One avatar with no cast slot, a guest whose trial row went missing, fields no team at all.
+fn team_slots(
+    run: &Run,
+    trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
+) -> Vec<CastSource> {
+    run.team
+        .iter()
+        .map(|avatar| cast_slot(run, *avatar, trial_avatar))
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
+}
+
+/// `validate_cast` keeps one character to one slot, so the avatar names it alone.
+fn cast_slot(
+    run: &Run,
+    avatar: AvatarId,
+    trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
+) -> Option<CastSource> {
+    run.cast.iter().copied().find(|source| match *source {
+        CastSource::Own(own) => own == avatar,
+        CastSource::Trial(trial) => trial_avatar(trial) == Some(avatar),
+    })
 }
 
 /// The first row of the run's season, difficulty and `act_index` that names a dungeon.
+pub(crate) fn act_row<'a>(
+    acts: &'a MultiTable<RoleCombatActRow>,
+    run: &Run,
+    act_index: u32,
+) -> Option<&'a RoleCombatActRow> {
+    let key = (run.schedule.0, run.difficulty.0, act_index);
+    acts.get(key).iter().find(|act| act.dungeon_id.is_some())
+}
+
 fn dungeon_of_act(
     acts: &MultiTable<RoleCombatActRow>,
     run: &Run,
     act_index: u32,
 ) -> Option<DungeonId> {
-    let key = (run.schedule.0, run.difficulty.0, act_index);
-    acts.get(key).iter().find_map(|act| act.dungeon_id)
+    act_row(acts, run, act_index).and_then(|act| act.dungeon_id)
+}
+
+/// The coin a won act pays: the sum of its row's settle entries.
+pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64 {
+    act.entries.iter().map(|entry| i64::from(entry.coin)).sum()
 }
 
 #[cfg(test)]
@@ -208,6 +286,96 @@ mod tests {
         let rows = vec![act(30, 1, Some(149)), other_difficulty];
 
         assert_eq!(dungeon_of_act(&acts(rows), &run(), 1), None);
+    }
+
+    #[test]
+    fn a_won_act_pays_the_sum_of_its_entries() {
+        let entry = |key, coin| open_shen_resources::RoleCombatActEntry { key, coin };
+        let paying = RoleCombatActRow {
+            entries: vec![entry(1, 120), entry(2, 30)],
+            ..act(31, 1, Some(149))
+        };
+
+        assert_eq!(act_coin(&paying), 150);
+        assert_eq!(act_coin(&act(31, 1, Some(149))), 0);
+    }
+
+    #[test]
+    fn a_won_act_s_run_enters_the_next_act_s_dungeon() {
+        let mut harness = started();
+        let player = harness.player;
+        harness.fight_in(ACT_DUNGEON);
+
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+
+        let next = act_dungeon(&harness.world, player);
+        assert_eq!(next, Ok(testing::SECOND_ACT_DUNGEON));
+    }
+
+    #[test]
+    fn a_lost_act_s_run_enters_the_same_act_again() {
+        let mut harness = started();
+        let player = harness.player;
+        harness.fight_in(ACT_DUNGEON);
+
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Fail, 95);
+        leave_act(&mut harness.world, player);
+
+        assert_eq!(act_dungeon(&harness.world, player), Ok(ACT_DUNGEON));
+    }
+
+    #[test]
+    fn winning_the_last_act_finishes_the_run_and_enters_no_act() {
+        let mut harness = started();
+        let player = harness.player;
+        harness.fight_in(ACT_DUNGEON);
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+        harness.fight_in(testing::SECOND_ACT_DUNGEON);
+
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+
+        let run = harness.world.get::<RoleCombat>(player).unwrap().run.clone();
+        assert_eq!(run.map(|run| run.state), Some(RunState::AllFinish));
+        assert_eq!(act_dungeon(&harness.world, player), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn the_fight_is_under_way_from_the_arrival_in_the_entered_act_until_it_is_left() {
+        let mut harness = started();
+        let player = harness.player;
+
+        begin_act(&mut harness.world, player, ACT_DUNGEON);
+        let entering = act_under_way(&harness.world, player);
+        arrive_in_act(&mut harness.world, player, ACT_DUNGEON);
+        let arrived = act_under_way(&harness.world, player);
+        leave_act(&mut harness.world, player);
+
+        assert_eq!((entering, arrived), (false, true));
+        assert!(!act_under_way(&harness.world, player));
+    }
+
+    #[test]
+    fn a_theater_dungeon_29804_did_not_enter_starts_no_fight() {
+        let mut harness = started();
+        let player = harness.player;
+
+        arrive_in_act(&mut harness.world, player, ACT_DUNGEON);
+
+        assert!(!act_under_way(&harness.world, player));
+    }
+
+    #[test]
+    fn a_team_with_a_guest_whose_trial_row_went_missing_fields_no_slot_at_all() {
+        let mut run = run();
+        run.team = vec![FURINA, GUEST_AVATAR];
+        let lent = |trial| (trial == GUEST).then_some(GUEST_AVATAR);
+
+        let full = team_slots(&run, &lent);
+        let missing = team_slots(&run, &|_| None);
+
+        let expected = [CastSource::Own(FURINA), CastSource::Trial(GUEST)];
+        assert_eq!(full, expected);
+        assert!(missing.is_empty());
     }
 
     #[test]

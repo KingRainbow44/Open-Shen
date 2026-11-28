@@ -726,7 +726,7 @@ last (020's request rule gives this).
 | `Server/GachaPool` | none; official pools lived in the database | seeded, Curated from Grasscutter's default pools; no `flashCardProb` |
 | `Server/GachaProbRuleConfig` | none; official txt server data, the published base rates are the only source | seeded, Inferred: base rates per item type; the soft pity is derived from the client constants |
 | `Server/GachaRuleConfig` | none; official txt server data | seeded, Inferred: the beginner's Noelle on the 10th pull |
-| `Server/GachaWishConfig` | none; official txt server data | seeded, Curated: one row, the weapon event wish's Epitomized Path at the 3.4 two Fate Points, Grasscutter's default |
+| `Server/GachaWishConfig` | none; official txt server data | seeded, Curated: one row, the weapon event wish's Epitomized Path at one Fate Point, the 7.2 rule (official 3.4 and Grasscutter's default took two) |
 | `ConstValueExcelConfigData` `CONST_VALUE_GACHA_GUARANTEE_START_COEFFICIENT`, `_INCREASE_COEFFICIENT`, `CONST_VALUE_GACHA_DYNAMIC_UP_BASE` | excel, present: `0.44`, `10`, `3` | client recovery: read at world creation; no banner loads without them |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
 | `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | seeded, Curated from Grasscutter's amounts |
@@ -806,9 +806,9 @@ only through `activity calendar set banner <1000 + row> <row> <begin> <end>` and
 rows `GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR`, weapon rows `GACHA_TYPE_ACTIVITY_WEAPON` and rule `3`
 (the published weapon base rates since 2.7, 75% up). Weapon rows offer an Epitomized Path through
 the pack's one `GachaWishConfig` row: `GACHA_TYPE_ACTIVITY_WEAPON`, `GACHA_ITEM_PARENT_S5`,
-`wishMaxProgress` 2, the Fate Points the 3.4 path took and Grasscutter's `GachaBanner.java`
-default. The row is authored, not recovered: AstaPS's 1 is the later rule, and the 7.2 server's own
-value is the `wish_max_progress` of a recorded `GetGachaInfoRsp` (`079#gacha-banners-and-pools`).
+`wishMaxProgress` 1, the 7.2 rule (AstaPS's 1); official 3.4 and Grasscutter's `GachaBanner.java`
+default took 2. The row is authored, not recovered: the 7.2 server's own value is the
+`wish_max_progress` of a recorded `GetGachaInfoRsp` (`079#gacha-banners-and-pools`).
 Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. Every
 banner the 7.2 client ships art for is a row, open or not; adding rows never changes which banners
 the calendar shows. Rows `302` and `304` to `308` are hand-written, Inferred, for prefabs the
@@ -963,64 +963,19 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
 - `save.rs`: `gacha_state_round_trips_through_the_save_part`, `gacha_part_matches_golden_bytes`,
   `a_save_without_the_part_loads_an_empty_state`, `schema_matches_the_lock_file`.
 
-In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated overlay rows):
+In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each proves:
 
-- [ ] **In-game:** run `activity calendar set banner 1019 19 <now> <in a year>`, then open the wish
-  menu; Beginners' Wish, Wanderlust Invocation and Ballad in Goblets are shown.
-- [ ] **In-game:** on Beginners' Wish, make a ten-pull; it takes 8 Acquaint Fate.
-- [ ] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
-  ten results.
-- [ ] **In-game:** open the wish menu, close it, open it again, then make a single pull on
-  Wanderlust Invocation; it goes through, so the client follows the random the menu moved on.
-- [ ] **In-game:** make 20 wishes on Beginners' Wish, then reopen the wish menu; it is gone and
-  Wanderlust Invocation stays.
-
-- [ ] **In-game:** add an operator entry for a seeded banner, then open the wish menu; the banner
-  shows with its title, featured items and end date.
-- [ ] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
-  the bag gains exactly what the result screen showed.
-- [ ] **In-game:** pull an avatar already owned; the result screen shows the constellation item
-  and starglitter, and the bag holds them.
-- [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
-  the dialog shows the chosen item and its fate points.
-- [ ] **In-game:** on a weapon banner with a wish item set, pull until two five-star weapons
-  other than it land; the next five-star is the wish item and the fate points go back to 0.
-- [ ] **In-game:** on a pack with the rows from `302` on, open the wish menu without changing
-  the calendar; it shows the same banners as before.
-- [ ] **In-game:** run `activity calendar set banner 1302 302 <now> <in a year>`, the same for
-  `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its own art
-  (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
-- [ ] **In-game:** run `activity calendar set banner 1280 280 <now> <in a year>` and the same for
-  `1308 308`, then open the wish menu; Skirk's banner is titled Void Star's Advent and
-  Vodyanitsa's Surging Ballad.
-- [ ] **In-game:** run `activity calendar set banner 1307 307 <now> <in a year>`, then open the
-  wish menu; Vesna's banner shows her art, When Warm Winds Cavort and Diona, Chongyun and Faruzan.
-- [ ] **In-game:** after a few pulls, open the history page from the wish menu; it lists the
-  pulls with time, item type, item name and rarity, avatars by name, not id.
-- [ ] **In-game:** with the wish menu open, have an operator end a banner early through admin, then
-  reopen the menu; the banner is gone without a restart. Set a new window and it returns with the
-  new end date.
-- [ ] **In-game:** with a player in the world, `activity calendar disable-banner 893 22`, then open
-  the wish menu; Wanderlust Invocation is gone without a restart. `activity calendar remove banner
-  893` and reopen; it is back.
-- [ ] **In-game:** on a fresh account, `activity calendar disable-banner 803 16`, open the wish
-  menu; Beginners' Wish is gone. `activity calendar enable-banner 803 16`, reopen; it is back, first
-  by sort as before, without a restart.
-- [ ] **In-game:** pull a five-star avatar already at six constellations; the result screen shows
-  the Masterless Stella Fortuna and the bag holds it.
-- [ ] **In-game:** on a character event banner, pull until a lost 50/50 turns into a win; the
-  client plays the Capturing Radiance animation for that pull.
-- [ ] **In-game:** with both character event banners open, pull once on each, then open the
-  history from either; it lists both pulls, one as Character Event Wish and one as Character
-  Event Wish-2.
-- [ ] **In-game:** on a fresh account before quest 2010001, the Paimon menu's wish entry is
-  locked; run `openstate 31 1` and it opens the wish menu.
-- [ ] **In-game:** on a pack with a `GachaWishConfig` row, open a weapon banner on a schedule id
-  the account never wished on, then relog; the login `GachaSimpleInfoNotify` carries `is_new` and
-  the HUD's wish icon shows its red dot (the 7.2 Paimon menu's wish tile has none).
-- [ ] **In-game:** on a pack with a `GACHA_TYPE_ACTIVITY_CITY` banner row (the 7.2.0 pack has
-  none), add its calendar entry and open the wish menu; the chronicled wish shows with the row's
-  art, and a single pull plays its animation and lands in the bag.
+- The wish menu's open state: FEA-1.
+- Banner listing and the rows from `302` on: FEA-2, FEA-5.
+- Permanent banners under `disable-banner` and `enable-banner`: FEA-9.
+- Operator banner entries at runtime: FEA-10.
+- Fate costs and Beginners' Wish: FEA-14, FEA-15.
+- The echoed random: FEA-16.
+- The roll, Capturing Radiance and duplicates: FEA-17, FEA-18, FEA-19.
+- Character Event Wish-2's own record: FEA-22.
+- Epitomized Path and its new mark: FEA-23, FEA-24.
+- Wish history and its authkey: FEA-27, FEA-28.
+- Chronicled Wish banners: FEA-30.
 
 ## References
 
@@ -1089,8 +1044,10 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
 - [ ] Mitya and the six five-star weapons without a row: in the 7.2 client, open a test row on
   each prefab from `GachaShowPanel_A309` (and `UI_Tab_GachaShowPanel_A309`) up until one fails to
   load, note whose art each carries, the four-stars and, on a weapon panel, the two five-stars;
-  then add their rows. Client data, no capture.
-- [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows.
+  then add their rows. Client data, no capture. Blocked: needs the 7.2 client rendering each
+  panel (FEA-7).
+- [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows. Blocked:
+  the four-stars show only in the panel art (11-24-2026 12:00:00 entry, FEA-8).
 - [x] Banner rows changeable without a restart: option 3 of "Banner rows at runtime" (human,
   11-24-2026), `gacha reload`. Built: `crates/open-shen-feature-gacha/src/banner.rs`
   (`reload_banners`), `src/open-shen-game/src/seam/gacha.rs`, the console spec in
@@ -1107,8 +1064,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   1900, with their tests.
 - [x] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
   the new overlay keys, merged only after the server change above.
-- [x] Epitomized Path on weapon event rows: the pack repository's `GachaWishConfig` row (two Fate
-  Points, Curated from Grasscutter); 079's capture of `wish_max_progress` replaces it.
+- [x] Epitomized Path on weapon event rows: the pack repository's `GachaWishConfig` row (one Fate
+  Point in 7.2, two in 3.4); 079's capture of `wish_max_progress` replaces it.
 - [x] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
   here) and the `GachaRestrictConfigData` restrictions, which the design answers as always false
   today; design both against `player_gacha_comp.cpp` first.
@@ -1283,8 +1240,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   The handlers and the `GachaWishConfig` rows are not built here.
 - [11-23-2026] (15:26:06) Epitomized Path on weapon banners: the pack repository's
   `overlay/7.2.0/GachaWishConfig.json` gets one hand-written row, `GACHA_TYPE_ACTIVITY_WEAPON` on
-  its five-star up weapons with `wishMaxProgress` 2, the 3.4 Fate Points and Grasscutter's
-  default; no source holds the official row and AstaPS's 1 is the later rule. No server change:
+  its five-star up weapons with `wishMaxProgress` 1, the 7.2 rule (official 3.4 and Grasscutter's
+  default took 2); no source holds the official 7.2 row. No server change:
   the loader, the roll's wish step and the three wish packets were built. In-game checks on the
   crate's `INDEX.md` are no longer blocked and stay unticked.
 - [11-23-2026] (15:29:04) Every known banner is pack data, the calendar alone choosing what shows:
@@ -1367,3 +1324,15 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need the Curated o
   against the new rows; token drops and restrictions read through the reloaded tables too.
   Multi's banner id list and sdk's details page still read their own pack at start. Tests seen
   failing on `todo!()` stubs first; in-game check FEA-13 unticked.
+- [11-28-2026] (07:47:58) Coverage sweep of the 26 open items against main
+  (`docs/plan-sweep-064-063-035`). No item is a GAP, so no code changed.
+  - STALE, the 24 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-1 to FEA-30, where their state lives. The Epitomized Path copy still asked for
+    two other five-stars; FEA-23's ticked check expects one, matching the pack's
+    `wishMaxProgress` of 1 (Data's prose still says 2). The list now names the catalogue features.
+  - BLOCKED, kept open: Mitya and the six five-star weapons (FEA-7) and the four-star up lists of
+    `304` and `305` (FEA-8), both client recovery that needs the 7.2 client rendering the panels.
+- [11-28-2026] (08:05:12) On `docs/plan-sweep-062-068-075-061-043`: the Data table, the banner
+  prose, the Epitomized Path task and the 11-23 (15:26:06) entry said `wishMaxProgress` 2, but the
+  pack row and FEA-23's ticked check use 1. They now say 1 in 7.2 and 2 in official 3.4, and
+  FEA-23's partial tag names the one-point row.

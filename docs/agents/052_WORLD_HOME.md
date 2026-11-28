@@ -102,7 +102,8 @@ crates/open-shen-world-home/src/
                    crossings
   edit.rs          edit mode state machine
   summon.rs        HomeSummons: the companion summon events running in the realm
-  galleries.rs     home gallery kinds and HomeGroupRecords
+  records.rs       HomeGroupRecords, the stake play and the record board answers
+  galleries.rs     the home gallery kinds
   persist.rs       the PersistEntry of every home tag
   handlers.rs      world-only home packets
   events.rs        HomeArrangementChanged, HomeComfortChanged, HomeVisitorEntered, ...
@@ -1139,21 +1140,27 @@ the update cooldown `HOME_UPDATE_FURNITURE_CD` (`isInUpdateArrangementCD`). The 
 official `getHomeEditModeCD` and `getHomeFurnitureUpdateCD` constants, `CONST_VALUE_HOME_CD_LIMIT`
 in the 7.2 table (10 and 10 seconds).
 
-### Home galleries (`galleries.rs`)
+### Home galleries and group records (`records.rs`, `galleries.rs`)
 
-The four home kinds are 051 gallery kinds registered by this crate's `init_world` through
-`register_gallery_kind` (`GalleryKindDef`
-consts `HOME_BALLOON`, `HOME_RACING`, `HOME_SEEK_FURNITURE`, plus stake), started by Lua
-`StartHomeGallery` or a gallery furniture interaction. Their `on_stop` writes records:
+Official `HomeGroupRecordComp` keeps one record per home group, made on its first use from the
+`groupRecordType` of the piece whose group config names the group (`groups::record_type`;
+`NONE` and `EXPLOSION` make none, so `_0009`'s explosion piece never gets one). `records.rs`
+holds it on the root, saved as `world-home/group-record`:
 
 ```rust
-#[derive(Component, Default)]
-pub struct HomeGroupRecords(BTreeMap<GroupId, GroupRecord>);
+/// Official `group_record_map_`.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct HomeGroupRecords(pub BTreeMap<GroupId, GroupRecord>);
+
 pub enum GroupRecord {
-    Racing { best: BTreeMap<Uid, u32> },     // ms per player
-    Balloon { best: BTreeMap<Uid, u32> },    // score
-    SeekFurniture { rounds: Vec<SeekRound> },
-    Stake { plays: Vec<StakePlay> },
+    /// Fastest first, one entry per run (a player may hold several).
+    Racing(Vec<RacingRecord>),
+    /// Highest first, one entry per run.
+    Balloon(Vec<BalloonRecord>),
+    /// Newest first.
+    Stake(VecDeque<StakePlay>),
+    /// Newest first.
+    Seek(VecDeque<SeekRound>),
 }
 ```
 
@@ -1166,6 +1173,12 @@ the `groupRecordType` of the piece whose `Server/HomeworldGroup` config names th
 owner answers `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`, else succeeds, echoing the group id.
 The settle notifies (`HomeRacingGallerySettleNotify`,
 `HomeBalloonGallerySettleNotify`) are sent by the kind.
+Every entry names its players with official `HomeGroupPlayerInfo` (uid, nickname, level, profile
+picture, online id, psn id), taken from the player's `PlayerCard` when the entry is written
+(official `fromPlayer`) and kept as written. Timestamps are unix seconds. Each kind trims to
+`CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` (20 in 7.2). Official `addRecord` order: the
+record is created and kept first, then the kind's add may still fail (a wrong kind for the group,
+a bad player count), leaving it empty.
 
 The stake record has no gallery: Lua `UpdateStakeHomePlayRecord(uid_list)` adds it (official
 `StakeHomeGroupRecord::addRecord`). Official needs a home scene, 1 to 4 engaged players (the
@@ -1175,6 +1188,62 @@ of the current time and the engaged players to the front and trims to
 `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` (20 in 7.2). `groups.rs` now links the
 group to 376161 through the pack's `HomeworldGroup_0007`, but no record is kept, so 053's
 `open-shen-script-world-home` answers official's -1 until this section is built.
+- Racing (official `RacingHomeGroupRecord::addRecord`): the run goes before the first entry with
+  a longer `use_time` (ties after), else at the end while under the limit; `rank` is its 1-based
+  place, `is_new_record` false when an entry of the same uid stands before it.
+- Balloon: the same over `score`, before the first entry with a lower score.
+- Stake: a play of 1 to 4 players pushed to the front, the oldest trimmed.
+- Seek: a round of 1 to 4 player scores pushed to the front, the oldest trimmed.
+
+Lua `UpdateStakeHomePlayRecord(uid_list)` (053's `open-shen-script-world-home`, calling
+`records::add_stake_play`): a home scene (`SceneRoot` kind `HomeWorld` or `HomeRoom`), the listed
+uids standing in it with duplicates skipped, at least one of them, the home root, then the stake
+add for the frame's group, -1 on any failure, as official. More than 4 uids only warns before the
+add refuses them.
+
+The three kinds are 051 gallery kinds that `galleries.rs` registers in a home world's
+`init_world`; Lua `StartHomeGallery(gallery_id, owner_uid)` (053's crate, official: the scene's
+players, then 051's `start_home`) starts them. Shared by all three (official `BaseHomeGallery`):
+
+- `init` sets the gallery's control group to official `getControlGroupId`: the group that the
+  row's `groupFurnitureId` config names for the gallery's scene (017 reads the column), so the
+  gallery events reach the home group. `can_start` is official `isCurSceneValid`: that config
+  names the scene.
+- The record's group is that control group; a gallery whose control group is 0 records nothing.
+- `on_player_enter`: `HomeGalleryInPlayingNotify` to a player entering who is not in the started
+  gallery.
+- Notifies go to the gallery's players in its scene (051's `recipients`), before 051's
+  `GalleryStopNotify`.
+
+Kinds:
+
+- `HOME_RACING`: Lua `UpdatePlayerGalleryScore({uid})` names the winner, who must stand in the
+  scene and be a gallery player; `use_time` is the scene seconds since the start. At the stop: a
+  Lua success adds the winner's run and sends `HomeRacingGallerySettleNotify` with its rank, and
+  sends nothing without a winner, with the winner gone from the scene or when the add fails; any
+  other reason sends the notify with rank 0.
+- `HOME_BALLOON`: `UpdatePlayerGalleryScore({score})` adds to the gallery's score and hit count
+  and sends `HomeBalloonGalleryScoreNotify`; `home_balloon_info` carries the score. At the stop,
+  with the starting player in the world (else nothing): a time-up adds their run, then
+  `HomeBalloonGallerySettleNotify` (nothing when the add fails); any other reason sends the notify
+  alone.
+- `HOME_SEEK_FURNITURE`: at the start each gallery player's card and a score of 0; the update adds
+  `score` to the caller's score and sets `cur_tide_total_num`, `cur_tide_left_num` and the tide
+  time (`stage_time`, 0 when absent), then the gallery info notify. At the stop, with the starting
+  player in the world: the scores, highest first, as one round; a time-up adds it, then
+  `HomeSeekFurnitureGalleryScoreNotify` with the round.
+
+The 7.2 protocol maps no `add_score` or `trigger_entity_id` on the balloon score notify and only
+`player_score_map` of the seek info; the rest is built and dropped by the codec.
+
+A save (official `onHomeUpdateArrangementInfoReq`) clears the record of every group of the saved
+scene whose root piece's guid changed or which is gone (`groups::moved_groups`, official
+`group_furniture_map`), after the arrangement is stored.
+
+`HomeGetGroupRecordReq` and `HomeClearGroupRecordReq` (7.2 26657 and 25578): outside a home world
+both answer `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`; a get answers the group's record, if any, and
+`record_type`; a clear by anyone but the owner answers `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`, else
+drops the record, echoing the group id.
 
 ### Companion summon events (`summon.rs`)
 
@@ -1339,7 +1408,7 @@ nothing outside one), `HomeAvatarSummonEventReq` (7.2 25293, recovered from the 
 is not in the maintainer-supplied 7.2 version
 dump (only its response is) and was not found in the 7.2 client, so it has no command id to
 register. `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) were recovered
-from the 7.2 client (009); `handlers.rs` answers both with no record until `galleries.rs`. `HomeGetOnlineStatusReq` is not in the
+from the 7.2 client (009); `handlers.rs` answers both from `records.rs`. `HomeGetOnlineStatusReq` is not in the
 7.2 version dump either; its 7.2 cmd id, 3385, was recovered from the 7.2 client (009, and below,
 11-27 entry). Handled by 032 with this crate:
 the four transactions above and `HomeSceneInitFinishReq` (the seam handler below).
@@ -1488,13 +1557,37 @@ Unit tests:
   `a_no_change_save_inside_the_update_cooldown_is_refused`,
   `a_no_change_save_of_another_scene_is_refused`.
 - `handlers.rs` (group records): `a_group_record_request_outside_a_home_world_is_refused`,
-  `a_home_answers_no_group_record_of_type_none`, `only_the_owner_clears_a_group_record`.
+  `a_home_answers_no_group_record_of_type_none`, `a_get_answers_the_groups_record_and_type`,
+  `only_the_owner_clears_a_group_record`.
+- `records.rs`: `a_group_player_is_the_cards_uid_name_level_picture_and_ids`,
+  `a_stake_play_lists_each_listed_player_standing_in_the_scene_once`,
+  `a_new_stake_play_goes_first_and_the_oldest_past_the_limit_goes`,
+  `a_stake_play_outside_a_home_scene_or_with_nobody_listed_present_is_refused`,
+  `a_group_no_piece_gives_a_record_type_keeps_no_record`,
+  `five_engaged_players_are_refused_and_leave_the_new_record_empty`,
+  `a_racing_run_goes_before_the_first_slower_one_and_ranks_new_unless_the_player_is_ahead`,
+  `a_balloon_run_ties_after_the_equal_score`,
+  `a_seek_round_goes_first_and_needs_one_to_four_players`,
+  `a_run_on_a_group_keeping_another_kind_is_refused`.
+- `galleries.rs`: `a_home_gallery_sends_its_events_to_the_group_its_piece_names_in_the_scene`,
+  `a_home_gallery_whose_piece_names_no_group_in_the_scene_cannot_start`,
+  `a_racing_win_records_the_winners_time_and_settles_with_its_rank`,
+  `a_racing_stop_other_than_a_lua_success_settles_unranked_and_records_nothing`,
+  `a_lua_success_without_a_winner_sends_no_settle`,
+  `balloon_hits_add_up_and_a_time_up_records_the_starters_run`,
+  `a_balloon_update_without_a_score_is_refused`,
+  `a_seek_round_lists_the_players_highest_first_and_a_time_up_records_it`,
+  `a_seek_score_for_someone_outside_the_gallery_is_refused`,
+  `a_player_entering_a_started_home_gallery_they_are_not_in_is_told`.
+- `arrangement.rs` (record clear):
+  `applying_drops_the_record_of_a_group_whose_root_piece_changed_guid`.
 - `groups.rs`: `a_group_piece_names_its_scenes_group_centred_on_the_root`,
   `each_named_virtual_piece_poses_its_member`, `a_virtual_piece_the_config_does_not_name_is_left_out`,
   `a_root_index_past_the_deployed_pieces_names_no_group`,
   `a_piece_without_a_config_or_a_group_for_this_scene_names_no_group`,
   `a_block_centre_moves_and_turns_the_poses`,
-  `the_record_type_is_the_naming_pieces_and_none_for_an_unknown_group`.
+  `the_record_type_is_the_naming_pieces_and_none_for_an_unknown_group`,
+  `a_group_moves_when_its_root_piece_leaves_or_changes_guid`.
 - `visitors.rs`: `visitors_may_not_edit_or_sow`, `visitors_may_not_harvest`,
   `admission_refuses_a_fifth_player`, `admission_keeps_a_slot_for_an_absent_owner`,
   `the_owner_and_allowed_visitors_always_pass_capacity`,
@@ -1689,6 +1782,15 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
   `world-home/group-record` tag (official clears a group's record when its piece's guid changes
   on a save, `onHomeUpdateArrangementInfoReq`); `groups.rs` now loads the groups and names each
   group's record type (HOM-81).
+- [x] `records.rs`: `HomeGroupRecords` with the stake record, its `world-home/group-record` save
+  part, the players' `HomeGroupPlayerInfo` and `UpdateStakeHomePlayRecord` in 053's
+  `open-shen-script-world-home`; tests first.
+- [x] `galleries.rs` on 051's base: the racing, balloon and seek kinds with their records and
+  settle notifies, 017's `groupFurnitureId`, `StartHomeGallery`; tests first.
+- [x] The record clear on a save that changes or drops a group's root piece (official
+  `onHomeUpdateArrangementInfoReq`); tests first.
+- [x] `HomeGetGroupRecordReq` answers the group's record and `HomeClearGroupRecordReq` drops it;
+  tests first.
 - [x] `HomeGetGroupRecordReq` and `HomeClearGroupRecordReq`: recover their command ids from the
   7.2 client (the 7.2 version dump has only the responses).
 - [ ] `HomePlantInfoReq`: recover its command id from the 7.2 client (not found so far).
@@ -2358,3 +2460,12 @@ None.
     `HomeworldGroup_0001` to `_0008` link the racing, balloon, stake and seek pieces to their
     groups, so the record type is known; only the explosion record (`_0009`) still lacks its
     config. HOM-81 moves from the blocked list to the unbuilt work in `docs/CHECKLIST.md`.
+- [11-28-2026] (08:22:23) Home galleries and group records on `feat/world-home-galleries`, the four tasks
+  above, as designed under "Home galleries and group records": `records.rs` keeps the racing,
+  balloon, stake and seek records (saved as `world-home/group-record`), `galleries.rs` registers
+  the three gallery kinds with their control group from 017's new `groupFurnitureId`, 053's crate
+  binds `StartHomeGallery`, a save drops the records of groups whose root piece left or changed
+  guid, and the get and clear requests answer and drop them. Each test seen failing first. The
+  7.2 balloon score notify maps no `add_score` or `trigger_entity_id` and the seek info only
+  `player_score_map`, so the rest is built and dropped by the codec. In-game: seven HOM-81 checks
+  in `docs/CATALOGUE.md`, none run.

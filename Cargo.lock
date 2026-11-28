@@ -3769,6 +3769,8 @@ dependencies = [
  "open-shen-script",
  "open-shen-types",
  "open-shen-world-group",
+ "open-shen-world-home",
+ "open-shen-world-play",
  "open-shen-world-scene",
 ]
 

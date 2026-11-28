@@ -814,66 +814,15 @@ Unit tests, next to the code:
 - The protocol's `v65`, `v66` and `v70` crates: `tests/golden.rs`
   `<version>_take_all_forge_output_messages_read_the_<client>_numbering`.
 
-In-game checks, recorded on each file in the crate's `INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feature each
+proves:
 
-- [ ] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and
-  `tp 2683 200 -1642 3` (scene 3, Mondstadt); at the cooking pot by the Good Hunter, cook Sweet
-  Madame manually and hit the perfect zone; the dish arrives, proficiency rises by one and 2 Fowl
-  and 2 Sweet Flower are taken. Cook it again outside the perfect zone; the dish arrives and
-  proficiency stays put (official 3.4 raises it only on a perfect, quality 3, cook).
-- [ ] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
-  minigame. On a recipe below full, the auto option is refused.
-- [ ] **In-game:** cook a character's specialty recipe with that character selected; at least one
-  specialty dish appears over a few perfect cooks.
-- [ ] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
-  processed items arrive and the queue empties. While one item waits and one is ready, the pot
-  shows one ready and one waiting, not the reverse (base field order of `CompoundQueueData`).
-- [ ] **In-game:** at a cooking pot, finish two batches of different processed items and press
-  claim all; both outputs enter the bag in one response.
-- [ ] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself
-  raw meat up to its stack limit and press claim all; the flour enters the bag, the raw meat stays
-  ready in the pot and the client shows the bag-full notice (the `retcode_list` entry may show a
-  second message, Open question 1).
-- [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
-  time, log in; the queue shows finished and claiming grants the ores.
-- [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
-- [ ] **In-game:** with `prop player_level 20`, `openstate 37 1`, `prop player_forge_point
-  100000`, `give 101001 6`, `give 101003 12` and `give 202 1000`, at the Mondstadt blacksmith
-  (`tp 2683 200 -1642 3`, scene 3) forge 3 Enhancement Ore (3 s each) and, in a second queue, 3
-  Mystic Enhancement Ore (180 s each). About 4 minutes in, with one Mystic ore done, press claim
-  all; 3 Enhancement Ore and 1 Mystic Enhancement Ore arrive in one reward popup and the other 2
-  keep forging.
-- [ ] **In-game:** with a fresh account past the forge open state, forge on a row with a
-  `forgePoint` cost; the forge point balance drops by the cost and is full again after the next
-  daily reset.
-- [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
-  recovered rule picks arrives and the matching light effect plays.
-- [ ] **In-game:** with Escoffier in the team, hold her elemental skill until its cook progress
-  fills, the first hold since the server started; the gate log shows
-  `AvatarEscoffierSkillCookReq` (2787) answered by `AvatarEscoffierSkillCookRsp` (2713), no dish
-  arrives, and the server log shows the ability cook refusal for avatar 10000112.
-- [ ] **In-game:** combine a material and convert one at the crafting bench; both results arrive
-  and the costs are taken.
-- [ ] **In-game:** with `openstate 9 1`, `give 109303 1` and use Recipe: Mondstadt Hash Brown
-  from the bag, then open a cooking pot without relogging; Mondstadt Hash Brown is listed as
-  learned.
-- [ ] **In-game:** use a forge formula item, then open the blacksmith; the new forge item shows
-  with the new mark and can be forged.
-- [ ] **In-game:** use a combine formula item (for example 221001), then open the crafting
-  bench; the new combine shows with the new mark and can be crafted.
-- [ ] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
-  suspicious dish arrives and hidden achievement 81017 (`DO_COOK` below quality 2) completes.
-- [ ] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
-  (`SKILLED_AT_RECIPE`, 10 recipes) rises by one.
-- [ ] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
-  the cooking pot three times; the target completes.
-- [ ] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
-  80007 (`FORGE_WEAPON` rank 4) completes.
-- [ ] **In-game:** combine row 30002 once at the crafting bench; achievement 81065
-  (`COMBINE_ITEM` type 8) shows 1 of 50.
-- [ ] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
-  (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
-  (`UNLOCK_RECIPE`) rises by one.
+- `cook.rs`: FEA-101, FEA-102, FEA-103, FEA-105, FEA-106 (the dish pick, blocked with it).
+- `compound.rs`: FEA-107, FEA-108.
+- `forge.rs`: FEA-113, FEA-114, FEA-115, FEA-116.
+- `combine.rs`: FEA-118.
+- `unlock.rs`: FEA-99.
+- `watchers.rs`: FEA-104, FEA-111, FEA-117, FEA-119.
 
 ## References
 
@@ -917,7 +866,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   handle them.
 - [ ] Recover from the 7.2 client what `RequestEscoffierFood` sends, how the dish is chosen and
   what it costs; record how it was obtained, then implement `ability_cook` and its handler. Report
-  what cannot be recovered.
+  what cannot be recovered. Blocked: the drop trees are server data
+  (`079#escoffier-cook-drops`) and the pick and the weekly limit wait on Open questions 3 and 4
+  (FEA-106).
 - [x] Handle `AvatarEscoffierSkillCookReq` with `on_escoffier_cook`, answering
   `AvatarEscoffierSkillCookRsp` from `ability_cook` (AstaPS's reply shape).
 - [x] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
@@ -925,7 +876,7 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [x] `combine.rs`: combine and convert, with tests written alongside them.
 - [x] `unlock.rs`: default unlocks, and the recipe, forge and combine unlocks from used items
   with their data and `MarkNewNotify` notifies.
-- [ ] `watchers.rs` and the craft `Leaf` entries in 061's `HANDLERS`: the cook, skilled,
+- [x] `watchers.rs` and the craft `Leaf` entries in 061's `HANDLERS`: the cook, skilled,
   compound, forge, forge weapon, combine, combine item, recipe unlock and specific recipe reports
   with their refreshes, and `cook::RecipeUnlocked` to player-quest for
   `QUEST_CONTENT_UNLOCKED_RECIPE` (the finish condition of 7.2 quests 40015, subquests 4001503 and
@@ -1165,3 +1116,15 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   `a_row_without_the_seeded_method_still_unlocks_by_formula`, the first seen failing before the
   check; resources' loader tests and the real pack craft test. In-game check under FEA-100, not
   run.
+- [11-28-2026] (08:15:02) Coverage sweep of the 24 open items against main
+  (`docs/plan-sweep-062-068-075-061-043`). No GAP, so no code changed.
+  - DONE, `watchers.rs` and the craft leaves with the `QUEST_CONTENT_UNLOCKED_RECIPE` route:
+    feature-craft `watchers.rs` (`do_cook_counts_cooks_at_or_above_its_quality` and the five
+    beside it), `unlock.rs` `a_learned_recipe_is_published_for_the_quests`, the seam's
+    `seam/craft.rs` `RecipeUnlocked` route and player-quest `content/craft.rs` (QST-56).
+  - STALE, the 22 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-99 to FEA-119, where their state lives (several are ticked there, none here,
+    as none was run in this task). The Escoffier dish check had no copy there and now sits under
+    FEA-106, unticked. The list now names the catalogue features per file.
+  - BLOCKED, kept open: Escoffier's dish (`RequestEscoffierFood`, `ability_cook`): 079
+    "Escoffier cook drops" and Open questions 3 and 4 (FEA-106).

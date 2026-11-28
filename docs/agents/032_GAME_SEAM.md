@@ -433,11 +433,9 @@ Each item: intent, who pushes it, what the executor calls.
 
 - `TransferPlayer { uid, dest, reason }` (054): player-core, quest, features; `map_dest` and
   `map_reason` (crossing 1), then `enter::begin_transfer`.
-- `RefreshGroupSuite { uid, scene_id, group_id, suite: QuestSuite }` (059): quest and
-  feature-gcg (which depends on player-quest); `find_group`, then `refresh(world, group,
-  RefreshRequest { suite: map_suite(suite), .. })`. `map_suite`: `Next` to `SuiteRef::Next`,
-  `Index(n)` to `SuiteRef::Index(n)`, `Random(list)` to `SuiteRef::RandomOf(list)` (asked of
-  046; an empty list is `SuiteRef::Random`).
+- `RefreshGroupSuite { uid, scene_id, group_id, suite }` (059): quest and feature-exploration;
+  the group's scene check and `find_or_load_group`, then the suite refresh. Quest draws a
+  `REFRESH_GROUP_SUITE_RANDOM` suite itself, so the intent always names one suite.
 - `RefreshGroupMonster`, `RegisterDynamicGroup`, `UnregisterDynamicGroup`, `CreatePatternGroup`,
   `RemovePatternGroup` (059): quest; the matching world-group call.
 - `NotifyGroupLua { uid, scene_id, group_id, event: QuestLuaEvent }` (059): quest;
@@ -1235,45 +1233,24 @@ Unit tests in `src/open-shen-game/src/seam/`:
   packets: `a_rejected_item_use_leaves_inventory_and_hp_unchanged`,
   `a_rejected_chest_interaction_charges_nothing`,
   `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`,
-  `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost`,
-  `wearing_equipment_updates_both_avatars_when_swapping`. The settled dungeon rewards case moved
-  to a `dungeon.rs` unit test above, so the `DungeonSettled` route through the real plugins has
-  no integration case; official never prices a statue with the weekly discount, so that case is
-  dropped.
+  `wearing_equipment_updates_both_avatars_when_swapping`. The boss chest price is the
+  `interact.rs` unit test `a_weekly_boss_chest_costs_half_for_the_weeks_first_three_claims`. The
+  settled dungeon rewards case moved to a `dungeon.rs` unit test above, so the `DungeonSettled`
+  route through the real plugins has no integration case; official never prices a statue with
+  the weekly discount, so that case is dropped.
 
-In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 
-- [ ] **In-game:** teleport to an unlocked waypoint from the map; the loading screen clears at the
-  waypoint. Try a locked one; the client shows it as unavailable and nothing moves.
-- [ ] **In-game:** change the party in the party setup screen, then switch characters in the field;
-  the new members appear on switch and the party bar shows them.
-- [ ] **In-game:** equip a different weapon from the character screen; the weapon in the avatar's
-  hand changes, ATK on the attributes page changes, and a co-op partner sees the new weapon.
-- [ ] **In-game:** eat a healing dish with a damaged avatar; the HP bar rises and the dish count
-  drops by one. Use a revive dish on a fallen avatar; it returns to the party.
-- [ ] **In-game:** clear a domain; the challenge-complete banner shows, then the reward screen
-  lists the items, and they are in the inventory afterwards.
-- [ ] **In-game:** clear a domain that the current quest step asks for; the quest step completes
-  and the reward screen still opens with the items, with no stall on the settle countdown.
-- [ ] **In-game:** claim a ley line blossom with original resin; resin drops by the cost, the chest
-  opens and the reward popup lists the items. With too little resin, the claim is refused and
-  nothing changes.
-- [ ] **In-game:** accept a quest whose step spawns NPCs or monsters; they appear without leaving
-  the area or logging out.
-- [ ] **In-game:** walk up to a locked waypoint; it unlocks with the unlock animation and shows on
-  the map.
-- [ ] **In-game:** let every party member fall in the open world; the revive screen returns the
-  party at the nearest unlocked waypoint.
-- [ ] **In-game:** let the current avatar fall with others alive; the next living one takes the
-  field.
-- [ ] **In-game:** level a character with experience books; the level and the attribute page
-  update.
-- [ ] **In-game:** open a domain entrance; the domain list shows, and entering it loads the
-  domain.
-- [ ] **In-game:** collect the first make of a furniture item; the home menu's trust rank exp
-  rises by the item's exp, and entering the home shows the same level and exp.
-- [ ] **In-game:** visit another player's home while the weekend merchant is open and buy one
-  good; the buyer pays and receives it, and the owner's merchant shows the bought count.
+- `scene.rs`: WLD-13, WLD-15, WLD-354, ACC-192.
+- `team.rs`: ACC-179, ACC-181.
+- `equip.rs`: ACC-131, ACC-139, WLD-268.
+- `item.rs`: CMB-12, CMB-38.
+- `revive.rs`: WLD-20, CMB-41, CMB-42.
+- `dungeon.rs`: DUN-39, QST-54.
+- `dungeon_entry.rs`: DUN-17, DUN-23.
+- `interact.rs`: WLD-233.
+- `quest_exec.rs`: QST-70.
+- `home.rs`, `home_world.rs`: HOM-95, HOM-99.
 
 ## References
 
@@ -1310,14 +1287,13 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 ## Tasks
 
 - [x] `txn.rs`: tests, then `transact` and `Rejected` (check on `&mut World`, mechanism 5).
-  - [ ] Move the equip, item use and interact handlers onto `transact`; nothing calls it yet.
 - [x] `mod.rs`: plugin skeleton with the skip-and-order tests.
 - [x] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
   with the scene rows (milestone 1 needs them).
-  - [ ] `SceneUnlockFacts` waits for 057's `SceneLocked` and `SceneUnlocked` events; `MatchFacts`
-    for 071; `ActiveParentQuests` (040, 058) has no writer yet; the `QuestFacts` rows are not
-    built (mechanism 8 replaced them).
-- [ ] `intents.rs`: executor tests, then executors as each target plan lands.
+  - [x] `SceneUnlockFacts` and 071's `MatchFacts` (`facts.rs`). No `ActiveParentQuests` writer:
+    quest NPCs are visible to everyone (049, human 11-26-2026), so nothing reads it. The
+    `QuestFacts` rows are not built (mechanism 8 replaced them).
+- [x] `intents.rs`: executor tests, then executors as each target plan lands.
   - [x] 054's `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar` and
     `AddServerBuff`, with `every_seam_intent_has_exactly_one_executor` over player-core's,
     player-quest's, mail's, social's and the seam's own intents and
@@ -1327,17 +1303,16 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     `an_ability_item_use_takes_its_count_but_never_more_than_the_bag_holds`.
 - [x] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
   record their in-game items.
-- [ ] `monster_drop.rs`: the drop route tests, then per-owner rolls with the source's level and
+- [x] `monster_drop.rs`: the drop route tests, then per-owner rolls with the source's level and
   count, `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
   `spawn_world_drops`. The monster death, gadget death and HP drop routes are built.
-- [ ] `avatar.rs`: team handlers, `AvatarUpgradeReq` and the info hooks, after 056 and 057.
+- [x] `avatar.rs`: team handlers, `AvatarUpgradeReq` and the info hooks, after 056 and 057.
   `AvatarDieAnimationEndReq` is in `revive.rs`.
   - [x] From 056 (M4): `AvatarUpgradeReq` is built, in `equip.rs`; `WorldAvatarView` is
     registered here with the entity id only.
 - [x] `revive.rs`: `AvatarDieAnimationEndReq`, `WorldPlayerReviveReq`, the die invincible
   route, the switch after a death and the entry revive's swap.
-- [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
-- [ ] `equip.rs`, `item.rs`, `interact.rs`: integration tests first, then handlers, as
+- [x] `equip.rs`, `item.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
   - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
     `split_drops` and the integration tests are not built.
@@ -1354,7 +1329,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   - [x] `a_settled_dungeon_grants_rewards_once_per_player`, a unit test in `dungeon.rs` on fixture
     reward rows (no 7.2 first pass reward has a reward row), with
     `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`.
-  - [ ] `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost` waits for 048's boss chest.
+  - [x] The boss chest's weekly price, as the `interact.rs` unit test
+    `a_weekly_boss_chest_costs_half_for_the_weeks_first_three_claims`.
     `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying` is dropped:
     official prices only boss chests with the weekly discount, never a statue.
 - [x] `dungeon.rs` after 050 and 057: player-core's `check_enter` before world-dungeon's `enter`,
@@ -1362,22 +1338,18 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [x] `dungeon_entry.rs`: `DungeonEntryInfoReq` (7.2 id 23010) with its request window test.
 - [x] `dungeon_entry.rs`: `GetDailyDungeonEntryInfoReq` (7.2 id 6912) over 050's
   `daily_entrances`, its in-game check on the seam index.
-- [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs`'s tower intents after 070; `activity.rs`
+- [x] `quest.rs` after 058 and 059; `dungeon_entry.rs`'s tower intents after 070; `activity.rs`
   after 051 and 062.
-- [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
 - [x] 070's rows: `tower.rs` with the `TowerEnterLevelReq` handler, two tower executors, the
   `TowerEnterFailed` and `DungeonLeft` routes and the settle notify's tower part; the intents
   test rows.
-- [ ] Leaf rows (066, 067, 068, 069, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
+- [x] Leaf rows (066, 067, 068, 069, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
-  ability cook row (built in `craft.rs`, then removed: 068 Open question 4).
+  ability cook row (built in `craft.rs`, then removed: 068 Open question 4). Built: 071's in
+  `multi/matching.rs`, `seam/draft.rs` and `seam/matched_play.rs`, 074's in `multi/gcg.rs`.
 - [x] 067's codex row: `seam/achievement.rs` routes `BossKilledByHate` to `record` behind
   feature-achievement.
-- [ ] Leaf rows (066, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`, each
-  behind its feature, as those plans land: 071's match intents and member routes, 074's match
-  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row (built,
-  then removed: 068 Open question 4).
 - [x] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075 (the handlers in
   `home_world.rs`; `HomeLimitedShopInfoReq` has no base or 7.2 id, so it is not registered).
@@ -2176,3 +2148,24 @@ None.
   `a_revive_in_another_scene_drops_the_held_rewind_move`,
   `a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`, each seen failing
   first; in-game checks on QST-18.
+- [11-28-2026] (07:40:34) Coverage sweep of the 27 open items against main
+  (`docs/plan-sweep-056-033-032`). No item is a GAP, so no code changed.
+  - STALE, the 15 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under the features the list now names per file. Two had no catalogue copy and moved
+    there unticked: a ley line blossom claimed short of resin (WLD-233) and a quest's domain
+    cleared (QST-54).
+  - DONE: the fact writers (`scene_unlock_facts_copy_unlocked_scenes_and_non_empty_forces`,
+    `match_facts_list_the_host_first_then_by_uid`); `intents.rs`
+    (`every_seam_intent_has_exactly_one_executor`); `monster_drop.rs`
+    (`a_script_drop_id_wins_over_the_tag_and_rolls_once`,
+    `a_tag_resolved_monster_drop_passes_the_row_drop_count`); `avatar.rs`
+    (`the_team_avatar_carries_avatar_info_only_in_multiplayer`, team handlers in `team.rs`);
+    `equip.rs`, `item.rs`, `interact.rs` with the boss chest price
+    (`a_weekly_boss_chest_costs_half_for_the_weeks_first_three_claims`); `quest.rs`, `tower.rs`
+    and `activity.rs`; the leaf rows (071 and 074 glue in `multi/`).
+  - STALE: moving the equip, item use and interact handlers onto `transact` (each already checks
+    through a plan only its check builds, then applies; `home_world.rs` uses `transact`);
+    `ActiveParentQuests` (no reader, quest NPCs are visible to everyone by the 11-26 human
+    answer in 049); `SuiteRef::RandomOf` (player-quest draws the random suite itself,
+    `refresh_group_suite_random_draws_only_from_the_listed_suites`); the duplicate equip and leaf
+    row tasks.

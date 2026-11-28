@@ -362,7 +362,8 @@ and info hooks, and the moderation callout.
   owner, off a dungeon, or without the activity, the row or the team entity. Joining a scene
   whose context is 062's `MistTrial` lends its picks (official `checkGrantDungeonAvatars`: reason
   4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team through `set_entry_team`,
-  all taken back when one fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
+  all taken back when one fails), leaving any scene recalls them (a logout in a
+  `PlayerPhase::Leaving` hook, before the save), and a settled mist trial gallery of the dungeon's
   creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
   that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
   trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene
@@ -476,9 +477,13 @@ and info hooks, and the moderation callout.
   all-dead entry.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
-  the act's quits go back into it), `RoleCombatQuitStageReq` quitting an act's dungeon, and a
-  `DUNGEON_ROLE_COMBAT` dungeon's settle detail:
-  feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
+  the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
+  quitting an act's dungeon, on joining a `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the
+  run's `act_team` fielded as mirrors of own avatars (reused over a rejoin) and
+  `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
+  `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
+  `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
+  detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
   `ActOutcome`, as `RoleCombatSettleInfo` (a won act only).
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's

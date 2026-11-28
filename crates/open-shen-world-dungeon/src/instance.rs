@@ -9,7 +9,7 @@ use open_shen_types::{DungeonId, GroupId, PointId, SceneId, Uid};
 use open_shen_world_gadget::MonsterDied;
 use open_shen_world_gadget::{DungeonWorldLevel, SceneReviseLevel};
 use open_shen_world_group::challenge::ChallengeFinished;
-use open_shen_world_group::event::GroupMonstersCleared;
+use open_shen_world_group::event::{GroupMonstersCleared, raise_now};
 use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
 use open_shen_world_scene::enter::{ScenePresence, TransferReason, set_return_location};
@@ -24,7 +24,7 @@ use crate::events::DungeonStarted;
 use crate::pass::{PassInput, PassState, PassTracker};
 use crate::persistent;
 use crate::revive::{ReviveState, revive_dead_avatars};
-use crate::settle::{DungeonOutcome, settle};
+use crate::settle::{DungeonOutcome, settle, settle_with};
 
 /// On the dungeon's scene entity; one per dungeon scene per world.
 #[derive(Component, Clone, Debug)]
@@ -401,7 +401,9 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
         .get::<DungeonScene>(scene)
         .is_some_and(|instance| instance.phase == DungeonPhase::Running);
     if running {
-        settle(world, scene, DungeonOutcome::Cancel);
+        // Raised now: world-group's despawning hook drops the groups right after this one.
+        settle_with(world, scene, DungeonOutcome::Cancel, raise_now);
+        crate::tower::keep_despawned(world, scene);
     }
 }
 
@@ -566,6 +568,25 @@ mod tests {
         assert_eq!(outcomes(&harness), [DungeonOutcome::Cancel]);
         assert_eq!(harness.events::<DungeonSettled>()[0].players[0].uid, OWNER);
         assert_eq!(harness.dungeon_scene(), None);
+    }
+
+    #[test]
+    fn a_dungeon_group_hears_the_cancel_settle_of_a_logout() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        harness.load_settle_group();
+        let player = harness.player(OWNER);
+        harness.sequence();
+
+        open_shen_world_scene::enter::leave_world(&mut harness.world, player);
+        harness.settle();
+
+        let sequence = harness.sequence();
+        let settles: Vec<&String> = sequence
+            .iter()
+            .filter(|entry| entry.contains("settle"))
+            .collect();
+        assert_eq!(settles, ["7 settle 0"]);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! The `ScriptLib` bindings whose state would live in world-home.
+//! The `ScriptLib` bindings whose state lives in world-home.
 
 mod home;
 #[cfg(test)]
@@ -16,6 +16,7 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
+    r.add(open_shen_world_home::PLUGIN);
     r.init_world(init);
 }
 

@@ -7,8 +7,11 @@ use open_shen_types::AvatarId;
 use crate::cast::CastSource;
 use crate::proto::cast_bin::Source;
 use crate::proto::{CastBin, RoleCombatCompBin, RunBin};
-use crate::run::{RoleCombat, Run, RunState};
+use crate::run::{Fight, RoleCombat, Run, RunState};
 use crate::{DifficultyId, ScheduleId, TrialAvatarId};
+
+/// A save from before acts moved on holds 0, and its run was on its first act.
+const FIRST_SAVED_ACT: u32 = 1;
 
 pub const RUN: PersistEntry = PersistEntry {
     tag: "feature-role-combat/run",
@@ -64,11 +67,13 @@ fn run_to_bin(run: &Run) -> RunBin {
         state: run.state as u32,
         coin: run.coin,
         cast: cast.collect(),
+        act: run.act,
+        team: run.team.iter().map(|avatar| avatar.0).collect(),
         ..RunBin::default()
     }
 }
 
-/// A cast slot saved without a source is dropped.
+/// A cast slot saved without a source is dropped; no fight is under way after a load.
 fn run_from_bin(bin: RunBin) -> Run {
     let cast = bin.cast.into_iter().filter_map(|slot| match slot.source? {
         Source::AvatarId(id) => Some(CastSource::Own(AvatarId(id))),
@@ -81,6 +86,9 @@ fn run_from_bin(bin: RunBin) -> Run {
         state: RunState::from_wire(bin.state),
         coin: bin.coin,
         cast: cast.collect(),
+        act: bin.act.max(FIRST_SAVED_ACT),
+        team: bin.team.into_iter().map(AvatarId).collect(),
+        fight: Fight::Idle,
     }
 }
 
@@ -99,6 +107,9 @@ mod tests {
                 CastSource::Trial(TrialAvatarId(6062)),
             ],
             coin: 40,
+            act: 2,
+            team: vec![AvatarId(10_000_089), AvatarId(10_000_096)],
+            fight: Fight::Idle,
         };
 
         let mut bytes = Vec::new();
@@ -106,5 +117,32 @@ mod tests {
 
         let decoded = RunBin::decode(&bytes).unwrap();
         assert_eq!(run_from_bin(decoded), run);
+    }
+
+    fn saved(run: &Run) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        run_to_bin(run).encode(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn a_fight_under_way_leaves_the_save_as_it_was() {
+        let idle = Run::start(ScheduleId(31), DifficultyId(127), Vec::new());
+        let fighting = Run {
+            fight: Fight::UnderWay,
+            ..idle.clone()
+        };
+
+        assert_eq!(saved(&fighting), saved(&idle));
+    }
+
+    #[test]
+    fn a_save_from_before_acts_moved_on_is_on_act_one() {
+        let old = RunBin {
+            schedule_id: 31,
+            ..RunBin::default()
+        };
+
+        assert_eq!(run_from_bin(old).act, 1);
     }
 }

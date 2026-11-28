@@ -1194,74 +1194,17 @@ Unit tests:
   `a_full_round_trip_from_client_to_fake_game_returns_its_output`,
   `a_round_trip_over_tls_with_the_generated_certificate_as_ca`.
 
-In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cli/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (14.19 Operator tools: admin API and CLI) under the
+feature each proves:
 
-- [ ] **In-game:** `open-shen-cli account create tester` with a password on stdin; log in with it
-  from the 7.2 client; the account reaches the world.
-- [ ] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the
-  CLI prints the game's line and Mora rises by 1000 in the open bag.
-- [ ] **In-game:** with the player logged out, `player give <uid> 104003 5`; the CLI says queued;
-  log in; five Hero's Wit are in the bag.
-- [ ] **In-game:** `player kick <uid>`; the client shows the disconnect prompt.
-- [ ] **In-game:** `server announce 60 "Maintenance soon"`; every logged-in client shows the
-  banner.
-- [ ] **In-game:** export a logged-out player, log in and walk far away, log out, import the
-  export with the current version; log in; the avatar stands where it stood at export.
-- [ ] **In-game:** `account permissions <id> command.*` while the player is online; a chat
-  command to the Server contact now runs.
-- [ ] **In-game:** `account ban <id> --reason test` while the player is in the world; the client
-  shows the disconnect prompt, and logging in again passes the account login but stops at the
-  black-uid prompt with the ban's end date and reason. `account unban <id>`; login works again.
-- [ ] **In-game:** `player ban <uid> --reason test` while the player is in the world; the client
-  is kicked, and logging in again stops at the black-uid prompt after the account login, which
-  shows the ban's end date and reason.
-- [ ] **In-game:** after `player ban <uid>`, `player unban <uid>`; logging in again passes the
-  black-uid check and reaches the world.
-- [ ] **In-game:** `player delete <uid>`; after the account login, the login is refused as an
-  unknown player; `player reactivate <uid>` inside the grace; the same login reaches the world
-  with its save.
-- [ ] **In-game:** `account delete <id>`; the login is refused as an unknown account;
-  `account reactivate <id>` inside the grace; the same login reaches the world with its save.
-- [ ] **In-game:** `player recharge <uid> mcoin <config_id>` with the player online; Genesis
-  Crystals rise by the product's amount. (Not recorded in an index yet: waits on 064's crystal
-  amounts, which 7.2 obfuscates.)
-- [ ] **In-game:** `open-shen-cli player recharge <uid> card 101` with the player in the world;
-  the CLI prints the granted line and the Welkin card's first 90 Primogems arrive.
-- [ ] **In-game:** with a `battle-pass` calendar entry set, `open-shen-cli player recharge <uid>
-  battle-pass` with the player in the world; the CLI prints `granted the paid battle pass to
-  <uid>` and the Battle Pass shows the paid track unlocked without a relog.
-- [ ] **In-game:** with a fresh account in the world and no permissions, give it `command.*`
-  through a token that holds only `command.give`; the CLI answers permission denied naming
-  `command.*`, and a chat command other than give still does not run.
-- [ ] **In-game:** `maintenance set <region>` covering now; a new login shows the maintenance
-  dialog with the message; `maintenance clear <region>`; login works again; `audit list` shows
-  both operations with the token's name.
-- [ ] **In-game:** change the nickname in the client while `[game.audit] url` points at a stub
-  service, then `player audit-result <uid> nickname <name> pass`; the profile shows the new name
-  (online at once, or after the next login when logged out).
-- [ ] **In-game:** `player charge-back <uid> 201 100` with the player online; Primogems drop by
-  100 (to 0 and into debt when fewer were held, 055).
-- [ ] **In-game:** `activity calendar set activity <schedule_id> <activity_id> <now> <in a week>`
-  while a player is in the world; the event appears in the events menu without a restart, and
-  `activity calendar remove activity <schedule_id>` closes it. With `--cond` naming a player level
-  above the player's, it stays closed.
-- [ ] **In-game:** `activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`;
-  the wish menu shows the banner without a restart.
-- [ ] **In-game:** `activity calendar disable-banner 893 22` with a player in the world; the wish
-  menu no longer shows Wanderlust Invocation, without a restart. `activity calendar enable-banner
-  893 22`; it is back.
-- [ ] **In-game:** make an offline op fail to apply (015's in-game check), then
-  `offline-op dead list`, `offline-op dead show`, and `offline-op dead replay` after fixing the
-  cause; the next login applies it and the list no longer shows it.
-- [ ] **In-game:** `player quest <uid> accept <id>` on a quest whose main quest 058's
-  startability gate blocks prints the refusal; with `--force` it prints `accepted quest <id>` and
-  the quest shows in the log. `server quest-report` prints the live report, after 034's
-  executor.
-- [ ] **In-game:** `player unlockmap <uid>` on a fresh account in the world; the map shows every
-  waypoint unlocked and every area open, after 034's executor.
-- [ ] **In-game:** export a logged-out player, log in and play until the region database holds
-  more `block` rows for the uid than the export has blocks, log out, import the export; the row
-  count matches the export again, and the next login reaches the world in the exported state.
+- Accounts and permissions: PLT-203; the forced quest node: PLT-201.
+- `player give`, `kick` and `export` / `import`: PLT-204, PLT-207, PLT-210.
+- Bans, deletes and reactivation: PLT-211, PLT-301, PLT-302, PLT-303.
+- `player recharge`, `audit-result` and `charge-back`: PLT-295, PLT-296, PLT-297.
+- `player quest`, `server quest-report` and `player unlockmap`: PLT-291, PLT-300, PLT-294.
+- `server announce`, `maintenance` and `audit list`: PLT-298, PLT-212, PLT-304.
+- The activity calendar and banner shorthands: PLT-213, PLT-305, PLT-306.
+- Dead offline ops: PLT-214.
 
 ## References
 
@@ -1525,3 +1468,9 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   external plug-ins and/or third-party software". A `player ban` prompt shows the banned uid on its
   UID line; an `account ban` prompt shows 0, as official (027's entry of the same time). The
   catalogue's PLT-211 and PLT-301 hold the live checks.
+- [11-28-2026] (07:47:58) Coverage sweep of the 26 open items against main
+  (`docs/plan-sweep-064-063-035`). No item is a GAP, so no code changed.
+  - STALE, the 26 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-201 to PLT-306, where their state lives (the `player recharge mcoin` one no
+    longer waits on 064's crystal amounts: PLT-295 holds it). The list now names the catalogue
+    features.
