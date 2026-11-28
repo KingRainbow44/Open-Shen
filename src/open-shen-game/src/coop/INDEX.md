@@ -109,8 +109,6 @@ and the world chat channel.
   `host_answers` and `HostRefusal` (official `onPlayerApplyEnterMpAfterMatchAgreedNotify`: a pass
   allows the guest and turns the world multiplayer, a refusal is
   `REASON_TARGET_SCENE_CANNOT_ENTER`), and the guest's `answered`, which moves it on a success.
-- `mp_play.rs`: `MpPlayOwnerCheckReq` and `MpPlayOwnerStartInviteReq` handlers, both
-  `RET_MP_PLAY_NOT_ACTIVE` with no mp play open (official `checkInviteFlowCond`).
 - `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode, with `quit_mp_valid_time`), and
   `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, answered from multi's co-op directory
   (`mp.status.get`, `mp.status.list`): the target's retcode in official order and the
