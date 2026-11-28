@@ -78,11 +78,12 @@ fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
     end_run(arena);
     let mut history = std::mem::take(&mut arena.history);
     if !arena.runs.is_empty() {
-        history.push(ArenaHistory {
+        let past = ArenaHistory {
             schedule_id: arena.schedule_id,
             best_wins: arena.best_wins,
             runs: std::mem::take(&mut arena.runs),
-        });
+        };
+        add_history(&mut history, past);
     }
 
     *arena = GcgArena {
@@ -90,6 +91,18 @@ fn roll_over(arena: &mut GcgArena, open: Option<u32>) {
         history,
         ..GcgArena::default()
     };
+}
+
+/// A schedule seen again (a wall clock shifted back and forth) joins its entry, not a second one.
+fn add_history(history: &mut Vec<ArenaHistory>, past: ArenaHistory) {
+    let Some(entry) = history
+        .iter_mut()
+        .find(|entry| entry.schedule_id == past.schedule_id)
+    else {
+        return history.push(past);
+    };
+    entry.best_wins = entry.best_wins.max(past.best_wins);
+    entry.runs.extend(past.runs);
 }
 
 fn set_deck(
@@ -727,6 +740,26 @@ mod tests {
         let wins: Vec<_> = past.runs.iter().map(|run| run.wins).collect();
         assert_eq!(wins, [1, 2]);
         assert_eq!(unplayed, GcgArena::default());
+    }
+
+    #[test]
+    fn a_schedule_played_again_after_a_clock_shift_joins_its_history_entry() {
+        let mut arena = running();
+        count(&mut arena, true, LIMITS);
+        roll_over(&mut arena, Some(1));
+        roll_over(&mut arena, Some(ARENA_SCHEDULE));
+        arena.deck = with_deck().deck;
+        assert_eq!(start(&mut arena, ARENA_SCHEDULE), Ok(()));
+        count(&mut arena, true, LIMITS);
+        count(&mut arena, true, LIMITS);
+
+        roll_over(&mut arena, Some(ARENA_SCHEDULE + 1));
+
+        assert_eq!(arena.history.len(), 1);
+        let past = &arena.history[0];
+        assert_eq!((past.schedule_id, past.best_wins), (ARENA_SCHEDULE, 2));
+        let wins: Vec<_> = past.runs.iter().map(|run| run.wins).collect();
+        assert_eq!(wins, [1, 2]);
     }
 
     #[test]
