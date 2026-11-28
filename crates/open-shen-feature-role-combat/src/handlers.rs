@@ -6,8 +6,8 @@ use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_not
 use open_shen_proto::game::{
     RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify, RoleCombatCoinChangeReason,
     RoleCombatData, RoleCombatDataNotify, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
-    RoleCombatSelectAvatarReq, RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp,
-    RoleCombatStartFightReq, RoleCombatStartFightRsp,
+    RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq,
+    RoleCombatSetFightTeamRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode};
@@ -43,18 +43,24 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     sync_coin(world, player);
 }
 
-/// 5537 answers nothing: the client sends it without waiting, and the next 312 carries the run.
+/// 5537: 5533 releases the client's team confirm page, after the 312 carrying the new run.
 pub(crate) fn on_select_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
     req: RoleCombatSelectAvatarReq,
-) {
-    match start_run(world, ctx.player, &req) {
+) -> RoleCombatSelectAvatarRsp {
+    let started = start_run(world, ctx.player, &req);
+    match started {
         Ok(()) => notify_data(world, ctx.player),
         Err(retcode) => debug!(
             "cast pick for difficulty {} refused: {retcode:?}",
             req.difficulty_id
         ),
+    }
+
+    RoleCombatSelectAvatarRsp {
+        retcode: started.map_or_else(|retcode| retcode.0, |()| Retcode::SUCC.0),
+        ..RoleCombatSelectAvatarRsp::default()
     }
 }
 
@@ -389,6 +395,43 @@ mod tests {
             assert_eq!(run(&harness), None);
             assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
         }
+    }
+
+    #[test]
+    fn a_valid_cast_pick_is_answered_with_succ() {
+        let mut harness = Harness::new();
+
+        let rsp = harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn a_refused_cast_pick_is_answered_with_its_refusal() {
+        let mut closed = Harness::new();
+        closed.close_theater();
+        let mut off_season = Harness::new();
+        off_season.set_now(at("2027-01-15 12:00:00"));
+        let unowned = vec![pick(Detail::AvatarId(10_000_002))];
+        let cases = [
+            (closed, furina_and_the_guest(), Retcode::OPEN_STATE_NOT_OPEN),
+            (
+                off_season,
+                furina_and_the_guest(),
+                Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET,
+            ),
+            (Harness::new(), unowned, Retcode::CAN_NOT_FIND_AVATAR),
+        ];
+
+        for (mut harness, picks, retcode) in cases {
+            let rsp = harness.select(cast_pick(DIFFICULTY, picks));
+
+            assert_eq!(rsp.retcode, retcode.0);
+        }
+
+        let mut running = started();
+        let rsp = running.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
     }
 
     #[test]

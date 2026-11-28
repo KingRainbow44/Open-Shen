@@ -436,9 +436,9 @@ mod tests {
         };
 
         let registry = fixture.registry.clone();
-        let Some(Handler::Notify(handler)) = registry.handler(RoleCombatSelectAvatarReq::KIND)
+        let Some(Handler::Request(handler)) = registry.handler(RoleCombatSelectAvatarReq::KIND)
         else {
-            panic!("no notify handler for the cast pick");
+            panic!("no request handler for the cast pick");
         };
         handler(&mut fixture.world, &ctx, req.into());
 

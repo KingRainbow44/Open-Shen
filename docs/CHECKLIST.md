@@ -472,8 +472,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop` and `isElite`): WLD-265
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
-- [ ] client recovery (Imaginarium Theater request-reply pairs, the act flow and the run fields left unmapped, 082 open questions): FUT-11
-- [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
+- [ ] client recovery (Imaginarium Theater extra targets: which message reports a `TRIGGER_ELEMENT_REACTION` target's progress; its params and the server's count are recovered, 082 open question 27): QST-240
+- [ ] client recovery (Imaginarium Theater give-up request, the run state after a cast pick or a won act, whether a lost act ends the run, and the run fields read only by page script, 082 open questions 4, 6, 9, 10 and 26): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the detail's record fields, the boss's dungeon and difficulty unlock, 083 open questions): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60

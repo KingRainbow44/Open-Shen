@@ -74,7 +74,7 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 3556 | `IEDLDMJPHEB` | 4 retcode | start fight reply (29804) |
 | 3590 | `PIHMOFOOLDE` | 7 []`GCCJEBEDFMM` (`mark_avatar_result`, `card_result`, `coin_result`, `avatar_result`, `avatar_available_count_result`, `is_add`) | chance effect results |
 | 3785 | `EBONLPEGDNB` | 10 uint32, 14 retcode | reply |
-| 5533 | `MGFNENECEBL` | 1 retcode | reply |
+| 5533 | `MGFNENECEBL` | 1 retcode | cast pick reply (5537) |
 | 6617 | `PLMPFJKHEDA` | 3 retcode, 13 map<uint32,float> | reply |
 | 6723 | `KPNLNFGAAOC` | 3 []`HOCEGPJFANH` | |
 | 7019 | `HFMADOMKMEM` | 1 retcode | reply |
@@ -203,7 +203,11 @@ support character): every Theater character is a mirror of a source, like the to
   module's sender, which writes the list to field 12 and the difficulty to field 8. Each pick is
   one of an own character (`avatar_id`), a trial guest (`trial_config_id`, a
   `TrialAvatarExcelConfigData` id from the season's cast config) or a friend's support character
-  (`rent_avatar_id`), plus a bool. The reply is not settled; 7303 (whole run) is the candidate.
+  (`rent_avatar_id`), plus a bool. The dialog's page (`AGMIHLLFEKI`, 0x14BD25700) sets its
+  request lock before the send and acts on one notify only, 1798, which only the 5533 handler
+  (0x149D75CF0) posts, on a zero retcode; a non-zero one shows the retcode's popup. So 5533 is the
+  reply, and without it the page never moves on. 7303, the old candidate, posts 1796 with the
+  run's field 12 list and field 7 instead, and applies nothing to the module.
 - **Act team and fight.** The team page's start button sends 24372 with up to four avatar ids at
   7; its reply 1375 (retcode at 8) posts event 1799, whose animation coroutine then sends the
   empty 29804; its reply 3556 (retcode at 4) posts event 1794, which closes the page. Which act
@@ -452,14 +456,16 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   the next 312 carries the new season's state. Round 1, with no record yet: a run whose schedule
   is not current is dropped at login.
 - **Cast pick.** 5537: refuse unless the open state is on, the season's schedule is current, the
-  difficulty is one of the row's and no run is going; `validate_cast` checks each pick (own
-  avatar owned, trial id among the row's guests, no pick twice, no character twice across
-  sources (an own avatar and a guest lending the same one, open question 14), at least one; a
-  rented avatar is refused with `ROLE_COMBAT_RENT_AVATAR_NOT_FOUND` while no rental exists). On success the run
+  difficulty is one of the row's and no run is going; `validate_cast` checks each pick (own avatar
+  owned, trial id among the row's guests, no pick twice, no character twice across sources (an own
+  avatar and a guest lending the same one, open question 14), at least one; a rented avatar is
+  refused with `ROLE_COMBAT_RENT_AVATAR_NOT_FOUND` while no rental exists). On success the run
   starts in `ReadyEnterFight` (agent pick for open question 6, below) and 312 carries it. The
-  client's sender waits on no reply and the reply is not settled (open question 2), so round 1
-  answers 5537 with nothing; a refusal is only logged. The difficulty open states 5017 and 6021
-  and a cast size per difficulty are not checked yet: the size column is unconfirmed.
+  client's sender waits on no reply, so round 1 answered 5537 with nothing. Follow-up (round 5):
+  the team confirm page waits on 5533 (open question 2), so 5537 answers 5533 with `SUCC` after
+  the 312 that carries the new run, or with the refusal's retcode and nothing else. The difficulty
+  open states 5017 and 6021 and a cast size per difficulty are not checked yet: the size column is
+  unconfirmed.
 - **Act team.** 24372 answers 1375: `SUCC` for a team `check_fight_team` accepts, `FAIL` outside
   a run or for an empty, repeated or fifth slot, `CAN_NOT_FIND_AVATAR` for an avatar outside the
   cast. Round 4 keeps an accepted team on the run (saved; a refused one keeps the last), and no
@@ -627,6 +633,9 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 - Unit, follow-up: `level_list` and `cur_level` for a new run, a run on act 3, a finished run (one
   whose act still has a row too) and rows of another season or difficulty or missing an act; a won act's 312 carries act 1 finished and act 2
   current. Golden: 312 with the act list at 10 and the current act at 14.
+- Unit, round 5: a valid cast pick is answered `SUCC`; a refused one with its refusal (a closed
+  open state, an ended season, an unowned avatar, a run already going). Golden: 5533 with the
+  retcode at 1.
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -648,6 +657,7 @@ from the obfuscated layouts (009). Base commands 1880 to 1888; v72 goldens in
 | `RoleCombatCurLevel` | `KFKIELHJDHN` | `level_id` 15 | writer 0x153C2DF90 (tag 120) |
 | `RoleCombatAvatar` | `DEECMIMOJKH` | `avatar_type` 1, `costume_id` 5, `avatar_level` 6, `avatar_id` 10 | parser 0x1543DAD00 |
 | `RoleCombatSelectAvatarReq` | 5537 `NBDPFMMKDJG` | `pick_list` 12, `difficulty_id` 8 | writer 0x151A5AD40, codec tag 98 |
+| `RoleCombatSelectAvatarRsp` | 5533 `MGFNENECEBL` | `retcode` 1 | parser 0x149278EB0 (tag 8), handler 0x149D75CF0 |
 | `RoleCombatAvatarPick` | `PBKHIJDDBKM` | oneof `detail`: `trial_config_id` 2, `avatar_id` 5, `rent_avatar_id` 11 (v72 writes them as plain fields, as the generator does) | writer 0x15283D560 |
 | `RoleCombatCoinChangeNotify` | 7853 `BKEFDMBIKBO` | `reason` 2, `coin` 12 | handler 0x149D787A0, tags 16 and 96 |
 | `RoleCombatCoinChangeReason` | `MNMDKGBEEKN` | values 1 to 7 (base adds `NONE` 0) | the 7.2 enum |
@@ -690,7 +700,9 @@ stage quit back to the lounge) entering act 2, a lost act entered again, and a c
 at the lounge with `single_only_in_co_op` on. From the round 4 review: the last act's win
 finishing the run and a new cast pick starting at act 1, `rolecombat reset`, a relog inside an
 act leaving no copy in the character list, and a die retry keeping the copies. From the
-follow-up: the Theater page showing act 2 as the current act after winning act 1.
+follow-up: the Theater page showing act 2 as the current act after winning act 1. From round 5:
+the cast pick check expects 5533 `SUCC` after 312 and the team confirm page moving on, and a
+refused pick's popup.
 
 ## Open questions
 
@@ -698,18 +710,28 @@ follow-up: the Theater page showing act 2 as the current act after winning act 1
    handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 44 requests and 57 handlers do not pair by cmd id, and
    the client's send path takes no reply type. Paired in round 2 by the page code around each
-   send: 24372 and 1375, 29804 and 3556, 23111 and 21673. The 5537 reply is still open: 20120
-   turned out to be the surrender page's run-end summary, so 7303 is the only candidate left.
+   send: 24372 and 1375, 29804 and 3556, 23111 and 21673. Answered (round 5): 5537 is answered
+   by 5533, read from the team confirm page's notify (see "The client module"). The page's
+   request lock is no evidence on its own: one lock type is cleared by 11 Theater replies.
 3. Assumed (q264): at login and on every run change. Whether official also sends it on opening
    the page is still open.
 4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 is a difficulty id of
    the current schedule (see "Protocol mapping"); whether it is the run's or the highest reached
-   is open.
+   is open. Round 5: the apply stores 1 at 0x210, 8 at 0x1F0, 446 at 0x1E8 and 2 at 0x1F4, and
+   their getters (0x149D838C0, 0x149D82450, 0x149D7D760, 0x149D838F0) have no native caller, so
+   only the pages' script reads them; native code cannot settle their meaning. Live trace
+   wanted: with a run going, trace those four getters (`KNHOHKIKNEC.IMMOCMJPAPK`,
+   `CAPNMGCJLJC`, `KMNLNFEKIHA`, `KPCJPPEEEGM`, `stack` 8) and open the Theater page, the team
+   page and the act end page; each call's stack names the page that reads the field.
 5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
    `DungeonSettleNotify` handler (0x149D70290) treats `READY_ENTER_FIGHT` as the state a fight
-   runs in; the in-game cast pick check confirms or refutes it.
+   runs in; the in-game cast pick check confirms or refutes it. Round 5: the run state's getter
+   (`OINLJDOPNDO`, 0x149D80F70) has no native caller and native code tests the stored state only
+   against `NONE` (0x149D70E08, 0x149D77B3C, 0x149D80468), so which state each page expects is
+   in page script; a recording of an official run's 312 after a pick and after a won act settles
+   6 and 9.
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -725,10 +747,20 @@ follow-up: the Theater page showing act 2 as the current act after winning act 1
    after an ordinary won act is still open.
 10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
     Round 2 builds no give-up; the stage quit (23111) is the only way out of an act, and from
-    round 3 the server takes the player out on it.
+    round 3 the server takes the player out on it. Round 5: matched by the pool handle each
+    sender allocates, the act end page (`ANAIFNODCHN`) sends 20463 from 0x14BD73CF0 (the sender
+    is 0x149D83C20), 4559 from 0x14BD73D70, 4666 from 0x14BD76100, 666 from 0x14BD75D80, 25643
+    from 0x14BD79BF0 and 614 from 0x14BD7B5D0; 27539 is sent from a table helper (0x152162150),
+    not a page. 20120's handler (0x149D78030) clears the Theater's shared request lock, sets
+    the summary's pending flag, keeps its field 8 list, counts the acts with `is_finish` and
+    lists the indices of the acts with the bool at 11. 20463 ("check end") is the likely
+    request for it, but a shared lock pairs nothing. Live trace wanted: hook
+    `KNHOHKIKNEC.IFLDAKKOCDG` (0x149D83C20) and `ANAIFNODCHN.LFOBIEPNOGG` (0x14BD73CF0) with
+    `stack` 4 and press the act end page's give-up button; the hook that fires names the
+    request.
 11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
-    `Server/RoleCombatAct.json` when present. Still open: 7853's field 11, which the 7.2 handler
-    never reads.
+    `Server/RoleCombatAct.json` when present. 7853's field 11: the 7.2 handler (0x149D787A0)
+    never reads it, so the client holds nothing to recover; it stays unset (round 5).
 12. The season reset while online: round 1 drops a stale run at login; nothing in the client
     shows a push at the schedule boundary, so round 2 keeps that.
 13. Assumed (orchestrator, round 2 review): the act settle takes the dungeon's outcome. Only a
@@ -779,11 +811,27 @@ follow-up: the Theater page showing act 2 as the current act after winning act 1
     not those with `is_finish`, into the module's cleared count, so with it unset that count
     stays 0 however many acts are won. Setting it on a finished act would make that count follow
     the won acts, if 11 means "cleared"; what it means is not recovered, and a recording of a
-    run's 312 after a won act settles it. The FUT-11 act 2 check is where it shows.
+    run's 312 after a won act settles it. The FUT-11 act 2 check is where it shows. Round 5:
+    that count (the module's 0x1EC, the acts with 11 plus the run's list at 15) is written by the
+    apply and read nowhere in native code, and 20120's summary keeps 11 apart from `is_finish`
+    (it counts the finished acts and lists the indices of the acts with 11). So 11 is not
+    "finished" and leaving it unset hides no cleared act; it stays unset (backlog q308).
 26. Open (follow-up): the run's `level_id` at 2 stays 0 while the current act at 14 names the
     act's level. If 2 is the current act's level, a page keyed on it disagrees with 14 today, and
     setting it to `cur_level`'s `level_id` would fix that; if it is something else, setting it
-    would break that. A recording of a run's 312 settles it.
+    would break that. A recording of a run's 312 settles it. Round 5: the apply stores it at
+    0x1F4 and its only getter (0x149D838F0) has no native caller, so a page script reads it;
+    the live trace of open question 4 names that page (backlog q308). Stays unset.
+27. Round 5 (QST-240): the act targets' params, from the 7.2 text map of each
+    `TRIGGER_ELEMENT_REACTION` row's description: param 0 is a set of reaction kinds in braces
+    (1 Swirl, 2 Crystallize, 3 Overloaded, 4 Vaporize, 5 Melt, 6 Burning, 7 Electro-Charged,
+    8 Superconduct, 9 Catalyze, 10 Frozen, 11 Bloom, Burgeon or Hyperbloom; `{1,3,10}` is any of
+    them) and param 1 the count. Who counts: not the client's native code. The target table's
+    lookup (`OCGBNMMDPEI.DIELFCLGHPF`, 0x1533FDF20) has no native caller and no 7.2 message
+    carries the target type enum (`MKKPIGMAKGA`), so the client reads the targets from script
+    only, and the count is left to the server. How a target's
+    progress reaches the client is not recovered: no Theater message names a target. The act's
+    `[]uint32` at 6 is the likely carrier and unproven. Not built.
 
 ## Follow-ups
 
@@ -878,3 +926,13 @@ follow-up: the Theater page showing act 2 as the current act after winning act 1
   absent for a finished run by its state; the finished-run and other-run tests assert the whole
   list and cover another difficulty. The new act flag is no evidence for 24 (behind field 7); the
   act's bool at 11 and the run's `level_id` at 2 are open (25, 26), not filled.
+- [11-28-2026] (15:31:45) Round 5 client recovery on `feat/feature-role-combat-recovery`, static
+  reads of the 7.2 binary: 5537 is answered by 5533 (the team confirm page acts only on the notify
+  its handler posts), mapped (protocol `RoleCombatSelectAvatarRsp`, command 1898, 5533 with the
+  retcode at 1, golden) and answered `SUCC` after the 312 or with the refusal's retcode (open
+  question 2). Recovered without a build: the run fields 1, 2, 8 and 446 are read only by script
+  (4, 26), 7853's field 11 is unread (11), the act's bool at 11 is not "finished" and its count is
+  read nowhere natively (25), the act end page's senders (10), and the reaction targets' params
+  (27, QST-240). Still open: the state after a cast pick or a won act and whether a lost act ends
+  the run (6, 9: only page script reads the state), the give-up request (10) and who reports a
+  target's progress (27); 4, 10 and 26 name the live trace that settles them.
