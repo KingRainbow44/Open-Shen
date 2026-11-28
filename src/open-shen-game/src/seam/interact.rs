@@ -20,7 +20,7 @@ use open_shen_proto::game::{
     ResinCostType, Retcode, SceneEntityInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::{ResourcePack, drop, reward};
-use open_shen_types::{DropId, EntityId, ItemCount, ItemId, RewardId, Uid, Vec3};
+use open_shen_types::{DropId, DungeonId, EntityId, ItemCount, ItemId, RewardId, Uid, Vec3};
 use open_shen_world_combat::{BuffId, add_team_buff, use_energy_item};
 use open_shen_world_dungeon::statue;
 use open_shen_world_gadget::boss_chest::{self, BossChestClaim};
@@ -209,11 +209,11 @@ fn claim_blossom_chest(
         Some(cost) => Some(check_claim_cost(world, player, cost, BLOSSOM_REASON)?),
         None => None,
     };
-    let drop_count = match cost_type {
+    let rolls = match cost_type {
         ResinCostType::OP_ACTIVITY => {
-            blossom_chest::op_activity_drop_count(world, plan.refresh_id)?
+            op_activity_rolls(world, player, BonusOf::Blossom(plan.refresh_id))?
         }
-        _ => plan.drop_count,
+        _ => Rolls::plain(plan.drop_count),
     };
     if op == InteractOp::Start {
         return Ok(());
@@ -221,7 +221,7 @@ fn claim_blossom_chest(
 
     let roll = InteractReward::Drop {
         drop: plan.drop,
-        count: drop_count,
+        count: rolls.count,
         owner_items: ItemLimit::BlossomChestDrop,
     };
     let items = reward_items(world, player, &roll)?;
@@ -235,6 +235,7 @@ fn claim_blossom_chest(
         pay_claim(world, player, payment);
     }
     grant(world, player, &items, reason);
+    spend_op_bonus(world, player, rolls);
     flush_item_notifies(world, player);
     blossom_chest::apply(world, &plan);
 
@@ -539,9 +540,11 @@ fn claim_statue(
     }
     let plan = statue::plan(world, player, gadget, cost_type, times)?;
     let payment = check_claim_cost(world, player, plan.cost, STATUE_REASON)?;
-    let drop_count = match cost_type {
-        ResinCostType::OP_ACTIVITY => statue::op_activity_drop_count(world, plan.dungeon_id)?,
-        _ => plan.drop_count,
+    let rolls = match cost_type {
+        ResinCostType::OP_ACTIVITY => {
+            op_activity_rolls(world, player, BonusOf::Statue(plan.dungeon_id))?
+        }
+        _ => Rolls::plain(plan.drop_count),
     };
     if op == InteractOp::Start {
         return Ok(());
@@ -549,7 +552,7 @@ fn claim_statue(
 
     let roll = InteractReward::Drop {
         drop: plan.drop,
-        count: drop_count,
+        count: rolls.count,
         owner_items: ItemLimit::Chest,
     };
     let items = reward_items(world, player, &roll)?;
@@ -561,6 +564,7 @@ fn claim_statue(
 
     pay_claim(world, player, payment);
     let report = grant(world, player, &items, reason);
+    spend_op_bonus(world, player, rolls);
     flush_item_notifies(world, player);
     let shown = auto_pick_drop_info(world, player, &report.obtained);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
@@ -569,6 +573,67 @@ fn claim_statue(
     statue::apply(world, &plan);
 
     Ok(())
+}
+
+/// A claim's drop rolls, and the op activity schedule whose bonus it spends.
+#[derive(Clone, Copy)]
+struct Rolls {
+    count: u32,
+    op_schedule: Option<u32>,
+}
+
+impl Rolls {
+    fn plain(count: u32) -> Self {
+        Self {
+            count,
+            op_schedule: None,
+        }
+    }
+}
+
+/// What an op activity bonus claim takes its double drop for.
+#[derive(Clone, Copy)]
+// Only feature-activity's bonus pick reads the ids.
+#[cfg_attr(not(feature = "feature-activity"), expect(dead_code))]
+enum BonusOf {
+    Statue(DungeonId),
+    Blossom(u32),
+}
+
+/// Official `tryGetMaxDropCountIn*`, after the cost check.
+#[cfg(feature = "feature-activity")]
+fn op_activity_rolls(world: &mut World, player: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
+    use open_shen_feature_activity::{OpBonusSource, pick_op_bonus};
+
+    let source = match of {
+        BonusOf::Statue(dungeon_id) => OpBonusSource::Dungeon(dungeon_id),
+        BonusOf::Blossom(refresh_id) => OpBonusSource::Blossom(refresh_id),
+    };
+    let bonus = pick_op_bonus(world, player, source).map_err(|code| Retcode(code.0))?;
+
+    Ok(Rolls {
+        count: bonus.drop_count,
+        op_schedule: Some(bonus.schedule_id),
+    })
+}
+
+/// Without feature-activity no op activity ever opens.
+#[cfg(not(feature = "feature-activity"))]
+fn op_activity_rolls(_: &mut World, _: Entity, _: BonusOf) -> Result<Rolls, Retcode> {
+    Err(Retcode::OP_ACTIVITY_NOT_OPEN)
+}
+
+/// Official `addUseBonusCount`, right after the claim's `addItemBatch`.
+#[cfg(feature = "feature-activity")]
+fn spend_op_bonus(world: &mut World, player: Entity, rolls: Rolls) {
+    if let Some(schedule_id) = rolls.op_schedule {
+        open_shen_feature_activity::use_op_bonus(world, player, schedule_id);
+    }
+}
+
+#[cfg(not(feature = "feature-activity"))]
+fn spend_op_bonus(_: &mut World, _: Entity, rolls: Rolls) {
+    debug_assert!(rolls.op_schedule.is_none());
 }
 
 /// A checked claim cost; a primogem claim also spends today's resin purchase.
