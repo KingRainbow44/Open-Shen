@@ -110,6 +110,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   refused with `MP_IN_MP_MODE` and it stayed in the tavern. Official 3.4 seats each player
   through `createAndEnterGCGDungeon`, past the MP checks; a `DUNGEON_GCG` entry now does too, the
   guest joining the host's copy (050, 11-27 entry). Tests: GCG-44.
+- [ ] **L22-2** (fixed for rerun) The shop's Recommended and Crystal Top-Up tabs popped "Failed
+  to get product information" on both 7.2 clients: every `listPriceTier` answered 200, but the
+  client read "Failed to receive data", as on `beforeVerify` and `red_dot/list`. All are stubs
+  that answered without reading the request body; they and `createOrder` now read it first (024,
+  11-27 entry). Tests: PLT-43, PLT-44.
 - [ ] **L19-2** (fixed for rerun) Three co-op guest leave/rejoin cycles still make slow inputs.
   On the L21-2 rerun the host world's `slow_inputs` rose from 0 to 1 (`TowerAllDataReq`, which
   waited behind an untimed wake: ticks and timer wakes now warn with their own time) and the
