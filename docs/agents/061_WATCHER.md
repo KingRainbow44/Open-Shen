@@ -2628,3 +2628,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   past the target in the engine, as official. Tests
   `progressed_carries_the_progress_before_its_step` and
   `re_adding_a_finished_watcher_reports_no_progress_made`, seen failing first.
+- [11-28-2026] Review fix on `fix/player-quest-runtime-side-findings`: 062 now gates on its own
+  finished set (official `finished_watcher_id_set_`), so `WatcherProgressed.before` had no reader
+  and is gone again with its two tests. `saved_progress` reads a dormant watcher's saved progress
+  before its owner re-adds it (062's restore of saves made before its finished set).
