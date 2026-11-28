@@ -262,7 +262,18 @@ fn claim_boss_chest(
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
     }
     let claim = boss_chest::check(world, player, gadget)?;
-    let cost = boss_chest_cost(world, player, &claim)?;
+
+    take_boss_chest(world, player, &claim, op)
+}
+
+/// The claim after world-gadget's `check`: the take count and cost, then the roll and the take.
+fn take_boss_chest(
+    world: &mut World,
+    player: Entity,
+    claim: &BossChestClaim,
+    op: InteractOp,
+) -> Result<(), Retcode> {
+    let cost = boss_chest_cost(world, player, claim)?;
     if !is_open(world, player, OPEN_STATE_RESIN) {
         open_state::set(world, player, OPEN_STATE_RESIN, 1);
     }
@@ -310,7 +321,7 @@ fn claim_boss_chest(
         count_weekly_discount(world, player);
     }
     flush_item_notifies(world, player);
-    boss_chest::apply(world, &claim);
+    boss_chest::apply(world, claim);
 
     Ok(())
 }
