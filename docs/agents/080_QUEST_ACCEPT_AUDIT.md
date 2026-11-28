@@ -1227,7 +1227,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   Found on the way and built into the walk: steps co-accepted on one event must all be live
   before any moves (counter steps), and quest vars no exec writes are the 7.2 client's quest Lua
   writes (`QuestUpdateQuestVarReq`), so they are touchpoints, not stalls.
-- [11-28-2026] (03:31:42) Blank accept cond params (QST-280) on
+- [11-28-2026] (03:31:42) Blank accept cond params (QST-282) on
   `fix/player-quest-chain-check-followups`, closing CHECKLIST CAT-4. Official 3.4's excel loader
   sizes each accept cond to five params and reads a blank one as 0, so its `size > 1` checks
   always pass; the pack writes only the filled ones and our handlers refused the shorter conds. The
@@ -1244,4 +1244,4 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   and 22007, 71022 and 71044 reach their end on the newly accepted steps. The 4 `AcceptNeverHolds`
   left (1904601, 2102704, 2102902, 7306304) carry full params. Touchpoints over the 3.4 mains:
   12,896; External assumptions 1,751; 11 refused talks; broken execs unchanged (60 and 5,013).
-  In-game: QST-280's 3001 check, not run.
+  In-game: QST-282's 3001 check, not run.
