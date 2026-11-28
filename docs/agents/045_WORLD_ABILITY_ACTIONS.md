@@ -1625,9 +1625,8 @@ side) under the feature each proves:
   version's codec, which 001 rules out ("the game server never sees a client version").
   Answered (human, 11-21-2026): it stays unread until a recorded 7.2 session shows one.
 - Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
-  Partly recovered (Progress, 11-27-2026): the reaction level coefficient does; the rest of the
-  formula is not traced. Until answered, a hit whose actor's team entity holds it keeps the
-  client's damage number.
+  Answered (static, Progress 11-28-2026): only the reaction level coefficients read it; the
+  level suppression the server recomputes does not, so a team holding it changes nothing here.
 - `SwitchHealToHPDebtsMixin`'s invoke payload: the 7.2 dump has no message for it, and the
   layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
   layout, and does the client send this invoke on top of the `HealHP` the server already
@@ -2865,3 +2864,14 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   reduce ratio and remaining durability. The 7.2 bool at 4 never appeared and has no base field.
   The protocol maps both (009, PRO-314); `meta.rs` needed no change, and the empty change rule
   (both 0 keeps the stored durability) stays for a change that names neither.
+- [11-28-2026] (16:35:00) CMB-33 on the same branch, static reads of the 7.2 client: the
+  overridden level getter (0x14D646260) has four code callers: the reaction coefficient readers
+  0x14D654830 and 0x14D658000 (the 11-27 entry), a third one, 0x14D658300 (reaction types 6, 36
+  and 37, the same player and monster coefficient columns), and a public wrapper (0x14D646B70)
+  that only the method table references. No attack, defense or level suppression path calls it, so
+  the 7.2 client reads the override only for reaction level coefficients, which the recompute
+  never models (an overdose or reaction tag hit keeps the client number already). Built:
+  `run_mixins` no longer keeps the client number for a team holding `AreaLevelOverrideMixin`,
+  which official 3.4 lacks; test
+  `a_team_area_level_override_leaves_the_server_damage_to_the_formula`, seen failing first.
+  In-game check on CMB-133, unticked (the pack still grants the mixin to no team entity).

@@ -6374,9 +6374,9 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a Lloigor or an abyss monster while its `DamageShieldBarMixin` or `FrequencyShieldBarMixin` shield holds; the log says "a 7.2 damage mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
   - [ ] **In-game:** blocked on a known 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar (none found yet): with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a monster while it holds; the log says "a 7.2 damage mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
     - blocked: prerequisite (a 7.2 team that puts `TeamAbility_StarSuperconductor_Buff_AddHurt` on the active avatar)
-- [x] **CMB-133** Under recompute, a hit whose team holds `AreaLevelOverrideMixin` keeps the client's number (CMB-33 decides whether that can change).
-  - unit-tested: world-ability `a_team_area_level_override_keeps_the_client_damage`
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not modelled" and the HP bar moves by the client's numbers. Waits for a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's `teamAbilityGroupList`.
+- [x] **CMB-133** Under recompute, a hit whose team holds `AreaLevelOverrideMixin` is recomputed like any other, as official 3.4 (which has no such mixin) would (CMB-33).
+  - unit-tested: world-ability `a_team_area_level_override_leaves_the_server_damage_to_the_formula`
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team ability holds `AreaLevelOverrideMixin`, with a plain attack (no reaction); the log never says "the team's area level override is not modelled" and the HP bar moves by the client's numbers. Waits for a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's `teamAbilityGroupList`.
 - [ ] **CMB-30** Recompute the attacks 7.2 now maps but the server does not model: anim event attacks (`hashed_anim_event_id`), gadget damage actions, `TriggerAttackTargetMapEvent` and `bulletWane`.
   - unit-tested: resources `a_named_bullet_wane_steps_as_official`, `an_unnamed_bullet_wane_is_one_only_before_any_candidate_step`, `trigger_attack_target_map_event_reads_its_attack_by_target_type`, `anim_events_and_gadget_damage_actions_read_their_attack_info`; world-combat `a_bullet_wane_scales_the_normal_hit_before_defense`; world-ability `an_anim_event_attack_resolves_from_the_attacker_config`, `a_gadget_damage_action_resolves_from_the_gadget_pattern`, `a_bullet_wane_applies_only_to_a_bullet_attacker`, `a_target_map_event_resolves_by_the_hit_target_type`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with Kamisato Ayaka's normal attacks (anim events `ATK01` on); the HP bar moves by the numbers the client shows and the log has no "keeps the client damage" line for them.
@@ -6387,9 +6387,8 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
 - [ ] **CMB-32** The S4 damage side left: the resistance actions, the global sub shield, the shield that heals by absorbed damage and `ShieldAbsorbed` (the shield's server-side absorbed amount), and the damage mixins 7.2 still hides a field of (the `elementTypeModifier` ones are read, CMB-128).
   - partial: element, elite and global main shields built / global sub shield, heal-by-absorb, `ShieldAbsorbed`, resistance actions not built
   - blocked: client recovery (the 7.2 fields of those mixins)
-- [ ] **CMB-33** Decide whether the 7.2 client's damage formula reads the area level `AreaLevelOverrideMixin` overrides; until then a hit whose team holds it keeps the client's number.
-  - partial: the reaction level coefficient reads the overridden level / the rest of the formula not traced
-  - blocked: client recovery (045 open question: area level override, the non-reaction part)
+- [x] **CMB-33** The 7.2 client reads the area level `AreaLevelOverrideMixin` overrides only for its reaction level coefficients (045, 11-28-2026), so the server's level suppression ignores it.
+  - see also: CMB-133
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
