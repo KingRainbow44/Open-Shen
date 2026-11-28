@@ -26,6 +26,7 @@ use open_shen_transport::{Broker, BrokerError, Context, ServerId};
 use open_shen_types::{ClientSeq, CloseReason, Uid};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing::debug;
 
 use crate::routing::refuse::Refusal;
@@ -44,6 +45,8 @@ pub(crate) struct RoutingDeps {
     pub sdk_retry_window: Duration,
     pub login_deadline: Duration,
     pub zero_fresh_transfer_fields: bool,
+    /// Closed sessions' waits for a grant node may still return; the drain waits for them last.
+    pub late_aborts: TaskTracker,
     tunnels: Mutex<HashMap<ServerId, Reached>>,
 }
 
@@ -74,6 +77,7 @@ impl RoutingDeps {
             sdk_retry_window,
             login_deadline,
             zero_fresh_transfer_fields,
+            late_aborts: TaskTracker::new(),
             tunnels: Mutex::default(),
         }
     }
@@ -341,10 +345,14 @@ impl Routing {
                 login::abort_login(&self.deps, &self.context, uid, grant.epoch).await;
             }
             Phase::LoggingIn | Phase::Transferring { .. } => {
-                if let Some(grant) = late_grant(pending).await {
-                    let uid = logged_in_uid(handle);
-                    login::abort_login(&self.deps, &self.context, uid, grant.epoch).await;
-                }
+                let (deps, context) = (self.deps.clone(), self.context.clone());
+                let uid = logged_in_uid(handle);
+                // Off the session, so a slow node cannot hold the gate's shutdown drain.
+                self.deps.late_aborts.spawn(async move {
+                    if let Some(grant) = late_grant(pending).await {
+                        login::abort_login(&deps, &context, uid, grant.epoch).await;
+                    }
+                });
             }
             _ => {}
         }
