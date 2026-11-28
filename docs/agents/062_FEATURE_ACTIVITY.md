@@ -4934,6 +4934,17 @@ entry, set through admin):
   `GetSignInRewardReq`/`Rsp` and `OpActivityUpdateNotify` went into the protocol. Whether the
   7.2 client needs `OpActivityInfo`'s list at 4 to offer the double drop claim is not settled
   (no client read this round); DUN-96 and WLD-397 record that outcome against PRO-128.
+- [11-28-2026] (01:58:16) on `fix/player-quest-runtime-side-findings`: an activity watcher
+  showed past its total (1201711 at 2 of 1 in a run log). Official 3.4 never clamps a watcher in
+  `BaseWatcher::addProgress`; `BaseActivity::onWatcherProgressUpdate` deletes the watcher at its
+  first finish and keeps the id in `finished_watcher_id_set_`, and `fillWatcherProto` reports a
+  finished one at its `progress`. Here the engine keeps the finished watcher live (its saved
+  progress is the finished record), so `on_progressed` now drops an event whose `before` was
+  already at the total (no second notify, cond update or auto claim), and `watcher_info` reports
+  a finished watcher's `cur_progress` as its total, which also covers saves already past it. The
+  clamp stays out of the engine: achievement stage chains (067) read progress past the root's
+  target, and official battle pass cross missions keep theirs. Test
+  `progress_past_a_finished_watcher_s_total_reaches_no_one`, seen failing first.
 - [11-28-2026] Gate fix on `feat/feature-activity-sign-in-records`: player-core's daily refresh at
   spawn is dispatched after the login hooks and the burst, so the unconditional
   `OpActivityDataNotify` on `DailyRefresh` leaked ahead of `SetPlayerBornDataRsp` for a new player
@@ -4947,3 +4958,29 @@ entry, set through admin):
   activity id, the left count and the bonus rows. The list stays unmapped and empty, and DUN-96
   and WLD-397 no longer wait on it. The client's dungeon pick also takes
   `SOURCE_TYPE_RELIQUARY_DUNGEON` rows, which the server does not read (3.4 maps only the two).
+- [11-28-2026] Review fix on `fix/player-quest-runtime-side-findings`: the `before >= total` gate
+  above could not tell a watcher already finished when added from the re-add of a handled one,
+  and let a finished watcher that dropped below its total and climbed back finish again. The
+  reviewers' total-0 case (1517701, the only live 7.2 row with no `progress`) does not reach the
+  engine: `WatcherConfig::new` floors a total at 1, so it is 0 of 1 until its first step, unlike
+  official, where a 0 total finishes at add; the floor is engine-wide (061) and stays. A watcher a
+  refresh finishes at add goes through once. The gate is replaced by official's
+  `finished_watcher_id_set_`: `ActivityRecord::finished_watchers` (save field 21). `on_progressed`
+  ignores a watcher in the set and adds one at its finish before the notify, the cond update and
+  the auto claim; `watcher_info` shows a finished (or taken) watcher at its total and a live one
+  at its raw progress, the total always the row's (floored as the engine's) where the old
+  fallback for a watcher not live showed 1; `take_watcher_reward` and the `FINISH_WATCHER` cond
+  read the set, as official `takeWatcherReward` and `isWatcherFinished` do. The engine watcher
+  stays live, as the arena, slab and other kinds read its status. A save from before the set: at
+  spawn, before the re-add, a watcher saved at or past its total joins the set unnotified
+  (`restore_finished`); this also runs for a newer save, where it only matters when a pack update
+  lowered a total, which official would process as a first finish at add. A failed auto claim is
+  not retried, as official (no remain-reward mail here). Delivery's `raise_failed` keeps running
+  on every step: official `DeliveryActivity::onWatcherProgressUpdate` checks no finish either.
+  Tests `a_watcher_finished_when_added_reaches_the_client_once`,
+  `an_auto_grant_watcher_finished_when_added_is_claimed`,
+  `a_finished_watcher_that_drops_and_climbs_back_finishes_once`,
+  `a_finished_watcher_re_added_on_relog_stays_finished_and_silent` and
+  `a_save_from_before_the_finished_set_loads_a_watcher_at_its_total_as_finished`. The drop and
+  climb back test was seen failing first; the others assert the set the old gate lacked, and the
+  auto claim at add is a guard the old gate already met.

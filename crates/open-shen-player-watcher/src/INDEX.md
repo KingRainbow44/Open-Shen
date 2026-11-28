@@ -11,7 +11,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 
 - `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
   fires `WatcherProgressed` at once, others refresh), `add_all` (`add` for each, the combat
-  grants redone once at the end), `remove`, `progress`, `report`,
+  grants redone once at the end), `remove`, `progress`, `saved_progress` (a dormant watcher's
+  saved progress, before its owner re-adds it), `report`,
   `report_with` and `report_with_cx` (`Leaf` kinds only; the last hands the matcher a `Cx` with
   the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `add_raw` (official

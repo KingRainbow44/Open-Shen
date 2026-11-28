@@ -73,6 +73,9 @@ const FOREST_RENDEZVOUS_SHARE: &str = "Quest/Share/Q355ShareConfig.lua";
 const STORMTERROR_FIGHT: QuestId = QuestId(35722);
 /// Lists 35722's transmit point 1 at scene 3's `Q35707Player`.
 const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
+/// Point 1 of its share config is the placed `[3_340100040:x,y,z,...]` form.
+const PLACED_POINT_STEP: QuestId = QuestId(400428);
+const PLACED_POINT_SHARE: &str = "Quest/Share/Q4004ShareConfig.lua";
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
 /// 38003's quest actor asks for chest 70211021 by the statue; its drop 1010500 holds this tear.
 const STATUE_CHEST: QuestId = QuestId(38003);
@@ -182,6 +185,7 @@ impl Prologue {
                 || [
                     FOREST_RENDEZVOUS_SHARE,
                     STORMTERROR_SHARE,
+                    PLACED_POINT_SHARE,
                     STATUE_CHEST_SHARE,
                     SCENE_3_DUMMY_POINTS,
                 ]
@@ -834,6 +838,25 @@ fn the_stormterror_win_transmits_to_35722s_point_in_mondstadt() {
     assert_eq!(entering.dest.pos, Q35707_PLAYER);
     assert_eq!(entering.dest.rot, Vec3::new(0.0, 251.073, 0.0));
     assert_eq!(entering.reason, TransferReason::ClientTransmit);
+}
+
+#[test]
+fn a_placed_transmit_point_moves_the_player_to_its_own_pose() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(PLACED_POINT_STEP);
+
+    let rsp: QuestTransmitRsp = prologue.request(QuestTransmitReq {
+        point_id: 1,
+        quest_id: PLACED_POINT_STEP.0,
+        ..QuestTransmitReq::default()
+    });
+
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    let entering = prologue.world.get::<Entering>(prologue.player()).unwrap();
+    assert_eq!(entering.dest.scene_id, BIG_WORLD);
+    assert_eq!(entering.dest.pos, Vec3::new(3231.22, 483.676, 4261.957));
+    assert_eq!(entering.dest.rot, Vec3::new(0.0, 60.481, 0.0));
 }
 
 #[test]

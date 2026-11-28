@@ -19,6 +19,7 @@ use crate::info::{activity_info, schedule_list};
 use crate::kind::{ActivityKind, kind_of};
 use crate::record::{Activities, ActivityPhase, ActivityRecord};
 use crate::send_to;
+use crate::watcher::restore_finished;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Refreshed {
@@ -347,6 +348,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
         .collect();
     let data = world.resource::<GameData>().0.clone();
     for activity in open {
+        restore_finished(world, player, activity);
         add_watchers(world, player, &data, activity);
     }
 }

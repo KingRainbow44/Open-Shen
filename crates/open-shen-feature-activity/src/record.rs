@@ -33,6 +33,8 @@ pub struct ActivityRecord {
     pub end: UnixMillis,
     pub conds: BTreeMap<ActivityCondId, CondState>,
     pub taken_watchers: BTreeSet<u32>,
+    /// Official `finished_watcher_id_set_`: a watcher here never finishes again this schedule.
+    pub finished_watchers: BTreeSet<u32>,
     pub score: u32,
     /// Official `score_limit_`: 0 until a `SET_SCORE_LIMIT` exec names a limit row.
     pub score_limit: u32,
@@ -65,6 +67,7 @@ impl ActivityRecord {
             end,
             conds: BTreeMap::new(),
             taken_watchers: BTreeSet::new(),
+            finished_watchers: BTreeSet::new(),
             score: 0,
             score_limit: 0,
             taken_score_rewards: BTreeSet::new(),

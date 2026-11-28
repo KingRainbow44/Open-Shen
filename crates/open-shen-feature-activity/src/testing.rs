@@ -71,6 +71,8 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
+/// A `GENERAL_BANNER` whose two watchers count the permanent `NURSERY_LEVEL`, to 2.
+pub(crate) const NURSERY_BANNER: u32 = 5177;
 /// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
 pub(crate) const SUMMER: u32 = 2014;
 /// A `MISTTRIAL` with nothing else; schedule 1's level row is `MIST_TRIAL_LEVEL`.
@@ -96,6 +98,9 @@ pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
 /// Pays `NOT_MATERIAL` and three `GEM`.
 pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
+pub(crate) const NURSERY_WATCHER: u32 = 1_517_701;
+/// Auto-grant.
+pub(crate) const NURSERY_AUTO_WATCHER: u32 = 1_517_702;
 pub(crate) const AUTO_PARAM: u32 = 7;
 /// `SUMMER`'s accumulable exhibition watcher on `SUMMER_VALUE`, to 3.
 pub(crate) const SUMMER_ACCUMULATE: u32 = 12_014_002;
@@ -671,6 +676,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         watchers: vec![WATCHER, AUTO_WATCHER, DISUSED_WATCHER, MIXED_WATCHER],
         dungeons: vec![DUNGEON],
     };
+    let nursery_banner = NewActivityRow {
+        activity_id: NURSERY_BANNER,
+        activity_type: TypeName::Known(NewActivityType::GeneralBanner),
+        watchers: vec![NURSERY_WATCHER, NURSERY_AUTO_WATCHER],
+        ..NewActivityRow::default()
+    };
     let other = NewActivityRow {
         activity_id: OTHER,
         activity_type: TypeName::Known(NewActivityType::Dig),
@@ -883,6 +894,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(SUMMER_ACCUMULATE, accumulable, [SUMMER_VALUE, 0], 3),
         exhibition_watcher(SUMMER_SETTLE, settle, [SUMMER_RUN, 10], 2),
         exhibition_watcher(SUMMER_NURSERY, accumulable, [NURSERY_LEVEL, 0], 5),
+        exhibition_watcher(NURSERY_WATCHER, accumulable, [NURSERY_LEVEL, 0], 2),
+        ActivityWatcherRow {
+            is_auto_grant: true,
+            ..exhibition_watcher(NURSERY_AUTO_WATCHER, accumulable, [NURSERY_LEVEL, 0], 2)
+        },
         exhibition_watcher(AMUSEMENT_WATCHER, stage, [AMUSEMENT_STAGE, 0], 1),
         exhibition_watcher(V2_ROOM_WATCHER, room, [V2_ROOM_GALLERY, 0], 1),
         exhibition_watcher(V2_HARD_ROOM_WATCHER, room, [V2_ROOM_GALLERY, HARD], 1),
@@ -993,6 +1009,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let activities = vec![
         banner,
         other,
+        nursery_banner,
         summer,
         kind(EFFIGY, NewActivityType::Effigy),
         with_watchers(

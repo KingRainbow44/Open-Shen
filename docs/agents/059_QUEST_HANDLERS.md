@@ -2666,3 +2666,28 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   takes the main world scene encounter's `getLastZoneLevel` for any 0, so a blank or `0` level now
   gives `revise_level: None`, as a missing one did. Test
   `create_pattern_group_takes_the_last_zone_level_for_a_blank_or_zero_level`, seen failing first.
+- [11-28-2026] (01:58:16) on `fix/player-quest-runtime-side-findings`, from run logs:
+  - `QuestTransmitReq` for 400428 and 802104 point 1 answered retcode 5 (`NOT_FOUND_CONFIG`):
+    their share config `pos` is the placed form (`[3_340100040:3231.220,483.676,...]`), which
+    `rewriteQuestScript` already turns into a pose at load, but the handler looked the raw name
+    up again as a dummy point. It now moves the player to the point's resolved pose (official
+    `jumpToScene` with the point config's `pos` and `rot`); a point that never resolved answers
+    `FAIL`. The pose and rotation are the string's own only in the six-coordinate placed form:
+    the three-coordinate form (115 points in 7.2, e.g. 1400121's
+    `[3_4745:2637.436,463.472,4278.700]`) lands at rotation (0, 0, 0), where official copies the
+    numbered dummy point's (079#server-group-block-and-scene-lua). Unit test
+    `a_transmit_goes_to_the_points_placed_pose_and_never_to_an_unplaced_one`, seen failing
+    first, and pack test `a_placed_transmit_point_moves_the_player_to_its_own_pose`.
+  - 400428's finish exec `UNREGISTER_DYNAMIC_GROUP` 133405030 fails because no scene 3 block
+    lists the group and the pack has no script for it (also 133405031 and 133401651 of 4004);
+    official `getSceneIdByGroupId` fails on the same gap. No code change: missing server Lua,
+    dated under 079#server-group-block-and-scene-lua.
+  - `QuestDestroyNpcReq` for 4012's NPCs answers -1 because none was made by
+    `QuestCreateEntityReq` (no run log holds one). Official `onQuestDestroyNpcReq` answers -1
+    from `findNpcEntity` the same way, its map filled only by `createEntityFromClient`; QST-81
+    already records -1 as seen. No change.
+  - 802104 failed at once on a forced accept in scene 1204: its fail cond is `LEAVE_SCENE` 20226,
+    and official `Quest::onStart` runs `refreshProgress`, whose `LEAVE_SCENE` case sets 1 while
+    the current scene is not `params[0]`, so official fails it the same way. The step is meant to
+    start inside dungeon 1212 (802101 finishes on `ENTER_DUNGEON`); the forced accept outside it
+    is the cause. No change.

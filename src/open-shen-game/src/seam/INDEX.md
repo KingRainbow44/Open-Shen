@@ -439,9 +439,10 @@ and info hooks, and the moderation callout.
   `clear_unregistered_dynamic_saves` behind the registrations its quest rollbacks pushed.
 - `quest_transmit.rs`: The `QuestTransmitReq` handler (official `onQuestTransmitReq`): the quest
   row's parent must be running, the point is `quest_data[quest].transmit_points` of the parent's
-  share config in `QuestScripts` by `point_id`, and its dummy point of `scene_id` is the
-  destination of a `ClientTransmit` transfer, out of a dungeon too; a point in the other world
-  kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
+  share config in `QuestScripts` by `point_id`, and the pose it resolved to at load (a dummy
+  point or the placed `[scene_name:x,y,z,...]` form) in `scene_id` is the destination of a
+  `ClientTransmit` transfer, out of a dungeon too; a point that never resolved, in the other
+  world kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
 - `rand_task.rs`: Random tasks, official `SceneEncounterComp` and `SceneEncounterRandTask`:
   `RandTaskRules` from three const rows, `RandTaskEncounter` on each big world scene (never

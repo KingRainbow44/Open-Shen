@@ -22,7 +22,7 @@ use open_shen_player_core::event::PlayerEvent;
 
 pub use api::{
     Step, add, add_all, add_raw, finish, progress, remove, report, report_with, report_with_cx,
-    set_leaf_refresh,
+    saved_progress, set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
 pub use global::{on_current_avatar_changed, on_gcg_level_up};

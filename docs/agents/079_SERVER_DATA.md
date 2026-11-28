@@ -285,6 +285,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   group script without the point moves no one. `PlayerEnterSceneNotify` (down, 27748) with
   `enter_reason` 63 (draft transfer), after a lone owner's `DraftOwnerStartInviteRsp` or a
   `DraftInviteResultNotify` agreed, gives the point's `pos` for each player in turn.
+- [11-28-2026] 059: main quest 4004's groups 133405030, 133405031 and 133401651 (scene 3) are in
+  no block list and have no script, so 400427 to 400431's `NOTIFY_GROUP_LUA` and
+  `UNREGISTER_DYNAMIC_GROUP` execs on them fail. A `GroupSuiteNotify` (down, 22857) and the
+  `SceneEntityAppearNotify` (down, 4469) while 400421 to 400431 run give each group's suite and
+  members.
+- [11-28-2026] 059: official `rewriteQuestScriptData` resolves a placed transmit point
+  (`[3_4745:x,y,z]`) through `findDummyPointScriptConfig` to the scene's numbered dummy point
+  (`new_dummy_point_config_map`, from a server-side `scene<id>_dummy_points.lua`) and copies its
+  `pos` and `rot`. The pack has no numbered points, so the 115 three-coordinate points of the 7.2
+  share configs land at rotation (0, 0, 0). The own avatar's `SceneEntityAppearNotify` (down,
+  4469) `motion_info.rot` after each such point's `QuestTransmitRsp` (down, 3380) gives the
+  rotation.
 
 ### Common Lua module bodies
 

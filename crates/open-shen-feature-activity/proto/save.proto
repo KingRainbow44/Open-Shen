@@ -37,6 +37,8 @@ message ActivityRecordBin {
   bool notify_mail_sent = 19;
   // Official `score_limit_`.
   uint32 score_limit = 20;
+  // Ascending watcher id; official `finished_watcher_id_set_`.
+  repeated uint32 finished_watchers = 21;
 }
 
 message CondStateBin {

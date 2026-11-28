@@ -191,6 +191,12 @@ pub fn progress(world: &World, player: Entity, id: WatcherId) -> Option<WatcherP
     live(world, player, id).map(|state| state.progress())
 }
 
+/// Progress loaded from the save that no owner has re-added yet.
+pub fn saved_progress(world: &World, player: Entity, id: WatcherId) -> Option<u32> {
+    let watchers = world.get::<Watchers>(player)?;
+    watchers.dormant.get(&id).map(|saved| saved.cur)
+}
+
 /// Leaf entry for the common case: param 0 empty or equal to `param`, then `delta` added.
 pub fn report(world: &mut World, player: Entity, kind: WatcherTriggerType, param: u32, delta: u32) {
     report_with(world, player, kind, &(param, delta), default_matcher);
