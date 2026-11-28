@@ -11,7 +11,7 @@ use open_shen_lua::{
 };
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
-use open_shen_types::{BlockId, GroupId, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3};
+use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::aoi::{
     LoadAnchor, PlayerView, ViewState, VisionLevel, holds_group_vision_type,
 };
@@ -30,11 +30,11 @@ use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, dispatch, raise, raise_now};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
-    PatternGroupIndex,
+    MemberKind, PatternGroupIndex,
 };
 use crate::home::{HomeGroups, is_home_scene, overridden, reload_home};
 use crate::persist::{
-    BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters,
+    BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters, member_key,
     respawn_saved_monsters,
 };
 use crate::pool_tide::PoolMonsterTides;
@@ -272,6 +272,36 @@ pub fn last_refresh(world: &World, scene: Entity, id: GroupId) -> UnixMillis {
     let state = saved.components.get(GROUP_STATE.tag);
     let bin = state.and_then(|blob| GroupStateCompBin::decode(&blob.data).ok());
     UnixMillis(bin.map_or(0, |bin| bin.last_refresh_ms))
+}
+
+/// Official `isGroupMonsterAlive`'s kill check: the loaded group's records, else its saved bin's.
+pub fn is_monster_dead(world: &World, scene: Entity, id: GroupId, config: ConfigId) -> bool {
+    let key = (MemberKind::Monster, config);
+    let loaded = world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene, group: id });
+    if let Some(group) = loaded {
+        return world.get::<GroupRecords>(group).is_some_and(|records| {
+            records.dead.contains(&key) || records.oneoff_dead.contains_key(&key)
+        });
+    }
+    let Some(groups) = scene_groups(world, scene) else {
+        return false;
+    };
+
+    let saved = saved_envelope(world, scene, &groups, id);
+    let state = saved.components.get(GROUP_STATE.tag);
+    let Some(bin) = state.and_then(|blob| GroupStateCompBin::decode(&blob.data).ok()) else {
+        return false;
+    };
+    let oneoffs = bin
+        .oneoff_dead
+        .iter()
+        .filter_map(|record| record.member.as_ref());
+    bin.dead
+        .iter()
+        .chain(oneoffs)
+        .any(|member| member_key(member) == Some(key))
 }
 
 /// Deferred to a signal while a Lua call runs.

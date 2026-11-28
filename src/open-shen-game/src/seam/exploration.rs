@@ -58,7 +58,6 @@ use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_
 use open_shen_world_group::event::{GroupTarget, GroupsReplaced};
 use open_shen_world_group::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use open_shen_world_group::load;
-use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -1085,14 +1084,11 @@ fn is_alive(world: &World, scene_id: SceneId, group_id: GroupId, config: ConfigI
     let Some(scene) = scene_entity(world, scene_id) else {
         return true;
     };
-    let Some(group) = find_group(world, scene, group_id) else {
-        return !is_group_dead(world, scene, group_id);
-    };
+    if find_group(world, scene, group_id).is_none() && is_group_dead(world, scene, group_id) {
+        return false;
+    }
 
-    let key = (MemberKind::Monster, config);
-    world.get::<GroupRecords>(group).is_none_or(|records| {
-        !records.dead.contains(&key) && !records.oneoff_dead.contains_key(&key)
-    })
+    !load::is_monster_dead(world, scene, group_id, config)
 }
 
 fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) -> Vec<Candidate> {
@@ -1848,6 +1844,28 @@ suites = {
         assert!(!killed.is_alive);
         assert_eq!(u64::from(killed.next_refresh_secs), next);
         assert!(refreshed.is_alive);
+    }
+
+    #[test]
+    fn a_killed_enemy_stays_dead_until_its_refresh_once_its_group_unloads() {
+        let mut harness = Harness::new();
+        let loaded = harness.world.resource::<WallClock>().now().as_secs();
+        let first = member(
+            &harness.world,
+            harness.camp,
+            MemberKind::Monster,
+            ConfigId(1),
+        );
+        kill_monster(&mut harness.world, first.unwrap(), Some(OWNER));
+        harness.settle();
+
+        unload_group(&mut harness.world, harness.camp, UnloadReason::OutOfRange);
+        harness.settle();
+        let unloaded = harness.first_place();
+
+        assert!(!unloaded.is_alive);
+        let next = loaded + u64::from(REFRESH_SECS);
+        assert_eq!(u64::from(unloaded.next_refresh_secs), next);
     }
 
     #[test]
