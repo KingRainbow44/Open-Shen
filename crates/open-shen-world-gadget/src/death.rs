@@ -11,6 +11,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::{DIE, Gadget, report_death};
 use crate::gather::Gather;
+use crate::guest_ban::{GuestBanDrop, drop_players};
 
 /// A gadget killed through its HP; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,7 +27,7 @@ pub struct GadgetDied {
     pub gadget_id: GadgetId,
     pub group_id: GroupId,
     pub config_id: ConfigId,
-    /// The killer, else the world owner; official's nearby-player range is unrecovered.
+    /// The killer, else the world owner, less guests the script bans; the real range is unknown.
     pub owners: Vec<Uid>,
     /// The script's `drop_id`, rolled once.
     pub drop: Option<DropId>,
@@ -59,6 +60,12 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         .unwrap_or_default();
     let from = world.get::<FromGroup>(died.entity).copied();
     let owner = died.killer.unwrap_or(world.resource::<WorldOwner>().uid);
+    let owners = drop_players(
+        world,
+        died.entity,
+        GuestBanDrop::GADGET_DIE_LUA,
+        vec![owner],
+    );
     let event = GadgetDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
@@ -69,7 +76,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         gadget_id,
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
-        owners: vec![owner],
+        owners,
         drop: world.get::<DieDrop>(died.entity).map(|drop| drop.0),
         ability: died.ability.as_ref().map(|ability| ability.name.clone()),
     };
@@ -111,7 +118,7 @@ mod tests {
 
     use super::*;
     use crate::gather::Gathered;
-    use crate::testing::{CRATE, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER};
+    use crate::testing::{CRATE, GUEST, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -369,5 +376,30 @@ mod tests {
 
         assert_eq!(harness.events::<GadgetDied>().len(), 1);
         assert!(harness.events::<Gathered>().is_empty());
+    }
+
+    #[test]
+    fn a_guest_banned_gadget_drop_goes_to_the_world_owner_only() {
+        let mut owners = Vec::new();
+        for (ban, killer) in [(1, OWNER), (1, GUEST), (2, GUEST)] {
+            let script = format!("{}, guest_ban_drop = {ban}", crate_with_drop());
+            let (mut harness, _, gadget) = loaded(&script);
+            harness.add_guest();
+            let scene = harness.big_world();
+            harness.enter(GUEST, scene, AT);
+            let avatar = current_avatar(&harness.world, harness.player(killer)).unwrap();
+
+            kill(
+                &mut harness.world,
+                gadget,
+                HpReason::SubAvatar,
+                Some(avatar),
+            );
+            harness.settle();
+
+            owners.push(harness.events::<GadgetDied>()[0].owners.clone());
+        }
+
+        assert_eq!(owners, [vec![OWNER], vec![], vec![GUEST]]);
     }
 }

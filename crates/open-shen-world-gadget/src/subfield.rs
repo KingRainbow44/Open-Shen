@@ -12,6 +12,7 @@ use tracing::debug;
 
 use crate::error::SubfieldError;
 use crate::gadget::Gadget;
+use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::monster::Monster;
 use crate::trifle::{DropOrigin, drop_origin};
 
@@ -21,7 +22,7 @@ pub struct SubfieldDropped {
     /// `owner` is the first of `owners`; the seam lands a copy for each.
     pub origin: DropOrigin,
     pub drop: DropId,
-    /// The entity's scene players: the surround range is unrecovered.
+    /// The entity's scene players, less guests the script bans: the surround range is unrecovered.
     pub owners: Vec<Uid>,
 }
 
@@ -31,7 +32,7 @@ impl Event for SubfieldDropped {}
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SubfieldDropCount(pub u32);
 
-/// Official `Creature::internalDropSubfield`, without the per-player daily count or guest ban.
+/// Official `Creature::internalDropSubfield`, without the per-player daily count.
 pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<(), SubfieldError> {
     let (kind, id) = subfield_entity(world, entity).ok_or(SubfieldError::NotACreature(entity))?;
     let data = world.resource::<GameData>().0.clone();
@@ -52,7 +53,12 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         .ok_or(SubfieldError::NotInScene(entity))?
         .scene;
     // Official `getDropSurroundPlayers` has a range we never recovered; the scene is its superset.
-    let owners = players_in_scene(world, scene);
+    let players = players_in_scene(world, scene);
+    let ban = match kind {
+        SubfieldEntityType::Monster => GuestBanDrop::MONSTER_SUBFIELD,
+        SubfieldEntityType::Gadget => GuestBanDrop::GADGET_SUBFIELD,
+    };
+    let owners = drop_players(world, entity, ban, players);
     if owners.is_empty() {
         return Ok(());
     }
@@ -166,13 +172,19 @@ mod tests {
     }
 
     fn camp() -> Camp {
+        banned_camp(0, 0)
+    }
+
+    /// `camp` with the ore vein's and the hilichurl's `guest_ban_drop`.
+    fn banned_camp(ore_ban: u32, hilichurl_ban: u32) -> Camp {
         let source = format!(
-            "gadgets = {{ {{ config_id = 1, gadget_id = {ORE_VEIN}, \
+            "gadgets = {{ {{ config_id = 1, gadget_id = {ORE_VEIN}, guest_ban_drop = {ore_ban}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}, \
                {{ config_id = 2, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, \
                level = 1 }} }}\n\
              monsters = {{ {{ config_id = 3, monster_id = {HILI}, \
-               pos = {{ x = 150, y = 0, z = 155 }}, level = 1 }} }}\n\
+               guest_ban_drop = {hilichurl_ban}, pos = {{ x = 150, y = 0, z = 155 }}, \
+               level = 1 }} }}\n\
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ gadgets = {{ 1, 2 }}, monsters = {{ 3 }}, rand_weight = 100 }} }}\n"
         );
@@ -318,6 +330,64 @@ mod tests {
 
         assert_eq!(harness.world.get::<SubfieldDropCount>(ore), None);
         assert!(harness.events::<SubfieldDropped>().is_empty());
+    }
+
+    /// Each source dropped once, with the guest in the scene too.
+    fn coop_owners(camp: Camp) -> Vec<Vec<Uid>> {
+        let Camp {
+            mut harness,
+            ore,
+            hilichurl,
+            ..
+        } = camp;
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+
+        assert_eq!(drop_subfield(&mut harness.world, ore, "Ore_Dig"), Ok(()));
+        assert_eq!(
+            drop_subfield(&mut harness.world, hilichurl, "MoraDrop"),
+            Ok(())
+        );
+
+        dropped(&mut harness)
+            .into_iter()
+            .map(|drop| drop.owners)
+            .collect()
+    }
+
+    #[test]
+    fn a_guest_banned_subfield_drops_for_the_world_owner_only() {
+        let banned = coop_owners(banned_camp(2, 32));
+        let other_bits = coop_owners(banned_camp(1, 31));
+
+        assert_eq!(banned, [[OWNER], [OWNER]]);
+        assert_eq!(other_bits, [[OWNER, GUEST], [OWNER, GUEST]]);
+    }
+
+    #[test]
+    fn a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing() {
+        let Camp {
+            mut harness,
+            ore,
+            hilichurl,
+            ..
+        } = banned_camp(3, 63);
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+        let player = harness.player(OWNER);
+        harness.world.entity_mut(player).remove::<ScenePresence>();
+
+        assert_eq!(drop_subfield(&mut harness.world, ore, "Ore_Dig"), Ok(()));
+        assert_eq!(
+            drop_subfield(&mut harness.world, hilichurl, "MoraDrop"),
+            Ok(())
+        );
+
+        assert!(dropped(&mut harness).is_empty());
+        assert_eq!(harness.world.get::<SubfieldDropCount>(ore), None);
+        assert_eq!(harness.world.get::<SubfieldDropCount>(hilichurl), None);
     }
 
     fn run_action(harness: &mut Harness, target: Entity, name: &str) {

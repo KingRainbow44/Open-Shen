@@ -988,7 +988,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `OnDie` (`MonsterDieHooks`, 053's call).
 - [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
   `ScriptLib.DropSubfield`).
-- [ ] Subfields: the per-player daily count and the guest ban.
+- [ ] Subfields: the per-player daily count.
+- [x] The co-op guest drop ban (`guest_ban.rs`, WLD-408).
+- [ ] Guest ban bit 8 on the activity drop, once activity drops exist.
 - [x] `world_spawns.rs` with 046's `GroupOrigin::Overlay`.
 - [x] The game builds `overlay_groups` and inserts `OverlayGroups` only with the switch on.
 - [x] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule; tests first.
@@ -1690,3 +1692,37 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): open question 1 is closed: the version dump names every field of the
   route and route point types `SceneEntityAiInfo` 9 carries, all at base's numbers, so WLD-321
   waits only on its in-game checks.
+- [11-28-2026] (09:53:22) Co-op guest drop ban (`feat/world-monster-guest-drop-ban`), the
+  11-20-2026 (21:50:10) guest ban half; the daily count stays blocked (079#subfield-drops).
+  Design, test first. Official 3.4 group Lua sets `guest_ban_drop` on monsters and gadgets (79
+  7.2 group files: monsters mostly 63, gadgets 63, 1 or 3; 19 monsters write 1000100, whose low
+  bits 4 and 32 are what official tests). `Group::createMonster` and `createGadget` copy it into
+  the param, then `guest_ban_drop_`; a pool tide's fresh `MonsterParam` and every non-group spawn
+  carry 0. Bits, official `MonsterGuestBanDrop`: `DIE_EXP` 1 (no reader), `DIE_LUA` 2
+  (`dropDie`'s script `drop_id` or `drop_tag` roll), `DIE_EXCEL` 4 (`dropDie`'s excel
+  `killDropId`), `DIE_ACTIVITY` 8 (`activityDropOnMonsterDie`), `DROP_HP` 16 (`dropChangeHp`),
+  `SUBFIELD` 32 (`Monster::dropSubfield`); `GadgetGuestBanDrop`: `DIE_LUA` 1 (`Gadget::dropDie`'s
+  `drop_id`), `SUBFIELD` 2 (`Gadget::dropSubfield`). A set bit swaps that drop's players for
+  `owner_player_vec`: the world owner when among them, else nobody. A chest's `chest_drop_id`
+  ignores it.
+  - 019: `MonsterScript::guest_ban_drop` and `GadgetScript::guest_ban_drop`, `u32`, absent 0.
+    Pool tide candidates clear it with the drop.
+  - world-gadget `guest_ban.rs`: `GuestBanDrop(u32)` on a monster or gadget spawned with a
+    nonzero script value, the six read bits as constants, and `drop_players(world, entity, bit,
+    players)`, official's swap.
+  - `MonsterDied` keeps `owners` (boss chest, quests) and gains `script_drop_owners` (bit 2) and
+    `kill_drop_owners` (bit 4); the seam rolls each drop for its own list, the script drops first
+    as official. `MonsterHpDropped.owners` takes bit 16 and an empty list emits nothing (the
+    watermark still moves, as official). `GadgetDied.owners` takes gadget bit 1.
+    `drop_subfield` takes bit 32 or 2 by kind; nobody left drops and counts nothing, as official
+    returns before `++subfield_drop_num_`.
+  - Not built: bit 8 (no activity drop yet), the Lua `MonsterGuestBanDrop` and
+    `GadgetGuestBanDrop` tables (no 7.2 script reads them).
+  - Tests: lua `monsters_and_gadgets_read_their_guest_ban_drop_absent_as_zero`; world-gadget
+    `each_guest_ban_bit_keeps_its_own_death_drop_to_the_world_owner`,
+    `a_guest_banned_death_drop_with_the_world_owner_away_goes_to_nobody`,
+    `a_guest_banned_hp_drop_goes_to_the_world_owner_only`,
+    `a_guest_banned_gadget_drop_goes_to_the_world_owner_only`,
+    `a_guest_banned_subfield_drops_for_the_world_owner_only`,
+    `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`. Single player
+    is the unchanged older tests. In-game under WLD-408.

@@ -20,24 +20,31 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_subfield_dropped);
 }
 
-/// The script drop, then the excel kill drop.
+/// The script drop, then the excel kill drop, each for its own owners.
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let data = world.resource::<GameData>().0.clone();
     let script = script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level);
     let kill = died.kill_drop.map(|drop| (drop, 1));
-    for owner in &died.owners {
-        let origin = DropOrigin {
-            scene: died.scene,
-            pos: died.pos,
-            rot: died.rot,
-            source: died.entity_id,
-            born: GadgetBornType::MONSTER_DIE,
-            owner: *owner,
-            reason: ActionReasonType::MONSTER_DIE,
-            room: died.room,
+    let rolls = [
+        (script, &died.script_drop_owners),
+        (kill, &died.kill_drop_owners),
+    ];
+    for (roll, owners) in rolls {
+        let Some((drop, count)) = roll else {
+            continue;
         };
-        let level = player_level(world, *owner);
-        for (drop, count) in script.into_iter().chain(kill) {
+        for owner in owners {
+            let origin = DropOrigin {
+                scene: died.scene,
+                pos: died.pos,
+                rot: died.rot,
+                source: died.entity_id,
+                born: GadgetBornType::MONSTER_DIE,
+                owner: *owner,
+                reason: ActionReasonType::MONSTER_DIE,
+                room: died.room,
+            };
+            let level = player_level(world, *owner);
             drop_for(world, &origin, drop, count, level);
         }
     }

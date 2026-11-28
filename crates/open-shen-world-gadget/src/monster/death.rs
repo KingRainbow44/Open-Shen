@@ -18,6 +18,7 @@ use open_shen_world_scene::entity::{Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::DIE;
+use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::monster::hate::{engaged_players, in_monster_scene};
 use crate::monster::summon::on_summon_died;
 use crate::monster::{KillScore, Monster, MonsterKind, leaving_with, summons_alive_by};
@@ -38,6 +39,10 @@ pub struct MonsterDied {
     pub config_id: ConfigId,
     /// The engaged players, else the killer, else the world owner.
     pub owners: Vec<Uid>,
+    /// Who rolls `drop` or `drop_tag`: `owners` less guests the script bans.
+    pub script_drop_owners: Vec<Uid>,
+    /// Who rolls `kill_drop`, as `script_drop_owners`.
+    pub kill_drop_owners: Vec<Uid>,
     pub kind: MonsterKind,
     /// The script's `drop_id`.
     pub drop: Option<DropId>,
@@ -118,6 +123,19 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     };
     let at = world.get::<Transform>(monster).copied().unwrap_or_default();
     let from = world.get::<FromGroup>(monster).copied();
+    let owners = drop_owners(world, monster, killer);
+    let script_drop_owners = drop_players(
+        world,
+        monster,
+        GuestBanDrop::MONSTER_DIE_LUA,
+        owners.clone(),
+    );
+    let kill_drop_owners = drop_players(
+        world,
+        monster,
+        GuestBanDrop::MONSTER_DIE_EXCEL,
+        owners.clone(),
+    );
     let died = MonsterDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
@@ -128,7 +146,9 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         monster_id: state.monster_id,
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
-        owners: drop_owners(world, monster, killer),
+        owners,
+        script_drop_owners,
+        kill_drop_owners,
         kind: state.kind,
         drop: state.drop,
         drop_tag: state.drop_tag.clone(),
@@ -918,6 +938,88 @@ mod tests {
         assert_eq!(
             (died[1].killer, died[1].owners.as_slice()),
             (None, &[OWNER][..])
+        );
+    }
+
+    /// A hilichurl with a script drop and the given `guest_ban_drop`, the owner in its scene.
+    fn banned(ban: u32) -> (Harness, Entity) {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, drop_id = 3001, \
+               guest_ban_drop = {ban}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        (harness, monster)
+    }
+
+    #[test]
+    fn each_guest_ban_bit_keeps_its_own_death_drop_to_the_world_owner() {
+        let mut owners = Vec::new();
+        for ban in [0, 2, 4, 63] {
+            let (mut harness, monster) = banned(ban);
+            harness.add_guest();
+            let scene = harness.big_world();
+            let guest_avatar = harness.enter(GUEST, scene, AT);
+            let alert = MonsterAlert(BTreeSet::from([guest_avatar]));
+            harness.world.entity_mut(monster).insert(alert);
+
+            kill_monster(&mut harness.world, monster, Some(OWNER));
+            harness.settle();
+
+            let died = harness.events::<MonsterDied>().remove(0);
+            assert_eq!(died.owners, [OWNER, GUEST], "{ban}");
+            owners.push((died.script_drop_owners, died.kill_drop_owners));
+        }
+
+        let both = vec![OWNER, GUEST];
+        assert_eq!(
+            owners,
+            [
+                (both.clone(), both.clone()),
+                (vec![OWNER], both.clone()),
+                (both, vec![OWNER]),
+                (vec![OWNER], vec![OWNER]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_guest_banned_death_drop_with_the_world_owner_away_goes_to_nobody() {
+        let (mut harness, monster) = banned(63);
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+
+        kill_monster(&mut harness.world, monster, Some(GUEST));
+        harness.settle();
+
+        let died = &harness.events::<MonsterDied>()[0];
+        assert_eq!(died.owners, [GUEST]);
+        assert_eq!(
+            (died.script_drop_owners.len(), died.kill_drop_owners.len()),
+            (0, 0)
+        );
+    }
+
+    #[test]
+    fn a_guest_ban_leaves_a_lone_world_owner_every_drop() {
+        let (mut harness, monster) = banned(63);
+
+        kill_monster(&mut harness.world, monster, None);
+        harness.settle();
+
+        let died = &harness.events::<MonsterDied>()[0];
+        assert_eq!(
+            (
+                died.script_drop_owners.as_slice(),
+                died.kill_drop_owners.as_slice()
+            ),
+            (&[OWNER][..], &[OWNER][..])
         );
     }
 }

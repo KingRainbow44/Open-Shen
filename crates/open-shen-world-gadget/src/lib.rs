@@ -17,6 +17,7 @@ pub mod fish_pool;
 pub mod gadget;
 pub mod gather;
 pub mod gear;
+mod guest_ban;
 pub mod interact;
 mod kill_self;
 pub mod monster;
