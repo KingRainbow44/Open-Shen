@@ -205,7 +205,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `a_saved_block_comes_back_after_a_restart_and_a_login`, `player_data_encoding_matches_the_golden_bytes`, `block_data_encoding_matches_the_golden_bytes`
   - [x] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened and the Mora from it is still in the bag.
   - [x] **In-game:** as a guest, join another player's world, leave, return to your own world; a chest you opened in your world before joining is still opened.
-  - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
+  - [x] **In-game:** pick an apple and investigate a search point, stop the game server with Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - [x] **ACC-34** A shutdown (Ctrl-C) leaves every present player through the save, cuts save backoffs every second and waits up to `save_drain_timeout_ms`, reporting anything left unsaved; the clients show the server shutdown prompt.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
   - [x] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
@@ -3274,7 +3274,7 @@ Crates: script (`fns/group.rs`, `fns/log.rs`). Plans: 053. Milestones: M2.
     `flow_calls_drive_a_flow_group_and_refuse_a_plain_one`,
     `go_back_group_suite_returns_to_the_init_suite_only_with_an_end_suite`,
     `get_group_suite_reads_the_main_suite_and_loads_a_registered_group`
-  - [ ] **In-game:** walk into region 47012 of group 133001047 (scene 3, near x 1724, z -1525); its
+  - [x] **In-game:** walk into region 47012 of group 133001047 (scene 3, near x 1724, z -1525); its
     enter region trigger runs `AddExtraGroupSuite` and the suite 2 gadgets appear. Waits on its
     quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
 - [x] **WLD-164** Group timers and time axes (`CreateGroupTimerEvent`, `CancelGroupTimerEvent`,
@@ -4575,7 +4575,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     an `EvtCreateGadgetNotify`, then teleports to a waypoint in the same scene before it ends; the
     guest's gate trace shows no server `SceneEntityDisappearNotify` for its id before the host's
     own `EvtDestroyGadgetNotify` for it.
-  - [ ] **In-game:** in co-op, the guest stands next to a hilichurl archer the host's client
+  - [x] **In-game:** in co-op, the guest stands next to a hilichurl archer the host's client
     holds (the gate trace's authority notify names the host's peer for it) and the archer fires at
     the guest; each arrow's `EvtCreateGadgetNotify` comes from the host, its appear on the guest
     carries the host's `authority_peer_id`, and the arrows hit the guest.
@@ -6379,7 +6379,7 @@ Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exe
 - [x] **CMB-50** A burst start (`AvatarSkillStart`) empties the energy bar on the server too, with the skill start reason; `ReviveElemEnergy` and `ReviveElemEnergyMixin` add energy up to max.
   - unit-tested: world-ability `a_burst_start_drains_the_energy_and_a_charged_skill_costs_stamina`, `revived_energy_is_added_up_to_the_max`, `each_invoke_revives_base_energy_times_ratio`; world-combat `clearing_energy_sends_the_skill_start_reason`
   - [x] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and refills from particles afterwards.
-  - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy bar fills while it lasts and holds the same value after swapping avatars.
+  - [x] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy bar fills while it lasts and holds the same value after swapping avatars.
 - [x] **CMB-51** Special gauges (Mavuika's Fighting Spirit, Skirk's Serpent's Subtlety) take the 7.2 client's `ReviveSpecialEnergy` deltas (argument 25) clamped into their size, are never reached by particles, items or `ReviveElemEnergy`, are spent whole by a burst start unless free, and are saved as the avatar's energy; the `energy` command fills them.
   - unit-tested: world-combat `a_special_gauge_takes_deltas_clamped_into_its_size`, `element_energy_never_reaches_a_special_gauge`, `an_avatar_without_a_gauge_takes_no_special_energy`, `clearing_a_special_gauge_sends_the_skill_start_reason`, `a_special_gauge_is_the_burst_pool_but_no_element_energy`; world-ability `a_special_burst_start_spends_the_whole_gauge_unless_it_is_free`, `a_special_energy_delta_moves_the_gauge_within_its_size`
   - [x] **In-game:** with Skirk on the field, use her elemental skill; Serpent's Subtlety rises by 45 and drains while Seven-Phase Flash lasts, and after another skill fills it past 50 her burst is castable.
@@ -6581,7 +6581,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** with quest 35721 running (`quest clear 357 @<uid>`, then `quest accept 35721 @<uid>` if it did not come back), `tp 2252 216 -888 3` to the domain entrance by the Mondstadt fountain (scene 3 point 67), enter Stormterror's domain (dungeon 2004) and left-click at Dvalin; the Traveler fires wind blades that hit its weak points instead of plunging.
 - [x] **CMB-88** Talents: `ModifyAbility` specials land in the server override map (those under 7.2's unnamed `Hexenzirkel` condition left out), `UnlockTalentParam` in the talent params; under `[game.ability] use_server_override_map` (off) the server's overrides win.
   - unit-tested: world-ability `a_talent_modify_ability_resolves_percent_params`, `a_modify_ability_with_the_unnamed_condition_is_left_out`, `an_ability_granted_after_init_gets_only_the_server_talent_override`, `a_talent_change_refreshes_only_the_server_overrides`, `a_talent_removed_off_scene_rebuilds_the_server_overrides`, `a_talent_change_in_scene_only_overwrites_the_server_overrides`, `an_unlock_talent_param_lands_in_talent_params`, `a_talent_change_after_init_refreshes_the_owner`, `server_overrides_sync_over_the_client_ones_only_under_the_switch`
-  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second constellation through admin commands and drop him below 70% HP; Energy Recharge on the attributes page rises by 30%.
+  - [x] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second constellation through admin commands and drop him below 70% HP; Energy Recharge on the attributes page rises by 30%.
   - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the field, then use its skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
 - [x] **CMB-89** Monsters and gadgets get their common abilities in official `getAllCommonAbility` order (pre-affixes, the non-humanoid move list, config, elite, affixes, a monster's repeated entry once as the 7.2 client builds it) with excel feature tags; while the pack leaves `nonHumanoidMoveAbilities` unnamed a monster or moving gadget gets none, and a gadget whose move type 7.2 obfuscates gets none.
   - unit-tested: world-ability `a_monster_gets_pre_affixes_the_non_humanoid_list_config_elite_then_affixes`, `a_light_config_monster_leaves_out_light_weight_entries`, `a_monster_gets_no_abilities_while_the_non_humanoid_list_is_unnamed`, `a_monster_gets_its_excel_feature_tags_even_without_abilities`, `a_moving_gadget_gets_the_non_humanoid_list_before_its_config`, `a_mixin_drive_gadget_gets_the_non_humanoid_list_first`, `a_gadget_with_an_obfuscated_move_gets_no_abilities`, `a_still_gadget_gets_its_config_even_with_the_list_unnamed`, `a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities`, `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client`, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`
@@ -6695,8 +6695,8 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - [ ] **In-game:** fight a deep-sea drake with low energy and let its energy-draining attack land; the avatar's energy drains first, then it loses HP, and an invincible avatar (mid-dash) keeps its HP.
 - [x] **CMB-106** `ReviveAvatar` leaves a pending revive on a dead target; `ReviveDeadAvatar` revives every dead field avatar of the target's player with the `HealHP` amount and, under `isReviveOtherPlayerAvatar`, every other player's within `range`.
   - unit-tested: world-ability `revive_avatar_leaves_a_pending_revive_on_a_dead_target`, `revive_dead_avatar_revives_every_dead_avatar_of_the_targets_player`, `revive_dead_avatar_reaches_other_players_in_range_behind_its_switch`, `revive_dead_avatar_revives_nobody_without_the_target_players_location`
-  - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use Qiqi's burst; the fallen avatar returns to the party with half its max HP.
-  - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host, with Qiqi at constellation 6, use her burst while its constellation 6 cooldown is ready, standing within 40 m of the guest; the guest's avatar returns to the field, and one standing farther away stays down.
+  - [x] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use Qiqi's burst; the fallen avatar returns to the party with half its max HP.
+  - [x] **In-game:** in co-op, let the guest's avatar fall, then have the host, with Qiqi at constellation 6, use her burst while its constellation 6 cooldown is ready, standing within 40 m of the guest; the guest's avatar returns to the field, and one standing farther away stays down.
 - [x] **CMB-107** Global values: client writes to `SGV_` keys are ignored, server global values (`SGV_` keys only) reach every scene player and seed unseen entities without a notify, `ServerUpdateGlobalValueNotify` adds or sets values the server does not keep, server dynamic values are never synced; the code switch `use_server_dynamic_value` (off, no config key, so no in-game check) reads a server value first.
   - unit-tested: world-ability `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`, `an_omitted_float_value_is_stored_as_zero`, `adding_a_server_global_value_creates_it_unclamped_then_floors_the_sum_at_zero`, `adding_to_an_sgv_key_held_as_a_dynamic_value_sums_the_single_map`, `a_server_global_value_reaches_every_scene_player`, `a_global_value_update_carries_delta_or_value_to_one_player_and_keeps_nothing`, `a_key_without_the_sgv_prefix_is_refused`, `seeding_keeps_the_sgv_keys_and_sends_nothing`, `a_server_dynamic_value_sends_nothing_and_stays_out_of_the_client_maps`, `a_scene_value_names_the_scene_entity`, `a_key_reads_the_override_then_the_special_then_global_values_then_a_fight_prop`, `a_server_override_is_read_first_only_under_the_switch`, `a_server_global_value_is_read_only_under_the_switch`, `a_server_dynamic_value_overrides_the_client_value_only_under_the_switch`
 - [x] **CMB-108** Server override map setters: `SetOverrideMapValue` (a limited value clamped into the server map only), `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue` (a value outside the range refused) and `ResetAbilitySpecial`.
@@ -9105,7 +9105,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     list does.
 - [x] **FEA-88** The own profile's co-op state reads the `IsMpModeAvailable` prop.
   - unit-tested: feature-social `the_own_detail_carries_the_players_co_op_availability`
-  - [ ] **In-game:** enter a story quest domain (plot domain 1001) and leave it; in the domain the gate
+  - [x] **In-game:** enter a story quest domain (plot domain 1001) and leave it; in the domain the gate
     trace's `PlayerPropNotify` carries `IsMpModeAvailable` (10018) 0 and the HUD 1P co-op icon has its
     red mark, after leaving 10018 is 1 and the mark is gone (no 7.2 profile screen reads 10018).
 - [x] **FEA-89** Profile changes (signature, picture, showcase) republish the player's brief, so friends see them; multi keeps the brief of the newest login and publish, whatever the region clock says.
