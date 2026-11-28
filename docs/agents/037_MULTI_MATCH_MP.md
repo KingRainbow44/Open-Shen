@@ -604,8 +604,9 @@ Room life:
    `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and both units' decks, then pushes `MatchTeamFormed` with
    the duel's brief to each player's game, where 074's `duel::on_match_formed` takes it.
    Every create fills 076's `DuelSetup.timers` from `[multi.gcg.operation_timers]` (default
-   none); the engine takes the rule row's own timers first (076, `RuleConfig::timers`), so this
-   config only times a rule without them.
+   none). It is an operator override: set, it times every duel in place of the rule row's own
+   timers (076, `RuleConfig::timers`); unset, each duel runs its row's timers, and a row without
+   them runs none, as official.
 2. **Init** (`gcg.duel.init`, topic): each player's client finishes loading; when every player
    seat is `Ready`, `Duel::start` runs and the first packs go out. Not ready within the rule's
    `initTimeOut` (076's `RuleConfig::init_timeout_ms`; official `GCGPhaseStart` arms it for the
@@ -851,8 +852,9 @@ linger_ms = 60000
 
 They deserialize into `MatchConfig` and `GcgConfig` (`serde(default, deny_unknown_fields)`), the
 `r#match` and `gcg` fields of 036's `MultiConfig`; `GcgConfig::operation_timers` is an
-`Option<PhaseTimers>` copied into every `DuelSetup.timers`. The init timeout has no key: it is always the
-rule's `initTimeOut`, which 076 carries as `RuleConfig::init_timeout_ms` (no engine wait uses it).
+`Option<PhaseTimers>` copied into every `DuelSetup.timers`, overriding the rule row's timers. The
+init timeout has no key: it is always the rule's `initTimeOut`, which 076 carries as
+`RuleConfig::init_timeout_ms` (no engine wait uses it).
 
 ## Persistence
 

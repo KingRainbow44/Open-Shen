@@ -317,8 +317,12 @@ special phases entered from inside another and returned from; `Fin` is terminal.
   `UpdateController` after the AI's action ("It is not your turn"). Statically, its queued
   phase change skips the done check when the phase stays the same, and applying it sets the
   allow map and re-enters the current phase object instead of building a new one.
-- End: end-phase triggers in board order for `first` then the other, each side draws
-  `drawCardNum` (2 in rules 1 to 3), then the round increases (`DuelDataChange`). Rounds start at
+- End: official `switchHand` turns `current` to the other side even after the last pass, so the
+  End Phase belongs to the first passer: its end-phase triggers in board order, then the other
+  side's, Electric Shocks in the same order, each side draws `drawCardNum` (2 in rules 1 to 3),
+  current side first (`GCGPhaseEnd::onPhaseEnter`), then the round increases (`DuelDataChange`)
+  and round counts drop on the current side's board, then the other's (`onRoundChange` walks
+  `foreachCardOnControllerId` per side). Rounds start at
   1, and as official `GCGPhaseEnd::onPhaseExit` the duel ends with `EndReason::RoundLimit` and no
   winner once the round reaches `CONST_VALUE_GCG_ROUND_LIMIT` (15), so after round 14's End.
 - Draws stop at the rule's `handCardLimit` (10 in 7.2): a card drawn into a full hand leaves
@@ -341,8 +345,9 @@ choices. A side still waiting after its operation (another reroll) restarts its 
 whose base and pool are both 0 does not run. A running timer that stops (its side operated, a
 new wait began, the duel ended) sends `OpTimer` with `begin` and `deadline` 0, as official
 `tryStop`. The lengths come from the rule row (`RuleConfig::timers`, official
-`GCGGameMode::init` copying the row's four times), else from `DuelSetup.timers` (`PhaseTimers`),
-which multi fills from its config; a row and a setup without them time nothing (Data).
+`GCGGameMode::init` copying the row's four times) unless `DuelSetup.timers` (`PhaseTimers`) is
+set: multi fills it from its config as an operator override, which then times every duel in place
+of the row's own. Unset, a row without timers times nothing, as official (Data).
 
 ### Operations
 
@@ -409,14 +414,17 @@ pub(crate) enum Action {
    and leaves the refusal to the skill's own checks. The first side is the duel's current
    controller, not the event's side (`GCGSkillLogic::trigger` creates the action on
    `getCurControllerId`). Collection checks only the trigger type (`isPreCanTriggerSkill`); each
-   trigger's condition is read when it runs. So Suanni's Bringer of Blessing, equipped before
-   the Burst's 113162, heals her from 3 to 5 before 113162 reads her HP, and 113162 then
-   pierces her for 1 (the pack test now expects 4, the fallback order gave 5).
+   trigger's condition is read when it runs. So Gaming's Bringer of Blessing, equipped before
+   the Burst's 113162, heals him from 3 to 5 before 113162 reads his HP, and 113162 then
+   pierces him for 1 (the pack test now expects 4, the fallback order gave 5).
 4. Triggered actions go to the front of the queue in that order, so a reaction to an effect
    resolves before the next effect of the same skill.
 5. After the queue empties: defeated characters are processed (usage tokens, `CharacterDie`
    triggers), then the win check (all characters of a side defeated), then a `Die` phase if an
-   active character fell.
+   active character fell. Official `GCGGameMode::onCardDie` differs: a side left with no
+   character breaks the running triggers at once (`setIsNeedBreakForSpecialAsk`, `toFinPhase`),
+   so of two lethal End Phase hits the first one's side wins where the engine draws. Not built:
+   it needs the defeat check moved into the queue, ahead of `CharacterDefeated` revives.
 6. More than 4,096 actions in one resolve ends the duel with `EndReason::Effect` and an
    `error!` naming the last card (agent): an infinite trigger loop is a content bug.
 
@@ -440,7 +448,9 @@ Pipeline, in order, as official `GCGSkillLogic::doDamage` (`skill/gcg_skill_logi
 
 1. Element change: `AttachPhysicDamageToElement` turns Physical damage only, as official
    `getElementRevise` runs only for `GCG_ELEMENT_PHYSIC`; `SetDamageElement` (a summon's own
-   element) turns any non-piercing damage of the card.
+   element) turns any non-piercing damage of the card. The first converter in board order wins:
+   official `GCGEffectAttachPhysicDamageToElement::doEffect` sets `is_ignore_after_effect`, and
+   `GCGCard::doAllSkills` then skips every later card sharing the result.
 2. Aura and reaction (`reaction.rs`): the target's aura and the incoming element look up
    `GCGElementReactionExcelConfigData` (`elementType1`, `elementType2` to a reaction id), limited to
    the rule's `elementReactionList`. A reaction adds the `DamageRevise` effects of the reaction
@@ -1588,8 +1598,8 @@ not playable. Varesa (1415) and Gaming (1316), whose decks all hold Iansan, are 
 - `Modifier::ConvertReaction { to }`: while its card is in play, a reaction set off on a character
   of the holder's opponent, on the element pair of reaction row `to`, is reaction `to` instead.
 - `CardMark::ElectricShock` (card 204): stacks on a hand card. Once both sides' End Phase triggers
-  are done, each hand card holding it, first side first, deals its stacks as Piercing to its
-  owner's living character with the most HP, the first in deck order on a tie.
+  are done, each hand card holding it, current side (the first passer) first, deals its stacks as
+  Piercing to its owner's living character with the most HP, the first in deck order on a tie.
 - `Target::OpponentHighestHp`: the opponent's living character with the most HP, the first of a
   tie (Flins's passive).
 - `Condition::HandMatching { filter, cmp, value }`: the owner's hand cards a `CardFilter` takes
@@ -1933,7 +1943,7 @@ pub struct DuelSetup {
     pub rule: RuleId,
     pub first: FirstHand,
     pub seats: [SeatSetup; 2],                 // index = Controller::index()
-    pub timers: Option<PhaseTimers>,           // multi's configured fallback, default None
+    pub timers: Option<PhaseTimers>,           // multi's operator override, default None
 }
 pub enum FirstHand { Random, Fixed(Controller) }
 pub struct SeatSetup {
@@ -2427,7 +2437,7 @@ resolution order; `GameOver` is the last message of the last pack.
 | `GCGSkillExcelConfigData` | costList, energyRecharge, skillTagList, skillJson | exists |
 | `GCGCostExcelConfigData`, `GCGTagExcelConfigData`, `GCGTokenDescConfigData` | enums | exist |
 | `GCGDeckExcelConfigData` | NPC decks, initHpList | exists |
-| `GCGRuleExcelConfigData` | drawCardNum, elementReactionList, initTimeOut; hand sizes; timers | hand sizes read through their scrambled keys (below); timer keys located by value but not read, config instead |
+| `GCGRuleExcelConfigData` | drawCardNum, elementReactionList, initTimeOut; hand sizes; timers | hand sizes read through their scrambled keys (below); the four timer keys read into `RuleConfig::timers` (below), which multi's `operation_timers` overrides when set |
 | `GCGElementReactionExcelConfigData` | reaction matrix | exists |
 | `GCGGameExcelConfigData` | rule and decks per game id | exists |
 | `ConstValueExcelConfigData` | `CONST_VALUE_GCG_*` limits | exists, names clean |
@@ -2452,9 +2462,10 @@ of the turn event's `Init` (7.2 0x1497E4E70), whose 2.8 original reads
 `Init(uint targetID, Vector3 anchorPos, Vector3 targetPos, float turnTime, uint curveIndex)`, so
 `PNKOHBGIJPM` is `turnTime` and `PPHOAOPGFGF` (getter 0x1478C58D0) the tail scale time. The
 rule row's four times go into `RuleConfig::timers` (seconds to ms; `None` when all four are 0,
-as official starts no timer at a total of 0), and `Duel::new` takes them before
-`DuelSetup.timers`, so rule 1 (the PvP games) runs official timers and rules 2 and 3, which
-carry none, fall back to multi's config (default none). The draw counts stay unordered: the
+as official starts no timer at a total of 0), and `Duel::new` takes them unless
+`DuelSetup.timers` is set, so with multi's override unset (the default) rule 1 (the PvP games)
+runs official timers and rules 2 and 3, which carry none, run no timer; the override, when set,
+times every duel instead. The draw counts stay unordered: the
 client's rule config reads neither (no getter), so they are server-only and equal on every row.
 
 ### Reminder: authoring card behaviour from the text maps
@@ -2647,8 +2658,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [ ] Stage 4 (pack repository): the tavern NPC deck trees and `AiDecks.json`, once captures
   exist (`079#gcg-ai-trees-and-timing`); then load them into `AiTrees` from the pack.
 - [x] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime`, then
-  read the rule's timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the
-  fallback for a row without them. The order of `AGHKEPGNNDE` and `NMIOMMNKBEF` stays
+  read the rule's timer keys into `RuleConfig` through 017 aliases. `DuelSetup.timers` (multi's
+  `operation_timers`) overrides them when set (orchestrator decision: official is the default,
+  operator settings override). The order of `AGHKEPGNNDE` and `NMIOMMNKBEF` stays
   unconfirmed: the client never reads them, and both are 5 on every row.
 - [ ] Full gate from `rust.md` after each stage.
 - [x] Stage 5: `preview.rs`, the skill and switch previews on a clone, tests first; multi sends
@@ -3296,3 +3308,11 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   moving from 5 HP to 4; rule 3's text recovered, still refused (Rule 3 reactions (7.2)).
   `RULES_REVISION` is 23. Tests seen failing first. In-game checks under GCG-54 and GCG-58, not
   run.
+- [11-27-2026] (14:51:21) `feat/feature-gcg-client-recovery` (review fixes): the End Phase now
+  belongs to the first passer, as official `switchHand` turns `current` after the last pass: its
+  triggers, Electric Shocks and draws go first, and round counts drop on the current side's board
+  first (Phases and turns, End). `[multi.gcg.operation_timers]` is an operator override of the
+  rule row's timers instead of a fallback (Phases and turns), and the rule timers are in the
+  fingerprint. The element change keeps the first converter, confirmed against official (Damage
+  and reactions, step 1); two lethal End Phase hits still draw (Resolution, step 5).
+  `RULES_REVISION` is 24. Tests seen failing first. In-game check under GCG-48, not run.
