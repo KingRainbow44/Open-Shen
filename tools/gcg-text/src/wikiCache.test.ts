@@ -1,9 +1,15 @@
-import { expect, it } from "bun:test";
+import { afterEach, expect, it, jest, spyOn } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { tempDir, writeJson } from "./testing.ts";
-import { type WikiRequest, category, page, slug } from "./wikiCache.ts";
+import {
+    type WikiRequest,
+    category,
+    fandomRequest,
+    page,
+    slug
+} from "./wikiCache.ts";
 
 const offline: WikiRequest = async (params) => {
     throw new Error(`unexpected request ${JSON.stringify(params)}`);
@@ -108,4 +114,49 @@ it("fetches every batch of a category listing once", async () => {
         cmtitle: "Category:Genius Invokation TCG Cards"
     });
     expect(asked[1]).toMatchObject({ cmcontinue: "next" });
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+});
+
+it("retries a request the wiki answered with a 5xx once, a second later", async () => {
+    jest.useFakeTimers();
+    const root = await tempDir();
+    await writeJson(join(root, "meta", ".rate"), 0);
+
+    const sent: number[] = [];
+    const replies = [
+        new Response("", { status: 503 }),
+        Response.json({ parse: { title: "Ice Lotus" } })
+    ];
+    const answer = async () => {
+        sent.push(Date.now());
+        const reply = replies[sent.length - 1];
+        if (reply === undefined) {
+            throw new Error("a third request");
+        }
+
+        return reply;
+    };
+    spyOn(globalThis, "fetch").mockImplementation(
+        Object.assign(answer, { preconnect: fetch.preconnect })
+    );
+
+    const reply = fandomRequest(root)({ action: "parse", page: "Ice Lotus" });
+    let settled = false;
+    reply.finally(() => (settled = true)).catch(() => undefined);
+    while (!settled) {
+        await new Promise((resume) => setImmediate(resume));
+        jest.advanceTimersByTime(100);
+    }
+
+    expect(await reply).toEqual({ parse: { title: "Ice Lotus" } });
+    expect(sent.length).toBe(2);
+    expect((sent[1] ?? 0) - (sent[0] ?? 0)).toBeGreaterThanOrEqual(1000);
+    const stamp = await readFile(join(root, "meta", ".rate"), "utf8");
+    expect(Math.round(Number(stamp) * 1000)).toBeGreaterThanOrEqual(
+        sent[1] ?? Infinity
+    );
 });

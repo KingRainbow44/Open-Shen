@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { FFIType, dlopen } from "bun:ffi";
+import { type FileHandle, mkdir, open, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { readJson } from "./json.ts";
@@ -38,7 +39,16 @@ interface CategoryReply {
 const API = "https://genshin-impact.fandom.com/api.php";
 const USER_AGENT = "gcg-text/1.0";
 const REQUEST_GAP_MS = 1000;
+const REQUEST_TIMEOUT_MS = 30_000;
+const SERVER_ERROR = 500;
 const SLUG_LENGTH = 180;
+const LOCK_EX = 2;
+const STAMP_BYTES = 64;
+
+// Linux only, as is the flock the other cache users take on `meta/.rate`.
+const libc = dlopen("libc.so.6", {
+    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 }
+});
 
 /** The cache's file name for a title; other cache users rely on the same rule. */
 export function slug(title: string): string {
@@ -132,27 +142,53 @@ export function fandomRequest(root: string): WikiRequest {
     const rateFile = join(root, "meta", ".rate");
 
     return async (params) => {
-        // Without the lock the other cache users take, two processes may share a second.
-        const last = Number(await readFile(rateFile, "utf8").catch(() => "0"));
-        const wait = last * 1000 + REQUEST_GAP_MS - Date.now();
-        if (wait > 0) {
-            await Bun.sleep(wait);
-        }
-
         const query = new URLSearchParams({ ...params, format: "json" });
-        const response = await fetch(`${API}?${query}`, {
-            headers: { "User-Agent": USER_AGENT }
-        });
-        await mkdir(join(root, "meta"), { recursive: true });
-        await writeFile(rateFile, String(Date.now() / 1000));
-        if (!response.ok) {
-            throw new Error(
-                `wiki API answered ${response.status} for ${query}`
-            );
-        }
+        await mkdir(dirname(rateFile), { recursive: true });
 
-        return response.json();
+        const rate = await open(rateFile, "a+");
+        try {
+            if (libc.symbols.flock(rate.fd, LOCK_EX) !== 0) {
+                throw new Error(`could not lock ${rateFile}`);
+            }
+
+            const url = `${API}?${query}`;
+            let response = await spacedFetch(rate, url);
+            if (response.status >= SERVER_ERROR) {
+                response = await spacedFetch(rate, url);
+            }
+            if (!response.ok) {
+                throw new Error(
+                    `wiki API answered ${response.status} for ${query}`
+                );
+            }
+
+            const reply: unknown = await response.json();
+            return reply;
+        } finally {
+            await rate.close();
+        }
     };
+}
+
+/** Waits out the gap since the stamp in `rate`, fetches, then stamps; `rate` must be locked. */
+async function spacedFetch(rate: FileHandle, url: string): Promise<Response> {
+    const stamp = Buffer.alloc(STAMP_BYTES);
+    const { bytesRead } = await rate.read(stamp, 0, stamp.length, 0);
+    const last = Number(stamp.toString("utf8", 0, bytesRead));
+    const wait = last * 1000 + REQUEST_GAP_MS - Date.now();
+    if (wait > 0) {
+        await Bun.sleep(wait);
+    }
+
+    try {
+        return await fetch(url, {
+            headers: { "User-Agent": USER_AGENT },
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        });
+    } finally {
+        await rate.truncate(0);
+        await rate.write(String(Date.now() / 1000), 0);
+    }
 }
 
 function pagePath(cache: WikiCache, title: string): string {
