@@ -33,6 +33,7 @@ pub enum NewActivityActionType {
     CloseWinterCampContent,
     CloseFindHilichurlStage,
     OpenVintageOpenBooth,
+    SetScoreLimit,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -65,6 +66,7 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_CLOSE_WINTER_CAMP_CONTENT" => Self::CloseWinterCampContent,
             "NEW_ACTIVITY_ACTION_CLOSE_FIND_HILICHURL_STAGE" => Self::CloseFindHilichurlStage,
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_OPEN_BOOTH" => Self::OpenVintageOpenBooth,
+            "NEW_ACTIVITY_ACTION_SET_SCORE_LIMIT" => Self::SetScoreLimit,
             _ => return None,
         };
 
@@ -187,6 +189,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_VINTAGE_OPEN_BOOTH"),
             Some(NewActivityActionType::OpenVintageOpenBooth)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_SET_SCORE_LIMIT"),
+            Some(NewActivityActionType::SetScoreLimit)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

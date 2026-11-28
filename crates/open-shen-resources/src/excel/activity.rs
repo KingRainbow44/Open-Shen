@@ -29,6 +29,7 @@ const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json
 const COND_EXCEL: &str = "ExcelBinOutput/NewActivityCondExcelConfigData.json";
 const WATCHER_EXCEL: &str = "ExcelBinOutput/NewActivityWatcherConfigData.json";
 const SCORE_REWARD_EXCEL: &str = "ExcelBinOutput/NewActivityScoreRewardExcelConfigData.json";
+const SCORE_LIMIT_EXCEL: &str = "ExcelBinOutput/NewActivityScoreLimitExcelConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/NewActivityPushTipsConfigData.json";
 const TREASURE_SEELIE_REGION_EXCEL: &str =
     "ExcelBinOutput/TreasureSeelieRegionExcelConfigData.json";
@@ -411,6 +412,26 @@ pub struct ScoreRewardRow {
 }
 
 impl Row for ScoreRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `NewActivityScoreLimitExcelConfigData`, the row a `SET_SCORE_LIMIT` exec names.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScoreLimitRow {
+    pub id: u32,
+    #[serde(rename = "activityID")]
+    pub activity_id: u32,
+    /// Scrambled in 7.2, the row's one field besides the ids.
+    #[serde(alias = "EFOPAOLAGCL")]
+    pub limit_value: u32,
+}
+
+impl Row for ScoreLimitRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -943,6 +964,7 @@ pub struct ActivityTables {
     pub cond_groups: Table<ActivityCondGroupRow>,
     pub watchers: Table<ActivityWatcherRow>,
     pub score_rewards: Table<ScoreRewardRow>,
+    pub score_limits: Table<ScoreLimitRow>,
     pub push_tips: Table<ActivityPushTipsRow>,
     pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
     /// Read by 051's coin collect gallery.
@@ -1016,6 +1038,7 @@ impl ActivityTables {
             cond_groups: table(pack, COND_GROUP_OVERLAY, &mut errors),
             watchers: table(pack, WATCHER_EXCEL, &mut errors),
             score_rewards: table(pack, SCORE_REWARD_EXCEL, &mut errors),
+            score_limits: table(pack, SCORE_LIMIT_EXCEL, &mut errors),
             push_tips: table(pack, PUSH_TIPS_EXCEL, &mut errors),
             treasure_seelie_regions: table(pack, TREASURE_SEELIE_REGION_EXCEL, &mut errors),
             coin_collect_levels: table(pack, COIN_COLLECT_LEVEL_EXCEL, &mut errors),
@@ -1069,6 +1092,7 @@ impl ActivityTables {
             self.cond_groups.len(),
             self.watchers.len(),
             self.score_rewards.len(),
+            self.score_limits.len(),
             self.push_tips.len(),
             self.treasure_seelie_regions.len(),
             self.coin_collect_levels.len(),
@@ -1295,6 +1319,18 @@ mod tests {
         let row: ActivityPushTipsRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.push_tips_id, row.activity_id), (2014001, 2014));
+    }
+
+    #[test]
+    fn a_score_limit_row_reads_its_scrambled_limit() {
+        let json = r#"{"EFOPAOLAGCL": 1800, "activityID": 5023, "id": 5023002}"#;
+
+        let row: ScoreLimitRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.activity_id, row.limit_value),
+            (5023002, 5023, 1800)
+        );
     }
 
     #[test]
