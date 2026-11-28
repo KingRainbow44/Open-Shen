@@ -12,22 +12,22 @@ use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, V
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityConfigs, AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow,
-    BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
-    ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow, ConstValues,
-    CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EntityAbility, EnvAnimalGatherRow,
-    ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
-    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
-    InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
-    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
-    PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack, RotType,
-    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
-    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    BlossomRefreshRow, BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
+    ChestDrops, ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow,
+    ConstValues, CurveInfo, DropTables, DungeonChallengeRow, DungeonTables, EntityAbility,
+    EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
+    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
+    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
+    MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash,
+    PathHashIndex, PathHashRow, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow,
+    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
+    SceneRow, SceneTables, ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig,
+    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
-    ItemCount, ItemId, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis,
-    Vec2, Vec3,
+    ItemCount, ItemId, ItemLimitType, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType,
+    Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
@@ -172,6 +172,8 @@ pub(crate) const NPC: NpcId = NpcId(1);
 pub(crate) const BLOSSOM_CHEST: u32 = 1;
 /// One with no resin, as the Dragonspine chests.
 pub(crate) const FREE_BLOSSOM_CHEST: u32 = 3;
+/// A `BlossomRefreshExcelConfigData` row with its own item limit, as 7.2's row 13.
+pub(crate) const DRAGON_SPINE_REFRESH: u32 = 13;
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220007);
 pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107009);
 pub(crate) const TRANSIENT_RESIN: ItemId = ItemId(107012);
@@ -597,9 +599,26 @@ fn exploration_tables() -> ExplorationTables {
             BlossomRefreshType::DragonSpineA,
         ),
     ];
+    let refresh = |id, item_limit_type| BlossomRefreshRow {
+        id,
+        item_limit_type,
+        ..BlossomRefreshRow::default()
+    };
+    let refreshes = vec![
+        refresh(1, ItemLimitType::NONE),
+        refresh(
+            DRAGON_SPINE_REFRESH,
+            ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP,
+        ),
+    ];
     ExplorationTables {
         blossom_chests: ResourceTable::from_rows("BlossomChestExcelConfigData.json", chests)
             .unwrap(),
+        blossom_refreshes: ResourceTable::from_rows(
+            "BlossomRefreshExcelConfigData.json",
+            refreshes,
+        )
+        .unwrap(),
         ..ExplorationTables::default()
     }
 }

@@ -84,8 +84,8 @@ pub struct InteractCost {
 pub enum ItemLimit {
     None,
     Chest,
-    /// Official `ITEM_LIMIT_BLOSSOM_CHEST_DROP`; rows 13 to 17's own activity limits aren't kept.
-    BlossomChestDrop,
+    /// The code `blossom_chest::plan` resolved from the chest's refresh row.
+    Blossom(ItemLimitType),
     Gather,
     EnvAnimal,
 }
@@ -116,7 +116,7 @@ impl InteractReward {
 
         match limit {
             ItemLimit::None | ItemLimit::Chest => ItemLimitType::NONE,
-            ItemLimit::BlossomChestDrop => ItemLimitType::BLOSSOM_CHEST_DROP,
+            ItemLimit::Blossom(limit) => limit,
             ItemLimit::Gather => ItemLimitType::GATHER,
             ItemLimit::EnvAnimal => ItemLimitType::ENV_ANIMAL,
         }

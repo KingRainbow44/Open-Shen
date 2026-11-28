@@ -9,8 +9,8 @@ use open_shen_proto::game::{
     BlossomChestInfo, BlossomChestInfoNotify, ResinCostType, Retcode, SceneEntityInfo,
     scene_entity_info, scene_gadget_info,
 };
-use open_shen_resources::BlossomChestRow;
-use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemId, Uid};
+use open_shen_resources::{BlossomChestRow, ResourcePack};
+use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
@@ -69,6 +69,7 @@ pub struct BlossomChestPlan {
     pub drop: DropId,
     pub drop_count: u32,
     pub refresh_id: u32,
+    pub item_limit: ItemLimitType,
 }
 
 /// Official `Group::createGadget` with a `BlossomChestParam`; a live gadget there is refused.
@@ -201,7 +202,17 @@ pub fn plan(
         drop: chest.drop,
         drop_count,
         refresh_id: chest.refresh_id,
+        item_limit: item_limit(&data, chest.refresh_id),
     })
+}
+
+/// Official `createBlossomChestByGroup`: the refresh row's limit, else `BLOSSOM_CHEST_DROP`.
+fn item_limit(data: &ResourcePack, refresh_id: u32) -> ItemLimitType {
+    let row = data.exploration().blossom_refreshes.get(refresh_id);
+    match row.map_or(ItemLimitType::NONE, |row| row.item_limit_type) {
+        ItemLimitType::NONE => ItemLimitType::BLOSSOM_CHEST_DROP,
+        limit => limit,
+    }
 }
 
 /// Official compares the guest's own world against the host's.
@@ -446,8 +457,8 @@ mod tests {
     use crate::gadget::GadgetStateComp;
     use crate::state::set_state;
     use crate::testing::{
-        BLOSSOM_CHEST, BLOSSOM_CHEST_GADGET, CHEST, CONDENSED_RESIN, FREE_BLOSSOM_CHEST, GUEST,
-        Harness, OWNER, TRANSIENT_RESIN,
+        BLOSSOM_CHEST, BLOSSOM_CHEST_GADGET, CHEST, CONDENSED_RESIN, DRAGON_SPINE_REFRESH,
+        FREE_BLOSSOM_CHEST, GUEST, Harness, OWNER, TRANSIENT_RESIN,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -631,6 +642,20 @@ mod tests {
         assert_eq!((condensed.cost, condensed.drop_count), (condensed_cost, 3));
         let reunion = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
         assert_eq!(reunion, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_claim_counts_under_its_refresh_rows_item_limit_or_else_blossom_chest_drop() {
+        let (mut harness, gadget) = created(&[OWNER], BLOSSOM_CHEST);
+        let normal = ResinCostType::NORMAL;
+        let limit =
+            |harness: &Harness| try_plan(harness, OWNER, gadget, normal).unwrap().item_limit;
+
+        assert_eq!(limit(&harness), ItemLimitType::BLOSSOM_CHEST_DROP);
+        edit(&mut harness, gadget, |chest| {
+            chest.refresh_id = DRAGON_SPINE_REFRESH
+        });
+        assert_eq!(limit(&harness), ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP);
     }
 
     #[test]
