@@ -176,7 +176,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map` and `winter_camp`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -485,6 +485,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail
   and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
+- `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
+  `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
+  official schedule windows), by schedule, read by multi as pack calendar entries.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

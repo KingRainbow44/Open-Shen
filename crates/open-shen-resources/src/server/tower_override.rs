@@ -17,7 +17,7 @@ pub struct TowerScheduleOverride {
 }
 
 /// Instants, unlike the excel's zone-less times, so the trailing `Z` is required.
-fn utc<'de, D: Deserializer<'de>>(deserializer: D) -> Result<UnixMillis, D::Error> {
+pub(crate) fn utc<'de, D: Deserializer<'de>>(deserializer: D) -> Result<UnixMillis, D::Error> {
     let text = String::deserialize(deserializer)?;
     text.strip_suffix('Z')
         .filter(|time| time.contains('T'))
