@@ -268,6 +268,7 @@ mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_proto::MessageKind;
+    use open_shen_proto::game::EnterType;
     use open_shen_types::SceneId;
     use open_shen_world_scene::events::EnteredScene;
     use open_shen_world_scene::kind::SceneKind;
@@ -325,6 +326,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
             owner_uid: HOST,
+            enter_type: EnterType::ENTER_SELF,
         };
         emit(&mut world, entered);
         testing::emitted::<EnteredScene>(&mut world, &registry);

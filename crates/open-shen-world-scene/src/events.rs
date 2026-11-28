@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::PlayerWorldSceneInfoListNotify;
+use open_shen_proto::game::{EnterType, PlayerWorldSceneInfoListNotify};
 use open_shen_types::{GroupId, Guid, PointId, QuestId, SceneId, Uid};
 
 use crate::cutscene::CutSceneOutcome;
@@ -157,6 +157,7 @@ pub struct EnteredScene {
     pub scene_id: SceneId,
     pub kind: SceneKind,
     pub owner_uid: Uid,
+    pub enter_type: EnterType,
 }
 
 impl Event for EnteredScene {}

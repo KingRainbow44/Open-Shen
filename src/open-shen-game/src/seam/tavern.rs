@@ -171,6 +171,7 @@ fn in_duel_dungeon(world: &World, player: Entity) -> bool {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_proto::game::EnterType;
     use open_shen_types::SceneId;
     use open_shen_world_dungeon::QuitReason;
     use open_shen_world_scene::kind::SceneKind;
@@ -195,6 +196,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
             owner_uid: UID,
+            enter_type: EnterType::ENTER_JUMP,
         };
 
         on_dungeon_left(&mut world, &left);

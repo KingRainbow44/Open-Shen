@@ -287,6 +287,7 @@ mod tests {
             scene_id: EXTERIOR,
             kind,
             owner_uid: OWNER,
+            enter_type: EnterType::ENTER_OTHER_HOME,
         }
     }
 
