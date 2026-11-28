@@ -164,6 +164,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
   official 3.4 drops such progress as the server does, so their accept waits on a recording (079);
   7608503's finish list still reads AND. Tests: QST-94.
+- [ ] **L25-2** (MAIN89, fixed for rerun in part, needs a pack build) Stygian Onslaught 5269:
+  its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
+  took the not-met branch; the resource pack's 7.2.0 overlay now infers it and the other 163
+  missing 7.x groups (079, 11-28 line). A teleport out of the domain sent `DungeonSettleNotify`
+  but no 26544: the settle event ran after the scene had despawned, so the seam now keeps the
+  fight at the despawn (083, 11-28 entry). The five-item dropdown is the client hiding Dire until
+  a Fearless clear (read from the table); the check now expects five. Still open: the domain's
+  exit button sends nothing (083 open question 14). Tests: FUT-12.
 
 ## 2. Unbuilt work
 

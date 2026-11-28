@@ -1521,6 +1521,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   entry on the same schedule id replaces it. The table ships empty: still missing are every
   official window, past schedules (which cannot be recorded) and content close before the end,
   which has no column.
+- `[11-28-2026]` The resource pack's 7.2.0 overlay infers a row for each of the 164 7.x cond
+  groups that still had none (526901 for Stygian Onslaught 5269 among them, so its conds 5269001
+  to 5269005 meet): every 7.2 cond from the activity id times 1000 to the next thousand. Inferred,
+  not official: the rule rebuilds 63 of the 69 groups of that id scheme the pack already holds,
+  and on the other six adds client-only conds the official row leaves out. The packets above
+  still settle it: a cond of the range that never shows in a recorded activity's
+  `meet_cond_list` or `ActivityCondStateChangeNotify` while its items hold is not in the group.
 
 ### Sign-in, bonus and op activity schedules
 
