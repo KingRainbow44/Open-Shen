@@ -396,9 +396,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (which 7.2 coop var map is the temp one): QST-239
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop` and `isElite`): WLD-265
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
-- [ ] client recovery (7.2 names only `GearActivityFinishPlayPictureRsp`): FEA-286
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
-- [ ] client recovery (7.x chunking rule and whether the client compresses its own frames): PLT-78
 - [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
 - [ ] client recovery (Imaginarium Theater rules and messages): FUT-11
 - [ ] client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there): FEA-337 (test), FEA-338 (test)
@@ -581,6 +579,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`): WLD-381, PRO-180
 - [ ] prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`): FEA-255
 - [ ] prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`): PRO-183
+- [ ] prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`): FEA-286
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58, FEA-358
 - [ ] prerequisite (the 7.2 client lacks `JourneyStartPickGameReq`): GCG-104

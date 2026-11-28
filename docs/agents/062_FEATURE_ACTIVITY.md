@@ -2867,9 +2867,10 @@ gacha kinds and vintage hunting. The first two are built, cultivation through it
 (official `cultivateByGm` counts the same task as `fungusCultivate`); the other three kinds are
 not built. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
 the rest wait on their kinds. Each of the other three counts only from a client request that has
-no 7.2 command id, so none can be reached from the 7.2 client until it is recovered (009): gear
-from `GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
-`quest_state_trigger_id`; 7.2 names only the response), gacha from `GachaActivityCreateRobotReq`
+no 7.2 command id, so none can be reached from the 7.2 client: gear from
+`GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
+`quest_state_trigger_id`; the 7.2 client has no command for the request or its reply, 009's
+11-27-2026 15:18:19 entry), gacha from `GachaActivityCreateRobotReq`
 (official `calcWeightAndProduct`'s `task_content_id`; no 7.2 message) and vintage hunting from
 the scene entry `VintageHuntingStartGalleryReq` sets up (official `onPostEnterSceneEvent` with
 enter reason 87 counts the hunting row's `quest_trigger_id` once its gallery starts; no 7.2
@@ -3499,7 +3500,7 @@ entry, set through admin):
     under "Delivery finished quests"; tests first.
   - [ ] The runtime cultivation's cultivate row `taskId` (needs a runtime value).
   - [ ] The gear, gacha and vintage hunting callers, each with its kind, once their requests'
-    7.2 command ids are recovered (009).
+    7.2 command ids are recovered (009); the 7.2 client lacks the gear request.
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [x] The best hit avatar, `try_times` and `FinishMistTrialDungeonEvent`, as designed under

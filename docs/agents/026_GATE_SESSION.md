@@ -621,16 +621,26 @@ allowed reference list identifies the codec as Oodle Network (the OodleNetwork1 
 shared dictionary); it is not verified here. Chunking splits one large message across frames with
 `chunk_id` and `total_chunks_count`; the reassembly rule is not documented anywhere local.
 
-The 7.x chunking rule, and whether the 7.2 client ever compresses its own frames, are recovered
-from the 7.2 client by runtime inspection and static analysis (Tasks), and how each was obtained
-is recorded here. M1 ships without either:
+Recovered from the 7.2 client by static analysis (009, 11-27-2026 15:18:19 entry):
+
+- The client never compresses or chunks what it sends. Its frame writer writes each message
+  whole as one frame, the body straight from the message's own encoder, and its send path never
+  sets `decompressed_len`, `chunk_id` or `total_chunks_count`, so all three go out as 0. A frame
+  over 299 999 bytes is not sent at all. Inbound reassembly and decompression are therefore never
+  needed; step 5's drop only guards against a client that is not the 7.2 one.
+- The client reads both from the server: a frame whose `total_chunks_count` is not 0 has its body
+  parsed as one fixed message class instead of the cmd id's, and one whose `decompressed_len` is
+  not 0 is decoded with a shared-dictionary decoder of the Oodle Network TCP shape into a buffer
+  of that size. The chunk reassembly behind the first was not followed, so outbound chunking
+  waits on it.
+
+M1 ships without either on the way out:
 
 - No Rust Oodle decoder exists, and Oodle is proprietary; none of the reference servers decode
   compressed client frames, and AstaPS logs in with the 7.2 client without doing so.
-- Until the rule is recovered the gate never compresses or chunks outbound frames
+- Until the reassembly rule is recovered the gate never compresses or chunks outbound frames
   (`decompressed_len = 0`, `total_chunks_count = 0`), and drops inbound compressed or chunked
-  frames with a counter (step 5). The in-game checks record whether the 7.2 client ever sends one
-  in M1 play.
+  frames with a counter (step 5), which stays at 0 with the 7.2 client.
 - An outbound message over the KCP limit (297 840 bytes with the default config, 005) cannot be
   sent until chunking is implemented from the recovered rule. The largest-message log shows how
   close the M1 login burst comes.
@@ -1039,12 +1049,11 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   task, session tasks, the 5 s drain) and the metrics in the table above.
 - [ ] `run` wired to 027's pieces (tunnel connector, router, presence, drain), and the session
   task's `hand_off` to `Routing`.
-- [ ] Recover from the 7.2 client, by runtime inspection and static analysis, the 7.x chunking rule
-  (`chunk_id`, `total_chunks_count`, reassembly and the size that triggers it) and whether the
-  client compresses its own frames; record how each was obtained under Compressed and chunked
-  frames, then implement chunk reassembly and outbound chunking with golden tests from captured
-  frames. Report compression to the lead if the client uses it, since no decoder exists. M1
-  ships without it (Compressed and chunked frames).
+- [x] Recover from the 7.2 client whether it chunks or compresses its own frames, and record how
+  under Compressed and chunked frames: it does neither, so no inbound reassembly is built.
+- [ ] Recover the client's chunk reassembly (what the fixed chunk class carries, how `chunk_id`
+  orders the parts and the size that triggers a split), then implement outbound chunking with
+  golden tests from captured frames. M1 ships without it (Compressed and chunked frames).
 - [x] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions
@@ -1182,3 +1191,8 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   `PingReq` or `SceneInitFinishReq` only, a 0 left off, as official. Tests
   `only_a_ping_or_scene_init_finish_carries_a_nonzero_rtt` and
   `a_forwarded_ping_carries_the_sessions_kcp_rtt`, seen failing first.
+- [11-27-2026] (15:18:19) On `fix/proto-v72-gear-picture-and-framing` (PLT-78): the 7.2 client's
+  send path, read statically (009's entry of the same time), never compresses or chunks its own
+  frames and leaves `decompressed_len`, `chunk_id` and `total_chunks_count` at 0, so step 5's
+  inbound drop is final and the gate needs no change. The client does read chunked and compressed
+  server frames; the chunk reassembly stays open as the outbound chunking task.
