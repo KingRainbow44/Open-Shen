@@ -385,7 +385,7 @@ Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
   - unit-tested: player-core `apply_exp_crosses_each_threshold_of_the_7_2_table`, `exp_at_a_quest_locked_cap_is_all_kept_past_the_next_level`, `exp_kept_at_a_cap_levels_up_when_the_cap_lifts`, `exp_past_a_quest_lock_waits_for_the_quest_then_levels_up_twice`, `login_levels_up_exp_kept_at_a_cap_that_lifted_offline`, `a_level_up_sends_the_prop_and_reason_notifies_and_opens_states`
   - [x] **In-game:** at adventure rank 1, grant adventure exp (item 102) past rank 2 by command; the rank-up banner shows and the Paimon menu shows the new rank without a relog.
   - [ ] **In-game:** grant adventure exp through a command to pass rank 12; the level-up banner shows, and the menus unlocked at that rank (co-op) are available without a relog.
-  - [ ] **In-game:** at a quest-locked rank, grant exp worth two levels; the bar stays full, and finishing the ascension quest raises the rank twice without more exp.
+  - [x] **In-game:** at a quest-locked rank, grant exp worth two levels; the bar stays full, and finishing the ascension quest raises the rank twice without more exp.
 - [x] **ACC-74** The world level rises with adventure rank as official `calcWorldLevelLimit` (world level 1 at rank 20 and so on), also for an old save at login.
   - unit-tested: player-core `crossing_level_twenty_lifts_the_cap_and_raises_the_world_level`, `a_login_at_rank_forty_five_without_quests_raises_an_old_save_to_world_level_five`, `level_limits_need_both_the_level_and_the_quest`, `world_level_reaches_the_7_2_world_level_nine`
   - [x] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner shows rank 21 and the paimon menu shows world level 1 without a relog.
@@ -2092,7 +2092,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - [x] **In-game:** in co-op with the gate trace on, the guest summons and boards a Waverider and
     sails it past the host and away; the host sees the boat move smoothly with the guest seated,
     and the trace has no `EntityAuthorityChangeNotify` for the boat until the guest gets off.
-  - [ ] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
+  - [x] **In-game:** in co-op with the gate trace on, the guest boards a Waverider beside the
     host, gets off and swims out of the boat's view while the host stays by it; the trace's
     `EntityAuthorityChangeNotify` moves the boat to peer 1 and goes to the host alone, and the
     host can board it.
@@ -2925,9 +2925,9 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`,
     `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
-  - [ ] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
+  - [x] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
-  - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
+  - [x] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
   - [ ] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
     to another spot inside it in the same scene; once the loading screen clears, the server log
@@ -3308,7 +3308,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `show_reminder_radius_reaches_only_players_whose_avatar_is_inside`,
     `show_reminder_radius_needs_a_radius_and_a_full_center`,
     `a_negative_reminder_id_wraps_to_u32_as_official_casts_it`
-  - [ ] **In-game:** defeat every monster of group 133001306 (scene 3, near x 1875, z -1548); the
+  - [x] **In-game:** defeat every monster of group 133001306 (scene 3, near x 1875, z -1548); the
     horn sound `LevelHornSound001` plays at x 1868, z -1548.
   - [ ] **In-game:** let a seelie of group 133001004 reach its last point; its action calls
     `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
@@ -3937,7 +3937,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     `the_beyond_log_aggregate_flushes_only_within_its_window_limit`
   - [ ] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
-  - [ ] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
+  - [x] **In-game:** `give 107006 1`, `tp 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
 - [ ] **WLD-218** The distance check reads the default distance and the log interval from the
   `CONST_VALUE_DISTANCE_CHECK` slots official 3.4 reads.
   - partial: first slot taken as the distance, second as the interval / unconfirmed: the 3.4
@@ -4147,7 +4147,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     both players `tp` about 600 m away (a group unloads only when no player is near) and back
     within the 10 s; the chest is still there, the host's second claim is refused as taken and the
     guest can still claim it.
-  - [ ] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
+  - [x] **In-game:** in co-op, type `time shift +1d` on stdin, clear a ley line blossom, have only
     the host open its chest and type `time reset` at once; both players `tp` about 600 m away and
     back; the chest is gone 10 s after the claim, not a day later.
 - [ ] **WLD-397** Ley line blossom chest claims under a Reunion privilege or an op activity bonus
@@ -4297,7 +4297,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001 is
     in the bag.
-  - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
+  - [x] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
 - [x] **WLD-249** Breaking a wooden crate or an ore vein kills it through its HP: it disappears and
   its group's death trigger fires.
   - unit-tested: world-gadget `a_gadget_with_config_hp_spawns_alive_at_its_script_level`,
@@ -4564,7 +4564,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `created_gadgets_and_moving_platforms_take_their_owners_group_vision_type`
   - [x] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
-  - [ ] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` (affix 8005,
+  - [x] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` (affix 8005,
     `MonsterInfusionAffix_Crucible_Ice_Small`, whose `ServerCreateGadgetOnKillMixin` names gadget
     70330029) and kill the hilichurl; a Cryo element orb (gadget 70330029) appears where it died,
     for both co-op players. No reachable open-world monster carries such an affix in the 7.2 pack,
@@ -5220,7 +5220,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
 - [x] **WLD-375** A group's revise level (a commission's adventure rank band) is added to the script
   level before the world level adjusts it.
   - unit-tested: world-gadget `the_group_revise_level_is_added_before_the_world_level_adjusts_it`
-  - [ ] **In-game:** on a fresh account at adventure rank 12 to 15 and world level 0, take the first
+  - [x] **In-game:** on a fresh account at adventure rank 12 to 15 and world level 0, take the first
     day's commissions and go to commission 10106 (group 133002318); its slimes show level 11 (script
     level 1 plus the band's revise level 10), not 1.
 - [x] **WLD-376** Dungeon group monsters keep their script level, plus a dungeon's or tower's scene
@@ -6681,7 +6681,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `avatar_combat_flips_in_combat_and_its_recover_flag`, `removing_the_ability_drops_in_combat`, `owner_killed_runs_every_held_mixin_hook_in_foreach_order`
   - see also: HOM 11.12
   - [x] **In-game:** while fighting a hilichurl camp, ask to visit a friend's Serenitea Pot; the visit is refused as in combat (`HOME_IN_COMBAT`), and goes through once the fight is over.
-  - [ ] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` and kill the hilichurl; affix 8005's ability `MonsterInfusionAffix_Crucible_Ice_Small` holds `ServerCreateGadgetOnKillMixin` at ability level, so the kill hook creates gadget 70330029 (a Cryo element orb) where it died, for both co-op players. One run covers WLD-264's on-kill check too.
+  - [x] **In-game:** in co-op, type `spawn monster 21010101 1 1 8005 @<host uid>` and kill the hilichurl; affix 8005's ability `MonsterInfusionAffix_Crucible_Ice_Small` holds `ServerCreateGadgetOnKillMixin` at ability level, so the kill hook creates gadget 70330029 (a Cryo element orb) where it died, for both co-op players. One run covers WLD-264's on-kill check too.
 
 ### 7.19 Climate meters, weather and Snezhnaya frigid
 Crates: world-ability (`exec/actions/climate.rs`, `exec/mixins/climate.rs`), world-scene climate meter. Plans: 045 (S3), 039. Milestones: M8.
@@ -13338,8 +13338,8 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
   - unit-tested: proto-v72 `v72_login_messages_carry_the_account_transfer_and_data_version_fields`, `v72_player_login_rsp_carries_the_new_player_at_15_and_the_ability_hash_switch_at_2`; gate `fresh_login_carries_the_session_fields_the_gate_holds`
   - unblocked: `PlayerLoginRsp`'s `player_data_version` (7), `is_transfer` (389), `target_home_owner_uid` (646) and `is_data_need_relogin` (410) recovered, with `DataResVersionNotify.is_data_need_relogin` (8) that shares its 7.2 name (proto-v72 `v72_data_res_version_notify_carries_the_data_relogin_at_8`); nothing left to build for them
   - unblocked: the reply's `is_new_player` (15) and `is_use_ability_hash` (2) recovered from the 7.2 client (009, 11-27-2026). The 7.2 client sends no `client_token` (none of the five uint32 candidates is on the wire or set by the request's writer); since b11de853e the gate fills it from the session's KCP token before the game reads it, so nothing is left to build
-  - [ ] **In-game:** log in on a fresh account with the gate trace on, then relog; the first `PlayerLoginRsp` on 20835 carries field 15 (`is_new_player`) set, the relog's leaves it out.
-  - [ ] **In-game:** log in, return to the login screen with Exit to Login Interface and log back in at once from the same client, with the gate trace on; the second login reaches the world and its `PlayerLoginRsp` on 20835 leaves `is_relogin` (14) out, as official 3.4 never sets it (`sendLoginRspToPlayer` passes false to `fillLoginRsp`), and Exit to Login opens a new KCP connection, so the gate's `client_token` differs from the first login's.
+  - [x] **In-game:** log in on a fresh account with the gate trace on, then relog; the first `PlayerLoginRsp` on 20835 carries field 15 (`is_new_player`) set, the relog's leaves it out.
+  - [x] **In-game:** log in, return to the login screen with Exit to Login Interface and log back in at once from the same client, with the gate trace on; the second login reaches the world and its `PlayerLoginRsp` on 20835 leaves `is_relogin` (14) out, as official 3.4 never sets it (`sendLoginRspToPlayer` passes false to `fillLoginRsp`), and Exit to Login opens a new KCP connection, so the gate's `client_token` differs from the first login's.
     - [ ] Differs from official 3.4: `rebind` sets the reply's `is_relogin` when the `client_token` matches the previous session's, which official keeps internal as `is_client_relogin` (`disconnectClientAndLogin`); only a relogin over the same KCP connection would show it.
 - [x] **PRO-18** `QueryCurrRegionHttpRsp` uses the 7.2 `RegionInfo` numbering.
   - unit-tested: proto `query_curr_region_http_rsp_encodes_in_every_enabled_version`; proto-v72 `v72_query_curr_region_http_rsp_uses_the_7_2_numbering`
@@ -13559,7 +13559,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
 - [x] **PRO-307** `AbilityMetaTriggerElementReaction` carries its reaction (11), source (15) and reactor (13) element types beside the trigger entity (6).
   - unit-tested: proto-v72 `v72_trigger_element_reaction_reads_its_reaction_source_and_reactor_types`
   - see also: CMB-73, DUN-77
-  - [ ] **In-game:** apply Hydro to a hilichurl, then hit it with Pyro until a reaction shows; the gate trace decodes each `AbilityMetaTriggerElementReaction` with a nonzero `element_reaction_type` and no unknown field, and the one for the Pyro hit with `element_source_type` 1 (Fire) and `element_reactor_type` 2 (Water).
+  - [x] **In-game:** apply Hydro to a hilichurl, then hit it with Pyro until a reaction shows; the gate trace decodes each `AbilityMetaTriggerElementReaction` with a nonzero `element_reaction_type` and no unknown field, and the one for the Pyro hit with `element_source_type` 1 (Fire) and `element_reactor_type` 2 (Water).
 
 ### 15.7 Party and avatars
 Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057. Milestones: M1, M4.
