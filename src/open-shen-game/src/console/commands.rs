@@ -431,7 +431,7 @@ pub fn stock() -> Vec<CommandSpec> {
         name: "rolecombat",
         aliases: &[],
         usage: ROLECOMBAT_USAGE,
-        summary: "win the Imaginarium Theater act the player stands in",
+        summary: "win the Imaginarium Theater act the player stands in, or clear the run",
         node: Some("command.rolecombat"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(role_combat),
@@ -1033,20 +1033,37 @@ fn chess_arg(args: &[String]) -> Result<ChessAction, String> {
 }
 
 #[cfg(feature = "feature-role-combat")]
-const ROLECOMBAT_USAGE: &str = "rolecombat win";
+const ROLECOMBAT_USAGE: &str = "rolecombat win | rolecombat reset";
 
-/// A test hook while the act scenes have no group scripts: the act settles won through its pass.
 #[cfg(feature = "feature-role-combat")]
-fn role_combat(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    role_combat_arg(args)?;
-    let dungeon = crate::seam::role_combat::win_act_by_gm(world, player)?;
-    Ok(vec![format!("act dungeon {} settled as won", dungeon.0)])
+#[derive(Debug, PartialEq, Eq)]
+enum RoleCombatAction {
+    /// A test hook while the act scenes have no group scripts: the act settles won.
+    Win,
+    Reset,
 }
 
 #[cfg(feature = "feature-role-combat")]
-fn role_combat_arg(args: &[String]) -> Result<(), String> {
+fn role_combat(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    match role_combat_arg(args)? {
+        RoleCombatAction::Win => {
+            let dungeon = crate::seam::role_combat::win_act_by_gm(world, player)?;
+            Ok(vec![format!("act dungeon {} settled as won", dungeon.0)])
+        }
+        RoleCombatAction::Reset => {
+            if !open_shen_feature_role_combat::reset_run(world, player) {
+                return Err("no Imaginarium Theater run to clear".to_owned());
+            }
+            Ok(vec!["Imaginarium Theater run cleared".to_owned()])
+        }
+    }
+}
+
+#[cfg(feature = "feature-role-combat")]
+fn role_combat_arg(args: &[String]) -> Result<RoleCombatAction, String> {
     match args {
-        [action] if action.eq_ignore_ascii_case("win") => Ok(()),
+        [action] if action.eq_ignore_ascii_case("win") => Ok(RoleCombatAction::Win),
+        [action] if action.eq_ignore_ascii_case("reset") => Ok(RoleCombatAction::Reset),
         _ => Err(format!("usage: {ROLECOMBAT_USAGE}")),
     }
 }
@@ -2247,13 +2264,14 @@ mod tests {
 
     #[cfg(feature = "feature-role-combat")]
     #[test]
-    fn rolecombat_takes_only_win() {
+    fn rolecombat_takes_win_or_reset() {
         let parse = |line: &str| role_combat_arg(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("win"), Ok(()));
-        assert_eq!(parse("WIN"), Ok(()));
+        assert_eq!(parse("win"), Ok(RoleCombatAction::Win));
+        assert_eq!(parse("WIN"), Ok(RoleCombatAction::Win));
+        assert_eq!(parse("reset"), Ok(RoleCombatAction::Reset));
         let usage = Err(format!("usage: {ROLECOMBAT_USAGE}"));
-        for refused in ["", "lose", "win 1"] {
+        for refused in ["", "lose", "win 1", "reset 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

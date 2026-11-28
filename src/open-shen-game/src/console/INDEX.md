@@ -56,8 +56,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone; `irodori
   flowerfinish <theme_id>`, with feature-activity, is custom, official GM `IRODORI FLOWER_FINISH`
   over feature-activity's `finish_flower_theme_by_gm`; `gacha reload`, with feature-gacha, is
-  local, the seam's gacha `reload` on this game; `rolecombat win`, with feature-role-combat, is
-  custom, the seam's `win_act_by_gm`, a test hook settling the Theater act the player stands in.
+  local, the seam's gacha `reload` on this game; `rolecombat win | reset`, with
+  feature-role-combat, is custom: `win` is the seam's `win_act_by_gm`, a test hook settling the
+  Theater act the player stands in, `reset` feature-role-combat's `reset_run`.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
   spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop:
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
