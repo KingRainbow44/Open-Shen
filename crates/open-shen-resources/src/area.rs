@@ -1870,10 +1870,18 @@ impl SceneTables {
         Some((row.id, index))
     }
 
-    /// The 7.2 client's map layer manager: the layer's floor, its group, the group's first area.
+    /// The 7.2 client's map layer manager: the layer's floor, then its group's scene.
     pub fn map_layer_scene(&self, layer: u32) -> Option<SceneId> {
+        self.map_layer_group_scene(self.map_layer_group(layer)?)
+    }
+
+    pub fn map_layer_group(&self, layer: u32) -> Option<u32> {
         let floor = self.map_layers.get(layer)?.floor_id;
-        let group = self.map_layer_floors.get(floor)?.group_id;
+        Some(self.map_layer_floors.get(floor)?.group_id)
+    }
+
+    /// The scene of the group's first area, read by the 7.2 client as a level 1 `areaID1`.
+    pub fn map_layer_group_scene(&self, group: u32) -> Option<SceneId> {
         let area = *self.map_layer_groups.get(group)?.area_id_list.first()?;
         let row = self
             .world_areas
@@ -2081,6 +2089,9 @@ mod tests {
         assert_eq!(scene(606), Some(SceneId(11)));
         assert_eq!(scene(900), None);
         assert_eq!(scene(1), None);
+        assert_eq!(tables.map_layer_group(606), Some(6));
+        assert_eq!(tables.map_layer_group_scene(37), Some(SceneId(3)));
+        assert_eq!(tables.map_layer_group_scene(999), None);
     }
 
     #[test]
