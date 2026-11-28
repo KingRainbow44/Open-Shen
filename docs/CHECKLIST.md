@@ -507,10 +507,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (scene play invite and owner messages): WLD-352
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
+- [ ] client recovery (the 7.2 `SwitchHealToHPDebtsMixin` invoke, if any: a live trace of Arlecchino's burst heal, 045): CMB-71
 - [ ] client recovery (the 7.2 client has no command id for it, and the base schema lacks the command): FEA-92
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
 - [ ] client recovery (the 7.2 pose notify): ACC-158
-- [ ] client recovery (the 7.2 `SwitchHealToHPDebtsMixin` invoke, if any: a live trace of Arlecchino's burst heal, 045): CMB-71
 - [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read): HOM-56
 - [ ] client recovery (the 7.2 widget type registry): FEA-182
 - [ ] client recovery (the table behind the `PLAYER_*_AVATAR` feature tags: the pack's avatar feature tag groups or a config table it lacks): QST-39
