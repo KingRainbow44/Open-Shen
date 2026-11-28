@@ -916,58 +916,17 @@ Unit tests:
   `a_limited_shop_buy_reports_the_watcher_for_the_buyer`,
   `an_arrangement_update_needs_the_owners_furniture_then_applies` (real pack).
 
-In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
+In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature each proves:
 
-- [ ] **In-game:** finish the Serenitea Pot unlock, choose a realm; the realm choice closes and
-  using the pot enters the realm.
-- [ ] **In-game:** wait two hours with comfort above zero, open the realm currency jar; the stored
-  amount matches rate times hours and claiming adds it to the currency.
-- [ ] **In-game:** start a furniture craft, relog after its time, claim; the furniture arrives in
-  the furnishing inventory and trust rank exp rises on the first craft only.
-- [ ] **In-game:** reach a new trust rank and claim its reward from the Tubby menu; the reward
-  arrives once.
-- [ ] **In-game:** during the weekend window, buy from the traveling merchant; goods and costs
-  match, and the bought count shows sold out at the limit. The merchant's countdown shows Friday
-  04:00 to Monday 04:00 for the owner.
-- [ ] **In-game:** on Saturday after 04:00, visit a friend's home and buy from their merchant;
-  the goods arrive in the visitor's bag and the owner's remaining count drops.
-- [ ] **In-game:** at each trust rank reached, open the furniture craft screen; the slot count
-  matches the level row's `furnitureMakeSlotCount` (fill
-  `game.home.furniture_make_slots_fallback` from what the client shows if the name map lacks it).
-- [ ] **In-game:** with a friend visiting, log the owner out; the visitor stays in the home and
-  can keep moving and buying.
-- [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon
-  appears and claiming grants it once.
-- [ ] **In-game:** enter your own realm from the pot; achievement 81049 (`ENTER_SELF_HOME`)
-  completes.
-- [ ] **In-game:** place a companion in the realm and save; achievement 81079
-  (`HOME_AVATAR_IN_COUNT`) completes.
-- [ ] **In-game:** place 50 furnishings in the current realm and save; achievement 81071
-  (`ARRANGEMENT_FURNITURE_COUNT`, type 0) completes, and its progress before that matches the
-  placed count.
-- [ ] **In-game:** place furnishing 373501 and save; achievement 81086 (`ARRANGEMENT_FURNITURE`)
-  completes.
-- [ ] **In-game:** raise a realm's adeptal energy to 20000 and save; achievement 81050
-  (`HOME_MODULE_COMFORT_VALUE`) completes.
-- [ ] **In-game:** with investigation target 61103 (`HOME_ENTER_ROOM`) open in the handbook, walk
-  into a friend's mansion; the target completes.
-- [ ] **In-game:** with investigation target 61240 (`FURNITURE_SUITE_TYPE`) open in the handbook,
-  place a furnishing set and save; its progress counts the set.
-- [ ] **In-game:** raise the realm's adeptal energy to comfort level 2 and save; investigation
-  target 61162 (`HOME_COMFORT_LEVEL`, level 2) completes, and on an account already past level 2
-  it completes as soon as the handbook chapter opens.
-- [ ] **In-game:** in your realm, place a companion and save, then change the realm layout from
-  the Tubby menu; achievement 81079 completes on the save, and the new realm loads.
-- [ ] **In-game:** in your realm, open the blueprint page from the Tubby menu; it lists 20 empty
-  slots, and the server log shows no unhandled 1177.
-- [ ] **In-game:** in your realm's exterior, create a blueprint from the current layout into a
-  slot; the slot shows a ten-digit share code, this realm and the block; relog and it is still
-  there.
-- [ ] **In-game:** on a second account, search the first account's share code in its own realm,
-  enter edit mode in the same block and preview it; the layout shows as a preview.
-- [ ] **In-game:** turn a slot's copy option off, then search its code from the second account;
-  the search answers the invalid share code message.
-- [ ] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
+- `unlock.rs`, `enter.rs`: HOM-4.
+- `resource.rs`: HOM-37, HOM-38.
+- `make.rs`: HOM-40, HOM-41.
+- `trust.rs`: HOM-36.
+- `shop.rs`: HOM-60, HOM-99.
+- `companion.rs`: HOM-45.
+- Visitors staying past the owner's logout: HOM-68.
+- The layout, entry and room watcher reports: HOM-82, HOM-83, HOM-84, HOM-18.
+- `blueprint.rs`: HOM-71, HOM-72, HOM-73, HOM-74, HOM-75.
 
 ## References
 
@@ -1412,3 +1371,8 @@ marked blocked in the crate's `INDEX.md`.
   3.4 has no such flow, a friend's create in a home allowing copies is still refused by
   `check_create`, and the visitor's side of the answer is not recovered (Blueprints, "Not
   built"). Nothing changed in `blueprint.rs`.
+- [11-28-2026] (08:12:20) Coverage sweep of the 23 open items against main
+  (`docs/plan-sweep-062-068-075-061-043`). No GAP, so no code changed.
+  - STALE, the 23 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under HOM-4 to HOM-99, where their state lives (most are ticked there, none here, as
+    none was run in this task). The list now names the catalogue features per file.

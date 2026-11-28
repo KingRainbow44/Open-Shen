@@ -8882,7 +8882,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     pulls, one as Character Event Wish and one as Character Event Wish-2.
 - [x] **FEA-23** Epitomized Path on weapon event banners: `GachaWishReq` sets or clears (item 0) the wish item with the official retcodes, fate points fill on other five-stars and the wish item comes at the max, then resets.
   - unit-tested: feature-gacha `a_wish_on_a_five_star_up_item_sets_it_with_no_progress`, `setting_a_wish_item_requests_a_save`, `a_wish_of_item_0_clears_the_path`, `a_wish_on_a_gacha_type_without_a_path_fails`, `a_wish_outside_the_up_items_or_on_the_same_item_is_refused`, `the_wish_item_comes_when_progress_reaches_the_max`, `getting_the_wish_item_resets_progress_and_other_pulls_of_its_rarity_add_one`, `a_wish_for_an_item_no_longer_up_is_not_granted`
-  - partial: a Curated two-point `GachaWishConfig` row stands in / the official `wish_max_progress`
+  - partial: a one-point `GachaWishConfig` row (the 7.2 rule; 3.4 took two) stands in / the official `wish_max_progress`
   - blocked: server data (079 "Gacha banners and pools")
   - [x] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
     the dialog shows the chosen item and its fate points.
@@ -9457,6 +9457,8 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - blocked: server data (079 "Escoffier cook drops")
   - blocked: human decision (068 Q3, Q4)
   - see also: CMB-111
+  - [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
+    recovered rule picks arrives and the matching light effect plays.
 - [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
   - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
   - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
