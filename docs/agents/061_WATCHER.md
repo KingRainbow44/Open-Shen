@@ -1129,8 +1129,9 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` is built; `..._FINISH_ALL_ONEOFF_DUNGEON` gets no
   entry (3.4 never raises it); `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` is built on the official
   reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
-  `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359); the rest wait on their plays (Progress, 11-26
-  17:00 and 11-27 20:41).
+  `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
+  `CHESS_REACH_LEVEL` (FEA-364) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); the other 51 wait on
+  their plays (Progress, 11-26 17:00, 11-27 20:41 and 11-28 00:02).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2579,3 +2580,44 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   the hide and seek settle does not add score on main. Test (table) seen failing with no entry:
   `activity_score_exceed_value_is_a_leaf_the_score_add_reports`; the matcher's are in
   feature-activity's `watcher.rs`.
+- [11-28-2026] (00:02:17) QST-181 on `feat/watcher-battle-pass-activity-kinds-2`: the 53 battle
+  pass activity kinds left, each against its official class and the code raising its event, then
+  against main. Two owners raise theirs cheaply, so two are built as `Leaf` entries in code order:
+  - `CHESS_REACH_LEVEL` (battle pass 75703, p0 6). Official `ChessLevelWatcher`, a
+    `ServerWatcher` on `ChessLevelUpEvent`, adds 1 when the new level is at least p0;
+    `ChessActivity::addExp` raises it on a level change, and `addVirtualItem` hands item 129 to
+    `addExp` capped by `getRemainExp`. GM `SET_LEVEL` raises nothing. 062's chess kind gains the
+    exp (062 "Chess exp and level"); player-core's `AppliedVirtual` gains `ChessExp`.
+  - `TREASURE_SEELIE_DONE_REGION` (battle pass 76608: p0 5091, p1 5091001, p2 6). Official
+    `TreasureSeelieDoneRegionWatcher` sets progress 1 when all three match;
+    `TreasureSeelieActivity::onChestOpenEvent` raises it once the active region's listed chests
+    are all open. 062's treasure seelie kind gains the chests (062 "Treasure seelie region
+    chests"), fed from world-gadget's `ChestOpened` by the game seam.
+  - Still waiting on a part of their play main lacks: `ACTIVITY_EXPEDITION_FINISH` (expedition
+    paths), `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (the loop dungeon challenge
+    settle), `EFFIGY_CHALLENGE_SCORE` (no `EFFIGY` kind or settle, only its start check),
+    `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` (world-group's `ChallengeMarked` raises the
+    sprint boat marks, but official finds the race by group through its medal watchers' p0,
+    1200501 to 1200518, which the 7.2 activity watcher table lacks: FEA-342),
+    `WINTER_CAMP_SNOWMAN_COMPLEIET` (snowman edits), `VINTAGE_HUNTING_FINISH_BOSS` (hunting),
+    `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime), `IRODORI_FINISH_MASTER_STAGE`
+    (the master gallery settle), `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle;
+    GM `setChessScoreByGm` raises nothing), `IRODORI_FINISH_POETRY_THEME` (`onFillPoetryReq`, no
+    7.2 command id) and `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (the chess play's
+    settle, WLD-388).
+  - Still waiting on a 062 kind main does not have: `GROUP_FLIGHT_CHALLENGE_REACH_POINTS` (the
+    `FLIGHT` kind's daily records; world-group raises the flight marks), `BOUNCE_CONJURING_SCORE`
+    (the bounce conjuring gallery), the two `CRUCIBLE_*` (mp play battles),
+    `SEA_LAMP_MINI_QUEST`, `DELIVER_ITEM_TO_SALESMAN` (the 7.2 dump has
+    `SalesmanDeliverItemRsp` but no request), the two `MECHANICUS_*`, the two `FLEUR_FAIR_*`,
+    `SUMO_TOTAL_MAX_SCORE_REACH`, the three `ROGUE_*`, the two `BLESSING_*`,
+    `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`, `LUNA_RITE_SEARCH`, `POTION_STAGE_LEVEL_PASS_NUM`,
+    `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE`, `SPICE_MAKE_FORMULA_TIMES`, `PHOTO_FINISH_POS_ID`,
+    the two `CRYSTAL_LINK_*`, `GACHA_MAKE_ROBOT_NUM` (FEA-346), `FINISH_ROGUE_DIARY_STAGE`,
+    `GEAR_FINISH_JIGSAW_PICTURE` (FEA-286), `ISLAND_PARTY_REACH_SCORE`,
+    `GRAVEN_INNOCENCE_CARVE_COMPLETE_NUM`, `INSTABLE_SPRAY_REACH_SCORE`,
+    `MUQADAS_POTION_LEVEL_WEAKNESS_NUM`, `ROCK_BOARD_EXPLORE_FINISH_STAGE_ID`, the three
+    `BRICK_BREAKER_*`, `DUEL_HEART_FINISH_LEVEL`, `TEAM_CHAIN_SCORE_REACH`,
+    `ELECTROHERCULES_BATTLE_FINISH_LEVEL` and the two `LAN_V3_*`.
+  - Tests first, each against a `todo!()` or a missing entry: the leaf entries in `table.rs`;
+    062's chess and treasure seelie tests. In-game checks under FEA-364 and FEA-365, not run.

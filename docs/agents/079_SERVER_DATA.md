@@ -2545,6 +2545,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `ActivityInfoNotify` and `GetActivityInfoRsp` per day, `ChannelerSlabActivityDetailInfo`
   `loop_dungeon_stage_info` `is_open` and each `dungeon_info_list` entry's `is_open`, by
   `dungeon_index`. Derivation as above: the first day each turns true is its exec's day.
+- [11-28-2026] Plan 062's treasure seelie region chests (`feat/watcher-battle-pass-activity-kinds-2`)
+  count only the active region's chests: the earliest open region not yet done, open read off
+  the same `openDay` stand-in, so a missing `OPEN_TREASURE_SEELIE_REGION` day also decides which
+  region's chests finish it. The same `region_data_list` `is_open` per day recovers it.
 
 ### Hunting bounty finish type and associated group
 
