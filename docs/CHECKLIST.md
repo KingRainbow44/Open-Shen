@@ -199,6 +199,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `initEnterSceneAvatar` reads the player's avatars in the world's scene team first, which keeps
   the share over a revive, a teleport and a domain round trip. The entry now keeps the share held
   in the scene, or the one held in the last world scene left (041, 11-28 entry). Tests: MP-24.
+- [ ] **L26-3** (fixed for rerun) A host entering freely admitted an applicant it had blacklisted:
+  neither side read a blacklist. Official 3.4 refuses on both, and now so does the server: the
+  applicant's own block of the target answers 1224, and the host's world refuses with reason
+  `PLAYER_IN_BLACKLIST` when any of its players blocks the applicant or is on the applicant
+  card's blacklist (033, 11-28 entry). Tests: MP-5, MP-9.
 
 ## 2. Unbuilt work
 

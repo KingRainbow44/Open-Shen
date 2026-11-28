@@ -258,12 +258,15 @@ with a refusal at once (step 3).
 Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on_request`):
 
 1. `judge::guest_can_apply(world, guest, host) -> Result<(), Retcode>`: host is not self
-   (`RET_FAIL`); multiplayer open state is open (`RET_MP_OPEN_STATE_FAIL`); the guest is in its own
+   (`RET_FAIL`); multiplayer open state is open (`RET_MP_OPEN_STATE_FAIL`); the guest does not
+   block the host (`RET_MP_PLAYER_IN_BLACKLIST`, official's place: after the self check and the
+   1226 mp block, which has no fact here, before `checkMpModeAvailability`); the guest is in its own
    big world's main scene, not a dungeon or home (`RET_MP_NOT_IN_MY_WORLD`,
    `RET_MP_PLAYER_IN_DUNGEON`); the own world is not in multiplayer mode, so it has no other
    player and its flag is off (official `isInMpMode` reads the flag, which outlives the last
-   guest; `RET_MP_IN_MP_MODE`); no apply in flight (`RET_MP_OTHER_ENTERING`); the guest does not block the host
-   (`RET_MP_PLAYER_IN_BLACKLIST`); not entering a scene (`RET_MP_TARGET_ENTERING_OTHER`).
+   guest; `RET_MP_IN_MP_MODE`); no apply in flight (`RET_MP_OTHER_ENTERING`); not entering a
+   scene (`RET_MP_TARGET_ENTERING_OTHER`). The notify sent on carries the guest's `PlayerCard`
+   with its own blacklist as `blacklist_uid_list`, as official's card does.
 2. Insert `Applying { host, since }` on the guest; `runtime::defer` the async apply; respond
    `PlayerApplyEnterMpRsp { retcode: 0, target_uid }`. `Applying` blocks another apply for
    `applying_window` (10 s, the official `mp_apply_timer_` started in `onApplyEnterMpBegin`) and
@@ -278,11 +281,14 @@ Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on
 
 Host side, on B, serving `R.game.{id}.mp.apply`: directory lookup of the host, then on its world:
 
-1. `judge::host_judges(world, host, &req) -> Judgement`: host present and in its own big world's
-   main scene (`REASON_PLAYER_NOT_IN_PLAYER_WORLD`, `REASON_SCENE_CANNOT_ENTER`); players plus
-   reserved slots below 4 (`REASON_MAX_PLAYER`); host does not block the guest and the guest's
-   blacklist does not hold the host (`REASON_PLAYER_IN_BLACKLIST`); host not in a match
-   (`REASON_HOST_IN_MATCH`).
+1. `judge::host_judges(world, host, applicant, applicant_blacklist, now) -> Judgement`, in
+   official `onPlayerApplyEnterMpNotify` order: host present (`REASON_PLAYER_NOT_IN_PLAYER_WORLD`);
+   no player in the host's world, the host included, blocks the applicant, and the applicant
+   card's `blacklist_uid_list` holds none of them (`REASON_PLAYER_IN_BLACKLIST`); host in its own
+   big world's main scene (`REASON_SCENE_CANNOT_ENTER`); players plus reserved slots below 4
+   (`REASON_MAX_PLAYER`); host not in a match (`REASON_HOST_IN_MATCH`, not built). A refusal
+   never reaches the host: the applicant gets its `PlayerApplyEnterMpRsp` 0, then the result
+   notify with `is_agreed` false and the reason.
 2. By the host's `MpSettingType`: `NO_ENTER` refuses with `REASON_PLAYER_CANNOT_ENTER_MP`;
    `ENTER_FREELY` accepts (`AllowedGuests` entry, reply `ACCEPTED`); `ENTER_AFTER_APPLY` records
    the apply in `ApplyBook` and sends the payload's `PlayerApplyEnterMpNotify` to the host (reply
@@ -1164,7 +1170,11 @@ Unit tests:
 
 - `judge.rs`: `applying_to_yourself_is_refused`, `applying_from_a_dungeon_is_refused`,
   `applying_with_a_guest_in_your_world_is_refused`, `a_second_apply_in_flight_is_refused`,
-  `a_full_world_refuses_with_max_player`, `a_host_who_blocks_the_guest_refuses_with_blacklist`,
+  `a_full_world_refuses_with_max_player`, `a_host_who_blocks_the_applicant_refuses_with_blacklist`,
+  `a_player_in_the_hosts_world_who_blocks_the_applicant_refuses_it`,
+  `an_applicant_whose_card_blocks_anyone_in_the_world_is_refused`,
+  `the_blacklist_refuses_after_the_host_lookup_and_before_the_scene_and_slots`,
+  `applying_to_a_player_you_block_is_refused_after_the_self_check`,
   `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`,
   `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
 - `apply.rs` (two worlds, in-process broker, paused time):
@@ -2331,3 +2341,18 @@ the feature each proves:
   `a_host_in_or_bound_for_a_single_player_scene_fails_the_join_as_single_scene`, seen failing
   first; `a_host_alone_in_the_dungeon_it_was_bound_for_fails_the_join_as_in_dungeon` pins the
   unchanged 1236 once the host's dungeon has loaded.
+- [11-28-2026] (12:44:36) On `fix/game-coop-blacklist-refuses-apply` (MP-5, L26-3): a host
+  entering freely admitted an applicant it had blacklisted, since neither side checked a
+  blacklist. Official 3.4 refuses on both: `onPlayerApplyEnterMpReq` answers 1224
+  (`RET_MP_PLAYER_IN_BLACKLIST`) when the target is on the applicant's own blacklist, after the
+  self check and the 1226 mp block, before `checkMpModeAvailability`; `onPlayerApplyEnterMpNotify`
+  refuses with `PLAYER_IN_BLACKLIST` (7) after the host lookup and the data version check and
+  before the scene, slot, match and setting checks when any player in the host's world blocks
+  the applicant or is on the applicant card's `blacklist_uid_list`. Both are built in that
+  order (Applying and accepting, above), and the apply notify's card now carries the applicant's
+  blacklist. The blacklists are 066's cache, so without `feature-social` only the card's list
+  refuses. The guest check sits in `guest_can_apply`, so the agreed-result and match-join
+  rechecks refuse a blocked host too, which official's own rechecks do not read. Tests listed
+  under Tests, plus `an_applicant_whose_card_blocks_the_host_is_refused_without_asking` and
+  `the_apply_notify_carries_the_applicants_blacklist`, seen failing first. In-game: MP-5's
+  blacklist check (rerun) and MP-9's new 1224 check, not run.

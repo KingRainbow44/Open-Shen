@@ -12407,6 +12407,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
     the not-found message and B is gone from A's refreshed list.
   - [x] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and sees A with the right level and name card; B joins and A's world shows two players.
   - [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and sees B, and A's join attempt shows the client's blacklist message without B receiving a request.
+    - FAIL 2026-11-28 L26-3: A's join was answered `PlayerApplyEnterMpRsp` 0, then `PlayerApplyEnterMpResultNotify` agreed, and A loaded into B's world. Fixed for rerun: the host's world now refuses an applicant any of its players blocks, or whose card blocks one of them, with reason `PLAYER_IN_BLACKLIST` before the setting is read, as official 3.4.
   - [x] **In-game:** A joins B's world and goes back to A's own world, leaving B alone in co-op
     mode; B enters a domain. A's search for B still shows B's card and B stays in A's list, as
     official skips the domain check while the world is in co-op mode.
@@ -12443,9 +12444,10 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
 ### 13.2 Applying, accepting and joining a world
 Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`, login transfer), gate, node. Plans: 033, 027, 028, 031, 041. Milestone: M6.
 
-- [x] **MP-9** Request to Join (`PlayerApplyEnterMpReq`) is checked on the guest in official order (self, a dungeon, another player's world, a guest in the own world, an own multiplayer world, an apply in flight, entering a scene, co-op unavailable), then reaches the host's game over `mp.apply` as the join request popup.
-  - unit-tested: game `applying_to_yourself_is_refused`, `applying_from_a_dungeon_is_refused`, `applying_from_another_players_world_is_refused`, `applying_with_a_guest_in_your_world_is_refused`, `applying_alone_from_your_own_multiplayer_world_is_refused`, `a_second_apply_in_flight_is_refused`, `applying_while_entering_a_scene_is_refused`, `applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`, `an_apply_reaches_the_host_as_an_apply_notify`
+- [x] **MP-9** Request to Join (`PlayerApplyEnterMpReq`) is checked on the guest in official order (self, a target on the guest's blacklist, a dungeon, another player's world, a guest in the own world, an own multiplayer world, an apply in flight, entering a scene, co-op unavailable), then reaches the host's game over `mp.apply` as the join request popup.
+  - unit-tested: game `applying_to_yourself_is_refused`, `applying_from_a_dungeon_is_refused`, `applying_from_another_players_world_is_refused`, `applying_with_a_guest_in_your_world_is_refused`, `applying_alone_from_your_own_multiplayer_world_is_refused`, `a_second_apply_in_flight_is_refused`, `applying_while_entering_a_scene_is_refused`, `applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`, `an_apply_reaches_the_host_as_an_apply_notify`, `applying_to_a_player_you_block_is_refused_after_the_self_check`
   - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join request popup, B accepts, and A loads into B's world next to B.
+  - [ ] **In-game:** A blacklists B, then searches B's UID on the co-op screen and presses Request to Join on B's card; A's client shows its blacklist message, on its own or on the server's `PlayerApplyEnterMpRsp` retcode 1224, and B sees no popup.
 - [x] **MP-10** The host's answer (`PlayerApplyEnterMpResultReq`): a decline reaches the guest, who stays; an accept starts the guest's transfer; a host that cannot take guests (outside its world, in a dungeon, full, co-op unavailable) refuses.
   - unit-tested: game `a_declined_apply_reaches_the_guest_who_stays`, `an_agreed_result_starts_the_guests_transfer`, `a_host_leaving_or_alone_in_a_dungeon_cannot_agree`, `a_host_whose_mp_mode_is_unavailable_answers_without_judging`, `a_guests_answer_to_the_hosts_apply_is_refused`, `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`, `a_full_world_refuses_with_max_player`
   - [x] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays in its own world.
@@ -12456,8 +12458,8 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
     Request to Join button is back (about 15 s); B gets a fresh request and accepting it joins A.
     The 7.2 client greys the button for about 5 s after the 10 s auto-decline, so a re-apply inside
     the server's 15 s window can't be sent.
-- [x] **MP-12** The host's co-op setting decides the request: "no entry" refuses, "enter freely" lets the guest in without asking, "after apply" asks the host.
-  - unit-tested: game `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`, `an_enter_freely_host_is_joined_without_being_asked`
+- [x] **MP-12** The host's co-op setting decides the request, unless a blacklist on either side refused it first (MP-5): "no entry" refuses, "enter freely" lets the guest in without asking, "after apply" asks the host.
+  - unit-tested: game `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`, `an_enter_freely_host_is_joined_without_being_asked`, `a_host_who_blocks_the_applicant_refuses_with_blacklist`, `a_player_in_the_hosts_world_who_blocks_the_applicant_refuses_it`, `an_applicant_whose_card_blocks_anyone_in_the_world_is_refused`, `the_blacklist_refuses_after_the_host_lookup_and_before_the_scene_and_slots`, `an_applicant_whose_card_blocks_the_host_is_refused_without_asking`, `the_apply_notify_carries_the_applicants_blacklist`
   - see also: ACC-68, ACC-69
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
   - [x] **In-game:** with B's co-op setting on "no entry", A presses Request to Join on B's card; A's client shows the refusal and B sees no popup.
