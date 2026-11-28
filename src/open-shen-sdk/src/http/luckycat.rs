@@ -1,6 +1,7 @@
 //! The 7.2 client's direct-pay chain: `createOrder`, then the payment page it opens.
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::http::{Method, Uri, header};
 use axum::response::{IntoResponse, Response};
 use open_shen_types::UnixMillis;
@@ -44,7 +45,7 @@ fn is_pay_page(method: &Method, uri: &Uri) -> bool {
 }
 
 /// `POST {P}/mdk/luckycat/luckycat/createOrder`; only reached after the game granted the order.
-pub(crate) async fn create_order() -> Json<Value> {
+pub(crate) async fn create_order(_order: Bytes) -> Json<Value> {
     Json(create_order_body(&order_no(UnixMillis::now())))
 }
 
@@ -58,9 +59,9 @@ pub(crate) async fn pay_page() -> Response {
 }
 
 /// The router's fallback: the payment page under any other path, or `unknown`'s 404.
-pub(crate) async fn pay_page_or_unknown(method: Method, uri: Uri) -> Response {
+pub(crate) async fn pay_page_or_unknown(method: Method, uri: Uri, body: Bytes) -> Response {
     if !is_pay_page(&method, &uri) {
-        return unknown(method, uri).await.into_response();
+        return unknown(method, uri, body).await.into_response();
     }
     pay_page().await
 }

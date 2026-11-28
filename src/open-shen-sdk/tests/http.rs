@@ -17,6 +17,8 @@ use open_shen_sdk::http::{SdkState, router};
 use open_shen_sdk::load_config;
 use open_shen_types::{AccountId, UnixMillis};
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tower::ServiceExt;
 
 const PASSWORD: &str = "hunter2 hunter2";
@@ -259,6 +261,32 @@ async fn every_stub_answers_json_under_each_prefix() {
         serde_json::from_slice::<Value>(&body).unwrap(),
         json!({ "code": 0 })
     );
+}
+
+/// The 7.2 client under Proton reads a reset, not the reply, when its body is left unread.
+#[tokio::test]
+async fn body_ignoring_posts_answer_only_after_reading_the_whole_body() {
+    let harness = harness("").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(axum::serve(listener, harness.router.clone()).into_future());
+
+    for path in [
+        "/hk4e_global/mdk/shopwindow/shopwindow/listPriceTier",
+        "/hk4e_global/mdk/luckycat/luckycat/createOrder",
+        "/hk4e_global/mdk/not/an/endpoint",
+    ] {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let head = format!("POST {path} HTTP/1.1\r\nhost: sdk\r\ncontent-length: 2\r\n\r\n");
+        stream.write_all(head.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
+
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).await.unwrap();
+        assert!(reply.starts_with("HTTP/1.1 400"), "{path}: {reply}");
+    }
+
+    server.abort();
 }
 
 #[tokio::test]

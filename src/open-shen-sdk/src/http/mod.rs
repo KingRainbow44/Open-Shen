@@ -22,6 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
@@ -160,7 +161,8 @@ pub fn router(state: SdkState) -> Router {
             } else {
                 vec![path.to_owned()]
             };
-            let serve = move |State(state), ConnectInfo(peer), headers| {
+            // Left unread, the body costs the 7.2 client under Proton its reply.
+            let serve = move |State(state), ConnectInfo(peer), headers, _body: Bytes| {
                 serve_stub(state, stub, peer, headers)
             };
             for path in paths {
@@ -240,7 +242,7 @@ async fn log_request(request: Request, next: Next) -> Response {
 }
 
 /// Logged every time for the endpoint sweep, wrong methods too (axum would 405 them silently).
-pub async fn unknown(method: Method, uri: Uri) -> StatusCode {
+pub async fn unknown(method: Method, uri: Uri, _body: Bytes) -> StatusCode {
     info!("unhandled {method} {}", uri.path());
     StatusCode::NOT_FOUND
 }
