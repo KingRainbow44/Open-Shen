@@ -871,7 +871,11 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   (agent; the request crosses the seam). As official `getInvestigationMonsterStatus`, an unlocked
   enemy with no monster in its group scripts is left out of the reply; an enemy in a loaded group
   is alive unless the group's killed record (`GroupRecords`) names it, as official
-  `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead. A killed
+  `isGroupMonsterAlive`, and one in an unloaded group unless the whole group is dead or its saved
+  group bin's killed record names it (official `isGroupMonsterAlive` reads the bin's
+  `del_monster_list` for a group not loaded). World-group answers both with
+  `load::is_monster_dead(world, scene, group_id, config_id) -> bool`, the loaded `GroupRecords`
+  else the saved `world-group/group` part, as `load::last_refresh`. A killed
   one-off monster also lists as dead, though official reads only the init-suite record, which a
   refresh clears (agent: world-group never respawns a one-off kill).
 - `next_refresh_time` is official `getNextRefreshTimeAndRefreshInterval` over the group entry's
@@ -2512,3 +2516,11 @@ None.
   load that lacks them. Agent pick: the current is not filled, as official
   `addPersistStaminaLimit`. Tests seen failing against `todo!()` stubs first; the in-game check
   under FEA-143 is not run.
+- [11-27-2026] On `fix/feature-exploration-unloaded-boss-alive` (in-game FAIL L22-3 of FEA-152):
+  a boss killed before its group unloaded listed alive in the Enemies tab, since the seam read
+  only the dead-group set for a group not loaded. World-group adds `load::is_monster_dead`, the
+  loaded `GroupRecords` else the saved group bin's `dead` and `oneoff_dead`, as official
+  `isGroupMonsterAlive` reads the bin's `del_monster_list`; the seam's `is_alive` uses it for both
+  paths. Tests `a_killed_enemy_stays_dead_until_its_refresh_once_its_group_unloads` (game, seen
+  failing first) and `a_monster_killed_before_an_unload_reads_dead_from_the_saved_group`
+  (world-group). FEA-152's first in-game check stays unticked for the rerun.
