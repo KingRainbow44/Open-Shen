@@ -2305,3 +2305,17 @@ the feature each proves:
   - BLOCKED, kept open: unloading a dropped home (Open questions 1 and 2, unanswered); the
     listing conditions 1233, 1251, 1226 and 1227 (MP-7), rechecked: no island party draft
     gallery, transfer guard, feature block or scene play battle exists on main yet.
+- [11-28-2026] (11:43:19) On `fix/game-mp-join-fail-in-dungeon-retcode` (MP-14): a guest
+  arriving while its host was mid-transfer into a domain got `JoinPlayerFailNotify` 1212, since
+  `host_admits` read the host's missing `ScenePresence` (gone from `EnterSceneReadyReq` until
+  `SceneInitFinishReq`) as a host not in its world. Official `checkMpSceneEnterable` answers 1248
+  (`MP_OWNER_IN_SINGLE_SCENE`) when the current or the destination scene is
+  `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE`, and `checkMyWorldEnterable` 1236 for a host in a dungeon
+  of a single-player world. `host_takes_guests` now checks the single player scene first and
+  counts a transfer bound for a dungeon (`Entering.dest`) as in it, so the arrival and an agree
+  both refuse a host on its way into a domain. 1212 is left for a host missing from its world and
+  a host mid-transfer between big world scenes, where there is no spot to join it at yet. The
+  7.2 client has no text for any of these codes, so nothing visible changes. Tests
+  `a_host_bound_for_a_dungeon_alone_fails_the_join_as_in_dungeon` and
+  `a_host_in_or_bound_for_a_single_player_scene_fails_the_join_as_single_scene`, seen failing
+  first.
