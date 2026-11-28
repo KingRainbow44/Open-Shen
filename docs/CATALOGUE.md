@@ -1467,7 +1467,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
     `every_finished_transfer_emits_transfer_finished`,
     `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
-  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
   - [x] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
@@ -6424,7 +6424,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina wheel is about a third full, not empty.
 - [x] **CMB-136** Each avatar the entry revive touched has its HP and life state told to the owner after the login burst; the current avatar's HP also goes to the other players viewing it, after the owner's (official `notifyProp`).
   - unit-tested: world-combat `an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst`, `a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched`, `an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst`, `the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp`
-  - [ ] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
+  - [x] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.
@@ -12513,8 +12513,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`
   - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
   - see also: WLD-20, WLD-303, CMB-6
-  - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
-    - FAIL 2026-11-28 L25-4: the down screen, the 5 s wait and the waypoint were right, but the reborn `SceneTeamUpdateNotify` fielded the first two avatars of each player's selected team (guest Zhongli + Kaeya came back as Zhongli + Bennett, host Venti + Klee as Venti + Arlecchino). Fixed for rerun: an entry in co-op now keeps the share held in the scene, or the one held in the last world scene left, as official.
+  - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
   - see also: WLD-22
