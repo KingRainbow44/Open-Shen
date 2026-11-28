@@ -572,3 +572,11 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
 - [11-28-2026] (15:56:27) Round 5 review fixes: open question 14 gives the confirm dialog to the
   run owner in `BATTLE` whether the run is solo or not (solo only adds an option); open question
   5 says a missing resident info fails the unlock check outright.
+- [11-28-2026] (18:18:00) Live trace result, open question 14 (a runtime trace of the 7.2 client on
+  MAIN101-OPT): uid 9 inside dungeon 20003 (scene 30002, entered with the console, not a team
+  confirm), `CBPJDAJJCJC.GBGNGIMADJM`, `DHABIHPMOAH.DGJAPCHJMLN` and `BFIFKIIDFKN.BKDAGPLNFGA`
+  hooked, exit button pressed: `BKDAGPLNFGA` once, then `GBGNGIMADJM` once from 0x148A40F5F (after
+  the call at 0x148A40F5A), `DGJAPCHJMLN` never; no packet, no dialog. The module's `HJMKDFPEIPP`
+  (instance 0x38) reads null. Conclusion: confirms round 5, the button waits on 21710's context; the
+  dialog's request stays unnamed until 21710 is sent. Log (session scratch `agents/trace632/`):
+  q14-traces.json.
