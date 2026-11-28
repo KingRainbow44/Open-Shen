@@ -4795,7 +4795,6 @@ entry, set through admin):
   seelie region chests (`TRIGGER_TREASURE_SEELIE_DONE_REGION`, under "Treasure seelie region
   chests"). Tests seen failing on `todo!()` first; in-game checks under FEA-366 and FEA-365, not
   run.
-=======
 - [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `TrialAvatarInDungeonIndexNotify`
   is 7.2 27918 (`trial_avatar_index_id` 12), so sending it at login inside the dungeon is no longer
   blocked on a command id; PRO-308 keeps the reward detail's three field numbers. The vintage camp
