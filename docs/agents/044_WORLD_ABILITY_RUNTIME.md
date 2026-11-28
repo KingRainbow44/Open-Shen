@@ -1965,8 +1965,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `is_killed_` flag nothing reads (ours still ignores it). The core's `ONLY_SERVER` invokes earlier
   in the same union run its `KillSelf`, and ours despawned the core before the hits. Official
   `killSelfHandler` returns at once when the target holds a `GadgetClientComp`: a client gadget
-  stays in the scene until its creator's `EvtDestroyGadgetNotify` (about 1.5 s later in the
-  capture), so the burst's caster resolves and the level element check runs. Fixed in the shared
-  action, world-gadget's `kill_self`, not in the damage site; test
+  stays in the scene until its creator's `EvtDestroyGadgetNotify`, so the burst's caster is
+  expected to resolve and reach the level element check, pending CMB-165's rerun. Fixed in the
+  shared action, world-gadget's `kill_self`, not in the damage site; test
   `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`, seen failing first. In-game:
   CMB-165's burst item (rerun) and a new WLD-266 item.

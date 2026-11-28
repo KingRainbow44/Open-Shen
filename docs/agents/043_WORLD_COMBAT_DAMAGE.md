@@ -1860,4 +1860,5 @@ None.
 - [11-28-2026] (12:17:00) On `fix/world-ability-killed-caster-resolves`: CMB-165's burst kept the
   client number as "its caster does not resolve", since our `KillSelf` despawned the client-made
   core earlier in the same union. Official `killSelfHandler` skips client gadgets, and ours now
-  does too, so the burst reaches the level element check. Details in 044's entry of the same time.
+  does too, so the burst is expected to reach the level element check, pending CMB-165's rerun.
+  Details in 044's entry of the same time.
