@@ -8,7 +8,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ReliquaryDecomposeRow, ResourcePack, drop};
 use open_shen_types::{Guid, ItemCount};
-use tracing::warn;
+use tracing::debug;
 
 use super::pay::owned_equipment;
 use super::{Reliquary, check_equipment_cost, grant, pay};
@@ -133,7 +133,7 @@ fn roll_made(
         rng.below(bound)
     })
     .map_err(|error| {
-        warn!("strongbox recipe {} made nothing: {error}", recipe.id);
+        debug!("strongbox recipe {} made nothing: {error}", recipe.id);
         Retcode::FAIL
     })?;
 
@@ -141,7 +141,7 @@ fn roll_made(
         .iter()
         .find(|line| !data.item().reliquaries.contains(line.item))
     {
-        warn!(
+        debug!(
             "strongbox recipe {} rolled item {}, not an artifact",
             recipe.id, line.item
         );
@@ -151,7 +151,7 @@ fn roll_made(
         .iter()
         .fold(0, |sum: u32, line| sum.saturating_add(line.count));
     if pieces as usize >= taken {
-        warn!(
+        debug!(
             "strongbox recipe {} rolled {pieces} pieces for {taken} taken",
             recipe.id
         );
