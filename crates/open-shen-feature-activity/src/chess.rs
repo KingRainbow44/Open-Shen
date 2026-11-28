@@ -308,12 +308,17 @@ mod tests {
     #[test]
     fn the_close_exec_closes_the_content_and_every_map() {
         let mut harness = Harness::open(CHESS);
-        assert_eq!(check(&harness, CHESS_DUNGEON), Ok(()));
+        finish(&mut harness, CHESS_TEACH_MAP).unwrap();
+        finish(&mut harness, CHESS_FIRST_MAP).unwrap();
+        at_day(&mut harness, CHESS_CLOSE_DAY - 1);
+        assert_eq!(check(&harness, CHESS_LATE_DUNGEON), Ok(()));
 
         at_day(&mut harness, CHESS_CLOSE_DAY);
 
         assert!(chess_info(&harness).is_content_closed);
-        assert_eq!(check(&harness, CHESS_DUNGEON), Err(Retcode::ACTIVITY_CLOSE));
+        for dungeon in [CHESS_DUNGEON, CHESS_FIRST_DUNGEON, CHESS_LATE_DUNGEON] {
+            assert_eq!(check(&harness, dungeon), Err(Retcode::ACTIVITY_CLOSE));
+        }
         harness.sent();
         let (player, activity) = (harness.player, ActivityId(CHESS));
         let close = NewActivityActionType::CloseChessContent;
