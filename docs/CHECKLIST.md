@@ -489,7 +489,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` city lists and new flags: 7.2 sends a reward-type entry list with two city sets each, 009 11-27-2026 22:21:02): PRO-97
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader): PRO-97
-- [ ] client recovery (`HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` 7.2 command ids): WLD-347
 - [ ] client recovery (`InvestigationMonsterInfo` bools 3 and 4: which one is `is_area_locked`, no located reader): FEA-152
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
 - [ ] client recovery (`JourneyInvitePickGameReq`, and which of 23809 and 26712, 24510 and 6993, 25599 and 21488 is which `GCGPick*` request and reply): GCG-104
@@ -725,6 +724,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields"): FEA-171, FEA-172, FEA-284, PLT-175
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
+- [ ] server data (079 "Hide and seek reply command ids"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
 - [ ] server data (079 "Home furniture group configs"): HOM-80

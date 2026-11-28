@@ -5553,8 +5553,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `reason` 7, `target_nickname` 10; HOM-77). The dump's `EFNFFDPJNEP` is the only unmapped
     command of the apply result shape, and its `Reason` has `PLAYER_OFFLINE` (9), which the enter
     home result's lacks. The home module dispatcher (0x151B7F310) routes 1537 to 0x151B74D90,
-    which ends the wait the create sender (0x151B72100) starts in another player's realm and
-    toasts the reason when the bool at 0x24 is clear (075 "Client recovery").
+    which ends the wait the create sender (0x151B72100) starts in another player's realm and,
+    when the bool at 0x24 is clear, toasts every refusal: reasons 0, 9, 11 and 12 have their own
+    text, any other a generic one (075 "Client recovery"). The v72 `Reason` stops at 9, base's
+    values; 7.2 adds 10 to 12.
   - Placed: `HomeBlueprintSlotInfo.is_save_from_other` at 4 (HOM-76), the slot's only unmapped
     field against base's only unmapped field; the slot reader (0x14EBE37B0) turns it into share
     state 2, which the slot row (0x1511220D0) shows without a share code or copy button. The 7.0
@@ -5563,7 +5565,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     7.1 clients name both replies, and both only toast there too (7.0 0x1521CAF70 and
     0x1521C5970), as all eight 7.2 candidates do. Neither the handler order nor the patch slots
     of the 7.0 and 7.1 multistage class carry to 7.2's dispatcher (0x153A07420), which handles a
-    smaller set, so nothing in the client tells the candidates apart (051).
+    smaller set, so nothing in the client tells the candidates apart: server data
+    (079 "Hide and seek reply command ids", 051).
   - Still open, `FurnitureMakeHelpReq` (HOM-42, PRO-158): a live trace is written into 075.
   - Golden tests, each seen failing first:
     `v72_player_apply_create_blueprint_result_notify_takes_1537_with_the_uid_at_1`,
