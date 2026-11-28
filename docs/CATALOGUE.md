@@ -13224,7 +13224,6 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
   - unit-tested: dbgate `multi_blob_saves_for_one_owner_run_in_order`, `a_saved_multi_blob_loads_back_by_owner_and_by_key`, `a_multi_blob_save_below_the_stored_version_is_stale_and_names_it`, `deleting_a_multi_blob_twice_reports_false_the_second_time`, `a_multi_blob_round_trips_between_the_wire_and_the_row`
 - [x] **PLT-123** Every request is validated and caller-checked (a bad body answers `BadRequest`); dbgate lists itself with node once serving, drains on shutdown and stops when superseded.
   - unit-tested: dbgate `an_undecodable_request_is_answered_with_bad_request`, `a_request_failing_validation_is_answered_with_bad_request`, `a_subject_refuses_a_kind_its_table_row_does_not_name`, `shutdown_unsubscribes_before_draining`, `dbgate_lists_itself_with_node_after_serving_and_leaves_on_shutdown`, `a_superseded_dbgate_shuts_down`
-  - blocked: human decision (029 open question 2: keep `pub mod ops` public for `tests/ops.rs`, or move the suite into the crate)
 
 ### 14.11 Storage backends and the save blob
 Crates: data, game (`save/envelope.rs`). Plans: 014, 015. Milestones: M1, M6 (MySQL and MongoDB after M6).

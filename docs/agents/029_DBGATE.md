@@ -925,6 +925,8 @@ each proves:
 2. `tests/ops.rs` drives `ops` from outside the crate, so `lib.rs` declares `pub mod ops` while
    this plan declares every operation `pub(crate)`. Keep `ops` public for the suite, or move the
    suite into the crate as unit tests and make `ops` `pub(crate)`? Built public.
+   Answered (human, 11-28-2026): "Keep public (recommended)". `ops` and its operations stay
+   `pub` for `tests/ops.rs`, as built.
 3. `load_config` refuses `lanes = 0` but sets no ceiling, and each lane is a worker task that may
    hold a database connection. Cap `lanes` (at what), tie it to `max_connections`, or leave it
    unbounded? Built unbounded.
