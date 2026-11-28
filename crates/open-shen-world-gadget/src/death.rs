@@ -27,7 +27,7 @@ pub struct GadgetDied {
     pub gadget_id: GadgetId,
     pub group_id: GroupId,
     pub config_id: ConfigId,
-    /// The killer, else the world owner, less guests the script bans; the real range is unknown.
+    /// The killer, else the world owner; the world owner alone when the script bans guests.
     pub owners: Vec<Uid>,
     /// The script's `drop_id`, rolled once.
     pub drop: Option<DropId>,
@@ -400,6 +400,6 @@ mod tests {
             owners.push(harness.events::<GadgetDied>()[0].owners.clone());
         }
 
-        assert_eq!(owners, [vec![OWNER], vec![], vec![GUEST]]);
+        assert_eq!(owners, [[OWNER], [OWNER], [GUEST]]);
     }
 }

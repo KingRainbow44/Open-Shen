@@ -3,6 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
 
+use crate::monster::hate::in_monster_scene;
+
 /// The script's nonzero `guest_ban_drop`, on a group monster or gadget.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GuestBanDrop(pub u32);
@@ -18,7 +20,7 @@ impl GuestBanDrop {
     pub(crate) const GADGET_SUBFIELD: u32 = 2;
 }
 
-/// Official `owner_player_vec` when `bit` is set: the world owner alone, if among `players`.
+/// Official `owner_player_vec` when `bit` is set: the world owner alone, else nobody.
 pub(crate) fn drop_players(world: &World, entity: Entity, bit: u32, players: Vec<Uid>) -> Vec<Uid> {
     let banned = world
         .get::<GuestBanDrop>(entity)
@@ -28,5 +30,10 @@ pub(crate) fn drop_players(world: &World, entity: Entity, bit: u32, players: Vec
     }
 
     let owner = world.resource::<WorldOwner>().uid;
-    players.into_iter().filter(|uid| *uid == owner).collect()
+    // The entity's scene stands in for official's unrecovered drop surround range.
+    if in_monster_scene(world, entity, owner) {
+        vec![owner]
+    } else {
+        Vec::new()
+    }
 }

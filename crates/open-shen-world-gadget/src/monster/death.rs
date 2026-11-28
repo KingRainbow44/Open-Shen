@@ -278,6 +278,7 @@ mod tests {
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
+    use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
@@ -989,11 +990,34 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_banned_death_drop_with_the_world_owner_away_goes_to_nobody() {
+    fn a_guest_killed_banned_monster_drops_for_the_idle_world_owner_beside_it() {
         let (mut harness, monster) = banned(63);
         harness.add_guest();
         let scene = harness.big_world();
         harness.enter(GUEST, scene, AT);
+
+        kill_monster(&mut harness.world, monster, Some(GUEST));
+        harness.settle();
+
+        let died = &harness.events::<MonsterDied>()[0];
+        assert_eq!(died.owners, [GUEST]);
+        assert_eq!(
+            (
+                died.script_drop_owners.as_slice(),
+                died.kill_drop_owners.as_slice()
+            ),
+            (&[OWNER][..], &[OWNER][..])
+        );
+    }
+
+    #[test]
+    fn a_guest_banned_death_drop_with_the_world_owner_out_of_the_scene_goes_to_nobody() {
+        let (mut harness, monster) = banned(63);
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+        let owner = harness.player(OWNER);
+        harness.world.entity_mut(owner).remove::<ScenePresence>();
 
         kill_monster(&mut harness.world, monster, Some(GUEST));
         harness.settle();

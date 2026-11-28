@@ -395,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_banned_hp_drop_goes_to_the_world_owner_only() {
+    fn a_guest_banned_hp_drop_goes_to_the_world_owner_even_when_only_the_guest_is_engaged() {
         let source = format!(
             "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, guest_ban_drop = 16, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
@@ -423,7 +423,7 @@ mod tests {
             .into_iter()
             .map(|dropped| dropped.owners)
             .collect();
-        assert_eq!(owners, [[OWNER]]);
+        assert_eq!(owners, [[OWNER], [OWNER]]);
         assert_eq!(
             harness.world.get::<DroppedHpPercent>(monster),
             Some(&DroppedHpPercent(50.0))
