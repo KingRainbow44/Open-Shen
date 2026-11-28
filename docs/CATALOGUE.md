@@ -10309,15 +10309,15 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: feature-activity `claiming_an_unfinished_watcher_fails_with_not_finished`, `claiming_twice_fails_with_reward_taken`, `a_watcher_of_another_activity_is_refused_as_closed`, `a_record_past_its_end_refuses_claims_before_the_first_calendar`
   - [ ] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
     the events menu; the reward items appear in the bag and the claim button turns to claimed.
-    - blocked: client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there)
+    - blocked: client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
   - [ ] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
     `ActivityTakeWatcherRewardReq`, 1504); its reward arrives and only it turns claimed.
-    - blocked: client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there)
+    - blocked: client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
 - [x] **FEA-338** The batch claim (`ActivityTakeWatcherRewardBatchReq`, 24101) takes every finished watcher and merges their items; a closed activity or no watcher fails.
   - unit-tested: feature-activity `a_batch_claim_takes_the_finished_watchers_and_merges_their_items`, `a_batch_claim_of_a_closed_activity_or_no_watcher_fails`
   - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
     claim-all button, where it has one; both rewards arrive together and both turn claimed.
-    - blocked: client recovery (R12-1: every 7.2 activity with watchers except 5099 draws a blank events page, so nothing can be claimed there)
+    - blocked: client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
 - [x] **FEA-234** Score rewards (`ActivityTakeScoreRewardReq`, 25112): a reached row pays, one above the score or of a closed activity is refused.
   - unit-tested: feature-activity `a_score_reward_above_the_score_is_not_claimable`, `a_score_reward_of_a_closed_activity_is_refused`
   - [ ] **In-game:** waits on a kind that raises an activity score (no caller of the activity `add_score` on main): schedule an activity with score rows (5023, the first row at 300), reach that score and claim the row on the event page; its reward arrives once and the row turns claimed.

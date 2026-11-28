@@ -4594,3 +4594,24 @@ entry, set through admin):
     mission's client update are in-game checks (FEA-275, QST-181).
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ExpeditionActivityDetailInfo` 2 and 6 retried; the activity's detail
   getter has no code caller in the 7.2 client, so `cur_challenge_id` stays unmapped.
+- [11-27-2026] (23:34:17) R12-1, blank Events Overview pages, on
+  `fix/feature-activity-72-events-page`: a static read of the 7.2 client, no code change.
+  - `GetActivityInfoRsp` clears the client's activity list and re-adds each entry unless a bool
+    of the entry is set (byte 162 of the client object, a field the server leaves unset), then
+    hands the entry to the modules of its type: 3202 to module 42, 3203 to module 43, 2402 to
+    10 to 13, 2603 to 251, 2702 to 24. Modules are built on first use, so no other message feeds
+    them; 1202, 1204, 1502, 1503, 1505, 1600, 2301, 3103 and 3201 have none.
+  - The 5107 page (3203) draws only when its root holds its view component, the list holds an
+    activity of type 3203, that entry's detail is field 1504 and module 43 exists. Otherwise it
+    hands itself to a deferred callback and stays blank. The 11-24 "module the server does not
+    feed" is module 43, built by the client and filled from the same entry. The run's trace has
+    5107 with type 3203 and its detail at 1504 (levels 1 to 4 open), so only the view component
+    is left, a client asset. Runtime read requested (lead23): trace the setup at RVA
+    `0x12D8C640` on opening the 5107 tab; a null field at `+0x250` on the page means the 7.2
+    prefab lacks the component, and a non-zero byte at RVA `0x580AB92` means the method runs
+    patched code instead.
+  - The 5099 page (3202) reads no activity data before it draws, which is why it shows. The
+    claim reply (`ActivityTakeWatcherRewardRsp`) marks the watcher taken on any activity in the
+    list and raises the event the 5107 page listens for, so the claim path is not
+    type-specific. FEA-337 and FEA-338 stay blocked on a page with a claim button; 5099 and 5114
+    draw, but neither is yet seen to show one.
