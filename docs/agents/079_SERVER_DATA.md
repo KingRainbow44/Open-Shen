@@ -639,6 +639,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on a second day to tell daily from total caps.
 - **Recoverable:** partial: caps that were hit during the recording.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-28-2026]` 062: the op activity daily double limit (official `checkDropBonus`) uses 3.4's
+  `LIMIT_CONST_VALUE_DAY_BONUS_COUNT` of 3, both bonus output switches on, as code constants
+  until the pack carries `ItemLimitConstValueData`.
 
 ### Gather respawn and gather point lists
 

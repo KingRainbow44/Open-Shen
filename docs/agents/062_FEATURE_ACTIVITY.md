@@ -691,13 +691,14 @@ pub(crate) struct SignInRecord { sign_in_count: u32, last_sign_in: UnixMillis, r
 #[derive(Component)] pub(crate) struct SignIns(BTreeMap<u32, SignInRecord>);
 pub(crate) fn refresh_and_notify(world: &mut World, player: Entity);   // checkRefreshScheduleAndTryNotify
 // feature-activity op.rs: official OpActivityRecord, by schedule id
-pub(crate) struct OpActivityRecord { use_bonus_count: u32, last_refresh: UnixMillis }
+pub(crate) struct OpActivityRecord { use_bonus_count: u32, last_refresh: UnixMillis, bonus_drops: u32 }
 #[derive(Component)] pub(crate) struct OpActivities(BTreeMap<u32, OpActivityRecord>);
 pub enum OpBonusSource { Dungeon(DungeonId), Blossom(u32) }
 pub struct OpBonus { pub schedule_id: u32, pub drop_count: u32 }
 pub fn pick_op_bonus(world: &mut World, player: Entity, source: OpBonusSource)
     -> Result<OpBonus, Retcode>;                                       // tryGetMaxDropCountIn*
-pub fn use_op_bonus(world: &mut World, player: Entity, schedule_id: u32); // addUseBonusCount
+pub fn over_double_limit(world: &World, player: Entity, bonus: OpBonus) -> bool; // checkDropBonus 698
+pub fn use_op_bonus(world: &mut World, player: Entity, bonus: OpBonus); // addUseBonusCount, recordDropBonus
 ```
 
 Rules (official 3.4, agent reading):
@@ -716,9 +717,10 @@ Rules (official 3.4, agent reading):
   `OpActivityStateNotify` when anything changed. A level up runs only the auto sign-in
   (`checkIsAnyOpActivityCanOpenAndNotify`) and notifies on a change; official's quest, parent
   quest, avatar level and obtain avatar events do the same, but no cond they move is built.
-- Auto sign-in (official `tryAutoSignIn`): nothing when the last sign-in falls on the same reset
-  day as now (official `isSameDay` with the time offset; here player-core's `DailyRules`, either
-  way round, so a clock set back a day signs again as official does); else the next day count
+- Auto sign-in (official `tryAutoSignIn`): nothing when no reset lies between the last sign-in
+  and now (official `isSameDay` with the time offset; here player-core's `DailyRules`, one way as
+  everywhere else in the repository, `boundaries_crossed(last, now) == 0`, q270); else the next
+  day count
   needs its `SignInDayExcelConfigData` row and the conds; then the count grows by one and the
   last sign-in is now. A new record (last sign-in 0) signs at once.
 - `OpActivityStateNotify` (20380) in the login burst at rank 2700, sent even when empty: one tag
@@ -744,8 +746,8 @@ Rules (official 3.4, agent reading):
   entry, so official's cond combination (`evaluateLogicComb`) is not read.
 - Op activity records (official `PlayerOpActivityComp::checkRefreshScheduleAndBonusCount`): the
   record of a schedule no longer open goes, each open schedule whose activity has an
-  `OpActivityExcelConfigData` row gets one, and a record not refreshed on today's reset day has
-  its spent count zeroed. It runs at login, the daily refresh, on the 60 s timer and before a
+  `OpActivityExcelConfigData` row gets one, and a record with a reset between its last refresh
+  and now has its spent count and extra rolls zeroed. It runs at login, the daily refresh, on the 60 s timer and before a
   bonus pick; the timer and the pick send `OpActivityDataNotify` on a change, the daily refresh
   and a level up always (official `notifyAllData`).
 - `OpActivityDataNotify` (1348) in the login burst at rank 4900, sent even when empty: one
@@ -758,9 +760,23 @@ Rules (official 3.4, agent reading):
   bonus in the activity's `bonusList` (a dungeon one only at player level >= `openLevel`) with
   the highest `bonusRatio`, the earliest schedule end on a tie. Its ratio is the claim's drop
   rolls; with none, `OP_ACTIVITY_BONUS_NOT_FOUND` (9301) if any record had bonus left, else
-  `OP_ACTIVITY_NOT_OPEN`. After the grant the seam spends it (`addUseBonusCount`), and
-  `OpActivityUpdateNotify` (4670) carries that schedule's info. 7.2's
+  `OP_ACTIVITY_NOT_OPEN`. After the grant and its item notifies the seam spends it
+  (`addUseBonusCount`), and `OpActivityUpdateNotify` (4670) carries that schedule's info, not
+  sent when the schedule or activity row is gone (official `notifyScheduleUpdate`). 7.2's
   `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only the two.
+- Daily double limit (official `PlayerItemComp::checkDropBonus` with `buildDropBonusParam`, source
+  op activity, config the schedule's activity): the extra rolls taken today by the activity's
+  records (`bonus_drops`, official `SingleBonusRecord.bonus_count` per activity, kept here per
+  schedule and summed) plus this claim's ratio less one; past twice the day cap
+  (`LIMIT_CONST_VALUE_DAY_BONUS_COUNT`, 3 in official 3.4 data, a constant here since the pack has
+  no `ItemLimitConstValueData`, 079 "Item output limits") or twice the activity's `bonusValue`, the claim answers 698
+  internally: it still pays, rolls once and spends no bonus (official `if (is_use_bonus && ret !=
+  698)`). Both official forbid switches (`BONUS_OUTPUT_SWITCH_ONE` and `_TWO`) are on in 3.4 data
+  and are not modelled; between the cap and twice the cap official only raises an alarm. With the
+  7.2 rows (every ratio 2, every `bonusValue` 3) it never triggers. A claim with a single roll
+  skips it.
+- Without feature-activity the seam answers an `OP_ACTIVITY` claim `FAIL` for a dungeon or refresh
+  id no bonus row covers and `OP_ACTIVITY_NOT_OPEN` otherwise, as before this change.
 - The refresh timer: one 60 s wall timer per player from its first login in the world (official
   `refresh_op_activity_timer_` and `op_activity_timer`, both 60 s), so a window edge reaches an
   online player within a minute.
@@ -769,10 +785,16 @@ Rules (official 3.4, agent reading):
 - Not built: bonus activities, `GetOpActivityInfoReq` (no 7.2 command id), login reward mails,
   official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
   for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
+- Departure from official: official `isSameDay` is symmetric, so a clock moved back across a
+  reset signs a day and refills the bonuses again; here neither happens until the clock passes
+  the last sign-in's or refresh's reset day. Only an admin clock move (`time shift`, then `time
+  reset`) or a host clock step tells the two apart.
 - Client recovery: the 7.2 `SignInInfo` carries `is_cond_satisfied` at 13, and the 7.2
   client's `SignInInfoRsp` handler keeps only the infos with it set; its bool at 3 stays
   unmapped. The 7.2 `OpActivityInfo` has a `repeated uint32` at 4 with no 3.4 counterpart, which
-  the client copies into its bonus activity model next to the left count; left empty. The 7.2
+  the client copies into its bonus activity model next to the left count; left empty. Whether
+  the client reads it (perhaps as bonus ids) to decide which domain or blossom offers the double
+  drop claim is not recovered, so DUN-96 and WLD-397 may be blocked on it. The 7.2
   `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so their infos carry no
   days; official also caps the days at `SignInCondExcelConfigData`'s total day count, a
   scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
@@ -3399,7 +3421,7 @@ message SignInRecordBin { uint32 schedule_id = 1; uint32 sign_in_count = 2;
   uint64 last_sign_in_ms = 3; repeated uint32 reward_days = 4; }            // days in claim order
 message OpActivitiesCompBin { repeated OpActivityRecordBin records = 1; }     // ascending schedule id
 message OpActivityRecordBin { uint32 schedule_id = 1; uint32 use_bonus_count = 2;
-  uint64 last_refresh_ms = 3; }
+  uint64 last_refresh_ms = 3; uint32 bonus_drops = 4; }
 ```
 
 ## Events and intents
@@ -3668,7 +3690,7 @@ Unit tests:
   `activity_info_leaves_out_a_settled_record`,
   `activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar`.
 - `sign_in.rs`: `an_open_schedule_gains_a_record_and_a_closed_one_loses_its_own`,
-  `a_record_signs_in_once_per_reset_day`,
+  `a_record_signs_in_once_per_reset_day`, `a_clock_moved_back_a_day_signs_nothing_new`,
   `no_day_is_signed_past_the_last_day_row_or_with_the_conds_unmet`,
   `a_claim_of_an_unsigned_or_already_claimed_day_is_refused`,
   `a_claim_without_a_record_or_a_day_row_is_refused`,
@@ -3687,14 +3709,19 @@ Unit tests:
   `a_dungeon_claim_takes_the_highest_ratio_its_level_reaches`,
   `an_equal_ratio_takes_the_schedule_ending_first`, `a_blossom_claim_ignores_the_open_level`,
   `a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses_as_official`,
-  `spending_a_bonus_counts_it_until_the_daily_refresh`, `op_activity_records_survive_a_relog`,
+  `spending_a_bonus_counts_it_until_the_daily_refresh`, `a_clock_moved_back_a_day_resets_no_bonus`,
+  `spending_a_bonus_counts_its_extra_rolls`,
+  `a_double_drop_past_twice_either_daily_cap_is_refused_and_a_single_roll_never`,
+  `op_activity_records_survive_a_relog`,
   `op_activities_part_matches_the_golden_bytes`,
   `a_sign_in_opening_mid_session_sends_its_tag_at_the_next_minute`,
   `an_op_activity_closing_mid_session_resends_the_data_and_a_quiet_minute_nothing`,
   `bonus_activity_info_answers_an_empty_list`, `bonus_rewards_answer_not_open`,
   `the_burst_ranks_match_the_game_table`;
   `tests/pack.rs` `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`.
-  The seam's statue and blossom claims are in-game checks (DUN-96, WLD-397).
+  Game seam `interact.rs`: `an_op_activity_statue_claim_rolls_twice_and_notifies_the_bonus_after_the_items`
+  (with feature-activity), `without_feature_activity_a_covered_claim_is_not_open_and_an_uncovered_one_fails`
+  (without); the client side of the claims is in-game (DUN-96, WLD-397).
   Resources `excel/op_activity.rs` covers the overlay loads.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
@@ -4794,3 +4821,12 @@ entry, set through admin):
   a level up notifies the op data as official's `onPlayerLevelupEvent` does. Not built: bonus
   activities, the sign-in item limit, cond events beyond a level up, the GM bonus reset. Tests
   seen failing on `todo!()` first; in-game checks under FEA-364, DUN-96 and WLD-397, not run.
+- [11-28-2026] Review fixes on `feat/feature-activity-sign-in-records`: the same-day rule is
+  one-way (q270), so a clock moved back signs nothing and refills no bonus (a departure from
+  official under admin clock moves only); official's daily double limit (`checkDropBonus`, 698)
+  is built with the extra rolls kept per record (`bonus_drops`, save field 4) and 3.4's day cap of
+  3; `OpActivityUpdateNotify` follows the claim's item notifies and is skipped when empty; a
+  build without feature-activity answers `FAIL` again for an uncovered source. Golden tests for
+  `GetSignInRewardReq`/`Rsp` and `OpActivityUpdateNotify` went into the protocol. Whether the
+  7.2 client needs `OpActivityInfo`'s list at 4 to offer the double drop claim is not settled
+  (no client read this round); DUN-96 and WLD-397 record that outcome against PRO-128.
