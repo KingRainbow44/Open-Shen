@@ -11,6 +11,10 @@ use open_shen_types::{MainQuestId, QuestId, TalkId};
 
 use crate::state::QuestState;
 
+mod begin;
+
+use begin::{BeginConds, feeding_pairs};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ShapeKind {
     LateCounter,
@@ -28,6 +32,7 @@ pub enum ShapeKind {
     FailPastRowless,
     FailOnCoAccepted,
     DialogBranchAnd,
+    VarBranchAnd,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +55,7 @@ pub struct ShapeFinding {
 }
 
 impl ShapeKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::LateCounter,
         Self::TalkGate,
         Self::ParallelTalk,
@@ -66,6 +71,7 @@ impl ShapeKind {
         Self::FailPastRowless,
         Self::FailOnCoAccepted,
         Self::DialogBranchAnd,
+        Self::VarBranchAnd,
     ];
 
     pub fn strength(self) -> Strength {
@@ -290,6 +296,7 @@ impl<'a> MainShape<'a> {
         found.extend(self.hidden_world_steps());
         found.extend(self.fails_past_rowless());
         found.extend(self.dialog_branches());
+        found.extend(self.var_branches());
         let co_accepted = self.fails_on_co_accepted(&found);
         found.extend(co_accepted);
 
@@ -798,6 +805,52 @@ impl<'a> MainShape<'a> {
 
         false
     }
+
+    /// D12: a finish or fail list of talks no var state lets any two of begin, read under AND.
+    fn var_branches(&self) -> Vec<ShapeFinding> {
+        let mut found = Vec::new();
+        for &step in self.steps {
+            let Some(row) = self.row(step).filter(|row| row.accept.is_some()) else {
+                continue;
+            };
+            if self.is_var_branch_list(row.finish_cond_comb, &row.finish_cond) {
+                let mut branches = self.finding(step, ShapeKind::VarBranchAnd, None);
+                branches.blocking = self.on_finish_path(step);
+                found.push(branches);
+            }
+            if self.is_var_branch_list(row.fail_cond_comb, &row.fail_cond) {
+                found.push(self.finding(step, ShapeKind::VarBranchAnd, None));
+            }
+        }
+
+        found
+    }
+
+    /// No comb over two or more talks no two of which can begin together, one pair chained at most.
+    fn is_var_branch_list(&self, comb: LogicType, contents: &[QuestContent]) -> bool {
+        if comb != LogicType::None || contents.len() < 2 {
+            return false;
+        }
+        let talks: Option<Vec<&TalkRow>> = contents
+            .iter()
+            .map(|content| self.talk_of(content))
+            .collect();
+        let Some(talks) = talks else {
+            return false;
+        };
+
+        let conds: Vec<BeginConds> = talks.iter().map(|talk| BeginConds::of(talk)).collect();
+        for (index, first) in conds.iter().enumerate() {
+            if conds[index + 1..]
+                .iter()
+                .any(|second| !first.never_together(second))
+            {
+                return false;
+            }
+        }
+
+        feeding_pairs(&talks, &conds) <= 1
+    }
 }
 
 struct Producer {
@@ -864,7 +917,8 @@ fn is_chain_shaped(row: &SubQuestRow, previous: Option<QuestId>) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        AcceptData, MainQuestRow, QuestExec, Table, TalkCond, TalkRow, TalkTables, TypeName,
+        AcceptData, MainQuestRow, QuestExec, Table, TalkCond, TalkExec, TalkExecType, TalkRow,
+        TalkTables, TypeName,
     };
 
     use super::*;
@@ -1212,6 +1266,31 @@ mod tests {
         tables(vec![step(ENTRANCE, &[]), branching], talks)
     }
 
+    /// A talk run while 90102 is, on global var 1 at `value`, setting it to `sets` as it ends.
+    fn var_branch_talk(id: u32, value: &str, sets: Option<&str>) -> TalkRow {
+        let mut row = talk(id, LogicType::None, &[90102]);
+        row.begin_cond.push(TalkCond {
+            kind: TypeName::Known(QuestCondType::QuestGlobalVarEqual),
+            params: vec!["1".into(), value.into()],
+        });
+        let set = |value: &str| TalkExec {
+            kind: TypeName::Known(TalkExecType::SetQuestGlobalVar),
+            params: vec!["1".into(), value.into()],
+        };
+        row.finish_exec = sets.map(set).into_iter().collect();
+
+        row
+    }
+
+    /// Talks 90111 and 90112 on global var 1 at 0 and at 1, setting nothing.
+    fn var_branch_main(branching: SubQuestRow) -> QuestTables {
+        let talks = vec![
+            var_branch_talk(90111, "0", None),
+            var_branch_talk(90112, "1", None),
+        ];
+        tables(vec![step(ENTRANCE, &[]), branching], talks)
+    }
+
     /// 90102 fails while 90103 runs; both end the main, so the rules co-accept the two.
     fn live_fail_main(rows: Rows) -> QuestTables {
         let failing = SubQuestRow {
@@ -1538,6 +1617,89 @@ mod tests {
         let tables = dialog_branch_main(rowless, &[]);
 
         assert_eq!(of_kind(&tables, ShapeKind::DialogBranchAnd), []);
+    }
+
+    #[test]
+    fn a_finish_list_of_talks_no_var_state_begins_together_under_and_blocks() {
+        let tables = var_branch_main(branching_step(LogicType::None));
+        let found = of_kind(&tables, ShapeKind::VarBranchAnd);
+        let branches = finding(90102, ShapeKind::VarBranchAnd, None, true);
+        assert_eq!(found, [branches]);
+    }
+
+    #[test]
+    fn a_fail_list_of_var_branch_talks_under_and_never_blocks() {
+        let failing = SubQuestRow {
+            fail_cond: vec![talk_content(90111), talk_content(90112)],
+            finish_parent: true,
+            ..step(90102, &[ENTRANCE])
+        };
+        let tables = var_branch_main(failing);
+
+        let found = of_kind(&tables, ShapeKind::VarBranchAnd);
+
+        let branches = finding(90102, ShapeKind::VarBranchAnd, None, false);
+        assert_eq!(found, [branches]);
+    }
+
+    #[test]
+    fn var_branch_talks_under_or_are_not_flagged() {
+        let tables = var_branch_main(branching_step(LogicType::Or));
+        assert_eq!(of_kind(&tables, ShapeKind::VarBranchAnd), []);
+    }
+
+    #[test]
+    fn a_first_meeting_setting_the_var_its_repeat_needs_is_still_flagged() {
+        let talks = vec![
+            var_branch_talk(90111, "0", Some("1")),
+            var_branch_talk(90112, "1", None),
+        ];
+        let rows = vec![step(ENTRANCE, &[]), branching_step(LogicType::None)];
+        let tables = tables(rows, talks);
+
+        let found = of_kind(&tables, ShapeKind::VarBranchAnd);
+
+        assert_eq!(found, [finding(90102, ShapeKind::VarBranchAnd, None, true)]);
+    }
+
+    #[test]
+    fn var_branch_talks_each_setting_the_var_the_other_needs_are_not_flagged() {
+        let talks = vec![
+            var_branch_talk(90111, "0", Some("1")),
+            var_branch_talk(90112, "1", Some("0")),
+        ];
+        let rows = vec![step(ENTRANCE, &[]), branching_step(LogicType::None)];
+        let tables = tables(rows, talks);
+        assert_eq!(of_kind(&tables, ShapeKind::VarBranchAnd), []);
+    }
+
+    #[test]
+    fn a_list_two_of_whose_talks_can_begin_together_is_not_flagged() {
+        let talks = vec![
+            var_branch_talk(90111, "0", None),
+            var_branch_talk(90112, "1", None),
+            var_branch_talk(90113, "0", None),
+        ];
+        let three = SubQuestRow {
+            finish_cond: vec![
+                talk_content(90111),
+                talk_content(90112),
+                talk_content(90113),
+            ],
+            ..branching_step(LogicType::None)
+        };
+        let tables = tables(vec![step(ENTRANCE, &[]), three], talks);
+        assert_eq!(of_kind(&tables, ShapeKind::VarBranchAnd), []);
+    }
+
+    #[test]
+    fn a_rowless_step_s_var_branch_talks_are_not_flagged() {
+        let rowless = SubQuestRow {
+            accept: None,
+            ..branching_step(LogicType::None)
+        };
+        let tables = var_branch_main(rowless);
+        assert_eq!(of_kind(&tables, ShapeKind::VarBranchAnd), []);
     }
 
     struct QuietCase {
