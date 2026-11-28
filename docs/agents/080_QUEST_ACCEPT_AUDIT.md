@@ -1798,3 +1798,22 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   the 7.2.0-wave52 pack (2,066 to 2,068 startable mains). 600713's own forced accept still passes
   `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES`, both unrecovered (059, 079). The B11 rows
   stand; QST-280's check is marked fixed for rerun.
+- [11-28-2026] (08:00:09) L25-3 (058, same date): the seed's rows of commission steps lack the
+  commission's `QUEST_COND_DAILY_TASK_START`, so a finished commission accepts a step again when
+  its parent's removals run the entrance's post quests (24007's 2400702). Official 3.4 gives it to
+  all 1,757 of its rows of a step of a commission main (a main whose step a quest daily task
+  names), under AND (1,700, first in 1,276), `LOGIC_A_AND_ETCOR` (45, first) or
+  `LOGIC_A_AND_B_AND_ETCOR` (12, among the first two); the pack build gives it only to each
+  commission's first step. Needed in the resource pack: the same cond, first, on every `FanSeed`
+  and `Inferred` row of a step of a commission main that lacks it and reads AND or no comb (168
+  `FanSeed` and 161 `Inferred` rows over 44 mains, none with another comb), then a pack build.
+  Not built here: the pack repository is outside this task, and 058 has the server read the rows,
+  never infer them.
+- [11-28-2026] (08:46:35) L25-3 on pack 7.2.0-wave54, which gives the 329 rows of commission
+  steps their commission's `QUEST_COND_DAILY_TASK_START`, first: the forced play of the B5, B9,
+  B13 and B14 real pack tests never started a daily task, so later commission steps waited on its
+  start and 4 tests left their mains open. Their helper now first sets the daily task that names a
+  step of a commission main, as `dailytask set` does (official GM `DAILYTASK CLEAR` and `ADD`),
+  and forces the entrance only when the task start did not accept it. The four pass on
+  7.2.0-wave53 and 7.2.0-wave54. The QST-284 check on 24007 starts with
+  `dailytask set 43150 @<uid>`; L25-3 is up for rerun on wave54.

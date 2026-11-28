@@ -274,6 +274,12 @@ const FREE_REFRESH_MAIN: MainQuestId = MainQuestId(962);
 pub(crate) const COMMISSION_MAIN: MainQuestId = MainQuestId(963);
 pub(crate) const COMMISSION_END: QuestId = QuestId(96301);
 pub(crate) const COMMISSION_SIBLING: QuestId = QuestId(96302);
+/// Shaped like commission 24007 with official 3.4's rows, each step also on `COMMISSION_TASK`.
+pub(crate) const STARTED_COMMISSION_MAIN: MainQuestId = MainQuestId(968);
+/// The same steps with the seed's rows, which lack official's `DAILY_TASK_START`.
+pub(crate) const SEEDED_COMMISSION_MAIN: MainQuestId = MainQuestId(969);
+/// Has no row: `DAILY_TASK_START` reads only the held tasks.
+pub(crate) const COMMISSION_TASK: u32 = 9104;
 /// A global var no login accept writes, unlike 9001.
 pub(crate) const REFRESH_VAR: u32 = 9005;
 /// Shaped like 14034's 1403406: fails once `BRANCH_VAR` leaves 2 or `SIDE_VAR` leaves 0.
@@ -718,11 +724,24 @@ pub(crate) fn test_tables() -> QuestTables {
     let after_end = state(COMMISSION_END, QuestState::Finished);
     let commission_sibling = sub(COMMISSION_SIBLING, COMMISSION_MAIN, 2, after_end);
     subs.extend([commission_end, commission_sibling]);
+    subs.extend(commission_steps(
+        STARTED_COMMISSION_MAIN,
+        TaskStart::EveryStep,
+    ));
+    subs.extend(commission_steps(
+        SEEDED_COMMISSION_MAIN,
+        TaskStart::EntranceOnly,
+    ));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
     let mut commission = main_row(COMMISSION_MAIN, PlayMode::All);
     commission.repeatable = true;
+    let commission_iq = |id| MainQuestRow {
+        kind: MainQuestType::Daily,
+        repeatable: true,
+        ..main_row(id, PlayMode::All)
+    };
     let mains = vec![
         MainQuestRow {
             video_key: VIDEO_KEY,
@@ -789,6 +808,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(RIDE_MAIN, PlayMode::All),
         main_row(RIDE_AND_MAIN, PlayMode::All),
         commission,
+        commission_iq(STARTED_COMMISSION_MAIN),
+        commission_iq(SEEDED_COMMISSION_MAIN),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)
@@ -1765,6 +1786,44 @@ fn refresh_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
         var_step(HELD_REFRESH_QUEST, HELD_REFRESH_MAIN, true),
         var_step(FREE_REFRESH_QUEST, FREE_REFRESH_MAIN, false),
     ]
+}
+
+/// Which steps of a test commission wait on its task running, besides their state cond.
+#[derive(Clone, Copy)]
+enum TaskStart {
+    EveryStep,
+    EntranceOnly,
+}
+
+pub(crate) fn commission_step(main: MainQuestId, order: u32) -> QuestId {
+    QuestId(main.0 * 100 + order)
+}
+
+/// 24007's six steps: 2 to 5 on 1's finish, then 6, which ends the main, on 5's.
+fn commission_steps(main: MainQuestId, task_start: TaskStart) -> Vec<SubQuestRow> {
+    let running = cond(QuestCondType::DailyTaskStart, &[i64::from(COMMISSION_TASK)]);
+    let finished = |order| {
+        let step = i64::from(commission_step(main, order).0);
+        cond(
+            QuestCondType::StateEqual,
+            &[step, i64::from(QuestState::Finished.code())],
+        )
+    };
+    let conds = |waits_on| match task_start {
+        TaskStart::EveryStep => vec![running.clone(), finished(waits_on)],
+        TaskStart::EntranceOnly => vec![finished(waits_on)],
+    };
+
+    let entrance = commission_step(main, 1);
+    let mut steps = vec![sub(entrance, main, 1, vec![running.clone()])];
+    for order in 2..=5 {
+        steps.push(sub(commission_step(main, order), main, order, conds(1)));
+    }
+    let mut end = sub(commission_step(main, 6), main, 6, conds(5));
+    end.finish_parent = true;
+    steps.push(end);
+
+    steps
 }
 
 fn multi_fail_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

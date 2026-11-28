@@ -627,40 +627,12 @@ tokens):
 
 `v70/tests/golden.rs` pins v70's masked `template_loading_id` and `dungeon_difficulty_type`.
 
-In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` entry:
-
-- [ ] **In-game:** log in fresh with the patched 7.2 client (077); login completes and the world
-  loads, the gate log shows no decode error for any M1 command, and the unknown field numbers it
-  lists per command are all accounted for in this plan's gap notes.
-- [ ] **In-game:** log in with the 7.2 client and capture the first `GetPlayerTokenReq` the gate
-  receives; field 965 holds the dispatch ticket string, 15 a plausible `account_type` and 793 the
-  client language.
-- [ ] **In-game:** after login, watch the loading screen; it clears and the avatar spawns and can
-  be controlled, which needs the masked enter-scene sequence (ready, init finish, done, post
-  enter) to round-trip and the avatar's entity id to be read with the 27-bit shift.
-- [ ] **In-game:** teleport to a waypoint; the new area loads and the avatar stands on the
-  waypoint, which needs every masked `PlayerEnterSceneNotify` field right.
-- [ ] **In-game:** after login, walk up to monsters, a chest and a mounted gadget; each appears
-  where it stands and the gate log shows no decode error on `SceneEntityAppearNotify`, which needs
-  the moved `SceneEntityInfo` family numbered right for 7.2.
-- [ ] **In-game:** log in next to monsters; they notice the avatar, react and attack, which needs
-  `SceneEntityAiInfo.is_ai_open` read at 11.
-- [ ] **In-game:** walk and sprint for 30 seconds; the gate's trace shows the
-  `CombatInvocationsNotify` entries as `EntityMove` payloads, never `Raw`.
-- [ ] **In-game:** open party setup and swap a member; the party UI shows the new member and the
-  server log shows the same team id the client chose.
-- [ ] **In-game:** switch the active party member while standing, then while running; the new
-  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows `is_move` set
-  exactly when `move_pos` is.
-- [ ] **In-game:** once M4 grants trace effects, open an avatar's trail picker; every granted
-  trace effect is listed as owned, which needs `AvatarDataNotify.owned_trails_list` read at 14.
-- [ ] **In-game:** once M3's alert handler is built, walk up to a hilichurl until it notices the
-  avatar; the gate trace shows `MonsterAlertChangeNotify` on 1568 with the hilichurl in
-  `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
-- [ ] **In-game:** log in, pick up a material and open the bag; the capacity reads the configured
-  material limit (2600 from the 7.2 const table) instead of `/0`, and the bag closes.
-- [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and
-  `PingRsp`.
+In-game checks live in `docs/CATALOGUE.md` (15, the PRO features) under the feature each proves:
+PRO-15 (a fresh login with the unknown field report), PRO-16 (`GetPlayerTokenReq`), PRO-19
+(`PingReq`), PRO-20 (the bag's limits in the login burst), PRO-23 (`CombatInvocationsNotify`),
+PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
+(`SceneEntityAppearNotify`), PRO-36 (`is_ai_open`), PRO-37 (`MonsterAlertChangeNotify`), PRO-52
+(party setup and `ChangeAvatarReq`) and PRO-56 (`owned_trails_list`).
 
 ## References
 
@@ -704,9 +676,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   fields; replace the enter scene placeholders and regenerate.
 - [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
-  with its source, and regenerate.
-  - [ ] Left by "Base gap lists": `PlayerLoginRsp.is_new_player` and `PlayerEyePointStateNotify`'s
-    `region_config_id`, `region_entity_id` and `region_group_id`.
+  with its source, and regenerate. Blocked (client recovery, PRO-13): left are the eye point pair
+  below and `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` (PLT-92).
+  - [ ] Left by "Base gap lists": `PlayerEyePointStateNotify`'s `region_config_id` and
+    `region_group_id`. Blocked (client recovery): the 7.2 client reads neither 13 nor 14, and
+    nothing orders them (Progress, 11-27 13:04). `PlayerLoginRsp.is_new_player` (15) and
+    `region_entity_id` (15) are mapped.
 - [x] Add the base additions decided for M1 (63 stable command ids, three
   `PlayerEnterSceneNotify` fields), bless the lock and regenerate.
 - [x] For each 7.2-only message an M1 plan handles, add it to base by hand ("Base gaps"), with an
@@ -723,8 +698,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `custom_radius`, `is_abs_follow_pos`, `disable_protect`, `blend_type`, `blend_duration`) and
   `BeginCameraSceneLookWithTemplateNotify`'s `look_pos` and `follow_pos`; until then a 053 look
   by position reaches the 7.2 client with no target.
-- [ ] Run the in-game checks once 026 and the M1 game plans allow; tick only what the screenshots
-  show; record the unknown field report and every blocked gap in this file's progress notes.
+- [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
+  what the screenshots show; record the unknown field report and every blocked gap in this file's
+  progress notes.
 
 ## Open questions
 
@@ -5480,3 +5456,17 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - PRO-148's partial line no longer says `AbilityAppliedModifier` 16, `AbilityAttachedModifier`
     6, `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 stay bools: protocol main types all
     four as `ModifierSource` (`fix/proto-v72-modifier-source-rest`, in the batch 21 entry).
+- [11-28-2026] (09:00:27) Coverage sweep of the 16 open items against main
+  (`docs/plan-sweep-077-070-009-072-066-050`). No GAP, so no code changed.
+  - DONE in part, the "Base gap lists" item: `PlayerLoginRsp.is_new_player` (15) and
+    `PlayerEyePointStateNotify.region_entity_id` (15) were mapped on 11-27, with golden tests
+    `v72_player_login_rsp_carries_the_new_player_at_15_and_the_ability_hash_switch_at_2` and
+    `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`; the item now names only the
+    eye point's config and group ids.
+  - BLOCKED, kept open, client recovery: the M1 gap task (the eye point pair, unread by the 7.2
+    client, and `GetPlayerTokenRsp`'s white list and watchdog bools among 74, 646 and 1352; PRO-13,
+    PLT-92).
+  - STALE, the 13 `**In-game:**` items of the Tests list: copies of the checks
+    `docs/CATALOGUE.md` holds under PRO-15 to PRO-56, where their state lives (most are ticked
+    there; PRO-37's is blocked on whether the 7.2 client still sends `MonsterAlertChangeNotify`).
+    None was run in this task. The run task stays open and points at PRO-15.
