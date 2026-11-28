@@ -1492,15 +1492,21 @@ mod tests {
     }
 
     #[test]
-    fn the_rules_own_timers_time_the_duel_before_the_setups() {
-        let catalog = CardCatalog::for_tests().rule_timers(1, 0, 1, 2).build();
-        let mut slow = setup();
-        slow.timers = Some(PhaseTimers {
-            turn_ms: 60_000,
-            ..PhaseTimers::default()
-        });
+    fn the_operators_timers_override_the_rule_rows_own() {
+        let catalog = CardCatalog::for_tests().rule_timers(60, 0, 60, 60).build();
 
-        let mut duel = started(&catalog, slow, 1);
+        let mut duel = started(&catalog, timed(), 1);
+
+        assert!(duel.tick(&catalog, DuelTime(999)).is_empty());
+        duel.tick(&catalog, DuelTime(1000));
+        assert!(matches!(duel.awaiting(), Awaiting::SelectOnStage { .. }));
+    }
+
+    #[test]
+    fn without_operator_timers_the_rule_rows_own_time_the_duel() {
+        let catalog = CardCatalog::for_tests().rule_timers(1, 0, 1, 2).build();
+
+        let mut duel = started(&catalog, setup(), 1);
 
         assert!(duel.tick(&catalog, DuelTime(999)).is_empty());
         duel.tick(&catalog, DuelTime(1000));

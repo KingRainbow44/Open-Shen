@@ -157,7 +157,7 @@ pub struct RuleConfig {
     pub first_hand: u32,
     pub second_hand: u32,
     pub hand_limit: u32,
-    /// `None` for a row without them: official starts no operation timer at a total of 0.
+    /// `None` for a row without them, which runs no timer unless multi's override sets one.
     pub timers: Option<PhaseTimers>,
 }
 
