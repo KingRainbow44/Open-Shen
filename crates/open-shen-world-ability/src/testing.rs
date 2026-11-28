@@ -12,9 +12,9 @@ use open_shen_resources::{
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
     ConfigAbility, ConfigEntity, ConfigModifier, CoolDown, DefaultAbilities, DynamicFloat,
     EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables, ItemTables,
-    LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable, PathHash,
-    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, ShareCdRow,
-    Sites, SpecialEnergyType, Table, TalentMixin, key_hash,
+    LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable,
+    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType,
+    ShareCdRow, Sites, SpecialEnergyType, Table, TalentMixin, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -210,6 +210,15 @@ pub(crate) fn ability_tables() -> AbilityTables {
                     "Actor_AttackRatio".to_owned(),
                     DynamicFloat::Key(key_hash("BuffRatio")),
                 )],
+                ..plain_modifier()
+            },
+            ConfigModifier {
+                name: "E_Element".to_owned(),
+                duration: Some(DynamicFloat::Key(key_hash("BuffRatio"))),
+                element: Some(ModifierElement {
+                    element: AbilityHash::of("Fire"),
+                    durability: DynamicFloat::Key(key_hash("Gauge")),
+                }),
                 ..plain_modifier()
             },
         ],

@@ -545,7 +545,9 @@ pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a Glob
 `DynamicFloat` (045) is a number, a key, or a postfix expression (`[0.2, "HealAmount", "MUL"]`;
 8,267 expressions in 7.2 using `MUL`, `ADD`, `SUB`, `DIV` and fight prop names). `eval` resolves a
 key in official `evaluateFloatSpecial` order: server overrides under the switch, the override
-map, the ability's `abilitySpecials` entry (as adjusted by talent `ModifyAbility`), the entity's
+map, the holder's dynamic value when evaluating a level element or global value ability's
+modifier `elementDurability` or `duration` (official `addModifierOnIndex`, 043's 11-28 entry),
+the ability's `abilitySpecials` entry (as adjusted by talent `ModifyAbility`), the entity's
 dynamic value (held when a global or server global value is; the client's value, or the server
 global value under official `is_use_server_dynamic_value`, off by default), fight props by name,
 else 0. Under that switch official also reads 0 for a key the server map lacks whose name ends
@@ -1951,5 +1953,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     the catalogue's, and every change merged to main runs the gate (AGENTS.md).
   - Not built, found on the way: official `isLevelElementAbility` also counts
     `evaluateGlobalValueAbilities`, so their attacks take global values from the modifier owner
-    as level element ones do; `exec/damage.rs` checks `level_element_abilities` alone. Needs
-    the key read (018, 017) and a 043 change; reported, not built here.
+    as level element ones do. Since built: `exec/damage.rs` checks both lists through
+    `is_level_element_ability` (043's 10:05:30 entry).
+- [11-28-2026] (11:18:53) On `fix/world-ability-level-element-durability-holder`: a level element
+  or global value ability's modifier evaluates its `elementDurability` and `duration` with the
+  holder's global values ahead of the specials, as official `addModifierOnIndex`; `eval_with`
+  takes that source. Design, 7.2 OverGrow notes and tests in 043's entry of the same time.
