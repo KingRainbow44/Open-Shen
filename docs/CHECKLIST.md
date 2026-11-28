@@ -176,6 +176,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (a friend's create in a home allowing copies; the owner-confirm apply, 9827, then waits on client recovery, section 4)
+- [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
@@ -673,7 +674,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
-- [ ] server data (079 "Home furniture group configs"): HOM-80, HOM-81
+- [ ] server data (079 "Home furniture group configs"): HOM-80
 - [ ] server data (079 "Home blueprint cooldown slots"): HOM-77
 - [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
 - [ ] server data (079 "Home group follow members"): HOM-100
