@@ -1631,7 +1631,11 @@ side) under the feature each proves:
   layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
   layout, and does the client send this invoke on top of the `HealHP` the server already
   converts (which would add the debt twice)? Until answered, a switch holding a heal tag check
-  ignores its invoke and converts only through `HealHP`.
+  ignores its invoke and converts only through `HealHP`. Answered (human, 11-28-2026): "Static
+  client recovery or client trace. Investigate which is proper behavior". Static result
+  (Progress, 11-28-2026 17:20:00): the 7.2 invoke argument enum has no entry for this mixin, so
+  no typed 7.2 payload exists; the conversion through `HealHP` stays the only path, and whether
+  the client sends an untyped entry for it is left to the live trace written there.
 
 - Special energy: does the 7.2 client draw Skirk's and Mavuika's gauge from its own
   `ReviveSpecialEnergy` deltas, or from the server's `CUR_SPECIAL_ENERGY` after its
@@ -2888,3 +2892,27 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `DynamicFloat` at +0x68 and the value it writes under `key`, once at a known area level.
   - CMB-32: the hidden fields of the 7.2 damage mixins were not reached in this batch; the
     global sub shield, heal by absorb and `ShieldAbsorbed` are server work, not recovery.
+- [11-28-2026] (17:20:00) CMB-71, `SwitchHealToHPDebtsMixin`'s invoke, on
+  `feat/world-ability-client-recovery` (human answer quoted under Open questions), static only.
+  - The 7.2 config class is `ABOINDEIMHC`: three `DynamicFloat`s (0x30, 0x40 `CNJHPKGJDFF`,
+    0x48) and the predicate array (0x38); 3.4 has no such mixin. Its runtime mixin comes from a
+    generic factory (`OINIDOLDLHI`, 0x15381ECB0, into 0x1545901C0 with a method data pointer the
+    dump does not resolve), so the runtime class and any invoke writer are not reachable from
+    the dump.
+  - The 7.2 `AbilityInvokeArgument` enum (129 values, the maintainer-supplied 7.2 version dump)
+    names no heal, debt or switch mixin argument, and no 7.2 message has the float and string
+    pair Starlight decodes (its own handler marks the layout as missing from its dump). The
+    recorded 7.2 server logs with Arlecchino in the team hold no logged unknown invoke field
+    carrying either heal tag. So the 7.2 client sends no typed invoke for this mixin, and the
+    proper behaviour on what is known is the built one: `HealHP` runs the switch server-side and
+    a switch holding a heal tag check ignores any invoke routed to it, so no debt is added twice.
+  - Live trace wanted (to settle an untyped entry): with Arlecchino in the team and Bond of Life
+    on her, use her burst so `Arlecchino_ElementalBurst_Heal` heals her, with the gate trace on;
+    list every `AbilityInvocationsNotify` and `ClientAbilityChangeNotify` entry whose head names
+    the modifier holding the switch (`modifierMixins` of her burst modifier) or whose argument
+    is `ABILITY_NONE` in the same frame, and dump their raw bodies. On the client, hook
+    `ABOINDEIMHC.OINIDOLDLHI` (0x15381ECB0) to get the runtime mixin object, then trace that
+    object's class methods during the heal to see whether any of them builds an invoke entry. No
+    entry means the build is final; an entry with a body gives its 7.2 layout.
+  - No code changed.
+
