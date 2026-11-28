@@ -1092,15 +1092,21 @@ pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
   level, and skip a dungeon whose row names a `prevDungeonId` not in `passed`. Official
   `getDungeonEntryPointInfo` gates the `dungeonIds` part only (the live quest dungeons, the random
   and the roster part list ungated); `onGetDailyDungeonEntryInfoReq` gates the random and
-  `dungeonIds` parts before `recommend`, so the handbook's `dungeons` drop them too. Official
-  `checkDungeonExists` and `enterDungeon` read no `prevDungeonId`, so `dungeon_exists` and the
-  enter path refuse nothing for it. 017's `DungeonRow` reads `prevDungeonId` (absent is 0, no
-  gate). It is server-only (`079#dungeon-previous-difficulty-gates`): official 3.4 sets it on no
-  dungeon and the 7.2 pack has no such column, so no pack dungeon is gated until a row carries
-  it. Tests: a gated `dungeonIds` dungeon is left off the panel until its previous one is passed,
-  a gated daily dungeon stays on the panel, the handbook drops a gated daily dungeon from its
-  list and recommendation, `dungeon_exists` still finds a gated dungeon, and the row reads the
-  field. The listing itself is checked in game (DUN-21).
+  `dungeonIds` parts before `recommend`, so the handbook's recommendation skips them. The
+  handbook's `dungeons` (7.2 `dungeon_id_list`, the reward previews) stay unfiltered: official 3.4
+  sends no such list, and the only client use found is the reward preview merge (11-23 entry),
+  no evidence the 7.2 client expects it filtered. Official `checkDungeonExists` and `enterDungeon`
+  read no `prevDungeonId`, so `dungeon_exists` and the enter path refuse nothing for it. 017's
+  `DungeonRow` reads `prevDungeonId` (absent is 0, no gate), and the pack load refuses one that
+  names no dungeon row, as official `checkDungeonExcelConfigMap`. It is server-only
+  (`079#dungeon-previous-difficulty-gates`): official 3.4 sets it on no dungeon, and the 7.2
+  pack names no such column (the obfuscated `DGINDCCGHIM` on 5 rows is an unconfirmed
+  candidate, not read), so no pack dungeon is gated until a row carries it. Tests: a gated
+  `dungeonIds` dungeon is left off the panel and its recommendation until its previous one is
+  passed while gated daily and roster dungeons stay; the handbook's recommendation skips a gated
+  daily dungeon while its list keeps it; `dungeon_exists` still finds a gated dungeon; the row
+  reads the field and the load refuses a missing previous dungeon. The listing itself is
+  checked in game (DUN-21).
 - After the `dungeonIds` part come the daily domains (official `getRandomDungeonList` through
   `checkRandomDungeonRefresh`): for each id of the point's `dungeonRandomList`, in order, the
   `DailyDungeonConfigData` row's dungeons for the weekday, in id order (official's `std::set`).
@@ -1178,7 +1184,8 @@ pub fn is_explorable(row: &DungeonEntryRow, player_level: u32, finished: impl Fn
   `getDungeonEntryPointInfo`), which changes only `recommend`'s order among equal levels at a
   point with both; no 7.2 handbook point has both. The roster part follows as in `dungeons_at` (official adds
   `getDungeonRosterSet` to the recommendation here too), so point 271 recommends from roster 1's
-  open pool. The `prevDungeonId` gate applies to the random and `dungeonIds` parts (see above).
+  open pool. The `prevDungeonId` gate applies to the recommendation's random and `dungeonIds`
+  parts; `dungeons` stays unfiltered (see above).
 - A point that is no `DungeonEntry` of the scene ends the walk as `Err` (official returns
   `NOT_FOUND_CONFIG` there); official's `getRandomDungeonList` failure (`FAIL` on the day's
   first request for a random id with no row or no dungeon that day) has no stateless
@@ -1555,7 +1562,7 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
 - [x] `entry.rs`: the to-be-explored set, the interacted set, the three `GetScenePointRsp`
   explore lists, `InteractDailyDungeonInfoNotify` and `GetDungeonEntryExploreConditionReq`.
 - [x] `entry.rs`: the `prevDungeonId` gate (`Progress`), on the panel's `dungeonIds` part and the
-  handbook's random and `dungeonIds` parts; the values wait on
+  handbook recommendation's random and `dungeonIds` parts; the values wait on
   `079#dungeon-previous-difficulty-gates`.
 - [x] Enter path: official `checkDungeonExists` on `PlayerEnterDungeonReq`; the dungeon must be
   a quest dungeon of the point, in its `dungeonIds`, in the day's random list or in its roster
@@ -1584,6 +1591,9 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   server-made challenge so the 7.2 client draws its countdown? Official 3.4 sends only
   `DungeonDataNotify` key 1, which the 7.2 client no longer draws, and which challenge id (its
   type, time param and banner text) would stand in for it is not recovered (11-26 23:58 entry).
+- Known gap, not built: `entrance_list` drops a live quest's dungeon from the daily and roster
+  parts too, while official `getDungeonEntryPointInfo` skips quest dungeons only in its
+  `dungeonIds` loop (the daily and roster ones still enter its map).
 
 ## Progress
 
@@ -2340,4 +2350,12 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `checkDungeonExists` and `enterDungeon` read no `prevDungeonId`. 017's `DungeonRow` reads the
   field. Official 3.4 sets it on no dungeon, so no seed is added and the stock pack gates
   nothing; the in-game check (DUN-21) uses a pack edit. The gate and row tests seen failing
-  first.
+  first; `a_gated_dungeon_is_still_admitted` is a regression guard that passes either way.
+- [11-28-2026] (15:24:37) Review fixes on `feat/world-dungeon-prev-difficulty-gate`: the handbook's
+  `dungeons` (7.2 `dungeon_id_list`) go back to unfiltered, since official 3.4 sends no such list
+  and no client evidence asks for a filtered one; only its recommendation is gated. The pack load
+  refuses a `prevDungeonId` naming no dungeon row (official `checkDungeonExcelConfigMap`).
+  `has_unlocked` loses its unreachable no-row branch. The panel test now also pins the
+  recommendation and the ungated roster part (it passed before, being existing behaviour); the
+  handbook list test and the load test seen failing first. DUN-21's in-game check now passes 5008
+  solo on an account that never passed it.
