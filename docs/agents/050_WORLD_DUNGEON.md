@@ -333,7 +333,10 @@ dungeons are refused by type while the world has more than one player
 offers a domain entrance in co-op only to the scene owner); a plan of several players needs
 `isCanMulEnter` (`SingleMultiple`), else `RETCODE_FAIL`; one player may enter any involve type
 (`isCanSingleEnter`). Refusing `OnlySingle` to a host with guests is stricter than official and
-sits behind `[game.dungeon] single_only_in_co_op`, off by default (`DungeonConfig`). An existing
+sits behind `[game.dungeon] single_only_in_co_op`, off by default (`DungeonConfig`); so does the
+7.2 `forbidMpType` column, which 3.4 lacks: with the switch on a co-op world refuses a
+`DUNGEON_FORBID_MP_ACTIVITY` dungeon with `RETCODE_MP_IN_MP_MODE` and a `DUNGEON_FORBID_MP_PLOT`
+one with `RETCODE_DUNGEON_CANNOT_ENTER_PLOT_IN_MP` (082 open questions 18 and 20). An existing
 instance takes a new entry only while `Created` or `Running`. A `SingleMultiple` dungeon in co-op
 is entered through the world's candidate team (below): the leader's `PlayerEnterDungeonReq` takes
 every member in.
