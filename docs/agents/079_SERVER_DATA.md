@@ -285,6 +285,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   group script without the point moves no one. `PlayerEnterSceneNotify` (down, 27748) with
   `enter_reason` 63 (draft transfer), after a lone owner's `DraftOwnerStartInviteRsp` or a
   `DraftInviteResultNotify` agreed, gives the point's `pos` for each player in turn.
+- [11-28-2026] 059: main quest 4004's groups 133405030, 133405031 and 133401651 (scene 3) are in
+  no block list and have no script, so 400427 to 400431's `NOTIFY_GROUP_LUA` and
+  `UNREGISTER_DYNAMIC_GROUP` execs on them fail. A `GroupSuiteNotify` (down, 22857) and the
+  `SceneEntityAppearNotify` (down, 4469) while 400421 to 400431 run give each group's suite and
+  members.
 
 ### Common Lua module bodies
 
