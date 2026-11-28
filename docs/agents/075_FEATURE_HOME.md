@@ -571,14 +571,14 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   (official `notifyBlueprintInfoToAll`) before the reply. 3.4 has no owner confirmation; it is
   stored and echoed as the client sends it.
 - `PlayerApplyCreateBlueprintResultReq` (7.2 25479), the owner's answer to a friend's copy
-  apply: no apply ever waits, since 7.2 has no command id for `PlayerApplyCreateBlueprintNotify`
-  (the apply to the owner) and 3.4 has no such flow, so the reply echoes `apply_uid` and
+  apply: no apply ever waits, since nothing sends `PlayerApplyCreateBlueprintNotify` (the apply to the
+  owner, 7.2 9827) and 3.4 has no such flow, so the reply echoes `apply_uid` and
   `is_agreed` with `FAIL`.
 - Not built: `HomeSaveBlueprintToSlotReq` (open question 1: 3.4 has no such request); a
   friend's create in a home whose owner allows copies (official reads the owner's
   `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
-  create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` has no
-  7.2 command id); the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
+  create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` is 7.2
+  9827, 009 11-28); the create, option, search and preview cooldowns (`HOME_BLUEPRINT_*_CD`), whose slots of
   `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) are server data (079 "Home blueprint
   cooldown slots"); the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
   service.
@@ -1047,8 +1047,8 @@ create, option, search and preview cooldowns is server data, not a client value:
 through getters whose bodies are not in the sources, and the 7.2 client never reads the constant
 for these requests (its search sender 0x14CB63A40 and save sender 0x14F093BC0 send without a time
 check). [079 "Home blueprint cooldown slots"](079_SERVER_DATA.md#home-blueprint-cooldown-slots)
-says how a recording settles it; the cooldowns wait on it. `PlayerApplyCreateBlueprintNotify` has
-no 7.2 command id, so no friend's copy apply reaches an owner.
+says how a recording settles it; the cooldowns wait on it. `PlayerApplyCreateBlueprintNotify` is
+7.2 9827 (009 11-28), and nothing sends it yet, so no friend's copy apply reaches an owner.
 
 Saving a searched blueprint (`HomeSaveBlueprintToSlotReq` 2900, reply 22291), read from the 7.2
 client:
@@ -1386,7 +1386,7 @@ marked blocked in the crate's `INDEX.md`.
   echoed. Agent picks: 7.2's `is_need_owner_confirm` is stored, echoed and notified as sent (3.4
   has no such field); the apply answer's `FAIL`. Still blocked: the cooldowns (the slot order of
   `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT`) and the owner-confirm apply
-  (`PlayerApplyCreateBlueprintNotify` has no 7.2 command id). Not built: a friend's create in a
+  (`PlayerApplyCreateBlueprintNotify` had no 7.2 command id then; it is 9827, 009 11-28). Not built: a friend's create in a
   home allowing copies (the layout check reads the requester's snapshot). Tests seen failing on
   `todo!()` first. In-game checks on HOM-77, not run.
 - [11-27-2026] (02:55:37) Client recovery on `fix/proto-v72-undecided-cmd-ids` (009):
@@ -1401,3 +1401,7 @@ marked blocked in the crate's `INDEX.md`.
     are not shown, so open question 1 stays open and nothing is built.
   - HOM-77: the 7.2 client never reads `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` for the blueprint
     requests, so the slot order is server data (079 "Home blueprint cooldown slots").
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `PlayerApplyCreateBlueprintNotify`
+  is 7.2 9827 (`src_player_info` 3, `src_app_id` 8; the bool at 6, as in `PlayerApplyEnterHomeNotify`,
+  stays unmapped), base command 1879. The owner-confirm apply is now unbuilt work rather than
+  blocked (HOM-77); `FurnitureMakeHelpReq` stays unplaced (HOM-42).

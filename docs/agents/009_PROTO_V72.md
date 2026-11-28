@@ -4443,3 +4443,46 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     0x50 (field 11) into the weapon data's 0xA0, then raises event 359; that event's three
     listeners (0x14FCC3040, 0x1497D06B0, 0x14AD73430) are UI pages. The field model refresh was
     not reached.
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery`, the section 4 command id blockers
+  once more, static analysis of the 7.2 client checked against the 7.0 client and its string
+  literals. Two routes the earlier passes missed: a page can register its own packet listener
+  (a page override passing the cmd id, and a page override comparing it) instead of a module
+  dispatcher answering, and the 7.0 client names the dialog texts its senders sit behind. Each
+  mapping is an `overrides.json` entry with a golden test seen failing first; base gains commands
+  1878 and 1879.
+  - Placed: `TrialAvatarInDungeonIndexNotify` 27918 (`trial_avatar_index_id` 12, PRO-308). Of the
+    seven commands holding the trial index's obfuscated name, 3605 is the first pass notify (the
+    dungeon settle notify names its case `trial_avatar_first_pass_dungeon_notify`), four are the
+    enter and reward pairs and 26598 holds the index with a training step; 27918 holds the index
+    alone. The 7.0 client has the same seven, and neither client handles the notify.
+  - Placed: `HomeUpdateFishFarmingInfoRsp` 21303 (`retcode` 13, HOM-57). The fish page that sends
+    7256 registers a listener for 21303 (0x148F992A0) and closes on it (0x148F983B0); the 7.0
+    fish page does the same for Starlight-Protocol's 7.0 id 20797. 28284, left by elimination
+    before, is not it.
+  - Placed: `BackRebornGalleryReq` 2858 (`gallery_id` 4, WLD-330, base 1878). The gallery
+    manager's two gallery-id senders are 2858 (0x151F3BF00, from confirm dialogs) and 24472
+    (0x151F5EB00, after an interrupt or from a settle page's restart). In the 7.0 client the same
+    pair is 3890, behind the wind field reset and island party stop challenge confirms, and 27910,
+    the restart button sent after an interrupt. An older client's named gallery module has one
+    gallery-id request beside the parameterless interrupt, `RequestBackRebornGallery`, and 3.4
+    has no generic gallery restart, so 24472 is a post-3.4 restart.
+  - Placed: `PlayerApplyCreateBlueprintNotify` 9827 (`src_player_info` 3, `src_app_id` 8, HOM-77,
+    base 1879). The mp module dispatcher routes 9827 to 0x148DE2D00, which queues an apply entry of
+    type 3 (the client's `BlueprintCopyConfirm`) exactly as the 24164 handler queues type 2; the
+    module's answer sends 25479 for type 3 (0x148DE6F70 through its jump table to 0x148DE7B00).
+    The bool at 6, unmapped in 24164 too, stays unmapped.
+  - Still open, `FurnitureMakeHelpReq` (HOM-42, PRO-158): the home module's only unmapped empty
+    requests are 5161, sent from the realm building page and the quick get page, and 7994, sent on
+    the building page's open; neither is the craft page's help.
+  - Still open, `PlayerGetForceQuitBanInfoReq` (FEA-331): the 26490 handler always opens the
+    leave dialog or leaves, and 375 is sent by the setup of an mp play avatar page (0x14F3B5E00),
+    so 375 is ruled out as 26756 was; the mp module sends no other unmapped empty request.
+  - Still open, `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` (WLD-347): all eight
+    candidate replies reach the multistage dispatcher's shared retcode toast.
+  - Still open, `EnterIrodoriChessDungeonReq` (WLD-389): 2275 is the only reply holding a retcode,
+    the level and a bool; 24485 and 24677 hold the level and a bool and were not read.
+  - Still open, the vintage camp notifies (FEA-263): the 7.0 client handles neither, and the 7.0
+    group bundle field's obfuscated name sits only in a reminder pair 7.2 dropped, so no 7.2 name
+    anchors it.
+  - Still open, `GCGPVEStartGameRsp` (GCG-103): 330's sender is called from the card game PvE
+    hard main page (0x150488490); its reply was not found.

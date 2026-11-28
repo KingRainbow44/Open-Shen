@@ -3035,8 +3035,8 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   it is registered with feature-activity alone, no dungeon plugin needed. The settle keys the
   index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
   rows give each index its own dungeon, so both agree.
-- Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (no 7.2 command,
-  PRO-308); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
+- Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (7.2 27918, 009
+  11-28; the 7.2 client does not handle it); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
   rows' own `triggerConfig` watchers, which no 7.2 activity lists; the post-3.4 training steps.
   The trial loadouts follow 056's reduced build (`079#trial-avatar-loadouts`); schedules are the
   operator's calendar (`079#activity-schedules-and-conditions`).
@@ -4594,3 +4594,7 @@ entry, set through admin):
     mission's client update are in-game checks (FEA-275, QST-181).
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ExpeditionActivityDetailInfo` 2 and 6 retried; the activity's detail
   getter has no code caller in the 7.2 client, so `cur_challenge_id` stays unmapped.
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `TrialAvatarInDungeonIndexNotify`
+  is 7.2 27918 (`trial_avatar_index_id` 12), so sending it at login inside the dungeon is no longer
+  blocked on a command id; PRO-308 keeps the reward detail's three field numbers. The vintage camp
+  notifies stay without a 7.2 command id (FEA-263).
