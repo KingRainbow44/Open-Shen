@@ -1416,6 +1416,11 @@ fn a_role_combat_act_with_an_unknown_field_fails_the_load() {
     let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
 
     assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(&errors[0], PackError::Json { path, .. } if path == "Server/RoleCombatAct.json"),
+        "{:?}",
+        errors[0]
+    );
 }
 
 fn assert_fixture_tower_rows(resources: &ResourcePack) {
