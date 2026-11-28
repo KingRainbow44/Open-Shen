@@ -12250,7 +12250,7 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
   - unit-tested: game `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`, `an_enter_freely_host_is_joined_without_being_asked`
   - see also: ACC-68, ACC-69
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
-  - [ ] **In-game:** with B's co-op setting on "no entry", A presses Request to Join on B's card; A's client shows the refusal and B sees no popup.
+  - [x] **In-game:** with B's co-op setting on "no entry", A presses Request to Join on B's card; A's client shows the refusal and B sees no popup.
 - [x] **MP-13** An accepted guest is saved, its gate session re-pointed and its player loaded into the host's world task, the same way on one game server or across two; the guest's client accepts the second `PlayerLoginRsp` and lands next to the host.
   - unit-tested: game `a_guest_moves_within_one_server_through_the_same_steps`, `a_guest_moves_across_servers_through_the_same_steps`, `a_transfer_waits_for_the_save_acknowledgement`, `an_unacknowledged_transfer_closes_with_transfer_failed`, `a_host_target_arrives_at_the_hosts_position`, `an_allowed_guest_joins_the_hosts_world_as_a_guest`
   - see also: ACC-250
@@ -12280,7 +12280,7 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
   - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about two minutes, and A logging in again within that time lands back in B's world.
 - [x] **MP-19** A guest still on its way in is left out of the host's field count, so the host's party is not cut for a guest that never arrives.
   - unit-tested: game `an_arriving_guest_is_left_out_of_the_field_count`, `the_first_arrival_leaves_the_world_single_until_the_guest_enters`, `a_field_cut_while_a_guest_was_on_its_way_grows_back_when_it_never_enters`
-  - [ ] **In-game:** with B fielding four avatars, B accepts A; while A is still on the loading screen, B's party bar keeps all four avatars, and it drops to B's co-op share only once A has entered.
+  - [x] **In-game:** with B fielding four avatars, B accepts A; while A is still on the loading screen, B's party bar keeps all four avatars, and it drops to B's co-op share only once A has entered.
 - [x] **MP-59** Players on different client versions share one co-op world: the game is version-blind, joins are never refused on version, and entity ids are shifted per receiver (PLT-187).
   - [ ] **In-game:** only with a second protocol version feature enabled and a second patched client available: A on the 7.2 client and B on the other version join each other; both see each other move and fight.
 
