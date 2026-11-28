@@ -2893,7 +2893,7 @@ fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32;
   `chess_exp_is_capped_at_the_days_limits_so_far`,
   `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`,
   `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`
-  reads the two columns; player-core's classify test; player-watcher's leaf test. In-game: FEA-364.
+  reads the two columns; player-core's classify test; player-watcher's leaf test. In-game: FEA-366.
 
 ### Fleur fair and Irodori (not built, 053 batch 20)
 
@@ -4692,5 +4692,5 @@ entry, set through admin):
 - [11-28-2026] (00:02:17) QST-181's battle pass activity kinds (061 Progress 11-28 00:02): the
   chess exp and level (`TRIGGER_CHESS_REACH_LEVEL`, under "Chess exp and level") and the treasure
   seelie region chests (`TRIGGER_TREASURE_SEELIE_DONE_REGION`, under "Treasure seelie region
-  chests"). Tests seen failing on `todo!()` first; in-game checks under FEA-364 and FEA-365, not
+  chests"). Tests seen failing on `todo!()` first; in-game checks under FEA-366 and FEA-365, not
   run.

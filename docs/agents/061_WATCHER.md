@@ -1130,7 +1130,7 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   entry (3.4 never raises it); `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` is built on the official
   reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
   `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
-  `CHESS_REACH_LEVEL` (FEA-364) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); the other 51 wait on
+  `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); the other 51 wait on
   their plays (Progress, 11-26 17:00, 11-27 20:41 and 11-28 00:02).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
@@ -2620,4 +2620,4 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     `BRICK_BREAKER_*`, `DUEL_HEART_FINISH_LEVEL`, `TEAM_CHAIN_SCORE_REACH`,
     `ELECTROHERCULES_BATTLE_FINISH_LEVEL` and the two `LAN_V3_*`.
   - Tests first, each against a `todo!()` or a missing entry: the leaf entries in `table.rs`;
-    062's chess and treasure seelie tests. In-game checks under FEA-364 and FEA-365, not run.
+    062's chess and treasure seelie tests. In-game checks under FEA-366 and FEA-365, not run.
