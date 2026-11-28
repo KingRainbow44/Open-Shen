@@ -181,7 +181,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
-- [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281
+- [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-283
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
 
 

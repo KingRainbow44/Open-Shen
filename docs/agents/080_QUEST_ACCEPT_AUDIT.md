@@ -230,6 +230,14 @@ same event.
   A's own accept (B10, 11-28). Other kinds on a rowless anchor go to capture.
 - **R9 Giving activation.** A step finished on an item giving nothing activates opens it in its
   own begin exec (Design, "Item giving activation"; B12, 11-28).
+- **R10 `subIdSet`.** When the rules move a step of a `subIdSet` (or anchor one on it), every step
+  of the set moves with it: the set is co-accepted with the anchor outside it, or, when the
+  anchors loop back inside the set, on the accept cond of the set's first step by `order` once R0
+  has run (B13, 11-28).
+- **R11 Late producer.** A step whose finish or begin exec feeds a
+  `QUEST_CONTENT_ADD_QUEST_PROGRESS` counter, which the rows accept only once that counter has
+  finished, is co-accepted with the counter: the producer the rows order after its consumer, the
+  other way round from R1 (B13, 11-28).
 
 A step with several anchors is co-accepted with all of them, and an anchor the rules move counts
 as whatever it is co-accepted with. That yields one answer only when every anchor ends on the same
@@ -237,8 +245,9 @@ accept cond (and comb) once R0 has run (4012's 401217, anchored on 401203 and on
 co-accepted with 401203), or when R7 takes them (11-28); other anchors that end on different conds
 send the main to capture (11-27).
 
-Official 3.4 for R7 and R8, over the seed's derived findings in the 2,084 mains it holds with the
-7.2 step set (7.2.0-wave47 pack with the seed's rows in those mains, every other row as built):
+Official 3.4 for R7, R8, R10 and R11 and for the shapes no rule clears, over the seed's derived
+findings in the 2,084 mains it holds with the 7.2 step set (7.2.0-wave47 pack with the seed's rows
+in those mains, every other row as built):
 
 - R7: 17 sets in 17 mains have several anchors on different conds, and the seed chains every one.
   Official orders no two anchors of a set (83 pairs: 29 co-accepted, 54 unordered) and never
@@ -251,10 +260,31 @@ Official 3.4 for R7 and R8, over the seed's derived findings in the 2,084 mains 
   `QUEST_COND_STATE_EQUAL [A, 2]` itself; `TalkGate` 29 of 39, `FailAtAccept` 4 of 5,
   `LateCounter` 39 of 41) and 1 only once it finishes. Not for `StateDeadlock` (no such finding
   there), `BranchTalk` (5 of 9) or `UnreachableFinishParent` (5 of 27).
+- R10: of the 216 `subIdSet` sets of two or more steps in those mains, official co-accepts 207
+  (96%); of the 197 the seed serializes, 188 (95%), 110 of them on the seed's accept cond of the
+  set's first step and 78 on another. Its first use is where R2 to R7 split a set and raise a
+  `SerializedSubIdSet` hint (6011, 24007, 70067, 74081).
+- R11: the seed accepts 456 producers only once the counter they feed has finished, which closes
+  an accept cycle. Official accepts 452 of them (99%) before the counter finishes (165
+  co-accepted with it, 50 while it runs, 237 on conds that order neither) and 4 only after. Like
+  R7's, the co-accept is the fix, `Inferred` until seen.
 - No rule: a `TalkGate` with no anchor (its talk needs a step finished that the rows accept after
   the step). Of the 41 talk and step pairs official holds, it co-accepts 17 with the needed step,
   accepts 11 after it finishes, 6 while it runs and 7 on other conds: no one pattern, so these
   mains wait on a recording (079).
+- No rule, anchor loops: the anchors of a set are all finding steps of that set. The best rule,
+  co-accepting the set with the step the rows accept first: official 3.4 holds 14 such sets in
+  its mains and co-accepts the whole set in 6 (43%); of the 23 later steps it co-accepts 10, runs
+  1 alongside, accepts 5 only once the first finishes and 7 on other conds.
+- No rule, a finding step with no row: the best rule, giving it its anchor's accept cond, matches
+  official in 7 of 14 (`StateDeadlock` 5 of 9, `BranchTalk` 2 of 5).
+- No rule, a rowless anchor of another kind: R8's state cond matches `UnreachableFinishParent` in
+  5 of 27 and `BranchTalk` in 5 of 9 (above); official 3.4 holds no `FailPastRowless`,
+  `FailOnCoAccepted` or `StateDeadlock` finding on a rowless anchor to measure.
+- No rule, a finish list of `QUEST_CONTENT_QUEST_STATE_EQUAL [x, 3]` alone over branch steps each
+  failing once another finishes (40140's 4014013 over 4014014 to 4014016, AND, so it never
+  finishes): official 3.4 to 4.0 hold one list of that shape (7323506, `LOGIC_OR`), under the 20
+  cases a rule needs. B7 and B8 read talks only.
 
 How official 3.4 treats each finding in the mains it holds: the seed's findings there (7.2.0 pack
 of 11-24 with the 748 cycle rows), each step's official `finished_before` set against its
@@ -816,6 +846,8 @@ B9's and B10's: `the_b9_mains_keep_no_derived_finding`,
 `the_b10_mains_keep_no_derived_finding`,
 `each_b10_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` and
 `a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live` (74091's 7409112 on 7409101).
+B13's: `the_b13_mains_keep_no_derived_finding` and
+`each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`.
 
 In-game checks, per batch, unticked under the batch's feature in `docs/CATALOGUE.md` (QST-88 to
 QST-94, QST-224, QST-225, QST-276 and QST-278): play each fixed main from its entrance on a fresh
@@ -894,6 +926,10 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **B12.** Giving activation (R9; Design, "Item giving activation"): 110 `Inferred` rows over
   72 post-3.4 mains give a step the begin exec that opens the item giving it finishes on; 30
   steps with no accept row go to C1 (Progress, 11-28).
+- [x] **B13.** `subIdSet` sets and late producers (R10 and R11) over the C1 mains the rules left in
+  an accept cycle or with a new `SerializedSubIdSet` hint: 65 `Inferred` rows over 9 mains; the
+  anchor-loop, rowless-step and rowless-anchor mains, the no-anchor talk gates and 601, 70065,
+  74131 and 76101 stay in C1 (Progress, 11-28).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1402,3 +1438,37 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   wave50: 4,656 findings either way, the report unchanged, so the wiki page stays. Real pack tests
   on wave50: player-quest 61 passed, resources load 100 passed. In-game: QST-281's two checks
   (24018 at 2401805, 25022 at 2502202), not run.
+- [11-28-2026] (04:50:57) B13 (Offline rules, R10 and R11) on `feat/player-quest-accept-audit-c2`
+  and the resource pack's `fix/quest-accept-audit-c2`, over the C1 mains left after B9 and B10,
+  re-measured on 7.2.0-wave50: 146 blocking findings in 58 mains, by why the rules stop: a
+  `TalkGate` with no anchor 30 in 8 (5024, 6001, 15019, 40097, 40099, 71121, 74001, 75030),
+  anchor loops 28 in 9 (16004, 25021, 25032, 40192, 40197, 74228, 74246, 75104, 76004), mains
+  official 3.4 holds 27 in 15, a finding step with no row 21 in 9 (5018, 15046, 70678, 74716,
+  75000, 75006, 75039, 76070, 77131), rows that leave an accept cycle or add a hint 25 in 11
+  (601, 6011, 24007, 70065, 70067, 74026, 74131, 74149, 74153, 74164, 76101) and a rowless anchor
+  of another kind 10 in 6 (73351, 74014, 74082, 75952, 77012, 77669). Official 3.4 backs two
+  rules for the cycle and hint mains (Offline rules): a `subIdSet` set is co-accepted (R10, 188 of
+  the 197 sets the seed serializes) and a producer the rows accept only after its counter finished
+  is co-accepted with the counter (R11, 452 of 456 accepted before it finishes). B13: 65 `Inferred`
+  rows over 9 mains (6011, 24007, 70067, 74026, 74149, 74153, 74164, and 74081 and 74121, two
+  non-blocking mains of the same causes), each main checked alone and all together (no derived
+  finding left, no new finding, no accept cycle through it). No rule clears the other groups
+  (Offline rules, the "No rule" lines): anchor loops, rowless finding steps and rowless anchors of
+  other kinds stay in C1, as do 601 (its cycle runs through 605 to 608, whose entrances have no
+  row), 70065 and 76101 (finish contents waiting on each other's finish, 7006529 to 7006531 and
+  7610118 with 7610119, which no accept row breaks) and 74131 (its rows co-accept 7413115 with
+  7413155, whose live state fails it). 40140's 4014013 (the in-game tester's case) finishes on
+  three `QUEST_STATE_EQUAL`s over branch steps that fail each other, so it never finishes under
+  AND; B7 and B8 read talk lists only, and official 3.4 to 4.0 hold one such list, so it waits on
+  a recording too. Pack 7.2.0-wave51 is wave50 with only those 65 rows of
+  `Server/QuestAccept.json` changed. Shape check, wave50 to wave51: 4,656 findings in 1,226 mains
+  to 4,590 in 1,224; mains with a derived finding 113 to 104, blocking 58 to 51 (findings 146 to
+  130: TalkGate 65, StateDeadlock 52, FailAtAccept 6, FailOnCoAccepted 4, LateCounter 2,
+  FailPastRowless 1); accept cycles 64 to 54. Chain check, wave50 to wave51: 3.4 mains unchanged
+  (1,836 reach their end, 160 stall); later mains 1,958 to 1,965 (553 to 546 stall): 6011, 24007,
+  74026, 74121, 74149, 74153 and 74164 now reach their end, 74081 already did, and 70067 stalls
+  before its rows on global var 7006702, which no exec sets. The accept cycle fixture moves the
+  lines broken since B6 into their own blocks (6 by the shared-anchor reruns, 27 by B9 and B10, 10
+  by B13), leaving 53 and 7308708's. Tests: `the_b13_mains_keep_no_derived_finding` and
+  `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`. In-game:
+  QST-283's checks (24007, 74149, 6011), not run. The wiki pages are regenerated from wave51.

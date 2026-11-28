@@ -1055,6 +1055,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   22665, `is_deactive` false) that opens the giving and the `QuestListUpdateNotify` (down, 24303)
   in the same burst name the step whose accept or finish opened it; `GivingRecordNotify` (down,
   27680) at login lists the open givings.
+- [11-28-2026] plan 080 B13: 65 `Inferred` rows over 9 mains co-accept a `subIdSet` the rules had
+  split and a counter's producers the rows accepted only after it finished (080, Offline rules,
+  R10 and R11; official 3.4 co-accepts 188 of 197 such sets and accepts 452 of 456 such producers
+  before the counter finishes). Still missing, no offline rule clears them (080, the "No rule"
+  lines): the talk gates needing a step finished that the rows accept after it (5024's 502421 to
+  502430, 6001's 600115 and 600124, 15019's 1501911 and 1501912, 40097's 4009705,
+  40099's 4009906, 71121's 7112103, 74001's 7400112, 75030's 7503011); the anchor-loop mains
+  (16004, 25021, 25032, 40192, 40197, 74228, 74246, 75104, 76004); the mains whose finding step
+  has no row (5018, 15046, 70678, 74716, 75000, 75006, 75039, 76070, 77131); the rowless-anchor
+  mains of other kinds (73351, 74014, 74082, 75952, 77012, 77669); 601, 70065, 74131 and 76101;
+  and the finish comb of 40140's 4014013, three `QUEST_CONTENT_QUEST_STATE_EQUAL`s over branch
+  steps 4014014 to 4014016 that fail each other. Recoverable per main from one account: the
+  `QuestListUpdateNotify` (down, 24303) run after each step's closing up message (`NpcTalkReq`,
+  up, 28616, for a talk gate) shows which steps it accepts and which are already live; a relog
+  mid-main gives the live set in `QuestListNotify` (down, 7876). For 4014013, the burst after the
+  chosen branch's talk shows whether it finishes on that branch alone (`LOGIC_OR`).
 
 ### Post-3.4 quest, talk and watcher server types
 

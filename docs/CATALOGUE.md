@@ -7905,7 +7905,9 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   rows break 232 seeded cycles, main 11019's among them; 279 stay listed. Its official 3.4 rows
   where the seed differs break 62 more and add 7308708's, whose official row waits on its own
   finish (218 left), plan 080 B3's `Inferred` rows break 24 more (194 left), B4's 22 more
-  (172 left), B5's 13 more (159 left), and B6's 64 more (95 left).
+  (172 left), B5's 13 more (159 left), and B6's 64 more (95 left); withdrawing 25032's and
+  75261's rows brings 2 back (97 left), the shared-anchor reruns of B3 to B6 break 6 more (91
+  left), B9 and B10 27 more (64 left) and B13 10 more (54 left: 53 listed first and 7308708's).
   - plan: 080 (Design, "Accept cycles")
   - unit-tested: resources `a_counter_accepted_after_its_only_producer_finished_is_a_cycle`, `a_counter_accepted_with_its_producer_has_no_cycle`, `two_steps_waiting_on_each_other_s_finish_are_a_cycle`, `a_finish_watching_a_step_that_waits_on_it_is_a_cycle`, `an_or_accept_list_orders_nothing`, `the_real_pack_has_no_accept_cycle_the_fixture_does_not_list`
   - [x] **In-game:** with main 11019 past 1101922 (`quest accept 1101922 --force`, then
@@ -7918,6 +7920,13 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - see also: QST-93, QST-106, QST-107
   - [ ] **In-game:** main 24018 (Other Duties) at 2401805, on a pack built with the B12 rows: `quest accept 2401801 --force @<uid>` (2401802 to 2401804 too if no commission offers them) and talk to Semaine (npc 5085) until 2401805 is accepted; giving 2401801 opens (`GivingRecordChangeNotify`), and with one of items 101233, 101235 or 101236 in the bag Semaine offers the hand-in talk (2401810), and handing the item in finishes 2401805.
   - [ ] **In-game:** main 25022 (Tending to a Tepetlisaurus: In Search of a Recipe) at 2502202, on a pack built with the B12 rows: `quest accept 2502201 --force @<uid>` and talk to Cazcal (npc 14267, talk 2502201); 2502202 is accepted, giving 2502001 opens, Hora (npc 14268) offers talk 2502202, and handing in one of items 101236, 101211 or 100031 finishes 2502202.
+- [ ] **QST-283** Quest accept audit B13: the steps of one `subIdSet` that the rules split are co-accepted (R10), and a step feeding a counter the rows accepted only once that counter finished is co-accepted with the counter (R11), so neither leaves an accept cycle (`Inferred` rows); official 3.4 co-accepts 188 of the 197 sets the seed serializes and accepts 452 of 456 such producers before their counter finishes; 65 rows over 9 mains.
+  - plan: 080 (task B13)
+  - partial: 9 mains with a cycle or a split set / anchor loops, rowless finding steps, rowless anchors of other kinds, talk gates with no anchor, 601, 70065, 74131, 76101 and 40140's 4014013 stay in 080's C1 (079 "Quest accept data")
+  - unit-tested: player-quest `the_b13_mains_keep_no_derived_finding`, `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack 7.2.0-wave51)
+  - [ ] **In-game:** R10: main 24007 (Their Childhood: A Certain Passage), `quest accept 2400701 --force @<uid>` if no commission offers it, then talk 2400701; 2400702, 2400703, 2400704 and the hidden 2400705 are live together; the three talks can be had in any order, 2400702 and 2400704 finish once 2400703 has, 2400706 is accepted after 2400703, and the quest completes.
+  - [ ] **In-game:** R11: main 74149 (Leroy: Dying Flash), `quest accept 7414901 --force @<uid>` (it has no accept row) and play on past talk 7414902; the hidden counters 7414906 and 7414907 and the three objectives 7414903, 7414904 and 7414908 are live together, each objective done moves both counters, and once all three are done 7414905 is accepted and the quest completes.
+  - [ ] **In-game:** R10 with an anchor loop inside the set: main 6011 (Rest Beyond Reach), `quest accept 601102 --force @<uid>` then `quest finish 601102 @<uid>`; 601110, 601103, 601109, 601111, 601113, 601104, 601105, 601106, 601107 and the hidden 601112 are all accepted, each objective finishes once its own talk or plot and talk 601106 are done, and played to its end the quest leaves the log.
 
 ### 9.8 NPC talks
 Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
