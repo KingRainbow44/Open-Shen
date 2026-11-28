@@ -220,7 +220,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
 - `src/op.rs`: Op activity schedules from the pack and `OpActivities` (official
   `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
-  schedule, its bonus count reset each reset day, `OpActivityDataNotify`, and for the game seam's
+  schedule, its bonus count reset each reset day, `OpActivityDataNotify`, the 60 s refresh timer
+  re-sending it and the sign-in tags when a window moves, and for the game seam's
   reward statues and blossom chests `pick_op_bonus` (official `tryGetMaxDropCountIn*`) and
   `use_op_bonus` (`OpActivityUpdateNotify`); the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and

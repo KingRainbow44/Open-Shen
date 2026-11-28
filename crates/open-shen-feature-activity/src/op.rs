@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
@@ -18,10 +19,13 @@ use tracing::warn;
 
 use crate::info::secs;
 use crate::proto::{OpActivitiesCompBin, OpActivityRecordBin};
-use crate::send_to;
+use crate::{send_to, sign_in};
 
 /// The game's burst rank; a test pins it to its table.
 pub(crate) const RANK_OP_ACTIVITY: LoginRank = LoginRank(4900);
+
+/// Official `refresh_op_activity_timer_` and `op_activity_timer`, both started at 60 s.
+const REFRESH_EVERY: Duration = Duration::from_secs(60);
 
 /// Official `OpActivityRecord`; the count is spent today, reset on the first check of a day.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,6 +37,10 @@ pub(crate) struct OpActivityRecord {
 /// Official `op_activity_record_map_`: a record per open schedule, by schedule id.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct OpActivities(pub BTreeMap<u32, OpActivityRecord>);
+
+/// Runtime only: the player's refresh timer is running.
+#[derive(Component)]
+struct RefreshTimer;
 
 /// What a double drop bonus covers: a dungeon's reward statue or a blossom chest's refresh id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,9 +65,33 @@ pub(crate) fn register(r: &mut Registrar) {
     r.login_notify(RANK_OP_ACTIVITY, notify_op_activities);
 }
 
-/// Official `onLogin`; the burst sends the data.
+/// Official `onLogin` and `start`; the burst sends the data.
 fn on_login(world: &mut World, player: Entity) {
     refresh(world, player);
+    if world.get::<RefreshTimer>(player).is_some() {
+        return;
+    }
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: REFRESH_EVERY,
+        repeat: Repeat::Every(REFRESH_EVERY),
+        owner: player,
+        callback: on_timer,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(_) => {
+            world.entity_mut(player).insert(RefreshTimer);
+        }
+        Err(error) => warn!("op activity refresh timer of {player} not started: {error}"),
+    }
+}
+
+/// Official `checkOpenOpActivityOnTimer` and `onOpActivityTimer`: each notify only on a change.
+fn on_timer(world: &mut World, fired: Fired) {
+    sign_in::refresh_and_notify(world, fired.owner);
+    refresh_and_notify(world, fired.owner);
 }
 
 /// Official `onDailyRefresh` and `onPlayerLevelupEvent`, which send the data either way.
@@ -372,6 +404,7 @@ fn from_bin(bin: OpActivitiesCompBin) -> OpActivities {
 mod tests {
     use open_shen_player_core::basic::daily::next_boundary;
     use open_shen_player_core::event::emit_player;
+    use open_shen_proto::game::OpActivityStateNotify;
     use open_shen_resources::{ActivityScheduleRow, OpActivityRow, Table};
 
     use super::*;
@@ -379,6 +412,8 @@ mod tests {
     use crate::testing::*;
 
     const FIGHT: DungeonId = DungeonId(4200);
+    const HOUR_MS: u64 = 3_600_000;
+    const MINUTE_MS: u64 = 60_000;
     const GOLDEN: &[u8] = b"\x0a\x0d\x08\xa9\xa2\x0c\x10\x01\x18\x80\xe4\x9c\xf4\x9e\x34";
 
     fn bonus(
@@ -607,6 +642,37 @@ mod tests {
         assert_eq!(bytes, GOLDEN);
         let decoded = from_bin(OpActivitiesCompBin::decode(GOLDEN).unwrap());
         assert_eq!(decoded, records);
+    }
+
+    #[test]
+    fn a_sign_in_opening_mid_session_sends_its_tag_at_the_next_minute() {
+        let rows = vec![sign_in(1, 1001, NOW.0 + HOUR_MS + 1, NOW.0 + DAY_MS)];
+        let mut harness = Harness::with_op(op_tables(rows, Vec::new()));
+
+        harness.advance_to(UnixMillis(NOW.0 + HOUR_MS));
+        let before: Vec<OpActivityStateNotify> = harness.sent_of();
+        harness.advance_to(UnixMillis(NOW.0 + HOUR_MS + MINUTE_MS));
+        let after: Vec<OpActivityStateNotify> = harness.sent_of();
+
+        assert!(before.is_empty());
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].opened_op_activity_info_list[0].config_id, 1001);
+    }
+
+    #[test]
+    fn an_op_activity_closing_mid_session_resends_the_data_and_a_quiet_minute_nothing() {
+        let rows = vec![op(201_001, 201, BEGIN.0, NOW.0 + HOUR_MS)];
+        let mut harness = Harness::with_op(op_tables(Vec::new(), rows));
+
+        harness.advance_to(UnixMillis(NOW.0 + HOUR_MS - MINUTE_MS));
+        let quiet: Vec<OpActivityDataNotify> = harness.sent_of();
+        harness.advance_to(UnixMillis(NOW.0 + HOUR_MS));
+        let closed: Vec<OpActivityDataNotify> = harness.sent_of();
+
+        assert!(quiet.is_empty());
+        assert_eq!(closed.len(), 1);
+        assert!(closed[0].op_activity_info_list.is_empty());
+        assert!(op_records(&harness).0.is_empty());
     }
 
     #[test]
