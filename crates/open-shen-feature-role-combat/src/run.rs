@@ -1,9 +1,12 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::RoleCombatState;
-use open_shen_types::Retcode;
+use open_shen_types::{AvatarId, Retcode};
 
 use crate::cast::CastSource;
+use crate::settle::ActOutcome;
 use crate::{DifficultyId, ScheduleId};
+
+const FIRST_ACT: u32 = 1;
 
 /// The 7.2 run state enum, with its wire values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +57,12 @@ pub(crate) struct Run {
     pub(crate) state: RunState,
     pub(crate) cast: Vec<CastSource>,
     pub(crate) coin: u32,
+    /// 1-based; a won act moves it on, so a won act is never entered again.
+    pub(crate) act: u32,
+    /// The last act team 24372 had accepted; fielded when the act is entered.
+    pub(crate) team: Vec<AvatarId>,
+    /// Unsaved: an act entered through 29804 and not settled yet, as no instance outlives a session.
+    pub(crate) in_act: bool,
 }
 
 impl Run {
@@ -69,7 +78,22 @@ impl Run {
             state: RunState::ReadyEnterFight,
             cast,
             coin: 0,
+            act: FIRST_ACT,
+            team: Vec::new(),
+            in_act: false,
         }
+    }
+
+    /// Ends the act under way; a win moves the run on and returns the act won, at most once.
+    pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<u32> {
+        let under_way = std::mem::take(&mut self.in_act);
+        if !under_way || outcome != ActOutcome::Success {
+            return None;
+        }
+
+        let won = self.act;
+        self.act = won.saturating_add(1);
+        Some(won)
     }
 
     /// The coin after `delta`, `None` when it stays; no limit is known, so only `u32` bounds it.
@@ -121,6 +145,42 @@ mod tests {
         );
         assert_eq!(run.cast, cast);
         assert_eq!(run.coin, 0);
+        assert_eq!((run.act, run.team.len(), run.in_act), (1, 0, false));
+    }
+
+    fn in_act() -> Run {
+        let mut run = run_with_coin(0);
+        run.in_act = true;
+        run
+    }
+
+    #[test]
+    fn a_won_act_moves_the_run_to_the_next_act_once() {
+        let mut run = in_act();
+
+        let won = run.end_act(ActOutcome::Success);
+        let again = run.end_act(ActOutcome::Success);
+
+        assert_eq!((won, again), (Some(1), None));
+        assert_eq!((run.act, run.in_act), (2, false));
+    }
+
+    #[test]
+    fn a_lost_or_quit_act_ends_the_fight_and_keeps_the_act() {
+        for outcome in [ActOutcome::Fail, ActOutcome::Cancel] {
+            let mut run = in_act();
+
+            assert_eq!(run.end_act(outcome), None);
+            assert_eq!((run.act, run.in_act), (1, false), "{outcome:?}");
+        }
+    }
+
+    #[test]
+    fn a_win_with_no_act_under_way_moves_nothing() {
+        let mut run = run_with_coin(0);
+
+        assert_eq!(run.end_act(ActOutcome::Success), None);
+        assert_eq!(run.act, 1);
     }
 
     fn run_with_coin(coin: u32) -> Run {

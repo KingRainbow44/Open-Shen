@@ -10,6 +10,9 @@ use crate::proto::{CastBin, RoleCombatCompBin, RunBin};
 use crate::run::{RoleCombat, Run, RunState};
 use crate::{DifficultyId, ScheduleId, TrialAvatarId};
 
+/// A save from before acts moved on holds 0, and its run was on its first act.
+const FIRST_SAVED_ACT: u32 = 1;
+
 pub const RUN: PersistEntry = PersistEntry {
     tag: "feature-role-combat/run",
     scope: PersistScope::Player,
@@ -64,11 +67,13 @@ fn run_to_bin(run: &Run) -> RunBin {
         state: run.state as u32,
         coin: run.coin,
         cast: cast.collect(),
+        act: run.act,
+        team: run.team.iter().map(|avatar| avatar.0).collect(),
         ..RunBin::default()
     }
 }
 
-/// A cast slot saved without a source is dropped.
+/// A cast slot saved without a source is dropped; no act is under way after a load.
 fn run_from_bin(bin: RunBin) -> Run {
     let cast = bin.cast.into_iter().filter_map(|slot| match slot.source? {
         Source::AvatarId(id) => Some(CastSource::Own(AvatarId(id))),
@@ -81,6 +86,9 @@ fn run_from_bin(bin: RunBin) -> Run {
         state: RunState::from_wire(bin.state),
         coin: bin.coin,
         cast: cast.collect(),
+        act: bin.act.max(FIRST_SAVED_ACT),
+        team: bin.team.into_iter().map(AvatarId).collect(),
+        in_act: false,
     }
 }
 
@@ -99,6 +107,9 @@ mod tests {
                 CastSource::Trial(TrialAvatarId(6062)),
             ],
             coin: 40,
+            act: 2,
+            team: vec![AvatarId(10_000_089), AvatarId(10_000_096)],
+            in_act: false,
         };
 
         let mut bytes = Vec::new();
@@ -106,5 +117,22 @@ mod tests {
 
         let decoded = RunBin::decode(&bytes).unwrap();
         assert_eq!(run_from_bin(decoded), run);
+    }
+
+    #[test]
+    fn an_act_under_way_is_not_saved_and_an_old_save_is_on_act_one() {
+        let mut run = Run::start(ScheduleId(31), DifficultyId(127), Vec::new());
+        run.in_act = true;
+        let old = RunBin {
+            schedule_id: 31,
+            ..RunBin::default()
+        };
+
+        let mut bytes = Vec::new();
+        run_to_bin(&run).encode(&mut bytes);
+
+        let reloaded = run_from_bin(RunBin::decode(&bytes).unwrap());
+        assert!(!reloaded.in_act);
+        assert_eq!(run_from_bin(old).act, 1);
     }
 }

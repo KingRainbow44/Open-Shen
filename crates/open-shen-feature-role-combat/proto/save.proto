@@ -13,6 +13,9 @@ message RunBin {
   uint32 state = 3;
   uint32 coin = 4;
   repeated CastBin cast = 5;
+  // The current act, 1-based; 0 in a save from before acts moved on reads as 1.
+  uint32 act = 6;
+  repeated uint32 team = 7;
 }
 
 message CastBin {

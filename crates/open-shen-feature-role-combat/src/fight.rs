@@ -4,15 +4,12 @@ use open_shen_resources::{MultiTable, RoleCombatActRow};
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
 use crate::cast::CastSource;
-use crate::handlers::current_row;
+use crate::handlers::{current_row, lent_avatar};
 use crate::run::{RoleCombat, Run, RunState};
 use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
 
 /// The act team page's slot count.
 const TEAM_SLOTS: usize = 4;
-
-/// Nothing moves a run past its first act yet: what an act's end does is 082's question 9.
-const CURRENT_ACT: u32 = 1;
 
 /// Checks a 24372 team against the run's cast; a guest counts as the avatar its trial lends.
 pub(crate) fn check_fight_team(
@@ -66,17 +63,69 @@ pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> 
     }
 
     let data = &world.resource::<GameData>().0;
-    dungeon_of_act(&data.role_combat().acts, run, CURRENT_ACT).ok_or(Retcode::FAIL)
+    dungeon_of_act(&data.role_combat().acts, run, run.act).ok_or(Retcode::FAIL)
+}
+
+/// For the game's seam once 29804 entered the act: its settle may now pay and move the run on.
+pub fn begin_act(world: &mut World, player: Entity) {
+    let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
+        return;
+    };
+    // Unsaved, so the save part is not marked for it.
+    if let Some(run) = role_combat.bypass_change_detection().run.as_mut() {
+        run.in_act = true;
+    }
+}
+
+/// The run's act team as cast slots, in team order; empty without a run or a team.
+pub fn act_team(world: &World, player: Entity) -> Vec<CastSource> {
+    let Some(run) = world
+        .get::<RoleCombat>(player)
+        .and_then(|role_combat| role_combat.run.as_ref())
+    else {
+        return Vec::new();
+    };
+
+    let lent = |trial| lent_avatar(world, trial);
+    run.team
+        .iter()
+        .filter_map(|avatar| cast_slot(run, *avatar, &lent))
+        .collect()
+}
+
+/// `validate_cast` keeps one character to one slot, so the avatar names it alone.
+fn cast_slot(
+    run: &Run,
+    avatar: AvatarId,
+    trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
+) -> Option<CastSource> {
+    run.cast.iter().copied().find(|source| match *source {
+        CastSource::Own(own) => own == avatar,
+        CastSource::Trial(trial) => trial_avatar(trial) == Some(avatar),
+    })
 }
 
 /// The first row of the run's season, difficulty and `act_index` that names a dungeon.
+pub(crate) fn act_row<'a>(
+    acts: &'a MultiTable<RoleCombatActRow>,
+    run: &Run,
+    act_index: u32,
+) -> Option<&'a RoleCombatActRow> {
+    let key = (run.schedule.0, run.difficulty.0, act_index);
+    acts.get(key).iter().find(|act| act.dungeon_id.is_some())
+}
+
 fn dungeon_of_act(
     acts: &MultiTable<RoleCombatActRow>,
     run: &Run,
     act_index: u32,
 ) -> Option<DungeonId> {
-    let key = (run.schedule.0, run.difficulty.0, act_index);
-    acts.get(key).iter().find_map(|act| act.dungeon_id)
+    act_row(acts, run, act_index).and_then(|act| act.dungeon_id)
+}
+
+/// The coin a won act pays: the sum of its row's settle entries.
+pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64 {
+    act.entries.iter().map(|entry| i64::from(entry.coin)).sum()
 }
 
 #[cfg(test)]
@@ -208,6 +257,41 @@ mod tests {
         let rows = vec![act(30, 1, Some(149)), other_difficulty];
 
         assert_eq!(dungeon_of_act(&acts(rows), &run(), 1), None);
+    }
+
+    #[test]
+    fn a_won_act_pays_the_sum_of_its_entries() {
+        let entry = |key, coin| open_shen_resources::RoleCombatActEntry { key, coin };
+        let paying = RoleCombatActRow {
+            entries: vec![entry(1, 120), entry(2, 30)],
+            ..act(31, 1, Some(149))
+        };
+
+        assert_eq!(act_coin(&paying), 150);
+        assert_eq!(act_coin(&act(31, 1, Some(149))), 0);
+    }
+
+    #[test]
+    fn a_won_act_s_run_enters_the_next_act_s_dungeon() {
+        let mut harness = started();
+        let player = harness.player;
+        begin_act(&mut harness.world, player);
+
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
+
+        let next = act_dungeon(&harness.world, player);
+        assert_eq!(next, Ok(testing::SECOND_ACT_DUNGEON));
+    }
+
+    #[test]
+    fn a_lost_act_s_run_enters_the_same_act_again() {
+        let mut harness = started();
+        let player = harness.player;
+        begin_act(&mut harness.world, player);
+
+        crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Fail, 95);
+
+        assert_eq!(act_dungeon(&harness.world, player), Ok(ACT_DUNGEON));
     }
 
     #[test]

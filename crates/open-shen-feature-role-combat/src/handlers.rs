@@ -65,8 +65,9 @@ pub(crate) fn on_set_fight_team(
     req: RoleCombatSetFightTeamReq,
 ) -> RoleCombatSetFightTeamRsp {
     let checked = fight_team(world, ctx.player, &req.avatar_id_list);
-    if let Err(retcode) = &checked {
-        debug!("act team {:?} refused: {retcode:?}", req.avatar_id_list);
+    match &checked {
+        Ok(team) => keep_team(world, ctx.player, team.clone()),
+        Err(retcode) => debug!("act team {:?} refused: {retcode:?}", req.avatar_id_list),
     }
 
     RoleCombatSetFightTeamRsp {
@@ -146,7 +147,15 @@ fn fight_team(world: &World, player: Entity, team: &[u32]) -> Result<Vec<AvatarI
     check_fight_team(run, team, &|trial| lent_avatar(world, trial))
 }
 
-fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
+fn keep_team(world: &mut World, player: Entity, team: Vec<AvatarId>) {
+    if let Some(mut role_combat) = world.get_mut::<RoleCombat>(player)
+        && let Some(run) = role_combat.run.as_mut()
+    {
+        run.team = team;
+    }
+}
+
+pub(crate) fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().trials.get(trial.0)?;
     Some(row.avatar_id())
@@ -262,6 +271,7 @@ mod tests {
 
     use super::*;
     use crate::cast::CastSource;
+    use crate::fight::act_team;
     use crate::run::{Run, RunState};
     use crate::testing::*;
     use crate::{DifficultyId, ScheduleId, TrialAvatarId};
@@ -417,6 +427,43 @@ mod tests {
         let retcode = set_team(&mut harness, vec![FURINA.0, GUEST_AVATAR.0]);
 
         assert_eq!(retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn an_accepted_fight_team_is_kept_as_the_act_team_in_team_order() {
+        let mut harness = started();
+
+        set_team(&mut harness, vec![GUEST_AVATAR.0, FURINA.0]);
+
+        let team = act_team(&harness.world, harness.player);
+        assert_eq!(
+            team,
+            [
+                CastSource::Trial(TrialAvatarId(GUEST)),
+                CastSource::Own(FURINA)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refused_fight_team_keeps_the_last_accepted_one() {
+        let mut harness = started();
+        set_team(&mut harness, vec![FURINA.0]);
+
+        let refused = set_team(&mut harness, vec![FURINA.0, BENNETT.0]);
+
+        assert_eq!(refused, Retcode::CAN_NOT_FIND_AVATAR.0);
+        let team = act_team(&harness.world, harness.player);
+        assert_eq!(team, [CastSource::Own(FURINA)]);
+    }
+
+    #[test]
+    fn there_is_no_act_team_before_one_is_accepted_or_without_a_run() {
+        let idle = Harness::new();
+        let started = started();
+
+        assert!(act_team(&idle.world, idle.player).is_empty());
+        assert!(act_team(&started.world, started.player).is_empty());
     }
 
     #[test]

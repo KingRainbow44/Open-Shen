@@ -4,11 +4,9 @@ use open_shen_proto::game::{
 };
 use tracing::debug;
 
-use crate::handlers::change_coin;
+use crate::fight::{act_coin, act_row};
+use crate::handlers::{change_coin, notify_data};
 use crate::run::RoleCombat;
-
-/// Server-only (079): what an act pays in coin, 0 until it is recovered.
-const LEVEL_REWARD_COIN: i64 = 0;
 
 /// How an act's dungeon ended, as the game's seam reads it from the dungeon settle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,22 +17,15 @@ pub enum ActOutcome {
     Cancel,
 }
 
-/// A won act's coin paid, then 677's info; `None` outside a run or for a lost or quit act.
+/// Ends the act under way; a won one pays its coin once, moves on and builds 677's info.
 pub fn on_act_settled(
     world: &mut World,
     player: Entity,
     outcome: ActOutcome,
     use_time: u32,
 ) -> Option<RoleCombatSettleInfo> {
-    if outcome != ActOutcome::Success {
-        return None;
-    }
-    world.get::<RoleCombat>(player)?.run.as_ref()?;
-
-    let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
-    if let Err(retcode) = change_coin(world, player, LEVEL_REWARD_COIN, reason) {
-        debug!("act reward of {LEVEL_REWARD_COIN} coin refused: {retcode:?}");
-    }
+    let coin = end_act(world, player, outcome)?;
+    pay(world, player, coin);
 
     let run = world.get::<RoleCombat>(player)?.run.as_ref()?;
     let act_result = RoleCombatActResult {
@@ -50,15 +41,47 @@ pub fn on_act_settled(
     })
 }
 
+/// The coin of the act won, from the row it entered; `None` when no act was won.
+fn end_act(world: &mut World, player: Entity, outcome: ActOutcome) -> Option<i64> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut role_combat = world.get_mut::<RoleCombat>(player)?;
+    // A lost act changes only the unsaved act under way, so only a win marks the save.
+    let run = role_combat.bypass_change_detection().run.as_mut()?;
+    let won = run.end_act(outcome)?;
+    let coin = act_row(&data.role_combat().acts, run, won).map_or(0, act_coin);
+    role_combat.set_changed();
+
+    Some(coin)
+}
+
+/// The moved run goes out as 312, after the coin's 7853 and prop when the act paid any.
+fn pay(world: &mut World, player: Entity, coin: i64) {
+    if coin == 0 {
+        notify_data(world, player);
+        return;
+    }
+
+    let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
+    if let Err(retcode) = change_coin(world, player, coin, reason) {
+        debug!("act reward of {coin} coin refused: {retcode:?}");
+        notify_data(world, player);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::role_combat_avatar_pick::Detail;
-    use open_shen_proto::game::{RoleCombatActResult, RoleCombatCoinChangeNotify};
-    use open_shen_proto::game::{RoleCombatAvatarPick, RoleCombatSelectAvatarReq};
+    use open_shen_proto::game::{
+        RoleCombatActResult, RoleCombatAvatarPick, RoleCombatCoinChangeNotify,
+        RoleCombatDataNotify, RoleCombatSelectAvatarReq,
+    };
+    use open_shen_proto::{Command, Packet};
 
     use super::*;
+    use crate::fight::begin_act;
     use crate::testing::*;
 
+    /// A run of Furina, standing in act 1 as 29804 leaves it.
     fn started() -> Harness {
         let pick = |detail| RoleCombatAvatarPick {
             detail: Some(detail),
@@ -71,6 +94,7 @@ mod tests {
         };
         let mut harness = Harness::new();
         harness.select(req);
+        begin_act(&mut harness.world, harness.player);
         harness.sent();
         harness
     }
@@ -89,7 +113,7 @@ mod tests {
         let expected = RoleCombatSettleInfo {
             act_result: Some(act_result),
             difficulty_id: DIFFICULTY,
-            coin_num: 0,
+            coin_num: ACT_COIN,
             use_time: 95,
             ..RoleCombatSettleInfo::default()
         };
@@ -97,13 +121,51 @@ mod tests {
     }
 
     #[test]
-    fn an_act_paying_no_coin_sends_no_coin_change() {
+    fn a_won_act_pays_its_coin_as_a_level_reward_once() {
         let mut harness = started();
         let player = harness.player;
 
         on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        let again = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
         harness.settle();
 
+        assert_eq!(again, None);
+        let sent = harness.sent_of::<RoleCombatCoinChangeNotify>();
+        let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
+        assert_eq!(
+            sent.iter()
+                .map(|notify| (notify.reason, notify.coin))
+                .collect::<Vec<_>>(),
+            [(reason, ACT_COIN)]
+        );
+    }
+
+    #[test]
+    fn an_act_paying_no_coin_sends_no_coin_change_but_the_moved_run() {
+        let mut harness = started();
+        let player = harness.player;
+        on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        begin_act(&mut harness.world, player);
+        harness.settle();
+        harness.sent();
+
+        on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.settle();
+
+        let kinds: Vec<_> = harness.sent().iter().map(Packet::kind).collect();
+        assert_eq!(kinds, [RoleCombatDataNotify::KIND]);
+    }
+
+    #[test]
+    fn a_win_with_no_act_entered_has_no_info_and_pays_nothing() {
+        let mut harness = started();
+        let player = harness.player;
+        on_act_settled(&mut harness.world, player, ActOutcome::Cancel, 95);
+
+        let info = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.settle();
+
+        assert_eq!(info, None);
         assert!(harness.sent_of::<RoleCombatCoinChangeNotify>().is_empty());
     }
 
