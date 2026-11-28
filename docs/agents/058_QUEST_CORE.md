@@ -1835,3 +1835,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   tables lack. Every other content handler returns nothing on those two events, which a test
   pins. Other events still try every unfinished quest. Found on the co-op return login (030,
   same date).
+- [11-27-2026] (21:00:10) From 009 (`docs/proto-v72-field-audit-7`): the 7.2 client's quest proxy
+  settles the progress lists, and the 11-26-2026 (18:21:55) reading is reversed. `Quest` carries
+  `finish_progress_list` at 10 and `fail_progress_list` at 11, and `QuestProgressUpdateNotify`
+  carries the finish list at 6 and the fail list at 10, which the 4955 handler stores in the
+  proxy's `_finishProgressList` and `_failProgressList`; 7.2 keeps the lacked NPC list in a nested
+  message, not at `Quest` 10. v72 now maps all four, so the fail counts the server already fills
+  reach the client in both messages, as official 3.4 sends them, and the human question "Quest
+  fail counts on 7.2" no longer has a premise (PRO-92, QST-209).
