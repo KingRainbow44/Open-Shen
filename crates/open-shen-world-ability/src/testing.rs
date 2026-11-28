@@ -10,9 +10,9 @@ use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityPropRow, AbilityProps, AbilityState,
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
-    ConfigAbility, ConfigEntity, ConfigModifier, CoolDown, DefaultAbilities, DynamicFloat,
-    EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables, ItemTables,
-    LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable, PathHash,
+    ClimateConfig, ConfigAbility, ConfigEntity, ConfigModifier, CoolDown, DefaultAbilities,
+    DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables,
+    ItemTables, LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable, PathHash,
     PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, ShareCdRow,
     Sites, SpecialEnergyType, Table, TalentMixin, key_hash,
 };
@@ -425,6 +425,10 @@ pub(crate) fn pack() -> ResourcePack {
     };
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
+        climate: ClimateConfig {
+            length: 100.0,
+            ..ClimateConfig::default()
+        },
         ..SceneTables::default()
     });
     let heal = BuffRow {

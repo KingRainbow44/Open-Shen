@@ -11,11 +11,12 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    AreaPolygon, CityRow, ClimateAreaShape, ClimateAreaTypes, ConstValueRow, ConstValues,
-    ItemTables, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, PlatformPoint, PointArray,
-    ResourcePack, ScenePoint, ScenePointArrays, ScenePointKind, ScenePoints, SceneRow, SceneTables,
-    SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes,
-    WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
+    AreaPolygon, CityRow, ClimateAreaShape, ClimateAreaTypes, ClimateConfig, ConstValueRow,
+    ConstValues, ItemTables, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, PlatformPoint,
+    PointArray, ResourcePack, ScenePoint, ScenePointArrays, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape,
+    WeatherAreaShapes, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaShapes,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -413,6 +414,7 @@ fn pack() -> ResourcePack {
             (DUNGEON, climate(&[(DUNGEON_CLIMATE_AREA, 3, 0.0)])),
         ]
         .into(),
+        climate: climate_config(),
         world_area_shapes: [
             (SceneId(3), shape(AREA)),
             (LOCKED_WORLD, shape(LOCKED_WORLD_AREA)),
@@ -903,6 +905,19 @@ impl Harness {
         )
         .unwrap();
         Restored { world, player }
+    }
+}
+
+/// The 7.2 client's common fields, with its `Cold` (1) and `TransClimate` (9) speeds.
+fn climate_config() -> ClimateConfig {
+    ClimateConfig {
+        length: 100.0,
+        threshold_ratio: 1.0,
+        damping_ms: 1000,
+        fade_speed: 5.0,
+        speeds: [(1, 1.0), (9, 25.0)].into(),
+        debuffs: [(1, vec![300001, 300002])].into(),
+        area_buffs: [(1, vec![300003])].into(),
     }
 }
 
