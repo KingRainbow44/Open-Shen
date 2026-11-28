@@ -15,7 +15,7 @@ use open_shen_world_ability::exec::owner_killed;
 use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot, init_gadget_abilities};
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
 use open_shen_world_scene::aoi::{GroupVisionType, SpawnRoom, room_of};
-use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
+use open_shen_world_scene::authority::{Authority, AuthorityRule, AuthoritySeed};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
@@ -333,6 +333,9 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     if let Some(vision) = created.group_vision {
         world.entity_mut(entity).insert(vision);
     }
+    if let Some(peer) = created.seed {
+        world.entity_mut(entity).insert(AuthoritySeed(peer));
+    }
     init_gadget_props(world, entity, row, 1, created.owner);
     init_gadget_abilities(world, entity, created.gadget_id);
     if let Some(config) = data.ability().gadgets.get(&row.json_name) {
@@ -357,10 +360,6 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
         world.despawn(entity);
         return Err(error.into());
-    }
-
-    if let Some(peer) = created.seed {
-        force_authority(world, entity, peer);
     }
 
     Ok(entity)
@@ -465,9 +464,9 @@ mod tests {
 
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
-        AbilityActionCreateGadget, AbilityGadgetInfo, MathQuaternion, MovingPlatformType,
-        SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType, scene_entity_info,
-        scene_gadget_info,
+        AbilityActionCreateGadget, AbilityGadgetInfo, EntityAuthorityChangeNotify, MathQuaternion,
+        MovingPlatformType, SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType,
+        scene_entity_info, scene_gadget_info,
     };
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, ActionKind, ActionTarget, CampTargetType, ConfigAbility,
@@ -809,6 +808,35 @@ mod tests {
             world.get::<Authority>(avatar)
         );
         assert!(world.get::<Authority>(gadget).is_some());
+    }
+
+    #[test]
+    fn a_guest_created_gadget_appears_held_by_the_guest_unannounced() {
+        let mut fixture = fixture();
+        fixture.harness.add_guest();
+        let scene = fixture.harness.big_world();
+        let farther = Vec3::new(140.0, 0.0, 150.0);
+        let guest_avatar = fixture.harness.enter(GUEST, scene, farther);
+        let guest_peer = peer_of(&fixture.harness.world, GUEST).unwrap();
+        fixture.appeared();
+
+        let action = create(PLAIN, |_| {});
+        fixture.run(
+            create_gadget,
+            (guest_avatar, guest_avatar),
+            &action,
+            &payload(AHEAD, Vec3::ZERO),
+        );
+        fixture.harness.tick();
+
+        let shown: Vec<u32> = fixture
+            .appeared()
+            .iter()
+            .map(|appear| gadget_info(appear).authority_peer_id)
+            .collect();
+        assert_eq!(shown, [guest_peer.0, guest_peer.0]);
+        let changes = fixture.harness.sent::<EntityAuthorityChangeNotify>();
+        assert!(changes.is_empty());
     }
 
     #[test]

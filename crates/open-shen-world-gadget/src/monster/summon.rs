@@ -11,7 +11,7 @@ use open_shen_resources::{ActionParams, ConfigAction, SummonParams, SummonTag};
 use open_shen_types::{EntityId, Vec3};
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::authority::{Authority, force_authority};
+use open_shen_world_scene::authority::{Authority, AuthoritySeed};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::movement::{valid_pos, valid_rot};
 use tracing::debug;
@@ -115,6 +115,9 @@ pub(crate) fn summon(
     if let Some(vision) = owner_group_vision(world, summoner) {
         world.entity_mut(entity).insert(vision);
     }
+    if let Some(held) = world.get::<Authority>(summoner).copied() {
+        world.entity_mut(entity).insert(AuthoritySeed(held.0));
+    }
     let spawn = MonsterSpawn {
         entity: Some(entity),
         scene,
@@ -136,12 +139,6 @@ pub(crate) fn summon(
         }
     };
 
-    if let Some(peer) = world
-        .get::<Authority>(summoner)
-        .map(|authority| authority.0)
-    {
-        force_authority(world, summon, peer);
-    }
     if !params.has_drop {
         world.entity_mut(summon).insert(BanAllDrop);
     }
@@ -263,8 +260,9 @@ fn payload_place(payload: &AbilityData) -> Option<(Vec3, Vec3)> {
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::{
-        AbilityActionSummon, MonsterBornType, MonsterSummonTagNotify, SceneEntityAppearNotify,
-        SceneMonsterInfo, ServantInfo, Vector, VisionType, scene_entity_info,
+        AbilityActionSummon, EntityAuthorityChangeNotify, MonsterBornType, MonsterSummonTagNotify,
+        SceneEntityAppearNotify, SceneMonsterInfo, ServantInfo, Vector, VisionType,
+        scene_entity_info,
     };
     use open_shen_resources::SummonParams;
     use open_shen_resources::{ActionKind, ActionParams, ActionTarget, ConfigTypeName};
@@ -273,14 +271,15 @@ mod tests {
     use open_shen_world_combat::{CreatureDied, HpReason};
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_scene::aoi::{GroupVisionType, SceneSight, Visibility};
-    use open_shen_world_scene::authority::Authority;
+    use open_shen_world_scene::authority::{Authority, force_authority};
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::peer::peer_of;
 
     use super::*;
     use crate::monster::death::kill_monster;
     use crate::monster::{Monster, remove_member};
-    use crate::testing::{HILI, Harness, OWNER, SLIME, pack, with_summon_tags};
+    use crate::testing::{GUEST, HILI, Harness, OWNER, SLIME, pack, with_summon_tags};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const AHEAD: Vec3 = Vec3::new(153.0, 1.0, 151.0);
@@ -445,6 +444,40 @@ mod tests {
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].monster_entity_id, summoner_id);
         assert_eq!(notifies[0].summon_tag_map, BTreeMap::from([(TAG, 1)]));
+    }
+
+    #[test]
+    fn a_guest_held_summoners_summon_appears_held_by_the_guest_unannounced() {
+        let mut fixture = fixture(2);
+        let summoner = fixture.summoner;
+        fixture.harness.add_guest();
+        let scene = fixture.harness.big_world();
+        fixture
+            .harness
+            .enter(GUEST, scene, Vec3::new(140.0, 0.0, 150.0));
+        let guest_peer = peer_of(&fixture.harness.world, GUEST).unwrap();
+        assert!(force_authority(
+            &mut fixture.harness.world,
+            summoner,
+            guest_peer
+        ));
+        fixture.harness.sent::<SceneEntityAppearNotify>();
+        fixture.harness.sent::<EntityAuthorityChangeNotify>();
+
+        fixture.summon(&action(|_| {}));
+        fixture.harness.tick();
+
+        let appeared = fixture.harness.sent::<SceneEntityAppearNotify>();
+        let shown: Vec<u32> = appeared
+            .iter()
+            .map(|(_, appear)| monster_info(appear).authority_peer_id)
+            .collect();
+        assert_eq!(shown, [guest_peer.0, guest_peer.0]);
+        let summon = fixture.summons()[0];
+        let held = fixture.harness.world.get::<Authority>(summon);
+        assert_eq!(held, Some(&Authority(guest_peer)));
+        let changes = fixture.harness.sent::<EntityAuthorityChangeNotify>();
+        assert!(changes.is_empty());
     }
 
     #[test]
