@@ -32,6 +32,8 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeyLineFight {
+    /// Kept so a fight that settles after the activity closed still finds its record.
+    pub activity: ActivityId,
     pub schedule_id: u32,
     pub difficulty: u32,
     pub teams: Vec<Vec<AvatarId>>,
@@ -60,7 +62,9 @@ pub(crate) fn level_for<'a>(
     season.find(|level| level.difficulty == difficulty)
 }
 
-/// Each listed team non-empty, owned and without a repeated avatar; no team keeps the current one.
+const MAX_TEAM_SIZE: usize = 4;
+
+/// Each listed team one to four owned avatars, none twice; no team keeps the current one.
 pub(crate) fn validate_teams(
     teams: &[Vec<AvatarId>],
     owned: impl Fn(AvatarId) -> bool,
@@ -68,6 +72,9 @@ pub(crate) fn validate_teams(
     for team in teams {
         if team.is_empty() {
             return Err(Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH);
+        }
+        if team.len() > MAX_TEAM_SIZE {
+            return Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED);
         }
         let mut seen = BTreeSet::new();
         for avatar_id in team {
@@ -101,14 +108,15 @@ pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin
     }
 }
 
-/// The team confirm's checks, then the season's first dungeon at the level's revise level.
+/// The team confirm's checks, then the difficulty's dungeon at the level's revise level.
 pub fn start_ley_line(
     world: &World,
     player: Entity,
     req: &LeyLineChallengeConfirmTeamReq,
 ) -> Result<DungeonStart, Retcode> {
     let not_open = Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN;
-    opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_open)?;
+    let (activity, _) =
+        opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_open)?;
     let tables = &world.resource::<GameData>().0.activity().ley_line;
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
@@ -124,9 +132,11 @@ pub fn start_ley_line(
     let teams = teams_of(req);
     let owned: BTreeSet<AvatarId> = avatar::ids(world, player).into_iter().collect();
     validate_teams(&teams, |avatar_id| owned.contains(&avatar_id))?;
-    let dungeon_id = first_dungeon(tables, schedule).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    let dungeon_id =
+        dungeon_for(tables, schedule, req.difficulty).ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
     let fight = LeyLineFight {
+        activity,
         schedule_id: schedule.schedule_id,
         difficulty: req.difficulty,
         teams,
@@ -138,25 +148,53 @@ pub fn start_ley_line(
     })
 }
 
+/// Avatar id 0 is an empty slot and dropped.
 fn teams_of(req: &LeyLineChallengeConfirmTeamReq) -> Vec<Vec<AvatarId>> {
     let team = |team: &LeyLineChallengeTeam| {
-        let slots = team.slot_list.iter();
+        let slots = team.slot_list.iter().filter(|slot| slot.avatar_id != 0);
         slots.map(|slot| AvatarId(slot.avatar_id)).collect()
     };
     req.team_list.iter().map(team).collect()
 }
 
-/// Which boss runs in which of the season's dungeons is not recovered (083), so the first.
-fn first_dungeon(tables: &LeyLineTables, schedule: &LeyLineScheduleRow) -> Option<DungeonId> {
-    let first = schedule.dungeon_list.first()?;
-    tables.dungeons.get(*first).map(|row| row.dungeon_id)
+/// The difficulty row's dungeon, else the season's first, as no boss is tied to a dungeon yet.
+pub(crate) fn dungeon_for(
+    tables: &LeyLineTables,
+    schedule: &LeyLineScheduleRow,
+    difficulty: u32,
+) -> Option<DungeonId> {
+    let named = tables.difficulties.get(difficulty);
+    let named = named.and_then(|row| row.dungeon_id);
+    named.or_else(|| {
+        let first = schedule.dungeon_list.first()?;
+        tables.dungeons.get(*first).map(|row| row.dungeon_id)
+    })
 }
 
-/// A won fight: its clear recorded, then the settle notify with its time.
+/// A won fight: its clear kept unless 0 s, then the settle notify with its time.
 pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) {
-    let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
-    let Some((activity, _)) = opening else {
-        return;
+    // 0 s means the fight's clock never ran, and no later clear could beat it.
+    let is_new_record = cost_time_s > 0 && keep_clear(world, player, fight, cost_time_s);
+
+    let team_record = LeyLineChallengeTeamRecord {
+        is_finished: true,
+        cost_time: cost_time_s,
+        ..LeyLineChallengeTeamRecord::default()
+    };
+    let notify = LeyLineChallengeSettleNotify {
+        is_succ: true,
+        is_new_record,
+        difficulty: fight.difficulty,
+        team_record: Some(team_record),
+        ..LeyLineChallengeSettleNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+/// Under the fight's own activity, which may have closed since the confirm; true on a new record.
+fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) -> bool {
+    let Some(mut detail) = read_detail::<LeyLineDetailBin>(world, player, fight.activity) else {
+        return false;
     };
 
     let team_bin = |team: &Vec<AvatarId>| LeyLineTeamBin {
@@ -171,21 +209,18 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
         cleared_at_ms: world.resource::<WallClock>().now().0,
         ..LeyLineClearBin::default()
     };
-    let detail = read_detail::<LeyLineDetailBin>(world, player, activity);
-    let mut detail = detail.unwrap_or_default();
-    let is_new_record = record_clear(&mut detail, clear);
-    write_detail(world, player, activity, &detail);
 
-    let team_record = LeyLineChallengeTeamRecord {
-        is_finished: true,
-        cost_time: cost_time_s,
-        ..LeyLineChallengeTeamRecord::default()
-    };
+    let is_new_record = record_clear(&mut detail, clear);
+    write_detail(world, player, fight.activity, &detail);
+
+    is_new_record
+}
+
+/// A lost or abandoned fight: 26544 with `is_succ` false, nothing kept.
+pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
     let notify = LeyLineChallengeSettleNotify {
-        is_succ: true,
-        is_new_record,
         difficulty: fight.difficulty,
-        team_record: Some(team_record),
+        team_record: Some(LeyLineChallengeTeamRecord::default()),
         ..LeyLineChallengeSettleNotify::default()
     };
     send_to(world, player, notify);
@@ -291,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_unowned_or_empty_team_is_refused() {
+    fn a_repeated_unowned_empty_or_oversized_team_is_refused() {
         let owned = |id: AvatarId| id.0 < 20;
 
         let repeated = validate_teams(&[team(&[1, 2, 1])], owned);
@@ -303,6 +338,12 @@ mod tests {
             short,
             Err(Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH)
         );
+        let oversized = validate_teams(&[team(&[1, 2, 3, 4, 5])], owned);
+        assert_eq!(
+            oversized,
+            Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED)
+        );
+        assert_eq!(validate_teams(&[team(&[1, 2, 3, 4])], owned), Ok(()));
     }
 
     fn clear(schedule_id: u32, difficulty: u32, cost_time_s: u32) -> LeyLineClearBin {
@@ -371,6 +412,14 @@ mod tests {
         start_ley_line(&harness.world, harness.player, req)
     }
 
+    /// `LEY_LINE` open with `tables` in place of the fixture's, everything sent so far dropped.
+    fn opened_with(tables: LeyLineTables) -> Harness {
+        let mut harness = Harness::with_ley_line(tables);
+        harness.apply_next(vec![month(1, LEY_LINE)]);
+        harness.sent();
+        harness
+    }
+
     #[test]
     fn a_confirm_enters_the_season_dungeon_at_the_level_revise_level() {
         let harness = Harness::open(LEY_LINE);
@@ -380,11 +429,85 @@ mod tests {
         assert_eq!(start.dungeon_id, LEY_LINE_DUNGEON);
         assert_eq!(start.revise_level, Some(109));
         let fight = LeyLineFight {
+            activity: ActivityId(LEY_LINE),
             schedule_id: LEY_LINE_SEASON,
             difficulty: 6,
             teams: Vec::new(),
         };
         assert_eq!(start.context, ActivityDungeon::LeyLine(fight));
+    }
+
+    #[test]
+    fn a_confirm_enters_the_dungeon_its_difficulty_row_names() {
+        let harness = Harness::open(LEY_LINE);
+
+        let start = start(&harness, &confirm(1, &[], &[])).unwrap();
+
+        assert_eq!(start.dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
+        assert_eq!(start.revise_level, Some(39));
+    }
+
+    #[test]
+    fn empty_slots_are_dropped_before_the_team_checks() {
+        let harness = Harness::open(LEY_LINE);
+
+        let refused = start(&harness, &confirm(1, &[&[0, 0]], &[])).unwrap_err();
+
+        assert_eq!(
+            refused,
+            Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH
+        );
+    }
+
+    #[test]
+    fn a_confirm_is_refused_while_the_activity_is_open_but_no_season_holds_now() {
+        let mut tables = ley_line_tables();
+        let later = season(
+            LEY_LINE_SEASON,
+            "2027-01-06 10:00:00",
+            "2027-02-17 09:59:59",
+        );
+        tables.schedules = Table::from_rows("ley line schedules", vec![later]).unwrap();
+        let harness = opened_with(tables);
+
+        let refused = start(&harness, &confirm(1, &[], &[])).unwrap_err();
+
+        assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
+    }
+
+    #[test]
+    fn a_confirm_with_no_dungeon_configured_is_refused_last() {
+        let mut tables = ley_line_tables();
+        tables.dungeons = Table::default();
+        let harness = opened_with(tables);
+
+        let no_dungeon = start(&harness, &confirm(6, &[], &[])).unwrap_err();
+        let unowned = start(&harness, &confirm(6, &[&[10_000_099]], &[])).unwrap_err();
+
+        assert_eq!(no_dungeon, Retcode::NOT_FOUND_CONFIG);
+        assert_eq!(unowned, Retcode::LEY_LINE_CHALLENGE_INVALID_TEAM);
+    }
+
+    #[test]
+    fn the_first_refusal_in_plan_order_wins() {
+        let harness = Harness::open(LEY_LINE);
+        let closed = Harness::open(BANNER);
+
+        let refused = |harness: &Harness, req| start(harness, &req).unwrap_err();
+        let stale = [10_000_089];
+        let unowned: &[&[u32]] = &[&[10_000_099]];
+        assert_eq!(
+            refused(&closed, confirm(3, unowned, &stale)),
+            Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN
+        );
+        assert_eq!(
+            refused(&harness, confirm(3, unowned, &stale)),
+            Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED
+        );
+        assert_eq!(
+            refused(&harness, confirm(3, unowned, &[])),
+            Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN
+        );
     }
 
     #[test]
@@ -411,14 +534,24 @@ mod tests {
         );
     }
 
-    fn won(harness: &mut Harness, difficulty: u32, cost_time_s: u32) {
-        let fight = LeyLineFight {
+    fn fight(difficulty: u32) -> LeyLineFight {
+        LeyLineFight {
+            activity: ActivityId(LEY_LINE),
             schedule_id: LEY_LINE_SEASON,
             difficulty,
             teams: vec![team(&[10_000_002, 10_000_003])],
-        };
+        }
+    }
+
+    fn won(harness: &mut Harness, difficulty: u32, cost_time_s: u32) {
         let player = harness.player;
-        fight_won(&mut harness.world, player, &fight, cost_time_s);
+        fight_won(&mut harness.world, player, &fight(difficulty), cost_time_s);
+        harness.settle();
+    }
+
+    fn lost(harness: &mut Harness, difficulty: u32) {
+        let player = harness.player;
+        fight_lost(&mut harness.world, player, &fight(difficulty));
         harness.settle();
     }
 
@@ -453,6 +586,57 @@ mod tests {
         won(&mut harness, 1, 100);
 
         assert_eq!(settles(&mut harness), [(true, false, 1, 100)]);
+    }
+
+    #[test]
+    fn a_lost_fight_settles_unsuccessful_and_keeps_nothing() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        lost(&mut harness, 1);
+        won(&mut harness, 1, 120);
+
+        assert_eq!(
+            settles(&mut harness),
+            [(false, false, 1, 0), (true, true, 1, 120)]
+        );
+    }
+
+    #[test]
+    fn a_zero_second_clear_is_sent_but_not_kept() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        won(&mut harness, 1, 0);
+        won(&mut harness, 1, 120);
+
+        assert_eq!(
+            settles(&mut harness),
+            [(true, false, 1, 0), (true, true, 1, 120)]
+        );
+    }
+
+    #[test]
+    fn a_fight_won_after_the_activity_closed_still_settles_and_keeps_its_clear() {
+        let mut harness = Harness::open(LEY_LINE);
+        harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
+        harness.sent();
+
+        won(&mut harness, 1, 120);
+        won(&mut harness, 1, 150);
+
+        assert_eq!(
+            settles(&mut harness),
+            [(true, true, 1, 120), (true, false, 1, 150)]
+        );
+    }
+
+    #[test]
+    fn the_login_sends_the_popular_list_empty() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        harness.login();
+
+        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
+        assert_eq!(sent, [LeyLineChallengePopularAvatarNotify::default()]);
     }
 
     #[test]

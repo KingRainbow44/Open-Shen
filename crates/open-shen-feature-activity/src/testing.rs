@@ -28,13 +28,13 @@ use open_shen_resources::{
     FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
     FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
     GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDungeonRow,
-    LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
-    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
-    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
-    SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType,
-    SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDifficultyRow,
+    LeyLineDungeonRow, LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
+    SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow,
+    SignInCondType, SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
     SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
     SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
@@ -300,6 +300,8 @@ pub(crate) const LEY_LINE: u32 = 5269;
 /// Its window holds `NOW`; levels for difficulties 1 and 6 only.
 pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
 pub(crate) const LEY_LINE_DUNGEON: DungeonId = DungeonId(20_000);
+/// Difficulty 1's own dungeon; difficulty 6 names none.
+pub(crate) const LEY_LINE_DIFFICULTY_DUNGEON: DungeonId = DungeonId(20_003);
 /// Stage 2's first camp, open on day 3.
 pub(crate) const CAMP_GROUP: GroupId = GroupId(133_103_293);
 pub(crate) const CAMP_REWARD: RewardId = RewardId(3_031_008);
@@ -1595,7 +1597,7 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
     }
 }
 
-fn ley_line_tables() -> LeyLineTables {
+pub(crate) fn ley_line_tables() -> LeyLineTables {
     let schedule = LeyLineScheduleRow {
         schedule_id: LEY_LINE_SEASON,
         begin_time: LocalTime::parse("2026-11-11 10:00:00").unwrap(),
@@ -1609,6 +1611,7 @@ fn ley_line_tables() -> LeyLineTables {
         revise_level,
     };
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
+    let difficulty = |id, dungeon_id| LeyLineDifficultyRow { id, dungeon_id };
     LeyLineTables {
         schedules: Table::from_rows("ley line schedules", vec![schedule]).unwrap(),
         levels: Table::from_rows(
@@ -1619,6 +1622,14 @@ fn ley_line_tables() -> LeyLineTables {
         dungeons: Table::from_rows(
             "ley line dungeons",
             vec![dungeon(1, LEY_LINE_DUNGEON), dungeon(2, DungeonId(20_001))],
+        )
+        .unwrap(),
+        difficulties: Table::from_rows(
+            "ley line difficulties",
+            vec![
+                difficulty(1, Some(LEY_LINE_DIFFICULTY_DUNGEON)),
+                difficulty(6, None),
+            ],
         )
         .unwrap(),
     }
@@ -2209,6 +2220,16 @@ impl Harness {
         let mut pack = test_pack();
         pack.set_activity(ActivityTables {
             op,
+            ..activity_tables()
+        });
+        Self::restored_in(&SaveEnvelope::default(), pack)
+    }
+
+    /// `new`, with `ley_line` for the pack's Stygian Onslaught tables.
+    pub(crate) fn with_ley_line(ley_line: LeyLineTables) -> Self {
+        let mut pack = test_pack();
+        pack.set_activity(ActivityTables {
+            ley_line,
             ..activity_tables()
         });
         Self::restored_in(&SaveEnvelope::default(), pack)
