@@ -2354,8 +2354,8 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `walking_into_an_area_takes_its_id_and_type_and_emits_a_change`,
     `only_a_new_area_id_emits_an_area_change`,
     `the_area_at_a_position_prefers_the_previous_type_then_any_other`
-  - partial: meter rates and buffs copied once from the 7.2 client's `ConfigClimate` / the pack does
-    not carry `ConfigClimate.json` (039 client recovery task)
+  - partial: meter rates and buffs copied once from the 7.2 client's `ConfigClimate` / not read
+    from the pack's `Server/ConfigClimate.json`, which carries the same values (039 task)
   - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
     the cold debuff shows, then the second debuff once full.
 - [x] **WLD-362** Outside every climate area the meter waits out the damping second, then drains and
@@ -7595,6 +7595,13 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - blocked: prerequisite (QST-16)
   - [ ] **In-game:** with a pack edit giving a live step `OPEN_CHEST_WITH_GADGET_ID` with `params[0]` 0 and the gadget id of a nearby Mondstadt common chest in `param_str`, open that chest; the step finishes.
   - [ ] **In-game:** with a pack edit giving a live step `UNLOCK_TRANS_POINT_WITH_TYPE` `[1, 1]` (a Mondstadt statue), activate a locked Mondstadt Statue of The Seven; the step finishes, and a relog shows it still finished.
+- [x] **QST-289** The 3.4 domain objectives no 7.2 quest row uses, as official 3.4 drives them: `DUNGEON_OPEN_STATUE` (a reward tree claimed in the dungeon `params[0]`, DUN-42) and `FINISH_DAILY_DUNGEON` and `FINISH_WEEKLY_DUNGEON` (a successful settle of any dungeon whose row type is `DUNGEON_DAILY_FIGHT` or `DUNGEON_WEEKLY_FIGHT`, whatever the params; 7.2 has no weekly fight row).
+  - plan: 059 (the M7 dungeon content rows)
+  - crates: player-quest (`content/dungeon.rs`, `trigger.rs`), game (seam `quest.rs`)
+  - unit-tested: player-quest `dungeon_open_statue_counts_the_claim_of_its_own_dungeon`, `a_daily_or_weekly_content_counts_any_finished_dungeon_of_its_type`
+  - see also: QST-54, DUN-42
+  - [ ] **In-game:** with a pack edit giving a live step `DUNGEON_OPEN_STATUE` with `params[0]` 4200 (a daily domain, scene 40200), clear dungeon 4200 and claim its reward tree; the step finishes once the reward list shows.
+  - [ ] **In-game:** with a pack edit giving a live step `FINISH_DAILY_DUNGEON` with params `[0, 0]`, clear dungeon 4200; the step finishes at the success settle, and clearing a plot domain instead leaves it open.
 - [ ] **QST-58** The three `IRODORI_*` objectives (with feature-activity): each sets 1 on its own Irodori event when the theme id is `params[0]` (10 steps of mains 72687 to 72693).
   - unit-tested: player-quest `each_irodori_content_sets_1_on_its_own_event_and_theme_only`, `activity_entries_are_official_and_need_its_plugin`
   - partial: the three contents, and the flower one raised by the GM `irodori flowerfinish` (FEA-357) / the poetry events and the flower edit request (FEA-358)

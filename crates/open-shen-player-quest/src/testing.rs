@@ -17,20 +17,20 @@ use open_shen_resources::{
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
     CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
     DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
-    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, GadgetTables,
-    InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
-    InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig,
-    MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MaterialRow, MaterialType,
-    MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
-    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
-    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
-    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
-    RandomTemplateRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables,
-    WorldAreaRow, WorldAreaType,
+    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, DungeonRow,
+    DungeonTables, GadgetTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
+    InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
+    MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
+    MaterialRow, MaterialType, MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode,
+    ProfilePictureRow, ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent,
+    QuestContentType, QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables,
+    RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem,
+    RandomQuestRow, RandomTemplateRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind,
+    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow,
+    TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ChapterId, ClientSeq, ConfigId, ElementType, ItemCount, ItemId, ItemType,
+    AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
     MainQuestId, PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
     UnixMillis,
 };
@@ -130,6 +130,8 @@ const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
 /// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
 pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
 const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
+pub(crate) const DAILY_DUNGEON: DungeonId = DungeonId(5001);
+pub(crate) const WEEKLY_DUNGEON: DungeonId = DungeonId(5002);
 /// Accepted only by a GM: its begin exec grants `TRIAL`, as 20101's 2010102 grants trial 11.
 pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
 const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
@@ -1526,7 +1528,27 @@ fn test_pack() -> ResourcePack {
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
     pack.set_gadget(GadgetTables::default());
+    pack.set_dungeon(dungeon_tables());
     pack
+}
+
+/// The temple 1001 the dungeon quests name, a daily and a weekly fight dungeon.
+fn dungeon_tables() -> DungeonTables {
+    let dungeon = |id, dungeon_type: &str| DungeonRow {
+        id,
+        dungeon_type: dungeon_type.to_owned(),
+        ..DungeonRow::default()
+    };
+    let dungeons = vec![
+        dungeon(DungeonId(1001), "DUNGEON_FIGHT"),
+        dungeon(DAILY_DUNGEON, "DUNGEON_DAILY_FIGHT"),
+        dungeon(WEEKLY_DUNGEON, "DUNGEON_WEEKLY_FIGHT"),
+    ];
+
+    DungeonTables {
+        dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
+        ..DungeonTables::default()
+    }
 }
 
 /// The Wanderer's row and a Manekin row no quest renames, as in 7.2.

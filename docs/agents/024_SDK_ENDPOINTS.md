@@ -995,41 +995,17 @@ listener (`src/open-shen/src/all_in_one/edge.rs`,
   `percent_shows_ten_thousandths_with_three_decimals`; built before them:
   `a_wish_2_history_asks_for_the_character_event_records` (now both types).
 
-In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/http/mod.rs` and the handler
-files:
+In-game checks live in `docs/CATALOGUE.md` (14.4, the PLT SDK features) under the feature each
+proves:
 
-- [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, start the 7.2 client, log in, play for 5
-  minutes and log out; collect every `unhandled` info line and every logged path. Record the list
-  in this plan's progress notes, and turn each path the client retries or blocks on into a stub.
-- [ ] **In-game:** log in with username and password; the client passes the account screen and
-  reaches the server select or door screen without an error dialog.
-- [ ] **In-game:** restart the client; it logs in through the cached token without the password
-  screen. Record from the debug log whether the client sent a numeric `mid`, and whether the next
-  combo login carried the `token` or the `tokens` value.
-- [ ] **In-game:** point the patched client at `http://` (no TLS); login still works. If it
-  refuses, record which request fails and switch the Compose proxy to HTTPS for development.
-- [ ] **In-game:** stay in the world for 10 minutes; no SDK dialog appears and the guard ping
-  answers keep coming (debug log).
-- [ ] **In-game:** with no announcement entries, open the paimon menu announcement board and the
-  shop's top-up tab; both open empty without hanging.
-- [ ] **In-game:** configure one system and one activity entry with a banner file and a content
-  file; the board shows both under their tabs with the banner, and opening one shows its content.
-- [ ] **In-game:** open the Notices board from the paimon menu; it shows our page (tabs, "No
-  notices." with no entries) instead of "Failed to load Notices", and closes again.
-- [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`,
-  restart sdk; the client's login screen shows the new name.
-- [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log
-  shows the looked-up country in the login answer, and the account row's `country` holds it.
-- [ ] **In-game:** log in with a banned account; the client shows a dialog with the ban reason and
-  stays on the login screen.
-- [ ] **In-game:** make a few pulls, then open the history from the wish menu; the web view lists
-  them with time, item type, item name and rarity, newest first, avatars by name. Record the exact
-  query the client appended from the debug log.
-- [ ] **In-game:** open a banner's details from the wish menu; the web view lists the up items,
-  their rates and the pool by rarity, with names. Record the query the client appended.
-- [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key
-  set other than the committed one; the patch log shows the keys fetched from
-  `/starlight/patchConfig` and login succeeds.
+- `mod.rs`: PLT-40 (the endpoint sweep and plain `http://`), PLT-41 (the guard pings and a
+  `shield_load_config.json` override).
+- `passport.rs`, `shield.rs`: PLT-20 (a password login), PLT-23 (the cached token), PLT-28 (a
+  banned account passes the account login; the ban prompt is the gate's, PLT-255).
+- `geoip.rs`: PLT-38.
+- `announce.rs`: PLT-43.
+- `patch.rs`: PLT-42.
+- `gacha.rs`, `gacha_details.rs`: FEA-27 and FEA-29 (the history), PLT-47 (the details).
 
 ## References
 
@@ -1092,7 +1068,8 @@ files:
 - [x] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [x] `price_tier.rs`, `[sdk] pack_path` and the `{{price_tiers}}` placeholder, tests first.
 - [ ] Record the in-game checks in `docs/CATALOGUE.md`; run the endpoint sweep first and
-  update the table above from its result.
+  update the table above from its result. The checks are recorded (CATALOGUE 14.4); the
+  sweep is PLT-40's first in-game check and waits on a client run.
 - [x] Full gate from `rust.md`.
 - [x] In-game fixes (11-23-2026): `luckycat.rs` (`createOrder` and the free pay page fallback) and
   `getAlertAnn` under `/common/hk4eugc_global/`, tests first.
@@ -1220,3 +1197,13 @@ files:
   `body_ignoring_posts_answer_only_after_reading_the_whole_body` (a raw request whose body never
   comes is answered 400, not 200) seen failing first. The suspected reset was not captured; PLT-44's
   top-up check is unticked with a FAIL line, PLT-43's carries one too; rerun both.
+- [11-28-2026] (09:05:00) Coverage sweep of the open items against main
+  (`docs/plan-sweep-049-047-039-027-024-059`). No GAP, so no code changed.
+  - STALE, the 14 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-20, PLT-23, PLT-28, PLT-38, PLT-40 to PLT-43, PLT-47, FEA-27 and FEA-29, where
+    their state lives (PLT-20's, PLT-43's board checks and FEA-27's are ticked there; none was
+    run here). The list now names the catalogue features per handler. The banned account item
+    said the client shows the ban reason at the account login; PLT-28 has it pass there, and the
+    prompt is the gate's (PLT-255).
+  - DONE in part, kept open: "Record the in-game checks" is done (CATALOGUE 14.4); the endpoint
+    sweep is PLT-40's first in-game check and waits on a client run (not run here).
