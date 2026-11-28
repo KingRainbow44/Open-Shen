@@ -212,8 +212,10 @@ enum Draining { Idle, Busy }
 pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp);
 ```
 
-Drain cap: 2000 ops per drain (agent); past it the queue is cleared with `error!` naming the
-first ten ops, the same protection the 020 settle cap gives events.
+Drain cap: 1,000,000 ops per drain, official `QuestOperator::process`'s; past it the queue is
+cleared with `error!` naming the first ten ops where official asserts. The first cap, 2000 (an
+agent pick), dropped the daily task start's accepts at every login (059, 11-28 12:38:14 entry).
+A drain warns once at 10,000 ops (agent pick), so a cycle shows long before the cap ends it.
 
 ### Lifecycle (`lifecycle.rs`)
 

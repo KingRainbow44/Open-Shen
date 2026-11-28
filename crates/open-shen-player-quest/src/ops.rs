@@ -3,13 +3,16 @@ use std::collections::VecDeque;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DelNotify;
 use open_shen_types::{MainQuestId, QuestId};
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::content::ContentEvent;
 use crate::gate::Gate;
 
-/// Ops one drain may run before the queue is dropped, as the settle cap does for events.
-pub(crate) const DRAIN_CAP: usize = 2000;
+/// Official `QuestOperator::process` asserts past this many; we clear the queue and log instead.
+pub(crate) const DRAIN_CAP: usize = 1_000_000;
+
+/// Well past the largest real burst (2143 accepts), so a runaway shows long before the cap.
+const DRAIN_WARN: usize = 10_000;
 
 /// Why a quest is being accepted; `Gm` and `Coop` (official `is_force`) skip the accept conds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,6 +196,9 @@ pub(crate) fn push_with(
             give_up(world, player, op);
             break;
         }
+        if ran == DRAIN_WARN {
+            warn!("quest ops for {player} passed {DRAIN_WARN} in one drain, now at {op:?}");
+        }
         run(world, player, op);
         ran += 1;
     }
@@ -308,6 +314,17 @@ mod tests {
             forever,
         );
         assert_eq!(world.resource::<Ran>().0.len(), DRAIN_CAP + 1);
+    }
+
+    #[test]
+    fn the_cap_holds_a_burst_of_2143_ops() {
+        let (mut world, player) = world();
+        let burst = (10..10 + 2143).map(finish);
+
+        push_with(&mut world, player, burst, nest);
+
+        assert_eq!(world.resource::<Ran>().0.len(), 2143);
+        assert!(world.get::<QuestOps>(player).unwrap().queue.is_empty());
     }
 
     #[test]

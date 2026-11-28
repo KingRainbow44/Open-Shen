@@ -367,7 +367,7 @@ fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
     crate::cond_meet::check(world, player, &quests);
 }
 
-/// Live quests, unless a `Remove` is queued, and queued accepts; 303 overflowed `DRAIN_CAP`.
+/// Live quests, unless a `Remove` is queued, and queued accepts; stops parallel steps requeuing.
 fn live_or_queued(world: &World, player: Entity, quest: QuestId) -> bool {
     let live = world
         .get::<QuestBook>(player)
@@ -463,7 +463,7 @@ mod tests {
     use crate::cond::CONDS;
     use crate::cond::LuaNotifyParam;
     use crate::handler::Handlers;
-    use crate::ops::{RemoveKind, Tell, guarded};
+    use crate::ops::{RemoveKind, Tell, guarded, push_with};
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
@@ -999,6 +999,14 @@ mod tests {
         );
     }
 
+    #[derive(Resource, Default)]
+    struct OpsRun(usize);
+
+    fn count_and_run(world: &mut World, player: Entity, op: QuestOp) {
+        world.resource_mut::<OpsRun>().0 += 1;
+        lifecycle::run(world, player, op);
+    }
+
     #[test]
     fn parallel_steps_accepted_together_leave_the_drain_room_for_other_quests() {
         let mut harness = Harness::new();
@@ -1007,8 +1015,11 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+        harness.world.init_resource::<OpsRun>();
 
-        harness.push(QuestOp::Finish { quest: FAN_GATE });
+        let finish = QuestOp::Finish { quest: FAN_GATE };
+        push_with(&mut harness.world, harness.player, [finish], count_and_run);
+        harness.settle();
 
         for index in 1..=FAN_STEPS {
             let step = fan_step(index);
@@ -1022,6 +1033,10 @@ mod tests {
             state(&harness.world, harness.player, FAN_FOLLOW),
             QuestState::Unfinished
         );
+
+        // About four ops a step; each start requeuing its siblings runs about 5000.
+        let ran = harness.world.resource::<OpsRun>().0;
+        assert!(ran < 5 * FAN_STEPS as usize, "{ran} ops");
     }
 
     #[test]
