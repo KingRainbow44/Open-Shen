@@ -1959,3 +1959,14 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   or global value ability's modifier evaluates its `elementDurability` and `duration` with the
   holder's global values ahead of the specials, as official `addModifierOnIndex`; `eval_with`
   takes that source. Design, 7.2 OverGrow notes and tests in 043's entry of the same time.
+- [11-28-2026] (12:17:00) On `fix/world-ability-killed-caster-resolves`, for CMB-165's failed
+  burst check: a Bloom core's hits logged "its caster does not resolve". The cause is not
+  `ABILITY_META_SET_KILLED_STATE`, which official `metaHandleSetKilledState` only stores in an
+  `is_killed_` flag nothing reads (ours still ignores it). The core's `ONLY_SERVER` invokes earlier
+  in the same union run its `KillSelf`, and ours despawned the core before the hits. Official
+  `killSelfHandler` returns at once when the target holds a `GadgetClientComp`: a client gadget
+  stays in the scene until its creator's `EvtDestroyGadgetNotify` (about 1.5 s later in the
+  capture), so the burst's caster resolves and the level element check runs. Fixed in the shared
+  action, world-gadget's `kill_self`, not in the damage site; test
+  `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`, seen failing first. In-game:
+  CMB-165's burst item (rerun) and a new WLD-266 item.

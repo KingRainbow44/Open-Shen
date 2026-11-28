@@ -1857,3 +1857,7 @@ None.
     `a_key_the_holder_lacks_falls_through_to_the_specials_then_the_caster` (written after the
     code, so not seen failing), and the caster now holds a `BuffRatio`, so the ordinary
     modifier's test proves the specials come before the caster.
+- [11-28-2026] (12:17:00) On `fix/world-ability-killed-caster-resolves`: CMB-165's burst kept the
+  client number as "its caster does not resolve", since our `KillSelf` despawned the client-made
+  core earlier in the same union. Official `killSelfHandler` skips client gadgets, and ours now
+  does too, so the burst reaches the level element check. Details in 044's entry of the same time.
