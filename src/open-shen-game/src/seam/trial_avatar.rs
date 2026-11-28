@@ -2,7 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
-use open_shen_feature_activity::trial_avatar::{first_pass, lent_trials, receive_reward};
+use open_shen_feature_activity::trial_avatar::{
+    first_pass, is_trial_dungeon, lent_trials, receive_reward,
+};
 use open_shen_player_core::avatar::TrialId;
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
@@ -10,8 +12,8 @@ use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
     ReceivedTrialAvatarActivityRewardReq, ReceivedTrialAvatarActivityRewardRsp,
 };
-use open_shen_types::{Guid, SceneId};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonSettled};
+use open_shen_types::{Guid, Retcode, SceneId};
+use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
@@ -72,6 +74,21 @@ fn lend_on_entry(world: &mut World, player: Entity, scene: Entity) {
     if !lend(world, player, index) {
         world.entity_mut(scene).remove::<ActivityDungeon>();
     }
+}
+
+/// Official's check after the entry: a dungeon that is no trial dungeon keeps no trial context.
+pub(super) fn keep_trial_context(world: &mut World, scene: Entity) -> Result<(), Retcode> {
+    let dungeon = world
+        .get::<DungeonScene>(scene)
+        .map(|instance| instance.def.id);
+    let data = world.resource::<GameData>().0.clone();
+    if dungeon.is_some_and(|dungeon| is_trial_dungeon(&data, dungeon)) {
+        return Ok(());
+    }
+
+    warn!("a trial avatar start entered {dungeon:?}, no trial dungeon; it lends no team");
+    world.entity_mut(scene).remove::<ActivityDungeon>();
+    Err(Retcode::FAIL)
 }
 
 /// Official `initEnterSceneAvatar`: one trial that cannot be lent takes the others back.
@@ -171,6 +188,7 @@ mod tests {
     const SCHEDULE: u32 = 5_002_001;
     const INDEX: u32 = 7;
     const DUNGEON: DungeonId = DungeonId(6131);
+    const OTHER_DUNGEON: DungeonId = DungeonId(6132);
     /// The minimal pack's only trial row, lending the fixture avatar `first_team` fields.
     const TRIAL: TrialId = TrialId(1);
     /// 2026-11-18 03:00 UTC.
@@ -215,8 +233,12 @@ mod tests {
             play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
             ..DungeonRow::default()
         };
+        let other = DungeonRow {
+            id: OTHER_DUNGEON,
+            ..DungeonRow::default()
+        };
         pack.set_dungeon(DungeonTables {
-            dungeons: Table::from_rows("dungeons", vec![dungeon]).unwrap(),
+            dungeons: Table::from_rows("dungeons", vec![dungeon, other]).unwrap(),
             ..DungeonTables::default()
         });
         pack
@@ -386,5 +408,24 @@ mod tests {
                 .is_none()
         );
         assert_eq!(won, None);
+    }
+
+    #[test]
+    fn an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context() {
+        let mut fixture = fixture();
+        let other = trial_scene(&mut fixture.world, OTHER_DUNGEON);
+
+        let kept = keep_trial_context(&mut fixture.world, fixture.scene);
+        let dropped = keep_trial_context(&mut fixture.world, other);
+
+        assert_eq!(kept, Ok(()));
+        assert_eq!(dropped, Err(Retcode::FAIL));
+        assert!(
+            fixture
+                .world
+                .get::<ActivityDungeon>(fixture.scene)
+                .is_some()
+        );
+        assert!(fixture.world.get::<ActivityDungeon>(other).is_none());
     }
 }

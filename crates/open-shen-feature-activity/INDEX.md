@@ -267,7 +267,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`
   activity, a readable lent team and no lent avatar held by another trial), `first_pass` (a won trial
   dungeon marks its index once, for the settle notify), `receive_reward` (a passed index's
-  reward once) and `lent_trials` (the index's battle trial ids, its `trialAvatarId` first).
+  reward once), `lent_trials` (the index's battle trial ids, its `trialAvatarId` first) and
+  `is_trial_dungeon` (official `isTrialAvatarActivityDungeon`).
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
   opens on its rows' first `openDay` (079), sent as its open time, and registers its untaken
   presents' groups each in its own scene (scene 3 when unknown), again at each login;

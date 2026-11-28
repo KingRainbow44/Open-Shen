@@ -96,7 +96,7 @@ fn is_trial_avatar_activity(data: &ResourcePack, activity: ActivityId) -> bool {
 }
 
 /// Official `isTrialAvatarActivityDungeon`.
-fn is_trial_dungeon(data: &ResourcePack, dungeon: DungeonId) -> bool {
+pub fn is_trial_dungeon(data: &ResourcePack, dungeon: DungeonId) -> bool {
     let row = data.dungeon().dungeons.get(dungeon);
     row.is_some_and(|row| {
         row.dungeon_type == "DUNGEON_ACTIVITY" && row.play_type == "DUNGEON_PLAY_TYPE_TRIAL_AVATAR"

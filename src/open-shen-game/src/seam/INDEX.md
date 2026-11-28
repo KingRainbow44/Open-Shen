@@ -32,7 +32,9 @@ and info hooks, and the moderation callout.
   `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
   `EnterTrialAvatarActivityDungeonReq` (the last two with `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
-  then `dungeon.rs`'s `enter_activity_dungeon`; each answer echoes the request with the retcode. The 7.2 client has
+  then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial
+  dungeon answers `FAIL` and drops its context (`trial_avatar.rs`'s `keep_trial_context`, official's
+  check after the entry); each answer echoes the request with the retcode. The 7.2 client has
   no cmd id for the first three, so the console's `actdungeon` drives the same path. Registers
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
@@ -103,7 +105,7 @@ and info hooks, and the moderation callout.
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
   transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene; with world-play too, a char
+  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns; with world-play too, a char
   amusement start's `CharAmusementContext` for the instance's team), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`

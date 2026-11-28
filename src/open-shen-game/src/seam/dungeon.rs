@@ -198,7 +198,7 @@ pub(crate) fn enter_activity_dungeon(
     player: Entity,
     start: DungeonStart,
     point_id: PointId,
-) -> Result<(), Retcode> {
+) -> Result<Entity, Retcode> {
     let plan = plan_from(world, player, start.dungeon_id, point_id);
     let scene = enter_checked(world, player, plan, EntryLead::Owner)?;
     #[cfg(feature = "world-play")]
@@ -208,12 +208,12 @@ pub(crate) fn enter_activity_dungeon(
             tracing::warn!("char amusement stage {stage_id} has no context, its play starts empty");
         }
     }
-    let mut scene = world.entity_mut(scene);
-    scene.insert(start.context);
+    let mut held = world.entity_mut(scene);
+    held.insert(start.context);
     if let Some(level) = start.revise_level {
-        scene.insert(open_shen_world_gadget::SceneReviseLevel(level));
+        held.insert(open_shen_world_gadget::SceneReviseLevel(level));
     }
-    Ok(())
+    Ok(scene)
 }
 
 /// Official GM `DUNGEON <id>`: point 0, so no entrance check; leaving returns where they stood.
