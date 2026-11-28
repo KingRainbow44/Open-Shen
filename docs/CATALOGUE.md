@@ -2608,11 +2608,11 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   `ToTheMoonLeaveSceneReq`), which the 7.2 client sends once a service sat idle and repeats every
   3 s until answered, get retcode 0 (7.2 only; official 3.4 has no such pair).
   - see also: PRO-299
-  - [ ] **In-game:** stand in the open world until the gate trace shows `ToTheMoonLeaveSceneReq` on
+  - [x] **In-game:** stand in the open world until the gate trace shows `ToTheMoonLeaveSceneReq` on
     6151; it is answered once by `ToTheMoonLeaveSceneRsp` on 6112 with retcode 0 and not repeated
     every 3 s, and the next flying monster's path query is preceded by `ToTheMoonEnterSceneReq` on
     6191.
-  - [ ] **In-game:** stay in the realm until the gate trace shows `PathfindingLeaveSceneReq` on
+  - [x] **In-game:** stay in the realm until the gate trace shows `PathfindingLeaveSceneReq` on
     2343; it is answered once by `PathfindingLeaveSceneRsp` on 2359 with retcode 0 and not repeated
     every 3 s.
 
