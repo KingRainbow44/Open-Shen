@@ -214,12 +214,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `fix/world-play-hide-and-seek-banner-and-gallery-score`).
 - [11-27-2026] (00:58:54) The quest single-mode refresh flag entry (058,
   `fix/player-core-depot-change-skill-reset`).
+- [11-27-2026] (13:17:55) The GCG PvE affix skills entry (074,
+  `feat/feature-gcg-client-recovery`).
 - [11-27-2026] (13:19:00) The home group follow members entry (052,
   `feat/world-home-client-recovery`): the 7.2 client holds no follow field, so it is server data.
 - [11-27-2026] (13:24:00) The home blueprint cooldown slots entry (075,
   `feat/world-home-client-recovery`): the 7.2 client never reads the constant.
 - [11-27-2026] (13:17:55) The GCG PvE affix skills entry (074,
   `feat/feature-gcg-client-recovery`).
+- [11-27-2026] (13:17:55) The GCG PvE affix skills entry (074,
+  `feat/feature-gcg-client-recovery`).
+>>=======
+>>>>>>> fix/gcg-engine-win-check-on-defeat
 
 ## Entries
 
