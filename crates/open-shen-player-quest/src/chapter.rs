@@ -231,6 +231,18 @@ mod tests {
     }
 
     #[test]
+    fn an_unable_to_begin_chapter_whose_level_is_met_names_no_level_lock() {
+        let mut harness = Harness::new();
+        harness.set_level(HIGH_LEVEL);
+        let (world, player) = (&mut harness.world, harness.player);
+
+        set_state(world, player, HIGH_CHAPTER, ChapterState::UnableToBegin);
+
+        let notify: wire::ChapterStateNotify = harness.only_sent();
+        assert_eq!(notify.need_player_level, None);
+    }
+
+    #[test]
     fn a_begun_chapter_names_no_requirement() {
         let mut harness = Harness::new();
         let (world, player) = (&mut harness.world, harness.player);
