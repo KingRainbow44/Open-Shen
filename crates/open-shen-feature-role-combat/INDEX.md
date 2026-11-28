@@ -18,20 +18,26 @@ the act's dungeon, the stage quit, the act settle and coin changes.
 - `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast, `act_dungeon`,
   the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam, while the
   open state is on, the run's season runs and the run waits on its fight, `begin_act`,
-  `act_team` (the kept team as cast slots), `act_row` and `act_coin` (the row's entries).
+  `arrive_in_act`, `leave_act` and `act_under_way` (the act's fight for the seam), `act_team`
+  (the kept team as cast slots, none when one has no slot), `act_row` and `act_coin` (the row's
+  entries).
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
-  ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run,
+  ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run
+  (a finished one replaced),
   `RoleCombatSetFightTeamReq` keeping an accepted team on the run, the fallbacks of `RoleCombatStartFightReq` (refused) and
   `RoleCombatQuitStageReq` (answered, nothing moved) for a build without the game's dungeon seam,
-  and `change_coin` with `RoleCombatCoinChangeNotify`.
+  `change_coin` with `RoleCombatCoinChangeNotify`, and `reset_run` (the console's `rolecombat
+  reset`).
 - `src/lib.rs`: `PLUGIN` (`feature-role-combat`), `OPEN_STATE` (4700), the burst rank 7000 and
   the ids `ScheduleId`, `DifficultyId`, `TrialAvatarId`.
 - `src/persist.rs`: The `feature-role-combat/run` save part.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/run.rs`: `RunState` (the 7.2 run state and its wire values), `Run` (with its current act,
-  act team and unsaved act under way), `Run::start`, `Run::change_coin` and `Run::end_act`, the
-  `RoleCombat` player component.
+- `src/run.rs`: `RunState` (the 7.2 run state and its wire values), `Fight` (the unsaved act
+  fight: entering, under way), `Run` (with its current act and act team), `Run::start`,
+  `Run::change_coin`, `Run::end_act` (a loss keeps the fight for a retry), `Run::move_on` (past
+  the last act row the run is finished), the `RoleCombat` player component.
 - `src/schedule.rs`: `current_schedule`, the season whose window holds now.
 - `src/settle.rs`: `ActOutcome` and `on_act_settled`, a won act's coin paid once and the run
-  moved to the next act, and the `RoleCombatSettleInfo` the seam puts in `DungeonSettleNotify`.
+  moved to the next act (a refused coin keeps it), and the `RoleCombatSettleInfo` the seam puts
+  in `DungeonSettleNotify`.
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.

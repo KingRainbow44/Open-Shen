@@ -207,6 +207,12 @@ impl Harness {
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
+    /// As the game's seam leaves a 29804 that the player followed into `dungeon`.
+    pub fn fight_in(&mut self, dungeon: DungeonId) {
+        crate::begin_act(&mut self.world, self.player, dungeon);
+        crate::arrive_in_act(&mut self.world, self.player, dungeon);
+    }
+
     /// Gives the pack a closed `OPEN_STATE` row the player has not opened.
     pub fn close_theater(&mut self) {
         let closed = OpenStateRow {

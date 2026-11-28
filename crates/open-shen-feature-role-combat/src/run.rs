@@ -1,8 +1,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::RoleCombatState;
-use open_shen_types::{AvatarId, Retcode};
+use open_shen_resources::{MultiTable, RoleCombatActRow};
+use open_shen_types::{AvatarId, DungeonId, Retcode};
 
 use crate::cast::CastSource;
+use crate::fight::act_row;
 use crate::settle::ActOutcome;
 use crate::{DifficultyId, ScheduleId};
 
@@ -50,6 +52,16 @@ impl RunState {
     }
 }
 
+/// The act's fight, unsaved: no instance outlives a session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Fight {
+    #[default]
+    Idle,
+    /// 29804 entered this dungeon; the fight starts once the player arrives in it.
+    Entering(DungeonId),
+    UnderWay,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Run {
     pub(crate) schedule: ScheduleId,
@@ -61,8 +73,7 @@ pub(crate) struct Run {
     pub(crate) act: u32,
     /// The last act team 24372 had accepted; fielded when the act is entered.
     pub(crate) team: Vec<AvatarId>,
-    /// Unsaved: an act entered through 29804 and not settled yet, as no instance outlives a session.
-    pub(crate) in_act: bool,
+    pub(crate) fight: Fight,
 }
 
 impl Run {
@@ -80,24 +91,68 @@ impl Run {
             coin: 0,
             act: FIRST_ACT,
             team: Vec::new(),
-            in_act: false,
+            fight: Fight::Idle,
         }
     }
 
-    /// Ends the act under way; a win moves the run on and returns the act won, at most once.
+    /// Ends the fight on a win or a quit and returns the act won; a loss keeps it for a retry.
     pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<u32> {
-        let under_way = std::mem::take(&mut self.in_act);
-        if !under_way || outcome != ActOutcome::Success {
+        if self.fight != Fight::UnderWay {
             return None;
         }
 
-        let won = self.act;
-        self.act = won.saturating_add(1);
-        Some(won)
+        match outcome {
+            ActOutcome::Fail => None,
+            ActOutcome::Cancel => {
+                self.fight = Fight::Idle;
+                None
+            }
+            ActOutcome::Success => {
+                self.fight = Fight::Idle;
+                Some(self.act)
+            }
+        }
     }
 
-    /// The coin after `delta`, `None` when it stays; no limit is known, so only `u32` bounds it.
+    /// Past the last act with a row the run is finished, and a cast pick may start a new one.
+    pub(crate) fn move_on(&mut self, acts: &MultiTable<RoleCombatActRow>) {
+        self.act = self.act.saturating_add(1);
+        if act_row(acts, self, self.act).is_none() {
+            self.state = RunState::AllFinish;
+        }
+    }
+
+    /// The fight 29804 entered starts on arriving in its dungeon; a die retry's rejoin keeps it.
+    pub(crate) fn arrive(&mut self, dungeon: DungeonId) {
+        if self.fight == Fight::Entering(dungeon) {
+            self.fight = Fight::UnderWay;
+        }
+    }
+
+    /// Leaving the act's scene ends a fight that a loss kept for its retry.
+    pub(crate) fn leave(&mut self) {
+        if self.fight == Fight::UnderWay {
+            self.fight = Fight::Idle;
+        }
+    }
+
+    pub(crate) fn is_finished(&self) -> bool {
+        self.state == RunState::AllFinish
+    }
+
+    /// The coin after `delta`, `None` when it stays.
     pub(crate) fn change_coin(&mut self, delta: i64) -> Result<Option<u32>, Retcode> {
+        let next = self.coin_after(delta)?;
+        if next == self.coin {
+            return Ok(None);
+        }
+
+        self.coin = next;
+        Ok(Some(next))
+    }
+
+    /// No limit is known, so only `u32` bounds the coin.
+    pub(crate) fn coin_after(&self, delta: i64) -> Result<u32, Retcode> {
         let Some(next) = i64::from(self.coin).checked_add(delta) else {
             return Err(if delta > 0 {
                 Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT
@@ -108,15 +163,8 @@ impl Run {
         if next < 0 {
             return Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH);
         }
-        let Ok(next) = u32::try_from(next) else {
-            return Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT);
-        };
-        if next == self.coin {
-            return Ok(None);
-        }
 
-        self.coin = next;
-        Ok(Some(next))
+        u32::try_from(next).map_err(|_| Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT)
     }
 }
 
@@ -145,42 +193,110 @@ mod tests {
         );
         assert_eq!(run.cast, cast);
         assert_eq!(run.coin, 0);
-        assert_eq!((run.act, run.team.len(), run.in_act), (1, 0, false));
+        assert_eq!((run.act, run.team.len(), run.fight), (1, 0, Fight::Idle));
     }
 
-    fn in_act() -> Run {
+    const ACT_DUNGEON: DungeonId = DungeonId(149);
+
+    fn under_way() -> Run {
         let mut run = run_with_coin(0);
-        run.in_act = true;
+        run.fight = Fight::Entering(ACT_DUNGEON);
+        run.arrive(ACT_DUNGEON);
         run
     }
 
     #[test]
-    fn a_won_act_moves_the_run_to_the_next_act_once() {
-        let mut run = in_act();
+    fn the_fight_starts_on_arriving_in_the_dungeon_29804_entered() {
+        let mut elsewhere = run_with_coin(0);
+        elsewhere.fight = Fight::Entering(ACT_DUNGEON);
+        let mut unentered = run_with_coin(0);
+
+        elsewhere.arrive(DungeonId(150));
+        unentered.arrive(ACT_DUNGEON);
+
+        assert_eq!(under_way().fight, Fight::UnderWay);
+        assert_eq!(elsewhere.fight, Fight::Entering(ACT_DUNGEON));
+        assert_eq!(unentered.fight, Fight::Idle);
+    }
+
+    #[test]
+    fn a_won_act_ends_the_fight_and_is_reported_once() {
+        let mut run = under_way();
 
         let won = run.end_act(ActOutcome::Success);
         let again = run.end_act(ActOutcome::Success);
 
         assert_eq!((won, again), (Some(1), None));
-        assert_eq!((run.act, run.in_act), (2, false));
+        assert_eq!((run.act, run.fight), (1, Fight::Idle));
     }
 
     #[test]
-    fn a_lost_or_quit_act_ends_the_fight_and_keeps_the_act() {
-        for outcome in [ActOutcome::Fail, ActOutcome::Cancel] {
-            let mut run = in_act();
+    fn a_lost_act_keeps_the_fight_for_a_retry_until_the_act_is_left() {
+        let mut run = under_way();
 
-            assert_eq!(run.end_act(outcome), None);
-            assert_eq!((run.act, run.in_act), (1, false), "{outcome:?}");
-        }
+        let lost = run.end_act(ActOutcome::Fail);
+        let retried = run.clone().end_act(ActOutcome::Success);
+        run.leave();
+
+        assert_eq!((lost, retried), (None, Some(1)));
+        assert_eq!((run.act, run.fight), (1, Fight::Idle));
     }
 
     #[test]
-    fn a_win_with_no_act_under_way_moves_nothing() {
+    fn a_quit_act_ends_the_fight_and_keeps_the_act() {
+        let mut run = under_way();
+
+        assert_eq!(run.end_act(ActOutcome::Cancel), None);
+        assert_eq!((run.act, run.fight), (1, Fight::Idle));
+    }
+
+    #[test]
+    fn leaving_a_scene_on_the_way_into_the_act_keeps_the_entry() {
+        let mut run = run_with_coin(0);
+        run.fight = Fight::Entering(ACT_DUNGEON);
+
+        run.leave();
+
+        assert_eq!(run.fight, Fight::Entering(ACT_DUNGEON));
+    }
+
+    #[test]
+    fn a_win_with_no_fight_under_way_reports_nothing() {
+        let mut entering = run_with_coin(0);
+        entering.fight = Fight::Entering(ACT_DUNGEON);
+
+        assert_eq!(run_with_coin(0).end_act(ActOutcome::Success), None);
+        assert_eq!(entering.end_act(ActOutcome::Success), None);
+    }
+
+    fn act_rows(count: u32) -> MultiTable<RoleCombatActRow> {
+        let row = |act_index| RoleCombatActRow {
+            schedule_id: 31,
+            difficulty_id: 127,
+            act_index,
+            dungeon_id: Some(ACT_DUNGEON),
+            ..RoleCombatActRow::default()
+        };
+        MultiTable::from_rows("acts", (1..=count).map(row).collect())
+    }
+
+    #[test]
+    fn moving_on_goes_to_the_next_act_while_it_has_a_row() {
         let mut run = run_with_coin(0);
 
-        assert_eq!(run.end_act(ActOutcome::Success), None);
-        assert_eq!(run.act, 1);
+        run.move_on(&act_rows(2));
+
+        assert_eq!((run.act, run.state), (2, RunState::ReadyEnterFight));
+    }
+
+    #[test]
+    fn moving_past_the_last_act_with_a_row_finishes_the_run() {
+        let mut run = run_with_coin(0);
+
+        run.move_on(&act_rows(1));
+
+        assert_eq!((run.act, run.state), (2, RunState::AllFinish));
+        assert!(run.is_finished());
     }
 
     fn run_with_coin(coin: u32) -> Run {

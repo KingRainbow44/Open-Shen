@@ -7,7 +7,7 @@ use open_shen_types::AvatarId;
 use crate::cast::CastSource;
 use crate::proto::cast_bin::Source;
 use crate::proto::{CastBin, RoleCombatCompBin, RunBin};
-use crate::run::{RoleCombat, Run, RunState};
+use crate::run::{Fight, RoleCombat, Run, RunState};
 use crate::{DifficultyId, ScheduleId, TrialAvatarId};
 
 /// A save from before acts moved on holds 0, and its run was on its first act.
@@ -73,7 +73,7 @@ fn run_to_bin(run: &Run) -> RunBin {
     }
 }
 
-/// A cast slot saved without a source is dropped; no act is under way after a load.
+/// A cast slot saved without a source is dropped; no fight is under way after a load.
 fn run_from_bin(bin: RunBin) -> Run {
     let cast = bin.cast.into_iter().filter_map(|slot| match slot.source? {
         Source::AvatarId(id) => Some(CastSource::Own(AvatarId(id))),
@@ -88,7 +88,7 @@ fn run_from_bin(bin: RunBin) -> Run {
         cast: cast.collect(),
         act: bin.act.max(FIRST_SAVED_ACT),
         team: bin.team.into_iter().map(AvatarId).collect(),
-        in_act: false,
+        fight: Fight::Idle,
     }
 }
 
@@ -109,7 +109,7 @@ mod tests {
             coin: 40,
             act: 2,
             team: vec![AvatarId(10_000_089), AvatarId(10_000_096)],
-            in_act: false,
+            fight: Fight::Idle,
         };
 
         let mut bytes = Vec::new();
@@ -119,20 +119,30 @@ mod tests {
         assert_eq!(run_from_bin(decoded), run);
     }
 
+    fn saved(run: &Run) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        run_to_bin(run).encode(&mut bytes);
+        bytes
+    }
+
     #[test]
-    fn an_act_under_way_is_not_saved_and_an_old_save_is_on_act_one() {
-        let mut run = Run::start(ScheduleId(31), DifficultyId(127), Vec::new());
-        run.in_act = true;
+    fn a_fight_under_way_leaves_the_save_as_it_was() {
+        let idle = Run::start(ScheduleId(31), DifficultyId(127), Vec::new());
+        let fighting = Run {
+            fight: Fight::UnderWay,
+            ..idle.clone()
+        };
+
+        assert_eq!(saved(&fighting), saved(&idle));
+    }
+
+    #[test]
+    fn a_save_from_before_acts_moved_on_is_on_act_one() {
         let old = RunBin {
             schedule_id: 31,
             ..RunBin::default()
         };
 
-        let mut bytes = Vec::new();
-        run_to_bin(&run).encode(&mut bytes);
-
-        let reloaded = run_from_bin(RunBin::decode(&bytes).unwrap());
-        assert!(!reloaded.in_act);
         assert_eq!(run_from_bin(old).act, 1);
     }
 }

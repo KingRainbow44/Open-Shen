@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     RoleCombatActResult, RoleCombatCoinChangeReason, RoleCombatSettleInfo,
 };
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::fight::{act_coin, act_row};
 use crate::handlers::{change_coin, notify_data};
@@ -41,14 +41,21 @@ pub fn on_act_settled(
     })
 }
 
-/// The coin of the act won, from the row it entered; `None` when no act was won.
+/// The won act's coin once the run moved past it; `None` for no win or a refused coin.
 fn end_act(world: &mut World, player: Entity, outcome: ActOutcome) -> Option<i64> {
     let data = world.resource::<GameData>().0.clone();
+    let acts = &data.role_combat().acts;
     let mut role_combat = world.get_mut::<RoleCombat>(player)?;
-    // A lost act changes only the unsaved act under way, so only a win marks the save.
+    // The fight is unsaved, so only a win that moves the run marks the save.
     let run = role_combat.bypass_change_detection().run.as_mut()?;
     let won = run.end_act(outcome)?;
-    let coin = act_row(&data.role_combat().acts, run, won).map_or(0, act_coin);
+    let coin = act_row(acts, run, won).map_or(0, act_coin);
+    if let Err(retcode) = run.coin_after(coin) {
+        warn!("act {won} stays unpaid and unfinished: its {coin} coin is refused, {retcode:?}");
+        return None;
+    }
+
+    run.move_on(acts);
     role_combat.set_changed();
 
     Some(coin)
@@ -78,7 +85,6 @@ mod tests {
     use open_shen_proto::{Command, Packet};
 
     use super::*;
-    use crate::fight::begin_act;
     use crate::testing::*;
 
     /// A run of Furina, standing in act 1 as 29804 leaves it.
@@ -94,7 +100,7 @@ mod tests {
         };
         let mut harness = Harness::new();
         harness.select(req);
-        begin_act(&mut harness.world, harness.player);
+        harness.fight_in(ACT_DUNGEON);
         harness.sent();
         harness
     }
@@ -145,7 +151,7 @@ mod tests {
         let mut harness = started();
         let player = harness.player;
         on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
-        begin_act(&mut harness.world, player);
+        harness.fight_in(SECOND_ACT_DUNGEON);
         harness.settle();
         harness.sent();
 
@@ -178,6 +184,39 @@ mod tests {
         let cancelled = on_act_settled(&mut harness.world, player, ActOutcome::Cancel, 95);
 
         assert_eq!((lost, cancelled), (None, None));
+    }
+
+    #[test]
+    fn a_won_act_whose_coin_is_refused_pays_nothing_and_keeps_the_act() {
+        let mut harness = started();
+        let player = harness.player;
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(player).unwrap();
+        role_combat.run.as_mut().unwrap().coin = u32::MAX;
+
+        let info = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.settle();
+
+        assert_eq!(info, None);
+        let run = harness.world.get::<RoleCombat>(player).unwrap().run.clone();
+        assert_eq!(run.map(|run| (run.act, run.coin)), Some((1, u32::MAX)));
+        assert!(harness.sent_of::<RoleCombatCoinChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_lost_act_retried_in_the_same_dungeon_pays_once_when_won() {
+        let mut harness = started();
+        let player = harness.player;
+
+        let lost = on_act_settled(&mut harness.world, player, ActOutcome::Fail, 95);
+        crate::arrive_in_act(&mut harness.world, player, ACT_DUNGEON);
+        let won = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        let again = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
+        harness.settle();
+
+        assert_eq!(lost, None);
+        assert_eq!(won.map(|info| info.coin_num), Some(ACT_COIN));
+        assert_eq!(again, None);
+        assert_eq!(harness.sent_of::<RoleCombatCoinChangeNotify>().len(), 1);
     }
 
     #[test]
