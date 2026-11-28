@@ -523,10 +523,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
 - [ ] client recovery (the row byte for the flag, a runtime read of five loaded rows, 047): DUN-15
+- [ ] client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; `KKFCNNHEPEL` -1 means "use the area level", 045): CMB-109
 
 - [ ] client recovery (the three requests have no 7.2 command id): FEA-228
 - [ ] client recovery (the unused `TribalReputation` fields, the rows' `LLJPGFLHBBJ` and the request that claims them): FEA-315
-- [ ] client recovery (`SetSystemValueToOverrideMap`'s 7.2-only `KKFCNNHEPEL` and the scene level layout areas the pack lacks, 045): CMB-109
 - [ ] client recovery (v72 mapping of `HomeBlueprintSlotInfo.is_save_from_other`, 7.2 field 4, read by 075 but unmapped): HOM-76
 - [ ] client recovery (what drives the 7.2 host HUD 1P marker, 033 Q3): MP-16
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar): WLD-300
@@ -581,6 +581,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
+- [ ] prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`): CMB-109
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-65
 - [ ] prerequisite (CMB-109's `SetSystemValueToOverrideMap`): CMB-33

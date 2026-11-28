@@ -6813,7 +6813,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
 - [x] **CMB-161** `CopyGlobalValue` copies the applier's reaction damage into the server map, only under its switch and its one rule.
   - unit-tested: world-ability `copy_global_value_copies_the_applier_reaction_damage_into_the_server_map`, `copy_global_value_copies_nothing_off_the_switch_or_its_one_rule`
 - [ ] **CMB-109** The stage 1 value actions left: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and `SetOvergrowDamgeToGlobalValue`.
-  - blocked: client recovery (the meaning of `SetSystemValueToOverrideMap`'s 7.2-only `KKFCNNHEPEL`, -1 on every use, and the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; 045, 11-28-2026)
+  - blocked: client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; `SetSystemValueToOverrideMap`'s 7.2-only `KKFCNNHEPEL`, -1 on every use, means "use the area level", 045 11-28-2026)
   - blocked: prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`)
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
