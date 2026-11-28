@@ -7794,9 +7794,9 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (Progress, 11-28, the touchpoint pass), 059
   - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`, `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`
   - partial: every 3.4 kind but `ENTER_ROGUE_DUNGEON` has its handler, and all but it and the three Irodori contents a client path / `ENTER_ROGUE_DUNGEON` waits on the roguelike activity (QST-260), the Irodori flower and poetry contents on 7.2 ids for their requests, and the 18 post-3.4 kinds 059 leaves unbuilt stay unbuilt (080 Progress names why for each)
-  - [ ] **In-game:** talk: `quest accept 45102 --force @<uid>` (main 451, Wolves' Territory) and talk to the NPC its marker points at; talk 45101 plays to its end, `NpcTalkRsp` carries retcode 0 and 45102 finishes.
-  - [ ] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
-  - [ ] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
+  - [x] **In-game:** talk: `quest accept 45102 --force @<uid>` (main 451, Wolves' Territory) and talk to the NPC its marker points at; talk 45101 plays to its end, `NpcTalkRsp` carries retcode 0 and 45102 finishes.
+  - [x] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
+  - [x] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
   - [ ] **In-game:** `QUEST_COND_ACTIVITY_COND`: with activity cond 2002508 met in the calendar, relog; 4133126 (main 41331, Qingce's Lanterns) is accepted by the login refresh and its plot can be played.
   - [ ] **In-game:** `QUEST_COND_ACTIVITY_END`: at adventure rank 20 or more, with schedule 5016001 past its end in the calendar, relog; 4140204 (main 41402, Perfect Shot) is accepted and its plot can be played.
   - [ ] **In-game:** `QUEST_COND_ARANARA_COLLECTION_STATE_EQ`: `quest accept 7323401 --force @<uid>` and `quest finish 7323401 @<uid>`, then finish the step whose exec `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection type 1 id 9 to state 2; 7323402 is accepted as the state changes.
@@ -10514,7 +10514,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** with FEA-356's 2016 schedule, finish bargain quests until coin A reaches 40000; the gate trace shows exactly one `ActivityUpdateWatcherNotify` for watcher 12016042 (`isAutoGrant`), at 1 of 1 with `is_taken_reward` set, reward 3057419's items arrive unclaimed, and after a relog `GetActivityInfoRsp` lists 12016042 at 1 of 1 and taken.
 - [x] **FEA-337** `ActivityTakeWatcherRewardReq` (1504) pays a finished watcher once, refusing unfinished, taken or closed ones, and answers with its response alone (no `ActivityUpdateWatcherNotify`, as official; the 7.2 reply handler marks the watcher taken).
   - unit-tested: feature-activity `claiming_an_unfinished_watcher_fails_with_not_finished`, `claiming_twice_fails_with_reward_taken`, `a_watcher_of_another_activity_is_refused_as_closed`, `a_record_past_its_end_refuses_claims_before_the_first_calendar`, `a_claim_and_a_batch_claim_send_no_watcher_notify`
-  - [ ] **In-game:** claim one finished activity watcher on a page with a claim button; the gate
+  - [x] **In-game:** claim one finished activity watcher on a page with a claim button; the gate
     trace shows `ActivityTakeWatcherRewardRsp` (6246) and no `ActivityUpdateWatcherNotify`, and
     the entry still turns claimed at once, without a relog.
     - blocked: client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
