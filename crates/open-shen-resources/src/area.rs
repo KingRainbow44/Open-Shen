@@ -627,7 +627,7 @@ pub struct TowerTables {
     pub overrides: Table<TowerScheduleOverride>,
 }
 
-/// The Imaginarium Theater's seasons and cast configs (plan 082).
+/// The Imaginarium Theater's seasons, cast configs and acts (plan 082).
 #[derive(Debug, Default)]
 pub struct RoleCombatTables {
     pub schedules: Table<RoleCombatScheduleRow>,
