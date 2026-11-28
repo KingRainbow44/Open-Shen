@@ -1595,7 +1595,6 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
     }
 }
 
-/// Schedule 1's overall row; levels 9 and 1 on scene 51008, level 2 elsewhere; 1 lends nothing.
 fn ley_line_tables() -> LeyLineTables {
     let schedule = LeyLineScheduleRow {
         schedule_id: LEY_LINE_SEASON,
@@ -1625,6 +1624,7 @@ fn ley_line_tables() -> LeyLineTables {
     }
 }
 
+/// Schedule 1's overall row; levels 9 and 1 on scene 51008, level 2 elsewhere; 1 lends nothing.
 fn char_amusement_tables() -> CharAmusementTables {
     let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
         level_id,
