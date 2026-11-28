@@ -222,6 +222,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/world-home-client-recovery`): the 7.2 client never reads the constant.
 - [11-27-2026] (22:13:07) A dated line under the exhibition keys, series and displays entry: the
   exhibition score rows' display link (062, 051, `feat/feature-activity-hide-and-seek-score`).
+- [11-28-2026] (07:50:38) A dated line under the post-3.4 quest, talk and watcher server types
+  entry: the recordings that decide `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`
+  and `UNLOCK_AVATAR_TEAM_V2` (059, `feat/player-quest-post34-execs`).
 
 ## Entries
 
@@ -1175,6 +1178,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and the scenery list the login burst carries. The step or exec before each state change gives
   the state machine; three runs that leave a scenery in a different state tell pausing from
   finishing.
+- [11-28-2026] `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE` and
+  `UNLOCK_AVATAR_TEAM_V2` (059, `feat/player-quest-post34-execs`) keep two readings each.
+  - `SET_IS_GAME_TIME_LOCKED_V2`: through 40218, record `PlayerPropNotify` (down, 22660; prop
+    10008) and `PlayerGameTimeNotify` (down, 2518) at 4021820's lock and 4021814's unlock, and
+    the `GetGameTimeLockedQuestListRsp` (down, unmapped) the Paimon menu clock asks for between
+    them and after. A prop change and a frozen game time with an empty list mean the 3.4 lock
+    renamed; 40218 in the list means a per-main lock. Then finish 76096 past 7609618 and ask
+    again: whether 76096 stays listed, and the prop stays 1, tells if a main's end releases it.
+  - `SET_MAP_LAYER_UNLOCK_STATE`: through 7719213 (layer 3701 to 1) and 7714629 (layer 2901
+    to 0), record `SceneDataNotify` (down, 3377), `PlayerWorldSceneInfoListNotify` (down, 29592)
+    and the next `PlayerEnterSceneNotify` (down, 27748): the scene whose `map_layer_info` gains
+    or loses the layer, and which of its three lists moves.
+  - `UNLOCK_AVATAR_TEAM_V2`: lock a team with the 3.4 `LOCK_AVATAR_TEAM` (12008's 1200802 path)
+    and, while held, run a V2 unlock (14008's 1400807 finish); `AvatarTeamUpdateNotify` (down,
+    29481) and `SceneTeamUpdateNotify` (down, 1144) there mean it releases any quest lock, none
+    that it releases only a V2 one.
 
 ### Random tasks and encounter quests
 
