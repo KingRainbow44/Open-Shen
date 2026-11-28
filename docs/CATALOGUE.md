@@ -4660,7 +4660,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_gadget_item_makes_its_gadget`
   - [ ] **In-game:** `spawn monster 20012301` (`Slime_Moon_01`) and fight it until it summons its
     small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
-    20010306 lists affixes 1030 and 5656 in its monster info.
+    20010306 lists affix 1030 (its combat `Summon`'s `affixList`) in its monster info, and not
+    5656, which only the `Slimes_PreCombat` summons of a moon slime in pose 1002 carry.
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.
