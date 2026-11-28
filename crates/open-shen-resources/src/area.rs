@@ -39,7 +39,7 @@ use crate::excel::craft::{
 };
 use crate::excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRosterRow,
-    DungeonRow, DungeonSerialRow,
+    DungeonRow, DungeonSerialRow, check_prev_dungeons,
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
@@ -1639,10 +1639,15 @@ fn check_overrides(
 impl DungeonTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let dungeon_rows = load.rows(DUNGEON_EXCEL);
+        let dungeons = check_prev_dungeons(DUNGEON_EXCEL, dungeon_rows).unwrap_or_else(|error| {
+            load.errors.push(error);
+            Table::default()
+        });
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             dailies: load.read_table(DAILY_DUNGEON_EXCEL),
-            dungeons: load.read_table(DUNGEON_EXCEL),
+            dungeons,
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             serials: load.read_table(DUNGEON_SERIAL_EXCEL),

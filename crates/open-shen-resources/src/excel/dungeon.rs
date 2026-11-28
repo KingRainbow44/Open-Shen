@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
 use open_shen_types::{DropId, DungeonId, ItemCount, ItemId, PointId, RewardId, SceneId};
 use serde::Deserialize;
 
+use crate::error::PackError;
 use crate::excel::item_counts;
 use crate::excel::quest::LogicType;
 use crate::excel::tower::{LocalTime, local_time};
-use crate::table::Row;
+use crate::table::{Row, Table};
 
 /// The 7.2 export drops zero and false values, so every absent field reads as its default.
 #[derive(Debug, Default, Deserialize)]
@@ -72,6 +75,25 @@ impl Row for DungeonRow {
     fn key(&self) -> DungeonId {
         self.id
     }
+}
+
+/// Official `checkDungeonExcelConfigMap` refuses a `prevDungeonId` naming no dungeon.
+pub(crate) fn check_prev_dungeons(
+    path: &str,
+    rows: Vec<DungeonRow>,
+) -> Result<Table<DungeonRow>, PackError> {
+    let ids: BTreeSet<DungeonId> = rows.iter().map(|dungeon| dungeon.id).collect();
+    for (row, dungeon) in rows.iter().enumerate() {
+        let prev = dungeon.prev_dungeon_id;
+        if prev == DungeonId(0) || ids.contains(&prev) {
+            continue;
+        }
+        let path = path.to_owned();
+        let message = format!("prevDungeonId {} has no dungeon row", prev.0);
+        return Err(PackError::Invalid { path, row, message });
+    }
+
+    Table::from_rows(path, rows)
 }
 
 /// An entrance at a scene point; keyed by its own id, 151 rows in 7.2.
@@ -360,6 +382,19 @@ mod tests {
             serde_json::from_str(r#"[{"id": 5009, "prevDungeonId": 5008}]"#).unwrap();
 
         assert_eq!(rows[0].prev_dungeon_id, DungeonId(5008));
+    }
+
+    #[test]
+    fn a_previous_dungeon_must_name_a_dungeon_row() {
+        let rows = |json| serde_json::from_str::<Vec<DungeonRow>>(json).unwrap();
+        let known = rows(r#"[{"id": 5009, "prevDungeonId": 5008}, {"id": 5008}]"#);
+        let missing = rows(r#"[{"id": 5008}, {"id": 5009, "prevDungeonId": 404}]"#);
+
+        let known = check_prev_dungeons("dungeons", known).unwrap();
+        let missing = check_prev_dungeons("dungeons", missing).unwrap_err();
+
+        assert_eq!(known.len(), 2);
+        assert!(matches!(missing, PackError::Invalid { row: 1, .. }));
     }
 
     #[test]
