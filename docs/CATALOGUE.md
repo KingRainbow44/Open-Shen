@@ -12394,7 +12394,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** `give` Beidou, build a deck holding her and duel an NPC guest; her Elemental Skill makes Tidecaller: Surf Embrace showing 2 shield points, a 3-damage hit on her takes 1 HP and empties it, and on her next turn she still uses Wavestrider.
   - [ ] **In-game:** `give` Beidou, build a deck holding her and duel an NPC guest; her Elemental Burst makes Thunderbeast's Targe showing its 2 rounds, a 2-damage hit on your active character takes 2 HP, and a 3-damage hit takes 2.
 - [ ] **GCG-81** Every other card, authored from its description, so any deck a player builds can duel.
-  - partial: a deck with an unwritten card is refused at setup / the text map extraction for the card game tables (076 stage 3 pack task) and the remaining cards are not done
+  - partial: a deck with an unwritten card is refused at setup, and the card game text is extracted (PLT-179) / the remaining cards are not done
   - blocked: server data (079 "GCG skill configs")
 
 ### 12.14 Card game achievements and quests
@@ -13513,8 +13513,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - plan: 018
   - partial: `names/SOURCES.md` is on the resource pack repository's main with a row for every `names/` entry, the located excel keys and the 3 card game declared value kinds the plans read by alias included (`feat/resources-name-sources` merged), and the live 7.2.0 pack carries them / the entries only the 7.2 client can place are missing
   - blocked: client recovery (018's name map rows the 7.2 values cannot place: order-only pairs and unconfirmed candidates)
-- [ ] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`).
-  - blocked: human decision (018: the extraction is still undesigned)
+- [x] **PLT-179** Card-game-only text strings are extracted from the 7.2 rows (`gcg-text`, the Bun script in `tools/gcg-text/`), placeholders resolved, with the wiki's card text beside each card or skill whose 7.2 text leaves a gap.
+  - unit-tested: gcg-text `merges the split and medium text maps of one language and no other`, `hashes a declared value key as the 7.2 sets do`, `resolves card, character, skill and keyword references to their names`, `picks a keyword title's variant when the reference names it`, `writes a declared damage value and its element's keyword title`, `leaves a live counter and an unknown key as written`, `drops colour tags and sprites and turns literal newlines into newlines`, `writes only card game rows that carry text, with their skills`, `sorts entries by kind then id`, `names a cache file as the shared cache does`, `finds the one fitting title, or the one naming the skill's character`, `reads the effect from a card game infobox`, `looks up the wiki only for cards and skills whose 7.2 text leaves a gap`, `reads a cached page without fetching`, `fetches a missing page once and caches it as missing`, `caches a fetched page under the title asked and the one it redirects to`, `fetches every batch of a category listing once`
   - plan: 018, 076
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
