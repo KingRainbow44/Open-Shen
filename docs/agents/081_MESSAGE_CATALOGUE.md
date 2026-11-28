@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1174 mapped, 36 partial, 128 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1176 mapped, 35 partial, 127 missing for 7.2.
 
 ## How to use
 
@@ -54,7 +54,7 @@ Recovering the next message mechanically:
 
 | Component | Messages | Mapped | Partial | Missing |
 |---|---|---|---|---|
-| [open-shen-game](#open-shen-game) | 247 | 233 | 7 | 7 |
+| [open-shen-game](#open-shen-game) | 247 | 234 | 6 | 7 |
 | [open-shen-player-core](#open-shen-player-core) | 146 | 139 | 7 | 0 |
 | [open-shen-player-watcher](#open-shen-player-watcher) | 13 | 13 | 0 | 0 |
 | [open-shen-ecs](#open-shen-ecs) | 0 | 0 | 0 | 0 |
@@ -67,7 +67,7 @@ Recovering the next message mechanically:
 | [open-shen-protobuf-compiler](#open-shen-protobuf-compiler) | 0 | 0 | 0 | 0 |
 | [open-shen-protobuf-fixtures](#open-shen-protobuf-fixtures) | 0 | 0 | 0 | 0 |
 | [open-shen-resources](#open-shen-resources) | 0 | 0 | 0 | 0 |
-| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 32 | 2 | 103 |
+| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 33 | 2 | 102 |
 | [open-shen-script-feature-activity](#open-shen-script-feature-activity) | 7 | 5 | 1 | 1 |
 | [open-shen-player-quest](#open-shen-player-quest) | 88 | 85 | 2 | 1 |
 | [open-shen-script](#open-shen-script) | 14 | 14 | 0 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1245 | 42 | 129 |
-| **Distinct messages** | 1338 | 1174 | 36 | 128 |
+| **All rows** | 1416 | 1247 | 41 | 128 |
+| **Distinct messages** | 1338 | 1176 | 35 | 127 |
 
 ## open-shen-game
 
