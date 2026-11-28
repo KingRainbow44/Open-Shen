@@ -7853,7 +7853,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** main 40101: `quest accept <step> --force @<uid>` for 4010104 (talks 4010104 and 4010144, by the traveler's gender), and talk to the step's NPC; the dialog offers one of the step's talks, and the step finishes on that one talk.
   - [ ] **In-game:** main 76052: `quest accept 7605202 --force @<uid>` and play on until 7605203 to 7605206 are live; finish one of the plot steps 7605204 to 7605206, then the answer talk the dialog offers (7605202, 7605204 or 7605205, by a quest global var); 7605203 finishes, and the plot steps left fail and leave the quest log.
     - blocked: server data (079 "Server group, block and scene Lua"): NPC 1318 lives in dynamic group 133603022, which the pack lacks
-- [ ] **QST-279** Quest accept audit B11: a post-3.4 Archon or story main whose first step had no accept row starts once the main its text names (the client's successor link, the wiki's previous part) ends, and its rowless shown steps follow the shown step before them (`Inferred` rows); 304 rows over 190 mains, calibrated on official 3.4's rows.
+- [ ] **QST-280** Quest accept audit B11: a post-3.4 Archon or story main whose first step had no accept row starts once the main its text names (the client's successor link, the wiki's previous part) ends, and its rowless shown steps follow the shown step before them (`Inferred` rows); 304 rows over 190 mains, calibrated on official 3.4's rows.
   - plan: 080 (task B11)
   - partial: Archon, story and event mains only / world quest, hangout, event and commission entrances, hidden steps and the 22 mains the batch rule held back wait on a recording (079)
   - unit-tested: player-quest `accept_text` (15 tests)

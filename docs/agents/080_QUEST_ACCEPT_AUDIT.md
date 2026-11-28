@@ -530,7 +530,7 @@ each named main's single ending and the rank, two endings or an unknown main set
 wiki over the client and its incomplete veto, the nth shown step, the next shown step rule and
 its hidden cases, hangouts told by their coop series, calibration per source and only on exact
 conds, the 85% over 20 gate, rows only for rowless steps of trusted cells, and the row format.
-In-game: QST-279.
+In-game: QST-280.
 
 ## Persistence
 
@@ -1053,5 +1053,5 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   event next steps; 164 mains (86 Archon, 78 story) now have a row on every step. Shape check and
   cycles before and after on that pack: 4,656 findings in 1,226 mains, 404 derived, 147 blocking,
   64 accept cycles, unchanged. Of 3,416 rowless steps, 3,112 stay; world quest, event and hangout
-  entrances need a recording (079). In-game: QST-279, not run; it waits on a pack built with the
+  entrances need a recording (079). In-game: QST-280, not run; it waits on a pack built with the
   rows.
