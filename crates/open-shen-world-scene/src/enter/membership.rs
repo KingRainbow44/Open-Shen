@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DelTeamEntityNotify, VisionType};
-use open_shen_types::{EntityCategory, EntityId, SceneId};
+use open_shen_types::{EntityCategory, EntityId, SceneId, Uid};
 use tracing::debug;
 
 use crate::aoi::{GroupVisionTypes, LoadAnchor, Visibility, reset_view, set_anchor};
@@ -24,8 +24,8 @@ use crate::players::{scene_player_info, world_player_info};
 use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity};
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::{
-    CurrentAvatar, OnField, Unentered, allowed_avatars_now, field_avatars, field_players, on_field,
-    resize_fields, send_team_change, world_host,
+    CurrentAvatar, OnField, Unentered, allowed_avatars_now, field_in_mp, field_players, next_field,
+    on_field, resize_fields, resized_field, send_team_change, world_host,
 };
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
@@ -37,6 +37,10 @@ pub struct ScenePresence {
     pub scene_id: SceneId,
     pub kind: SceneKind,
 }
+
+/// A co-op player's field in the last non-dungeon scene it left: its world scene team share.
+#[derive(Component, Clone, Debug)]
+struct WorldShare(Vec<Entity>);
 
 /// `SceneInitFinishReq`: membership, location, scene team and load anchor at the destination.
 pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, SceneError> {
@@ -176,13 +180,12 @@ fn place_field_avatars(
     } else {
         team.avatars.first().copied().unwrap_or(team.current)
     };
-    let players = field_players(world);
-    let desired = field_avatars(
-        &team.avatars,
-        current,
-        allowed_avatars_now(world, players, world_host(world, uid)),
-    );
     let held = on_field(world, player);
+    let share = held_share(world, player, &held, dest.kind);
+    let allowed = allowed_avatars_now(world, field_players(world), world_host(world, uid));
+    let in_mp = field_in_mp(world, uid);
+    let kept = next_field(&share, &team.avatars, current, allowed, in_mp);
+    let desired = resized_field(&kept, current, allowed);
     let transform = Transform {
         pos: dest.pos,
         rot: dest.rot,
@@ -243,6 +246,27 @@ fn place_field_avatars(
     Ok(())
 }
 
+/// The field here, else the world's share; a dungeon's own scene team starts empty.
+fn held_share(world: &World, player: Entity, held: &[Entity], dest: SceneKind) -> Vec<Entity> {
+    if !held.is_empty() || dest == SceneKind::Dungeon {
+        return held.to_vec();
+    }
+
+    world
+        .get::<WorldShare>(player)
+        .map(|share| share.0.clone())
+        .unwrap_or_default()
+}
+
+/// Solo there is no share, so a later co-op entry fields the team.
+fn keep_world_share(world: &mut World, player: Entity, uid: Uid, field: &[Entity]) {
+    if field_in_mp(world, uid) {
+        world.entity_mut(player).insert(WorldShare(field.to_vec()));
+    } else {
+        world.entity_mut(player).remove::<WorldShare>();
+    }
+}
+
 /// Official `addAvatarAndWeaponEntity`: the weapon's id comes with the avatar's.
 pub(crate) fn reserve_weapon_ids(
     world: &mut World,
@@ -277,6 +301,9 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         return;
     };
     let avatars = on_field(world, player);
+    if presence.kind != SceneKind::Dungeon {
+        keep_world_share(world, player, uid, &avatars);
+    }
     let mut leaving = avatars.clone();
     let mut owned = world.query::<(Entity, &PlayerOwned, &InScene)>();
     leaving.extend(
@@ -393,7 +420,7 @@ pub fn leave_world(world: &mut World, player: Entity) {
         .map(|entering| entering.dest.scene_id);
     world
         .entity_mut(player)
-        .remove::<(Entering, LeavingWorld)>();
+        .remove::<(Entering, LeavingWorld, WorldShare)>();
     if let Some(scene) = heading.and_then(|scene_id| scene_entity(world, scene_id)) {
         despawn_if_unused(world, scene);
     }
@@ -417,6 +444,8 @@ mod tests {
     use crate::scene::scene_entity;
     use crate::team::entities::team_entity;
     use crate::testing;
+
+    const GUEST: Uid = Uid(20);
 
     fn dungeon() -> TransferDest {
         TransferDest::Pos {
@@ -606,6 +635,72 @@ mod tests {
         assert_eq!(field.len(), 1);
         assert!(harness.world.get::<CurrentAvatar>(field[0]).is_some());
         harness.done_and_post(harness.owner);
+    }
+
+    /// A co-op guest of three avatars on `[first, third]`, `first` leading: not the team's head.
+    fn guest_on_a_share(harness: &mut testing::Harness) -> (Entity, [Entity; 3]) {
+        harness.entered_owner();
+        harness.add_player(GUEST);
+        let guest = harness.arrive(GUEST);
+        let third = harness.team_avatar(GUEST, 3);
+        let mut team = harness.world.get::<ActiveTeam>(guest).unwrap().clone();
+        team.avatars.push(third);
+        team.current = third;
+        let avatars = [team.avatars[0], team.avatars[1], third];
+        harness.world.entity_mut(guest).insert(team);
+
+        harness.ready_and_init(GUEST);
+        harness.done_and_post(GUEST);
+        harness.world.get_mut::<ActiveTeam>(guest).unwrap().current = avatars[0];
+        harness.settle();
+        assert_eq!(on_field(&harness.world, guest), [avatars[0], third]);
+
+        (guest, avatars)
+    }
+
+    fn scene_3() -> TransferDest {
+        TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: Vec3::ZERO,
+            rot: None,
+        }
+    }
+
+    #[test]
+    fn a_co_op_revive_in_the_same_scene_keeps_the_share() {
+        let mut harness = testing::harness();
+        let (guest, [first, _, third]) = guest_on_a_share(&mut harness);
+
+        harness.transfer(guest, scene_3(), TransferReason::Revival);
+
+        assert_eq!(on_field(&harness.world, guest), [first, third]);
+    }
+
+    #[test]
+    fn a_co_op_move_to_another_world_scene_keeps_the_share() {
+        let mut harness = testing::harness();
+        let (guest, [first, _, third]) = guest_on_a_share(&mut harness);
+        let room = TransferDest::Pos {
+            scene_id: testing::ROOM,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+
+        harness.transfer(guest, room, TransferReason::TransPoint);
+
+        assert_eq!(on_field(&harness.world, guest), [first, third]);
+    }
+
+    #[test]
+    fn a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back() {
+        let mut harness = testing::harness();
+        let (guest, [first, second, third]) = guest_on_a_share(&mut harness);
+
+        harness.transfer(guest, dungeon(), TransferReason::DungeonEnter);
+        assert_eq!(on_field(&harness.world, guest), [first, second]);
+        harness.transfer(guest, scene_3(), TransferReason::DungeonQuit);
+
+        assert_eq!(on_field(&harness.world, guest), [first, third]);
     }
 
     #[test]

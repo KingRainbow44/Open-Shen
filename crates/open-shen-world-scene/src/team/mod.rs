@@ -124,7 +124,7 @@ pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Ent
 }
 
 /// In mp the held field survives a switch: official mp switches only move the lead.
-fn next_field(
+pub(crate) fn next_field(
     held: &[Entity],
     team: &[Entity],
     current: Entity,
@@ -150,6 +150,11 @@ pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
     } else {
         Host::No
     }
+}
+
+/// A guest, or the host of a `Multi` world, even alone in it.
+pub(crate) fn field_in_mp(world: &World, uid: Uid) -> bool {
+    world_host(world, uid) == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi
 }
 
 /// The player's avatars on the field, in slot order.
@@ -225,7 +230,7 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     };
     let players = field_players(world);
     let host = world_host(world, uid);
-    let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
+    let in_mp = field_in_mp(world, uid);
     let allowed = allowed_avatars_now(world, players, host);
     let held = on_field(world, player);
     let desired = next_field(&held, &team.avatars, current, allowed, in_mp);
@@ -307,7 +312,7 @@ pub fn grow_field(world: &mut World, player: Entity) {
         return;
     };
     let host = world_host(world, uid);
-    let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
+    let in_mp = field_in_mp(world, uid);
     if !in_mp || world.get::<Entering>(player).is_some() {
         return;
     }
