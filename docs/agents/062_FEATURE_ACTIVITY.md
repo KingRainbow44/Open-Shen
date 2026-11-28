@@ -439,7 +439,7 @@ other type stay done.
 Not run, logged and left to their plans: `MODIFY_ACTIVITY_COND_DEFAULT` (its second param is a
 Chinese enum name, `否` in every 7.2 row, whose mapping official reads through `enumStrToVal`),
 `HIDE_`/`SHOW_SCENE_POINT`, `UNREGISTER_`/`UNLOAD_`/`UNREGISTER_ALL_GROUP_BUNDLE`, the game time
-and business-info group types, the transfer point interaction pair, `SET_SCORE_LIMIT`,
+and business-info group types, the transfer point interaction pair,
 `ACTIVITY_BANNER_NOTIFY` and every kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its
 own, see the kinds above).
 
@@ -451,6 +451,7 @@ pub(crate) enum CondAction {
     ActivateSale(u32),   // ACTIVATE_SALE: params[0], a NewActivitySaleExcelConfigData id
     DeactivateSale(u32), // DEACTIVATE_SALE
     SendMail(u32),       // SEND_MAIL: params[0], a MailExcelConfigData id
+    SetScoreLimit(u32),  // SET_SCORE_LIMIT: params[0], a score limit row ("Score")
 }
 ```
 
@@ -541,8 +542,10 @@ Watcher progress is 061's saved state; this crate saves only which rewards were 
 ### Score
 
 ```rust
-/// For kinds; clamps to the score limit when the limit row is readable (Data).
+/// Official `addScoreWithLimit`: nothing past the limit, 0 before one is set; returns the add.
 pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount: u32) -> u32;
+/// Official `SET_SCORE_LIMIT`: the limit row's value; an unknown row changes nothing.
+pub(crate) fn set_score_limit(world: &mut World, player: Entity, activity: ActivityId, row: u32);
 pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &ActivityRecord)
     -> impl Iterator<Item = &'a ScoreRewardRow>;
 ```
@@ -552,6 +555,11 @@ pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &A
 Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed or outside the window (`is_opening`)
 `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
 in retcode.proto).
+
+The limit (official `score_limit_`) is 0 until a cond's `SET_SCORE_LIMIT` exec sets it to its
+row's `limit_value`, and the info carries it. `add_score` adds at most the room left, reports
+`ACTIVITY_SCORE_EXCEED_VALUE` (061) with what it added and resends the info (Progress
+11-27 22:13).
 
 ### Activity kinds
 
@@ -3335,7 +3343,7 @@ settled.
 | `NewActivityCondGroupExcelConfig` | absent, server-only (`079#activity-schedules-and-conditions`); read from the optional `Server/NewActivityCondGroupExcelConfigData.json` | `ActivityIndex::activity_conds`, the activity's evaluated conds |
 | `NewActivityWatcherConfigData` | present, named | watchers, 4,740 |
 | `NewActivityScoreRewardExcelConfigData` | present, named | score rewards |
-| `NewActivityScoreLimitExcelConfigData` | present; the limit field is obfuscated | no limit applied until mapped |
+| `NewActivityScoreLimitExcelConfigData` | present, 89 rows; `limitValue` scrambled (`EFOPAOLAGCL`, the row's one field besides `id` and `activityID`) | `ActivityTables::score_limits`, the `SET_SCORE_LIMIT` exec |
 | `NewActivityPushTipsConfigData` | present, 226 rows; `pushTipsId` and `activityId` named | push tips, `push_tips::record` |
 | `TreasureSeelieRegionExcelConfigData` | present, 6 rows, all schedule 5091001; `chestGroupId` scrambled (`BCOAHGHJBDM`) | 053's `GetTreasureSeelieDayByGroupId`, the treasure seelie kind's region groups |
 | `ActivitySummerTimeFloatSignalExcelConfigData` | present, 60 rows, named (`Id`, `groupId`) | the summer time kind's groups |
@@ -4551,3 +4559,38 @@ entry, set through admin):
   recall (057's `set_lead`, mist trial too). The settle keeps official's dungeon to index map.
   Tests seen failing first, except the lending, settle and reason 2 load coverage, which pins
   built behaviour; in-game checks under FEA-362 and FEA-250, not run.
+- [11-27-2026] (22:13:07) Design, the activity score limit and `ACTIVITY_SCORE_EXCEED_VALUE`
+  (`feat/feature-activity-hide-and-seek-score`), read against official 3.4
+  `BaseActivity::addScoreWithLimit`, `execAction`'s `SET_SCORE_LIMIT`,
+  `ActivityScoreExceedValueWatcher` and `HideAndSeekMultistagePlay::settleHideAndSeek`:
+  - Resources: `ScoreLimitRow { id, activity_id, limit_value }` from
+    `NewActivityScoreLimitExcelConfigData` (89 rows), `limit_value` read through the scrambled
+    `EFOPAOLAGCL` (the row's one field besides `id` and `activityID`, rising by day: 1200 to 3800
+    for 5023), as `ActivityTables::score_limits`; `NewActivityActionType::SetScoreLimit`.
+  - `ActivityRecord::score_limit` (official `score_limit_`, saved as `ActivityRecordBin` 20, 0 on
+    a new schedule) and `ActivityInfo.score_limit`.
+  - `CondAction::SetScoreLimit(row id)`: official reads the row and sets the limit to its
+    `limit_value`, then sends the activity info; an unknown row is logged and changes nothing.
+    The server cond rows of 5023 and 5111 (hide and seek) and 2019 carry it.
+  - `add_score` becomes official `addScoreWithLimit`: below the limit it adds
+    `min(amount, limit - score)` and returns that, reports `ACTIVITY_SCORE_EXCEED_VALUE` with it
+    and sends the activity info; at or over the limit (0 until a `SET_SCORE_LIMIT` ran) it adds
+    nothing and returns 0. The open-record check and the cond update stay.
+  - `ACTIVITY_SCORE_EXCEED_VALUE` is a `Leaf` (061): p0 the activity; a report adds the amount
+    while that activity's record is opening. The refresh (official `refreshProgressImpl`) gives a
+    watcher with no progress the opening activity's held score.
+  - Not built: the hide and seek settle's score (051). Official adds it only when the play
+    records score, which only `startHideAndSeekByMatch` asks for (the draft and GM starts, the
+    only ones on main, pass false), its sum is the settle's exhibition score list, whose
+    `ExhibitionScoreExcelConfig` display link is server-only (079#exhibition-keys-series-and-displays),
+    and 7.2 has no `HideAndSeekSettleNotify`. So `add_score` keeps no caller.
+  - Tests first, each against a `todo!()` or a missing entry: resources
+    `a_score_limit_row_reads_its_scrambled_limit` and the action name; feature-activity
+    `a_score_stops_at_the_limit_and_answers_what_it_added`,
+    `no_score_is_added_before_a_limit_is_set`, `a_set_score_limit_reads_its_row`,
+    `an_unknown_score_limit_row_changes_nothing`, the score limit save round trip,
+    `a_score_add_moves_the_missions_of_its_activity_by_what_it_added` and
+    `a_new_mission_takes_the_held_score_once`; player-watcher's leaf entry. The info and the
+    mission's client update are in-game checks (FEA-275, QST-181).
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ExpeditionActivityDetailInfo` 2 and 6 retried; the activity's detail
+  getter has no code caller in the 7.2 client, so `cur_challenge_id` stays unmapped.

@@ -4270,3 +4270,176 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Next pass, from `ServerAnnounceNotify` down: `SelectWorktopOptionRsp`, the seal battle and
     scene notifies, `SaveUgcRsp`, the coop saves, `ReliquaryUpgradeRsp`, `RegionSearchNotify` and
     on through the rest of the alphabet.
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445`, seven section 4 field
+  recoveries from static analysis of the 7.2 client. A class's readers were found through the
+  methods that take it as a parameter; its parser ties each tag to an instance offset.
+  - Mapped: `CoopChapter.lock_reason_list` 11 (QST-129). The parser (0x147F9A3B0) reads tags 88
+    and 90 into the list at 0x40; the co-op page's lock text (0x14D66AD30) takes each entry minus
+    one as an index into the chapter row's unlock cond tips, so the 1-based reasons the server
+    sends now reach it. The other two unmapped uint32 lists, 1 (0x18) and 14 (0x28), are not read
+    there.
+  - Fixed: `CoopChapter.finished_end_count` 8 -> 15 and `total_end_count` 15 -> 8. The page row
+    (0x14D669070) shows its all endings text when 0x50 (tag 120, field 15) equals 0x54 (tag 64,
+    field 8), and otherwise formats 0x50 as `{0}` and 0x54 as `{1}` of an endings template
+    (`UI_COOP_CHAPTER_ENDING_DESC2` "{0}/{1}" or `UI_COOP_TASK_ENDING_NUM` "Endings: {0}/{1}"),
+    so 15 is the reached count. Golden test
+    `v72_coop_chapter_carries_the_lock_reasons_at_11_the_finished_ends_at_15_and_the_total_at_8`.
+  - Mapped: `SceneGalleryLuminanceStoneChallengeInfo` `kill_monster_count` 4,
+    `kill_special_monster_count` 3 and `clean_mud_count` 8 (WLD-341). The gallery module's copy
+    (0x151F4F760) puts 4, 3 and 8 in its challenge data's 0x10, 0x14 and 0x18 and the mapped
+    score 14 in 0x1C; the 2.8 client's same class names those slots `killMonsterCount`,
+    `killSpecialMonsterCount`, `cleanMudCount` and `finalScore`, and the HUD (0x149D1A210) shows
+    the first three as its rows under the score. Golden test
+    `v72_luminance_stone_info_carries_the_mud_at_8_the_kills_at_4_and_the_special_kills_at_3`.
+  - Settled, nothing to build: `LuminanceStoneChallengeGallerySettleInfo` has a 7.2 type after
+    all (the dump's six-field class whose counts carry the info's obfuscated names, inside the
+    settle info and a notify shaped as `LuminanceStoneChallengeSettleNotify`), but that notify has
+    no command id getter and its handler (0x151F45A10) has no caller, so no settle reaches the
+    7.2 client.
+  - Settled, nothing to build: `SceneEntityAiInfo.monster_route` 9 (WLD-321) was confirmed in
+    batch 4; the dump names every field of the route type it carries (`route_points` 1,
+    `speed_level` 2, `route_type` 3, `arrive_range` 4) and of `RoutePoint` (`position` 1,
+    `arrive_range` 2, `has_reach_event` 3, the two oneofs), all at base's numbers, so the route
+    reaches the client as sent.
+  - Narrowed, not decided: `InvestigationMonsterInfo.is_area_locked` against 3 and 4. The tracked
+    monster refresh (0x1513881C0) and the Enemies page fill (0x14B931880) copy the bools at 0x49
+    (4) and 0x4A (3) into their records beside `is_alive`; no reader of those record bytes was
+    located. Starlight-Protocol's 7.0 schema names the 7.0 class's two new bools
+    `is_respawning` and `is_area_locked`, which is not a reader.
+  - Narrowed, not decided: `GetCityReputationMapInfoRsp` (PRO-97). 7.2 replaced the two city
+    lists: 1 is a list of a new message keyed by a reputation reward type enum (`LEVEL` 1,
+    `QUEST` 2, `EXPLORE` 3, `HUNTING` 4) holding two uint32 lists (4, 5). The map model's fill
+    (0x14AF97800) keys a dictionary by the type and keeps 4 and 5 as two sets; its red dot checks
+    (0x14AF97000, 0x14AF97120) test a city in the set the boolean argument picks, and the area
+    check (0x14AF97490) asks the false set for the city and the true set for each of its child
+    ids. The bools 2, 10 and 3 go to the model's 0x18, 0x19 and 0x1A, whose getters have no code
+    caller. Mapping needs new base types and the server's fill, a design this pass did not make.
+  - Not settled, no reader: `ChapterStateNotify` 8 and 11 (PRO-164). The handler's deferred
+    path only clones the notify for a later replay; both bools go to debug toasts and neither
+    uint32 is read. `ExpeditionActivityDetailInfo` 2 and 6 (PRO-182): the activity's detail getter
+    (0x14ED53F10) has no code caller and no logic class takes the expedition page views.
+- [11-27-2026] (22:35:35) `fix/proto-v72-field-audit-batch-11`, PRO-148's batch 11, the long
+  tail: the next 40 server-sent messages the server can send that a 7.2 client session's server
+  log never shows, in reverse name order from `ServerAnnounceNotify`, where batch 10 stopped, to
+  `PlayerQuitFromHomeNotify`, plus the nested types they carry, all from static analysis of the
+  7.2 client by batch 8's method. Skipped as read by earlier passes: `SealBattleProgressNotify`,
+  `SceneAvatarStaminaStepRsp`, `SalesmanTakeRewardRsp`, `QuestUpdateQuestVarRsp`,
+  `QuestDestroyNpcRsp` and `PlayerStartMatchRsp`; skipped as client-sent: `RefreshEntityAuthNotify`
+  and `ReadMailNotify`. A oneof is settled by its class's case enum, whose member names the 7.2
+  client keeps unobfuscated.
+  - Fixed, golden test seen failing first: `SceneGalleryHideAndSeekInfo`, the gallery info's
+    oneof member 6 (case `HideAndSeekInfo`), maps `visible_uid_list` 1 and `caught_uid_list` 2.
+    v72 mapped neither, so a 7.2 client got the info empty though the server fills both lists
+    (051's hide and seek gallery). The parser (0x1491DFCF0) reads 1 into the uid list at 0x18
+    and 2 into the one at 0x20. The gallery info apply (0x151F47950) shows the hunter every other
+    player whose uid the 0x18 list holds and hides the rest; it copies the 0x20 list into the play
+    state and raises UI event 1190 when that list is non-empty, and never tests visibility
+    against it. Golden test
+    `v72_hide_and_seek_gallery_info_puts_the_visible_uids_at_1_and_the_caught_at_2`.
+  - Checked by their readers (1, plus 3 oneofs): `AnnounceData`, which `ServerAnnounceNotify`
+    carries at 2. The top tips bar's countdown (0x14955F770) formats 7 with 15 minus now every 11
+    minutes from 4; its centre notice (0x14955F560) shows 9 every 6 minutes from 4, or on each
+    minute of the last five when the bool 1 is set. So `count_down_text` 7,
+    `count_down_frequency` 11, `center_system_text` 9 and `center_system_frequency` 6, and
+    `dungeon_confirm_text` 8 by elimination. The case enums settle `SceneGalleryInfo`'s 61
+    member oneof at the numbers mapped for every member the server fills (bullet 2, broken
+    floor 3, flower 4, balloon 5, hide and seek 6, fall 10, char amusement 197, effigy challenge
+    1127, luminance stone 1469, coin collect 1556, handball 1626), `CreateEntityInfo`'s
+    (`MonsterId` 1, `NpcId` 2, `GadgetId` 3, `ItemId` 4) and `QuickUseWidgetRsp`'s (detector
+    data 11, client collector 1, sky crystal result 2168, client detector result 9577).
+  - Already client-pinned, the parser agrees (4, plus 2 nested types): `SealBattleBeginNotify`
+    (`seal_entity_id` 8 by name), `SaveCoopDialogRsp`, `ReliquaryUpgradeRsp` (`power_up_rate` 14
+    the last uint32), `ProudSkillExtraLevelNotify` (`extra_level` 9 the last uint32);
+    `ClientCollectorData` (`max_points` 2 the other uint32), `ClientDetectorResult`.
+  - Settled by name and elimination, no change (14, plus 8 nested types):
+    `SelectWorktopOptionRsp` (`gadget_entity_id` 2 by name, `option_id` 15),
+    `SceneTransToPointRsp`, `SceneKickPlayerNotify` (`target_uid` 3 by name, `kicker_uid` 14),
+    `SaveUgcRsp` (pinned from the dump; the enum at 12 holds the music game at 1),
+    `RegionSearchNotify`, `ReceivedTrialAvatarActivityRewardRsp`, `QuestUpdateQuestVarNotify`,
+    `QuestTransmitRsp`, `QuestDestroyEntityRsp`, `QuestCreateEntityRsp`, `ProudSkillChangeNotify`,
+    `PullPrivateChatRsp`, `PrivateChatRsp` (virtualized parser; the field table holds one uint32
+    and one int32), `PlayerReportRsp` (virtualized parser; `cd_time` 5 and `target_uid` 9 by
+    name); `SceneGalleryInfo` (all six uint32s by name), `SceneGalleryProgressInfo` (`progress`
+    12 by name, `ui_form` 14), `SceneGalleryCharAmusementInfo` (`is_last_level` 3 the last
+    bool), `SceneGalleryFlowerInfo`, `BalloonPlayerInfo` (`combo_disable_time` 4 the last
+    uint32), `FallPlayerInfo`, `RegionSearch`, `CreateEntityInfo` (`client_unique_id` 12 the
+    last uint32).
+  - Checked by their parsers, single fields or one field per type (21): `SealBattleEndNotify`,
+    `SceneWeatherForcastRsp`, `ScenePlayerSoundNotify`, `SceneKickPlayerRsp`,
+    `SceneGalleryInfoNotify`, `SceneForceLockNotify`, `SceneAreaUnlockNotify`,
+    `SaveMainCoopRsp`, `RemoveRandTaskInfoNotify`, `RemoveBlacklistRsp`, `ReformFireworksRsp`,
+    `RedeemLegendaryKeyRsp`, `RechargeRsp`, `ReadPrivateChatRsp`, `QuickUseWidgetRsp`,
+    `QuestRenameAvatarRsp` and `RenameCooldownInfo` (`cd_time` 2 a `fixed32`),
+    `PushTipsReadFinishRsp`, `PrivateChatNotify`, `PlayerSignatureNotify`, `PlayerSetLanguageRsp`,
+    `PlayerQuitFromHomeNotify`; the gallery's bullet, broken floor, balloon, fall and handball
+    infos, `PlaceInfo` and `RegionSearchInfo`. The nested enums
+    `ScenePlayerSoundNotify.PlaySoundType`, `RemoveRandTaskInfoNotify.FinishReason` and
+    `PlayerQuitFromHomeNotify.QuitReason`, and `SealBattleType`, `RegionSearchState` and
+    `UgcType`, keep their values in 7.2; `GalleryStageType` gains `GALLERY_INIT` 3, which the
+    server never sends.
+  - Left unmapped, the server fills them, no reader settles which is which:
+    `SceneGalleryCoinCollectInfo`'s two uint32s at 1 and 2 (the apply, 0x151F3E380, stores 2
+    then 1 in a struct whose getter no code calls directly), so the 7.2 coin collect gallery gets
+    no coin counts, and `SceneGalleryEffigyChallengeV2Info`'s 3 and 4 (as 051's 11-23 entries
+    left them). `SceneGalleryLuminanceStoneChallengeInfo`'s 3, 4 and 8, unmapped when this pass
+    read them, were mapped meanwhile in the protocol repository by their HUD reader.
+  - Not re-read, shared types earlier passes left partly checked: `ChatInfo` (the private chat
+    reply and notify carry it) and `OneoffGatherPointDetectorData` (the quick use reply's
+    detector data).
+  - Next pass, from `PlayerQuitDungeonRsp` down: the player prop change reason and nickname
+    notifies, the match notifies and replies, the game time by Lua and death zone notifies, the
+    dungeon entry, cook, compound and chat replies, the home apply result reply and notify, and on
+    through the rest of the alphabet.
+- [11-27-2026] (22:32:05) `fix/player-core-refine-auto-add-refill`, L12-6 (ACC-288), from static
+  analysis of the 7.2 client; corrects the 11-26 (00:18:12) entry:
+  - The refine page's listener (0x14AEAE6E0) is not a 1719 listener. The page's event switch
+    (0x14AD72CB0) calls it on client event 2381, and the only raiser found is the 8244 handler
+    (0x153CC0550): it shows a nonzero `retcode` (the `int32` at 0x18) and raises 2381 with
+    `retcode == 0` and the `bool` at 0x1C, the pair the listener reads before it adds the
+    pending materials (list 0x398) to the selection (0x300) and refreshes. The 26917 handler
+    (0x153CC0390) raises 1719, which only the two toast listeners take, so a 26917 reply never
+    refills the slots.
+  - The item module's reply switch (0x153CB4130) routes 26917 and 8244 to those two handlers. The
+    refine page sends 26018 (0x153CCD980, whose only caller is the prompt callback) and waits on
+    8244's event, so 26018's reply is 8244, not 26917. The request 26917 answers is not
+    recovered.
+  - `SetEquipLockStateBatchRsp` moves to 8244: the class's cmd id getter (0x14A2DB6C0) returns
+    8244 and its parser (0x14A2DB420) reads tag 72 (9) into the `retcode` at 0x18 and tag 48 (6)
+    into the `bool` at 0x1C. 26917 is left unmapped. Override entries and golden test changed,
+    the test seen failing first; the server handler is unchanged (L12-6 fixed for rerun).
+  - Events 336 and 337 on the page carry `SetEquipLockStateRsp` (28792) and a second lock reply
+    with a guid, a `bool` and a `retcode`; on the refine tab a `retcode` 0 lock of a selected guid
+    takes it out of the selection. An unlock never does, so they play no part in L12-6.
+- [11-27-2026] (22:46:20) `fix/proto-v72-field-recovery-batch-451`, five section 4 field items from
+  static analysis of the 7.2 client (and, for WLD-356, the 6.7 and 7.0 client binaries):
+  - Mapped (QST-239): `SaveMainCoopReq.temp_var_map` 4 and `normal_var_map` 5, `MainCoop`
+    `temp_var_map` 2 and `normal_var_map` 7. The writer (0x14A962820) puts 4 and 5 from the
+    request's 0x20 and 0x18 maps, which the sender (0x14EA53970) fills from the client coop data's
+    0x28 and 0x20 dictionaries. The coop data's init (0x14D22AE40) seeds 0x28 from the hangout
+    config's temp value map, whose entries carry the `isCoopVar` bool the reload (0x14D22A400)
+    tests before copying `MainCoop`'s 0x28 map back, the map official 3.4 seeds `temp_var_map`
+    from; `MainCoop`'s 2 and 7 carry the request's 4 and 5 obfuscated names. Golden tests
+    `v72_save_main_coop_req_puts_the_temp_vars_at_4_and_the_normal_vars_at_5` and
+    `v72_main_coop_puts_the_temp_vars_at_2_and_the_normal_vars_at_7`, seen failing first.
+  - Settled, nothing to map (WLD-356): the 6.7 and 7.0 clients hard-code the scene entity as
+    0x0270_0001 (about 310 immediates each, written beside the invoke's op type as 7.2 writes
+    0x9810_0001), which is the 7.2 id at shift 21, so the gate's conversion already gives those
+    clients their own id. No 6.5 or 6.6 binary was on hand; both share the 21-bit layout.
+    Test `the_7_2_scene_entity_id_is_the_one_the_6_7_and_7_0_clients_hard_code` (open-shen-protobuf).
+  - Narrowed, not mapped (GCG-104): the cmd id getters of 23608, 8159, 24510 and 6993 are
+    0x1480D8FF0, 0x14E4D6CB0, 0x152353CB0 and 0x14E86A170, but their method table slots are
+    scattered, so the classes' order gives no select or confirm pairing. The 6993 handler
+    (0x1505D28E0) copies the reply's list into the pick state only when its size matches the
+    round's `cur_pick_num` and the state's list, then raises event 1459 for whose turn it is;
+    24510 and the detail and give up replies (25599, 21488) only toast. The select and confirm
+    senders were not among the pick module functions from 0x1505D9950 to 0x1505DBD30. Round
+    count, pick numbers and candidates were not reached.
+  - Not reached (PRO-143): `GCGMsgSkillResult`'s readers. The no damage result's history reader
+    (0x1499E49D0) reads only its target and element; the case 1 reader was not among the card
+    lookup's (0x150467030) callers checked (0x14A116410, 0x14BBFC8C0). `GCGLimitsInfo`'s 4 shares
+    its obfuscated name with an enum field of two unnamed 7.2 commands, which places nothing.
+  - Narrowed (ACC-156): `AvatarEquipChangeNotify` 5724's handler (0x15167F030, 0x1516805B0)
+    rebuilds the avatar's weapon data from `SceneWeaponInfo` (0x151852F00), copying the skin at
+    0x50 (field 11) into the weapon data's 0xA0, then raises event 359; that event's three
+    listeners (0x14FCC3040, 0x1497D06B0, 0x14AD73430) are UI pages. The field model refresh was
+    not reached.

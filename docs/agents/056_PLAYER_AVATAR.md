@@ -1470,7 +1470,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   replaces the skin list and the record list, and `AvatarChangeWeaponSkinRsp`'s handler only
   writes the skin into each listed avatar's data and its weapon's; neither touches the scene
   entity, so the field model refresh must come from a scene packet. Which one, or decide on a
-  refresh.
+  refresh. Narrowed (11-27-2026, 009): `AvatarEquipChangeNotify`'s handler copies
+  `SceneWeaponInfo.weapon_skin_id` (7.2 11) into the client's weapon data and raises its equip
+  change event, but that event's listeners are UI pages; the field model path was not reached.
 - `AvatarWeaponSkinDataNotify` timestamp: recovered (11-27-2026). It is 7.2 field 7, a uint64 the
   avatar module keeps and reads only to print, as a date in seconds since the epoch, in the
   message `AvatarChangeWeaponSkinRsp` shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin with

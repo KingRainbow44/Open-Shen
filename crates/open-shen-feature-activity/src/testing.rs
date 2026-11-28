@@ -32,14 +32,15 @@ use open_shen_resources::{
     LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
     NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables,
     ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    ScoreLimitRow, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow, VintageTraderDemand,
+    WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId,
@@ -131,6 +132,8 @@ pub(crate) const VAR_MAIL: u32 = 84;
 pub(crate) const DUNGEON: DungeonId = DungeonId(4_501);
 pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
+/// `BANNER`'s score limit row, 300.
+pub(crate) const SCORE_LIMIT_300: u32 = 5_072_001;
 pub(crate) const PUSH_TIP: u32 = 5_072_001;
 pub(crate) const OTHER_PUSH_TIP: u32 = 5_073_001;
 /// An `EXPEDITION` with three daily challenges, one per `CHALLENGE_GROUPS` entry.
@@ -531,6 +534,14 @@ fn exhibition_watcher(
         trigger_config,
         progress,
         ..watcher_row(id, "", false)
+    }
+}
+
+fn score_limit_300() -> ScoreLimitRow {
+    ScoreLimitRow {
+        id: SCORE_LIMIT_300,
+        activity_id: BANNER,
+        limit_value: 300,
     }
 }
 
@@ -1045,6 +1056,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ],
         )
         .unwrap(),
+        score_limits: Table::from_rows("score limits", vec![score_limit_300()]).unwrap(),
         push_tips: Table::from_rows("push tips", tips).unwrap(),
         expedition_challenges: Table::from_rows("challenges", challenges).unwrap(),
         vintage_presents: Table::from_rows("presents", presents).unwrap(),

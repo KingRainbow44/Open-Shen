@@ -160,7 +160,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/activity.rs`: `NewActivityType` and `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias, the
   server columns written on from `server/activity_cond_server.rs`),
-  `ActivityWatcherRow`, `ScoreRewardRow`, `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
+  `ActivityWatcherRow`, `ScoreRewardRow`, `ScoreLimitRow` (the scrambled `limitValue` read as an
+  alias), `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` read as an alias), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `ExpeditionChallengeRow`,
   `ActivityMistTrialLevelRow` (with `openDay`, `trialAvatarIdList` and `statisticsIdList`),
@@ -492,8 +493,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`, `param`: official
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
-  enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail
-  and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
+  enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail,
+  score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries.

@@ -2524,3 +2524,7 @@ None.
   paths. Tests `a_killed_enemy_stays_dead_until_its_refresh_once_its_group_unloads` (game, seen
   failing first) and `a_monster_killed_before_an_unload_reads_dead_from_the_saved_group`
   (world-group). FEA-152's first in-game check stays unticked for the rerun.
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): client recovery tried and not settled. `InvestigationMonsterInfo`'s
+  bools 3 and 4 are only copied into page records whose readers were not located, so
+  `is_area_locked` stays unmapped; `GetCityReputationMapInfoRsp` replaced its city lists with a
+  list of reward-type entries holding two city sets, which needs new base types before mapping.

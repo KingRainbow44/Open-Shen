@@ -1114,7 +1114,7 @@ pub(crate) fn of_gallery(world: &World, scene: Entity, gallery_id: GalleryId) ->
   `updateGhostUid` (`ghost_uid` a gallery player, not a ghost before) and `updateGalleryResult`
   (`is_hunter_win` a boolean, kept, then the gallery's play ends its stage as a success). The two
   list updates queue the gallery info, whose `hide_and_seek_info` carries the visible and caught
-  lists (the 7.2 message is empty, so only older clients read them).
+  lists (7.2 at 1 and 2, 009's batch 11).
 - The result ends the seek: official's `endStage(1)` from the result is what ends the seek when
   the group's challenge does (`defs.duration`, 210 s on group 133002118); the map's 240 s seek
   (`stage_duration_vec[3]`, official `initStage`) is only its ceiling. So the stage length stays
@@ -2054,3 +2054,16 @@ None.
   every gallery shares that start and `prestart_moves_to_started_when_its_timer_fires` already
   pins the zero-duration case. The role banner note now names the Banner notice type, the
   duration's close timer and the probe list for the live trace (CHECKLIST L19-3).
+- [11-27-2026] (22:13:07) Hide and seek settle score, read for
+  `feat/feature-activity-hide-and-seek-score` (062 Progress 11-27 22:13): official
+  `settleHideAndSeek` adds each player's settle score list (`getSettleScoreVec` of the play's
+  series) to the hide and seek activity with `addScoreWithLimit` only when the play records
+  score, and only `startHideAndSeekByMatch` starts one that does; the draft and GM starts, the
+  only ones here, pass false, so "is_record_score is always false" above stays true and nothing
+  is built in the play. The settle itself (`HideAndSeekSettleNotify`, winners, cards, scores) is
+  not built: 7.2 has no command for that notify, and the score list reads
+  `ExhibitionScoreExcelConfig`'s display link, server-only
+  (079#exhibition-keys-series-and-displays).
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `SceneGalleryLuminanceStoneChallengeInfo` maps
+  `kill_monster_count` 4, `kill_special_monster_count` 3 and `clean_mud_count` 8, so the counts
+  the kind already fills reach the HUD; the settle info has a 7.2 type but no 7.2 command carries it.

@@ -35,6 +35,8 @@ message ActivityRecordBin {
   repeated uint32 activated_sales = 18;
   // Official `is_notify_mail_sent_`.
   bool notify_mail_sent = 19;
+  // Official `score_limit_`.
+  uint32 score_limit = 20;
 }
 
 message CondStateBin {

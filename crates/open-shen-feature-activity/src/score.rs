@@ -10,9 +10,11 @@ use tracing::warn;
 use crate::cond::update_conds;
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
+use crate::info::send_info;
 use crate::record::{Activities, ActivityRecord};
+use crate::watcher;
 
-/// For kinds; no limit applies until the score limit row's field is mapped. Returns the score.
+/// Official `addScoreWithLimit`: nothing past the limit, 0 before one is set; returns the add.
 pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount: u32) -> u32 {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return 0;
@@ -24,11 +26,33 @@ pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount
     else {
         return 0;
     };
-    record.score = record.score.saturating_add(amount);
-    let score = record.score;
+    let added = amount.min(record.score_limit.saturating_sub(record.score));
+    if added == 0 {
+        return 0;
+    }
+    record.score += added;
 
+    watcher::on_score_added(world, player, activity, added);
+    send_info(world, player, activity);
     update_conds(world, player);
-    score
+    added
+}
+
+/// Official `SET_SCORE_LIMIT`: the limit row's value; an unknown row changes nothing.
+pub(crate) fn set_score_limit(world: &mut World, player: Entity, activity: ActivityId, row: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(limit) = data.activity().score_limits.get(row) else {
+        return warn!("activity {activity:?}: no score limit row {row}");
+    };
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    let Some(record) = activities.records.get_mut(&activity) else {
+        return;
+    };
+    record.score_limit = limit.limit_value;
+
+    send_info(world, player, activity);
 }
 
 /// Rows of the activity reached by its score and not taken yet, in id order.
@@ -134,11 +158,76 @@ fn grant(world: &mut World, player: Entity, activity: ActivityId, ids: &[u32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::info::activity_info;
     use crate::testing::*;
+
+    fn limited(limit_row: u32) -> Harness {
+        let mut harness = Harness::open(BANNER);
+        set_score_limit(
+            &mut harness.world,
+            harness.player,
+            ActivityId(BANNER),
+            limit_row,
+        );
+        harness
+    }
+
+    fn score_and_limit(harness: &Harness) -> (u32, u32) {
+        let record = harness.record(BANNER);
+        (record.score, record.score_limit)
+    }
+
+    #[test]
+    fn a_score_stops_at_the_limit_and_answers_what_it_added() {
+        let mut harness = limited(SCORE_LIMIT_300);
+        let mut add = |amount| {
+            add_score(
+                &mut harness.world,
+                harness.player,
+                ActivityId(BANNER),
+                amount,
+            )
+        };
+
+        let added = [add(250), add(100), add(10)];
+
+        assert_eq!(added, [250, 50, 0]);
+        assert_eq!(score_and_limit(&harness), (300, 300));
+    }
+
+    #[test]
+    fn no_score_is_added_before_a_limit_is_set() {
+        let mut harness = Harness::open(BANNER);
+
+        let added = add_score(&mut harness.world, harness.player, ActivityId(BANNER), 100);
+
+        assert_eq!(added, 0);
+        assert_eq!(score_and_limit(&harness), (0, 0));
+    }
+
+    #[test]
+    fn a_set_score_limit_reads_its_row_and_shows_on_the_info() {
+        let harness = limited(SCORE_LIMIT_300);
+
+        let info = activity_info(&harness.world, harness.player, ActivityId(BANNER)).unwrap();
+
+        assert_eq!(score_and_limit(&harness), (0, 300));
+        assert_eq!(info.score_limit, 300);
+    }
+
+    #[test]
+    fn an_unknown_score_limit_row_changes_nothing() {
+        let mut harness = limited(SCORE_LIMIT_300);
+
+        let player = harness.player;
+        set_score_limit(&mut harness.world, player, ActivityId(BANNER), 9_999);
+
+        assert_eq!(score_and_limit(&harness), (0, 300));
+    }
 
     #[test]
     fn take_all_grants_every_reached_row_in_id_order() {
-        let mut harness = Harness::open(BANNER);
+        let mut harness = limited(SCORE_LIMIT_300);
         add_score(&mut harness.world, harness.player, ActivityId(BANNER), 250);
 
         let taken = take_all_score_rewards(&mut harness.world, harness.player, ActivityId(BANNER));
@@ -149,7 +238,7 @@ mod tests {
 
     #[test]
     fn a_score_reward_above_the_score_is_not_claimable() {
-        let mut harness = Harness::open(BANNER);
+        let mut harness = limited(SCORE_LIMIT_300);
         add_score(&mut harness.world, harness.player, ActivityId(BANNER), 150);
 
         let short = take_score_reward(

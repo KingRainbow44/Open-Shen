@@ -18,6 +18,7 @@ use crate::ids::{ActivityCondId, ActivityId};
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::sale::{self, SaleChange};
+use crate::score;
 use crate::vintage;
 use crate::vintage_booth;
 
@@ -49,6 +50,8 @@ pub(crate) enum CondAction {
     Sale(u32, SaleChange),
     /// A `MailExcelConfigData` id.
     SendMail(u32),
+    /// A `NewActivityScoreLimitExcelConfigData` id.
+    SetScoreLimit(u32),
     /// Run by the activity's kind, official's per-kind `execAction` override.
     Kind(NewActivityActionType),
     OpenVintageBooth,
@@ -104,6 +107,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::ActivateSale => CondAction::Sale(nth(params, 0)?, SaleChange::Activate),
         Action::DeactivateSale => CondAction::Sale(nth(params, 0)?, SaleChange::Deactivate),
         Action::SendMail => CondAction::SendMail(nth(params, 0)?),
+        Action::SetScoreLimit => CondAction::SetScoreLimit(nth(params, 0)?),
         Action::ForbidGroup | Action::ActiveGroup => CondAction::Nothing,
         Action::UnlockFleurFairDungeon | Action::FleurFairOpenDungeonSection => {
             return Err(ExecError::Unsupported);
@@ -293,6 +297,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::SendMail(config_id) => {
             send_notify_mail(world, uid, player, activity, config_id)
         }
+        CondAction::SetScoreLimit(row) => score::set_score_limit(world, player, activity, row),
         CondAction::Kind(action) => run_kind(world, player, activity, action),
         CondAction::OpenVintageBooth => vintage_booth::open_booth(world, player, activity),
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
@@ -503,6 +508,10 @@ mod tests {
             ),
             (exec(Action::SendMail, &["84"]), CondAction::SendMail(84)),
             (
+                exec(Action::SetScoreLimit, &["5023001"]),
+                CondAction::SetScoreLimit(5_023_001),
+            ),
+            (
                 exec(Action::OpenVintageOpenBooth, &["1"]),
                 CondAction::OpenVintageBooth,
             ),
@@ -529,6 +538,7 @@ mod tests {
             ),
             (exec(Action::ActivateSale, &[]), ExecError::BadParams),
             (exec(Action::SendMail, &["mail"]), ExecError::BadParams),
+            (exec(Action::SetScoreLimit, &[]), ExecError::BadParams),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
                 ExecError::Unsupported,

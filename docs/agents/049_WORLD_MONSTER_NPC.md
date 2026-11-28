@@ -1687,3 +1687,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   log cannot tell which. Each admit now logs the zone's count, cap and refresh stamp at debug, and
   each draw what it drew and the new count. Next: rerun the check and read those lines for zone
   260 from the teleport on.
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): open question 1 is closed: the version dump names every field of the
+  route and route point types `SceneEntityAiInfo` 9 carries, all at base's numbers, so WLD-321
+  waits only on its in-game checks.
