@@ -70,7 +70,7 @@ pub struct WatcherConfig {
     pub trigger: TypeName<WatcherTriggerType>,
     /// `paramList`, empty strings for unused slots.
     pub params: [Box<str>; TRIGGER_PARAM_COUNT],
-    /// The target, at least 1.
+    /// The target; 0, as official, is finished the moment it is added.
     pub progress: u32,
 }
 
@@ -79,7 +79,7 @@ impl WatcherConfig {
         Self {
             trigger: trigger.trigger.clone(),
             params: trigger.params.clone(),
-            progress: progress.max(1),
+            progress,
         }
     }
 
@@ -208,9 +208,9 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_target_counts_as_one() {
+    fn a_zero_target_stays_zero() {
         let trigger = TriggerConfig::default();
 
-        assert_eq!(WatcherConfig::new(&trigger, 0).progress, 1);
+        assert_eq!(WatcherConfig::new(&trigger, 0).progress, 0);
     }
 }

@@ -4984,3 +4984,25 @@ entry, set through admin):
   `a_save_from_before_the_finished_set_loads_a_watcher_at_its_total_as_finished`. The drop and
   climb back test was seen failing first; the others assert the set the old gate lacked, and the
   auto claim at add is a guard the old gate already met.
+- [11-28-2026] On `fix/player-watcher-zero-total`: the engine floor the entry above kept is gone
+  (061): official 3.4 has no floor, so 1517701 (activity 5177, the only in-use 7.2 activity
+  watcher with no `progress`) is finished the moment it is added and goes through
+  `on_progressed` as any first finish: the finished set, `ActivityUpdateWatcherNotify` at 0 of 0
+  (official `fillWatcherProto` shows a finished watcher at its total) and, for an auto-grant row,
+  the claim. `watcher_info` and `restore_finished` read the row's `progress` directly. The two add
+  tests now use 1517701's shape (`PLAYER_LEVEL` 5, no `progress`, the player below level 5 so no
+  refresh can finish it): `a_watcher_finished_when_added_reaches_the_client_once` and
+  `an_auto_grant_watcher_finished_when_added_is_claimed`, both seen failing first. In-game check
+  under FEA-233, not run.
+- [11-28-2026] Review fix on `fix/player-watcher-zero-total`: `restore_finished` marked a watcher
+  with no `progress` finished on any save holding it (`cur >= 0`), so a save made under the old
+  floor (1517701 at 0 of 1, outside the finished set) lost its `ActivityUpdateWatcherNotify` and,
+  for an auto-grant row, its claim. It now skips a total of 0, which finishes through its add.
+  Test `a_save_from_before_the_finished_set_finishes_a_watcher_with_no_progress_through_its_add`,
+  seen failing first. The fixture comment names 5177's real type
+  (`NEW_ACTIVITY_FURNITURE_BROADCAST`, base kind here, as no kind module claims it) and 1517702
+  as a test-only twin. The 7.2 pack holds no schedule for 5177 (`ActivitySchedule` is empty and
+  no client table names one), so FEA-233's `5177001` is a free calendar id in the house pattern.
+  Left as is: an auto-grant watcher's first finish sends `ActivityUpdateWatcherNotify` twice, once
+  from `on_progressed` and once from `take_watcher_reward` (follow-up).
+

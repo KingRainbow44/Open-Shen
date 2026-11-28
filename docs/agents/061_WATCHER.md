@@ -121,7 +121,7 @@ impl WatcherId { pub const fn new(kind: WatcherKind, id: u32) -> Self; }
 pub struct WatcherConfig {
     pub trigger: TypeName<WatcherTriggerType>,
     pub params: [Box<str>; 5],       // paramList, empty strings for unused slots
-    pub progress: u32,               // target, at least 1
+    pub progress: u32,               // target; 0 is finished at add, as official
 }
 
 pub struct WatcherProgress { pub cur: u32, pub total: u32, pub status: WatcherStatus }
@@ -146,7 +146,8 @@ pub(crate) struct WatcherIndex(BTreeMap<WatcherTriggerType, BTreeSet<WatcherId>>
 ```
 
 `WatcherStatus` is `Finished` exactly when `cur >= progress`: official `isFinished` keeps no
-flag.
+flag, and `getTotalProgress` has no floor, so a row with no `progress` is finished the moment it
+is added and reports so through the add's `WatcherProgressed`.
 
 ### Owner API (`api.rs`)
 
@@ -335,7 +336,10 @@ use client-mode triggers, and the server has no way to recompute them.
 
 Global watchers are owned by this crate: the 973 rows of `GlobalWatcherConfigData` (120
 `isDisuse`, never added). A finished global watcher is never added again. Disabling one (its
-predicate stopped holding at login) keeps its progress dormant for a later enable.
+predicate stopped holding at login) keeps its progress dormant for a later enable. A row with no
+`progress` retires inside its own enable, so the client gets one `WatcherChangeNotify` with it
+removed; official lists it new first, since its finish event is queued behind the caller's
+notify, and the net is the same.
 
 1. At `PlayerPhase::Login` each row whose `predicateConfigs` all hold is added as
    `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`);
@@ -932,11 +936,12 @@ Unit tests:
   `finish_completes_a_watcher_below_its_target`, `remove_drops_progress_and_the_index_entry`,
   `a_dormant_watcher_regains_saved_progress_on_add`,
   `re_adding_a_watcher_already_at_its_target_reports_it_finished`,
+  `a_watcher_added_with_a_zero_target_reports_it_finished_at_once`,
   `an_unsupported_kind_never_progresses`.
 - Step rules (`api.rs`): `progress_runs_past_the_target_as_official`,
   `max_keeps_the_larger_value`, `progressed_is_emitted_only_on_change`,
   `the_default_report_matcher_takes_an_empty_param_as_any`.
-- `state.rs`: `a_kind_code_round_trips`, `params_read_as_ids`, `a_zero_target_counts_as_one`.
+- `state.rs`: `a_kind_code_round_trips`, `params_read_as_ids`, `a_zero_target_stays_zero`.
 - `input.rs`: `an_obtain_becomes_item_counts`, `a_forge_return_never_reaches_the_watchers`,
   `a_promotion_reads_as_one_level_up`.
 - `table.rs`: `handler_table_is_sorted_and_unique`, `every_entry_is_an_official_3_4_type`,
@@ -2632,3 +2637,31 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   finished set (official `finished_watcher_id_set_`), so `WatcherProgressed.before` had no reader
   and is gone again with its two tests. `saved_progress` reads a dormant watcher's saved progress
   before its owner re-adds it (062's restore of saves made before its finished set).
+- [11-28-2026] On `fix/player-watcher-zero-total`: `WatcherConfig::new` no longer floors a total
+  at 1. Official 3.4 has no floor (`getTotalProgress` returns the row's `progress`, `isFinished`
+  compares `progress_ >= total`), and `addWatcher` fires `fireWatcherProgressUpdateEvent` for a
+  watcher finished at add, so a total of 0 finishes there through each owner's usual finish:
+  activity (`onWatcherProgressUpdate` on `is_finished`: the finished set, the auto claim, the
+  notify; 1517701 of activity 5177), achievement (`progress <= cur_progress`), battle pass,
+  investigation and global (`is_finished`, a global retiring with its push tips). Quests own no
+  watcher, official or here. In the 7.2 pack only 1517701 (activity), 12049401 (activity,
+  disused) and 20 disused globals have no `progress`. No reader divides by a total or reads 0 as
+  unset. Tests `a_zero_target_stays_zero`,
+  `a_watcher_added_with_a_zero_target_reports_it_finished_at_once` and
+  `a_global_watcher_with_no_progress_retires_when_enabled` here, and per owner 062's two add
+  tests (now on 1517701's shape), feature-achievement
+  `an_achievement_with_no_progress_finishes_at_spawn`, feature-shop
+  `a_mission_with_no_progress_starts_finished` and feature-exploration
+  `an_investigation_target_with_no_progress_finishes_at_login`, each seen failing first.
+- [11-28-2026] Review fix on `fix/player-watcher-zero-total`: enabling a global with no
+  `progress` sent two `WatcherChangeNotify` removing it, `finish` inside the add and then the
+  caller's announce of the enabled list. `enable` now reports only a row still live after its
+  add. Official `internalEnableGlobalWatcher` reports success and `onFinishQuest` announces it
+  new, then the queued `WatcherProgressUpdateEvent` retires it; ours finishes inside the add, so
+  one removal is what is left. The catalog notify at login stays as is: official
+  `PlayerAranaraCollectionComp::onWatcherProgressUpdate` sends
+  `CataLogNewFinishedGlobalWatcherNotify` on every finish, at login too, and its `notifyAllData`
+  lists it again. Test
+  `a_global_watcher_with_no_progress_retires_when_enabled` now enables the row through a quest
+  finish after the burst (pack row 7006 on quest 35102) and asserts the one notify, seen failing
+  first.

@@ -100,6 +100,8 @@ pub(crate) const OLD_MISSION: u32 = 1003;
 pub(crate) const CROSS_MISSION: u32 = 1004;
 pub(crate) const CYCLE_MISSION: u32 = 1005;
 pub(crate) const DISUSED_MISSION: u32 = 1006;
+/// `TWO_PLAN_SCHEDULE`'s, with no `progress`: finished the moment its watcher is added.
+pub(crate) const ZERO_MISSION: u32 = 1007;
 /// Level 1: 10 gems free, one limited item and a gem paid. Level 2: 5 gems free.
 pub(crate) const FREE_REWARD: RewardId = RewardId(50001);
 pub(crate) const PAID_REWARD: RewardId = RewardId(50002);
@@ -378,6 +380,10 @@ fn battle_pass_tables() -> ShopTables {
         BattlePassMissionRow {
             is_disuse: true,
             ..mission(DISUSED_MISSION, Schedule, SCHEDULE)
+        },
+        BattlePassMissionRow {
+            progress: 0,
+            ..mission(ZERO_MISSION, Schedule, TWO_PLAN_SCHEDULE)
         },
     ];
     let reward = |index_id, level, free: &[RewardId], paid: &[RewardId]| BattlePassRewardRow {

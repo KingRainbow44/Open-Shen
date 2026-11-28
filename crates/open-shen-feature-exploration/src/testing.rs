@@ -123,6 +123,8 @@ pub(crate) const TARGET_LOCKED: u32 = 2001;
 /// In `CHAPTER_HOME`: the city at levels 2 and 3, as the handbook's statue targets.
 pub(crate) const TARGET_CITY_2: u32 = 4001;
 pub(crate) const TARGET_CITY_3: u32 = 4002;
+/// In `CHAPTER_LEVEL`, with no `progress`: finished the moment its watcher is added.
+pub(crate) const TARGET_ZERO: u32 = 3001;
 
 /// The city's statue scene; `AREA_1` and `AREA_2` are its level 1 areas.
 pub(crate) const CITY_SCENE: u32 = 3;
@@ -1151,6 +1153,10 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         target(TARGET_LOCKED, CHAPTER_2),
         city_target(TARGET_CITY_2, 2),
         city_target(TARGET_CITY_3, 3),
+        InvestigationTargetRow {
+            progress: 0,
+            ..target(TARGET_ZERO, CHAPTER_LEVEL)
+        },
     ];
     let level_20 = MapMarkCreateCondition {
         condition_type: MapMarkConditionType::PlayerLevelAtLeast,
