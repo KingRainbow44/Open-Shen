@@ -1002,6 +1002,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   as official holds it, and the 12 such steps with no accept row (600210, 2401108, 7493501,
   7604801, 7605501, 7614001, 7666101, 7666501, 7666901, 7713414, 7731601 and 7906101).
   Recoverable per step as for B7, one account per dialog choice.
+- [11-28-2026] plan 080 B7 widened: 13 more `Inferred` rows give `LOGIC_OR` to finish lists of
+  talks that clash only under their own begin comb or over several vars at once (080, "Branch talk
+  combs"; official 3.4 has `LOGIC_OR` on all 125 lists of the widened shape it holds), 76085's
+  7608502 among them (test run L24-1). Still missing: the accept of 76085's hidden plot steps
+  7608504 to 7608506, which the rows accept on 7608502's finish though the client reports their
+  `FINISH_PLOT` during talk 7608502, and the comb of 7608503's finish list (three talks and a
+  `QUEST_STATE_EQUAL`). Recoverable from one account playing 76085: the `QuestListUpdateNotify`
+  (down, 24303) run after 7608501's finish shows whether 7608504 to 7608506 are accepted with
+  7608502, and the burst after the outcome talk shows whether 7608503 finishes on it alone.
 
 ### Post-3.4 quest, talk and watcher server types
 

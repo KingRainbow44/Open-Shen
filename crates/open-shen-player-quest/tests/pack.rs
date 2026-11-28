@@ -1486,6 +1486,47 @@ fn each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone() {
     assert!(open.is_empty(), "steps left open: {open:?}");
 }
 
+/// Plan 080 B7 widened: talks that clash only under an `ETCOR` begin comb or over several vars.
+const B7_WIDENED_STEPS: [u32; 13] = [
+    1600406, 2400802, 2400806, 2400807, 2400811, 2400812, 2400816, 2400901, 7402506, 7402507,
+    7608502, 7609308, 7609309,
+];
+
+#[test]
+fn no_step_with_an_accept_row_reads_and_over_talks_no_var_state_begins_together() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = shape(data.quest());
+
+    let left: Vec<&ShapeFinding> = found
+        .iter()
+        .filter(|finding| finding.kind == ShapeKind::VarBranchAnd)
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn each_widened_b7_step_finishes_on_the_last_talk_of_its_list_alone() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let mut open = Vec::new();
+    for step in B7_WIDENED_STEPS.map(QuestId) {
+        let sub = data.quest().subs.get(step).unwrap();
+        let last = sub.finish_cond.last().unwrap();
+        let talk = TalkId(u32::try_from(last.params[0]).unwrap());
+
+        if !finished_by_talk(&data, step, talk) {
+            open.push(step);
+        }
+    }
+
+    assert!(open.is_empty(), "steps left open: {open:?}");
+}
+
 /// `step`, forced past every chapter's level, finishes on `talk` alone, or ends its main with it.
 fn finished_by_talk(data: &Arc<ResourcePack>, step: QuestId, talk: TalkId) -> bool {
     let (registry, mut world, mut react) = server(data.clone());
