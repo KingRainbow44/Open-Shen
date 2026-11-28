@@ -5444,3 +5444,39 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `v72_investigation_monster_info_carries_the_refresh_interval_at_13` and
   `v72_investigation_monster_info_carries_the_boss_chest_max_at_14`, seen failing first. The
   generator's `--check` passes on the current dump with the three overrides.
+- [11-28-2026] (06:54:57) `fix/proto-v72-field-audit-batch-23`, PRO-148's batch 23: the fields
+  batch 22 left unmapped, read through the sibling messages that share their names, by static
+  analysis of the 7.2 client. Nothing was settled, so no override, v72 line or golden test changes;
+  the server's fills stay off the wire as before.
+  - `SceneGalleryCoinCollectInfo` 1 and 2, left unmapped. The settle class that shares both names
+    (`level_id` 1, `is_new_record` 5, the info's 1 at its 4 and 2 at its 2) has no cmd id in the
+    maintainer-supplied 7.2 version dump, and no command there carries 7.1's settle cmd id 27228
+    (AstaPS lists the 7.2 one as unknown), so the 7.2 client receives no coin collect settle
+    and no reader of it exists. The info's apply (0x151F3E380) stores 2 then 1 at 0x2DC and 0x2E0
+    and raises UI event 1528 (7.1's `CoinCollectGalleryInfoUpdate` shifted by the six events 7.2
+    adds before it); the start (0x151F60CB0) puts two start values beside them, and the one getter
+    (0x151F61290) hands all 16 bytes to script, so the HUD that reads them is not native code.
+  - `SceneGalleryEffigyChallengeV2Info` 3 and 4, left unmapped. `SceneGalleryTeamChainInfo`'s
+    apply (0x151F4A660) stores the team chain info's 2, 3, 4, 1 and 5 at 0x2EC to 0x2FC and raises
+    UI event 1552 (7.1's `UpdateTeamChainGalleryNotify`); the 7.1 client has no native in-level team
+    chain page (its team chain `Mono*` types are the entry, level, detail, exchange and selection
+    pages). The effigy apply (0x151F44DB0) stores 1 to 5 in field order, which is not base's order
+    (2 is `t_remain_use_time`), so the team chain module's order says nothing about 3 and 4. The
+    kills text both pages fill as {0} and {1} keeps its template key out of every text map at hand.
+    A live capture of one effigy or team chain run would settle both.
+  - `BargainSnapshot` 7 and 9, left unmapped. Every caller of the bargain module's record lookup
+    (0x1485242D0) was read: the dialog setup (0x14834C3B0) reads the mood at 0x1C and the config's
+    derived value at 0x28 for the slider, the offer reply (0x148522870), the result step
+    (0x1485249F0) and the page opener (0x148524560, reached from 0x150F0C1D0, 0x153E52A00 and
+    0x153EA7CE0) read only the mood and the config, and 0x153EA76E0 only tests the record exists.
+    None reads 9 (0x18) and only the quest conditions 35 to 37 read 7 (0x24), as batch 22 found.
+    7.1's `MonoBargainDialog` has `_minPrice`, `_maxPrice` and `_expectedPrice` texts; the 7.2
+    setup fills the dialog from the config and the 0x28 value. Starlight-Protocol's 6.5 names them
+    (`price_low_limit` 12, `expected_price` 8), but neither 7.2 name (7 `HBKADCBMOCK`, 9
+    `AMCMGAAIJJE`) appears in the 6.5, 6.6 or 7.0 name tables, whose names change every version,
+    and AstaPS sets its two 7.0 names with no reader behind the choice. Official 3.4 sets
+    `price_low_limit` to `expected_price` minus the config's space, so a capture where the two
+    differ would settle both.
+  - PRO-148's partial line no longer says `AbilityAppliedModifier` 16, `AbilityAttachedModifier`
+    6, `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 stay bools: protocol main types all
+    four as `ModifierSource` (`fix/proto-v72-modifier-source-rest`, in the batch 21 entry).
