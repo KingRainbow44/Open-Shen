@@ -62,7 +62,7 @@ use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::{SceneInitFinished, SceneTagChanged};
+use open_shen_world_scene::events::{EnteredScene, SceneInitFinished, SceneTagChanged};
 use open_shen_world_scene::ids::SceneTagId;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -87,6 +87,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(dungeon_items_obtained);
     r.on_event(tracked_monster_died);
     r.on_event(tracked_groups_replaced);
+    r.on_event(daily_investigation_on_entry);
     r.on_request(on_get_investigation_monster);
     r.on_intent(notify_offering_group);
     r.on_intent(city_action_requested);
@@ -1303,6 +1304,13 @@ fn tracked_monster_died(world: &mut World, event: &MonsterDied) {
         let here = WorldFacts::of(world, player).scene_id == tracked.scene_id;
         here && (tracked.scene_id, tracked.group_id, tracked.monster_id) == killed
     });
+}
+
+fn daily_investigation_on_entry(world: &mut World, event: &EnteredScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    investigation::on_entered_scene(world, player);
 }
 
 /// Official `onGroupsReplaceEvent`.
