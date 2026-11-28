@@ -81,6 +81,7 @@ src/item/grant.rs      grant, grant_or_mail, grant_with_stack_limit, check_grant
                        loose_exceeded
 src/item/pay.rs        check_cost, check_equip_cost, CostToken, pay
 src/item/limits.rs     BagLimits, capacity checks
+src/item/output_limit.rs  ItemLimitRecords, the item output caps check and filter
 src/item/notify.rs     StoreBatch, flush_store (react system), flush_item_notifies, item_proto,
                        notify_all
 src/item/weapon.rs     weapon upgrade, promote, refine: pure math and handlers
@@ -296,14 +297,18 @@ pub struct ActionReason {
     pub reason_type: ActionReasonType,
     pub is_show_check_add_item_exceed_limit_notify: bool,
     pub item_exceed_msg_type: ItemExceedLimitMsgType,
+    /// The output caps the grant counts against (output caps below); `NONE` caps nothing.
+    pub item_limit: ItemLimitType,
 }
 impl ActionReason {
     /// Shown, with the default message type, as the official constructor sets them.
     pub const fn new(reason_type: ActionReasonType) -> Self;
+    /// Official `ActionReason(reason, limit_type)`.
+    pub const fn limited(reason_type: ActionReasonType, item_limit: ItemLimitType) -> Self;
 }
 impl From<ActionReasonType> for ActionReason;
 
-/// Adds everything; bag limits are not checked. Never fails: unknown ids are reported.
+/// Adds all but lines past an output cap; bag limits are not checked. Unknown ids are reported.
 pub fn grant(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
     -> GrantReport;
 /// Past every bag limit; a weapon at its given level, or an artifact with rolled stats.
@@ -531,6 +536,48 @@ in-game check of the bag screen confirms the client shows the same numbers. Soft
 checks above; hard limits are where `grant` loses items. `weight` is
 `CONST_VALUE_PACK_MAX_WEIGHT` (30000), sent for the bag screen only. Trial and mirror equipment
 (`TrialEquip`) is not counted.
+
+### Item output caps (`output_limit.rs`)
+
+Official `ItemLimit`: each `ActionReason` names an `ItemLimitType` (`item_limit`, `NONE` by
+default; `ActionReason::limited` is official's two-argument constructor), and the pack's
+`ItemTables::item_limits` (the `Server/ItemLimit` and `Server/OutputControlLimit` overlays,
+official 3.4 rows, 079 "Item output limits") gives that type its caps per `ItemLimitKey` (official
+`ItemIndexKey`: the item type with the item id, or the rank for a weapon or an artifact) and its
+refresh.
+
+```rust
+/// Official `item_limit_record_map_`: per limit type, what it handed out since its last refresh.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ItemLimitRecords(pub BTreeMap<ItemLimitType, ItemLimitRecord>);
+pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<ItemLimitKey, u32> }
+```
+
+- `NONE`, `UNLIMITED`, `GM` and a type with no row are never capped or counted (official
+  `isNeedCheckItemLimit`; official's `checkAddItemBatch` refuses an unset type with 649, which
+  here is every source not yet given its type, so unset means uncapped (agent)).
+- Before each use the record is refreshed as official `refreshItemLimitRecord`: a daily type
+  starts again after the region's reset (`DailyRules`), a weekly one after Monday's, a monthly one
+  after the first's; `PERSISTENT` and `NONE` never.
+- A line is forbidden when its held count plus the line passes twice its cap and its row sets
+  `isForbidOutput` (official `checkIsItemLimitValid` then `isCanForbidItemOutput`). Past the cap
+  alone official only alerts, which is not built.
+- `check_grant` first answers `ITEM_EXCEED_OUTPUT_LIMIT` (649) when any line, each alone against
+  the record, is forbidden, as official `checkOutputLimitBeforeCheckAddItemBatch`; it counts
+  nothing. `check_loose` does not check, as official `checkFrontLooseAddItemBatch`.
+- `grant` first runs official `checkOutputLimitAndModifyItemParams`: lines in order, before equal
+  ids merge; a forbidden line goes whole to `GrantReport.lost`, every other line under a cap adds
+  to the record. Only capped keys are counted (agent: official counts every key, which nothing
+  reads).
+- Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
+  off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the drop
+  time filter (`checkOutputLimitAndModifyItemParamsOnDrop`), the alerts and their white lists, and
+  official's per-source output control counts (`OutputControlLimitData`'s count columns).
+- Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
+  (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (`ITEM_LIMIT_BLOSSOM_CHEST_DROP`) and the Realm
+  Currency collect (`ITEM_LIMIT_HOME_RESOURCE`). Common chests (the `ChestDrop` row's
+  `sourceType`, else the scene type and one-off fallback of official `getGadgetItemLimitType`),
+  monster drops, boss chests, statues, investigations and activities still pass none.
 
 ### Store notifies and their order (`notify.rs`)
 
@@ -1037,7 +1084,7 @@ is shared; checked against the 7.2 dump).
 
 Tag `player-core/items`, scope `Player`, schema 1. `changed`:
 `changed_on_root::<ItemStacks>`, `ItemHistory`, `ItemCooldowns`, `CurrencyDebt`,
-`MaterialDeletes`, `DeleteReturns`, or `changed_on_objects::<Weapon>`,
+`MaterialDeletes`, `DeleteReturns`, `ItemLimitRecords`, or `changed_on_objects::<Weapon>`,
 `Reliquary`, `EquipLock`. The tag claims every weapon and artifact entity it lists
 (`LoadCx::claim`); `TrialEquip` entities are skipped on save.
 
@@ -1052,7 +1099,10 @@ message ItemCompBin {
   map<uint32, DeleteBatchesBin> deletes = 7;      // expiring material id to its batches
   map<uint32, uint32> deleted_owed = 8;           // DeleteReturns.deleted
   map<uint32, uint32> returns_owed = 9;           // DeleteReturns.returns
+  map<uint32, ItemLimitRecordBin> item_limits = 10;  // limit type code to its record
 }
+message ItemLimitRecordBin { fixed64 last_refresh_ms = 1; repeated ItemLimitCountBin counts = 2; }
+message ItemLimitCountBin { uint32 item_type = 1; uint32 index_value = 2; uint32 count = 3; }
 message DeleteBatchesBin { map<uint32, uint32> count_by_delete_time = 1; }  // Unix seconds
 message StackBin { uint32 item_id = 1; fixed64 guid = 2; uint32 count = 3; }
 message WeaponBin { fixed64 guid = 1; uint32 item_id = 2; uint32 level = 3; uint32 exp = 4;
@@ -1945,3 +1995,6 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   the copy's lock (691) and its `checkSubItem` maps any failure to -1, as `awaken.rs` already
   did. `WeaponPromoteReq` pays no equipment. No client message changes visibly, so no in-game
   check.
+- [11-28-2026] ACC-101: the item output caps (`output_limit.rs`, section above): `ActionReason`
+  carries `item_limit`, `check_grant` answers 649 and `grant` cuts forbidden lines, the counts
+  save in `ItemCompBin.item_limits`; the caps are official 3.4 rows in the pack.

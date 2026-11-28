@@ -338,7 +338,12 @@ pub enum InteractReward { None, Drop { drop: DropId, count: u32, owner_items: It
                           Items { items: Vec<ItemCount>, limit: ItemLimit } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ItemLimit { None, Chest, Gather, EnvAnimal }   // passed to player-core's limits
+pub enum ItemLimit { None, Chest, BlossomChestDrop, Gather, EnvAnimal }
+impl InteractReward {
+    /// The seam's `ActionReason::limited` code: `GATHER`, `ENV_ANIMAL`, `BLOSSOM_CHEST_DROP`;
+    /// `Chest` and `None` give `NONE` until a chest's own code is built (055 output caps).
+    pub const fn item_limit(&self) -> ItemLimitType;
+}
 
 #[derive(Debug)]
 pub struct InteractPlan {

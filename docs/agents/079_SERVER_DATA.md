@@ -689,9 +689,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Item output limits
 
 - **Plans:** `032_GAME_SEAM.md`, `055_PLAYER_ITEM.md` (`open-shen-player-core`).
-- **Missing:** official `ItemLimitData`, `OutputControlLimitData`, `ItemLimitConstValueData`,
-  `ItemLimitWhiteListData` and `TagArrangeLimit`: the daily and total caps on what chests,
-  gathering, monsters and activities hand out. `ItemLimit` is not applied today.
+- **Missing:** the caps (`ItemLimitData`) and refresh types (`OutputControlLimitData`) of items
+  and item limit types newer than 3.4, which the pack's `Server/ItemLimit` and
+  `Server/OutputControlLimit` (the official 3.4 rows) lack, so those are never capped; the output
+  control count columns of `OutputControlLimitData`, `ItemLimitConstValueData`,
+  `ItemLimitWhiteListData` (alerts only) and `TagArrangeLimit`.
 - **Why server-side:** server excel only; the client sees just the reduced reward.
 - **Packets:** `ItemAddHintNotify` (down, 5662) and `DropHintNotify` (down, 24196) over a long
   farming session; `PlayerStoreNotify` (down, 20892) at login for the starting counts.
@@ -703,6 +705,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-28-2026]` 062: the op activity daily double limit (official `checkDropBonus`) uses 3.4's
   `LIMIT_CONST_VALUE_DAY_BONUS_COUNT` of 3, both bonus output switches on, as code constants
   until the pack carries `ItemLimitConstValueData`.
+- `[11-28-2026]` 055: the caps are applied (ACC-101) from the pack's official 3.4 rows; only
+  newer items and limit types stay uncapped.
 
 ### Gather respawn and gather point lists
 
