@@ -1039,7 +1039,8 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
    `Added` and `Changed`. Keep the rebuild and accept that resync burst? Recommended: keep it;
    panics are rare, a reused schedule skips systems, and the burst is the same full sync a
    reconnect gets. Alternative: keep the schedules and clear only the executor's completed bits,
-   which bevy 0.20.1 has no API for.
+   which bevy 0.20.1 has no API for. Answered (human, 11-28-2026): "Keep (recommended)". Both
+   schedules are still rebuilt after a panic, as built.
 5. A deferred closure that defers itself again, or a timer callback that schedules a zero-delay
    timer each time, keeps its world busy forever: a deferred closure's own `defer` runs in the
    same drain (World task, above), and timer wakes come first in the loop. Cap the drain per wake?
