@@ -1470,3 +1470,15 @@ None.
     replaced share, and `DungeonLeft`'s `unlock_without_sync` drops the quest lock with it, as
     the seam does not track which lock is held.
   Not run in-game (ACC-186).
+- [11-28-2026] (12:45:00) PLT-153 follow-up on `feat/player-core-mp-team-saved`: the in-game run saw
+  a guest's co-op share lost over logout and rejoin, rebuilt from the selected team. That is
+  official 3.4: `PlayerAvatarCompBin` saves only `team_map`, `cur_team_id`, `cur_avatar_guid` and
+  the temp list, and `PlayerMpCompBin` only the mp settings, so no bin holds the share.
+  `onChangeMpTeamAvatarReq` writes it to the host world's `SceneTeam` alone, `onPlayerLeave` erases
+  the guest's entry, and on the next entry `initEnterSceneAvatar` finds the entry empty and takes
+  `getCurAvatarTeamWithTempAvatar`, which `resizeAvatarTeam` cuts to the share. A login alone
+  enters the selected team. `onSetUpAvatarTeamReq` is allowed in co-op and writes `team_map`, so a
+  selected team edited as a guest is saved, as is `cur_team_id` from `onChooseCurAvatarTeamReq`
+  (which skips the scene team sync in co-op). Here `MpTeam` is unsaved and `follow_world_facts`
+  seeds it from the selected team at co-op start, which matches; no code changed. The PLT-153
+  check is reworded to the official behaviour (still unticked).
