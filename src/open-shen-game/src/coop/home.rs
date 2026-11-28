@@ -251,7 +251,7 @@ pub(crate) fn on_conflicting_homes(env: &RuntimeEnv, owners: &[u32]) {
     }
 }
 
-/// No save and no release: node now vouches for the winning game's copy (033).
+/// No save and no release: node now vouches for the winning game's copy.
 async fn drop_home(env: &RuntimeEnv, owner: Uid, epoch: Option<u64>) {
     let _last = env.homes.lock(owner).await;
     let Some(home) = hosted(env, owner) else {
