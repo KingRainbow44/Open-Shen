@@ -1120,14 +1120,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   never raises it), `MP_PLAY_*` and `REACH_MP_PLAY_*` (051; the scene play owner check and start
   invite are mapped since 11-24-2026, 21411 and 22320, their handlers are not built), the custom
   dungeon and music game kinds (073, stubs only), `CAPTURE_ANIMAL` (072 open question) and the
-  miracle ring kinds (072, stub-only widget) and `UNLOCK_SPECIFIC_FORGE_OR` (068, no row fixes
-  its slot). `RAND_TASK` is built (Progress, 11-26 15:36).
+  miracle ring kinds (072, stub-only widget). `RAND_TASK` is built (Progress, 11-26 15:36), and
+  `UNLOCK_SPECIFIC_FORGE_OR` (068, FEA-100, Progress 11-26).
 - [ ] M8 battle pass activity kinds (QST-181): the 58 3.4 activity kinds only 7.2 battle pass
   missions use, each a `Leaf` entry its 062 play reports, tests first.
   `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` is built; `..._FINISH_ALL_ONEOFF_DUNGEON` gets no
   entry (3.4 never raises it); `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` is built on the official
-  reading of 062's open question, pending its confirmation (Progress, 11-26 17:29); the rest
-  wait on their plays (Progress, 11-26 17:00).
+  reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
+  `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359); the rest wait on their plays (Progress, 11-26
+  17:00 and 11-27 20:41).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2511,3 +2512,22 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `a_gather_gadget_mined_by_an_avatar_is_no_gather` pins it (seen failing with the death routed
   through `gather`). The in-game check now presses F on point 804002 of group 133104804 (point
   type 2025, area 2).
+- [11-27-2026] (20:41:11) QST-181 against main on `fix/player-quest-pattern-level-and-owner-kinds`,
+  leaving `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` and the hide and seek score to
+  `feat/player-quest-watcher-routes-2`. No other kind it lists has its owner's event on main, so
+  nothing new is routed:
+  - `MP_PLAY_BATTLE_WIN` and `MP_PLAY_GROUP_STATISTIC` hear official
+    `ScenePlayBattleSettleEvent`, `REACH_MP_PLAY_SCORE` and `REACH_MP_PLAY_RECORD`
+    `ScenePlayBattleSettleResultEvent` (`BaseScenePlayBattle`). 051's mp play owner check, start
+    and guest reply are on main, but world-play's scene play battle calls still answer for a
+    battle no 7.2 player can start, so nothing settles.
+  - The 3.4 custom dungeon kinds (create, publish, play another's, official coin and finish)
+    have no custom dungeon play on main, only 073's starred and team requests; 3.4 has no music
+    game kind. The miracle ring is a widget kind answered but never built, and `CAPTURE_ANIMAL`
+    still awaits 072's ruling.
+  - The battle pass activity kinds: no 062 play landed since 11-26 17:00 but the arena levels,
+    the treasure map detail and the Irodori chess entry stub, none of which raises a listed
+    kind. Spot checks: expedition paths (`checkAndDealWithFinishedPath`), snowman edits, the
+    treasure seelie chests and the summer time races are still absent.
+  - Stale lines fixed: `UNLOCK_SPECIFIC_FORGE_OR` is built (068, FEA-100) and
+    `FINISH_DAILY_DELIVERY_NUM` too (FEA-359), so 54 battle pass kinds wait, not 55.
