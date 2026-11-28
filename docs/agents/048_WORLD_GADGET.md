@@ -518,8 +518,9 @@ pub enum ChestKind { Common, Boss, Blossom }
 
 Official 3.4 `BossChestComp` (`gameserver/src/gadget/boss_chest_comp.cpp`) with
 `Monster::dropDie`'s boss half and `PlayerSceneComp`'s take counts, for chests outside dungeons.
-A boss chest in a dungeon scene keeps refusing as before: its take count is the dungeon serial's
-(`PlayerDungeonComp::refreshAndGetBossChestTakeNum`, `DungeonSerialConfig.max_take_num`), 050's.
+A boss chest in a dungeon scene is the same component; its take count is the dungeon serial's
+(`PlayerDungeonComp::refreshAndGetBossChestTakeNum`, `DungeonSerialConfig.max_take_num`) and a
+guest's world level is not checked there (050 "Boss chests in dungeon scenes").
 
 ```rust
 /// 019's `GadgetScript::boss_chest`: `boss_chest = { monster_config_id, resin, life_time, take_num }`.

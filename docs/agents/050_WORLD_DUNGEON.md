@@ -680,6 +680,47 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
 - `apply` inserts the uid into `StatueClaims`, raises `GroupEvent::DungeonRewardGet` with the uid,
   and emits `DungeonStatueClaimed { uid, dungeon_id }`.
 
+#### Boss chests in dungeon scenes (DUN-44)
+
+A weekly boss domain's reward is no statue but its group script's `boss_chest` gadget (Childe's
+220034001 config 1032: `resin = 60, life_time = 1800, take_num = 1`, `drop_tag = "公子"` at the
+boss's level). Official 3.4 makes it the same `BossChestComp` as outside dungeons (048 "World
+boss chests"): the same `start`, `onBossMonsterDie`, `interact` and drop at the dead level. Only
+these parts read the dungeon, so they are all this section builds:
+
+- `interactCheck` skips the guest world level refusal in a `SCENE_DUNGEON` scene; the rest of its
+  order holds (lock, life, qualification, taken, then the take count).
+- `isTakeNumValid` and `updateTakeNum` count per dungeon serial, not per chest: official
+  `PlayerDungeonComp::refreshAndGetBossChestTakeNum(dungeon)` reads the dungeon row's `serialId`,
+  restarts that serial's `take_num` once its `take_time` is in an earlier week, and the claim is
+  refused with `BOSS_CHEST_WEEK_NUM_LIMIT` at or above the serial row's `maxTakeNum` (or with no
+  dungeon or serial row). `addBossChestTakeNum` adds one and stamps now; it raises no watcher
+  event and no all-time total, unlike the open-world count.
+- `isWeeklyBossChest` asks 057 with `Some(dungeon)` (a trial entry's dungeon), for the cost and
+  for the appear's `uid_discount_map`. The cost is the script's `resin`, not the serial's
+  `takeCost`, which only the entry panel shows.
+- Not built: official's `isDungeonClosed` feature switch (`-1`), as nothing here closes a dungeon.
+
+```rust
+// world-gadget boss_chest.rs: the chest's scene's dungeon, through 041's `InfoHooks::dungeon_id`.
+pub struct BossChestClaim { /* as 048 */ pub dungeon: Option<DungeonId> }
+pub fn chest_dungeon(world: &World, gadget: Entity) -> Option<DungeonId>;
+// player-core dungeon_records: official `serial_boss_chest_map_`, saved in the records part.
+pub struct SerialBossChest { pub takes: u32, pub last_take: UnixMillis }
+pub fn dungeon_boss_chest_full(world: &World, player: Entity, dungeon: DungeonId) -> bool;
+pub fn count_dungeon_boss_chest_take(world: &mut World, player: Entity, dungeon: DungeonId);
+```
+
+The seam's boss chest claim (032 `interact.rs`) takes the serial branch when `claim.dungeon` is
+set. World-gadget's `prepare` no longer leaves a dungeon group's chest without its component.
+
+- Tests (`todo!()` first): world-gadget, a chest in a dungeon group activates on its boss's death,
+  names its dungeon and lets a guest below the host's world level through to the qualification
+  check; player-core, a serial's takes, a new week and a dungeon with no serial, the save field;
+  game, a qualified dungeon claim pays the discounted resin, grants the roll and counts the serial
+  and the discount, then a second is refused with the week limit before the resin check.
+- In-game: DUN-44.
+
 ### Persistent dungeons (`persistent.rs`)
 
 A persistent dungeon keeps its group state and activated points per world owner, so re-entering
@@ -1449,8 +1490,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
 
 - `enter.rs`: DUN-23, DUN-25, DUN-27, DUN-28.
 - `settle.rs`: DUN-30, DUN-39.
-- `statue.rs`: DUN-42; the weekly boss claim is DUN-44 (blocked there on server data) with
-  ACC-205's discount.
+- `statue.rs`: DUN-42; the weekly boss chest is DUN-44 (newer bosses blocked there on server
+  data) with ACC-205's discount.
 - `revive.rs`: DUN-34.
 - `candidate.rs`: DUN-45, DUN-46, DUN-47, DUN-48.
 - `persistent.rs`: DUN-51.
@@ -2318,3 +2359,12 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
     holds under DUN-23 to DUN-68, where their state lives (most are ticked there; DUN-44's boss
     chest waits on 079 "Boss and blossom chests"; none was run in this task). The list now names
     the catalogue features per file.
+- [11-28-2026] (13:03:52) Boss chests in dungeon scenes, on
+  `feat/world-dungeon-weekly-boss-chest`, as designed under "Boss chests in dungeon scenes": official
+  3.4 shares `BossChestComp` with the open world, so the build is world-gadget's `boss_chest.rs`
+  (no dungeon refusal at spawn, no guest world level check in a dungeon, the claim's dungeon from
+  041's hook), player-core's per serial take count (saved as `serial_boss_chests`) and the seam's
+  branch on the claim's dungeon. No world-dungeon code: nothing official keeps here is dungeon-only
+  state. The 7.2 pack already holds the drop rows of the weekly bosses up to 3.4; the newer ones
+  stay on 079 "Boss and blossom chests". Not built: `isDungeonClosed`. Tests seen failing on
+  `todo!()` first. In-game: DUN-44, not run.
