@@ -6219,7 +6219,8 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - partial: element, elite and global main shields built / global sub shield, heal-by-absorb, `ShieldAbsorbed`, resistance actions not built
   - blocked: client recovery (the 7.2 fields of those mixins)
 - [ ] **CMB-33** Decide whether the 7.2 client's damage formula reads the area level `AreaLevelOverrideMixin` overrides; until then a hit whose team holds it keeps the client's number.
-  - blocked: client recovery (045 open question: area level override)
+  - partial: the reaction level coefficient reads the overridden level / the rest of the formula not traced
+  - blocked: client recovery (045 open question: area level override, the non-reaction part)
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.

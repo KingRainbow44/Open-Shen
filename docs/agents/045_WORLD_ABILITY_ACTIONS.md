@@ -1628,7 +1628,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   version's codec, which 001 rules out ("the game server never sees a client version").
   Answered (human, 11-21-2026): it stays unread until a recorded 7.2 session shows one.
 - Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
-  Not recovered statically. Until answered, a hit whose actor's team entity holds it keeps the
+  Partly recovered (Progress, 11-27-2026): the reaction level coefficient does; the rest of the
+  formula is not traced. Until answered, a hit whose actor's team entity holds it keeps the
   client's damage number.
 - `SwitchHealToHPDebtsMixin`'s invoke payload: the 7.2 dump has no message for it, and the
   layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
@@ -2808,3 +2809,12 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   branch row without the key is not alive by its owner), the gadget and equip part fixture, and the
   real-pack `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`, each seen
   failing first.
+- [11-27-2026] (15:08:29) Client recovery for CMB-33 on
+  `fix/proto-v72-combat-avatar-activity-fields`. The 7.2 client's level getter that the override
+  feeds is `GAPLHHHOFAE.FJDJEICKNNA` (0x14D646260). Its callers `PCOFEJKHCDB` (0x14D654830) and
+  `OOPJHKEJMOA` (0x14D658000) take an `ElementReactionType`, give `Overdose` (33 to 35) its own
+  mastery bonus, and return the per-level coefficient row at that level (one column for the
+  player side, one for monsters). So the reaction damage reads the overridden level. The
+  attack and defense part of the formula was not traced, so CMB-33 stays open on that, and a hit
+  whose team holds the override still keeps the client's number. Official 3.4 has no such mixin,
+  so nothing was built.

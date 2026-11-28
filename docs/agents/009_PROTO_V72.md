@@ -3574,4 +3574,5 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     a skin ban end. Not mapped: base has no such field and nothing here bans a skin, so the
     unset field already reads as no ban (056, ACC-156).
   - Not settled here: what refreshes the field weapon model after a skin change (056), the 7.2
-    `Summon` keys of `hasDrop` and `isElite` (045, 048) and CMB-33's overridden area level (045).
+    `Summon` keys of `hasDrop` and `isElite` (045, 048) and whether CMB-33's overridden area
+    level reaches the non-reaction damage (045; the reaction coefficient reads it).
