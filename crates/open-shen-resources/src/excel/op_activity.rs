@@ -4,9 +4,9 @@ use open_shen_types::{ItemCount, UnixMillis};
 use serde::Deserialize;
 
 use crate::error::PackError;
-use crate::excel::item_counts;
 use crate::excel::quest::{Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::{UnknownField, item_counts, warn_unknown};
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
 use crate::server::activity_schedule::ActivityScheduleRow;
@@ -18,6 +18,13 @@ const SIGN_IN_DAY_EXCEL: &str = "ExcelBinOutput/SignInDayExcelConfigData.json";
 const OP_ACTIVITY_EXCEL: &str = "ExcelBinOutput/OpActivityExcelConfigData.json";
 const SIGN_IN_SCHEDULE_OVERLAY: &str = "Server/SignInSchedule.json";
 const OP_ACTIVITY_SCHEDULE_OVERLAY: &str = "Server/OpActivitySchedule.json";
+
+const SIGN_IN_COND_UNKNOWN: &[UnknownField<SignInCondRow>] = &[("condList.type", |row| {
+    row.cond_list
+        .iter()
+        .filter(|cond| cond.kind.known().is_none())
+        .count()
+})];
 
 /// 3.4 `SignInCondType`; 7.2 rows use only the player level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +119,11 @@ impl OpActivityTables {
     pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
         let now = UnixMillis::now();
         let sign_in_conds = super::activity::table(pack, SIGN_IN_COND_EXCEL, errors);
+        warn_unknown(
+            SIGN_IN_COND_EXCEL,
+            sign_in_conds.iter().as_slice(),
+            SIGN_IN_COND_UNKNOWN,
+        );
         let op_activities = super::activity::table(pack, OP_ACTIVITY_EXCEL, errors);
         let sign_in_days = read_rows(pack, SIGN_IN_DAY_EXCEL, Presence::Optional)
             .map(|rows| MultiTable::from_rows(SIGN_IN_DAY_EXCEL, rows))
