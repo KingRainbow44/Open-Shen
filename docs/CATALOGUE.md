@@ -7532,8 +7532,9 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
     - blocked: prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does)
   - [ ] **In-game:** on a pack whose accept row gives a step `QUEST_GLOBAL_VAR_NOT_EQUAL` [k, the key's default], finish the step whose exec sets global var k; the waiting step is accepted in the same `QuestListUpdateNotify` burst.
     - blocked: prerequisite (a 7.2 accept row naming `QUEST_STATE_NOT_EQUAL` or `QUEST_GLOBAL_VAR_NOT_EQUAL`; none does)
-- [ ] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742): the 3.4 data names it, but the 3.4 server has no handler for it, so it is unbuilt and blocks 20742.
-  - blocked: client recovery (which game hours count as daytime, by the recovery rule of 059)
+- [x] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742) holds at any hour: the 3.4 data names it, and official `checkCond` has no case for it, so its `default:` holds.
+  - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`
+  - [ ] **In-game:** with main 20742's parent accepted, set the clock in the Paimon menu to 00:00 and meet the step before 2074201; 2074201 is accepted in the next `QuestListUpdateNotify`, as it is at noon.
 - [ ] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb (the 7.2 data has no `finishCondComb` or `failCondComb` for 103 finish and 17 fail lists, read as AND).
   - partial: read as AND, so none becomes impossible / some read as an OR (16 `ENTER_ROOM` plus `PRESENT_AT_SPECIFIC_SCENE` lists wait for a fresh room entry; 303804 needs all four scenes)
   - blocked: server data (079 "Quest accept data")

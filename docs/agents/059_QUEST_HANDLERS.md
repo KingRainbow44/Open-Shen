@@ -2997,3 +2997,10 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     seen failing with it removed).
   - The burst test is renamed to what it proves, `the_cap_holds_a_burst_of_2143_ops`.
   - QST-14's FAIL line is back (CAT-5, CAT-4 was taken by 080) and stays until the check passes.
+- [11-28-2026] (17:00:00) QST-261 on `feat/world-ability-client-recovery`: no recovery is needed.
+  `IS_DAYTIME` is a 3.4 cond, and official `checkCond` has no case for it, so its `default:` holds
+  at any hour; the `Official` entry `is_daytime` already does that (080's audit, tests
+  `is_daytime_holds_whatever_its_param` and
+  `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`). A daytime window would be
+  stricter than official, so the 7.2 client's hours were not looked for. The catalogue entry was
+  stale and is now built, with an in-game check.
