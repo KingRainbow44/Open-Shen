@@ -122,11 +122,11 @@ mod tests {
         render_text("7.2.0", &lines, &mut text);
 
         assert!(
-            text.starts_with("pack 7.2.0: 5 global watchers in 3 trigger types, 1 never progress"),
+            text.starts_with("pack 7.2.0: 6 global watchers in 3 trigger types, 1 never progress"),
             "{text}"
         );
         assert!(
-            text.contains("TRIGGER_OBTAIN_MATERIAL_NUM: 3 rows, Official"),
+            text.contains("TRIGGER_OBTAIN_MATERIAL_NUM: 4 rows, Official"),
             "{text}"
         );
         assert!(

@@ -70,6 +70,9 @@ pub(crate) const GATE_QUEST: QuestId = QuestId(35101);
 pub(crate) const AVATAR_GLOBAL: u32 = 7003;
 /// Live from card game level 2.
 pub(crate) const GCG_GLOBAL: u32 = 7005;
+/// No `progress`, so retired the moment `ZERO_QUEST`'s finish enables it.
+pub(crate) const ZERO_GLOBAL: u32 = 7006;
+pub(crate) const ZERO_QUEST: QuestId = QuestId(35102);
 /// Its trigger has no handler.
 const UNSUPPORTED_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
@@ -177,6 +180,15 @@ fn watcher_tables() -> WatcherTables {
             vec![predicate(WatcherPredicateType::GcgLevel, vec![2, 0])],
             trigger(WatcherTriggerType::ObtainMaterialNum, "900001"),
             9,
+        ),
+        global(
+            ZERO_GLOBAL,
+            vec![predicate(
+                WatcherPredicateType::QuestFinish,
+                vec![ZERO_QUEST.0],
+            )],
+            trigger(WatcherTriggerType::ObtainMaterialNum, "900001"),
+            0,
         ),
         global(
             UNSUPPORTED_GLOBAL,

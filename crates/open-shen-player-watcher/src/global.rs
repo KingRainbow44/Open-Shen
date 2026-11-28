@@ -249,10 +249,12 @@ fn finished_data(catalog_type: u32, watchers: Vec<u32>) -> CataLogGlobalWatcherF
     }
 }
 
+/// True when it went live; one retired by its own add was announced removed by `finish`.
 fn enable(world: &mut World, player: Entity, row: &GlobalWatcherRow) -> bool {
     let id = WatcherId::new(WatcherKind::Global, row.id);
     let config = WatcherConfig::new(&row.trigger_config, row.progress);
-    insert(world, player, id, &config)
+
+    insert(world, player, id, &config) && is_live(world, player, id)
 }
 
 /// Official `internalDisableGlobalWatcher` keeps the progress for a later enable.
@@ -333,7 +335,6 @@ fn is_finished(world: &World, player: Entity, id: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{PushTipsChangeNotify, WatcherChangeNotify};
-    use open_shen_resources::{TriggerConfig, TypeName, WatcherTriggerType};
 
     use super::*;
 
@@ -342,11 +343,8 @@ mod tests {
     use crate::state::{WatcherId, WatcherKind};
     use crate::testing::{
         AVATAR_GLOBAL, BOWMAN, GATE_QUEST, GATED_GLOBAL, GCG_GLOBAL, Harness, ITEM, LOOSE_GLOBAL,
-        SWORDSMAN, TIP,
+        SWORDSMAN, TIP, ZERO_GLOBAL, ZERO_QUEST,
     };
-
-    /// Not in the test pack; every 0-total global of the 7.2 pack is disused.
-    const ZERO_GLOBAL: u32 = 7006;
 
     fn global(id: u32) -> WatcherId {
         WatcherId::new(WatcherKind::Global, id)
@@ -411,21 +409,19 @@ mod tests {
     #[test]
     fn a_global_watcher_with_no_progress_retires_when_enabled() {
         let mut harness = Harness::new();
-        let row = GlobalWatcherRow {
-            id: ZERO_GLOBAL,
-            trigger_config: TriggerConfig {
-                trigger: TypeName::Known(WatcherTriggerType::ObtainMaterialNum),
-                params: ["900001", "", "", "", ""].map(Box::from),
-            },
-            ..GlobalWatcherRow::default()
-        };
+        harness.login();
+        harness.sent();
 
-        harness.run(|world, player| {
-            enable(world, player, &row);
+        harness.finish_quest(ZERO_QUEST);
+        harness.feed(WatcherEvent::QuestFinished {
+            quest_id: ZERO_QUEST,
         });
 
         assert!(is_finished(&harness.world, harness.player, ZERO_GLOBAL));
         assert!(harness.progress(global(ZERO_GLOBAL)).is_none());
+        let change: WatcherChangeNotify = harness.only_sent();
+        assert_eq!(change.removed_watcher_list, [ZERO_GLOBAL]);
+        assert!(change.new_watcher_list.is_empty());
     }
 
     #[test]
