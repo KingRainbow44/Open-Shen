@@ -641,39 +641,14 @@ Unit tests:
 - `open-shen-common`: `a_chat_line_counts_characters_up_to_the_cap`,
   `control_and_four_byte_characters_are_not_supported`.
 
-In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (10.6, friends, profiles and private chat) under the
+feature each proves:
 
-- [ ] **In-game:** open the friends list; the server contact is first and online; send it a chat
-  command and the answer arrives as a chat message from it.
-- [ ] **In-game:** choose four showcase characters; another player opening this profile sees
-  them in that order.
-- [ ] **In-game:** with two accounts, B shows avatar details and showcases two characters; A
-  opens B's profile card and a showcased character; its level, stats, weapon and artifacts match
-  B's character screen, and again after B logs out.
-- [ ] **In-game:** B hides the avatar details; A opens B's profile card and taps a showcased
-  character; the client shows its details-hidden message (7034), not an empty panel.
-- [ ] **In-game:** A opens two of B's showcased characters within half a second; the gate trace
-  shows the second answered `REQ_FRIEND_AVATAR_FREQUENTLY` (7042) and the client shows no broken
-  panel.
-- [ ] **In-game:** showcase two characters, open your own profile card and open a showcased
-  character's details; its level, stats, weapon and artifacts match the character screen.
-- [ ] **In-game:** showcase twelve characters and sixteen name cards; the client accepts both and
-  offers no thirteenth or seventeenth slot.
-- [ ] **In-game:** showcase a character and the Traveler, open your own profile card and each
-  one's details; both show their character model, not a blank or placeholder.
-- [ ] **In-game:** set a friend remark of 20 characters, then try 21; the client's own field stops
-  at its limit and the stored remark matches what the client sent. If the client allows more than
-  20, raise `MAX_REMARK_CHARS` to the client's limit.
-- [ ] **In-game:** with a friend logged out, keep the friend list open; within a few minutes the
-  client re-requests it and the friend shows offline without reopening the list.
-- [ ] **In-game:** with two accounts on one server, A asks B; B's friend list shows A's request
-  (read from `ask_friend_list`), B accepts, and both lists show each other online.
-- [ ] **In-game:** A and B chat both ways; each line appears once on each side, and after a relog
-  the history pulls back in order.
-- [ ] **In-game:** change the signature with a friend online; the friend reopens this profile and
-  sees the new signature.
-- [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
-  profile card show the new picture.
+- `contact.rs`, `friends.rs`: FEA-78, FEA-95 (the server contact), FEA-80 (requests), FEA-81
+  (online state), FEA-84 (remarks).
+- `showcase.rs`: FEA-90 (the showcase), FEA-91 (showcased character details).
+- `profile.rs`: FEA-89 (profile changes reaching friends).
+- `chat.rs`: FEA-93.
 
 ## References
 
@@ -709,6 +684,7 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   (published with the brief by the game glue, a transport catalogue call to fetch it, multi's
   store and answer), the 7042 rate limit and the 7034 hidden-details refusal.
 - [ ] `GetFriendShowNameCardInfoReq` (needs a base command; the 7.2 client has no id for it).
+  Blocked (client recovery, FEA-92): the 7.2 schema still has only the reply's id (211).
 - [x] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
   `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
   `showcase::show_avatar_info`.
@@ -991,3 +967,11 @@ None.
   the blacklist). The friend list's `ask_friend_list` stays filled (agent pick; official leaves
   it empty). Not built: official's 142 for a closed feature switch, which Open Shen lacks. New
   tests were seen failing on `todo!()` first; FEA-361's in-game check is unticked.
+- [11-28-2026] (09:05:02) Coverage sweep of the 15 open items against main
+  (`docs/plan-sweep-077-070-009-072-066-050`). No GAP, so no code changed.
+  - BLOCKED, kept open, client recovery: `GetFriendShowNameCardInfoReq` (FEA-92); the request has
+    no 7.2 command id, only `GetFriendShowNameCardInfoRsp` (211) has one.
+  - STALE, the 14 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under FEA-78 to FEA-95, where their state lives (FEA-78, FEA-81, FEA-84, FEA-89, FEA-91,
+    FEA-93 and FEA-95 have ticked ones there; none was run in this task). The list now names the
+    catalogue features per file.
