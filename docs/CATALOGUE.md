@@ -2019,7 +2019,10 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - unit-tested: world-scene
     `a_spawned_monster_appears_to_every_viewer_with_the_nearest_viewers_peer`,
     `a_holder_walking_away_unseen_frees_the_entity_for_the_next_viewers_appear`,
-    `a_sight_group_member_spawns_on_its_groups_holder_unannounced`
+    `a_sight_group_member_spawns_on_its_groups_holder_unannounced`,
+    `an_unheld_entity_coming_into_view_goes_to_the_nearest_of_all_its_viewers`,
+    `an_entity_spawned_where_nobody_sees_it_starts_unheld`,
+    `a_holder_leaving_the_scene_with_no_other_viewer_leaves_the_entity_unheld`
   - [ ] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
     guest cannot see until the camp leaves the host's view, then walk the guest in; the guest's
     `SceneEntityAppearNotify` for each hilichurl already carries the guest's peer as
@@ -2058,7 +2061,8 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   sets `isRefreshAuthWhenAuthOutSight`. A disconnected viewer is skipped, and one whose last client
   packet is over 2 s old ranks after every other. In co-op, a once-a-second check also re-picks
   everything a player holds once its last client packet is over 2 s old,
-  at most every 3 s per player, a sight group (a summoner and its summons) to one holder.
+  at most every 3 s per player, a sight group (a summoner and its summons) to one holder, and
+  an entity nobody sees to nobody. A summon is re-picked with its summoner, never on its own.
   - crates: world-scene (`authority.rs`), world-gadget, resources, ecs (`seam.rs`), game
   - unit-tested: world-scene
     `a_holder_leaving_passes_to_the_lowest_rtt_viewer_or_the_closest_when_flagged`,
@@ -2073,7 +2077,9 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `the_stale_timer_leaves_a_locked_entity_with_its_holder`,
     `a_stale_sole_viewer_keeps_its_entity_and_nobody_hears_of_it`,
     `the_stale_timer_moves_a_follower_with_its_leader`,
-    `a_followers_change_reaches_its_leaders_viewers_not_its_own`
+    `a_followers_change_reaches_its_leaders_viewers_not_its_own`,
+    `the_stale_timer_leaves_an_entity_nobody_sees_unheld`,
+    `a_sight_group_member_is_re_picked_with_its_root`
   - [x] **In-game:** in co-op with the gate trace on, the host walks up to a hilichurl camp first
     and the guest follows, so the host holds the camp; stop the host's client process for 15 s
     (`kill -STOP`, then `kill -CONT`). About 2 to 4 s after the stop the trace shows an
@@ -2092,6 +2098,10 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     peer, not the nearer one. Both clients left in view need a measured RTT first: the gate
     stamps it only on `PingReq` and `SceneInitFinishReq` and skips 0, so check the trace shows
     a nonzero RTT for each before the holder walks away.
+    - blocked: prerequisite (a third 7.2 client)
+  - [ ] **In-game:** with three clients in co-op and the gate trace on, the guest nearest a Cicin
+    Mage holds it and its Cicins while the others stand in view; the holder walks away, and the
+    trace's `EntityAuthorityChangeNotify` gives the mage and every Cicin the same peer.
     - blocked: prerequisite (a third 7.2 client)
 - [x] **WLD-405** A vehicle's authority stays with its driver while the driver seat is filled:
   no view change, script call or force-to-host rule moves it until the driver gets off.
@@ -2112,7 +2122,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   `isRefreshAuthWhenAuthOutSight`, in order: the closest connected viewer takes it, fresh pings
   first. A list of over 20 ids is dropped whole, the first unknown or unflagged id ends the list,
   and a locked or sight-grouped entity is skipped while the list goes on. An entity no connected
-  viewer sees keeps its holder, unannounced.
+  viewer sees is left as it is, unannounced.
   - unit-tested: world-scene
     `a_client_refresh_hands_a_closest_flagged_entity_to_the_nearest_viewer`,
     `a_client_refresh_ends_at_the_first_unknown_or_unflagged_id`,
@@ -2121,7 +2131,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_client_refresh_moves_followers_with_their_leader`,
     `a_client_refresh_keeps_a_forced_hold_on_the_same_holder_and_drops_it_on_a_move`,
     `a_client_refresh_prefers_a_fresh_ping_to_a_nearer_stale_one`,
-    `a_client_refresh_of_an_entity_nobody_sees_keeps_its_holder_unannounced`,
+    `a_client_refresh_of_an_entity_nobody_sees_leaves_it_unheld_unannounced`,
     `a_client_refresh_from_a_player_outside_a_scene_is_ignored`
   - [ ] **In-game:** in co-op with the gate trace on, fight monsters with both players until the
     trace shows `RefreshEntityAuthNotify` on 21859, decoded with its `entity_id_list`, not
