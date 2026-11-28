@@ -586,8 +586,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-65
 - [ ] prerequisite (CMB-32's server-side shield absorb): DUN-79
 - [ ] prerequisite (CMB-98): CMB-97 (test)
-- [ ] prerequisite (HOM-76's save handler): PRO-315 (test)
-- [ ] prerequisite (HOM-77's owner-confirm apply): PRO-314 (test)
+- [ ] prerequisite (HOM-76's save handler): PRO-316 (test)
+- [ ] prerequisite (HOM-77's owner-confirm apply): PRO-315 (test)
 - [ ] prerequisite (QST-16): QST-216 (test), QST-222 (test)
 - [ ] prerequisite (WLD-75's sprint and glide crossing check showing the lag): WLD-76
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)

@@ -5568,4 +5568,4 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Golden tests, each seen failing first:
     `v72_player_apply_create_blueprint_result_notify_takes_1537_with_the_uid_at_1`,
     `v72_home_blueprint_slot_info_takes_is_save_from_other_at_4`. Generator `--check` clean.
-    In-game: PRO-314, PRO-315, not run (both wait on a prerequisite).
+    In-game: PRO-315, PRO-316, not run (both wait on a prerequisite).

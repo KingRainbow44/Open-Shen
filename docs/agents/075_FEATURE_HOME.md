@@ -1404,13 +1404,13 @@ marked blocked in the crate's `INDEX.md`.
     none was run in this task). The list now names the catalogue features per file.
 - [11-28-2026] (15:51:18) Client recovery on `feat/feature-home-coop-client-recovery` (section 4:
   HOM-42, HOM-76, HOM-77, PRO-158), static, 7.2 client:
-  - HOM-77: `PlayerApplyCreateBlueprintResultNotify` is 7.2 1537, base command 1901 (PRO-314). The
+  - HOM-77: `PlayerApplyCreateBlueprintResultNotify` is 7.2 1537, base command 1901 (PRO-315). The
     create sender waits in another player's realm until that notify, and the create reply has no
     waiting path (Client recovery above). Nothing sends it: the owner-confirm apply still waits
     on a friend's create in a home allowing copies, and 3.4 has no owner confirmation to follow.
-  - HOM-76: the slot's field 4 is mapped as `is_save_from_other` (PRO-315); nothing sets it, and
+  - HOM-76: the slot's field 4 is mapped as `is_save_from_other` (PRO-316); nothing sets it, and
     the save handler still waits on open question 1.
   - HOM-42, PRO-158: not settled; the live trace that settles `FurnitureMakeHelpReq` is written
     into Client recovery.
-  - Golden tests seen failing first (009 11-28). In-game: PRO-314, PRO-315, unticked and blocked
+  - Golden tests seen failing first (009 11-28). In-game: PRO-315, PRO-316, unticked and blocked
     on their prerequisites; not run.

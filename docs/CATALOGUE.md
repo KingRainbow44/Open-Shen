@@ -11675,13 +11675,13 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
   - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
 - [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
   - blocked: human decision (075 open question 1: which empty slot a save takes, and whether a saved slot holds the searched code or a new publish of its layout; the 7.2 client takes any empty listed slot the reply names and answers a full set with 9816)
-  - partial: `HomeBlueprintSlotInfo.is_save_from_other` is mapped at 7.2 field 4 (PRO-315); the slot row then hides the copy button and the share code / nothing sets it, as official 3.4
+  - partial: `HomeBlueprintSlotInfo.is_save_from_other` is mapped at 7.2 field 4 (PRO-316); the slot row then hides the copy button and the share code / nothing sets it, as official 3.4
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
   - blocked: server data (079 "Home blueprint cooldown slots")
   - partial: `PlayerApplyCreateBlueprintNotify` is 7.2 9827 (`src_player_info` 3, `src_app_id` 8; 009 11-28) / nothing sends it yet
   - blocked: prerequisite (a friend's create in a home allowing copies: `check_create` refuses every create outside the own home and reads the requester's snapshot, 075)
-  - partial: the visitor learns the owner's answer from `PlayerApplyCreateBlueprintResultNotify`, 7.2 1537 (PRO-314): the 7.2 create sender waits in another player's realm until it, and the create reply has no waiting path, so an agreed copy still answers the create with its slot (075 "Client recovery") / nothing sends it yet; whether a refusal also answers the create with 9817 or 9819 the client does not show
+  - partial: the visitor learns the owner's answer from `PlayerApplyCreateBlueprintResultNotify`, 7.2 1537 (PRO-315): the 7.2 create sender waits in another player's realm until it, and the create reply has no waiting path, so an agreed copy still answers the create with its slot (075 "Client recovery") / nothing sends it yet; whether a refusal also answers the create with 9817 or 9819 the client does not show
   - unit-tested: feature-home `the_friend_option_is_kept_and_told_to_the_whole_home`, `the_friend_option_outside_the_own_home_is_refused_and_still_echoed`, `the_info_notify_carries_the_home_owners_friend_option`, `a_visitor_with_the_owner_away_hears_the_option_off`, `an_apply_answer_with_no_apply_waiting_fails_and_echoes_it`, `home_state_round_trips`
   - [ ] **In-game:** on the realm blueprint page, step the friend copy option through its three choices; the gate trace shows `HomeSetBlueprintFriendOptionReq` (28739) decoded each time, `is_allow_friend_copy` set for the first and third choice and `is_need_owner_confirm` only for the third.
   - [ ] **In-game:** in the own realm, set the friend copy option to the third choice, leave the realm, relog and enter it again; the blueprint page still shows the third choice and no error toast.
@@ -14799,11 +14799,11 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-172** A realm visit answer decodes: `PlayerApplyEnterHomeResultReq` (7623, asker 3, answer 10).
   - unit-tested: proto-v72 `v72_player_apply_enter_home_result_req_is_7623_with_the_uid_at_3_and_the_answer_at_10`
   - [x] **In-game:** with a second account, ask to visit a realm whose owner needs to confirm and let the owner's prompt run out; the gate trace shows `PlayerApplyEnterHomeResultReq` on 7623 from the owner with the asker's uid at 3 and the answer at 10.
-- [x] **PRO-314** The owner's answer to a friend's blueprint copy reaches the visitor on its 7.2 id: `PlayerApplyCreateBlueprintResultNotify` (1537, uid 1, agreed 3, reason 7, nickname 10; base command 1901). Behaviour: HOM-77.
+- [x] **PRO-315** The owner's answer to a friend's blueprint copy reaches the visitor on its 7.2 id: `PlayerApplyCreateBlueprintResultNotify` (1537, uid 1, agreed 3, reason 7, nickname 10; base command 1901). Behaviour: HOM-77.
   - unit-tested: proto-v72 `v72_player_apply_create_blueprint_result_notify_takes_1537_with_the_uid_at_1`
   - [ ] **In-game:** with owner confirmation on, a friend creates a blueprint in the owner's realm and the owner refuses; the friend's waiting page closes with the refusal toast, and the gate trace shows `PlayerApplyCreateBlueprintResultNotify` on 1537.
     - blocked: prerequisite (a friend's create in a home allowing copies and the owner-confirm apply, HOM-77)
-- [x] **PRO-315** A realm blueprint slot saved from another player's code carries `is_save_from_other` at 7.2 field 4. Behaviour: HOM-76.
+- [x] **PRO-316** A realm blueprint slot saved from another player's code carries `is_save_from_other` at 7.2 field 4. Behaviour: HOM-76.
   - unit-tested: proto-v72 `v72_home_blueprint_slot_info_takes_is_save_from_other_at_4`
   - [ ] **In-game:** save a searched blueprint into an own slot and open the slot list; the gate trace shows the slot in `HomeGetBlueprintSlotInfoRsp` (9551) with field 4 set, and the slot shows no share code or copy button.
     - blocked: prerequisite (the save handler, HOM-76)
