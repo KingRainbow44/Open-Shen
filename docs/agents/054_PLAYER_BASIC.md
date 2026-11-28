@@ -1401,49 +1401,15 @@ Unit tests, in the file they cover:
   `born_data_gives_the_avatar_its_team_and_the_nickname`,
   `born_data_is_refused_once_an_avatar_exists`.
 
-In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (1, Account, login and the player) under the feature
+each proves:
 
-- [ ] **In-game:** log in with a fresh account and finish the born screen with a nickname; the
-  paimon menu shows that nickname, adventure rank 1 and world level 0.
-- [ ] **In-game:** grant adventure exp through a command to pass rank 12; the level-up banner
-  shows, the menus unlocked at that rank (for example co-op) become available without relog.
-- [ ] **In-game:** at a quest-locked rank, grant exp worth two levels; the bar stays full, and
-  finishing the ascension quest raises the rank twice without more exp.
-- [ ] **In-game:** at rank 60, grant 100 adventure exp; Mora rises by 1000 and the pickup popup
-  lists it as converted.
-- [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile
-  shows the name under review, and after `player audit-result <uid> nickname <name> pass` through
-  the admin API the new name shows without relog.
-- [ ] **In-game:** spend 20 original resin, wait eight minutes; the resin counter goes up by one
-  and the timer under it restarts. Log out for sixteen minutes and back in; two more are added
-  and the menu shows the regen timer at once.
-- [ ] **In-game:** run `give 201 160` if the Primogems are under 50, open the map and click the
-  resin counter, then press Buy; resin rises by 60, Primogems drop by 50, and the panel shows 1
-  purchase made today with 100 as the next price.
-- [ ] **In-game:** buy resin six times in one day (`give 201 1000` first), then press Buy again;
-  the panel shows no purchases left and refuses with the client's own message, and the gate
-  trace shows no seventh `BuyResinReq`.
-- [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
-  resin and no regen timer.
-- [ ] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank
-  page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and
-  after a relog the rank 2 reward shows as claimed.
-- [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
-  world level from the paimon menu at adventure rank 45; it shows one below the limit (4 at
-  limit 5), a second change is refused until the 24 hour cooldown ends, then restoring shows the
-  limit again.
-- [ ] **In-game:** change the signature, name card, head image and birthday in the profile page;
-  each change is shown after reopening the page and after a relog.
-- [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
-  page shows the traveler's picture.
-- [ ] **In-game:** open the profile picture page; every owned avatar's picture is selectable, and
-  the chosen one shows on the profile page, also after a relog.
-- [ ] **In-game:** grant the profile picture item 320001 through a command, then open the profile
-  picture page; its picture is listed and can be worn.
-- [ ] **In-game:** open the paimon menu in single player; enemies and the in-game clock stop until
-  the menu closes.
-- [ ] **In-game:** log in after the 4 am boundary passes while offline; daily resin purchase count
-  is reset to zero.
+- The born screen: ACC-22.
+- Adventure rank, its rewards and the world level: ACC-73, ACC-76, ACC-77, ACC-78.
+- The nickname audit: ACC-61.
+- Resin: ACC-79, ACC-80, ACC-81, ACC-259.
+- The profile and its pictures: ACC-54, ACC-57, ACC-58, ACC-257.
+- The pause and the daily reset: ACC-85, ACC-86.
 
 ## References
 
@@ -1514,7 +1480,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `crates/open-shen-player-core/src/basic/{daily,time}.rs`.
 - [x] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`. Built:
   `crates/open-shen-player-core/src/basic/{persist,notify,born}.rs`.
-- [ ] Record the in-game items; run the full gate.
+- [x] Record the in-game items.
 
 ## Open questions
 
@@ -2068,3 +2034,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   reason. Every name card row also sets `noFirstGetHint` (297 of 298 in 7.2, all in 3.4), and the
   7.2 client showed no popup for a GM Mora grant either (ACC-76 above), so the check now claims
   the card from a mail and expects no first-get popup. Both checks reworded, not run.
+- [11-28-2026] (08:31:42) Coverage sweep of the 18 open items against main
+  (`docs/plan-sweep-074-041-055-054-076-057`). No item is a GAP, so no code changed.
+  - STALE, the 17 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-22 to ACC-259, where their state lives (most are ticked there). The world
+    level copy no longer waits on the protocol repository: `AdjustWorldLevelReq` is mapped and
+    ACC-78's check is ticked; the profile picture item copy names 320001, ACC-58's ticked check
+    uses 320002. The list now names the catalogue features.
+  - DONE, the in-game items are recorded in `docs/CATALOGUE.md`; "run the full gate" is STALE
+    and dropped: every branch runs it before it merges.
