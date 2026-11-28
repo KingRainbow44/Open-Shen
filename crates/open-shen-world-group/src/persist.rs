@@ -679,6 +679,28 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
         assert!(harness.member(group, MemberKind::Monster, 3).is_some());
     }
 
+    #[test]
+    fn a_monster_killed_before_an_unload_reads_dead_from_the_saved_group() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let one = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(one);
+        let dead = |harness: &Harness, config| {
+            crate::load::is_monster_dead(&harness.world, scene, GroupId(7), ConfigId(config))
+        };
+        assert!(dead(&harness, 1));
+
+        unload(&mut harness, group);
+
+        assert!(dead(&harness, 1));
+        assert!(!dead(&harness, 2));
+    }
+
     const EXTRA_WAVE: &str = r#"
 monsters = {
     { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
