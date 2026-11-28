@@ -561,7 +561,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry): PLT-261
 - [ ] human decision (028 open questions 1 and 2: require synced clocks on node and server hosts): PLT-104
 - [ ] human decision (028 open questions 3 and 4: report the previous presence while a relogin is pending, and restore it when its target game is purged): PLT-103
-- [ ] human decision (029 open question 1: the retcode a trim past the last issued seq answers): PLT-115
 - [ ] human decision (029 open question 2: keep `pub mod ops` public for `tests/ops.rs`, or move the suite into the crate): PLT-123
 - [ ] human decision (029 open question 3: cap or tie `lanes` to the pool size): PLT-114
 - [ ] human decision (030 open questions 2, 3 and 5: bound the world wait by the save drain timeout, keep the schedule rebuild after a panic, cap the deferred drain per wake): PLT-156

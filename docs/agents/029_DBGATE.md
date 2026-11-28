@@ -558,7 +558,7 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   already parked. Before any step the store refuses an `upto_seq` above the uid's last issued seq
   with `DataError::TrimPastIssued` (014, human), answered `TrimOfflineOpsRsp { retcode: FAIL }`
   with nothing removed or parked and logged at `warn!`; no retcode in the set names an unissued
-  seq, so it is the generic `FAIL` (open question 1).
+  seq, so it is the generic `FAIL` (human, open question 1).
   A dead seq with no live row is skipped. It answers the rows removed and parked. The game parks
   through `park` first and sends `dead` empty (015), so its trims park nothing.
 - **Block delete.** Refused unless the uid is held offline: dbgate first sends
@@ -913,7 +913,7 @@ each proves:
   16, so it pins the 10 MiB default from this side too. Dbgate passes nothing new: the default
   `max_payload_bytes` carries the raise.
 - [x] Human answers: a refused reactivate answers `ACCOUNT_NOT_EXIST`; a trim past the last
-  issued seq is refused (its `FAIL` retcode is the agent's choice, open question 1); `block_page`
+  issued seq is refused (its `FAIL` retcode kept by the human, open question 1); `block_page`
   keeps 30 and 011 raises the broker's payload cap to 10 MiB.
 
 ## Open questions
@@ -921,6 +921,7 @@ each proves:
 1. No retcode in the set means "a seq that was never issued", so a trim refused with
    `TrimPastIssued` answers the generic `FAIL`. Keep `FAIL`, answer it with
    `FailStatus::BadRequest` like other refused bodies, or add a retcode? Built as `FAIL`.
+   Answered (human, 11-28-2026): "Keep FAIL (recommended)".
 2. `tests/ops.rs` drives `ops` from outside the crate, so `lib.rs` declares `pub mod ops` while
    this plan declares every operation `pub(crate)`. Keep `ops` public for the suite, or move the
    suite into the crate as unit tests and make `ops` `pub(crate)`? Built public.

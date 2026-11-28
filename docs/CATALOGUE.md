@@ -13202,7 +13202,6 @@ Crates: dbgate, data, transport (`proto/dbgate.proto`). Plans: 029, 014, 015, 03
   - blocked: human decision (029 open question 3: cap or tie `lanes` to the pool size)
 - [x] **PLT-115** Offline ops are appended per uid with a dedup request id (a retried append returns the original seq), listed after a cursor, capped per queue, and trimmed once applied.
   - unit-tested: dbgate `a_retried_append_returns_the_original_seq_as_duplicate`, `the_game_can_append_with_a_request_id`, `an_append_for_a_uid_without_a_player_row_is_no_such_player`, `a_full_queue_answers_queue_full`, `list_returns_ops_after_the_cursor_and_reports_more`, `a_trim_past_the_last_issued_seq_is_answered_fail`
-  - blocked: human decision (029 open question 1: the retcode a trim past the last issued seq answers)
 - [x] **PLT-116** An offline op its handler rejects is parked in the dead-letter list with its reason; operators list, show, replay and discard it.
   - unit-tested: dbgate `a_parked_op_lists_as_dead_with_its_reason`, `parking_the_same_op_twice_changes_nothing`, `dead_ops_of_every_uid_page_in_uid_and_seq_order`, `deleting_a_dead_op_twice_reports_false_the_second_time`, `a_trim_moves_its_dead_seqs_to_the_dead_letter_list_and_deletes_the_rest`, `a_moved_row_without_a_request_id_gets_a_replay_request`
   - [ ] **In-game:** with the player logged out, queue an offline op its handler rejects (an item id the 7.2 data lacks) through the admin CLI, log in; the login completes, the admin dead-letter list shows the op with its reason, and discarding it empties the list.
