@@ -24,7 +24,7 @@ pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
 pub(crate) const MAX_WORLD_PLAYERS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InFlight {
+enum InFlight {
     Refused,
     Ignored,
 }
@@ -57,21 +57,33 @@ pub(crate) enum QuitMp {
 }
 
 /// The applicant's side, in official `onPlayerApplyEnterMpReq` order.
-pub(crate) fn guest_can_apply(
-    world: &World,
-    guest: Entity,
-    host: Uid,
-    in_flight: InFlight,
-) -> Result<(), Retcode> {
+pub(crate) fn guest_can_apply(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
+    targets_another(world, guest, host)?;
+    if blacklist(world, guest).contains(&host.0) {
+        return Err(Retcode::MP_PLAYER_IN_BLACKLIST);
+    }
+
+    guest_is_free(world, guest, InFlight::Refused)
+}
+
+/// The agreed and matched rechecks; official's read neither the blacklist nor the apply timer.
+pub(crate) fn guest_can_still_join(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
+    targets_another(world, guest, host)?;
+    guest_is_free(world, guest, InFlight::Ignored)
+}
+
+fn targets_another(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
     if !is_open(world, guest, OPEN_STATE_MULTIPLAYER) {
         return Err(Retcode::MP_OPEN_STATE_FAIL);
     }
     if world.get::<PlayerUid>(guest).map(|uid| uid.0) == Some(host) {
         return Err(Retcode::FAIL);
     }
-    if blacklist(world, guest).contains(&host.0) {
-        return Err(Retcode::MP_PLAYER_IN_BLACKLIST);
-    }
+
+    Ok(())
+}
+
+fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<(), Retcode> {
     mp_mode_available(world, guest).map_err(|refusal| refusal.retcode)?;
     if !in_own_main_world(world, guest) {
         return Err(if in_dungeon(world, guest) {
@@ -347,7 +359,7 @@ mod tests {
     }
 
     fn apply(world: &World, player: Entity, host: Uid) -> Result<(), Retcode> {
-        guest_can_apply(world, player, host, InFlight::Refused)
+        guest_can_apply(world, player, host)
     }
 
     #[test]
@@ -475,7 +487,7 @@ mod tests {
         };
         world.entity_mut(host).insert(applying);
         assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_OTHER_ENTERING));
-        let ignored = guest_can_apply(&world, host, GUEST, InFlight::Ignored);
+        let ignored = guest_can_still_join(&world, host, GUEST);
         assert_eq!(ignored, Ok(()));
     }
 
@@ -631,11 +643,38 @@ mod tests {
         into_dungeon(&mut world, host, DungeonKind::Plot);
         let blacklisted = Err(Retcode::MP_PLAYER_IN_BLACKLIST);
         assert_eq!(apply(&world, host, GUEST), blacklisted);
-        let matched = guest_can_apply(&world, host, GUEST, InFlight::Ignored);
-        assert_eq!(matched, blacklisted);
+        let matched = guest_can_still_join(&world, host, GUEST);
+        assert_eq!(matched, Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT));
         assert_eq!(
             apply(&world, host, Uid(40001)),
             Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT)
+        );
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn applying_to_a_player_you_block_is_refused_after_the_open_state_check() {
+        let (_, mut world, host) = host_world();
+        testing::block(&mut world, host, &[GUEST.0]);
+        testing::close_co_op(&mut world);
+        assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_OPEN_STATE_FAIL));
+
+        open_shen_player_core::basic::open_state::set(&mut world, host, OPEN_STATE_MULTIPLAYER, 1);
+        let blacklisted = Err(Retcode::MP_PLAYER_IN_BLACKLIST);
+        assert_eq!(apply(&world, host, GUEST), blacklisted);
+    }
+
+    #[test]
+    fn a_no_enter_host_refuses_a_blocked_applicant_with_blacklist() {
+        let (_, mut world, _) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[HOST.0], NOW),
+            BLACKLISTED
+        );
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[], NOW),
+            Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP)
         );
     }
 

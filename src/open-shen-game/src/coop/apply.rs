@@ -29,8 +29,8 @@ use tracing::{debug, warn};
 
 use super::admit::AllowedGuests;
 use super::judge::{
-    InFlight, Judgement, MpRefusal, agree_slots, guest_can_apply, host_judges, host_takes_guests,
-    mp_mode_available,
+    Judgement, MpRefusal, agree_slots, guest_can_apply, guest_can_still_join, host_judges,
+    host_takes_guests, mp_mode_available,
 };
 use super::{CoopTimes, Target};
 use crate::multi::mp::blacklist;
@@ -75,7 +75,7 @@ fn on_apply(
         target_uid: req.target_uid,
         ..PlayerApplyEnterMpRsp::default()
     };
-    if let Err(retcode) = guest_can_apply(world, ctx.player, host, InFlight::Refused) {
+    if let Err(retcode) = guest_can_apply(world, ctx.player, host) {
         return rsp(retcode);
     }
 
@@ -377,7 +377,7 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         ..PlayerApplyEnterMpResultNotify::default()
     };
     if notify.is_agreed
-        && let Err(retcode) = guest_can_apply(cx.world, player, host, InFlight::Ignored)
+        && let Err(retcode) = guest_can_still_join(cx.world, player, host)
     {
         debug!("{guest} may no longer join {host} ({retcode:?}), refused");
         notify.is_agreed = false;
@@ -722,18 +722,6 @@ mod tests {
         assert_eq!(judged.outcome, ApplyOutcome::ACCEPTED);
     }
 
-    #[cfg(feature = "feature-social")]
-    #[test]
-    fn the_apply_notify_carries_the_applicants_blacklist() {
-        let (_, mut world, host) = booked();
-        testing::block(&mut world, host, &[30002, 30001]);
-
-        let card = applicant_card(&world, host).unwrap();
-
-        assert_eq!(card.uid, HOST.0);
-        assert_eq!(card.blacklist_uid_list, [30001, 30002]);
-    }
-
     #[test]
     fn a_pending_apply_expires_after_its_host_left() {
         let registry = testing::registry();
@@ -818,6 +806,44 @@ mod tests {
         assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
         let notify = asked(&mut coop).await;
         assert_eq!(notify.src_player_info.unwrap().uid, GUEST.0);
+        coop.shutdown().await;
+    }
+
+    /// Fills `GUEST`'s blacklist on its own world.
+    #[cfg(feature = "feature-social")]
+    async fn guest_blocks(coop: &Coop, uids: &'static [u32]) {
+        coop.on(GUEST, move |world| {
+            let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+            testing::block(world, guest, uids);
+        })
+        .await;
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[tokio::test(start_paused = true)]
+    async fn an_apply_forwards_the_applicants_blacklist_on_its_card() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        guest_blocks(&coop, &[50002, 50001]).await;
+
+        assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
+
+        let card = asked(&mut coop).await.src_player_info.unwrap();
+        assert_eq!(card.uid, GUEST.0);
+        assert_eq!(card.blacklist_uid_list, [50001, 50002]);
+        coop.shutdown().await;
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[tokio::test(start_paused = true)]
+    async fn an_agreed_result_admits_a_guest_who_blocked_the_host_after_applying() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        applied(&mut coop).await;
+        asked(&mut coop).await;
+        guest_blocks(&coop, &[HOST.0]).await;
+
+        assert_eq!(answer(&mut coop, true).await, Retcode::SUCC.0);
+
+        joins(&mut coop).await;
         coop.shutdown().await;
     }
 

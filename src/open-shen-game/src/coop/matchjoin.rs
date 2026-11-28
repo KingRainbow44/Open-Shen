@@ -19,7 +19,7 @@ use tracing::{debug, warn};
 use super::Target;
 use super::admit::{AllowedGuests, to_multi};
 use super::apply::{APPLY_TIMEOUT, locate, times};
-use super::judge::{InFlight, MAX_WORLD_PLAYERS, guest_can_apply};
+use super::judge::{MAX_WORLD_PLAYERS, guest_can_still_join};
 use crate::multi::mp::enterable;
 use crate::runtime::{RuntimeEnv, defer};
 use crate::save::{LeaveReason, leave_world};
@@ -53,7 +53,7 @@ fn join_host_world(world: &mut World, intent: JoinHostWorld) {
         debug!("matched {uid} left before joining {host}");
         return;
     };
-    if let Err(retcode) = guest_can_apply(world, guest, host, InFlight::Ignored) {
+    if let Err(retcode) = guest_can_still_join(world, guest, host) {
         debug!("matched {uid} may not join {host} ({retcode:?}), stays home");
         agreed_result(world, intent, Reason::SELF_MP_UNAVAILABLE);
         return;
@@ -198,7 +198,7 @@ fn answered(world: &mut World, join: JoinHostWorld, mut reason: Reason) {
         return;
     };
     if reason == Reason::SUCC
-        && let Err(retcode) = guest_can_apply(world, guest, host, InFlight::Ignored)
+        && let Err(retcode) = guest_can_still_join(world, guest, host)
     {
         debug!("matched {uid} may no longer join {host} ({retcode:?}), stays home");
         reason = Reason::SELF_MP_UNAVAILABLE;
