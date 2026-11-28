@@ -8,7 +8,9 @@ use open_shen_player_core::item::{
 };
 use open_shen_player_core::scene_progress::{Unlocked, open_all, unlock_all};
 use open_shen_player_quest::state::QuestState;
-use open_shen_player_quest::{Gate, QuestError, clear_parent, force_accept, force_finish, state};
+use open_shen_player_quest::{
+    Gate, QuestError, clear_parent, force_accept, force_finish, rollback_removes, state,
+};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
@@ -354,7 +356,14 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
         QuestAction::ACCEPT => {
             let gate = if op.force { Gate::Skip } else { Gate::Honour };
             force_accept(world, player, quest, gate).map_err(refused)?;
-            Ok(vec![format!("accepted quest {quest}")])
+
+            let mut lines = vec![format!("accepted quest {quest}")];
+            if rollback_removes(world, quest) {
+                lines.push(format!(
+                    "quest {quest} is a rewind step with no accept row: a relog or rollback drops it"
+                ));
+            }
+            Ok(lines)
         }
 
         QuestAction::FINISH => {
@@ -905,6 +914,8 @@ mod tests {
     const NEXT: QuestId = QuestId(90102);
     /// Main 902's only step finishes on a content type no build knows, so the gate blocks it.
     const BLOCKED: QuestId = QuestId(90201);
+    /// Main 903's only step: a rewind step with no accept row.
+    const ROWLESS_REWIND: QuestId = QuestId(90301);
 
     fn sub_quest(id: QuestId, main: u32, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
         SubQuestRow {
@@ -925,7 +936,7 @@ mod tests {
         }
     }
 
-    /// Main 901 in two steps, the second accepted once the first is finished; main 902 blocked.
+    /// Main 901 in two steps, the second accepted once the first is finished; 902 and 903 blocked.
     fn quest_pack() -> ResourcePack {
         let after_first = QuestCond {
             kind: TypeName::Known(QuestCondType::StateEqual),
@@ -940,17 +951,23 @@ mod tests {
             finish_cond: vec![unknown],
             ..sub_quest(BLOCKED, 902, 1, Vec::new())
         };
+        let rowless_rewind = SubQuestRow {
+            accept: None,
+            is_rewind: true,
+            ..sub_quest(ROWLESS_REWIND, 903, 1, Vec::new())
+        };
         let subs = vec![
             sub_quest(FIRST, 901, 1, Vec::new()),
             sub_quest(NEXT, 901, 2, vec![after_first]),
             blocked,
+            rowless_rewind,
         ];
         let main = |id| MainQuestRow {
             id: MainQuestId(id),
             ..MainQuestRow::default()
         };
         let quests = QuestTables::new(
-            Table::from_rows("mains", vec![main(901), main(902)]).unwrap(),
+            Table::from_rows("mains", vec![main(901), main(902), main(903)]).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
             Table::default(),
             Table::default(),
@@ -1059,6 +1076,19 @@ mod tests {
         assert_eq!(unstarted, QuestState::None);
         assert_eq!(forced, reply("accepted quest 90201"));
         assert_eq!(quests.state(BLOCKED), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn forcing_a_rewind_step_with_no_accept_row_warns_that_a_relog_drops_it() {
+        let mut quests = QuestWorld::new();
+
+        let forced = quests.run(QuestAction::ACCEPT, ROWLESS_REWIND, true);
+
+        let lines = [
+            "accepted quest 90301",
+            "quest 90301 is a rewind step with no accept row: a relog or rollback drops it",
+        ];
+        assert_eq!(forced.unwrap(), lines);
     }
 
     #[test]

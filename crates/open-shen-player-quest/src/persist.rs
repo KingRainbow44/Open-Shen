@@ -260,7 +260,10 @@ mod tests {
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::Done;
-    use crate::testing::{CHAPTER, DUNGEON_QUEST, Harness, MAIN, NEXT, QUEST, test_tables};
+    use crate::testing::{
+        CHAPTER, DUNGEON_QUEST, Harness, MAIN, NEXT, QUEST, ROWLESS_REWIND, ROWLESS_STEP,
+        test_tables,
+    };
     use crate::trigger::{QuestTrigger, trigger};
 
     fn sample() -> QuestBook {
@@ -343,6 +346,43 @@ mod tests {
         let failed = state(&harness.world, harness.player, DUNGEON_QUEST);
         assert_eq!(failed, QuestState::Failed);
         assert!(harness.book().last_dungeon_settle.is_empty());
+    }
+
+    /// Forces `quest`, counts it to 1 of 2, then saves, loads and logs in again.
+    fn force_count_and_relog(quest: QuestId) -> Harness {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests.get_mut(&quest).unwrap().finish_progress = vec![1];
+
+        let book = from_bin(to_bin(harness.book()), &test_tables()).unwrap();
+        harness.world.entity_mut(player).insert(book);
+        harness.login();
+        harness
+    }
+
+    #[test]
+    fn a_forced_step_with_no_accept_row_keeps_its_progress_through_a_relog() {
+        let harness = force_count_and_relog(ROWLESS_STEP);
+
+        let quest = harness.book().quest(ROWLESS_STEP).unwrap();
+        assert_eq!(
+            (quest.state, &quest.finish_progress[..]),
+            (QuestState::Unfinished, &[1][..])
+        );
+    }
+
+    /// Official `internalRollbackParentQuest` re-accepts unforced, which refuses a rowless step.
+    #[test]
+    fn a_forced_rewind_step_with_no_accept_row_leaves_at_the_next_login() {
+        let harness = force_count_and_relog(ROWLESS_REWIND);
+
+        assert!(harness.book().quest(ROWLESS_REWIND).is_none());
     }
 
     #[test]

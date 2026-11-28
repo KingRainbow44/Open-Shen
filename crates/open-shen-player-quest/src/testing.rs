@@ -195,6 +195,11 @@ pub(crate) const FORCED_NEXT: QuestId = QuestId(94402);
 pub(crate) const FORCED_SIDE: QuestId = QuestId(94403);
 /// Accepted by finishing talk 94411, which no test pack talk is.
 pub(crate) const FORCED_TALKED: QuestId = QuestId(94404);
+/// Blocked like `FORCED_MAIN`: both steps have no accept row and count to 2.
+const ROWLESS_MAIN: MainQuestId = MainQuestId(975);
+pub(crate) const ROWLESS_STEP: QuestId = QuestId(97501);
+/// A rewind step, so a login rolls the main back to it.
+pub(crate) const ROWLESS_REWIND: QuestId = QuestId(97502);
 
 /// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
 pub(crate) const FAN_GATE: QuestId = QuestId(94501);
@@ -680,6 +685,19 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(sub(FORCED_SIDE, FORCED_MAIN, 3, high));
     let talked = vec![cond(QuestCondType::CompleteTalk, &[94411])];
     subs.push(sub(FORCED_TALKED, FORCED_MAIN, 4, talked));
+    let counted = |id, order| SubQuestRow {
+        accept: None,
+        finish_cond: vec![QuestContent {
+            count: 2,
+            ..content(QuestContentType::AddQuestProgress, &[100005, 0])
+        }],
+        ..sub(id, ROWLESS_MAIN, order, Vec::new())
+    };
+    subs.push(counted(ROWLESS_STEP, 1));
+    subs.push(SubQuestRow {
+        is_rewind: true,
+        ..counted(ROWLESS_REWIND, 2)
+    });
     let mut rename = sub(
         RENAME_QUEST,
         RENAME_MAIN,
@@ -755,6 +773,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ROOM_MAIN, PlayMode::All),
         main_row(RANGE_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
+        main_row(ROWLESS_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
         main_row(FAN_AFTER_MAIN, PlayMode::All),
