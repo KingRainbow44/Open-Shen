@@ -20,7 +20,7 @@ use open_shen_proto::game::{
     ResinCostType, Retcode, SceneEntityInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::{ResourcePack, drop, reward};
-use open_shen_types::{DropId, EntityId, ItemCount, ItemId, RewardId, Uid, Vec3};
+use open_shen_types::{DropId, DungeonId, EntityId, ItemCount, ItemId, RewardId, Uid, Vec3};
 use open_shen_world_combat::{BuffId, add_team_buff, use_energy_item};
 use open_shen_world_dungeon::statue;
 use open_shen_world_gadget::boss_chest::{self, BossChestClaim};
@@ -209,11 +209,11 @@ fn claim_blossom_chest(
         Some(cost) => Some(check_claim_cost(world, player, cost, BLOSSOM_REASON)?),
         None => None,
     };
-    let drop_count = match cost_type {
+    let rolls = match cost_type {
         ResinCostType::OP_ACTIVITY => {
-            blossom_chest::op_activity_drop_count(world, plan.refresh_id)?
+            op_activity_rolls(world, player, BonusOf::Blossom(plan.refresh_id))?
         }
-        _ => plan.drop_count,
+        _ => Rolls::plain(plan.drop_count),
     };
     if op == InteractOp::Start {
         return Ok(());
@@ -221,7 +221,7 @@ fn claim_blossom_chest(
 
     let roll = InteractReward::Drop {
         drop: plan.drop,
-        count: drop_count,
+        count: rolls.count,
         owner_items: ItemLimit::BlossomChestDrop,
     };
     let items = reward_items(world, player, &roll)?;
@@ -236,6 +236,7 @@ fn claim_blossom_chest(
     }
     grant(world, player, &items, reason);
     flush_item_notifies(world, player);
+    spend_op_bonus(world, player, rolls);
     blossom_chest::apply(world, &plan);
 
     Ok(())
@@ -539,9 +540,11 @@ fn claim_statue(
     }
     let plan = statue::plan(world, player, gadget, cost_type, times)?;
     let payment = check_claim_cost(world, player, plan.cost, STATUE_REASON)?;
-    let drop_count = match cost_type {
-        ResinCostType::OP_ACTIVITY => statue::op_activity_drop_count(world, plan.dungeon_id)?,
-        _ => plan.drop_count,
+    let rolls = match cost_type {
+        ResinCostType::OP_ACTIVITY => {
+            op_activity_rolls(world, player, BonusOf::Statue(plan.dungeon_id))?
+        }
+        _ => Rolls::plain(plan.drop_count),
     };
     if op == InteractOp::Start {
         return Ok(());
@@ -549,7 +552,7 @@ fn claim_statue(
 
     let roll = InteractReward::Drop {
         drop: plan.drop,
-        count: drop_count,
+        count: rolls.count,
         owner_items: ItemLimit::Chest,
     };
     let items = reward_items(world, player, &roll)?;
@@ -562,6 +565,7 @@ fn claim_statue(
     pay_claim(world, player, payment);
     let report = grant(world, player, &items, reason);
     flush_item_notifies(world, player);
+    spend_op_bonus(world, player, rolls);
     let shown = auto_pick_drop_info(world, player, &report.obtained);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), shown);
@@ -569,6 +573,88 @@ fn claim_statue(
     statue::apply(world, &plan);
 
     Ok(())
+}
+
+/// A claim's drop rolls, and the op activity schedule whose bonus it spends.
+#[derive(Clone, Copy)]
+struct Rolls {
+    count: u32,
+    op_schedule: Option<u32>,
+}
+
+impl Rolls {
+    fn plain(count: u32) -> Self {
+        Self {
+            count,
+            op_schedule: None,
+        }
+    }
+}
+
+/// What an op activity bonus claim takes its double drop for.
+#[derive(Clone, Copy)]
+enum BonusOf {
+    Statue(DungeonId),
+    Blossom(u32),
+}
+
+/// Official `tryGetMaxDropCountIn*` after the cost check, then `checkDropBonus`.
+#[cfg(feature = "feature-activity")]
+fn op_activity_rolls(world: &mut World, player: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
+    use open_shen_feature_activity::{OpBonusSource, over_double_limit, pick_op_bonus};
+
+    let source = match of {
+        BonusOf::Statue(dungeon_id) => OpBonusSource::Dungeon(dungeon_id),
+        BonusOf::Blossom(refresh_id) => OpBonusSource::Blossom(refresh_id),
+    };
+    let bonus = pick_op_bonus(world, player, source).map_err(|code| Retcode(code.0))?;
+    if over_double_limit(world, player, bonus) {
+        let schedule_id = bonus.schedule_id;
+        debug!("op activity bonus of schedule {schedule_id} past the double limit, one roll");
+        return Ok(Rolls::plain(1));
+    }
+
+    Ok(Rolls {
+        count: bonus.drop_count,
+        op_schedule: Some(bonus.schedule_id),
+    })
+}
+
+/// Without feature-activity no op activity opens; a source no bonus covers still fails.
+#[cfg(not(feature = "feature-activity"))]
+fn op_activity_rolls(world: &mut World, _: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let covered = data
+        .activity()
+        .op_activity_bonuses
+        .iter()
+        .any(|row| match of {
+            BonusOf::Statue(dungeon_id) => row.dungeons().contains(&dungeon_id),
+            BonusOf::Blossom(refresh_id) => row.blossom_refreshes().contains(&refresh_id),
+        });
+    if !covered {
+        return Err(Retcode::FAIL);
+    }
+
+    Err(Retcode::OP_ACTIVITY_NOT_OPEN)
+}
+
+/// Official `addUseBonusCount`, right after the claim's `addItemBatch`.
+#[cfg(feature = "feature-activity")]
+fn spend_op_bonus(world: &mut World, player: Entity, rolls: Rolls) {
+    use open_shen_feature_activity::{OpBonus, use_op_bonus};
+    if let Some(schedule_id) = rolls.op_schedule {
+        let bonus = OpBonus {
+            schedule_id,
+            drop_count: rolls.count,
+        };
+        use_op_bonus(world, player, bonus);
+    }
+}
+
+#[cfg(not(feature = "feature-activity"))]
+fn spend_op_bonus(_: &mut World, _: Entity, rolls: Rolls) {
+    debug_assert!(rolls.op_schedule.is_none());
 }
 
 /// A checked claim cost; a primogem claim also spends today's resin purchase.
@@ -869,10 +955,11 @@ mod tests {
     use open_shen_proto::game::GadgetBornType;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{
-        AvatarTables, BlossomChestRow, BlossomRefreshType, ConstValueRow, ConstValues, CountRange,
-        DropEntry, DropRow, DropTables, DungeonRow, DungeonTables, ExplorationTables, FurnitureRow,
-        ItemTables, MaterialRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow,
-        Table, WeaponTables,
+        ActivityScheduleRow, ActivityTables, AvatarTables, BlossomChestRow, BlossomRefreshType,
+        ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables, DungeonRow,
+        DungeonTables, ExplorationTables, FurnitureRow, ItemTables, MaterialRow,
+        OpActivityBonusRow, OpActivityRow, OpActivityTables, ReliquaryMainPropRow, ReliquaryRow,
+        ResourcePack, RewardRow, Table, WeaponTables,
     };
     use open_shen_types::{
         ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, ItemId, ItemType, SceneId, Uid,
@@ -1162,12 +1249,45 @@ mod tests {
             ..ExplorationTables::default()
         });
         pack.set_avatar(AvatarTables::default());
+        pack.set_activity(statue_bonus_activity());
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         world.insert_resource(WorldRng::from_seed(7));
         world.insert_resource(BagLimits::default());
         let player = world.spawn(PlayerLevel(level)).id();
         (world, player)
+    }
+
+    /// Op activity 201, always open, doubles `STATUE_DUNGEON`'s statue three times a day.
+    fn statue_bonus_activity() -> ActivityTables {
+        let bonus = OpActivityBonusRow {
+            bonus_id: 1005,
+            source_type: "SOURCE_TYPE_DUNGEON".into(),
+            source_param: STATUE_DUNGEON.0.to_string(),
+            bonus_ratio: 2,
+            open_level: 1,
+        };
+        let activity = OpActivityRow {
+            op_activity_id: 201,
+            bonus_value: 3,
+            bonus_list: vec![1005],
+        };
+        let schedule = ActivityScheduleRow {
+            schedule_id: 201_001,
+            activity_id: 201,
+            begin_time: UnixMillis(0),
+            end_time: UnixMillis(u64::MAX),
+        };
+        let op = OpActivityTables {
+            op_activities: Table::from_rows("op activities", vec![activity]).unwrap(),
+            op_activity_schedules: Table::from_rows("op schedules", vec![schedule]).unwrap(),
+            ..OpActivityTables::default()
+        };
+        ActivityTables {
+            op,
+            op_activity_bonuses: Table::from_rows("bonuses", vec![bonus]).unwrap(),
+            ..ActivityTables::default()
+        }
     }
 
     fn drop_reward(count: u32) -> InteractReward {
@@ -1659,6 +1779,67 @@ mod tests {
         assert_eq!(started, Ok(()));
         assert_eq!(held(&world, player, ONE_PER_STACK), 1);
         assert!(world.get::<StatueClaims>(statue).is_none());
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn an_op_activity_statue_claim_rolls_twice_and_notifies_the_bonus_after_the_items() {
+        let (mut world, player, statue) = statue_world();
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<DailyRules>();
+        world.resource_mut::<Outbox>().take();
+
+        let claimed = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::OP_ACTIVITY,
+            1,
+        );
+
+        assert_eq!(claimed, Ok(()));
+        assert_eq!(held(&world, player, ORE), 4);
+        let sent: Vec<&str> = world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .filter_map(|outbound| match outbound.packet {
+                Packet::StoreItemChangeNotify(_) => Some("items"),
+                Packet::OpActivityUpdateNotify(_) => Some("bonus"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, ["items", "bonus"]);
+    }
+
+    #[cfg(not(feature = "feature-activity"))]
+    #[test]
+    fn without_feature_activity_a_covered_claim_is_not_open_and_an_uncovered_one_fails() {
+        let (mut world, player, statue) = statue_world();
+        let (mut blossom, blossom_player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut blossom, blossom_player, &[line(RESIN, 20)], reason);
+
+        let covered = claim_statue(
+            &mut world,
+            player,
+            statue,
+            InteractOp::Finish,
+            ResinCostType::OP_ACTIVITY,
+            1,
+        );
+        let uncovered = claim_blossom_chest(
+            &mut blossom,
+            blossom_player,
+            chest,
+            InteractOp::Finish,
+            ResinCostType::OP_ACTIVITY,
+            1,
+        );
+
+        assert_eq!(covered, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
+        assert_eq!(uncovered, Err(Retcode::FAIL));
     }
 
     /// The statue world's player, owning the world, with a blossom chest of that row qualifying it.

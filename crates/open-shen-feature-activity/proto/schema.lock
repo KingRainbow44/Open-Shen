@@ -93,6 +93,20 @@ message MistTrialLevelBin
   field 5 success_times uint32 implicit
   field 6 best_hit_avatar MistTrialBestAvatarBin implicit
   field 7 strongest_blow uint32 implicit
+message OpActivitiesCompBin
+  field 1 records OpActivityRecordBin repeated
+message OpActivityRecordBin
+  field 1 schedule_id uint32 implicit
+  field 2 use_bonus_count uint32 implicit
+  field 3 last_refresh_ms uint64 implicit
+  field 4 bonus_drops uint32 implicit
+message SignInRecordBin
+  field 1 schedule_id uint32 implicit
+  field 2 sign_in_count uint32 implicit
+  field 3 last_sign_in_ms uint64 implicit
+  field 4 reward_days uint32 repeated
+message SignInsCompBin
+  field 1 records SignInRecordBin repeated
 message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit

@@ -926,6 +926,10 @@ pub struct OpActivityBonusRow {
     pub source_type: String,
     /// `"4200,4201"`: the dungeon ids of a dungeon bonus, the refresh ids of a blossom one.
     pub source_param: String,
+    /// The drop rolls a claim under this bonus makes.
+    pub bonus_ratio: u32,
+    /// Official reads it for a dungeon bonus only.
+    pub open_level: u32,
 }
 
 impl OpActivityBonusRow {
@@ -1471,6 +1475,16 @@ mod tests {
             [DungeonId(4200), DungeonId(4201), DungeonId(4202)]
         );
         assert!(blossom.dungeons().is_empty());
+    }
+
+    #[test]
+    fn a_bonus_reads_its_ratio_and_open_level() {
+        let json = r#"{"bonusId": 1005, "bonusRatio": 2, "openLevel": 25,
+            "sourceParam": "4200", "sourceType": "SOURCE_TYPE_DUNGEON"}"#;
+
+        let row: OpActivityBonusRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.bonus_ratio, row.open_level), (2, 25));
     }
 
     #[test]

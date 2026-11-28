@@ -639,6 +639,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on a second day to tell daily from total caps.
 - **Recoverable:** partial: caps that were hit during the recording.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-28-2026]` 062: the op activity daily double limit (official `checkDropBonus`) uses 3.4's
+  `LIMIT_CONST_VALUE_DAY_BONUS_COUNT` of 3, both bonus output switches on, as code constants
+  until the pack carries `ItemLimitConstValueData`.
 
 ### Gather respawn and gather point lists
 
@@ -1427,7 +1430,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Sign-in, bonus and op activity schedules
 
 - **Plans:** `018_RESOURCE_PACK.md`, `036_MULTI_SERVICES.md`, `062_FEATURE_ACTIVITY.md`
-  (`op.rs`).
+  (`op.rs`, `sign_in.rs`).
 - **Missing:** the rows of official `t_sign_in_schedule_config` and
   `t_op_activity_schedule_config`, whose tables ship empty, so no sign-in or op activity opens;
   official `t_login_reward_config` and `OpActivityScheduleData`, the bonus activity windows and

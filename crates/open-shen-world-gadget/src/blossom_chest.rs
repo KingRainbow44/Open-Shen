@@ -186,7 +186,7 @@ pub fn plan(
         .ok_or(Retcode::FAIL)?;
     let original = original_cost(row, times);
     let (cost, drop_count) = match cost_type {
-        // The seam asks `op_activity_drop_count` for the rolls once the cost checks out.
+        // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
         ResinCostType::OP_ACTIVITY => (original.map(ClaimCost::Items), 0),
         _ => match stand_in_cost(world, cost_type, original) {
             Some(stand_in) => (Some(stand_in?), CONDENSED_ROLLS),
@@ -202,20 +202,6 @@ pub fn plan(
         drop_count,
         refresh_id: chest.refresh_id,
     })
-}
-
-/// Official `tryGetMaxDropCountInBlossom`, run after the cost check; no op activity ever opens.
-pub fn op_activity_drop_count(world: &World, refresh_id: u32) -> Result<u32, Retcode> {
-    let data = &world.resource::<GameData>().0;
-    let bonuses = &data.activity().op_activity_bonuses;
-    if !bonuses
-        .iter()
-        .any(|row| row.blossom_refreshes().contains(&refresh_id))
-    {
-        return Err(Retcode::FAIL);
-    }
-
-    Err(Retcode::OP_ACTIVITY_NOT_OPEN)
 }
 
 /// Official compares the guest's own world against the host's.
@@ -670,17 +656,6 @@ mod tests {
         };
         assert_eq!(planned.cost, Some(ClaimCost::Items(resin)));
         assert_eq!(planned.refresh_id, 1);
-    }
-
-    #[test]
-    fn the_op_activity_check_fails_without_a_bonus_and_is_not_open_with_one() {
-        let (harness, _) = harness();
-
-        let bare = op_activity_drop_count(&harness.world, 2);
-        let covered = op_activity_drop_count(&harness.world, 1);
-
-        assert_eq!(bare, Err(Retcode::FAIL));
-        assert_eq!(covered, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
     }
 
     #[test]
