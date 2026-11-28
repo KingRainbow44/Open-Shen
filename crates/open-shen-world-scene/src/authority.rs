@@ -142,11 +142,14 @@ fn starting_authority(
 
 /// Official `addEntityInSightGroup`: a member joins on its group's holder.
 fn group_holder(world: &World, entity: Entity) -> Option<PeerId> {
-    let Visibility::WithOwner(root) = *world.get::<Visibility>(entity)? else {
-        return None;
-    };
+    leader_holder(world, group_root(world, entity)?)
+}
 
-    leader_holder(world, root)
+fn group_root(world: &World, entity: Entity) -> Option<Entity> {
+    match *world.get::<Visibility>(entity)? {
+        Visibility::WithOwner(root) => Some(root),
+        _ => None,
+    }
 }
 
 /// Official `beforeEnterPlayerView` for a held force-to-host entity; prior viewers hear the move.
@@ -238,8 +241,11 @@ pub fn refresh_authority(world: &mut World) {
             (entity, *rule, held.map(|held| held.0), forced, *in_scene)
         })
         .collect();
-    // Leaders settle first, so a follower reads where its leader went this pass.
-    ruled.sort_by_key(|(_, rule, ..)| matches!(rule, AuthorityRule::Follow(_)));
+    // Roots before members, leaders before followers: each reads where its lead went this pass.
+    ruled.sort_by_key(|(entity, rule, ..)| {
+        let member = group_root(world, *entity).is_some();
+        (matches!(rule, AuthorityRule::Follow(_)), member)
+    });
     let players = Players::read(world);
     let mut changes = Vec::new();
     for (entity, rule, held, forced, in_scene) in ruled {
@@ -692,6 +698,10 @@ fn wanted_authority(
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
         AuthorityRule::Viewer => {
+            // Official `EntitySightGroup::refreshAuthority`: a member goes where its root went.
+            if let Some(group) = group_holder(world, entity).filter(|_| !forced) {
+                return Some(group);
+            }
             let viewers = players.viewers_of(world, entity);
             let holder = held.and_then(|peer| uid_of_peer(world, peer));
             // Hidden never enters a view (official shows a dropped weapon): no view event moves it.
@@ -2109,6 +2119,21 @@ mod tests {
         advance(&mut harness.world, 1_000);
 
         assert_eq!(harness.world.get::<Authority>(monster), None);
+    }
+
+    #[test]
+    fn a_sight_group_member_is_re_picked_with_its_root() {
+        let (mut harness, guest, summoner, _) = three_viewers();
+        let owner = harness.owner;
+        set_rtt(&mut harness, owner, 50);
+        set_rtt(&mut harness, Uid(30), 120);
+        let summon = spawn_member(&mut harness, summoner, CLOSEST);
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+
+        harness.join(guest, dungeon);
+        refresh_authority(&mut harness.world);
+
+        assert_eq!(holders(&harness, [summoner, summon]), [1, 1]);
     }
 
     #[test]
