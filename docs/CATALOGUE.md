@@ -12355,7 +12355,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [ ] **In-game:** with A in B's world, close B's client and wait two minutes; A stays in B's world for those two minutes, then sees the host-logout quit and loads into A's own world.
 - [x] **MP-33** A co-op world stopping (game server shutdown) sends every guest home first.
   - unit-tested: game `a_stopping_coop_world_sends_every_guest_home`
-  - [ ] **In-game:** with A in B's world, stop the game server with Ctrl-C and start it again; both log in again, each into its own world.
+  - [x] **In-game:** with A in B's world, stop the game server with Ctrl-C and start it again; both log in again, each into its own world.
 - [x] **MP-71** A host left alone in its co-op world stays multiplayer through its reconnect hold, a console `relog` included, as official; only "Return to Single-Player" or leaving for good (logout, hold expiry) ends it, and single-mode quests move again once it is single.
   - unit-tested: game `a_lone_hosts_held_relogin_keeps_the_world_multiplayer`, `the_lone_host_leaving_turns_its_world_single_and_drops_a_pending_quit`
   - see also: MP-27, MP-29, QST-249
