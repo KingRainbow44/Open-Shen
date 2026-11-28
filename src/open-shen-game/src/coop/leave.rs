@@ -847,7 +847,7 @@ mod tests {
             let present = world.resource::<PlayerIndex>().get(GUEST).is_some();
             (
                 present,
-                host_judges(world, HOST, now),
+                host_judges(world, HOST, Uid(40003), &[], now),
                 agree_slots(world, now),
             )
         });

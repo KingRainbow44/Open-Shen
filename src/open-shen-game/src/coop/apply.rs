@@ -11,7 +11,7 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
 use open_shen_proto::game::{
     GetPlayerMpModeAvailabilityReq, GetPlayerMpModeAvailabilityRsp, JoinPlayerSceneReq,
-    JoinPlayerSceneRsp, PlayerApplyEnterMpNotify, PlayerApplyEnterMpReq,
+    JoinPlayerSceneRsp, OnlinePlayerInfo, PlayerApplyEnterMpNotify, PlayerApplyEnterMpReq,
     PlayerApplyEnterMpResultNotify, PlayerApplyEnterMpResultReq, PlayerApplyEnterMpResultRsp,
     PlayerApplyEnterMpRsp, Retcode as WireRetcode,
 };
@@ -29,10 +29,11 @@ use tracing::{debug, warn};
 
 use super::admit::AllowedGuests;
 use super::judge::{
-    InFlight, Judgement, MpRefusal, agree_slots, guest_can_apply, host_judges, host_takes_guests,
-    mp_mode_available,
+    Judgement, MpRefusal, agree_slots, guest_can_apply, guest_can_still_join, host_judges,
+    host_takes_guests, mp_mode_available,
 };
 use super::{CoopTimes, Target};
+use crate::multi::mp::blacklist;
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use crate::save::{LeaveReason, leave_world};
 
@@ -74,7 +75,7 @@ fn on_apply(
         target_uid: req.target_uid,
         ..PlayerApplyEnterMpRsp::default()
     };
-    if let Err(retcode) = guest_can_apply(world, ctx.player, host, InFlight::Refused) {
+    if let Err(retcode) = guest_can_apply(world, ctx.player, host) {
         return rsp(retcode);
     }
 
@@ -84,11 +85,8 @@ fn on_apply(
         .insert(Applying { host, since });
     let window = times(world).applying_window;
     after(world, ctx.player, window, since.0, applying_ended);
-    let card = world
-        .get::<PlayerCard>(ctx.player)
-        .map(|card| card.0.clone());
     let notify = PlayerApplyEnterMpNotify {
-        src_player_info: card,
+        src_player_info: applicant_card(world, ctx.player),
         ..PlayerApplyEnterMpNotify::default()
     };
     let notify = GamePayload::from_packet(&notify.into());
@@ -288,7 +286,8 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
         ..MpApplyRsp::default()
     };
     let times = times(world);
-    match host_judges(world, host, now) {
+    let notify = req.notify.as_ref().and_then(payload);
+    match host_judges(world, host, applicant, card_blacklist(notify.as_ref()), now) {
         Judgement::Refuse(reason) => refused(reason, name),
         Judgement::Accept => {
             let until = now.saturating_add(times.enter_ttl);
@@ -298,7 +297,7 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
             answered(ApplyOutcome::ACCEPTED)
         }
         Judgement::AskHost => {
-            let Some(notify) = req.notify.as_ref().and_then(payload) else {
+            let Some(notify) = notify else {
                 return refused(Reason::SYSTEM_JUDGE, name);
             };
             let pending = PendingApply {
@@ -322,6 +321,25 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
             answered(ApplyOutcome::QUEUED)
         }
     }
+}
+
+/// The applicant's `PlayerCard` with its own blacklist, which the host's world judges.
+fn applicant_card(world: &World, player: Entity) -> Option<OnlinePlayerInfo> {
+    let card = world.get::<PlayerCard>(player)?;
+
+    Some(OnlinePlayerInfo {
+        blacklist_uid_list: blacklist(world, player),
+        ..card.0.clone()
+    })
+}
+
+/// The applicant card's `blacklist_uid_list`; official reads it off the forwarded notify.
+fn card_blacklist(notify: Option<&Packet>) -> &[u32] {
+    let Some(Packet::PlayerApplyEnterMpNotify(notify)) = notify else {
+        return &[];
+    };
+    let card = notify.src_player_info.as_ref();
+    card.map_or(&[], |card| card.blacklist_uid_list.as_slice())
 }
 
 /// On the guest's game: a result from the host's game, or one this game decided for it.
@@ -359,7 +377,7 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         ..PlayerApplyEnterMpResultNotify::default()
     };
     if notify.is_agreed
-        && let Err(retcode) = guest_can_apply(cx.world, player, host, InFlight::Ignored)
+        && let Err(retcode) = guest_can_still_join(cx.world, player, host)
     {
         debug!("{guest} may no longer join {host} ({retcode:?}), refused");
         notify.is_agreed = false;
@@ -664,6 +682,47 @@ mod tests {
     }
 
     #[test]
+    fn an_applicant_whose_card_blocks_the_host_is_refused_without_asking() {
+        let (_, mut world, _) = booked();
+        world.resource_mut::<ApplyBook>().0.clear();
+        testing::set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
+        let blocker = |blacklist: Vec<u32>| MpApplyReq {
+            kind: ApplyKind::WORLD,
+            applicant_uid: APPLICANT.0,
+            target_uid: HOST.0,
+            notify: Some(GamePayload::from_packet(
+                &PlayerApplyEnterMpNotify {
+                    src_player_info: Some(OnlinePlayerInfo {
+                        uid: APPLICANT.0,
+                        blacklist_uid_list: blacklist,
+                        ..OnlinePlayerInfo::default()
+                    }),
+                    ..PlayerApplyEnterMpNotify::default()
+                }
+                .into(),
+            )),
+            ..MpApplyReq::default()
+        };
+        let reply_game = ServerId::new(1).unwrap();
+        let outbox = |world: &World| world.resource::<open_shen_ecs::prelude::Outbox>().len();
+        let before = outbox(&world);
+
+        let judged = judge_apply(&mut world, blocker(vec![HOST.0]), reply_game);
+        assert_eq!(judged.outcome, ApplyOutcome::REFUSED);
+        assert_eq!(judged.reason, reason_code(Reason::PLAYER_IN_BLACKLIST));
+        assert!(!still_pending(&world));
+        assert_eq!(outbox(&world), before);
+
+        testing::set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        let judged = judge_apply(&mut world, blocker(vec![HOST.0]), reply_game);
+        assert_eq!(judged.outcome, ApplyOutcome::REFUSED);
+        assert_eq!(allowed(&world), 0);
+
+        let judged = judge_apply(&mut world, blocker(vec![30001]), reply_game);
+        assert_eq!(judged.outcome, ApplyOutcome::ACCEPTED);
+    }
+
+    #[test]
     fn a_pending_apply_expires_after_its_host_left() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
@@ -747,6 +806,44 @@ mod tests {
         assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
         let notify = asked(&mut coop).await;
         assert_eq!(notify.src_player_info.unwrap().uid, GUEST.0);
+        coop.shutdown().await;
+    }
+
+    /// Fills `GUEST`'s blacklist on its own world.
+    #[cfg(feature = "feature-social")]
+    async fn guest_blocks(coop: &Coop, uids: &'static [u32]) {
+        coop.on(GUEST, move |world| {
+            let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+            testing::block(world, guest, uids);
+        })
+        .await;
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[tokio::test(start_paused = true)]
+    async fn an_apply_forwards_the_applicants_blacklist_on_its_card() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        guest_blocks(&coop, &[50002, 50001]).await;
+
+        assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
+
+        let card = asked(&mut coop).await.src_player_info.unwrap();
+        assert_eq!(card.uid, GUEST.0);
+        assert_eq!(card.blacklist_uid_list, [50001, 50002]);
+        coop.shutdown().await;
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[tokio::test(start_paused = true)]
+    async fn an_agreed_result_admits_a_guest_who_blocked_the_host_after_applying() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        applied(&mut coop).await;
+        asked(&mut coop).await;
+        guest_blocks(&coop, &[HOST.0]).await;
+
+        assert_eq!(answer(&mut coop, true).await, Retcode::SUCC.0);
+
+        joins(&mut coop).await;
         coop.shutdown().await;
     }
 

@@ -16,7 +16,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::admit::AllowedGuests;
 use super::apply::Applying;
-use crate::multi::mp::scenes_enterable;
+use crate::multi::mp::{blacklist, scenes_enterable};
 
 /// Official `OPEN_STATE_MULTIPLAYER`.
 pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
@@ -24,7 +24,7 @@ pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
 pub(crate) const MAX_WORLD_PLAYERS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InFlight {
+enum InFlight {
     Refused,
     Ignored,
 }
@@ -57,18 +57,33 @@ pub(crate) enum QuitMp {
 }
 
 /// The applicant's side, in official `onPlayerApplyEnterMpReq` order.
-pub(crate) fn guest_can_apply(
-    world: &World,
-    guest: Entity,
-    host: Uid,
-    in_flight: InFlight,
-) -> Result<(), Retcode> {
+pub(crate) fn guest_can_apply(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
+    targets_another(world, guest, host)?;
+    if blacklist(world, guest).contains(&host.0) {
+        return Err(Retcode::MP_PLAYER_IN_BLACKLIST);
+    }
+
+    guest_is_free(world, guest, InFlight::Refused)
+}
+
+/// The agreed and matched rechecks; official's read neither the blacklist nor the apply timer.
+pub(crate) fn guest_can_still_join(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
+    targets_another(world, guest, host)?;
+    guest_is_free(world, guest, InFlight::Ignored)
+}
+
+fn targets_another(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
     if !is_open(world, guest, OPEN_STATE_MULTIPLAYER) {
         return Err(Retcode::MP_OPEN_STATE_FAIL);
     }
     if world.get::<PlayerUid>(guest).map(|uid| uid.0) == Some(host) {
         return Err(Retcode::FAIL);
     }
+
+    Ok(())
+}
+
+fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<(), Retcode> {
     mp_mode_available(world, guest).map_err(|refusal| refusal.retcode)?;
     if !in_own_main_world(world, guest) {
         return Err(if in_dungeon(world, guest) {
@@ -154,13 +169,22 @@ fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
     })
 }
 
-/// The host's side of an apply; the blacklist and match checks are not built yet.
-pub(crate) fn host_judges(world: &World, host: Uid, now: UnixMillis) -> Judgement {
+/// The host's side of an apply, `applicant_blacklist` read off its card; no match check yet.
+pub(crate) fn host_judges(
+    world: &World,
+    host: Uid,
+    applicant: Uid,
+    applicant_blacklist: &[u32],
+    now: UnixMillis,
+) -> Judgement {
     let player = world.resource::<PlayerIndex>().get(host);
     let owner = world.resource::<WorldState>().owner;
     let Some(player) = player.filter(|_| owner == host) else {
         return Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD);
     };
+    if blocked(world, applicant, applicant_blacklist) {
+        return Judgement::Refuse(Reason::PLAYER_IN_BLACKLIST);
+    }
     if !in_own_main_world(world, player) {
         return Judgement::Refuse(Reason::SCENE_CANNOT_ENTER);
     }
@@ -174,6 +198,13 @@ pub(crate) fn host_judges(world: &World, host: Uid, now: UnixMillis) -> Judgemen
         MpSettingType::ENTER_AFTER_APPLY => Judgement::AskHost,
         _ => Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP),
     }
+}
+
+/// Official `onPlayerApplyEnterMpNotify`'s lambda: anyone here blocks the applicant, or it them.
+fn blocked(world: &World, applicant: Uid, applicant_blacklist: &[u32]) -> bool {
+    world.resource::<PlayerIndex>().iter().any(|(uid, player)| {
+        applicant_blacklist.contains(&uid.0) || blacklist(world, player).contains(&applicant.0)
+    })
 }
 
 /// An agreed apply on the host: present players and arrivals first, then the allowances too.
@@ -328,7 +359,7 @@ mod tests {
     }
 
     fn apply(world: &World, player: Entity, host: Uid) -> Result<(), Retcode> {
-        guest_can_apply(world, player, host, InFlight::Refused)
+        guest_can_apply(world, player, host)
     }
 
     #[test]
@@ -456,7 +487,7 @@ mod tests {
         };
         world.entity_mut(host).insert(applying);
         assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_OTHER_ENTERING));
-        let ignored = guest_can_apply(&world, host, GUEST, InFlight::Ignored);
+        let ignored = guest_can_still_join(&world, host, GUEST);
         assert_eq!(ignored, Ok(()));
     }
 
@@ -483,7 +514,11 @@ mod tests {
         ];
         for (setting, judged) in cases {
             set_mp_setting(&mut world, HOST, setting);
-            assert_eq!(host_judges(&world, HOST, NOW), judged, "{setting:?}");
+            assert_eq!(
+                host_judges(&world, HOST, GUEST, &[], NOW),
+                judged,
+                "{setting:?}"
+            );
         }
     }
 
@@ -492,13 +527,13 @@ mod tests {
         let (_, mut world, host) = host_world();
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
         assert_eq!(
-            host_judges(&world, Uid(40001), NOW),
+            host_judges(&world, Uid(40001), GUEST, &[], NOW),
             Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD)
         );
         let presence = world.get_mut::<open_shen_world_scene::enter::ScenePresence>(host);
         presence.unwrap().kind = SceneKind::Dungeon;
         assert_eq!(
-            host_judges(&world, HOST, NOW),
+            host_judges(&world, HOST, GUEST, &[], NOW),
             Judgement::Refuse(Reason::SCENE_CANNOT_ENTER)
         );
     }
@@ -510,17 +545,137 @@ mod tests {
         for uid in [30001, 30002] {
             testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
         }
-        assert_eq!(host_judges(&world, HOST, NOW), Judgement::Accept);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[], NOW),
+            Judgement::Accept
+        );
         let until = UnixMillis(NOW.0 + 1);
         world
             .get_resource_or_init::<AllowedGuests>()
             .allow(Uid(30003), until);
         assert_eq!(
-            host_judges(&world, HOST, NOW),
+            host_judges(&world, HOST, GUEST, &[], NOW),
             Judgement::Refuse(Reason::MAX_PLAYER)
         );
         let later = UnixMillis(NOW.0 + 1);
-        assert_eq!(host_judges(&world, HOST, later), Judgement::Accept);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[], later),
+            Judgement::Accept
+        );
+    }
+
+    const BLACKLISTED: Judgement = Judgement::Refuse(Reason::PLAYER_IN_BLACKLIST);
+
+    #[test]
+    fn an_applicant_whose_card_blocks_anyone_in_the_world_is_refused() {
+        let (registry, mut world, _) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        testing::player(&mut world, &registry, Uid(30001), SceneKind::BigWorld);
+
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[HOST.0], NOW),
+            BLACKLISTED
+        );
+        assert_eq!(host_judges(&world, HOST, GUEST, &[30001], NOW), BLACKLISTED);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[30002], NOW),
+            Judgement::Accept
+        );
+    }
+
+    #[test]
+    fn the_blacklist_refuses_after_the_host_lookup_and_before_the_scene_and_slots() {
+        let (_, mut world, host) = host_world();
+        let blocks_host = [HOST.0];
+        assert_eq!(
+            host_judges(&world, Uid(40001), GUEST, &blocks_host, NOW),
+            Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD)
+        );
+
+        world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::Dungeon;
+        let until = UnixMillis(NOW.0 + 1);
+        let mut allowed = world.get_resource_or_init::<AllowedGuests>();
+        for uid in [30001, 30002, 30003] {
+            allowed.allow(Uid(uid), until);
+        }
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &blocks_host, NOW),
+            BLACKLISTED
+        );
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn a_host_who_blocks_the_applicant_refuses_with_blacklist() {
+        let (_, mut world, host) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        testing::block(&mut world, host, &[GUEST.0]);
+
+        assert_eq!(host_judges(&world, HOST, GUEST, &[], NOW), BLACKLISTED);
+        assert_eq!(
+            host_judges(&world, HOST, Uid(40001), &[], NOW),
+            Judgement::Accept
+        );
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn a_player_in_the_hosts_world_who_blocks_the_applicant_refuses_it() {
+        let (registry, mut world, _) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
+        let member = testing::player(&mut world, &registry, Uid(30001), SceneKind::BigWorld);
+        testing::block(&mut world, member, &[GUEST.0]);
+
+        assert_eq!(host_judges(&world, HOST, GUEST, &[], NOW), BLACKLISTED);
+        assert_eq!(
+            host_judges(&world, HOST, Uid(40001), &[], NOW),
+            Judgement::AskHost
+        );
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn applying_to_a_player_you_block_is_refused_after_the_self_check() {
+        let (_, mut world, host) = host_world();
+        testing::block(&mut world, host, &[GUEST.0, HOST.0]);
+        assert_eq!(apply(&world, host, HOST), Err(Retcode::FAIL));
+
+        into_dungeon(&mut world, host, DungeonKind::Plot);
+        let blacklisted = Err(Retcode::MP_PLAYER_IN_BLACKLIST);
+        assert_eq!(apply(&world, host, GUEST), blacklisted);
+        let matched = guest_can_still_join(&world, host, GUEST);
+        assert_eq!(matched, Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT));
+        assert_eq!(
+            apply(&world, host, Uid(40001)),
+            Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT)
+        );
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn applying_to_a_player_you_block_is_refused_after_the_open_state_check() {
+        let (_, mut world, host) = host_world();
+        testing::block(&mut world, host, &[GUEST.0]);
+        testing::close_co_op(&mut world);
+        assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_OPEN_STATE_FAIL));
+
+        open_shen_player_core::basic::open_state::set(&mut world, host, OPEN_STATE_MULTIPLAYER, 1);
+        let blacklisted = Err(Retcode::MP_PLAYER_IN_BLACKLIST);
+        assert_eq!(apply(&world, host, GUEST), blacklisted);
+    }
+
+    #[test]
+    fn a_no_enter_host_refuses_a_blocked_applicant_with_blacklist() {
+        let (_, mut world, _) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[HOST.0], NOW),
+            BLACKLISTED
+        );
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[], NOW),
+            Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP)
+        );
     }
 
     #[test]

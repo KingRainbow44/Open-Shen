@@ -16,6 +16,7 @@ use open_shen_proto::game::{
     SetPlayerBornDataReq, VisionType, WorldDataNotify, prop_value,
 };
 use open_shen_proto::{MessageKind, Packet};
+use open_shen_resources::{AvatarTables, OpenStateRow, Table};
 use open_shen_transport::proto::{
     LocatePlayersReq, LocatePlayersRsp, PlayerLocation as Located, PlayerPresence, SavePlayerRsp,
     SaveResult, TransferTarget, TunnelSessionOpen,
@@ -35,6 +36,7 @@ use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
 use open_shen_world_scene::world::{WORLD_PROP_IS_MP, WorldState};
 use tokio::task::JoinHandle;
 
+use super::judge::OPEN_STATE_MULTIPLAYER;
 use super::{CoopService, PlayerJoinedWorld, PlayerLeftWorld};
 use crate::login::LoginService;
 use crate::login::born::tests as born;
@@ -126,6 +128,35 @@ pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: Sce
         entity.insert(PlayerLocation::default());
     }
     player
+}
+
+/// Fills `player`'s social cache with `uids` as its blacklist, as multi's record does.
+#[cfg(feature = "feature-social")]
+pub(crate) fn block(world: &mut World, player: Entity, uids: &[u32]) {
+    use open_shen_feature_social::call::{FriendRecord, SocialReply, SocialRequest};
+
+    let record = FriendRecord {
+        blacklist: uids.iter().copied().map(Uid).collect(),
+        ..FriendRecord::default()
+    };
+    let fetch = SocialRequest::FetchRecord { generation: 0 };
+    let reply = Ok(SocialReply::Record(record));
+    open_shen_feature_social::call::on_social_reply(world, player, None, fetch, reply);
+}
+
+/// 7.2's closed co-op open state row; the fixture pack has none, which reads as open.
+pub(crate) fn close_co_op(world: &mut World) {
+    let closed = OpenStateRow {
+        id: OPEN_STATE_MULTIPLAYER.0,
+        ..OpenStateRow::default()
+    };
+    let avatars = AvatarTables {
+        open_states: Table::from_rows("open states", vec![closed]).unwrap(),
+        ..AvatarTables::default()
+    };
+    let mut pack = fixture_pack();
+    pack.set_avatar(avatars);
+    world.resource_mut::<GameData>().0 = Arc::new(pack);
 }
 
 /// Stands `player` in a fresh instance of the fixture's dungeon 1 as a `kind` dungeon.

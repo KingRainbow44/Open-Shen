@@ -208,6 +208,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   daily task start queues one accept per `DAILY_TASK_START` step (2143 after the live-or-queued
   filter) in one drain, past the agent-picked 2000-op cap. The cap is now official 3.4's
   1,000,000 (059, 11-28 12:38:14 entry). Tests: QST-14.
+- [ ] **L26-3** (fixed for rerun) A host entering freely admitted an applicant it had blacklisted:
+  neither side read a blacklist. Official 3.4 refuses on both, and now so does the server: the
+  applicant's own block of the target answers 1224, and the host's world refuses with reason
+  `PLAYER_IN_BLACKLIST` when any of its players blocks the applicant or is on the applicant
+  card's blacklist (033, 11-28 entry). Tests: MP-5 (the in-game rerun), MP-9 (the 1224 unit
+  tests and a new in-game check), MP-12 (the host side's unit tests).
 
 ## 2. Unbuilt work
 
