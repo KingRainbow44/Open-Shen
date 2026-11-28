@@ -4000,3 +4000,55 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   grouping of the Moon and Star reactions was read; world-combat names none of them and the
   challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
 
+- [11-27-2026] (21:04:02) `fix/proto-v72-field-audit-batch-8`, PRO-148's batch 8, the long tail:
+  the 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, taken in reverse name order from Z (three client-sent notifies and one the server never
+  builds skipped), plus the nested types they carry, all from static analysis of the 7.2 client.
+  Each class was found by its cmd id; its parser gives every tag's wire type and instance offset,
+  and the field table that offset's type. A group of same-typed fields is settled by a reader or
+  by the field's obfuscated instance name against a field another class maps under that name.
+  - Fixed, golden test seen failing first: `TowerMonthlyBrief`, the brief each
+    `TowerRecordHandbookRsp` (23737) detail carries at 15 and `TowerAllDataRsp` and
+    `TowerBriefDataNotify` carry too, moves `best_floor_index` 8 -> 7, `total_star_count` 14 -> 8
+    and `best_level_index` 7 -> 14. The record book page (0x147AAFC60) formats 7 and 14, in that
+    order, into its floor and chamber title (the 6.7 client's same page names the template
+    `UI_TOWER_LEVEL_TITLE`, "Floor {0} Chamber {1}"); each row (0x147AB21B0) prints 8 alone
+    beside the schedule title; both look 11 up in the schedule config. The server's floor
+    therefore showed as the chamber, its stars as the floor and its chamber as the star count
+    (DUN-55). Golden test
+    `v72_tower_monthly_brief_puts_the_floor_at_7_the_stars_at_8_and_the_chamber_at_14`.
+  - Already client-pinned, the parser agrees (3): `WeaponPromoteRsp`,
+    `TribalReputationExpNotify`, `TowerLevelEndNotify`.
+  - Settled by name and elimination, no change (6, plus 6 nested types): `WeaponUpgradeRsp` (4
+    and 5 carry the names of `ReliquaryUpgradeRsp`'s client-checked `old_level` 7 and `cur_level`
+    15), `WidgetUpdateExtraCDRsp` (`material_id` 12 by name, `cd_group` 3 the other uint32),
+    `WidgetCaptureAnimalRsp`, `VehicleInteractRsp` (`gadget_id` 7, `entity_id` 9 and
+    `vehicle_type` 15 by name), `UnfreezeGroupLimitNotify`, `WearEquipRsp` (virtualized parser;
+    the field table holds the int32 and two uint64s, both guids by name); `WorldRoutineInfo`,
+    `WidgetSlotData`, `TreasureMapDetectorData`,
+    `TowerFightRecordPair`, `ItemParam` and `VehicleMember` (virtualized; `uid` 1 and `pos` 3 by
+    name, `pos` a uint32 in the field table).
+  - Checked by their parsers, single fields or one field per type (31):
+    `WorldRoutineTypeRefreshNotify`, `WorldRoutineTypeCloseNotify`, `WorldRoutineChangeNotify`,
+    `WorldPlayerReviveRsp`, `WorldOwnerBlossomScheduleInfoNotify`,
+    `WidgetWeatherWizardDataNotify`, `WidgetSlotChangeNotify`, `WidgetReportRsp`,
+    `WidgetQuickHitTreeRsp`, `WidgetGadgetDestroyNotify`, `WidgetGadgetDataNotify`,
+    `WidgetDoBagRsp`, `ViewCodexRsp`, `VehicleStaminaNotify`, `UseWidgetCreateGadgetRsp`,
+    `UpdatePlayerShowNameCardListRsp`, `UpdatePlayerShowAvatarListRsp`, `UnlockTransPointRsp`,
+    `UnlockNameCardNotify`, `UnlockCoopChapterRsp`, `UnlockAvatarTalentRsp`, `TryEnterHomeRsp`,
+    `TreasureMapDetectorDataNotify`, `TowerTeamSelectRsp`, `TowerSurrenderRsp`,
+    `TowerRecordHandbookRsp`, `TowerGetFloorStarRewardRsp`, `TowerFloorRecordChangeNotify`,
+    `TowerCurLevelRecordChangeNotify`, `TowerBuffSelectRsp`, and the empty
+    `TowerMiddleLevelChangeTeamNotify`.
+  - Left unmapped, the server fills them: `TowerMonthlyCombatRecord`'s five single pairs at 1, 6,
+    10, 11 and 12. The server sets the most kills, strongest hit, most damage taken and most
+    skill and burst pairs, but v72 maps none, so only the most used list at 13 reaches the
+    client. The record book page lists them in the order 0x28, 0x38, 0x40, 0x18, 0x30 against a
+    label list another method builds, which this pass did not follow.
+  - Left unmapped, none filled by the server: `ViewCodexRsp`'s uint32 lists at 3 and 12,
+    `VehicleInteractRsp`'s Vectors at 2 and 5, `UpdatePlayerShowAvatarListRsp`'s bool at 11 (the
+    dump's `is_show_constellation_num`) and the tag the parser compares at 336 with no instance
+    field behind it, and `TowerMonthlyDetail`'s bools at 2 and 6 and uint32 at 4.
+  - Next pass, from `TakeBattlePassRewardRsp` down: the `Take*` replies, `SubmitInferenceWordRsp`,
+    `StoreItemDelNotify`, `StartFishingRsp`, `StartCoopPointRsp`,
+    `SkyCrystalDetectorDataUpdateNotify` and on through the rest of the alphabet.
