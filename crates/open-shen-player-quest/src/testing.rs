@@ -793,18 +793,22 @@ pub(crate) fn test_tables() -> QuestTables {
         QuestGlobalVarRow {
             id: 9001,
             default_value: 0,
+            ..QuestGlobalVarRow::default()
         },
         QuestGlobalVarRow {
             id: 9002,
             default_value: 1,
+            ..QuestGlobalVarRow::default()
         },
         QuestGlobalVarRow {
             id: BRANCH_VAR,
             default_value: 0,
+            ..QuestGlobalVarRow::default()
         },
         QuestGlobalVarRow {
             id: SIDE_VAR,
             default_value: 0,
+            ..QuestGlobalVarRow::default()
         },
     ];
     let mut tables = QuestTables::new(

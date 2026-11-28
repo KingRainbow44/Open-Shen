@@ -2237,6 +2237,7 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         ChapterId(2055)
     );
     assert_eq!(quest.global_vars.len(), 1510);
+    assert_eq!(quest.global_vars.get(7006702).unwrap().groups, [610301006]);
     assert_eq!(quest.inference.pages.len(), 55);
     assert_eq!(quest.inference.words.len(), 296);
     assert_eq!(quest.inference.conclusions.len(), 55);

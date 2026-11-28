@@ -136,6 +136,9 @@ pub struct TribalChapterRow {
 pub struct QuestGlobalVarRow {
     pub id: u32,
     pub default_value: i32,
+    /// Scene groups whose Lua writes the var; scrambled in 7.2, post-3.4, so no official name.
+    #[serde(alias = "HHPODGKCNCF")]
+    pub groups: Vec<u32>,
 }
 
 /// Official's excel loader sizes every accept cond to five params, a blank one 0.
@@ -383,6 +386,19 @@ mod tests {
             TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into())
         );
         assert_eq!(contents[1].target(), 2);
+    }
+
+    #[test]
+    fn a_7_2_global_var_row_reads_its_groups_from_the_scrambled_key() {
+        let rows: Vec<QuestGlobalVarRow> = serde_json::from_str(
+            r#"[{"GNFAJBDAJNI": 70067, "HHPODGKCNCF": [610301006], "id": 7006702},
+                {"defaultValue": -3, "id": 1002}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].groups, [610301006]);
+        assert!(rows[1].groups.is_empty());
+        assert_eq!(rows[1].default_value, -3);
     }
 
     #[test]
