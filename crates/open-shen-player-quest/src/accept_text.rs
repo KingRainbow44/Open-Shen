@@ -287,8 +287,8 @@ pub fn next_shown_step_conds(tables: &QuestTables, quest: QuestId) -> Result<Vec
     }
 }
 
-/// Each rule against the rows of the calibration mains, by main kind.
-pub fn calibrate(tables: &QuestTables, facts: &TextFacts, method: Method) -> Calibration {
+/// Each rule and source against the rows of the calibration mains, by main kind.
+pub fn calibrate(tables: &QuestTables, facts: &TextFacts) -> Calibration {
     let by_main = by_main(facts);
     let mut calibration = Calibration::default();
 
@@ -299,8 +299,9 @@ pub fn calibrate(tables: &QuestTables, facts: &TextFacts, method: Method) -> Cal
             continue;
         };
 
-        let chosen_requirement = by_main.get(&main).and_then(|facts| chosen(facts, method));
-        if let Some((requirement, source)) = chosen_requirement {
+        let main_facts = by_main.get(&main);
+        let sources = main_facts.map_or_else(Vec::new, |facts| sources(facts));
+        for (requirement, source) in sources {
             let predicted = requirement_conds(tables, main, requirement);
             calibration.count(Rule::Entrance, kind, source, judge(predicted, first));
         }
@@ -314,6 +315,16 @@ pub fn calibrate(tables: &QuestTables, facts: &TextFacts, method: Method) -> Cal
     }
 
     calibration
+}
+
+fn sources(facts: &MainFacts) -> Vec<(&Requirement, FactSource)> {
+    let wiki = facts.wiki.as_ref().map(|wiki| (wiki, FactSource::Wiki));
+    let client = facts
+        .client
+        .as_ref()
+        .map(|client| (client, FactSource::Client));
+
+    wiki.into_iter().chain(client).collect()
 }
 
 fn judge(predicted: Result<Vec<Cond>, Skip>, row: &SubQuestRow) -> Outcome {
@@ -367,7 +378,9 @@ pub fn infer(
             }
 
             let row = if at == 0 {
-                entrance_row(tables, by_main.get(&main.id).copied(), method)
+                by_main
+                    .get(&main.id)
+                    .and_then(|facts| entrance_row(tables, facts, method, calibration, kind))
             } else {
                 next_shown_step_conds(tables, step.id)
                     .ok()
@@ -395,14 +408,36 @@ fn by_main(facts: &TextFacts) -> BTreeMap<MainQuestId, &MainFacts> {
     facts.mains.iter().map(|main| (main.main, main)).collect()
 }
 
+/// A trusted complete wiki requirement, else the client's unless the wiki says it is incomplete.
 fn entrance_row(
     tables: &QuestTables,
-    facts: Option<&MainFacts>,
+    facts: &MainFacts,
     method: Method,
+    calibration: &Calibration,
+    kind: MainKind,
 ) -> Option<(Rule, FactSource, Vec<Cond>)> {
-    let (conds, source) = entrance_conds(tables, facts?, method).ok()?;
+    let trusted = |source| calibration.trusted(Rule::Entrance, kind, source);
+    let wiki = facts
+        .wiki
+        .as_ref()
+        .filter(|_| method == Method::TextAndWiki);
+    if let Some(wiki) = wiki {
+        if wiki.incomplete {
+            return None;
+        }
+        if trusted(FactSource::Wiki) {
+            let conds = requirement_conds(tables, facts.main, wiki).ok()?;
+            return Some((Rule::Entrance, FactSource::Wiki, conds));
+        }
+    }
 
-    Some((Rule::Entrance, source, conds))
+    let client = facts
+        .client
+        .as_ref()
+        .filter(|_| trusted(FactSource::Client))?;
+    let conds = requirement_conds(tables, facts.main, client).ok()?;
+
+    Some((Rule::Entrance, FactSource::Client, conds))
 }
 
 /// `{"subId": 401201, "acceptCond": [{"param":[400501,3],...}], "source": "Inferred"}`.
@@ -735,13 +770,13 @@ mod tests {
         let text = TextFacts {
             calibration_mains: [301, 302, 303, 304].map(MainQuestId).to_vec(),
             mains: vec![
-                facts(302, Some(after(&[301])), None),
+                facts(302, Some(after(&[301])), Some(after(&[301]))),
                 facts(303, None, Some(after(&[302]))),
                 facts(304, Some(after(&[303])), None),
             ],
         };
 
-        let calibration = calibrate(&tables, &text, Method::TextAndWiki);
+        let calibration = calibrate(&tables, &text);
 
         let tally = |exact, wrong, skipped| Tally {
             exact,
@@ -750,7 +785,7 @@ mod tests {
         };
         let cell = |rule, source| calibration.cells[&(rule, MainKind::Archon, source)];
         assert_eq!(cell(Rule::Entrance, FactSource::Client), tally(1, 0, 1));
-        assert_eq!(cell(Rule::Entrance, FactSource::Wiki), tally(0, 1, 0));
+        assert_eq!(cell(Rule::Entrance, FactSource::Wiki), tally(1, 1, 0));
         assert_eq!(cell(Rule::NextShownStep, FactSource::Order), tally(1, 0, 0));
         assert_eq!(calibration.cells.len(), 3);
     }
@@ -814,6 +849,54 @@ mod tests {
         assert!(wiki_only.is_empty());
         assert_eq!(first, vec![entrance.clone()]);
         assert_eq!(all, vec![entrance, next]);
+    }
+
+    #[test]
+    fn text_and_wiki_falls_back_to_the_client_only_past_a_complete_untrusted_wiki() {
+        let tables = chain();
+        let incomplete = Requirement {
+            incomplete: true,
+            ..Requirement::default()
+        };
+        let text = |wiki| TextFacts {
+            calibration_mains: Vec::new(),
+            mains: vec![facts(103, Some(after(&[101])), Some(wiki))],
+        };
+        let trusted = Tally {
+            exact: 20,
+            wrong: 0,
+            skipped: 0,
+        };
+        let client_only = Calibration {
+            cells: BTreeMap::from([(
+                (Rule::Entrance, MainKind::Archon, FactSource::Client),
+                trusted,
+            )]),
+        };
+        let quests = |rows: Vec<InferredRow>| {
+            rows.iter()
+                .map(|row| (row.quest, row.source))
+                .collect::<Vec<_>>()
+        };
+
+        let past_complete = infer(
+            &tables,
+            &text(after(&[102])),
+            Method::TextAndWiki,
+            &client_only,
+        );
+        let past_incomplete = infer(
+            &tables,
+            &text(incomplete),
+            Method::TextAndWiki,
+            &client_only,
+        );
+
+        assert_eq!(
+            quests(past_complete),
+            [(QuestId(10301), FactSource::Client)]
+        );
+        assert!(past_incomplete.is_empty());
     }
 
     #[test]

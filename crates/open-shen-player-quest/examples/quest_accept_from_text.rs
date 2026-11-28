@@ -9,6 +9,8 @@ use open_shen_player_quest::accept_text::{
     Calibration, InferredRow, MainKind, Method, Rule, TextFacts, calibrate, infer, main_kind,
     render_row,
 };
+use open_shen_player_quest::shape::{render_text, shape};
+use open_shen_resources::formula::accept_cycle::cycles;
 use open_shen_resources::{Area, PackDir, QuestTables, ResourcePack, ResourcesConfig};
 use open_shen_types::MainQuestId;
 
@@ -28,12 +30,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let facts: TextFacts = serde_json::from_slice(&fs::read(facts)?)?;
 
     let mut report = String::new();
-    for method in [Method::TextOnly, Method::TextAndWiki] {
-        render_calibration(&calibrate(tables, &facts, method), method, &mut report);
-    }
+    render_pack(tables, &mut report);
 
-    let calibration = calibrate(tables, &facts, Method::TextAndWiki);
+    let calibration = calibrate(tables, &facts);
+    render_calibration(&calibration, &mut report);
+
+    let text_only = infer(tables, &facts, Method::TextOnly, &calibration);
     let rows = infer(tables, &facts, Method::TextAndWiki, &calibration);
+    let _ = writeln!(
+        report,
+        "{} rows from the client's text alone",
+        text_only.len()
+    );
     render_rows(tables, &rows, &mut report);
     print!("{report}");
 
@@ -45,10 +53,27 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn render_calibration(calibration: &Calibration, method: Method, out: &mut String) {
+/// The pack's accept cycles and shape summary, to compare a pack built with the rows against.
+fn render_pack(tables: &QuestTables, out: &mut String) {
+    let mut summary = String::new();
+    render_text(&shape(tables), &mut summary);
+    let first = summary.lines().next().unwrap_or_default();
+
+    let found = cycles(tables);
+    let mains: BTreeSet<u32> = found
+        .iter()
+        .flatten()
+        .filter_map(|event| tables.subs.get(event.quest()).map(|sub| sub.main.0))
+        .collect();
+
+    let _ = writeln!(out, "pack: {} accept cycles, {first}", found.len());
+    let _ = writeln!(out, "mains in a cycle: {mains:?}");
+}
+
+fn render_calibration(calibration: &Calibration, out: &mut String) {
     let _ = writeln!(
         out,
-        "calibration, {method:?}: rule, kind, source, exact, wrong, skipped, trusted"
+        "calibration: rule, kind, source, exact, wrong, skipped, trusted"
     );
     for (&(rule, kind, source), tally) in &calibration.cells {
         let _ = writeln!(
