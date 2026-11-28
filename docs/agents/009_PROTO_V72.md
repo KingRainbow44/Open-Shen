@@ -4635,3 +4635,66 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   protocol root so the root `package.json` is checked too. Bun tests in
   `an_unpaired_override_keeps_the_same_named_dump_message_off` and
   `check_compares_against_the_committed_tree_only_with_astaps`, seen failing first.
+- [11-27-2026] (23:47:06) `fix/proto-v72-field-audit-batch-14`, PRO-148's batch 14, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `HomeSetBlueprintFriendOptionRsp`, where batch 13 stopped, to
+  `HomeBlueprintInfoNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. None was read by an earlier pass. `HomePlantInfoRsp` is in the batch
+  though no handler builds it yet. Settles the clash batch 13 saw in passing.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and every obfuscated field name pairs only with v72 fields of
+    the same name, so no override, proto line or golden test changes.
+  - Settled, no change: no position is read as a rotation. `MapMarkPoint.pos` (its only Vector) is
+    the instance every v72 `pos` pairs with; the rotation one is the instance `PlayerLocationInfo`
+    13 and `VehicleLocationInfo` 15 carry. `WeekendDjinnInfo`'s parser (0x14BD91DB0) reads 14 into
+    the position instance at 0x18 and 5 into the rotation one at 0x20, and
+    `HomeBlockSubFieldData`'s (0x14EC744C0) reads 7 into the position at 0x20 and 1 into the
+    rotation at 0x18, as v72 maps them (`pos` 14 and `rot` 5, `pos` 7 and `rot` 1), so batch 13's
+    note does not hold; each tag loads its own instance before a store tail the two tags share.
+    `HomeBlockPlaceInfo`'s parser (0x14CAED3E0) dispatches through a jump table
+    (0x14CAED5B4): 1 the position at 0x20, 2 the rotation at 0x18, 3 the uint32 at 0x28, so `pos`
+    1, `rot` 2 and `block_id` 3.
+  - Already client-pinned, the parser agrees (5, plus 5 nested types):
+    `HomeSetBlueprintFriendOptionRsp` and `HomeBlueprintInfoNotify` (both bools by the request's
+    names), `HomeResourceTakeHomeCoinRsp`, `HomeResourceTakeFetterExpRsp`, `HomeExchangeWoodRsp`;
+    `HomeResource` (`next_refresh_time` 15 read as a fixed32), `HomeSceneArrangementInfo`
+    (`is_set_born_pos` 4, `born_rot` 7, `djinn_pos` 14, `stair_list` 8, `door_list` 10; `born_pos` 5
+    by name), `HomeBlockArrangementInfo` (`deploy_furniture_list` 1, `persistent_furniture_list`
+    9), `HomePlantSubFieldData` (`end_time` 4 read as a fixed32) and `HomeLimitedShopGoods`
+    (`bought_num` 4 by name).
+  - Settled by name and elimination, no change (14 nested types): `HomeBlueprintSearchInfo`,
+    `HomeScenePointFishFarmingInfo` (`scene_id` 13 by name, `local_entity_id` 14),
+    `HomeFurnitureData`, `HomeBlockFieldData` (`pos` 9, `rot` 13), `HomeAnimalData`,
+    `HomeNpcData`, `HomeFurnitureSuiteData`, `HomeBlockDotPattern`, `HomePlantFieldData`,
+    `HomeBlueprintSlotInfo` (five uint32s by name), `HomeBalloonGalleryRecord`,
+    `HomeRacingGalleryRecord`, `HomeGroupPlayerInfo` and `HomeGroupRecord` (`group_id` 9; its
+    case enum keeps the oneof at seek furniture 1251, stake 1262, balloon 1431 and racing 1978).
+  - Shared types at base's numbering, as earlier passes read them (3): `ItemParam`,
+    `ProfilePicture` and `Vector`.
+  - Checked by their parsers, single fields or one field per type (35, plus 13 nested types):
+    `HomeSearchBlueprintRsp`, `HomeScenePointFishFarmingInfoNotify`, `HomeSceneJumpRsp`,
+    `HomeSceneInitFinishRsp`, `HomeSaveArrangementNoChangeRsp`, `HomePreviewBlueprintRsp`,
+    `HomePreChangeEditModeNotify`, `HomePlantWeedRsp`, `HomePlantSeedRsp`, `HomePlantInfoRsp`,
+    `HomePlantInfoNotify`, `HomePlantFieldNotify`, `HomePictureFrameInfoNotify`,
+    `HomeNewUnlockedBgmIdListNotify`, `HomeModuleUnlockNotify`, `HomeModuleSeenRsp`,
+    `HomeLimitedShopInfoChangeNotify`, `HomeLimitedShopGoodsListRsp`, `HomeLimitedShopBuyGoodsRsp`,
+    `HomeKickPlayerRsp`, `HomeGetGroupRecordRsp`, `HomeGetBlueprintSlotInfoRsp`,
+    `HomeGetArrangementInfoRsp`, `HomeFishFarmingInfoNotify`, `HomeEnterEditModeFinishRsp`,
+    `HomeEditCustomFurnitureRsp`, `HomeDeleteBlueprintRsp`, `HomeCustomFurnitureInfoNotify`,
+    `HomeCreateBlueprintRsp`, `HomeClearGroupRecordRsp`, `HomeChooseModuleRsp`,
+    `HomeChangeModuleRsp`, `HomeChangeEditModeRsp`, `HomeChangeBgmRsp`, `HomeChangeBgmNotify`;
+    `HomeLimitedShop`, `HomeFishFarmingInfo`, `HomeCustomFurnitureInfo`, `CustomCommonNodeInfo`,
+    `HomeFurnitureCustomSuiteData`, `HomeFurnitureGroupData`, `HomeSeekFurnitureAllRecord`,
+    `HomeSeekFurnitureOneRecord`, `HomeSeekFurniturePlayerScore`, `HomeStakeRecord`,
+    `HomeStakePlayRecord`, `HomeBalloonRecord` and `HomeRacingRecord`. `HomePlantFieldStatus`
+    keeps its values in 7.2.
+  - Left unmapped, none filled by the server: `HomeSceneArrangementInfo`'s Vectors at 3 and 512 and
+    bool at 11, `HomeBlueprintSlotInfo`'s bool at 4 (base's `is_save_from_other` is the only
+    candidate; the server never sets it), `HomeGroupRecord`'s explosion member at 130,
+    `HomeGroupPlayerInfo`'s strings at 2 and 14 (the dump's `xbox_id` 14) and
+    `CustomCommonNodeInfo`'s int32 list at 4 (the dump's `param_list`).
+  - Next pass, from `HomeAvatarTalkRsp` down: the home avatar summon, reward event and costume
+    replies and notifies, the hide and seek replies and notifies, the group link notifies,
+    `GivingRecordChangeNotify`, the `Get*` replies from `GetWorldMpInfoRsp` and on through the
+    rest of the alphabet. `HitTreeNotify` is client-sent and `GuestPostEnterSceneNotify` was
+    batch 9's.
