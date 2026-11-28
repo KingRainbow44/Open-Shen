@@ -560,8 +560,11 @@ pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &A
 
 `ActivityTakeScoreRewardReq` grants one row (`score <= record.score`, not taken);
 `ActivityTakeAllScoreRewardReq` grants every claimable row in id order and answers every row
-taken so far, as official `getTakenScoreRewardVec` does; an activity without score rows `FAIL`.
-Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed or outside the window (`is_opening`)
+taken so far in claim order (official `taken_score_reward_vec_`), as official
+`getTakenScoreRewardVec` does; an activity without score rows `FAIL`. Both run the bag check
+(official `checkGrantRewards`, an unknown reward `FAIL`) over every row's items first and answer
+its code, paying and marking nothing; a paid claim resends the info (official
+`notifyClientData`). Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed or outside the window (`is_opening`)
 `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
 in retcode.proto).
 
@@ -3777,7 +3780,9 @@ Unit tests:
   `a_replaceable_exhibition_watcher_counts_each_crossing_of_its_value`,
   `an_accumulable_watcher_added_late_starts_from_the_value_already_held`.
 - `score.rs`: `take_all_grants_every_reached_row_in_id_order`,
-  `a_score_reward_above_the_score_is_not_claimable`.
+  `a_score_reward_above_the_score_is_not_claimable`,
+  `a_full_bag_refuses_every_claim_and_marks_nothing_taken`,
+  `each_claim_sends_the_activity_info_with_the_rows_in_claim_order`.
 - `lifecycle.rs` for lent avatars: `settling_a_lending_kind_removes_its_mirrors`,
   `a_kind_without_lends_keeps_its_mirrors_at_settle`.
 - `play.rs`: `a_dungeon_settle_reaches_the_activity_that_lists_the_dungeon`,
@@ -5131,3 +5136,9 @@ most need an operator calendar entry, set through admin:
   3417 handler does nothing and the op activity module (dispatcher 0x14A757280, 1348, 4670 and
   8609) sends no request. Tests seen failing on `todo!()` first; FEA-228's in-game check is
   unticked.
+- [11-28-2026] (16:50:00) Review fixes for FEA-228 on `feat/protocol-minigame-command-ids`. As
+  official `takeScoreReward` and `takeAllScoreRewards`: one bag check over the whole reward set
+  before paying (its code answered, nothing paid or marked), the activity info resent after a
+  paid claim, and taken rows kept in claim order, so the take-all reply lists them as official.
+  Still open: the reason's item limit type (official `getRewardItemLimitType` of the activity
+  type); this branch's `ActionReason` has no limit field to carry it.

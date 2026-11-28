@@ -961,14 +961,15 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
 - The daily notify (official `sendQuestDailyNotify`): `Investigations.daily_notify_read`
   (official `quest_daily_notify_today_ack_`, saved as `is_today_quest_daily_notify_ack`) is set by
   the client's `InvestigationReadQuestDailyNotify` (7.2 22957, empty). While it is clear, an empty
-  `InvestigationQuestDailyNotify` (20737) goes out on every scene entry (`on_entered_scene`, fed by
-  the seam's `EnteredScene`) and every open state change (official `onEnterScene`,
-  `onOpenStateChange`); a daily refresh clears it and sends one (official `onDailyRefresh`). A
-  runtime marker set by the first scene entry keeps the login's own refresh and open state
-  changes from sending, as official `onLoginDailyRefresh` only clears the flag. The 7.2 client
-  shows its daily page (UI 1020) and acks from that page, or acks at once when the page is not
-  available. Unit tests: the notify waits for a scene, repeats until read, and a refresh asks
-  again; the save round trip. In-game: the notify and its ack after a scene entry.
+  `InvestigationQuestDailyNotify` (20737) goes out on every scene entry, a same-scene teleport
+  included (`on_entered_scene`, fed by the seam's `TransferFinished`), and every open state change
+  (official `onEnterScene`, `onOpenStateChange`); a daily refresh clears it and sends one
+  (official `onDailyRefresh`). A runtime marker set by the first scene entry keeps the login's own
+  refresh and open state changes from sending, as official `onLoginDailyRefresh` only clears the
+  flag. The 7.2 client shows its daily page (UI 1020) and acks once the page is shown, or acks at
+  once when the page is not available. Unit tests: the notify waits for a scene, repeats until
+  read, a refresh asks again, a refresh before the first scene only clears the flag, a same-scene
+  transfer sends it; the save round trip. In-game: the notify and its ack after a scene entry.
 
 ### `routine` (stage 3)
 
@@ -2645,3 +2646,8 @@ None.
   while unread, the daily refresh clearing and resending it; a runtime marker set by the first
   scene entry holds the notify back during login, where official's login refresh only clears the
   flag. Tests seen failing on `todo!()` first; FEA-151's in-game check is unticked.
+- [11-28-2026] (16:50:00) Review fixes for FEA-151: official `onEnterScene` runs on every enter,
+  a same-scene teleport included, so the seam feeds `on_entered_scene` from `TransferFinished`
+  (every finished transfer) instead of `EnteredScene` (a scene change only). Added tests for a
+  refresh before the first scene entry and a same-scene transfer; the in-game check now enters a
+  domain and expects the ack once the page is shown.
