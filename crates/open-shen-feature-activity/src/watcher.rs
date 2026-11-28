@@ -186,7 +186,8 @@ pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: Acti
         };
         let saved =
             watcher::saved_progress(world, player, WatcherId::new(WatcherKind::Activity, id));
-        if saved.is_some_and(|cur| cur >= total) {
+        // A total of 0 finishes through its add, with the notify and the auto claim.
+        if saved.is_some_and(|cur| total > 0 && cur >= total) {
             finished.push(id);
         }
     }
@@ -536,6 +537,32 @@ mod tests {
 
         assert!(notified(&mut harness, WATCHER).is_empty());
         assert!(harness.record(BANNER).finished_watchers.contains(&WATCHER));
+    }
+
+    #[test]
+    fn a_save_from_before_the_finished_set_finishes_a_watcher_with_no_progress_through_its_add() {
+        let mut harness = Harness::new();
+        harness.set_level(ZERO_WATCHER_LEVEL - 1);
+        harness.apply_next(vec![month(1, ZERO_BANNER)]);
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities
+            .records
+            .get_mut(&ActivityId(ZERO_BANNER))
+            .unwrap();
+        record.finished_watchers.clear();
+        record.taken_watchers.clear();
+        let gems = harness.count(GEM);
+        let envelope = harness.extract();
+        harness.sent();
+
+        harness.rejoin(&envelope);
+
+        assert_eq!(notified(&mut harness, ZERO_WATCHER).len(), 1);
+        let record = harness.record(ZERO_BANNER);
+        assert!(record.finished_watchers.contains(&ZERO_WATCHER));
+        assert!(record.taken_watchers.contains(&ZERO_AUTO_WATCHER));
+        assert_eq!(harness.count(GEM), gems + 10);
     }
 
     #[test]
