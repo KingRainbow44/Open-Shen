@@ -6713,7 +6713,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-100** `SkillLock`: `set_allow_use_skill` sends `CanUseSkillNotify` only on a change; a new player may use skills.
   - unit-tested: world-ability `a_new_player_is_allowed_to_use_skills`, `setting_the_same_skill_lock_value_sends_nothing`
 - [ ] **CMB-101** Resource checks for the ability runtime: the embryo hash golden test against a captured `AbilityControlBlock`, a captured session's local ids against the site numbering, the 3.4 nested list field order transcribed and the 7.2 types recovered, the 7.2 dungeon ability list key identified, and `ConfigEntity` reading `entityTags.initTags` for spawn tags.
-  - partial: `LocalId`, config loading and site numbering built and pinned by the pack test / the golden hash and local id comparisons, the field order table, the dungeon list key and `initTags` not done
+  - partial: `LocalId`, config loading, site numbering, the 3.4 field order table and `initTags` built, and 7.2 found to ship no dungeon list (`DGMMHCBBEJK` is `evaluateGlobalValueAbilities`, 044) / the golden hash and local id comparisons and the 7.2 types' field order not done
   - blocked: client recovery (a captured `AbilityControlBlock` and a captured session's local ids)
 
 ### 7.18 Ability actions and values
