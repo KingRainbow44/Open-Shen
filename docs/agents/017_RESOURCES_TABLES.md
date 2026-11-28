@@ -1817,7 +1817,7 @@ character's stats at level 1 and after a level and ascension).
 - [11-28-2026] (16:50:00) `AvatarFlycloakExcelConfigData`'s id pair (018's row): the 7.2
   client's table loader (`MJGEEEJMICM.CNLIBMNOALB`, 0x15252BC30) keys its dictionary by the uint
   at 0x28 of each row (`MFJCOLFGMKK`), whose dump name `FLEHHGDBLBH` is the pack's key, and the
-  table's lookup `DIELFCLGHPF(uint)` takes that id. So `FLEHHGDBLBH` is `flycloakId` and
-  `FBBOPPGICOK` (0x38) `materialId`. `AvatarFlycloakRow::flycloak_id` now reads `FLEHHGDBLBH`;
+  table's lookup `DIELFCLGHPF(uint)` takes that id. So `FLEHHGDBLBH` is `flycloakId`;
+  `FBBOPPGICOK` (0x38) is `materialId` by 3.4's field order, not read from code. `AvatarFlycloakRow::flycloak_id` now reads `FLEHHGDBLBH`;
   test `a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by`, seen failing
   first. The 7.2 values are equal on every row, so nothing changes on the 7.2 pack.
