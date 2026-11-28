@@ -54,7 +54,8 @@ authorities read.
   unread key or predicate (`ByHitBoxType`), an attacker holds `ModifyDamageCountMixin`, the
   defender holds a global sub shield or a shield that heals by absorbed damage, or either holds a
   7.2 mixin with no 3.4 hook that changes, absorbs or rejects a hit (`DEFENDER_7_2`,
-  `ATTACKER_7_2`, audited against the whole 7.2 pack).
+  `ATTACKER_7_2`, audited against the whole 7.2 pack), or the attacker's or defender's team entity
+  holds `AreaLevelOverrideMixin` (walked as official `AbilityGlobalSubShieldMixin` walks it).
   `DamageHooks.hit_source` runs whatever the switch: the hit's ability from its caster's instance,
   and its modifier's applier, else the modifier owner.
 - `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
