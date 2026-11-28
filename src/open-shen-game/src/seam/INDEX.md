@@ -342,6 +342,10 @@ and info hooks, and the moderation callout.
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
   `revive` (reason `AddRevive`, `ReviveHp::Kept`), `add_team_buff`, `add_avatar_buff` and
   `add_satiation`, or world-gadget's `spawn_at_avatar` for `MAKE_GADGET`.
+- `ley_line.rs`: With feature-activity, the Stygian Onslaught team confirm (20391):
+  feature-activity's `start_ley_line`, then `dungeon.rs`'s `enter_activity_dungeon` at point 0,
+  answered by 28510; a won `DungeonSettled` holding `LeyLineFight` goes to `fight_won` for each
+  settled player, the dungeon's use time standing in for the clear time.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
