@@ -51,6 +51,10 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Activity {
         return;
     }
+    // Official deletes an activity watcher at its first finish, so later steps reach nothing.
+    if event.before >= event.total {
+        return;
+    }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -145,7 +149,7 @@ pub(crate) fn watcher_info(
         .and_then(|all| all.get(activity))
         .is_some_and(|record| record.taken_watchers.contains(&id));
     let cur = match progress {
-        Some(progress) => progress.cur,
+        Some(progress) => progress.cur.min(total),
         None if taken => total,
         None => 0,
     };
@@ -382,6 +386,19 @@ mod tests {
             (sent[0].activity_id, info.watcher_id, info.cur_progress),
             (BANNER, WATCHER, 1)
         );
+    }
+
+    #[test]
+    fn progress_past_a_finished_watcher_s_total_reaches_no_one() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        harness.sent_of::<ActivityUpdateWatcherNotify>();
+
+        harness.progress(0);
+
+        assert!(harness.sent_of::<ActivityUpdateWatcherNotify>().is_empty());
+        let info = watcher_info(&harness.world, harness.player, ActivityId(BANNER), WATCHER);
+        assert_eq!((info.cur_progress, info.total_progress), (1, 1));
     }
 
     #[test]

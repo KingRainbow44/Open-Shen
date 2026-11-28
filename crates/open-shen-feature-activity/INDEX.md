@@ -317,8 +317,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `VINTAGE_MARKET_COIN_A` watchers and a cond update; the coin A cond and the detail's
   `market_info` (trader demands, paid bargains). The store requests have no 7.2 command id and
   stay stubbed.
-- `src/watcher.rs`: Activity watcher progress to the client, auto-granted watchers and
-  `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
+- `src/watcher.rs`: Activity watcher progress to the client (none past a finish, a finished
+  one shown at its total), auto-granted watchers and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and
