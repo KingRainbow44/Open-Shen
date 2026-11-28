@@ -2699,10 +2699,10 @@ pub fn skill_gallery_indexes(data: &ResourcePack, activity: ActivityId, camp: Hi
 ### Chess (`chess.rs`, agent, FEA-345)
 
 Official 3.4 `ChessActivity` (type `CHESS` 2002; 7.2's activity 5037, whose 12 `DUNGEON_CHESS`
-dungeons 7400 to 7411 are maps 9999, the teach map, and 1 to 11). The rounds, card picks,
-building and settle belong to official `ChessMultistagePlay` (051's type 5 play), which the
-group module `TowerDefense_Challenge` starts and drives; no source holds its body
-(`079#tower-defense-controller-scripts`), and every chess dungeon passes on
+dungeons 7400 to 7411 are maps 9999 (the teach map), 1 to 10 and 10000 (dungeon 7411)). The
+rounds, card picks, building and settle belong to official `ChessMultistagePlay` (051's type 5
+play), which the group module `TowerDefense_Challenge` starts and drives; no source holds its
+body (`079#tower-defense-controller-scripts`), and every chess dungeon passes on
 `DUNGEON_COND_END_MULTISTAGE_PLAY` of its main group's play 999, so none can settle. The 7.2
 client also lacks `EnterChessDungeonReq`'s command id (009, PRO-159) and every chess play request
 and notify (`ChessPickCardReq`, `ChessManualRefreshCardsReq`, `ChessPlayerInfoNotify`,
@@ -2803,7 +2803,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   053 still binds the play's names on official's no-play failure.
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
-  `a_closed_content_refuses_every_map`, `the_close_exec_closes_the_content_once`,
+  `the_close_exec_closes_the_content_and_every_map`,
   `a_record_opened_on_the_close_day_starts_closed_at_level_one`,
   `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`,
   `start_chess_needs_the_opening_activity_and_a_map_row`,
