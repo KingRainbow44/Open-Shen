@@ -146,6 +146,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   nothing silently. A login's scene entry now restores the area from the spot's polygon, else the
   held one of the same scene, until the client reports (WLD-407; official 3.4 clears it and waits
   for the report). Tests: WLD-288, WLD-407.
+- [ ] **L23-4** (fixed for rerun) After `irodori flowerfinish 1` finished 7268702, 7268703 was
+  refused and main 72687 ended. The check was wrong: 7268702 finishes its parent in official 3.4
+  and the 7.2 data, and 7268703 accepts only on the never-existing quest 99902, so official never
+  starts it either. The check now expects the main to finish. Tests: QST-58.
 
 ## 2. Unbuilt work
 
