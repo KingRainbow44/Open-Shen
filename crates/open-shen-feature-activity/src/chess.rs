@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_proto::game::ChessActivityDetailInfo;
 use open_shen_proto::game::activity_info::Detail;
-use open_shen_resources::{NewActivityActionType, NewActivityType};
+use open_shen_resources::{NewActivityActionType, NewActivityType, TypeName};
 use open_shen_types::{DungeonId, Retcode};
 
 use crate::calendar::schedule_day_index;
@@ -13,10 +13,11 @@ use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::ChessDetailBin;
-use crate::record::{Activities, read_detail, write_detail};
+use crate::record::{Activities, CondState, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
+    on_login,
     on_daily_refresh: send_info,
     on_exec,
     detail,
@@ -152,6 +153,36 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
     detail.level = 1;
     write_detail(world, player, activity, &detail);
+}
+
+/// A record opened before this kind existed is at level 0, its met close exec never run.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read_detail::<ChessDetailBin>(world, player, activity) else {
+        return;
+    };
+    let closing = !detail.is_content_closed && close_cond_met(world, player, activity);
+    if detail.level != 0 && !closing {
+        return;
+    }
+
+    detail.level = detail.level.max(1);
+    detail.is_content_closed |= closing;
+    write_detail(world, player, activity, &detail);
+}
+
+fn close_cond_met(world: &World, player: Entity, activity: ActivityId) -> bool {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return false;
+    };
+    let conds = &world.resource::<GameData>().0.activity().conds;
+    let close = TypeName::Known(NewActivityActionType::CloseChessContent);
+    let met = record.conds_in(CondState::Met).into_iter();
+
+    met.filter_map(|cond| conds.get(cond))
+        .any(|row| row.meet_exec.iter().any(|exec| exec.exec_type == close))
 }
 
 /// Official `execAction`'s `CLOSE_CHESS_CONTENT`, then `closeContent`.
@@ -302,6 +333,25 @@ mod tests {
         assert!(info.is_content_closed);
         assert_eq!(info.level, 1);
         assert_eq!(check(&harness, CHESS_DUNGEON), Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    #[test]
+    fn a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due() {
+        let mut harness = Harness::open(CHESS);
+        let as_base_kind = |world: &mut World, player: Entity| {
+            let mut activities = world.get_mut::<Activities>(player).unwrap();
+            let record = activities.records.get_mut(&ActivityId(CHESS)).unwrap();
+            record.detail.clear();
+        };
+
+        harness.relog_with(as_base_kind);
+        let info = chess_info(&harness);
+        assert_eq!((info.level, info.is_content_closed), (1, false));
+        at_day(&mut harness, CHESS_CLOSE_DAY);
+        harness.relog_with(as_base_kind);
+
+        let info = chess_info(&harness);
+        assert_eq!((info.level, info.is_content_closed), (1, true));
     }
 
     #[test]

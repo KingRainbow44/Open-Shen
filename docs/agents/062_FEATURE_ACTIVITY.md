@@ -2738,7 +2738,7 @@ impl ChessTables {
 }
 
 // feature-activity chess.rs; `KINDS` gains crate::chess::KIND
-pub(crate) const KIND: ActivityKind; // on_start, on_daily_refresh, on_exec, detail
+pub(crate) const KIND: ActivityKind; // on_start, on_login, on_daily_refresh, on_exec, detail
 /// Official `checkEnterDungeon`, for an opening record.
 pub(crate) fn check_enter_dungeon(world: &World, player: Entity, activity: ActivityId,
     schedule: ActivityScheduleId, dungeon_id: DungeonId) -> Result<(), Retcode>;
@@ -2761,6 +2761,9 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
 - `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
   close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
   in for official `onClear`.
+- `on_login` (agent): a record opened before this kind existed has an empty detail and its close
+  exec ran as a no-op on the base kind, so a level 0 becomes 1, and an open content whose met cond
+  carries `CLOSE_CHESS_CONTENT` is closed.
 - `on_exec`: `NEW_ACTIVITY_ACTION_CLOSE_CHESS_CONTENT` (the 7.2 pack's cond 50370104) sets
   `is_content_closed` once and resends the info (official `execAction` and `closeContent`); 017's
   `NewActivityActionType` gains `CloseChessContent`. Other actions fall to the base.
@@ -2802,6 +2805,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
   `a_closed_content_refuses_every_map`, `the_close_exec_closes_the_content_once`,
   `a_record_opened_on_the_close_day_starts_closed_at_level_one`,
+  `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`,
   `start_chess_needs_the_opening_activity_and_a_map_row`,
   `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`,
   `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources
