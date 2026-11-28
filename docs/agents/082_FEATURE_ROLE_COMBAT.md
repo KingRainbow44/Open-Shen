@@ -191,8 +191,10 @@ support character): every Theater character is a mirror of a source, like the to
   a copy of field 14 as the current act, cleared when the field is absent. Its new act flag (a
   larger list than the module held) and every other "new" compare sit behind the run's field 7
   being non-zero, and Open Shen never sends 7, so none of them fires today. It counts the acts
-  whose bool at 11 is set (not `is_finish` at 15) together with the run's list at 15. The module's getters for both (0x149D7E4F0, 0x149D7D750) are
-  only referenced from the method table, so the page reads them from script, not native code.
+  whose bool at 11 is set (not `is_finish` at 15) together with the run's list at 15. The module's getters for both
+  (0x149D7E4F0, 0x149D7D750) have no native caller, but IL2CPP inlines getters: page code reads
+  the act list (instance 0xE0) directly, to find the act whose id matches the run's field 2
+  (0x148ED5F00).
 - **Season.** `RoleCombatScheduleExcelConfigData` holds every season's open and close times, its
   difficulties, cast config, reward group and shop goods; the client can show the season from its
   own table. The server picks the row whose window holds the server time, as official does for
@@ -205,7 +207,7 @@ support character): every Theater character is a mirror of a source, like the to
   `TrialAvatarExcelConfigData` id from the season's cast config) or a friend's support character
   (`rent_avatar_id`), plus a bool. The dialog's page (`AGMIHLLFEKI`, 0x14BD25700) sets its
   request lock before the send and acts on one notify only, 1798, which only the 5533 handler
-  (0x149D75CF0) posts, on a zero retcode; a non-zero one shows the retcode's popup. So 5533 is the
+  (0x149D75CD0) posts, on a zero retcode; a non-zero one shows the retcode's popup. So 5533 is the
   reply, and without it the page never moves on. 7303, the old candidate, posts 1796 with the
   run's field 12 list and field 7 instead, and applies nothing to the module.
 - **Act team and fight.** The team page's start button sends 24372 with up to four avatar ids at
@@ -645,7 +647,7 @@ The 7.2 dump names only `RoleCombatSettleInfo` (and three of its fields: `avatar
 `use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677; every other Theater message is
 unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with the client
 reading that backs it. Every field number is read from the 7.2 client's own parser or writer, not
-from the obfuscated layouts (009). Base commands 1880 to 1888; v72 goldens in
+from the obfuscated layouts (009). Base commands 1880 to 1888 and 1898; v72 goldens in
 `v72/tests/golden.rs`.
 
 | Base | 7.2 | Fields mapped (7.2 number) | Read from |
@@ -657,7 +659,7 @@ from the obfuscated layouts (009). Base commands 1880 to 1888; v72 goldens in
 | `RoleCombatCurLevel` | `KFKIELHJDHN` | `level_id` 15 | writer 0x153C2DF90 (tag 120) |
 | `RoleCombatAvatar` | `DEECMIMOJKH` | `avatar_type` 1, `costume_id` 5, `avatar_level` 6, `avatar_id` 10 | parser 0x1543DAD00 |
 | `RoleCombatSelectAvatarReq` | 5537 `NBDPFMMKDJG` | `pick_list` 12, `difficulty_id` 8 | writer 0x151A5AD40, codec tag 98 |
-| `RoleCombatSelectAvatarRsp` | 5533 `MGFNENECEBL` | `retcode` 1 | parser 0x149278EB0 (tag 8), handler 0x149D75CF0 |
+| `RoleCombatSelectAvatarRsp` | 5533 `MGFNENECEBL` | `retcode` 1 | parser 0x149278EB0 (tag 8), handler 0x149D75CD0 |
 | `RoleCombatAvatarPick` | `PBKHIJDDBKM` | oneof `detail`: `trial_config_id` 2, `avatar_id` 5, `rent_avatar_id` 11 (v72 writes them as plain fields, as the generator does) | writer 0x15283D560 |
 | `RoleCombatCoinChangeNotify` | 7853 `BKEFDMBIKBO` | `reason` 2, `coin` 12 | handler 0x149D787A0, tags 16 and 96 |
 | `RoleCombatCoinChangeReason` | `MNMDKGBEEKN` | values 1 to 7 (base adds `NONE` 0) | the 7.2 enum |
@@ -717,21 +719,30 @@ refused pick's popup.
    the page is still open.
 4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 is a difficulty id of
    the current schedule (see "Protocol mapping"); whether it is the run's or the highest reached
-   is open. Round 5: the apply stores 1 at 0x210, 8 at 0x1F0, 446 at 0x1E8 and 2 at 0x1F4, and
-   their getters (0x149D838C0, 0x149D82450, 0x149D7D760, 0x149D838F0) have no native caller, so
-   only the pages' script reads them; native code cannot settle their meaning. Live trace
-   wanted: with a run going, trace those four getters (`KNHOHKIKNEC.IMMOCMJPAPK`,
-   `CAPNMGCJLJC`, `KMNLNFEKIHA`, `KPCJPPEEEGM`, `stack` 8) and open the Theater page, the team
-   page and the act end page; each call's stack names the page that reads the field.
+   is open. Round 5: the apply stores 1 at 0x210, 8 at 0x1F0, 446 at 0x1E8 and 2 at 0x1F4.
+   Their getters (0x149D838C0, 0x149D82450, 0x149D7D760, 0x149D838F0) have no native caller,
+   but IL2CPP inlines getters, so the module's methods and the Theater pages' code were searched
+   for direct reads of the offsets (the whole binary was not). 1 is read only by the apply's own
+   new-value compare, which runs once field 7 is non-zero. 8 is shown as a number by a page
+   while the run state is 1, hidden at 0 (0x14BD74040). 446 is shown as a number by another,
+   its widget hidden at 0 (0x149A50610). 2 is read by seven page functions; two of them
+   (0x149A4DF30, 0x149A515A0) match it against the ids of the act list's entries (0x148ED5F00)
+   when the module's byte at 0x1FB is set. So native code shows 8 and 446 and keys on 2, but
+   does not name what they count. Live trace wanted: with a run going, trace those four getters
+   (`KNHOHKIKNEC.IMMOCMJPAPK`, `CAPNMGCJLJC`, `KMNLNFEKIHA`, `KPCJPPEEEGM`, `stack` 8) and
+   open the Theater page, the team page and the act end page; each call's stack names a script
+   that reads the field (the inlined reads above never call them).
 5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
    `DungeonSettleNotify` handler (0x149D70290) treats `READY_ENTER_FIGHT` as the state a fight
    runs in; the in-game cast pick check confirms or refutes it. Round 5: the run state's getter
-   (`OINLJDOPNDO`, 0x149D80F70) has no native caller and native code tests the stored state only
-   against `NONE` (0x149D70E08, 0x149D77B3C, 0x149D80468), so which state each page expects is
-   in page script; a recording of an official run's 312 after a pick and after a won act settles
-   6 and 9.
+   (`OINLJDOPNDO`, 0x149D80F70) has no native caller, but native code reads the state (instance
+   0x1B4) inlined: against `NONE` (0x149D70E08, 0x149D77B3C, 0x149D80468), against 3 in the
+   settle handler (0x149D704E5) and against 1 on the page that shows field 8 (0x14BD741A0). No
+   read found in the module's or the Theater pages' code tests 2, so the state after a pick is
+   not settled statically; a recording of an official run's 312 after a pick and after a won
+   act settles 6 and 9.
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -820,18 +831,23 @@ refused pick's popup.
     act's level. If 2 is the current act's level, a page keyed on it disagrees with 14 today, and
     setting it to `cur_level`'s `level_id` would fix that; if it is something else, setting it
     would break that. A recording of a run's 312 settles it. Round 5: the apply stores it at
-    0x1F4 and its only getter (0x149D838F0) has no native caller, so a page script reads it;
-    the live trace of open question 4 names that page (backlog q308). Stays unset.
+    0x1F4; its getter (0x149D838F0) has no native caller, but page code reads the field inlined
+    (see 4), and two pages look it up as an id among the act list's entries (0x148ED5F00). That
+    fits "the current act's level", but the entry's id (instance 0x24) is not tied to an act
+    field yet, so it is unproven (backlog q308). Stays unset.
 27. Round 5 (QST-240): the act targets' params, from the 7.2 text map of each
     `TRIGGER_ELEMENT_REACTION` row's description: param 0 is a set of reaction kinds in braces
     (1 Swirl, 2 Crystallize, 3 Overloaded, 4 Vaporize, 5 Melt, 6 Burning, 7 Electro-Charged,
     8 Superconduct, 9 Catalyze, 10 Frozen, 11 Bloom, Burgeon or Hyperbloom; `{1,3,10}` is any of
-    them) and param 1 the count. Who counts: not the client's native code. The target table's
-    lookup (`OCGBNMMDPEI.DIELFCLGHPF`, 0x1533FDF20) has no native caller and no 7.2 message
-    carries the target type enum (`MKKPIGMAKGA`), so the client reads the targets from script
-    only, and the count is left to the server. How a target's
-    progress reaches the client is not recovered: no Theater message names a target. The act's
-    `[]uint32` at 6 is the likely carrier and unproven. Not built.
+    them) and param 1 the count. Who counts: not settled. The target table's lookup
+    (`OCGBNMMDPEI.DIELFCLGHPF`, 0x1533FDF20) has no native caller, but a Theater page inlines it
+    (0x14BD76370, same table): it shows a target's text with its params, then looks the target
+    id up in a list the page holds (instance 0x250), whose entries carry the id at 0x18, a number
+    at 0x1C and two flags at 0x20 and 0x21; with no entry it falls back to the row's own flag and
+    value. Where that list comes from is not traced, and no 7.2 message carries the target type
+    enum (`MKKPIGMAKGA`). How a target's progress reaches the client is not recovered: no
+    Theater message names a target. The act's `[]uint32` at 6 is the likely carrier and
+    unproven. Not built.
 
 ## Follow-ups
 
@@ -936,3 +952,10 @@ refused pick's popup.
   (27, QST-240). Still open: the state after a cast pick or a won act and whether a lost act ends
   the run (6, 9: only page script reads the state), the give-up request (10) and who reports a
   target's progress (27); 4, 10 and 26 name the live trace that settles them.
+- [11-28-2026] (15:56:27) Round 5 review fixes: the 5533 handler starts at 0x149D75CD0 (protocol
+  evidence too). The "no native caller of the getter" readings overclaimed, since IL2CPP inlines
+  getters; a search of the module's and the Theater pages' code for the field offsets finds page
+  code reading the act list, the run's fields 2, 8 and 446 and its state, and inlining the
+  target lookup. Open questions 4, 6, 26 and 27 now say what that proves; nothing they leave
+  open moved. The refusal tests check that no 312 goes out and test a run already going apart
+  from a wrong difficulty.

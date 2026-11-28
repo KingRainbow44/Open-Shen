@@ -471,8 +471,9 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
    (static): the check is `BIHFOKBIEMP.PMCADDOOOLP` (0x147E26FC0), which takes the difficulty's
    row and answers true when the resident info's uint32 at 14 (`CFFHABAFOEO`, instance 0x40,
    the detail's field 13) is at least the row's `BIHODGKAKBP` (instance 0x28): 3 on difficulty
-   4, 4 on 5, 5 on 6, absent (0) on 1 to 3. With no resident info sent, 4 and 5 stay locked, as
-   seen. Field 14 reads as the highest difficulty cleared (clearing 3 opens 4); whether it
+   4, 4 on 5, 5 on 6, absent (0) on 1 to 3. A missing resident info returns false outright,
+   before any compare, so with none sent every difficulty that reaches this check is locked;
+   4 and 5 stay locked, as seen, and 1 to 3 being open means they do not reach it. Field 14 reads as the highest difficulty cleared (clearing 3 opens 4); whether it
    counts this season's clears or every season's is not in the client, so neither is built. A
    recording of a 5269 detail from a player with a past-season clear only settles it (079).
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty.
@@ -513,8 +514,8 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
     last 21710 `KKMDHKONBFL`) is null, which it always is here, so the button does nothing: a
     client-side wait on 21710, not a server bug. With a context, it reads 21710's `owner_uid`
     (13, 0x68), its player list (11, 0x20; fewer than two is a solo run) and its `stage` (4,
-    0x60): the owner of a solo run in `BATTLE` (2) gets a confirm dialog; anyone else, or any
-    other stage, goes through activity 5701's state to a direct request (0x15122CDA0, not
+    0x60): the owner in `BATTLE` (2) gets a confirm dialog, solo or not (a solo run only adds
+    one option before the common one); anyone else, or any other stage, goes through activity 5701's state to a direct request (0x15122CDA0, not
     `PlayerQuitDungeonReq`) or a dialog. Not built: what the dialog's confirm sends is not
     read, so sending 21710 would open a dialog whose request this server does not answer. Live
     trace wanted: inside dungeon 20003 entered by a confirm, trace `CBPJDAJJCJC.GBGNGIMADJM`
@@ -568,3 +569,6 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
   the exit path and the context fields it reads are in open question 14, with the live trace
   that names the dialog's request. The difficulty unlock compares the resident info's 14 with
   each difficulty's `BIHODGKAKBP` (open question 5; its season rule goes to 079). Nothing built.
+- [11-28-2026] (15:56:27) Round 5 review fixes: open question 14 gives the confirm dialog to the
+  run owner in `BATTLE` whether the run is solo or not (solo only adds an option); open question
+  5 says a missing resident info fails the unlock check outright.
