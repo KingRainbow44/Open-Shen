@@ -472,7 +472,7 @@ What states a prerequisite, and how it maps:
 | Wiki quest infobox `prev` (the part before, in a series) | the same | the same |
 | Wiki quest infobox `requirement`: "Complete X", "Complete step n of X", "Reach Adventure Rank n" | X finished, X's nth shown step finished, a rank | `STATE_EQUAL [X's finishParent step, 3]`, `[nth shown step, 3]`, `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER [n]` |
 | A shown step right after a shown step, by `order` (client) | play it next | `STATE_EQUAL [previous step, 3]` (the seed's chain, R0's shape) |
-| Chapter `needPlayerLevel`, chapter and unlock text | the chapter's own gate | none: `chapter::can_start_parent` already gates on it, and official 3.4 entrances carry no level cond for it |
+| Chapter `needPlayerLevel`, chapter and unlock text | the chapter's own gate | none: `chapter::can_start_parent` already gates on it, and only 31 of official 3.4's 2,125 entrances carry a level cond |
 
 - A main's first step (`order`, then id) takes the conds of its main's facts; a named main with no
   single `finishParent` step, an unknown main, or a requirement naming anything else (a talk, a
