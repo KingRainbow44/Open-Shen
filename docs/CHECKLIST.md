@@ -512,7 +512,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (scene play invite and owner messages): WLD-352
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
-- [ ] client recovery (the 7.2 client has no command id for it, and the base schema lacks the command): FEA-92
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
 - [ ] client recovery (the 7.2 pose notify): ACC-158
 - [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read): HOM-56
@@ -574,6 +573,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347
 - [ ] human decision (059 open question "UNREGISTER_DYNAMIC_GROUP third param"): QST-71
 - [ ] human decision (061 open question 1: `OBTAIN_AVATAR`'s filter type slot): QST-234, QST-254
+- [ ] human decision (066 open question 1: the 7.2 client never sends `GetFriendShowNameCardInfoReq`; retire FEA-92?): FEA-92
 - [ ] human decision (061 open question 2: `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`'s slot order): QST-237
 - [ ] human decision (068 Q3, Q4): FEA-106
 - [ ] human decision (072 Q1): FEA-195

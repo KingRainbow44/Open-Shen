@@ -5572,3 +5572,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     first: `v72_activity_take_all_score_reward_req_takes_7388_with_the_activity_at_15`,
     `v72_activity_take_all_score_reward_rsp_takes_5544_with_the_list_at_10`. Generator
     `--check` clean. In-game: FEA-228, not run.
+- [11-28-2026] (15:55:00) `feat/protocol-minigame-command-ids` (066, FEA-92): no 7.2 sender of
+  `GetFriendShowNameCardInfoReq`. The unmapped commands holding one uint32 under `uid`'s
+  obfuscated name (`PJAJDHBBMGB`) are 3017, 5584 and 22624 (2312 and 6140 hold it as int32). The
+  type each one's clone builds (`qword_1458DDFE8`, `qword_145911AE8`, `qword_1458C9058`) is read
+  only by that clone and the client's message type table (0x151A91170), so no code builds any of
+  them. With 211 unhandled (11-19 entry), the 7.2 client has no name card request; FEA-92 goes to
+  066's open question 1.
