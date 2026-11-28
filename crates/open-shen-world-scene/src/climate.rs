@@ -188,8 +188,8 @@ impl ClimateMeter {
     fn take_trans_full(&mut self, rates: &ClimateConfig) -> bool {
         let trans = JsonClimateType::is_trans(self.climate_type)
             && JsonClimateType::is_trans(self.area_type);
-        // An empty meter is never full, even on a pack without the config (length 0).
-        if self.meter <= 0.0 || self.meter < rates.length || !trans {
+        // A pack without the config (length 0) fills no meter, a restored one included.
+        if rates.length <= 0.0 || self.meter < rates.length || !trans {
             return false;
         }
 
@@ -445,8 +445,7 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
         changed |= meter.update_by_area(rates(world), inherit.unwrap_or(0.0), ratio);
     }
 
-    let full = meter.take_trans_full(rates(world));
-    changed |= full;
+    let full = changed && meter.take_trans_full(rates(world));
 
     let entered = meter.area_type != prev_type && meter.area_type != 0;
     let climate_type = meter.area_type;
@@ -806,12 +805,45 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_trans_meter_is_never_full_even_without_a_climate_config() {
+    fn a_trans_meter_is_never_full_without_a_climate_config() {
         let trans = JsonClimateType::TransClimate.code();
-        let mut standing = meter(trans, trans, 0.0);
+        let empty = meter(trans, trans, 0.0);
+        let restored = meter(trans, trans, 30.0);
 
-        assert!(!standing.take_trans_full(&ClimateConfig::default()));
-        assert!(!standing.take_trans_full(&test_rates()));
+        for mut standing in [empty, restored] {
+            let held = standing.clone();
+            assert!(!standing.take_trans_full(&ClimateConfig::default()));
+            assert_eq!(standing, held);
+        }
+    }
+
+    #[test]
+    fn a_full_trans_meter_that_did_not_change_this_tick_moves_nobody() {
+        const TRANS: u32 = 9;
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        modify_climate_area(
+            &mut harness.world,
+            SCENE_3,
+            testing::CLIMATE_AREA,
+            TRANS,
+            0.0,
+        )
+        .unwrap();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+        let full = ClimateMeter {
+            area_id: testing::CLIMATE_AREA,
+            ..meter(TRANS, TRANS, rates(&harness.world).length)
+        };
+        harness.world.entity_mut(owner).insert(full);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        let held = harness.world.get::<ClimateMeter>(owner).unwrap();
+        assert_eq!(held.meter, rates(&harness.world).length);
+        assert!(harness.events::<ClimateMeterFull>().is_empty());
+        assert!(harness.events::<ClimateChanged>().is_empty());
     }
 
     #[test]
