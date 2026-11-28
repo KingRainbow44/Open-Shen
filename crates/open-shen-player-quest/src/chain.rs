@@ -1501,6 +1501,32 @@ mod tests {
         assert_eq!(report.era, Era::Official);
     }
 
+    /// Official 3.4 holds it at any hour, so no client event stands behind it.
+    #[test]
+    fn an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint() {
+        let daytime = QuestCond {
+            kind: TypeName::Known(QuestCondType::IsDaytime),
+            params: vec![1],
+            ..QuestCond::default()
+        };
+        let mut waiting = last(vec![plot(LAST)]);
+        if let Some(accept) = waiting.accept.as_mut() {
+            accept.conds.push(daytime);
+        }
+        let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), waiting];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let plots: Vec<Touchpoint> = [FIRST, LAST]
+            .map(|quest| Touchpoint {
+                quest,
+                touch: Touch::Plot(quest.0),
+            })
+            .into();
+        assert_eq!(report.touchpoints, plots);
+    }
+
     #[test]
     fn a_step_waiting_on_a_global_var_no_exec_sets_stalls_there() {
         let var_set = content(QuestContentType::QuestGlobalVarEqual, &[9001, 1]);

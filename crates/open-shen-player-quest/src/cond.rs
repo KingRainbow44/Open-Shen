@@ -119,6 +119,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::ItemGivingFinished,
         giving::item_giving_finished,
     ),
+    official(QuestCondType::IsDaytime, player::is_daytime),
     official(QuestCondType::QuestVarEqual, vars::quest_var_equal),
     official(QuestCondType::QuestVarGreater, vars::quest_var_greater),
     official(QuestCondType::QuestVarLess, vars::quest_var_less),
@@ -226,7 +227,7 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
-    const M5_CONDS: [QuestCondType; 24] = [
+    const M5_CONDS: [QuestCondType; 25] = [
         QuestCondType::CompleteTalk,
         QuestCondType::LuaNotify,
         QuestCondType::StateEqual,
@@ -251,6 +252,7 @@ mod tests {
         QuestCondType::AvatarCanChangeElement,
         QuestCondType::AvatarElementEqual,
         QuestCondType::AvatarElementNotEqual,
+        QuestCondType::IsDaytime,
     ];
 
     /// Plan 059's M5 content rows whose driver is built.

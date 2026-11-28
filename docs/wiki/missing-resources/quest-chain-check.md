@@ -15,8 +15,8 @@ still has to see; the JSON the command writes lists them per step.
 
 | Era | Mains | Reach the end | Stall | Touchpoints |
 |-----|-------|---------------|-------|-------------|
-| 3.4 | 1996 | 1836 | 160 | 12896 |
 | later | 2511 | 1977 | 534 | 13724 |
+| 3.4 | 1996 | 1836 | 160 | 12893 |
 
 ## Stalls by reason
 
@@ -35,16 +35,18 @@ still has to see; the JSON the command writes lists them per step.
 
 ## Client touchpoints by kind
 
+The 7.2 message, the server handler and the official 3.4 mapping of each kind are in plan 080's Progress, the client touchpoint pass (11-28).
+
 | Kind | 3.4 | Later |
 |------|-----|-------|
 | Lua notify | 2065 | 2361 |
+| Lua notify | 2064 | 2361 |
 | QUEST_COND_ACTIVITY_COND | 29 | 1 |
 | QUEST_COND_ACTIVITY_END | 2 | 0 |
 | QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 15 | 0 |
 | QUEST_COND_DAILY_TASK_START | 1046 | 4 |
 | QUEST_COND_DAILY_TASK_VAR_EQ | 3 | 0 |
 | QUEST_COND_HISTORY_GOT_ANY_ITEM | 1 | 0 |
-| QUEST_COND_IS_DAYTIME | 1 | 0 |
 | QUEST_COND_ITEM_GIVING_FINISHED | 58 | 2 |
 | QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT | 58 | 0 |
 | QUEST_COND_MAIN_COOP_START | 3 | 0 |
@@ -82,6 +84,7 @@ still has to see; the JSON the command writes lists them per step.
 | QUEST_CONTENT_FISHING_SUCC | 2 | 1 |
 | QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 393 |
 | QUEST_CONTENT_GAME_TIME_TICK | 324 | 331 |
+| QUEST_CONTENT_GAME_TIME_TICK | 323 | 331 |
 | QUEST_CONTENT_GCG_GUIDE_PROGRESS | 0 | 4 |
 | QUEST_CONTENT_GCG_LEVEL_WIN | 10 | 7 |
 | QUEST_CONTENT_INTERACT_GADGET | 141 | 22 |

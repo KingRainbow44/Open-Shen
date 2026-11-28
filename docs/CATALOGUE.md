@@ -7776,6 +7776,114 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (task T3)
   - unit-tested: resources `an_accept_row_reads_finish_execs_and_drops_their_padding`, `an_accept_row_s_finish_execs_follow_the_binout_s_own_and_skip_its_repeats`, `the_minimal_fixture_pack_loads_every_area`; player-quest `an_accept_row_s_finish_exec_runs_after_the_step_s_own_as_it_finishes`
   - [ ] **In-game:** on a pack whose `Server/QuestAccept.json` row for 35107 adds `"finishExec": [{"type": "QUEST_EXEC_SET_GAME_TIME", "param": ["20"]}]`, `quest accept 35107 --force @<uid>` then `quest finish 35107 @<uid>`; the clock jumps forward to 20:00 (the time menu shows it), and the gate trace shows the step's own exec first (group 133003429 to suite 1) and the clock change after it.
+- [x] **QST-286** The client touchpoint pass over QST-279's touchpoint kinds: each kind is traced from the 7.2 request or notify behind it to the server handler that raises its quest content event or accept check, and each param mapping matches official 3.4's `isParamMatch` and `checkCond`. `QUEST_COND_IS_DAYTIME`, which official 3.4's `checkCond` has no case for, holds as its `default:` does, so world quest 20742's three steps accept at any hour.
+  - plan: 080 (Progress, 11-28, the touchpoint pass), 059
+  - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`, `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`
+  - partial: every 3.4 kind but `ENTER_ROGUE_DUNGEON` has its handler, and all but it and the three Irodori contents a client path / `ENTER_ROGUE_DUNGEON` waits on the roguelike activity (QST-260), the Irodori flower and poetry contents on 7.2 ids for their requests, and the 18 post-3.4 kinds 059 leaves unbuilt stay unbuilt (080 Progress names why for each)
+  - [ ] **In-game:** talk: `quest accept 45102 --force @<uid>` (main 451, Wolves' Territory) and talk to the NPC its marker points at; talk 45101 plays to its end, `NpcTalkRsp` carries retcode 0 and 45102 finishes.
+  - [ ] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
+  - [ ] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
+  - [ ] **In-game:** `QUEST_COND_ACTIVITY_COND`: with activity cond 2002508 met in the calendar, relog; 4133126 (main 41331, Qingce's Lanterns) is accepted by the login refresh and its plot can be played.
+  - [ ] **In-game:** `QUEST_COND_ACTIVITY_END`: at adventure rank 20 or more, with schedule 5016001 past its end in the calendar, relog; 4140204 (main 41402, Perfect Shot) is accepted and its plot can be played.
+  - [ ] **In-game:** `QUEST_COND_ARANARA_COLLECTION_STATE_EQ`: `quest accept 7323401 --force @<uid>` and `quest finish 7323401 @<uid>`, then finish the step whose exec `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection type 1 id 9 to state 2; 7323402 is accepted as the state changes.
+  - [ ] **In-game:** `QUEST_COND_DAILY_TASK_START`: `dailytask set 27700 @<uid>`, then finish 2070401 (`quest accept 2070401 --force @<uid>`, `quest finish 2070401 @<uid>`); 2070402 is accepted, as the commission is held.
+  - [ ] **In-game:** `QUEST_COND_DAILY_TASK_VAR_EQ`: `dailytask set 42350 42340 @<uid>`, finish 2303801 (`quest accept 2303801 --force @<uid>`, `quest finish 2303801 @<uid>`), then play commission 42340 until its var 1 is 1; 2303802 (main 23038, Good Medicine Is Difficult to Make) is accepted and its item giving opens.
+  - [ ] **In-game:** `QUEST_COND_HISTORY_GOT_ANY_ITEM`: with activity cond 5091001 met and global var 72651 at 1, obtain items 220013 and 220037 (`give 220013 @<uid>`, `give 220037 @<uid>`); 7367402 (main 73674, Treasures Beneath the Vines) is accepted.
+  - [ ] **In-game:** `QUEST_COND_IS_DAYTIME`: `quest accept 2074201 --force @<uid>` then `quest finish 2074201 @<uid>`, at night by the in-game clock; 2074202 (main 20742) is accepted at once and talk 2074204 can be had.
+  - [ ] **In-game:** `QUEST_COND_ITEM_GIVING_FINISHED`: play main 489 (Sara's Worries) to 48902 and hand over the items of giving 5 when asked; the client sends `ItemGivingReq` and 48905 is accepted.
+  - [ ] **In-game:** `QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT`: play hangout 101401 (main 19001, Sister Victoria's Vexation) past save point 10202; the client sends `SaveMainCoopReq` with point 10202 and 1900104 is accepted once 1900103 has finished.
+  - [ ] **In-game:** `QUEST_COND_MAIN_COOP_START`: finish 1902302 (`quest accept 1902302 --force @<uid>`, `quest finish 1902302 @<uid>`), then start hangout 103601 at point 1902303 from the hangout menu; the client sends `StartCoopPointReq` and 1902303 (main 19023, The Exorcist's Path) is accepted.
+  - [ ] **In-game:** `QUEST_COND_PACK_HAVE_ITEM`: `quest accept 7010603 --force @<uid>` and `quest accept 7010604 --force @<uid>`, then `quest finish` each, then pick up item 100636 in the world; 7010606 (main 70106, Ah, Fresh Meat!) is accepted on the pick-up.
+  - [ ] **In-game:** `QUEST_COND_PLAYER_ENTER_REGION`: walk into region 103009 of group 133304103; 7305103 (main 73051) is accepted as the avatar enters, with nothing else sent.
+  - [ ] **In-game:** `QUEST_COND_QUEST_VAR_EQUAL`: `quest accept 7000816 --force @<uid>` and play it until the client's quest Lua sets var 0 of main 70008 to 1; the client sends `QuestUpdateQuestVarReq` and 7000802 (Windbrew) is accepted once 7000816 has finished.
+  - [ ] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL`: `quest accept 501124 --force @<uid>` (main 5011, The Surging Darkness) and clear level 10; 501124 finishes.
+    - blocked: prerequisite (no handler: no Abyss war state exists, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL`: `quest accept 501302 --force @<uid>` (main 5013, No One Fights Alone) and clear limit region 20238015; 501302 finishes.
+    - blocked: prerequisite (no handler: no Abyss war state exists, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_ACHIEVEMENT_STATE_EQUAL`: `quest accept 80402 --force @<uid>` (main 804) and earn achievement 81233; 80402 finishes.
+    - blocked: prerequisite (no handler: one use and no sibling, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_END`: `quest accept 7551201 --force @<uid>` (main 75512) with schedule 5328001 past its end in the calendar, then relog; 7551201 finishes at the login refresh.
+  - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE`: with activity 5082 open, `quest accept 7051502 --force @<uid>` (main 70515, Evermotion Mechanical Painting: Finale) and play the activity's step that counts key 101; 7051502 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_ANY_MANUAL_TRANSPORT`: `quest accept 7228722 --force @<uid>` (main 72287, Mushounin) and teleport to any waypoint from the map; the client sends `SceneTransToPointReq` and 7228722 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_AVATAR_CAPTURE_ANIMAL`: `quest accept 7618903 --force @<uid>` (main 76189, Animal Research: Chic Badgers) and capture animal 28021403 with avatar 10000130; 7618903 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_AVATAR_RENAME_COMPLETE`: `quest accept 303202 --force @<uid>` (main 3032, As Though Morning Dew) and confirm the name in the rename box; the client sends `QuestRenameAvatarReq` with rename id 1 and 303202 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_BARGAIN_SUCC`: `quest accept 1101105 --force @<uid>` (main 11011, Teucer's Terrific Tour) and win bargain 5; the client sends `BargainOfferPriceReq`, 1101105 finishes and does not fail.
+  - [ ] **In-game:** `QUEST_CONTENT_CALL_PLAYER_TRAIN_IN_RANGE`: `quest accept 701608 --force @<uid>` (main 7016, Sparks Converging Upon the Tundra) and call the train within 35 m of the marked point; 701608 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_CAPTURE_USE_MATERIAL_LIST`: holding widget 220043, `quest accept 7267203 --force @<uid>` (main 72672, Omni-Ubiquity Net) and catch an animal with it; the client sends `WidgetCaptureAnimalReq` and 7267203 finishes once the widget is spent.
+  - [ ] **In-game:** `QUEST_CONTENT_CITY_LEVEL_UP`: `quest accept 46902 --force @<uid>` (main 469, The Blessings of The Seven) and level the Mondstadt statue from 1 to 2 with Anemoculi; the client sends `LevelupCityReq` and 46902 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_CLEAR_GROUP_MONSTER`: `quest accept 46202 --force @<uid>` (main 462, Mystery of the Arcadian Ruins) and defeat every monster of group 133003204; 46202 finishes on the last kill.
+  - [ ] **In-game:** `QUEST_CONTENT_DESTROY_GADGET`: `quest accept 30603 --force @<uid>` (main 306, Winds of the Past) and destroy gadget 70300014 in its domain; 30603 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_DUNGEON`: `quest accept 49011 --force @<uid>` (main 490, Master's Day Off) and enter domain 1008 from its entrance; the client sends `PlayerEnterDungeonReq` and 49011 finishes as the domain loads.
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE`: `quest accept 502605 --force @<uid>` (main 5026, For the Same Land) and mount a saurian of feature tag 30014; 502605 finishes.
+    - blocked: prerequisite (no handler: no vehicle gadget names tags 30011 to 30015, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_MY_HOME_WORLD`: `quest accept 7165401 --force @<uid>` (main 71654, A Teapot to Call Home: Part II) and enter your own realm through the teapot; 7165401 finishes as the realm loads.
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD`: from a domain or a room, `quest accept 46110 --force @<uid>` (main 461, Kaeya's Troubles) and leave back to Teyvat; 46110 finishes as the big world loads.
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD_SCENE`: from a room, `quest accept 1302302 --force @<uid>` (main 13023) and leave to Teyvat (scene 3); 1302302 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_ROGUE_DUNGEON`: `quest accept 4002012 --force @<uid>` (main 40020, A Tricky Situation) and enter the roguelike dungeon at stage 1; 4002012 finishes.
+    - blocked: prerequisite (no handler: the roguelike activity is not built, QST-260)
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_ROOM`: `quest accept 1200202 --force @<uid>` (main 12002, Calm Before the Storm) and walk through the door into room 1034; 1200202 finishes as the room loads.
+  - [ ] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_EVENTS_ITEM_STATUS`: `quest accept 400207 --force @<uid>` (main 4002, When All Return to the Waters) and collect the event items its param lists; 400207 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_EXHIBITION_ACCUMULATE_GT_EQ`: `quest accept 7402526 --force @<uid>` (main 74025, Game of the Rich) and reach exhibition 13502001's count; 7402526 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_FAIL_DUNGEON`: `quest accept 30611 --force @<uid>` (main 306, Winds of the Past) and quit domain 1001 before its goal; 30611 finishes on the failed settle.
+  - [ ] **In-game:** `QUEST_CONTENT_FINISH_ANY_FOOD_COOK`: `quest accept 7603301 --force @<uid>` (main 76033, The Chef's Tale) and cook at pot 30001 of group 133601030; 7603301 finishes.
+    - blocked: prerequisite (no handler: cooking at a quest pot is not modelled, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_FINISH_DUNGEON`: at adventure rank 25, `quest accept 2500102 --force @<uid>` (main 25001, Adventure Rank Ascension 1) and clear domain 2008; 2500102 finishes on the settle.
+  - [ ] **In-game:** `QUEST_CONTENT_FINISH_ITEM_GIVING`: play main 489 (Sara's Worries) to 48902 and hand over the items of giving 4; the client sends `ItemGivingReq` and 48902 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_FISHING_SUCC`: `quest accept 7066104 --force @<uid>` (main 70661, Exploding Population) and catch any fish that is not a furniture fish; the client sends `FishBattleEndReq` and 7066104 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_GADGET_STATE_CHANGE`: `quest accept 7109804 --force @<uid>` (main 71098, Garcia's Paean) and solve the device of group 133104832 so gadget 832004 turns to state 201; 7109804 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_GAME_TIME_TICK`: `quest accept 46405 --force @<uid>` (main 464, Legend of the Darknight Hero) and set the clock past 18:00 from the time menu; the client sends `ChangeGameTimeReq` and 46405 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_GCG_GUIDE_PROGRESS`: `quest accept 7066505 --force @<uid>` (main 70665, Come Try Genius Invokation TCG!) and play the card game guide; 7066505 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_GCG_LEVEL_WIN`: `quest accept 7052602 --force @<uid>` (main 70526, Come Try Genius Invokation TCG!) and win card game level 30105; 7052602 finishes on the settle.
+  - [ ] **In-game:** `QUEST_CONTENT_INTERACT_GADGET`: `quest accept 1010044 --force @<uid>` (main 10100, Troublesome Work) and interact with quest gadget 70700005; the client sends `GadgetInteractReq` and 1010044 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_IRODORI_FINISH_FLOWER_COMBINATION`: `quest accept 7268702 --force @<uid>` (main 72687, The Floral Courtyard: Part I) and finish flower theme 1 in the arrangement screen; 7268702 finishes.
+    - blocked: client recovery (the flower edit request has no 7.2 command id, so only the GM finish raises it, 059)
+  - [ ] **In-game:** `QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY`: `quest accept 7269104 --force @<uid>` (main 72691, Irodori Poetry: Part I) and fill theme 1's poem; 7269104 finishes.
+    - blocked: client recovery (`IrodoriFillPoetryReq` has no 7.2 command id, 059)
+  - [ ] **In-game:** `QUEST_CONTENT_IRODORI_POETRY_REACH_MIN_PROGRESS`: `quest accept 7269102 --force @<uid>` (main 72691, Irodori Poetry: Part I) and scan theme 1's inspirations; 7269102 finishes.
+    - blocked: client recovery (`IrodoriScanEntityReq` has no 7.2 command id, 059)
+  - [ ] **In-game:** `QUEST_CONTENT_ITEM_NUM_EQUAL`: `quest accept 7500501 --force @<uid>` (main 75005, To the Night, What is the Night's) and pick up item 120867 until three are held; 7500501 finishes at the third and not before.
+  - [ ] **In-game:** `QUEST_CONTENT_ITEM_NUM_GREATER`: `quest accept 7006109 --force @<uid>` (main 70061, Forest Boar Pauses for the Bloom) and pick up item 101271 until three are held; 7006109 finishes at the third.
+  - [ ] **In-game:** `QUEST_CONTENT_LEAVE_FEATURE_TAG_VEHICLE`: `quest accept 7508305 --force @<uid>` (main 75083) and get off a saurian of feature tag 30011; 7508305 finishes.
+    - blocked: prerequisite (no handler: no vehicle gadget names tags 30011 to 30015, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_LEAVE_SCENE`: inside room 1061, `quest accept 1203510 --force @<uid>` (main 12035, The Wind Settles) and walk out of the room; 1203510 finishes as the next scene loads.
+  - [ ] **In-game:** `QUEST_CONTENT_LEAVE_SCENE_RANGE`: `quest accept 1011401 --force @<uid>` (main 10114) beside dummy point `Q1011303Wendy` and walk more than 100 m away; 1011401 finishes as the avatar crosses the edge.
+  - [ ] **In-game:** `QUEST_CONTENT_LEAVE_VEHICLE`: on a vehicle of gadget 45003011, `quest accept 7508307 --force @<uid>` (main 75083) and get off; the client sends `VehicleInteractReq` and 7508307 finishes, not fails.
+  - [ ] **In-game:** `QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT`: start hangout 103601 (main 19021, Hard to Track) and play to any save point; the client sends `SaveMainCoopReq` and 1902101 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT`: in hangout 101401 (main 19001, Sister Victoria's Vexation) with 1900107 live, reach save point 10401; the client sends `SaveMainCoopReq` with point 10401 and 1900107 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_MONSTER_DIE`: `quest accept 46304 --force @<uid>` (main 463, Kaeya's Gain) and defeat monster 24010101 in its domain; 46304 finishes on the kill.
+  - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_ITEM`: `quest accept 46204 --force @<uid>` (main 462, Mystery of the Arcadian Ruins) and pick up item 100172 where the marker points; 46204 finishes on the pick-up.
+  - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE`: `quest accept 40702 --force @<uid>` (main 407, Liyue Game) and obtain a material of 3.4 material type 9; its progress rises by the amount and 40702 finishes once its plot plays too.
+  - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_VARIOUS_ITEM`: `quest accept 7165202 --force @<uid>` (main 71652, Mr. Melancholy) and obtain any of the listed items (200201 to 200232); each one moves its progress and 7165202 finishes at its count.
+  - [ ] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL`: `quest accept 7604502 --force @<uid>` (main 76045) and start main 76098; 7604502 finishes.
+    - blocked: prerequisite (no handler: a never accepted parent may or may not read as state 0, 059 Progress 11-20)
+  - [ ] **In-game:** `QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE`: `quest accept 49008 --force @<uid>` (main 490, Master's Day Off) and enter scene 1009; 49008 finishes as it loads, and also at once when forced while standing in it.
+  - [ ] **In-game:** `QUEST_CONTENT_QUEST_CHECK_EQUAL`: `quest accept 1918220 --force @<uid>` (main 19182, Mask) and pass check 1005; 1918220 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_QUEST_VAR_EQUAL`: `quest accept 1203601 --force @<uid>` (main 12036) and play it until the client's quest Lua sets var 0 to 1; the client sends `QuestUpdateQuestVarReq` and 1203601 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_QUEST_VAR_GREATER`: `quest accept 7101306 --force @<uid>` (main 71013) and play it until var 3 passes 1; the client sends `QuestUpdateQuestVarReq` and 7101306 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_SCENERY_STATE_EQUAL`: `quest accept 4024405 --force @<uid>` (main 40244, Should We Meet Again) in scene 20358 and run scenery 101002; 4024405 finishes.
+    - blocked: prerequisite (no handler: no scenery state exists, 079 "Post-3.4 quest, talk and watcher server types")
+  - [ ] **In-game:** `QUEST_CONTENT_SCENE_LEVEL_TAG_EQ`: `quest accept 7301715 --force @<uid>` (main 73017, Slumbering Roots) and play to the step that switches level tag 55; 7301715 finishes as the tag turns on.
+  - [ ] **In-game:** `QUEST_CONTENT_SHOP_SELL_OUT`: `quest accept 7411101 --force @<uid>` (main 74111) and buy shop 1103 out; 7411101 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_SKILL`: `quest accept 35302 --force @<uid>` (main 353, Unexpected Power) and cast skill 10067; the client sends `EvtDoSkillSuccNotify` and 35302 finishes, a normal attack never.
+  - [ ] **In-game:** `QUEST_CONTENT_SPECIFIC_WIDGET_ATTACHED`: `quest accept 701129 --force @<uid>` (main 7011, Into the Wind, Into the Frigid North) and equip widget 220133; 701129 finishes.
+    - blocked: prerequisite (no handler, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_TEAM_DEAD`: `quest accept 400809 --force @<uid>` (main 4008, The Truth Shrouded in Shadow) and let the whole team fall; the client sends `AvatarDieAnimationEndReq` and 400809 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_TIME_VAR_PASS_REFRESH_POLICY`: `quest accept 7604603 --force @<uid>` (main 76046) and wait out refresh policy 990210; 7604603 finishes.
+    - blocked: prerequisite (no handler: its policy ids are in no 7.2 refresh table, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_TRIGGER_FIRE`: `quest accept 45101 --force @<uid>` (main 451, Wolves' Territory) and walk into the trigger region the marker points at; trigger 1051 fires and 45101 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_UNLOCKED_RECIPE`: `quest accept 4001503 --force @<uid>` (main 40015, Three to Get Ready, and Here We Go) and learn recipes 3107, 2105 and 2102 by using their recipe items; the client sends `UseItemReq` and 4001503 finishes at the third, not failing on the first two.
+  - [ ] **In-game:** `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT`: `quest accept 7509701 --force @<uid>` (main 75097) and unlock one of the listed waypoints; 7509701 finishes.
+    - blocked: prerequisite (no handler: the count the 7.2 export dropped decides it, 059 Progress 11-27)
+  - [ ] **In-game:** `QUEST_CONTENT_UNLOCK_TRANS_POINT`: `quest accept 2050701 --force @<uid>` (main 20507) and unlock waypoint 10 of Teyvat; the client sends `UnlockTransPointReq` and 2050701 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_USE_ITEM`: holding item 100704, `quest accept 1104216 --force @<uid>` (main 11042, The First Experiment: Elements) and use it from the bag; the client sends `UseItemReq` and 1104216 finishes.
 - [x] **QST-90** Quest accept audit B2 (P0): mains 371, 398, 1029 and 11014 take official 3.4's accept rows where the seed differs, so no rule runs over them; 371's talk gate clears, and the `ParallelTalk` findings of 398, 1029 and 11014 stay, since official 3.4 serializes those talk steps too. 398's counters 39805 and 39806 accept on 99902's finish (QST-66).
   - plan: 080 (task B2)
   - unit-tested: player-quest `the_b2_and_b3_mains_keep_no_derived_finding`, `quest_398_s_counters_accept_on_99902_and_finish_once_its_three_talk_steps_have` (real pack)
