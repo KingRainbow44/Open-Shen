@@ -2373,7 +2373,10 @@ the design above, official is built:
     `Summon` (`monsterID`, `summonTag`, `bornSlotIndex`, `sightGroupWithOwner`, and 3.4's
     `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta`, `affixList`, which 7.2 hides; 7.2's
     `PJEGBFJJDOB` is read as `aliveByOwner`, client-checked 2026-11-26, and `DBHGLFOFDIE` and
-    `PGPKECLLGBH` as `affixList` and `levelDelta`, client-checked 2026-11-27),
+    `PGPKECLLGBH` as `affixList` and `levelDelta` by class shape (the `Summon` class's only uint
+    array and only `DynamicInt`; no 7.2 row sets `PGPKECLLGBH`). `levelDelta` reads like official's
+    `DynamicInt`: a key, a non-number or null counts as 0 without invalidating the action, and an
+    affix list skips null or negative entries),
     `KillServerGadget` (`gadgetInfo.configID`), `TriggerDropEquipParts` (`dropAll`,
     `equipParts`), `TriggerThrowEquipPart` (`equipPart`) and `TriggerCreateGadgetToEquipPart`
     (`equipPart`, `gadgetID`). `MixinKind` gains `ServerCreateGadgetOnKillMixin` (`campID`,
