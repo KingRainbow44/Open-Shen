@@ -48,6 +48,7 @@ pub(super) fn register(r: &mut Registrar) {
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });
     r.on_event(on_left_scene);
+    r.on_player(PlayerPhase::Leaving, recall);
     r.on_event(on_gallery_settled);
     r.on_event(on_stat_raised);
     r.on_event(on_reaction);

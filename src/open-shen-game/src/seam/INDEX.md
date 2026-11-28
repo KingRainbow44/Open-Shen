@@ -362,7 +362,8 @@ and info hooks, and the moderation callout.
   owner, off a dungeon, or without the activity, the row or the team entity. Joining a scene
   whose context is 062's `MistTrial` lends its picks (official `checkGrantDungeonAvatars`: reason
   4 trial avatars and `MIST_TRIAL_ACTIVITY` mirrors as the scene team through `set_entry_team`,
-  all taken back when one fails), leaving any scene recalls them, and a settled mist trial gallery of the dungeon's
+  all taken back when one fails), leaving any scene recalls them (a logout in a
+  `PlayerPhase::Leaving` hook, before the save), and a settled mist trial gallery of the dungeon's
   creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
   that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
   trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene
