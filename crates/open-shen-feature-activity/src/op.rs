@@ -1,35 +1,261 @@
-//! Op activity schedules from the pack; no bonus record is kept.
+//! Op activity schedules from the pack, the player's daily bonus counts and the double drops.
+
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{
     BonusActivityInfoReq, BonusActivityInfoRsp, BonusOpActivityInfo, GetBonusActivityRewardReq,
-    GetBonusActivityRewardRsp, OpActivityDataNotify, OpActivityInfo, op_activity_info,
+    GetBonusActivityRewardRsp, OpActivityDataNotify, OpActivityInfo, OpActivityUpdateNotify,
+    op_activity_info,
 };
-use open_shen_resources::{ActivityScheduleRow, OpActivityTables};
-use open_shen_types::{Retcode, UnixMillis};
+use open_shen_protobuf::Message;
+use open_shen_resources::{ActivityTables, OpActivityBonusRow, OpActivityTables};
+use open_shen_types::{DungeonId, Retcode, UnixMillis};
+use tracing::warn;
 
 use crate::info::secs;
+use crate::proto::{OpActivitiesCompBin, OpActivityRecordBin};
 use crate::send_to;
 
 /// The game's burst rank; a test pins it to its table.
 pub(crate) const RANK_OP_ACTIVITY: LoginRank = LoginRank(4900);
 
+/// Official `OpActivityRecord`; the count is spent today, reset on the first check of a day.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OpActivityRecord {
+    pub use_bonus_count: u32,
+    pub last_refresh: UnixMillis,
+}
+
+/// Official `op_activity_record_map_`: a record per open schedule, by schedule id.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OpActivities(pub BTreeMap<u32, OpActivityRecord>);
+
+/// What a double drop bonus covers: a dungeon's reward statue or a blossom chest's refresh id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpBonusSource {
+    Dungeon(DungeonId),
+    Blossom(u32),
+}
+
+/// The bonus a claim spends: its schedule, and the drop rolls it grants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpBonus {
+    pub schedule_id: u32,
+    pub drop_count: u32,
+}
+
 pub(crate) fn register(r: &mut Registrar) {
+    r.persist(OP_ACTIVITIES);
+    r.on_player(PlayerPhase::Login, on_login);
+    r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(on_bonus_activity_info);
     r.on_request(on_get_bonus_activity_reward);
     r.login_notify(RANK_OP_ACTIVITY, notify_op_activities);
 }
 
-/// Official `PlayerOpActivityComp::notifyAllData`.
-fn notify_op_activities(world: &mut World, player: Entity) {
+/// Official `onLogin`; the burst sends the data.
+fn on_login(world: &mut World, player: Entity) {
+    refresh(world, player);
+}
+
+/// Official `onDailyRefresh` and `onPlayerLevelupEvent`, which send the data either way.
+fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    match event.kind {
+        PlayerEventKind::DailyRefresh { .. } => {
+            refresh(world, event.player);
+        }
+        PlayerEventKind::LevelUp { .. } => {}
+        _ => return,
+    }
+
+    notify_op_activities(world, event.player);
+}
+
+fn refresh_and_notify(world: &mut World, player: Entity) {
+    if refresh(world, player) {
+        notify_op_activities(world, player);
+    }
+}
+
+/// Official `checkRefreshScheduleAndBonusCount`, written back only on a change.
+fn refresh(world: &mut World, player: Entity) -> bool {
     let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
     let data = world.resource::<GameData>().0.clone();
+
+    let mut records = world
+        .get::<OpActivities>(player)
+        .cloned()
+        .unwrap_or_default();
+    let changed = refresh_records(&mut records, &data.activity().op, now, rules);
+    if changed {
+        world.entity_mut(player).insert(records);
+    }
+
+    changed
+}
+
+/// Closed schedules lose their record, open ones of a known activity gain one, a new day resets.
+fn refresh_records(
+    records: &mut OpActivities,
+    tables: &OpActivityTables,
+    now: UnixMillis,
+    rules: DailyRules,
+) -> bool {
+    let open: Vec<u32> = tables
+        .op_activity_schedules
+        .iter()
+        .filter(|row| is_open(row.begin_time, row.end_time, now))
+        .filter(|row| tables.op_activities.contains(row.activity_id))
+        .map(|row| row.schedule_id)
+        .collect();
+    let before = records.0.len();
+    records.0.retain(|id, _| open.contains(id));
+    let mut changed = records.0.len() != before;
+    for id in open {
+        if let Entry::Vacant(vacant) = records.0.entry(id) {
+            vacant.insert(OpActivityRecord::default());
+            changed = true;
+        }
+    }
+
+    for record in records.0.values_mut() {
+        if !same_day(now, record.last_refresh, rules) {
+            *record = OpActivityRecord {
+                use_bonus_count: 0,
+                last_refresh: now,
+            };
+            changed = true;
+        }
+    }
+
+    changed
+}
+
+/// Official `PlayerOpActivityComp::notifyAllData`, sent even when nothing is open.
+fn notify_op_activities(world: &mut World, player: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let records = world
+        .get::<OpActivities>(player)
+        .cloned()
+        .unwrap_or_default();
     let notify = OpActivityDataNotify {
-        op_activity_info_list: op_activity_infos(&data.activity().op, now),
+        op_activity_info_list: op_activity_infos(&data.activity().op, &records),
         ..OpActivityDataNotify::default()
     };
     send_to(world, player, notify);
+}
+
+/// Official `tryGetMaxDropCountInDungeon` and `tryGetMaxDropCountInBlossom`, after a refresh.
+pub fn pick_op_bonus(
+    world: &mut World,
+    player: Entity,
+    source: OpBonusSource,
+) -> Result<OpBonus, Retcode> {
+    refresh_and_notify(world, player);
+    let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
+    let data = world.resource::<GameData>().0.clone();
+    let records = world
+        .get::<OpActivities>(player)
+        .cloned()
+        .unwrap_or_default();
+
+    best_bonus(data.activity(), &records, source, level)
+}
+
+/// Official `addUseBonusCount`, then `OpActivityUpdateNotify` for the schedule.
+pub fn use_op_bonus(world: &mut World, player: Entity, schedule_id: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(mut records) = world.get_mut::<OpActivities>(player) else {
+        return warn!(
+            "op activity bonus of schedule {schedule_id} spent by {player} without records"
+        );
+    };
+    let Some(record) = records.0.get_mut(&schedule_id) else {
+        return warn!("op activity bonus of schedule {schedule_id} spent by {player}, not open");
+    };
+    record.use_bonus_count = record.use_bonus_count.saturating_add(1);
+    let record = *record;
+
+    let notify = OpActivityUpdateNotify {
+        op_activity_info: op_activity_info(&data.activity().op, schedule_id, &record),
+        ..OpActivityUpdateNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+/// The highest ratio of a bonus left today, the earliest schedule end on a tie.
+fn best_bonus(
+    activity: &ActivityTables,
+    records: &OpActivities,
+    source: OpBonusSource,
+    level: u32,
+) -> Result<OpBonus, Retcode> {
+    let covered: Vec<&OpActivityBonusRow> = activity
+        .op_activity_bonuses
+        .iter()
+        .filter(|bonus| covers(bonus, source))
+        .collect();
+    if covered.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    let tables = &activity.op;
+    let mut candidate = false;
+    let mut best: Option<(u32, UnixMillis, OpBonus)> = None;
+    for (&schedule_id, record) in &records.0 {
+        let Some(schedule) = tables.op_activity_schedules.get(schedule_id) else {
+            continue;
+        };
+        let Some(row) = tables.op_activities.get(schedule.activity_id) else {
+            continue;
+        };
+        if record.use_bonus_count >= row.bonus_value {
+            continue;
+        }
+        candidate = true;
+        for bonus in covered
+            .iter()
+            .filter(|bonus| row.bonus_list.contains(&bonus.bonus_id))
+        {
+            let dungeon = matches!(source, OpBonusSource::Dungeon(_));
+            if dungeon && level < bonus.open_level {
+                continue;
+            }
+            let better = match best {
+                None => true,
+                Some((ratio, end, _)) => {
+                    bonus.bonus_ratio > ratio
+                        || (bonus.bonus_ratio == ratio && schedule.end_time < end)
+                }
+            };
+            if better {
+                let pick = OpBonus {
+                    schedule_id,
+                    drop_count: bonus.bonus_ratio,
+                };
+                best = Some((bonus.bonus_ratio, schedule.end_time, pick));
+            }
+        }
+    }
+
+    match best {
+        Some((ratio, _, pick)) if ratio > 0 => Ok(pick),
+        _ if candidate => Err(Retcode::OP_ACTIVITY_BONUS_NOT_FOUND),
+        _ => Err(Retcode::OP_ACTIVITY_NOT_OPEN),
+    }
+}
+
+/// Official `dungeon_id_bonus_map` and `refresh_id_bonus_map`.
+fn covers(bonus: &OpActivityBonusRow, source: OpBonusSource) -> bool {
+    match source {
+        OpBonusSource::Dungeon(dungeon_id) => bonus.dungeons().contains(&dungeon_id),
+        OpBonusSource::Blossom(refresh_id) => bonus.blossom_refreshes().contains(&refresh_id),
+    }
 }
 
 fn on_bonus_activity_info(
@@ -51,28 +277,31 @@ fn on_get_bonus_activity_reward(
     }
 }
 
-/// Official `fillOpActivityInfoList` with no bonus spent.
-pub(crate) fn op_activity_infos(tables: &OpActivityTables, now: UnixMillis) -> Vec<OpActivityInfo> {
-    let schedules = tables.op_activity_schedules.iter();
-    let open = schedules.filter(|row| is_open(row.begin_time, row.end_time, now));
-    open.filter_map(|row| op_activity_info(tables, row))
+/// Official `fillOpActivityInfoList`: a record whose schedule or activity is gone is skipped.
+fn op_activity_infos(tables: &OpActivityTables, records: &OpActivities) -> Vec<OpActivityInfo> {
+    let records = records.0.iter();
+    records
+        .filter_map(|(&id, record)| op_activity_info(tables, id, record))
         .collect()
 }
 
+/// Official `fillOpActivitiInfo`: the window and the bonus count left today.
 fn op_activity_info(
     tables: &OpActivityTables,
-    row: &ActivityScheduleRow,
+    schedule_id: u32,
+    record: &OpActivityRecord,
 ) -> Option<OpActivityInfo> {
-    let activity = tables.op_activities.get(row.activity_id)?;
+    let schedule = tables.op_activity_schedules.get(schedule_id)?;
+    let activity = tables.op_activities.get(schedule.activity_id)?;
     let bonus = BonusOpActivityInfo {
-        left_bonus_count: activity.bonus_value,
+        left_bonus_count: activity.bonus_value.saturating_sub(record.use_bonus_count),
         ..BonusOpActivityInfo::default()
     };
     Some(OpActivityInfo {
-        activity_id: row.activity_id,
-        schedule_id: row.schedule_id,
-        begin_time: secs(row.begin_time),
-        end_time: secs(row.end_time),
+        activity_id: schedule.activity_id,
+        schedule_id,
+        begin_time: secs(schedule.begin_time),
+        end_time: secs(schedule.end_time),
         detail: Some(op_activity_info::Detail::BonusInfo(bonus)),
         ..OpActivityInfo::default()
     })
@@ -88,36 +317,296 @@ pub(crate) fn same_day(first: UnixMillis, second: UnixMillis, rules: DailyRules)
     boundaries_crossed(first, second, rules) == 0 && boundaries_crossed(second, first, rules) == 0
 }
 
+pub(crate) const OP_ACTIVITIES: PersistEntry = PersistEntry {
+    tag: "feature-activity/op-activities",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<OpActivities>(cx),
+    save,
+    load,
+};
+
+fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let records = cx.root().get::<OpActivities>().cloned().unwrap_or_default();
+    to_bin(&records).encode(out);
+    Ok(())
+}
+
+fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let records = from_bin(OpActivitiesCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(records);
+    Ok(())
+}
+
+fn to_bin(records: &OpActivities) -> OpActivitiesCompBin {
+    let records = records
+        .0
+        .iter()
+        .map(|(&schedule_id, record)| OpActivityRecordBin {
+            schedule_id,
+            use_bonus_count: record.use_bonus_count,
+            last_refresh_ms: record.last_refresh.0,
+            ..OpActivityRecordBin::default()
+        });
+    OpActivitiesCompBin {
+        records: records.collect(),
+        ..OpActivitiesCompBin::default()
+    }
+}
+
+fn from_bin(bin: OpActivitiesCompBin) -> OpActivities {
+    let records = bin.records.into_iter().map(|record| {
+        let kept = OpActivityRecord {
+            use_bonus_count: record.use_bonus_count,
+            last_refresh: UnixMillis(record.last_refresh_ms),
+        };
+        (record.schedule_id, kept)
+    });
+
+    OpActivities(records.collect())
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::daily::next_boundary;
+    use open_shen_player_core::event::emit_player;
+    use open_shen_resources::{ActivityScheduleRow, OpActivityRow, Table};
+
     use super::*;
     use crate::sign_in::RANK_SIGN_IN;
     use crate::testing::*;
 
-    #[test]
-    fn an_open_op_activity_lists_its_window_and_a_full_bonus_count() {
-        let (begin, end) = (BEGIN.0, BEGIN.0 + DAY_MS);
-        let rows = vec![
-            op(201_001, 201, begin, end),
-            op(202_001, 202, NOW.0 + 1, end),
+    const FIGHT: DungeonId = DungeonId(4200);
+    const GOLDEN: &[u8] = b"\x0a\x0d\x08\xa9\xa2\x0c\x10\x01\x18\x80\xe4\x9c\xf4\x9e\x34";
+
+    fn bonus(
+        bonus_id: u32,
+        source: &str,
+        param: &str,
+        ratio: u32,
+        level: u32,
+    ) -> OpActivityBonusRow {
+        OpActivityBonusRow {
+            bonus_id,
+            source_type: source.to_owned(),
+            source_param: param.to_owned(),
+            bonus_ratio: ratio,
+            open_level: level,
+        }
+    }
+
+    /// 201 holds 1001 (blossom 1, level 50) and 1005 (`FIGHT` x2); 202 holds 1006 (`FIGHT` x3,
+    /// level 40); 203 holds only 1007, a bonus of another dungeon.
+    fn bonus_tables(ops: Vec<ActivityScheduleRow>) -> ActivityTables {
+        let activity = |op_activity_id, bonus_list| OpActivityRow {
+            op_activity_id,
+            bonus_value: 3,
+            bonus_list,
+        };
+        let activities = vec![
+            activity(201, vec![1001, 1005]),
+            activity(202, vec![1006]),
+            activity(203, vec![1007]),
         ];
+        let bonuses = vec![
+            bonus(1001, "SOURCE_TYPE_BLOSSOM", "1", 2, 50),
+            bonus(1005, "SOURCE_TYPE_DUNGEON", "4200,4201", 2, 25),
+            bonus(1006, "SOURCE_TYPE_DUNGEON", "4200", 3, 40),
+            bonus(1007, "SOURCE_TYPE_DUNGEON", "4300", 2, 1),
+        ];
+        let op = OpActivityTables {
+            op_activities: Table::from_rows("activities", activities).unwrap(),
+            ..op_tables(Vec::new(), ops)
+        };
+        ActivityTables {
+            op,
+            op_activity_bonuses: Table::from_rows("bonuses", bonuses).unwrap(),
+            ..ActivityTables::default()
+        }
+    }
+
+    fn records(entries: &[(u32, u32)]) -> OpActivities {
+        let record = |use_bonus_count| OpActivityRecord {
+            use_bonus_count,
+            last_refresh: NOW,
+        };
+        let entries = entries.iter().map(|&(id, used)| (id, record(used)));
+        OpActivities(entries.collect())
+    }
+
+    fn week(schedule_id: u32, activity_id: u32) -> ActivityScheduleRow {
+        op(schedule_id, activity_id, BEGIN.0, BEGIN.0 + 7 * DAY_MS)
+    }
+
+    fn op_records(harness: &Harness) -> OpActivities {
+        let records = harness.world.get::<OpActivities>(harness.player);
+        records.cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn an_open_schedule_of_a_known_activity_gains_a_record_and_a_new_day_resets_its_count() {
+        let rules = DailyRules::default();
+        let rows = vec![week(1, 201), week(2, 999), op(3, 202, BEGIN.0, NOW.0 + 1)];
         let tables = op_tables(Vec::new(), rows);
+        let mut records = OpActivities::default();
 
-        let infos = op_activity_infos(&tables, NOW);
+        let opened = refresh_records(&mut records, &tables, NOW, rules);
+        records.0.get_mut(&1).unwrap().use_bonus_count = 2;
+        let same_day = refresh_records(&mut records, &tables, UnixMillis(NOW.0 + 1), rules);
+        let spent = records.0[&1].use_bonus_count;
+        let reset = next_boundary(NOW, rules);
+        let next_day = refresh_records(&mut records, &tables, reset, rules);
 
-        let bonus = BonusOpActivityInfo {
-            left_bonus_count: 3,
-            ..BonusOpActivityInfo::default()
+        assert_eq!((opened, same_day, next_day), (true, true, true));
+        assert_eq!(spent, 2);
+        assert_eq!(records.0.keys().copied().collect::<Vec<_>>(), [1]);
+        let fresh = OpActivityRecord {
+            use_bonus_count: 0,
+            last_refresh: reset,
+        };
+        assert_eq!(records.0[&1], fresh);
+        assert!(!refresh_records(&mut records, &tables, reset, rules));
+    }
+
+    #[test]
+    fn an_open_op_activity_lists_its_window_and_the_bonus_count_left() {
+        let (begin, end) = (BEGIN.0, BEGIN.0 + DAY_MS);
+        let tables = op_tables(Vec::new(), vec![op(201_001, 201, begin, end)]);
+
+        let infos = op_activity_infos(&tables, &records(&[(201_001, 1), (7, 0)]));
+        let spent = op_activity_infos(&tables, &records(&[(201_001, 4)]));
+
+        let bonus = |left_bonus_count| {
+            Some(op_activity_info::Detail::BonusInfo(BonusOpActivityInfo {
+                left_bonus_count,
+                ..BonusOpActivityInfo::default()
+            }))
         };
         let info = OpActivityInfo {
             activity_id: 201,
             schedule_id: 201_001,
             begin_time: secs(UnixMillis(begin)),
             end_time: secs(UnixMillis(end)),
-            detail: Some(op_activity_info::Detail::BonusInfo(bonus)),
+            detail: bonus(2),
             ..OpActivityInfo::default()
         };
         assert_eq!(infos, [info]);
+        assert_eq!(spent[0].detail, bonus(0));
+    }
+
+    #[test]
+    fn a_dungeon_claim_takes_the_highest_ratio_its_level_reaches() {
+        let tables = bonus_tables(vec![week(1, 201), week(2, 202)]);
+        let both = records(&[(1, 0), (2, 0)]);
+
+        let high = best_bonus(&tables, &both, OpBonusSource::Dungeon(FIGHT), 40);
+        let low = best_bonus(&tables, &both, OpBonusSource::Dungeon(FIGHT), 39);
+
+        let pick = |schedule_id, drop_count| OpBonus {
+            schedule_id,
+            drop_count,
+        };
+        assert_eq!(high, Ok(pick(2, 3)));
+        assert_eq!(low, Ok(pick(1, 2)));
+    }
+
+    #[test]
+    fn an_equal_ratio_takes_the_schedule_ending_first() {
+        let rows = vec![
+            op(1, 201, BEGIN.0, BEGIN.0 + 7 * DAY_MS),
+            op(2, 201, BEGIN.0 + 7 * DAY_MS, BEGIN.0 + 9 * DAY_MS),
+            op(3, 201, BEGIN.0 - DAY_MS, BEGIN.0 + 3 * DAY_MS),
+        ];
+        let tables = bonus_tables(rows);
+
+        let picked = best_bonus(
+            &tables,
+            &records(&[(1, 0), (2, 0), (3, 0)]),
+            OpBonusSource::Dungeon(FIGHT),
+            60,
+        );
+
+        assert_eq!(picked.map(|pick| pick.schedule_id), Ok(3));
+    }
+
+    #[test]
+    fn a_blossom_claim_ignores_the_open_level() {
+        let tables = bonus_tables(vec![week(1, 201)]);
+
+        let picked = best_bonus(&tables, &records(&[(1, 0)]), OpBonusSource::Blossom(1), 1);
+
+        assert_eq!(picked.map(|pick| pick.drop_count), Ok(2));
+    }
+
+    #[test]
+    fn a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses_as_official() {
+        let tables = bonus_tables(vec![week(1, 201), week(3, 203)]);
+        let pick =
+            |records: &OpActivities, source, level| best_bonus(&tables, records, source, level);
+
+        let uncovered = pick(
+            &records(&[(1, 0)]),
+            OpBonusSource::Dungeon(DungeonId(9)),
+            60,
+        );
+        let spent = pick(&records(&[(1, 3)]), OpBonusSource::Dungeon(FIGHT), 60);
+        let none_open = pick(&OpActivities::default(), OpBonusSource::Dungeon(FIGHT), 60);
+        let unlisted = pick(&records(&[(3, 0)]), OpBonusSource::Dungeon(FIGHT), 60);
+        let too_low = pick(&records(&[(1, 0)]), OpBonusSource::Dungeon(FIGHT), 24);
+
+        assert_eq!(uncovered, Err(Retcode::FAIL));
+        assert_eq!(spent, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
+        assert_eq!(none_open, Err(Retcode::OP_ACTIVITY_NOT_OPEN));
+        assert_eq!(unlisted, Err(Retcode::OP_ACTIVITY_BONUS_NOT_FOUND));
+        assert_eq!(too_low, Err(Retcode::OP_ACTIVITY_BONUS_NOT_FOUND));
+    }
+
+    #[test]
+    fn spending_a_bonus_counts_it_until_the_daily_refresh() {
+        let mut harness = Harness::with_op(op_tables(Vec::new(), vec![week(201_001, 201)]));
+        let player = harness.player;
+
+        use_op_bonus(&mut harness.world, player, 201_001);
+        harness.settle();
+        let updates: Vec<OpActivityUpdateNotify> = harness.sent_of();
+        let reset = next_boundary(NOW, DailyRules::default());
+        harness.world.resource_mut::<WallClock>().set(reset);
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        emit_player(&mut harness.world, player, refresh);
+        harness.settle();
+
+        let left = |info: &OpActivityInfo| match &info.detail {
+            Some(op_activity_info::Detail::BonusInfo(bonus)) => bonus.left_bonus_count,
+            _ => panic!("a bonus detail"),
+        };
+        assert_eq!(left(updates[0].op_activity_info.as_ref().unwrap()), 2);
+        let data: Vec<OpActivityDataNotify> = harness.sent_of();
+        assert_eq!(left(&data[0].op_activity_info_list[0]), 3);
+        assert_eq!(op_records(&harness).0[&201_001].last_refresh, reset);
+    }
+
+    #[test]
+    fn op_activity_records_survive_a_relog() {
+        let mut harness = Harness::with_op(op_tables(Vec::new(), vec![week(201_001, 201)]));
+        let player = harness.player;
+        use_op_bonus(&mut harness.world, player, 201_001);
+
+        harness.relog();
+
+        assert_eq!(op_records(&harness).0[&201_001].use_bonus_count, 1);
+    }
+
+    #[test]
+    fn op_activities_part_matches_the_golden_bytes() {
+        let records = records(&[(201_001, 1)]);
+        let mut bytes = Vec::new();
+        to_bin(&records).encode(&mut bytes);
+
+        assert_eq!(bytes, GOLDEN);
+        let decoded = from_bin(OpActivitiesCompBin::decode(GOLDEN).unwrap());
+        assert_eq!(decoded, records);
     }
 
     #[test]

@@ -295,3 +295,15 @@ message SignInRecordBin {
   // Claimed days, in claim order.
   repeated uint32 reward_days = 4;
 }
+
+// The `feature-activity/op-activities` part; modelled on the official `PlayerOpActivityCompBin`.
+message OpActivitiesCompBin {
+  // Ascending schedule id.
+  repeated OpActivityRecordBin records = 1;
+}
+
+message OpActivityRecordBin {
+  uint32 schedule_id = 1;
+  uint32 use_bonus_count = 2;
+  uint64 last_refresh_ms = 3;
+}
