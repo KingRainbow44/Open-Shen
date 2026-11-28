@@ -5034,3 +5034,99 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     the trial avatar, fishing and arena challenge entries, the dungeon way point, revive point,
     restart, candidate team and die replies and notifies, the drafts and on through the rest of
     the alphabet.
+- [11-28-2026] (01:55:30) `fix/proto-v72-field-audit-batch-19`, PRO-148's batch 19, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log
+  never shows, in reverse name order from `FishAttractNotify`, where batch 18 stopped, to
+  `DungeonPlayerDieRsp`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. Skipped as read by earlier passes: `FinishMainCoopRsp`,
+  `EvtBulletHitNotify`, `EntityAuthorityChangeNotify`, `EntityAiSyncNotify` and
+  `DungeonEntryInfoRsp`; skipped as client-sent (their classes have a writer and no reader):
+  `EvtDoSkillSuccNotify`, `EvtDestroyServerGadgetNotify`, `EvtDestroyGadgetNotify`,
+  `EvtCreateGadgetNotify` and `EntityMoveRoomNotify`.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes for the batch.
+  - Checked by their readers (1, plus its oneof): `DungeonSettleNotify` (the parser, 0x149B14C30,
+    stores 2 as the bool at 0x48, 5, 9, 10 and 11 as the uint32s at 0x50, 0x54, 0x58 and 0x5C, 7
+    at 0x60, and the lists and maps at 4, 6, 8, 12 and 15; the settle page, 0x149E4DD20, picks its
+    title by the bool at 2 and counts down 11 minus now, so `is_success` 2 and `close_time` 11; a
+    second page, 0x1482FF390, picks its text by whether 9 is 2, so `result` 9; another,
+    0x1500D3490, keeps 7 beside the dungeon id 10, as `use_time`; `create_player_uid` 5 by name).
+    Its oneof's case enum names every member v72 maps at the number mapped (effigy challenge 71,
+    tower level end 140, wind field 237, summer time 266, parkour 398, team chain 549, crystal
+    link 708, roguelike 723, trial avatar first pass 963, instable spray 1194, fungus fighter
+    1307, effigy challenge v2 1409, triathlon 1632, diversity battle 1684, pacman 1802), as do
+    `AnimatorParameterValueInfo`'s (`int_val` 2, `float_val` 3, `bool_val` 4) and `PropValue`'s
+    (`ival` 2, `fval` 3).
+  - Already client-pinned, the parser agrees (4, plus 5 nested types):
+    `EnterArenaChallengeLevelRsp` (virtualized parser), `EvtAnimatorParameterListNotify`,
+    `ExecuteGroupTriggerRsp`, `EvtAvatarEnterFocusNotify` (its seven bools; `unknown_01` 1 from the
+    dump); `EvtRushMoveInfo` (`pos` 13 the last Vector), `EvtAnimatorStateChangedInfo`
+    (`entity_id` 14 the last uint32), `TowerLevelEndNotify`, `HitCollision` (`hit_dir` 10 the
+    other Vector) and `AttackResult`'s 13 pinned members.
+  - Settled by name and elimination, no change (12, plus 13 nested types): `FishAttractNotify`,
+    `EvtSetAttackTargetNotify` (`select_point_index` 1 the last uint32), `EvtFaceToEntityNotify`
+    (`entity_id` 15 by name, `face_entity_id` 12), `EvtEntityStartDieEndNotify` (`entity_id` 4,
+    `die_state_flag` 9), `EvtAvatarStandUpNotify` (`direction` 9 by name, `performID` 3),
+    `EnterTrialAvatarActivityDungeonRsp`, `DungeonRestartRsp`, `DungeonRestartInviteNotify`,
+    `DungeonRestartInviteReplyRsp` (virtualized parser; `is_trans_point` 3 and `is_accept` 8 by
+    name), `EvtBeingHitsCombineNotify` and `EvtBeingHitNotify` (`EvtBeingHitInfo`'s `peer_id` 1 by
+    name, `frame_num` 9), `EvtAnimatorParameterNotify`; `EvtSetAttackTargetInfo`,
+    `EffigyChallengeDungeonResultInfo`, `TeamChainSettleInfo`, `CrystalLinkDungeonSettleInfo`
+    (`kill_elite_monster_num` 6 the last uint32), `RoguelikeDungeonSettleInfo`,
+    `InstableSprayDungeonSettleInfo`, `FungusFighterV2SettleInfo`, `DiversityBattleSettleInfo`,
+    `SummerTimeV2DungeonSettleInfo` (virtualized parser), `DungeonSettleExhibitionInfo` and
+    `ExhibitionDisplayInfo` (`detail_param` 3 the last), `EvtAnimatorParameterInfo` and
+    `AnimatorParameterValueInfoPair`.
+  - Checked by their parsers, single fields or one field per type (19, plus 7 nested types):
+    `ExitFishingRsp`, `ExecuteGadgetLuaRsp`, `EvtRushMoveNotify`,
+    `EvtLocalGadgetOwnerLeaveSceneNotify` (the owner lifes at 2 read packed or not),
+    `EvtFaceToDirNotify`, `EvtEntityRenderersChangedNotify`, `EvtBulletMoveNotify`,
+    `EvtBulletDeactiveNotify`, `EvtAvatarUpdateFocusNotify`, `EvtAvatarSitDownNotify`,
+    `EvtAvatarLockChairRsp`, `EvtAvatarExitFocusNotify`, `EvtAnimatorStateChangedNotify`,
+    `EntityPropNotify`, `EnterFishingRsp`, `DungeonWayPointNotify`, `DungeonWayPointActivateRsp`,
+    `DungeonSlipRevivePointActivateRsp`, `DungeonShowReminderNotify`, `DungeonRestartResultNotify`,
+    `DungeonRestartInviteReplyNotify`, `DungeonReviseLevelNotify`'s `dungeon_id` 8,
+    `DungeonPlayerDieRsp`; `EvtFaceToDirInfo`, `ParamList`, `TrialAvatarFirstPassDungeonNotify`,
+    `WindFieldDungeonSettleInfo`, `ThemeParkParkourSettleInfo`, `ThemeParkTriathlonSettleInfo`
+    and `EntityRendererChangedInfo`.
+  - Shared types at base's numbering, as earlier passes read them: `Vector`, `ItemParam`,
+    `ProfilePicture`, `OnlinePlayerInfo`, `PropValue` and `AbilityIdentifier`.
+  - Rest on the dump's labels: `AttackResult`'s unpinned uint32s `defense_id` 4, `attack_count`
+    905, `attack_timestamp_ms` 1075 and `critical_rand` 1564 and its bool `is_crit` 7 (the hit
+    reader was not followed), and `PacmanSettleInfo`'s `coin_num` 1 and `killed_monster_num` 2,
+    which the server never fills.
+  - Left unmapped, the server fills them, no reader settles which is which:
+    `DungeonReviseLevelNotify`'s uint32s at 3 and 12, base's `revise_level` and `scene_level`.
+    The handler (0x153A266A0) stores 8 in the map module at 0x2F4, 12 at 0x2A0 and 3 at 0x2B4;
+    the two getters (0x153A537A0, 0x153A29C80) have no direct caller, so their readers are
+    inlined and were not found. The 7.0 class numbers them `scene_level` 12 and `revise_level` 4
+    (its handler stores 4 at 0x2B4 and 12 at 0x298), which points at `revise_level` 3 and
+    `scene_level` 12 but does not pin them. So a 7.2 client gets the revise notify with only the
+    dungeon id (client recovery).
+  - Left unmapped, none filled by the server: `DungeonSettleNotify`'s list at 8 and the oneof
+    members base lacks or leaves unmapped (channeller slab loop 663, saurus 24, mvm2 257 and the
+    other 7.x settle infos), `StrengthenPointData` 1 and 4, `EffigyChallengeV2SettleInfo` 1 to 6,
+    `RoguelikeDungeonSettleInfo` 4 to 7 and `RoguelikeSettleCoinInfo` 1 to 3,
+    `CrystalLinkDungeonSettleInfo` 5 and 7, `FungusFighterV2SettleInfo` 2, 3 and 5,
+    `WindFieldDungeonSettleInfo` 1 and 2, `ExecuteGroupTriggerRsp`'s int list 4 and string 14,
+    `EnterFishingRsp` 6 and 12 in the class table only, `EvtBulletMoveNotify` 14,
+    `EvtAvatarLockChairRsp` 11, `EvtAvatarEnterFocusNotify` 6, 8, 9 and 15,
+    `EvtAnimatorStateChangedInfo`'s ten 7.2 members, `AttackResult`'s 14 and `HitCollision` 2.
+  - `ForceDragBackTransferNotify` (29057), outside the batch: v72 mapped none of the twelve
+    members the 7.2 writer (0x14C8BBAA0) emits, so the server read the client's drag-back request
+    empty. The `ForceDragAvatarNotify` handler (0x14AA4CF30) builds it from the notify, eleven
+    members copied (the Vector is not) and every member under the notify member's obfuscated
+    name: `motion_info` 12 (MotionInfo at 0x18), `delta_time_ms` 10 (u64 at 0x58),
+    `is_first_valid` 13 (bool at 0x50), `last_move_time_ms` 7 (u64 at 0x30), `scene_time` 4 and
+    `entity_id` 5 (uint32s at 0x4C and 0x48), and the notify's six unmapped members as base
+    placeholders: string 2, Vector 8, bool 9, double 6, int32 3, float 15. Base gains the twelve
+    fields, laid out as `ForceDragAvatarNotify`'s (the 11-26 (09:33:49) entry kept it empty); the
+    server's handler still reads none of them. Overrides, the v72 lines (matching a fresh
+    generator run) and golden test
+    `v72_force_drag_back_transfer_notify_carries_the_drag_notify_fields_at_the_writer_tags`, seen
+    failing first (PRO-309).
+  - Next pass, from `DungeonPlayerDieNotify` down: `DungeonInterruptChallengeRsp`,
+    `DungeonEntryToBeExploreNotify`, `DungeonDieOptionRsp`, `DungeonDataNotify`, the challenge
+    begin and finish notifies, the candidate team replies and notifies, `DropItemRsp`, the draft
+    replies and on through the rest of the alphabet.
