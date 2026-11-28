@@ -854,7 +854,7 @@ fn aranara_tables(tables: &mut ExplorationTables) {
     tables.aranara_collections = Table::from_rows("aranara", rows).unwrap();
 }
 
-/// One paid bundle over two groups, one unpaid bundle; made up after 7.2's Vintage camps.
+/// One paid bundle over two groups, one unpaid that starts activated; after 7.2's Vintage camps.
 pub(crate) const LINK_BUNDLE: u32 = 20160112;
 pub(crate) const UNPAID_BUNDLE: u32 = 20160113;
 pub(crate) const LINK_GROUP: GroupId = GroupId(133001184);
@@ -883,6 +883,7 @@ fn group_link_tables(tables: &mut ExplorationTables) {
         id: UNPAID_BUNDLE,
         group_list: vec![UNPAID_GROUP],
         hint_group: UNPAID_GROUP,
+        is_default_activate: true,
         ..GroupLinksBundleRow::default()
     };
     let reward = GroupLinksBundleRewardRow {
