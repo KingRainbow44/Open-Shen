@@ -150,6 +150,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   refused and main 72687 ended. The check was wrong: 7268702 finishes its parent in official 3.4
   and the 7.2 data, and 7268703 accepts only on the never-existing quest 99902, so official never
   starts it either. The check now expects the main to finish. Tests: QST-58.
+- [ ] **L23-5** (fixed for rerun) `quest accept 7302525 --force` left the Vanarana dream stone
+  locked: group 133301306's `EVENT_QUEST_START` trigger on 7302525 never ran. The check was wrong:
+  official 3.4 raises quest start and finish on a group only through a `NOTIFY_GROUP_LUA` exec,
+  and 7302525 has none on that group (official and the 7.2 data alike), while 7302506 does. The
+  check now accepts 7302506. Tests: WLD-179.
 
 ## 2. Unbuilt work
 

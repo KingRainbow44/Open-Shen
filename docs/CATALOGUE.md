@@ -3515,9 +3515,11 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night), and
     the scene turns to night lighting. Level tags of other series set earlier stay.
   - [ ] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
-    `quest accept 7302525 --force` so the stone unlocks (state 201), then use the stone;
-    `GetCurrentLevelTagVec` reads series 12's tag 38 (`3.0_Dream`), the change to 39 plays a short
-    loading screen and Vanarana shows its reality state.
+    `quest accept 7302506 --force` (its begin exec notifies the group) so the stone unlocks
+    (state 201), then use the stone; `GetCurrentLevelTagVec` reads series 12's tag 38
+    (`3.0_Dream`), the change to 39 plays a short loading screen and Vanarana shows its reality
+    state.
+    - FAIL 2026-11-28 L23-5: quest accept 7302525 --force started the quest, but group 133301306's EVENT_QUEST_START trigger never ran and the stone stayed locked. Fixed for rerun: the check was wrong, the server matches official. Official 3.4 raises `EVENT_QUEST_START` and `EVENT_QUEST_FINISH` on a group only through a quest's or talk's `NOTIFY_GROUP_LUA` exec, with no broadcast to loaded groups and no replay when a group loads later. Every quest in the group's unlock list but 7302525 has that exec on 133301306 (official 3.4 and the 7.2 data alike); 7302525's begin exec only refreshes 133301153. The check now accepts 7302506.
   - [ ] **In-game:** `tp 333 120 307 9` (Golden Apple, group 199001071), run
     `quest accept 4006809 --force` and `quest finish 4006809` (its exec changes to level tag 16,
     scene tag 1015), then `quest accept 4007010 --force` and `quest finish 4007010` (the group to
