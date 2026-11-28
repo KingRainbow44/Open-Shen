@@ -341,12 +341,16 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
             continue;
         }
         let viewers = players.viewers_of(world, entity);
-        // None only with no viewer and no host here: official's peer 0 would be claimed back.
+        if unseen(world, entity, &viewers) {
+            re_hold(world, entity, id, None, &mut changed);
+            continue;
+        }
+        // None only with no connected viewer and no host here: the tick would claim peer 0 back.
         let Some(next) = successor(world, &players, entity, &viewers) else {
             continue;
         };
         if next != peer {
-            re_hold(world, entity, id, next, &mut changed);
+            re_hold(world, entity, id, Some(next), &mut changed);
         }
     }
     for root in groups {
@@ -395,7 +399,11 @@ fn refresh_sight_group(
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
 ) {
     let viewers = players.viewers_of(world, root);
-    let Some(next) = group_successor(world, players, root, &viewers) else {
+    let next = if unseen(world, root, &viewers) {
+        None
+    } else if let Some(peer) = group_successor(world, players, root, &viewers) {
+        Some(peer)
+    } else {
         return;
     };
 
@@ -410,22 +418,40 @@ fn refresh_sight_group(
         let Some(in_scene) = world.get::<InScene>(member).copied() else {
             continue;
         };
-        if movable && world.get::<Authority>(member) != Some(&Authority(next)) {
+        if movable && world.get::<Authority>(member).map(|held| held.0) != next {
             re_hold(world, member, in_scene.id, next, changed);
         }
     }
 }
 
-/// A re-pick's move, which drops any forced hold.
+/// A re-pick's move, which drops any forced hold; None leaves it and its followers to nobody.
 fn re_hold(
     world: &mut World,
     entity: Entity,
     id: EntityId,
-    peer: PeerId,
+    peer: Option<PeerId>,
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
 ) {
     world.entity_mut(entity).remove::<ForcedAuthority>();
-    hand_over(world, entity, id, peer, changed);
+    match peer {
+        Some(peer) => hand_over(world, entity, id, peer, changed),
+        None => release(world, entity, id, changed),
+    }
+}
+
+/// `entity` and its followers to nobody, each change added to `changed` as peer 0.
+fn release(
+    world: &mut World,
+    entity: Entity,
+    id: EntityId,
+    changed: &mut Vec<(EntityId, Entity, PeerId)>,
+) {
+    world.entity_mut(entity).remove::<Authority>();
+    changed.push((id, entity, PeerId(0)));
+    for (id, follower) in followers(world, entity) {
+        world.entity_mut(follower).remove::<Authority>();
+        changed.push((id, follower, PeerId(0)));
+    }
 }
 
 /// Every player in peer order, read once: a query per ruled entity outweighed the whole tick.
@@ -641,7 +667,7 @@ fn re_pick(
         return;
     }
 
-    re_hold(world, entity, id, next, changed);
+    re_hold(world, entity, id, Some(next), changed);
 }
 
 fn followers(world: &mut World, leader: Entity) -> Vec<(EntityId, Entity)> {
@@ -677,7 +703,7 @@ fn wanted_authority(
                 return held;
             }
             // Official `onExitPlayerView` with no viewer left: peer 0, claimed by the next appear.
-            if viewers.is_empty() && !hidden {
+            if unseen(world, entity, &viewers) {
                 return None;
             }
             if held.is_none() {
@@ -779,6 +805,10 @@ fn fastest(world: &World, viewers: &[Uid]) -> Option<Uid> {
 
 /// The scene owner among the viewers for a force-to-host entity, else the nearest viewer.
 fn claimant(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
+    if unseen(world, entity, viewers) {
+        return None;
+    }
+
     let owner = scene_owner(world, entity).filter(|owner| viewers.contains(owner));
     if let Some(owner) = owner.filter(|_| to_scene_owner(world, entity)) {
         return peer_of(world, owner);
@@ -801,6 +831,11 @@ fn nearest(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
         })
         .min_by(|(left, _), (right, _)| left.total_cmp(right))
         .map(|(_, uid)| uid)
+}
+
+/// Official peer 0 for a `Viewer` entity nobody sees; a hidden one never enters a view to claim.
+fn unseen(world: &World, entity: Entity, viewers: &[Uid]) -> bool {
+    viewers.is_empty() && world.get::<Visibility>(entity) != Some(&Visibility::Hidden)
 }
 
 fn host_in_scene(world: &World, players: &Players, entity: Entity) -> Option<PeerId> {
@@ -2040,6 +2075,40 @@ mod tests {
 
         let shown = appeared_authority(&mut harness, monster);
         assert_eq!(shown, [(Recipient::Player(harness.owner), 2)]);
+    }
+
+    #[test]
+    fn an_entity_spawned_where_nobody_sees_it_starts_unheld() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(1_000.0, 0.0, 0.0));
+
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        let weapon = spawn_follower(&mut harness, scene, monster);
+
+        assert_eq!(peers(&harness, [monster, weapon]), [0, 0]);
+    }
+
+    #[test]
+    fn the_stale_timer_leaves_an_entity_nobody_sees_unheld() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::new(10.0, 0.0, 0.0));
+        let guest = harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(20.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::new(1_000.0, 0.0, 0.0));
+        harness
+            .world
+            .entity_mut(monster)
+            .insert(Authority(PeerId(2)));
+        set_mode(&mut harness.world, WorldMode::Multi);
+        let owner = harness.player(harness.owner);
+        ping(&mut harness, owner, 0);
+        ping(&mut harness, guest, 3_000);
+
+        advance(&mut harness.world, 1_000);
+
+        assert_eq!(harness.world.get::<Authority>(monster), None);
     }
 
     #[test]
