@@ -27,7 +27,8 @@ the shared `PlayerEvent` and the player-to-world intents.
   `WeaponRefined`, `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `FetterLevelUp`,
   `ExpeditionStarted`,
   `EquipChanged`, `CurrentAvatarChanged` (official `changeCurAvatar`),
-  `PointUnlocked`, `AreaUnlocked`, `SceneUnlocked`, `SceneLocked`, `ForceChanged`,
+  `PointUnlocked`, `AreaUnlocked`, `SceneUnlocked`, `SceneLocked`, `MapLayersChanged`,
+  `ForceChanged`,
   `GadgetChainLevelChanged`, `DungeonFinished` and `LoggedIn`),
   `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,

@@ -15,6 +15,10 @@ map pins, gadget chain levels and tree hits a player owns.
   from `GadgetChainExcelConfigData` and `GadgetChainLevelUpdateNotify` in the login burst, and
   `send_owner_levels`, 7.2's `SceneOwnerGadgetChainLevelNotify` with the owner's levels for a guest
   entering the world.
+- `map_layers.rs`: `MapLayers` (the unlocked 7.2 map layer ids), `set_map_layers` (the recovered
+  `SET_MAP_LAYER_UNLOCK_STATE`: a layer the pack places in no scene refuses the list,
+  `MapLayersChanged` once per moving set) and `map_layer_scenes` (every scene holding a layer, with
+  its unlocked ones, empty until a layer was set).
 - `marks.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
   `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler,
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry) and the
@@ -36,8 +40,8 @@ map pins, gadget chain levels and tree hits a player owns.
   `lock_scene` (official `unlockPlayerWorldScene` and `lockPlayerWorldScene`, `SceneUnlocked`
   and `SceneLocked`), `set_forces` (`ForceState`, `ForceChanged` per change).
 - `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry with the changed map
-  areas, the world scene lock, the unlocked forces, the map pins, the gadget chains and the
-  obtained wood types; a transient dungeon's points and the held entrances are never saved.
+  areas, the world scene lock, the unlocked forces, the map pins, the gadget chains, the
+  obtained wood types and the unlocked map layers; a transient dungeon's points and the held entrances are never saved.
 - `trees.rs`: Official `hitTree` past its scene and type checks: `HitTrees` (runtime, the last
   drop and the remembered trees), `HitTreeRules` (`CONST_VALUE_HIT_TREE_DROP_PARAM` and
   `_PROB`), `hit` (cooldown, spot match, least recently hit eviction, chance by drops),

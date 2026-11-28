@@ -173,6 +173,8 @@ pub enum PlayerEventKind {
     SceneLocked {
         scene_id: SceneId,
     },
+    /// Once per map layer set that moved a layer.
+    MapLayersChanged,
     /// Once per force whose state moved.
     ForceChanged {
         scene_id: SceneId,

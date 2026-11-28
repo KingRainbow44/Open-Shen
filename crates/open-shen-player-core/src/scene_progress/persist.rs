@@ -6,7 +6,8 @@ use open_shen_resources::SceneRow;
 use open_shen_types::{PointId, SceneId, Vec3};
 
 use super::{
-    GadgetChains, MapAreas, MapMark, MapMarks, ObtainedWoodTypes, ScenePoints, SceneProgress,
+    GadgetChains, MapAreas, MapLayers, MapMark, MapMarks, ObtainedWoodTypes, ScenePoints,
+    SceneProgress,
 };
 use crate::proto::{MapMarkBin, ScenePointsBin, SceneProgressCompBin};
 
@@ -23,6 +24,7 @@ pub const SCENE_PROGRESS: PersistEntry = PersistEntry {
 fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<SceneProgress>(cx)
         || changed_on_root::<MapAreas>(cx)
+        || changed_on_root::<MapLayers>(cx)
         || changed_on_root::<MapMarks>(cx)
         || changed_on_root::<GadgetChains>(cx)
         || changed_on_root::<ObtainedWoodTypes>(cx)
@@ -36,8 +38,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let marks = root.get::<MapMarks>();
     let chains = root.get::<GadgetChains>();
     let woods = root.get::<ObtainedWoodTypes>();
+    let layers = root.get::<MapLayers>();
     let empty = progress.is_none() && map_areas.is_none() && marks.is_none();
-    if empty && chains.is_none() && woods.is_none() {
+    if empty && chains.is_none() && woods.is_none() && layers.is_none() {
         return Ok(());
     }
     let data = &cx.world().resource::<GameData>().0;
@@ -63,6 +66,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         obtained_wood_types: woods
             .iter()
             .flat_map(|woods| woods.0.iter().copied())
+            .collect(),
+        unlocked_map_layers: layers
+            .iter()
+            .flat_map(|layers| layers.0.iter().copied())
             .collect(),
         ..Default::default()
     }
@@ -93,6 +100,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !bin.obtained_wood_types.is_empty() {
         let woods = bin.obtained_wood_types.into_iter().collect();
         entity.insert(ObtainedWoodTypes(woods));
+    }
+    if !bin.unlocked_map_layers.is_empty() {
+        let layers = bin.unlocked_map_layers.into_iter().collect();
+        entity.insert(MapLayers(layers));
     }
     Ok(())
 }
@@ -237,6 +248,20 @@ mod tests {
         let restored = Harness::restored(&envelope, NOW, false);
         let world = &restored.world;
         assert_eq!(world.get::<MapMarks>(restored.player), Some(&marks));
+    }
+
+    #[test]
+    fn unlocked_map_layers_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let layers = MapLayers(BTreeSet::from([2901, 3701]));
+        harness.world.entity_mut(player).insert(layers.clone());
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        assert_eq!(world.get::<MapLayers>(restored.player), Some(&layers));
     }
 
     #[test]
