@@ -411,7 +411,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (Imaginarium Theater base names and request-reply pairs, 082 open questions): FUT-11
 - [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
-- [ ] client recovery (Stygian Onslaught rules and messages): FUT-12
+- [ ] client recovery (Stygian Onslaught base names, request-reply pairs and difficulty unlock, 083 open questions): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 - [ ] client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout): PLT-282
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104
@@ -699,6 +699,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, DUN-96, WLD-397, PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116
 - [ ] server data (079 "Strongbox output pools"): ACC-264
+- [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Subfield drops"): WLD-250
 - [ ] server data (079 "Summer time float signal order"): FEA-268
 - [ ] server data (079 "Summer time sprint boat race groups"): FEA-342

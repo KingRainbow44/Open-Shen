@@ -14690,7 +14690,12 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** pick a difficulty and four characters (own, a trial guest, a friend's support character) and confirm; the run starts and the page moves on to the first act.
   - [ ] **In-game:** finish the first act; the Theater's act result screen shows the act cleared and the coin it paid, and the page offers the next act.
 - [ ] **FUT-12** Stygian Onslaught: its stages, difficulties, scoring and rewards.
-  - blocked: client recovery (Stygian Onslaught rules and messages)
+  - plan: 083
+  - blocked: client recovery (Stygian Onslaught base names, request-reply pairs and difficulty unlock, 083 open questions)
+  - blocked: server data (079 "Stygian Onslaught bosses and rewards")
+  - [ ] **In-game:** with activity 5269 open and no record, open the Stygian Onslaught page; it shows the current season (schedule 5269013 in November 2026) with its three bosses and six difficulties, not a blank page.
+  - [ ] **In-game:** pick difficulty 1, a boss and a team and confirm; the client enters the boss's dungeon (20000 to 20002) and the fight starts after the prepare stage.
+  - [ ] **In-game:** clear the boss; the Stygian Onslaught settle page shows the clear time and a new record, and a friend's profile shows the difficulty and best time.
 - [ ] **FUT-13** Stellar Reunion as 7.2 has it: eligibility, sign-in, missions and their watchers, privileges such as the resin discount.
   - blocked: client recovery (the 7.2 Stellar Reunion messages and client logic)
   - see also: DUN-96

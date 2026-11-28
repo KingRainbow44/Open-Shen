@@ -3727,3 +3727,46 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the rolls' weights and the scripts' logic beyond what the notifies
   show stay a guess; the coin amounts and rewards are full.
 - **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`.
+
+### Stygian Onslaught bosses and rewards
+
+- **Plans:** `083_FEATURE_LEY_LINE.md` (`open-shen-feature-activity`, not built).
+- **Missing:** what a Stygian Onslaught fight runs on the server: the groups of scenes 30002 to
+  30004 (dungeons 20000 to 20002; the pack's one group per scene holds positions only, no
+  monsters, gadgets or triggers), which monsters and challenge each `LeyLineLevelConfig` boss
+  spawns at each difficulty, how the clear time is measured (from which gallery or challenge
+  event), the popular-character list each season shows, and the items an artifact claim grants
+  from the picked domain. Nothing of the mode is built, so nothing runs today.
+- **Why server-side:** official 3.4 has no Stygian Onslaught; the 7.2 client holds the tables
+  (seasons, difficulties, levels, bosses, domains) but never the fight scripts, the drops or the
+  popular list, which is drawn from every player's clears and reaches the client only as results.
+- **Packets** (7.2 cmd ids verified against the 7.2 client; the types are unnamed, so their 7.2
+  type names stand in):
+  - `GetActivityInfoRsp` (down, 26746) and `ActivityInfoNotify` (down, 3191) for activity 5269:
+    `ActivityInfo` field 90, the mode's detail, with its resident info (13): the popular
+    characters per schedule and the characters each schedule qualified.
+  - The popular-character list notify (down, 8055, `PAGCJIDKCJO`: the list at 6) at login and on
+    opening the page.
+  - The team confirm (up, 20391: difficulty at 4, teams at 13) and the dungeon context notify
+    (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12) through the
+    prepare and battle stages.
+  - `SceneEntityAppearNotify` (down) in each boss's dungeon scene: the monsters, levels and
+    gadgets the fight spawned, and the group ids they carry.
+  - `GalleryStartNotify` (down, 21594) for galleries of type 178 and 179, and
+    `DungeonChallengeFinishNotify` (down, 5786) at the fight's end: the timing the clear time
+    is counted from.
+  - The settle notify (down, 26544, `FKBPPJMKPFM`: `is_succ` 5, the team record 9 with its
+    `cost_time`, difficulty 12) after each clear.
+  - The artifact claim (up, 22026: resin cost type at 1) and its items reply (down, 9785:
+    items at 13), with `ItemAddHintNotify` (down) under `ACTION_REASON_LEY_LINE_CHALLENGE` (1202)
+    and `_EXTRA` (1203).
+- **Derivation:** the appear notifies per boss and difficulty against `LeyLineLevel`'s level
+  config ids and `reviseLevel` give the spawn per fight (one recording per boss, per difficulty,
+  per season); the scene scripts come from the group block entry
+  (`079#server-group-block-and-scene-lua`); the gallery and challenge finish times against the
+  settle's `cost_time` give the timing rule; the popular list is copied per season from 8055 and
+  the detail; the claim replies per domain give the drop pool (many claims per domain for the
+  weights).
+- **Recoverable:** partial: the fight scripts' logic beyond what the notifies show and the drop
+  weights stay a guess; the spawns, the timing rule and each season's popular list are full.
+- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
