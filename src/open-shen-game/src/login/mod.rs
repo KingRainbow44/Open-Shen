@@ -143,11 +143,11 @@ impl PlayerLocator {
         &self,
         account: AccountId,
         permissions: &PermissionSet,
-        updated_at: u64,
+        updated_at: Option<u64>,
     ) -> usize {
         let mut updated = 0;
         for entry in self.write().values_mut() {
-            if entry.account == account && take_newer(&entry.account_updated_at, updated_at) {
+            if entry.account == account && applies(&entry.account_updated_at, updated_at) {
                 entry.permissions = permissions.clone();
                 updated += 1;
             }
@@ -413,7 +413,7 @@ impl LoginService {
 
     /// Uids of `account` logging in or present here, each once; with a stamp, only those behind it.
     pub(crate) fn uids_of(&self, account: AccountId, updated_at: Option<u64>) -> Vec<Uid> {
-        let behind = |held: &AtomicU64| updated_at.is_none_or(|stamp| take_newer(held, stamp));
+        let behind = |held: &AtomicU64| applies(held, updated_at);
         let mut uids: Vec<Uid> = lock(&self.attempts)
             .iter()
             .filter(|attempt| attempt.account == account && behind(&attempt.account_updated_at))
@@ -434,13 +434,13 @@ impl LoginService {
         &self,
         account: AccountId,
         permissions: &PermissionSet,
-        updated_at: u64,
+        updated_at: Option<u64>,
     ) -> usize {
         for attempt in lock(&self.attempts)
             .iter()
             .filter(|attempt| attempt.account == account)
         {
-            if take_newer(&attempt.account_updated_at, updated_at) {
+            if applies(&attempt.account_updated_at, updated_at) {
                 *lock(&attempt.granted) = Some(permissions.clone());
             }
         }
@@ -614,9 +614,9 @@ pub fn describe_metrics() {
     );
 }
 
-/// Raises `held` to `updated_at`; false when it already held a newer stamp, a stale notify.
-fn take_newer(held: &AtomicU64, updated_at: u64) -> bool {
-    held.fetch_max(updated_at, Ordering::Relaxed) <= updated_at
+/// Raises `held` to a stamped notify's; false when it held a newer stamp, a stale notify.
+fn applies(held: &AtomicU64, updated_at: Option<u64>) -> bool {
+    updated_at.is_none_or(|stamp| held.fetch_max(stamp, Ordering::Relaxed) <= stamp)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
