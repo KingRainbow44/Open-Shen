@@ -1046,33 +1046,12 @@ Unit tests:
 - Integration, `tests/quest_flow.rs`, a hand-built `QuestTables` and no client: accept, progress,
   finish parent, reward granted, post quest accepted, state saved and restored.
 
-In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDEX.md`:
-
-- [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon quest
-  shows in the quest log and its objective text appears on the HUD.
-- [ ] **In-game:** talk through the first quest step; the objective advances and the next step's
-  marker appears on the map without relogging.
-- [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; the chapter
-  card shows the rank lock and the quest waits; reach the rank and relog, and the quest starts.
-- [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once,
-  and after a relog it can be accepted again.
-- [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
-  appear in the bag.
-- [ ] **In-game:** log out in the middle of a quest step marked as rewind, log back in; the quest is
-  back at its checkpoint and the player stands at the rewind position.
-- [ ] **In-game:** open the quest log after relogging; finished quests are under the completed tab
-  and the chapter card shows its state.
-- [ ] **In-game:** start a quest that the report lists as blocked (with a GM command); the command
-  answers refused and the quest log is unchanged.
-- [ ] **In-game:** start the same blocked quest with `quest accept <id> --force` from an account
-  holding `command.quest.force`; the quest shows in the log, and an account whose set denies
-  `-command.quest.force` gets `no permission`.
-- [ ] **In-game:** reach a Sumeru deduction page in its quest, link two clues and submit the
-  conclusion; each clue changes state on the page and the quest advances after the submit.
-- [ ] **In-game:** accept a random quest through its entrance; the quest log shows it with its
-  rolled target filled in (no `{Name}` text) and the objective can be finished.
-- [ ] **In-game:** grant adventure exp past a rank locked behind an ascension quest, then finish
-  that quest; the rank rises at once, without more exp or a relog.
+In-game checks live in `docs/CATALOGUE.md` (9, Quests) under the feature each proves: QST-1
+(the first Archon quest), QST-2 and QST-5 (steps advancing without a relog), QST-4 (the rank
+wait), QST-7 (the reward), QST-8 (a failed parent), QST-18 (a rewind relog), QST-21 and QST-25
+(finished quests and chapters), QST-85 (a blocked quest refused), QST-110 (deduction pages),
+QST-16 (random quests), ACC-73 (a rank behind an ascension quest) and PLT-201 (`--force` and
+its permission node).
 
 ## References
 
@@ -1113,7 +1092,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [x] `reward.rs`: tests, then code.
 - [x] `inference.rs`: resource rows, tests, then code and the three inference request handlers
   (registered by `handlers.rs`).
-- [ ] `random.rs`: resource rows, tests, then code.
+- [x] `random.rs`: resource rows, tests, then code. Built: `random.rs` (QST-16); the 12
+  templates that spawn a pattern group wait on 079#random-tasks-and-encounter-quests.
 - [x] `gate.rs` and `report.rs`: tests, then code; the `quest-report` subcommand in the game
   binary and the all-in-one.
 - [x] `report_live` with 059's counters.
@@ -1845,3 +1825,12 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   fail counts on 7.2" no longer has a premise (PRO-92, QST-209).
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ChapterStateNotify` 8 and 11 retried from the handler's deferred
   path; it only replays the notify, so no reader of either uint32 exists and PRO-164 stays blocked.
+- [11-28-2026] (09:10:40) Coverage sweep of the 13 open items against main
+  (`docs/plan-sweep-046-042-026-023-058-053-044`). No GAP, so no code changed.
+  - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under QST-1 to QST-110, ACC-73 and PLT-201, where their state lives (none was run in
+    this task). Two copies had drifted from the built design: the 7.2 quest log has no completed
+    tab (QST-21 blocks on a screen that lists finished quests), and random quests come from the
+    scene encounter, not an entrance (QST-16). The list now names the catalogue features.
+  - DONE, `random.rs`: `crates/open-shen-player-quest/src/random.rs`, its eleven tests (QST-16's
+    unit tests); the pattern group templates stay on 079 "Random tasks and encounter quests".
