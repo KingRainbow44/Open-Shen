@@ -5069,3 +5069,24 @@ entry, set through admin):
     live gets an all-zero `ActivityWatcherInfo` from official `fillWatcherProto` (its -1 return
     leaves the entry empty); ours lists it at 0 of its total.
   - In-game check added under FEA-337 and FEA-338's reworded, both blocked on R12-1, not run.
+- [11-28-2026] On `fix/feature-activity-watcher-reply-fields-official`, the follow-ups the entry
+  above left:
+  - `ActivityTakeWatcherRewardRsp` leaves `activity_id` and `watcher_id` unset when the activity
+    has no record or is not opening (retcode `ACTIVITY_CLOSE`), as official
+    `onActivityTakeWatcherRewardReq`, which sets both only past its `isOpening` check; every
+    refusal from `takeWatcherReward` itself (not finished, taken, a watcher of another activity)
+    still echoes both. The batch reply already matched: official
+    `onActivityTakeWatcherRewardBatchReq` sets `activity_id` before its check, so a closed
+    activity's batch reply keeps it. The 7.2 reply handler (6246 at 0x14ED6D7A0) reads the ids
+    only on a zero retcode. Test `a_claim_of_a_closed_activity_leaves_its_ids_unset`, seen
+    failing first.
+  - `watcher_info` answers official `fillWatcherProto` for a watcher with a row, unfinished and
+    not live: an all-zero `ActivityWatcherInfo` (no `watcher_id`, no progress, no total, not
+    taken), still listed in the info. In the 7.2 client every watcher read matches entries by
+    `watcher_id`, so the zero entry matches no watcher and the watcher reads as having none:
+    the finished check (0x14ED180C0) says not finished, the all-finished check over an id list
+    (0x14ED18840) does not count it against, and the taken check (0x14ED22880) says taken once
+    the list holds any entry. Whether an event page then hides its row or shows it claimed was
+    not read (per page view, no runtime read). Test
+    `an_unfinished_watcher_that_is_not_live_is_an_all_zero_entry`, seen failing first. No
+    in-game check changes.
