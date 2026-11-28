@@ -456,6 +456,120 @@ without blocking, quiet under `LOGIC_OR`, with a talk running on into another, a
 step); real pack, in `crates/open-shen-player-quest/tests/pack.rs`, that no step reports D11 and
 that each B8 step finishes, once forced, on the last talk of its list alone. In-game: QST-276.
 
+### Static chain check
+
+The human's direction (2026-11-28): validate the server-side part of every quest chain up to 3.x
+by static analysis instead of playing it, and list the client-dependent links separately for a
+later, narrower in-game pass. The shape check reads the rows; this check runs them through the
+server's own quest code, one main at a time, with the client's part assumed.
+
+**What it reads.** The pack's quest area: main and sub quest rows (order, `finishParent`, gain
+items), accept conds and combs, begin execs, finish and fail contents with their combs, finish and
+fail execs, the talk table with its begin conds and finish execs, quest vars and global vars, and
+chapters (their level gate). The scene groups the pack's `Scripts/Scene/` holds, for the exec
+check only.
+
+**Classes.** Every accept cond, finish or fail content and talk begin cond is one of:
+
+- **Server**: settled by the server's own state, read by the real cond and content handlers:
+  quest state (`STATE_EQUAL`, `STATE_NOT_EQUAL`, `QUEST_STATE_*`, `STATE_INTERVAL`), quest vars
+  some exec or talk exec writes, global vars, `ADD_QUEST_PROGRESS`, time vars, player level, open
+  state, and items this main's gain items grant (or any "less than" item check).
+- **External**: a server cond or content on another main's quest, quest vars or time vars, or on
+  a global var, `ADD_QUEST_PROGRESS` id or item only another main's execs or gain items write. Assumed to hold: the
+  walk covers one main, and the main it waits on is walked on its own.
+- **Client**: everything else: talks the client completes (`COMPLETE_TALK`, `COMPLETE_ANY_TALK`),
+  `FINISH_PLOT`, Lua notifies a group raises, region enters, gadget, trigger, monster and room
+  events, dungeons, item givings, co-op save points, game time, client requests, items no step
+  grants, and quest vars no exec writes (the 7.2 client's quest Lua writes those through
+  `QuestUpdateQuestVarReq`; group Lua has no var setter, and global vars have no client
+  writer). Each one is a **touchpoint** of its step.
+
+**What it simulates.** A fresh player at level 60 (past every chapter's level gate) in a real
+world built from the crate's plugin, per main:
+
+1. The first step (the main's first entrance, else its lowest `order`) is accepted as a GM accept
+   would; its own accept conds are the previous main's business.
+2. Repeat, one action at a time, settling the world after each; each pass goes lowest `order`
+   first, and the first pass with an action wins:
+   - a step never accepted whose accept conds hold without a player action, its External conds
+     counted true, is accepted (the normal accept path when only Server conds are involved,
+     else as a GM accept), so steps co-accepted on one event are all live before any of them
+     moves;
+   - a live step's unmet finish content of class Client fires: a talk through `on_talk` (its
+     finish execs run, as official), only while its begin conds hold; a plot through
+     `finish_plot` and a Lua key through `lua_notify`, as many times as the content's count
+     still needs; any other content has its counter set to its count and the step's state
+     checked. An External content is set the same way;
+   - a step whose accept needs a Client cond is accepted the same way, through its talk or Lua
+     key when the cond is one;
+   - a talk of the main that no content names but whose finish exec writes a var is played, as
+     a player takes the optional talks a later talk's begin conds count;
+   - with nothing left, a step waiting on a time var lets eight days pass and fires the timers.
+3. Client fail contents never fire (the player avoids them); Server ones fire on their own.
+4. A talk, plot or Lua key fires at most once in a walk, as does each other content and each
+   assumed accept, so a rollback that needs one again stops the walk.
+
+**What it reports.** Per main: **reaches end** (its parent finishes) or **stalls** at a step with
+a reason: `NoAcceptRow` (the step has no accept row, 079), `AcceptNeverHolds` (a Server accept
+cond nothing satisfies), `GlobalVarNeverSet` (no exec or talk exec in the pack writes it),
+`TalkMissing`, `TalkNeverBegins` (its begin conds never hold), `Spent` (the talk, plot, Lua key
+or content was used before the step was live), `ExclusiveTalks` (an AND over talks whose begin
+conds clash), `ContentNeverHolds`, `Failed` (a step failed on a Server content),
+`NoFinishParent` (every step ended, none finished the parent) and `Cycle` (the stalled step is in
+an accept cycle, was live again after a rollback, or the settle guard tripped). Talk begin conds
+are classed against the walked main, so a talk of another main gated on that main's steps counts
+them External. Every reason names the cond or content kind. Also per main: its touchpoints per step, its External
+assumptions, the talks whose finish exec the server refused (no quest hears those), and its
+broken execs: a `ROLLBACK_QUEST` to a quest with no row, or a group exec
+(`REFRESH_GROUP_SUITE`, `REGISTER_DYNAMIC_GROUP`, `REGISTER_DYNAMIC_GROUP_ONLY`,
+`UNREGISTER_DYNAMIC_GROUP`, `REFRESH_GROUP_MONSTER`, `NOTIFY_GROUP_LUA`) naming a group the pack
+has no script for; those do not change the outcome. Mains are split by era: **3.4** when some
+step carries an `Official` accept row (Evidence, class 2), else **later**.
+
+`open-shen-player-quest`, new module `chain.rs`:
+
+```rust
+pub enum Era { Official, Later }
+pub enum Class { Server, External, Client }
+pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>) }
+pub struct Touchpoint { pub quest: QuestId, pub touch: Touch }
+pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32),
+    TalkMissing(TalkId), TalkNeverBegins(TalkId), ExclusiveTalks(TalkId), Spent(Touch), ContentNeverHolds(Box<str>), Failed, NoFinishParent, Cycle }
+pub enum Outcome { ReachesEnd, Stalls { step: QuestId, stall: Stall } }
+pub enum Missing { Quest(QuestId), Group(u32) }
+pub struct ExecFinding { pub main: MainQuestId, pub quest: QuestId, pub kind: QuestExecType,
+    pub missing: Missing }
+pub struct ChainReport { pub main: MainQuestId, pub era: Era, pub outcome: Outcome,
+    pub touchpoints: Vec<Touchpoint>, pub external: Vec<Touchpoint>, pub waits: u32,
+    pub refused_talks: Vec<TalkId> }
+pub struct ChainCheck { .. }
+impl ChainCheck {
+    pub fn new(data: Arc<ResourcePack>) -> Self;
+    pub fn walk(&self, main: MainQuestId) -> ChainReport;
+}
+pub fn era(tables: &QuestTables, main: MainQuestId) -> Era;
+pub fn broken_execs(tables: &QuestTables, main: MainQuestId, groups: &BTreeSet<u32>) -> Vec<ExecFinding>;
+pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String;
+```
+
+The `quest_chain_check` example walks every main, writes
+`docs/wiki/missing-resources/quest-chain-check.md` (the regenerate command on its first lines; the
+counts, the 3.4 stalls one per line, the later stalls by reason, the touchpoint totals by kind)
+and the full per-main, per-step JSON to a path given on its command line.
+
+Kinds are excel names (`QUEST_CONTENT_GADGET_STATE_CHANGE`), so an unknown type reads too; a
+kind this build does not know is Server, and its step stalls on it, as the server would.
+
+Tests, unit, in `chain.rs` over hand-built packs, seen failing on `todo!()` first: a chain of
+plots that reaches its end, a step waiting on a global var no exec sets, a quest var no exec
+writes counted the client's touchpoint, a talk-finished step whose talk
+exec sets the var the next step waits on (the talk listed as its touchpoint), an AND over two
+talks whose begin conds clash, and the broken exec parse (a rollback to a rowless quest, a
+refresh naming a group with no script). Real pack, in `tests/pack.rs`: the check walks every main of
+`OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end. No in-game check for the check itself;
+its in-game follow-up is the touchpoint list (QST-278).
+
 ## Persistence
 
 None.
@@ -581,6 +695,8 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **B8.** Dialog branch combs (Design, "Dialog branch combs"; an assumption pending q253),
   every main type at once: 49 `Inferred` rows over 36 mains; 12 steps with no accept row go to C1
   (Progress, 11-27).
+- [x] **T2.** The static chain check (Design, "Static chain check"): `chain.rs`, the
+  `quest_chain_check` example and its wiki page, run on the live pack (Progress, 11-28). QST-278.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -959,3 +1075,24 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   before. Unblocked, no longer waiting on a pack: 4012 under QST-91 and QST-276, 15006, 16003 and
   16010 under QST-92, 24018 and 40140 under QST-93, 76085 under QST-94, and QST-258's 11019
   check (its `Official` rows are in the pack). Still blocked: 24021 under QST-93 (079). None run.
+- [11-28-2026] (02:21:51) Static chain check (Design, "Static chain check", QST-278) on
+  `feat/player-quest-static-chain-check`, unit tests seen failing on `todo!()` first. Run on the
+  7.2.0-wave46 pack (4,507 mains with steps, 7 s in release): 3.4 mains 1,996, 1,823 reach their
+  end and 173 stall; later mains 2,511, 1,906 and 605. 3.4 stalls by reason: `Cycle` 66 (mostly
+  repeating hidden counters whose finish exec `ROLLBACK_PARENT_QUEST`s, 348, 349, 500 to 509, 515
+  to 524, as designed), `NoFinishParent` 29 (no `finishParent` step on the walked path), `Spent`
+  27 (a plot, Lua key or talk shared by two steps, the second accepted after it played: the
+  in-game pass decides whether the client replays it), `TalkNeverBegins` 17, `ContentNeverHolds`
+  16 (11 in-main `ADD_QUEST_PROGRESS` counters whose producers never add up, the late counter shape
+  of D1, e.g. 522's 52217 has no producer at all), `AcceptNeverHolds` 14 and `TalkMissing` 4.
+  Our bug, filed as CHECKLIST CAT-4: 8 of the 14 `AcceptNeverHolds` are accept conds whose
+  official row leaves a param blank (`QUEST_GLOBAL_VAR_EQUAL [73101]`), which official's loader
+  reads as 0 and our handlers refuse (127 `Official` conds). Data gaps, notes here: the 4
+  `TalkMissing` talks (41401, 46519 and those of 7102208 and 7210915) are absent from the 7.2
+  talk table, client recovery from the 7.2 client; the 11 counters go to C1 with the other D1
+  findings. Touchpoints over the 3.4 mains: 12,808 (talks, plots and Lua keys most); 1,783
+  External assumptions; 18 talks whose finish exec the server refused in the walk's bare world;
+  60 broken execs in 3.4 mains (group execs naming a group with no script), 5,013 in later ones.
+  Found on the way and built into the walk: steps co-accepted on one event must all be live
+  before any moves (counter steps), and quest vars no exec writes are the 7.2 client's quest Lua
+  writes (`QuestUpdateQuestVarReq`), so they are touchpoints, not stalls.
