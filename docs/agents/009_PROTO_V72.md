@@ -4972,3 +4972,65 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     notifies, `GCGCancelArenaChallengeRsp`, `GCGBossChallengeUpdateNotify`, `GCGBackToDuelRsp`,
     `GCGAskDuelRsp`, the invite battle reply and notify, `GalleryPreStartNotify`, the gadget
     notifies and on through the rest of the alphabet.
+- [11-28-2026] (01:21:09) `fix/proto-v72-field-audit-batch-18`, PRO-148's batch 18, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log
+  never shows, in reverse name order from `GCGDSChangeCurDeckRsp`, where batch 17 stopped, to
+  `FishBaitGoneNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. Skipped as read by earlier passes: `GadgetStateNotify`,
+  `GadgetInteractRsp`, `GachaWishRsp` and `FinishMainCoopRsp`; `GachaOpenWishNotify` and
+  `ForceDragBackTransferNotify` are client-sent (their classes have a writer and no reader).
+  `GadgetTalkChangeNotify`, which batch 17 skipped as logged, is in: the fresh log no longer
+  shows it.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes.
+  - Already client-pinned, the parser agrees (11, plus the duel snapshot's nested types):
+    `GCGDSChangeCurDeckRsp`, `GCGDSChangeCardBackRsp`, `GCGDSCardProficiencyNotify`,
+    `GCGDSCardNumChangeNotify`, `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify`,
+    `GCGCancelArenaChallengeRsp` (with `GCGArenaScheduleDetailInfo` and `GCGArenaDeckInfo`),
+    `GCGBackToDuelRsp`, `GCGAskDuelRsp` (`GCGDuel` and its fields, phases, show infos, cost
+    revises, cards, op timers and challenges as the 11-24 duel snapshot pass mapped them),
+    `FurnitureMakeSlotUnlockRsp`, `ForceDragAvatarNotify` (`delta_time_ms` 8 and
+    `last_move_time_ms` 13 pinned; `entity_id` 4 and `scene_time` 5 by name).
+  - Oneofs read by their case enums: `GalleryStartNotify`'s detail takes `FlowerStartParam` at
+    15 and `ElectroherculesStartParam` at 11, so `flower_start_param` 15 is right; `Item`'s
+    detail takes material 5, equip 6 and furniture 7 (7.2 adds beyond material 8, facility 9
+    and tps weapon 10), and `Equip`'s reliquary 1 and weapon 2, with `is_locked` 3 the field
+    table's bool.
+  - Settled by name and elimination, no change (7, plus 6 nested types):
+    `GCGDSChangeCardFaceRsp` (`card_id` 12 as the pinned proficiency and count notifies' card,
+    `face_type` 13 as `GCGCard`'s 6), `GalleryStartNotify` (all five uint32s by name),
+    `GalleryPreStartNotify` (`gallery_id` 3 by name, `pre_start_end_time` 5 the other),
+    `GadgetTalkChangeNotify` (`gadget_entity_id` 15 by name, `cur_gadget_talk_state` 6 the
+    other), `ForgeQueueManipulateRsp` (return and output lists pinned,
+    `extra_output_item_list` 3 by name), `FishPoolDataNotify` (`today_fish_num` 11 by
+    `FishPoolInfo`'s name, `entity_id` 15), `FishBattleEndRsp` (talent and drop lists pinned,
+    `reward_item_list` 15 by name); `GadgetGeneralRewardInfo` (all four by name),
+    `FurnitureMakeData` (`make_id` 2, `avatar_id` 3 and `index` 15 by name, `dur_time` 7 the
+    last uint32; `begin_time` 8 by name, `accelerate_time` 5 the other fixed32),
+    `FurnitureMakeBeHelpedData` (`icon` 2 and `uid` 7 by name), `FurnitureMakeMakeInfo`
+    (`furniture_id` 2 by name, `make_count` 5), `ForgeQueueData` (`queue_id` 7, both finish
+    timestamps and `unfinished_count` 15 pinned, `forge_id` 2 and `avatar_id` 9 by name,
+    `finish_count` 3 the last) and `GalleryFlowerStartParam`.
+  - Checked by their parsers, single fields or one field per type (22, plus 2 nested types):
+    `GCGBossChallengeUpdateNotify` and `GCGBossChallengeData`, `GCGApplyInviteBattleRsp`,
+    `GCGApplyInviteBattleNotify`, `GalleryStopNotify`, `GadgetGeneralRewardInfoNotify`,
+    `GadgetChainLevelChangeNotify`, `GadgetAutoPickDropInfoNotify`, `FurnitureMakeStartRsp`
+    and `FurnitureMakeSlot`, `FurnitureMakeCancelRsp`, `FurnitureMakeBeHelpedNotify` (the
+    parser stores 2 in the slot and 10 in the helped data, as mapped),
+    `FunitureMakeMakeInfoChangeNotify`, `ForgeStartRsp`, `ForgeQueueDataNotify`,
+    `ForgeGetQueueDataRsp`, `ForgeFormulaDataNotify`, `FishEscapeNotify`, `FishChosenNotify`,
+    `FishCastRodRsp`, `FishBiteRsp`, `FishBattleBeginRsp`, `FishBaitGoneNotify`, and the empty
+    `FurnitureMakeFinishNotify` (neither side has a field).
+  - Shared types at base's numbering, as earlier passes read them: `ItemParam`, `ItemHint`,
+    `Material`, `MaterialDeleteInfo`, `Reliquary`, `Weapon`, `Furniture`, `MotionInfo`,
+    `Vector` and `ProfilePicture`.
+  - Left unmapped, none filled by the server: `GalleryStartNotify`'s electrohercules case 11
+    (base's `electrohercules_start_param` 7), `GCGDSChangeCardBackRsp`'s bool at 13,
+    `GadgetAutoPickDropInfoNotify`'s list at 8, and `ForceDragAvatarNotify`'s bool 1, double 3,
+    int32 7, float 9, string 14 and Vector 15 (base's six placeholders at 5000 to 5005).
+  - Next pass, from `FishAttractNotify` down: `ExitFishingRsp`, `ExecuteGroupTriggerRsp`,
+    `ExecuteGadgetLuaRsp`, the `Evt*` notifies the log does not show, `EntityMoveRoomNotify`,
+    the trial avatar, fishing and arena challenge entries, the dungeon way point, revive point,
+    restart, candidate team and die replies and notifies, the drafts and on through the rest of
+    the alphabet.
