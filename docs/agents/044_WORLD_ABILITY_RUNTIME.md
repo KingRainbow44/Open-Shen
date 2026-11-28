@@ -219,8 +219,12 @@ lists in declared order; `AttachModifierToSelfGlobalValueMixin`: each list of `a
 23 action types in 7.2 nest action lists, some under obfuscated keys; a type the 3.4 table does
 not have takes its field order from the 7.2 client's config class (static analysis of the
 client's deserializer, marked as recovered in the table), and a type that cannot be recovered is
-numbered in file order and listed by the bring-up check. The bring-up check compares the local
-ids of a captured session against the numbering and logs every mismatch per ability.
+numbered in key order and listed by the bring-up check. Like a 3.4 member, a list key outside the
+3.4 table takes its config id even where a config leaves it out: the load gathers, per `$type`,
+every such key any config in the pack holds (`ExtraLists` in `site.rs`), and a config holding one
+is numbered again once every file is read, so a config read before the one naming a list still
+counts it. The bring-up check compares the local ids of a captured session against the numbering
+and logs every mismatch per ability.
 
 ### Ability instances (`instance.rs`)
 
@@ -1040,7 +1044,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `crates/open-shen-resources/src/binout/ability/site.rs`.
 - [ ] Resources: recover the field order of the 7.2 types the table lacks from the 7.2 client's
   config classes and mark each as recovered; list the types that cannot be recovered. Until then
-  they number in key order. Blocked: client recovery.
+  they number in key order, every key the type holds anywhere in the pack taking its config id
+  (11-28-2026 19:40 entry). Blocked: client recovery (the 7.2 client binary names no config
+  class, so its field order is not readable there).
 - [ ] Bring-up: compare a captured session's local ids against the numbering and fix the table
   where they disagree. Blocked: no captured session is kept as a fixture.
 - [x] Identify the 7.2 dungeon ability list among the obfuscated `defaultAbilities` keys from the
@@ -1969,3 +1975,29 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   shared action, world-gadget's `kill_self`, not in the damage site; test
   `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`, seen failing first. In-game:
   CMB-165's burst item (rerun) and a new WLD-266 item.
+- [11-28-2026] (19:40:00) On `fix/world-ability-missing-invoke-sites`: the live trace of
+  Arlecchino's burst with Bond of Life logged "no invoke site" for
+  `Avatar_Arlecchino_HealToHpDebts` (3704414032) at local ids 34306 and 165378, ability mixin 0,
+  config 3, actions 1 and 5. Its only mixin is the 7.2-only `HPDebtsMixin`, which holds one list
+  (`PCHKKPAMFJL`) there, so the key order numbering gave that list config 0. Across the pack the
+  type holds four lists (`IIHEAEEODAI`, `JIJNCMIHHEB`, `LFFPKMPAFGA`, `PCHKKPAMFJL`), and in key
+  order `PCHKKPAMFJL` is the fourth, config 3, as the client sends. Root cause: a list key outside
+  the 3.4 table took a config id only where present, while official `getAllSubActions` counts
+  every member of the class. Fixed in the numbering for every type: the load gathers each type's
+  extra list keys (`ExtraLists`, `binout/ability/site.rs`) and renumbers the configs holding one
+  at the end (`Loaded`, `binout/ability.rs`). In the 7.2 pack this moves the ids in 589 mixin and
+  action configs of 28 types; no site is added or lost. Tests
+  `a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it`,
+  `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id` (seen failing on `todo!()`
+  first) and the pack test `the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes`.
+  In-game: CMB-166.
+  - Other abilities in the run logs with "no invoke site": 10 distinct hashes, the other 9 from
+    older runs (11-23 to 11-26). `Avatar_Attack_ReviveEnergy` (8422420, 6326308) already resolves
+    on main. `Avatar_Columbina_ElementalArt` 4228156 (modifier 7, mixin 2, config 1, action 2) is
+    its `AvatarCombatMixin`'s `DALABPIBIAE` list numbered as `onExitCombat`: live evidence for
+    045's open question on renamed 3.4 keys, not built while it stays open. The rest name ids no
+    config of the resolved ability holds at all (`Avatar_Venti_PressShoot` 4,
+    `Avatar_Gorou_Arrow_FX` and `Avatar_Kaeya_DamageHandler` 12, `Avatar_Mavuika_ExtraAttack` and
+    `Avatar_Odette_ExtraAttack` 20, two `Monster_Regisvine_Ice_*` ability action ids on configs
+    without that list), which points at the instanced ability id resolving to another ability
+    rather than at the numbering; not built, needs a fresh trace.

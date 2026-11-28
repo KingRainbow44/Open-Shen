@@ -1675,7 +1675,9 @@ side) under the feature each proves:
   `ListenWindZoneMixin` `HPCKEGNBAOA`, `VelocityDetectMixin` `CFFBCBJINHF`,
   `DoActionByEventMixin` `ABDEOINCMAJ`, `InputActionHoldChargeMixin` `NDAAKHHFBPJ` and others);
   `site.rs` numbers them after the 3.4 members, so their ids are right only if they are 7.2
-  additions. Which are renamed 3.4 members waits for 018's name map.
+  additions. Which are renamed 3.4 members waits for 018's name map. Evidence (044's 11-28
+  19:40 entry): a 7.2 client invoke on Columbina's skill numbers `AvatarCombatMixin`'s
+  `DALABPIBIAE` as config 1, the place of `onExitCombat`.
 - Are the six named "other config" kinds the 7.2 pack runs in action lists (`AvatarDisturberMove`,
   `ForceCancelAbsorbThrow`, `GetHPPaidDebts` and the three `Trigger*Camera*` kinds) actions or
   configs? None is in 3.4. The build numbers them as actions.

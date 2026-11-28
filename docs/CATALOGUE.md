@@ -6774,6 +6774,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [ ] **CMB-101** Resource checks for the ability runtime: the embryo hash golden test against a captured `AbilityControlBlock`, a captured session's local ids against the site numbering, the 3.4 nested list field order transcribed and the 7.2 types recovered, the 7.2 dungeon ability list key identified, and `ConfigEntity` reading `entityTags.initTags` for spawn tags.
   - partial: `LocalId`, config loading, site numbering, the 3.4 field order table and `initTags` built, and 7.2 found to ship no dungeon list (`DGMMHCBBEJK` is `evaluateGlobalValueAbilities`, 044) / the golden hash and local id comparisons and the 7.2 types' field order not done
   - blocked: client recovery (a captured `AbilityControlBlock` and a captured session's local ids)
+- [x] **CMB-166** A mixin or action list key outside the 3.4 field table takes its config id in every config of its type, even one that leaves it out: the load gathers each type's list keys across the pack and renumbers the configs holding one, so Arlecchino's `HPDebtsMixin` list sits at config 3 as the 7.2 client sends it.
+  - unit-tested: resources `a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it`, `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id`, `the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes`
+  - [ ] **In-game:** put Arlecchino in the team, take Bond of Life with her elemental skill and a charged attack, then cast her burst while the bond is up; the burst heals the bond off and the server log has no `no invoke site` line for `Avatar_Arlecchino_HealToHpDebts` (3704414032).
 
 ### 7.18 Ability actions and values
 Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones: M3, M8.
