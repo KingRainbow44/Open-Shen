@@ -575,6 +575,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   source label `Extracted`) written onto the wood rows; a wood without a row takes the seed 50, the
   excel's `materialList` wins over the overlay's; an unknown or repeated wood, a limit of 0 or a
   refresh type other than weekly fails the load.
+- `server/item_limit.rs`: `ItemLimits`, `OutputLimit`, `ItemLimitKey` (official `ItemIndexKey`)
+  and `ItemLimitRefresh`, official `ItemLimitExcelConfigMgr`'s output caps from the optional
+  `Server/ItemLimit.json` (`itemLimitType`, `itemType`, `indexValue`, `outputLimit`,
+  `isForbidOutput`) and `Server/OutputControlLimit.json` (`itemLimitType`, `refreshType`)
+  overlays, read into `ItemTables::item_limits`; a key capped twice under one type, or a type
+  given two refresh rows, fails the load.
 - `server/material_delete.rs`: `MaterialDeleteRow`, `ExpireRule` and `RoundType`, the optional
   `Server/MaterialDelete.json` overlay of expiring materials (official 3.4
   `MaterialDeleteExcelConfig`: `id`, `expireType`, `expireTimeParam`, `returnItemMap`,
