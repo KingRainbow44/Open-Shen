@@ -5113,3 +5113,10 @@ most need an operator calendar entry, set through admin:
   - STALE, not built and nothing to build: the treasure map's mp groups (no 7.2 region row
     carries an `mpGroupId`) and its token spend (official `subToken` through the shop's cost
     path, but no 7.2 `ShopGoodsExcelConfigData` row costs item 114).
+- [11-28-2026] (08:02:22) On `fix/game-settle-after-scene-despawn`: a teleport or logout out of a
+  running mist trial despawned its scene before the cancel settle reached the seam, so the try
+  was not counted. The seam now keeps the level id at the despawn, as the Stygian Onslaught seam
+  keeps its fight (050, 11-28 entry). Official 3.4's `onMistTrialDungeonSettle` runs inside the
+  settle of `playerLeave`: it counts the try, raises no finish event on a cancel and sends nothing
+  of its own, and the gallery goes with the scene, so no `MistTrialSettleNotify`; only
+  `DungeonSettleNotify` result 3. FEA-252 gains an unticked in-game check.

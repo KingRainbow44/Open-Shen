@@ -910,3 +910,10 @@ None.
   strongest hit 10, most damage taken 6, most skills 12, most bursts 1, so every summary pair the
   handbook sends now reaches a 7.2 client. Golden test in v72's `golden.rs`; DUN-55 gains an
   unticked in-game check.
+- [11-28-2026] (08:02:22) On `fix/game-settle-after-scene-despawn`: a teleport or logout out of a
+  running chamber despawned its scene before the cancel settle reached the seam, so no
+  `tower_level_end_notify`, no level combat end, no buff removal, and the run stayed in its level.
+  050 now keeps the level's outcome at the despawn (050, 11-28 entry) and the seam takes it with
+  `tower::settled_outcome`. Official 3.4 settles inside `playerLeave` with the scene intact, so a
+  quit by teleport sends `DungeonSettleNotify` result 3 with `onDungeonSettle`'s cancel notify;
+  this matches it. DUN-68 gains an unticked in-game check.

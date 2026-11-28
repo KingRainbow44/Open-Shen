@@ -71,6 +71,16 @@ impl Event for DungeonSettled {}
 
 /// Settles an unsettled instance once, `Created` too as official; a second call is ignored.
 pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
+    settle_with(world, scene, outcome, raise);
+}
+
+/// `settle`, its groups' event raised through `raise_event`.
+pub(crate) fn settle_with(
+    world: &mut World,
+    scene: Entity,
+    outcome: DungeonOutcome,
+    raise_event: fn(&mut World, GroupEvent),
+) {
     let now_ms = scene_ms(world, scene);
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
@@ -132,19 +142,18 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
             players,
         },
     );
-    raise_settle_event(world, scene, outcome);
+    raise_event(world, settle_event(scene, outcome));
 
     schedule_countdown(world, scene, countdown);
 }
 
 /// `param1` is 1 on success; official `settle` sends each player's notify before the groups hear.
-fn raise_settle_event(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
+fn settle_event(scene: Entity, outcome: DungeonOutcome) -> GroupEvent {
     let evt = ScriptEvent {
         param1: i64::from(outcome == DungeonOutcome::Success),
         ..ScriptEvent::default()
     };
-    let event = GroupEvent::new(EventType::DungeonSettle, GroupTarget::Scene(scene), evt);
-    raise(world, event);
+    GroupEvent::new(EventType::DungeonSettle, GroupTarget::Scene(scene), evt)
 }
 
 /// Official `settle`: a fail by a lone player's quit waits the quit countdown.

@@ -108,9 +108,11 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<CandidateChecks>();
     world.init_resource::<CandidateTeam>();
     world.init_resource::<DungeonConfig>();
+    world.init_resource::<tower::DespawnedLevels>();
     let mut hooks = world.resource_mut::<InfoHooks>();
-    hooks.despawning.push(instance::on_scene_despawning);
     hooks.dungeon_id.push(instance::scene_dungeon_id);
     // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
     hooks.despawning.insert(0, persistent::on_scene_despawning);
+    // Ahead of the save too, so it keeps what the groups did on hearing the settle.
+    hooks.despawning.insert(0, instance::on_scene_despawning);
 }
