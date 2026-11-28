@@ -649,8 +649,10 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
 - [ ] **ACC-264** The artifact strongbox (`ReliquaryDecomposeReq`) turns artifacts into one of the chosen set.
-  - partial: none built / both messages are mapped: the request is 24368 (`guid_list` 2, `config_id` 14, `target_count` 11), the response 340
+  - partial: the request (24368: `guid_list` 2, `config_id` 14, `target_count` 11) is answered on 340, `OPEN_STATE_NOT_OPEN` below open state 1600 (official's first check), else `RELIQUARY_DECOMPOSE_PARAM_ERROR` with nothing taken / the artifacts it makes
+  - unit-tested: player-core `a_closed_strongbox_answers_open_state_not_open`, `an_open_strongbox_refuses_every_recipe_and_keeps_the_artifacts`
   - blocked: server data (079 "Strongbox output pools")
+  - [ ] **In-game:** at adventure rank 45, open the Artifact Strongbox, pick a set and three five-star artifacts and confirm; the client shows its refusal at once instead of waiting, `ReliquaryDecomposeRsp` (340) carries retcode 699 in the gate trace, and the three artifacts stay in the bag.
 
 ### 1.20 Obtaining characters
 Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063. Milestones: M1, M4, M5.

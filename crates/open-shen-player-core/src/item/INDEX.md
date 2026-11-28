@@ -119,6 +119,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `set_debt` (the console's debt props), `charge_back` and `ChargeBackError` (official
   `subHcoinNegative`, the `ChargeBack` offline op's), `real_balance`, and `Currency` with its item
   ids, props, debt props, and not-enough and exceed-limit retcodes.
+- `strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox: open state 1600, then the
+  blocked `RELIQUARY_DECOMPOSE_PARAM_ERROR` until a recipe output pool exists.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
   seam's view of the field, the current and the chosen avatar), `check_use` (count, a weapon or
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the

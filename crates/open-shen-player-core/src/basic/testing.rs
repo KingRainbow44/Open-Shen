@@ -1500,7 +1500,7 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
     .collect()
 }
 
-/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404; made-up 9001, client-opened past level 2.
+/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut), 1002, 1404, 1600; made-up 9001, client-opened past level 2.
 fn open_state_rows() -> Vec<OpenStateRow> {
     let cond = |cond_type, param| OpenStateCond {
         cond_type,
@@ -1556,6 +1556,12 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         ),
         row(54, true, false, vec![]),
         row(1404, false, false, vec![reputation]),
+        row(
+            1600,
+            false,
+            false,
+            vec![cond(OpenStateCondType::PlayerLevel, 45)],
+        ),
         row(
             9001,
             false,
