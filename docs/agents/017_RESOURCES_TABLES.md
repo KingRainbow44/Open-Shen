@@ -266,7 +266,8 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   rename table for these keys lives in the resource pack (018, agent) and is applied when the pack
   is built, so serde here only sees plain names: 018's 7.2 table names `IJAKKGBINDD`
   `defaultTeamAbilities` and `ECKEKIALKKH` `nonHumanoidMoveAbilities`, both read by name with no
-  alias, and leaves `DGMMHCBBEJK` unnamed. `LevelEntity` is unreadable until its table exists.
+  alias, and `DGMMHCBBEJK` `evaluateGlobalValueAbilities`, read by name and by a serde alias for
+  packs built before that row. `LevelEntity` is unreadable until its table exists.
   Starlight (kitkat-multiverse)'s per-field 7.0 fallback names show the same need; they do not
   occur in 7.2. One plain key is
   misspelt in the client data and is read as spelt: `defaultAbilities.monterEliteAbilityName` (value
@@ -1779,3 +1780,10 @@ In-game checks:
   the key, so no rebuild. Tests `a_7_2_global_var_row_reads_its_groups_from_the_scrambled_key`,
   seen failing first, and 7006702's group 610301006 in
   `the_real_pack_quest_rows_match_the_7_2_data`.
+- [11-28-2026] (10:05:30) On `fix/world-ability-global-value-abilities` (043's 11-28 entry):
+  `DefaultAbilities` gains `evaluate_global_value_abilities`, read as `evaluateGlobalValueAbilities`
+  and by alias as the 7.2 key `DGMMHCBBEJK`, so the live pack needs no rebuild, and
+  `is_level_element_ability`, official `isGlobalCombatLevelElementAbility`: in the level element
+  list or that one. Tests `the_global_value_list_reads_under_its_name_or_its_7_2_key` and
+  `a_global_value_ability_counts_as_a_level_element_ability`, seen failing first, and the 12-entry
+  list in `the_real_pack_ability_tables_match_the_7_2_data`.

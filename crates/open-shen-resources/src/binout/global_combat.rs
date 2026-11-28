@@ -13,6 +13,9 @@ pub struct DefaultAbilities {
     #[serde(rename = "defaultMPLevelAbilities")]
     pub default_mp_level_abilities: Vec<String>,
     pub level_element_abilities: Vec<String>,
+    /// 7.2's key by alias, for packs built before the pack named it.
+    #[serde(alias = "DGMMHCBBEJK")]
+    pub evaluate_global_value_abilities: Vec<String>,
     pub level_default_abilities: Vec<String>,
     pub level_item_abilities: Vec<String>,
     #[serde(rename = "levelSBuffAbilities")]
@@ -22,6 +25,14 @@ pub struct DefaultAbilities {
     pub monster_elite_ability_name: String,
     /// `None` when absent.
     pub non_humanoid_move_abilities: Option<Vec<String>>,
+}
+
+impl DefaultAbilities {
+    /// Official `isGlobalCombatLevelElementAbility`: the level element or global value list.
+    pub fn is_level_element_ability(&self, name: &str) -> bool {
+        let named = |list: &[String]| list.iter().any(|listed| listed == name);
+        named(&self.level_element_abilities) || named(&self.evaluate_global_value_abilities)
+    }
 }
 
 /// The reaction tables of `ConfigGlobalCombat` the damage recompute reads, by client names.
@@ -145,6 +156,33 @@ mod tests {
         );
         assert_eq!(renamed.default_team_abilities, ["TeamAbility_MoonPhase"]);
         assert_eq!(obfuscated.default_abilities, DefaultAbilities::default());
+    }
+
+    #[test]
+    fn the_global_value_list_reads_under_its_name_or_its_7_2_key() {
+        let read = |json: &str| {
+            let file: GlobalCombatFile = serde_json::from_str(json).unwrap();
+            file.default_abilities.evaluate_global_value_abilities
+        };
+
+        let named = read(r#"{ "defaultAbilities": { "evaluateGlobalValueAbilities": ["A"] } }"#);
+        let obfuscated = read(r#"{ "defaultAbilities": { "DGMMHCBBEJK": ["B"] } }"#);
+        assert_eq!(named, ["A"]);
+        assert_eq!(obfuscated, ["B"]);
+    }
+
+    #[test]
+    fn a_global_value_ability_counts_as_a_level_element_ability() {
+        let defaults = DefaultAbilities {
+            level_element_abilities: vec!["Element".to_owned()],
+            evaluate_global_value_abilities: vec!["OverGrow".to_owned()],
+            level_default_abilities: vec!["Default".to_owned()],
+            ..DefaultAbilities::default()
+        };
+
+        assert!(defaults.is_level_element_ability("Element"));
+        assert!(defaults.is_level_element_ability("OverGrow"));
+        assert!(!defaults.is_level_element_ability("Default"));
     }
 
     #[test]
