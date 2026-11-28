@@ -1801,7 +1801,7 @@ mod tests {
     }
 
     #[test]
-    fn a_client_refresh_of_an_entity_nobody_sees_keeps_its_holder_unannounced() {
+    fn a_client_refresh_of_an_entity_nobody_sees_leaves_it_unheld_unannounced() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
         harness.field_avatar(harness.owner, scene, Vec3::new(500.0, 0.0, 0.0));
