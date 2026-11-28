@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { readJson } from "./json.ts";
+
 /** Sends one wiki API query; injected so tests never touch the network. */
 export type WikiRequest = (params: Record<string, string>) => Promise<unknown>;
 
@@ -158,12 +160,11 @@ function pagePath(cache: WikiCache, title: string): string {
 }
 
 async function readCached<T>(path: string): Promise<T | undefined> {
-    const file = Bun.file(path);
-    if (!(await file.exists())) {
+    if (!(await Bun.file(path).exists())) {
         return undefined;
     }
 
-    return file.json();
+    return readJson<T>(path);
 }
 
 async function writeCached(path: string, value: unknown): Promise<void> {

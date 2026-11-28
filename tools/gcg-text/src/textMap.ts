@@ -1,6 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { readJson } from "./json.ts";
+
 /** Text by hash, as the text map files key it. */
 export type TextMap = Map<string, string>;
 
@@ -17,9 +19,7 @@ export async function loadTextMap(
             continue;
         }
 
-        const rows: Record<string, string> = await Bun.file(
-            join(dir, name)
-        ).json();
+        const rows = await readJson<Record<string, string>>(join(dir, name));
         for (const [hash, value] of Object.entries(rows)) {
             text.set(hash, value);
         }

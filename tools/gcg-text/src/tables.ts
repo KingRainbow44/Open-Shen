@@ -1,6 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 
+import { readJson } from "./json.ts";
+
 /** A text map hash; the dump writes some as digit strings. */
 export type TextHash = number | string;
 
@@ -62,11 +64,11 @@ export async function loadTables(dump: string): Promise<GcgTables> {
     const excel = (table: string) =>
         join(dump, EXCEL_DIR, `${table}ExcelConfigData.json`);
     const [cards, characters, skills, keywords, elements] = await Promise.all([
-        Bun.file(excel("GCGCard")).json(),
-        Bun.file(excel("GCGChar")).json(),
-        Bun.file(excel("GCGSkill")).json(),
-        Bun.file(excel("GCGKeyword")).json(),
-        Bun.file(excel("GCGElement")).json()
+        readJson<CardRow[]>(excel("GCGCard")),
+        readJson<CardRow[]>(excel("GCGChar")),
+        readJson<SkillRow[]>(excel("GCGSkill")),
+        readJson<KeywordRow[]>(excel("GCGKeyword")),
+        readJson<ElementRow[]>(excel("GCGElement"))
     ]);
 
     return {
@@ -88,7 +90,7 @@ async function loadDeclaredValues(
             continue;
         }
 
-        const file: DeclaredValueFile = await Bun.file(join(dir, name)).json();
+        const file = await readJson<DeclaredValueFile>(join(dir, name));
         sets.set(
             file.name ?? basename(name, ".json"),
             file.declaredValueMap ?? {}
