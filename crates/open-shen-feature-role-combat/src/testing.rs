@@ -1,0 +1,211 @@
+//! Test-only Theater tables and `Harness`: one restored player owning two avatars.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::{self, AddNotify};
+use open_shen_proto::game::{ActionReasonType, RoleCombatSelectAvatarReq};
+use open_shen_proto::{Command, Packet};
+use open_shen_resources::{
+    AvatarRow, AvatarTables, ItemTables, LocalTime, OpenStateRow, ResourcePack,
+    RoleCombatAvatarConfigRow, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow,
+    WeaponRow, WeaponTables,
+};
+use open_shen_types::{AvatarId, ClientSeq, ItemId, TimeZone, Uid, UnixMillis};
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC, inside `SCHEDULE`.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+
+pub(crate) const SCHEDULE: u32 = 31;
+pub(crate) const DIFFICULTY: u32 = 127;
+pub(crate) const GUEST: u32 = 6062;
+pub(crate) const GUEST_AVATAR: AvatarId = AvatarId(10_000_096);
+pub(crate) const GUEST_LEVEL: u32 = 70;
+
+pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
+pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
+
+const BLADE: ItemId = ItemId(11901);
+
+pub(crate) fn at(text: &str) -> UnixMillis {
+    LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
+}
+
+fn role_combat_tables() -> RoleCombatTables {
+    let schedule = |schedule_id, begin, end| RoleCombatScheduleRow {
+        schedule_id,
+        begin_time: LocalTime::parse(begin).unwrap(),
+        end_time: LocalTime::parse(end).unwrap(),
+        difficulty_ids: vec![DIFFICULTY - 1, DIFFICULTY],
+        avatar_config_id: 1,
+    };
+    let schedules = vec![
+        schedule(30, "2026-10-01 04:00:00", "2026-11-01 03:59:59"),
+        schedule(SCHEDULE, "2026-11-01 04:00:00", "2026-12-01 03:59:59"),
+    ];
+    let config = RoleCombatAvatarConfigRow {
+        avatar_config_id: 1,
+        trial_ids: vec![GUEST],
+    };
+    RoleCombatTables {
+        schedules: Table::from_rows("schedules", schedules).unwrap(),
+        avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
+    }
+}
+
+fn avatar_tables() -> AvatarTables {
+    let avatar = |id| AvatarRow {
+        id,
+        initial_weapon: BLADE,
+        ..AvatarRow::default()
+    };
+    let guest = TrialAvatarRow {
+        trial_avatar_id: GUEST,
+        trial_avatar_param_list: vec![GUEST_AVATAR.0, GUEST_LEVEL],
+        ..TrialAvatarRow::default()
+    };
+    AvatarTables {
+        avatars: Table::from_rows("avatars", vec![avatar(FURINA), avatar(BENNETT)]).unwrap(),
+        trials: Table::from_rows("trials", vec![guest]).unwrap(),
+        ..AvatarTables::default()
+    }
+}
+
+fn test_pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(avatar_tables());
+    let blade = WeaponRow {
+        id: BLADE,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
+        ..WeaponTables::default()
+    });
+    pack.set_item(ItemTables::default());
+    pack.set_role_combat(role_combat_tables());
+    pack
+}
+
+pub(crate) struct Harness {
+    pub registry: Arc<Registry>,
+    pub world: World,
+    pub react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A first login with an empty save and two avatars, the login packets dropped.
+    pub fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack()),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        };
+
+        harness.player = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                UID,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        for avatar_id in [FURINA, BENNETT] {
+            let reason = ActionReasonType::GM;
+            avatar::obtain(
+                &mut harness.world,
+                harness.player,
+                avatar_id,
+                reason,
+                AddNotify::Skip,
+            );
+        }
+        harness.login();
+        harness.sent();
+        harness
+    }
+
+    pub fn login(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+    }
+
+    /// Runs the registered 5537 handler as the player sent it, then settles.
+    pub fn select(&mut self, req: RoleCombatSelectAvatarReq) {
+        let ctx = HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Notify(handler)) = registry.handler(RoleCombatSelectAvatarReq::KIND)
+        else {
+            panic!("no notify handler for the cast pick");
+        };
+        handler(&mut self.world, &ctx, req.into());
+        self.settle();
+    }
+
+    /// Gives the pack a closed `OPEN_STATE` row the player has not opened.
+    pub fn close_theater(&mut self) {
+        let closed = OpenStateRow {
+            id: crate::OPEN_STATE.0,
+            ..OpenStateRow::default()
+        };
+        let mut pack = test_pack();
+        let mut avatars = avatar_tables();
+        avatars.open_states = Table::from_rows("open states", vec![closed]).unwrap();
+        pack.set_avatar(avatars);
+        self.world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    pub fn set_now(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+    }
+
+    pub fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    pub fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    /// Every sent message of type `M`, decoded, in send order.
+    pub fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
+        self.sent()
+            .into_iter()
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+}

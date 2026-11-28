@@ -646,10 +646,9 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
   and count as that day's purchase (055's `resin::purchase_price`, `count_purchase`).
   `REUNION_PRIVILEGE` is `FAIL` before the cost, as official `isReunionPrivilegeValid` with no
   Stellar Reunion (FUT-13). `OP_ACTIVITY` prices the row's original resin cost; once the seam's
-  cost check passes, `op_activity_drop_count` (official `tryGetMaxDropCountInDungeon`) answers
-  `FAIL` for a dungeon no `SOURCE_TYPE_DUNGEON` row of `OpActivityBonusExcelConfigData` names and
-  `OP_ACTIVITY_NOT_OPEN` for one a row names, since no op activity schedule ever opens
-  ([079](079_SERVER_DATA.md#sign-in-bonus-and-op-activity-schedules)). 7.2's
+  cost check passes, 062's `pick_op_bonus` (official `tryGetMaxDropCountInDungeon`) gives the
+  rolls and the seam spends the bonus with `use_op_bonus` after the grant (062 "Operation
+  activities"). 7.2's
   `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only `SOURCE_TYPE_DUNGEON`.
 - The seam answers a claim with `GadgetAutoPickDropInfoNotify` of what it granted (official
   `ACTION_REASON_DUNGEON_STATUE_DROP` sets `is_show_gadget_auto_pick_drop_info_notify`), which the

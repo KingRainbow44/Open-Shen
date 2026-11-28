@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1174 mapped, 37 partial, 127 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1176 mapped, 35 partial, 127 missing for 7.2.
 
 ## How to use
 
@@ -54,7 +54,7 @@ Recovering the next message mechanically:
 
 | Component | Messages | Mapped | Partial | Missing |
 |---|---|---|---|---|
-| [open-shen-game](#open-shen-game) | 247 | 233 | 7 | 7 |
+| [open-shen-game](#open-shen-game) | 247 | 234 | 6 | 7 |
 | [open-shen-player-core](#open-shen-player-core) | 146 | 139 | 7 | 0 |
 | [open-shen-player-watcher](#open-shen-player-watcher) | 13 | 13 | 0 | 0 |
 | [open-shen-ecs](#open-shen-ecs) | 0 | 0 | 0 | 0 |
@@ -67,7 +67,7 @@ Recovering the next message mechanically:
 | [open-shen-protobuf-compiler](#open-shen-protobuf-compiler) | 0 | 0 | 0 | 0 |
 | [open-shen-protobuf-fixtures](#open-shen-protobuf-fixtures) | 0 | 0 | 0 | 0 |
 | [open-shen-resources](#open-shen-resources) | 0 | 0 | 0 | 0 |
-| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 32 | 2 | 103 |
+| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 33 | 2 | 102 |
 | [open-shen-script-feature-activity](#open-shen-script-feature-activity) | 7 | 5 | 1 | 1 |
 | [open-shen-player-quest](#open-shen-player-quest) | 88 | 85 | 2 | 1 |
 | [open-shen-script](#open-shen-script) | 14 | 14 | 0 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1245 | 42 | 129 |
-| **Distinct messages** | 1338 | 1174 | 36 | 128 |
+| **All rows** | 1416 | 1247 | 41 | 128 |
+| **Distinct messages** | 1338 | 1176 | 35 | 127 |
 
 ## open-shen-game
 
@@ -717,10 +717,6 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `BartenderCompleteOrderRsp` | S->C | 22650 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BartenderGetFormulaReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id, and its Rsp has no 7.2 type | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `BartenderGetFormulaRsp` | S->C | none | retcode* | missing | no 7.2 type: 3364, once paired with it, is the tower defense enter reply (009 11-27 third pass) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BlessingAcceptGivePicReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BlessingAcceptGivePicRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BartenderGetFormulaReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id; its Rsp is mapped (3364) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BartenderGetFormulaRsp` | S->C | 3364 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BlessingAcceptGivePicReq` | C->S | none | none | missing | absent from the 7.2 client: the export's two classes holding only `uid` and `index` have no cmd id, and no command holds the pair (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `BlessingAcceptGivePicRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BonusActivityInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; its Rsp is mapped (867) | `src/op.rs` `on_bonus_activity_info` |
@@ -2122,61 +2118,60 @@ Missing or partial messages across every component, the ones a player hits in no
 17. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
 18. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
 19. Trial avatar and bartender (feature-activity): `ReceivedTrialAvatarActivityRewardReq` and `BartenderCompleteOrderReq` have no 7.2 id while their replies are mapped, and the `BartenderGetFormulaReq` pair has none; `EnterTrialAvatarActivityDungeonReq` was recovered (20741); `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
-19. Trial avatar and bartender (feature-activity): `BartenderCompleteOrderReq` and `BartenderGetFormulaReq` have no 7.2 id while their replies are mapped; `EnterTrialAvatarActivityDungeonReq` (20741) and `ReceivedTrialAvatarActivityRewardReq` (20742) were recovered; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
-20. `ExpeditionChallengeEnterRegionNotify` (feature-activity, script-feature-activity): no 7.2 type: the expedition region cue never shows. `MistTrialFloorLevelNotify` was recovered (29696), and `MistTrialSelectAvatarAndEnterDungeonReq` (9887) reaches the game seam's handler.
-21. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
-21. `ActivityPlayOpenAnimNotify` (feature-activity): recovered as 1920 in 009's second 11-27 pass, and `ActivityBannerClearReq` as 26842; `ActivityInfo` reports the played state at 10 (009 open question 8).
-22. `ActivityInfoNotify`, `GetActivityInfoRsp` (feature-activity, script-feature-activity): `ActivityInfo` has no `is_starting` or `is_banner_cleared` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped (079 "Activity schedules and conditions"). The cond lists of `ActivityInfo` (3, 12) and `ActivityCondStateChangeNotify` (11, 6) were recovered in the seventh client batch.
-23. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
-24. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
-25. Trial avatar and bartender (feature-activity): `EnterTrialAvatarActivityDungeonRsp`, `ReceivedTrialAvatarActivityRewardRsp`, `BartenderCompleteOrderRsp` are mapped while their requests are not (`BartenderGetFormulaRsp` has no 7.2 type); `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
-25. Trial avatar and bartender (feature-activity): `BartenderCompleteOrderRsp` and `BartenderGetFormulaRsp` are mapped while their requests are not; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
-26. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show. `MistTrialSelectAvatarAndEnterDungeonReq` is mapped (9887); the mist trial gallery check waits on its handler.
-27. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
+20. Trial avatar and bartender (feature-activity): `BartenderCompleteOrderReq` and `BartenderGetFormulaReq` have no 7.2 id while their replies are mapped; `EnterTrialAvatarActivityDungeonReq` (20741) and `ReceivedTrialAvatarActivityRewardReq` (20742) were recovered; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
+21. `ExpeditionChallengeEnterRegionNotify` (feature-activity, script-feature-activity): no 7.2 type: the expedition region cue never shows. `MistTrialFloorLevelNotify` was recovered (29696), and `MistTrialSelectAvatarAndEnterDungeonReq` (9887) reaches the game seam's handler.
+22. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
+23. `ActivityPlayOpenAnimNotify` (feature-activity): recovered as 1920 in 009's second 11-27 pass, and `ActivityBannerClearReq` as 26842; `ActivityInfo` reports the played state at 10 (009 open question 8).
+24. `ActivityInfoNotify`, `GetActivityInfoRsp` (feature-activity, script-feature-activity): `ActivityInfo` has no `is_starting` or `is_banner_cleared` in 7.2, and `ExpeditionActivityDetailInfo.cur_challenge_id` is unmapped (079 "Activity schedules and conditions"). The cond lists of `ActivityInfo` (3, 12) and `ActivityCondStateChangeNotify` (11, 6) were recovered in the seventh client batch.
+25. `SignInInfoReq`, `BonusActivityInfoReq`, `GetBonusActivityRewardReq` (feature-activity): sign-in is mapped but the 7.2 client sends `SignInInfoReq` only for a sign-in entry of `OpActivityStateNotify` (20380), which nothing sends yet; the bonus requests have no 7.2 type; schedules are server-only (079).
+26. Activity dungeon entry (game): `StartEffigyChallengeReq`/`Rsp`, `EffigyChallengeV2EnterDungeonReq`/`Rsp`, `ChannellerSlabEnterLoopDungeonReq`/`Rsp` have no 7.2 id, so no client reaches the seam handlers; the console `actdungeon` enters through the shared `enter_activity_dungeon`.
+27. Trial avatar and bartender (feature-activity): `BartenderCompleteOrderRsp` is mapped while its request is not, and `BartenderGetFormulaRsp` has no 7.2 type; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
+28. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show. `MistTrialSelectAvatarAndEnterDungeonReq` is mapped (9887); the mist trial gallery check waits on its handler.
+29. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
 
 ### Card game
 
-22. `GCGGameBriefDataNotify` (feature-gcg, multi): `GCGGameBriefData.game_uid` and `verify_code` are unmapped. The duel, back-to-duel, init and settle option replies, the deck rename, card back and field pairs, the card count and proficiency notifies, `GCGDSCardData` and `GCGOperationReq.op_seq` were recovered.
-23. `GCGMessagePackNotify` (multi): the skill result's `before_hp`, `last_hp`, `result_seq`, `from_result_seq` and `src_card_guid`, the no-damage skill result's guids, element and seqs, and the phase change and controller update `allow_controller_map` have no 7.2 numbers; the controller lists, card moves, token changes and dice adds are mapped.
+30. `GCGGameBriefDataNotify` (feature-gcg, multi): `GCGGameBriefData.game_uid` and `verify_code` are unmapped. The duel, back-to-duel, init and settle option replies, the deck rename, card back and field pairs, the card count and proficiency notifies, `GCGDSCardData` and `GCGOperationReq.op_seq` were recovered.
+31. `GCGMessagePackNotify` (multi): the skill result's `before_hp`, `last_hp`, `result_seq`, `from_result_seq` and `src_card_guid`, the no-damage skill result's guids, element and seqs, and the phase change and controller update `allow_controller_map` have no 7.2 numbers; the controller lists, card moves, token changes and dice adds are mapped.
 
 ### World, combat and abilities
 
-24. `PlayerEyePointStateNotify` (world-scene, script): maps 10 of its 12 base fields, the region entity id at 15 among them: a region eye point lacks its config id and group id, which the 7.2 client never reads.
-25. `EvtCreateGadgetNotify` (world-gadget): `is_async_load` is unmapped; `room_id` and `is_true_life_time_by_owner` were recovered, so a monster-fired gadget lands in its room and is tied to its owner.
-26. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
-27. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` was recovered at 11 (009's field audit batch 2), so HP debt changes now reach the client with their reason.
-28. `EvtAvatarEnterFocusNotify`, `MassiveEntityElementOpBatchNotify` (world-combat): forwarded whole, so peers lose the unmapped fields (`fast_focus`, `can_move`, `show_cross_hair`; `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`).
+32. `PlayerEyePointStateNotify` (world-scene, script): maps 10 of its 12 base fields, the region entity id at 15 among them: a region eye point lacks its config id and group id, which the 7.2 client never reads.
+33. `EvtCreateGadgetNotify` (world-gadget): `is_async_load` is unmapped; `room_id` and `is_true_life_time_by_owner` were recovered, so a monster-fired gadget lands in its room and is tied to its owner.
+34. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
+35. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` was recovered at 11 (009's field audit batch 2), so HP debt changes now reach the client with their reason.
+36. `EvtAvatarEnterFocusNotify`, `MassiveEntityElementOpBatchNotify` (world-combat): forwarded whole, so peers lose the unmapped fields (`fast_focus`, `can_move`, `show_cross_hair`; `source_element_type`, `user_id`, `op_idx`, `reaction_source_type`).
 
 ### Dungeons and plays
 
-29. `DungeonPlayerDieNotify`, `DungeonReviseLevelNotify` (world-dungeon, game): `murderer_entity_id`, `revise_level` and `scene_level` are unmapped: no killer entity, no level revise for the client. `DungeonDataNotify`'s map keys are unverified (no 7.2 `DungeonDataType`). `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` (14), `DungeonRestartReq` (7857) and `DungeonRestartInviteReplyReq` (27209) were recovered.
-30. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
-31. `CoinCollectChooseSkillReq` (feature-activity): the coin collect skill choice has a 7.2 type but no id. `GalleryStopNotify.reason` was recovered (14).
-32. Play nested fields (world-play): three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
-33. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply; its five single pairs were recovered (most kills 11, strongest hit 10, most damage taken 6, most skills 12, most bursts 1) beside `most_reveal_avatar_list` 13, so every summary pair reaches a 7.2 client.
-32. Play nested fields (world-play): `FallPlayerBrief` has no 7.2 type; `LuminanceStoneChallengeGallerySettleInfo` has one, but no 7.2 command carries it (009, 11-27-2026 22:21:02).
-33. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply, maps only `most_reveal_avatar_list`: the damage, kill and skill pairs never reach a 7.2 client.
+37. `DungeonPlayerDieNotify`, `DungeonReviseLevelNotify` (world-dungeon, game): `murderer_entity_id`, `revise_level` and `scene_level` are unmapped: no killer entity, no level revise for the client. `DungeonDataNotify`'s map keys are unverified (no 7.2 `DungeonDataType`). `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` (14), `DungeonRestartReq` (7857) and `DungeonRestartInviteReplyReq` (27209) were recovered.
+38. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
+39. `CoinCollectChooseSkillReq` (feature-activity): the coin collect skill choice has a 7.2 type but no id. `GalleryStopNotify.reason` was recovered (14).
+40. Play nested fields (world-play): three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
+41. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply; its five single pairs were recovered (most kills 11, strongest hit 10, most damage taken 6, most skills 12, most bursts 1) beside `most_reveal_avatar_list` 13, so every summary pair reaches a 7.2 client.
+42. Play nested fields (world-play): `FallPlayerBrief` has no 7.2 type; `LuminanceStoneChallengeGallerySettleInfo` has one, but no 7.2 command carries it (009, 11-27-2026 22:21:02).
+43. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply, maps only `most_reveal_avatar_list`: the damage, kill and skill pairs never reach a 7.2 client.
 
 ### Exploration, crafting, codex and wishes
 
-34. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's reward entries are mapped (PRO-97), but its two new flags have no 7.2 reader; the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
-35. Fishing (game): recovered in the sixth client batch: `StartFishingReq` (28310), `ExitFishingReq` (27833), the `FishCastRodReq` bait, rod and rod entity (3, 6, 4) and the `FishBattleEndRsp` drop and talent lists (6, 2). The 7.2 client never fills `StartFishingReq.rod_entity_id`.
-36. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
-37. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
-38. `ViewCodexRsp` (feature-achievement): the read and rewarded tip lists are unmapped. `QueryCodexMonsterBeKilledNumRsp`'s kill and capture counts were recovered at 3 and 10.
-39. `MarkTargetInvestigationMonsterNotify` (feature-exploration): low impact: the base-only fields are unmapped, the tracked enemy still arrives through `selected_*`.
+44. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's reward entries are mapped (PRO-97), but its two new flags have no 7.2 reader; the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
+45. Fishing (game): recovered in the sixth client batch: `StartFishingReq` (28310), `ExitFishingReq` (27833), the `FishCastRodReq` bait, rod and rod entity (3, 6, 4) and the `FishBattleEndRsp` drop and talent lists (6, 2). The 7.2 client never fills `StartFishingReq.rod_entity_id`.
+46. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
+47. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
+48. `ViewCodexRsp` (feature-achievement): the read and rewarded tip lists are unmapped. `QueryCodexMonsterBeKilledNumRsp`'s kill and capture counts were recovered at 3 and 10.
+49. `MarkTargetInvestigationMonsterNotify` (feature-exploration): low impact: the base-only fields are unmapped, the tracked enemy still arrives through `selected_*`.
 
 ### Mail, matching, shop, widgets and UGC
 
-40. `ClientNewMailNotify` (game, feature-mail): only the red dot flag is mapped: no unread or unclaimed counts.
-41. `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): `is_all_agree` is unmapped, so every result reads as a refusal. The guest replies were recovered in the seventh client batch (base commands 1783 and 1784, 7.2 2104 and 23440) and are registered.
-42. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
-43. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, no candidate sender fits (009 11-27; 079 "Match punish daily recover").
-44. `GetActivityShopSheetInfoReq` (feature-shop) was recovered (26076, shop type at 1). `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server fills, and the schedule's product info maps only the normal and upgrade ids (064).
-45. `RechargeReq` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design.
-46. `AllWidgetDataNotify` (feature-widget): lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`. `AnchorPointDataNotify` (feature-widget, game) maps the anchor list (2) and the per-material usable times (13); only its single `next_usable_time`, which 7.2 replaces with that list, stays off the wire.
-47. `UgcNotify` and the UGC dungeon messages (feature-ugc): the publish and link flags are unmapped and all nine UGC dungeon messages have no 7.2 id; every answer is a stub.
-48. `GetAllMailReq` (feature-mail): mapped (3607) but not a player gap: the 7.2 client has no caller for it and opens the mailbox with `GetAllMailNotify`.
+50. `ClientNewMailNotify` (game, feature-mail): only the red dot flag is mapped: no unread or unclaimed counts.
+51. `DraftInviteResultNotify`, `DraftTwiceConfirmResultNotify` (feature-match): `is_all_agree` is unmapped, so every result reads as a refusal. The guest replies were recovered in the seventh client batch (base commands 1783 and 1784, 7.2 2104 and 23440) and are registered.
+52. `PlayerMatchInfoNotify`, `PlayerStartMatchReq`, `PlayerStartMatchRsp` (feature-match): no begin time or cost estimate; no `mechanicus_difficult_level` (that mode is refused anyway).
+53. `PlayerGetForceQuitBanInfoReq` (feature-match): no 7.2 id, no candidate sender fits (009 11-27; 079 "Match punish daily recover").
+54. `GetActivityShopSheetInfoReq` (feature-shop) was recovered (26076, shop type at 1). `GetBattlePassProductReq` (21283) and `BuyBattlePassLevelReq` (4815) were recovered in the sixth client batch; the product reply maps `product_id` (4) and `price_tier` (9), which the server fills, and the schedule's product info maps only the normal and upgrade ids (064).
+55. `RechargeReq` (feature-shop): every purchase, the battle pass one included, is refused with `FEATURE_CLOSED` by design.
+56. `AllWidgetDataNotify` (feature-widget): lacks `next_anchor_point_usable_time` and `EHHHNEBOJIL`. `AnchorPointDataNotify` (feature-widget, game) maps the anchor list (2) and the per-material usable times (13); only its single `next_usable_time`, which 7.2 replaces with that list, stays off the wire.
+57. `UgcNotify` and the UGC dungeon messages (feature-ugc): the publish and link flags are unmapped and all nine UGC dungeon messages have no 7.2 id; every answer is a stub.
+58. `GetAllMailReq` (feature-mail): mapped (3607) but not a player gap: the 7.2 client has no caller for it and opens the mailbox with `GetAllMailNotify`.
 
 ## Message index
 

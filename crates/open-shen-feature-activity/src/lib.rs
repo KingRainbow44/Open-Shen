@@ -40,6 +40,7 @@ mod retired_page;
 mod sale;
 mod save;
 pub mod score;
+mod sign_in;
 mod stubs;
 mod summer_time;
 #[cfg(test)]
@@ -75,6 +76,7 @@ pub use event::{
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
+pub use op::{OpBonus, OpBonusSource, over_double_limit, pick_op_bonus, use_op_bonus};
 pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};
 pub use record::CondActive;
 pub use save::ACTIVITIES;
@@ -137,6 +139,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_select_avatar_card);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
+    sign_in::register(r);
     stubs::register_stubs(r);
     r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
 }

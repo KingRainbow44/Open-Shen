@@ -98,6 +98,7 @@ Detectors. Each runs over every main; "blocking" below means the step can never 
 | D9 | Fail past a rowless step | A fail content `QUEST_CONTENT_QUEST_STATE_EQUAL [E, 3]` on the main's entrance E (its first step by `order`) that the rows do not order before the step because its chain reaches a step with no row; played in data order the step is accepted after E finishes and fails at accept (B6: 74014) | 2 steps in 1 main (7.2.0-wave39 pack; Progress, 11-27) |
 | D10 | Fail on a co-accepted step | A fail content `QUEST_CONTENT_QUEST_STATE_EQUAL [A, 2]` on a step co-accepted with A, by the rows (equal accept conds and comb) or by the rules (a derived finding anchors one on the other), so A is live as the step is accepted and it fails at once (B6: 74246) | 8 steps in 6 mains (same pack) |
 | D11 | Dialog branch list | A finish or fail list of two or more `QUEST_CONTENT_COMPLETE_TALK`s on talks that are all `nextTalks` of one talk, none running on into another, with no comb, so it reads AND though one dialog plays only one of them (B8: 401203) | 49 steps with an accept row in 36 mains, 12 without (7.2.0-wave43 pack with the shared-anchor rows; Progress, 11-27) |
+| D12 | Var branch list | A finish or fail list of two or more `QUEST_CONTENT_COMPLETE_TALK`s, no two of whose talks any one state of their quest vars, quest global vars and gender lets begin, each talk's begin conds read under their own comb, with no comb and at most one talk setting a var as another needs it, so it reads AND though only one of them can play (B7, widened: 7608502) | 13 steps with an accept row in 6 mains, none without (7.2.0-wave45 pack; Progress, 11-28) |
 
 Talk begin conds come from the pack's `ExcelBinOutput/TalkExcelConfigData.json` (45,699 talks),
 which covers all but 152 of the 16,172 steps finished by a talk; the quest files' own talk lists
@@ -217,11 +218,41 @@ same event.
   (table below). `ParallelTalk` findings stay as they are, and the kind is a `Hint` (11-26).
 - **R6 Rollback.** A rollback target with no row is 079's placeholder problem, not a shape
   finding; nothing here.
+- **R7 Chained anchors.** When the anchors of a set (a step's anchors, closed over the steps the
+  rules move) end on different accept conds once R0 has run, and the rows chain them one after
+  another (one anchor every other waits on, directly or through the chain), the later anchors are
+  co-accepted with that first one, and the set's finding steps with them; R0 then runs again over
+  the larger set (B9, 11-28). Anchors the rows do not chain still go to capture.
+- **R8 Rowless anchor.** When a set's only anchor A has no row (most often the main's entrance, a
+  quest 0 placeholder), so its accept cond cannot be copied, and every finding of the set is a
+  `TalkGate`, `FailAtAccept` or `LateCounter`, the set's steps wait on
+  `QUEST_COND_STATE_EQUAL [A, 2]` instead: accepted as soon as A is, in the post quest pass of
+  A's own accept (B10, 11-28). Other kinds on a rowless anchor go to capture.
 
 A step with several anchors is co-accepted with all of them, and an anchor the rules move counts
 as whatever it is co-accepted with. That yields one answer only when every anchor ends on the same
 accept cond (and comb) once R0 has run (4012's 401217, anchored on 401203 and on 401216, which is
-co-accepted with 401203); anchors that end on different conds send the main to capture (11-27).
+co-accepted with 401203), or when R7 takes them (11-28); other anchors that end on different conds
+send the main to capture (11-27).
+
+Official 3.4 for R7 and R8, over the seed's derived findings in the 2,084 mains it holds with the
+7.2 step set (7.2.0-wave47 pack with the seed's rows in those mains, every other row as built):
+
+- R7: 17 sets in 17 mains have several anchors on different conds, and the seed chains every one.
+  Official orders no two anchors of a set (83 pairs: 29 co-accepted, 54 unordered) and never
+  accepts a later anchor only once the first has finished (36: 18 co-accepted, 3 live with it, 15
+  on other conds); of the 37 finding steps, 11 are co-accepted with the first anchor, 3 live with
+  it, 1 accepted after it finishes and 22 on other conds. The anchors run together, which R7's
+  co-accept gives; like R2 it is `Inferred` until seen.
+- R8: of the 85 `TalkGate`, `FailAtAccept` and `LateCounter` findings anchored on a step the seed
+  has no row for, official accepts 72 when that step is accepted (68 on its accept cond, 14 on
+  `QUEST_COND_STATE_EQUAL [A, 2]` itself; `TalkGate` 29 of 39, `FailAtAccept` 4 of 5,
+  `LateCounter` 39 of 41) and 1 only once it finishes. Not for `StateDeadlock` (no such finding
+  there), `BranchTalk` (5 of 9) or `UnreachableFinishParent` (5 of 27).
+- No rule: a `TalkGate` with no anchor (its talk needs a step finished that the rows accept after
+  the step). Of the 41 talk and step pairs official holds, it co-accepts 17 with the needed step,
+  accepts 11 after it finishes, 6 while it runs and 7 on other conds: no one pattern, so these
+  mains wait on a recording (079).
 
 How official 3.4 treats each finding in the mains it holds: the seed's findings there (7.2.0 pack
 of 11-24 with the 748 cycle rows), each step's official `finished_before` set against its
@@ -329,7 +360,7 @@ before and after.
 pub enum ShapeKind {
     LateCounter, TalkGate, ParallelTalk, StateDeadlock, StateNeverHolds, FailAtAccept,
     BranchTalk, UnreachableFinishParent, LateWatcher, LostFail, SerializedSubIdSet,
-    HiddenWorldStep, FailPastRowless, FailOnCoAccepted, DialogBranchAnd,
+    HiddenWorldStep, FailPastRowless, FailOnCoAccepted, DialogBranchAnd, VarBranchAnd,
 }
 pub enum Strength { Derived, Hint }
 pub struct ShapeFinding {
@@ -408,22 +439,41 @@ a var, then never holds: main 24021's 2402101 finishes on talks 2402102 and 2402
 only on its quest var 0 at 0 and at 1 (test run L20-1). Batch B7 gives such lists `LOGIC_OR`:
 
 - **Rule.** A finish or fail list of two or more `QUEST_CONTENT_COMPLETE_TALK`s, every pair of
-  whose talks clash: each talk's begin conds (one cond, or `LOGIC_AND`) carry conds on the same
-  quest var (`QUEST_COND_QUEST_VAR_EQUAL`, `_NOT_EQUAL`, `_GREATER`, `_LESS`, by main and index),
-  quest global var (the `QUEST_GLOBAL_VAR` four, by id) or `QUEST_COND_PLAYER_CHOOSE_MALE` that
-  no single value meets for both. The list has no comb from the 7.2 data or any overlay row, and
-  official 3.4 holds no comb over the same contents. The row is `Inferred`.
-- **Evidence.** Official 3.4 holds 108 lists of that shape whose contents equal 7.2's (107 finish,
-  1 fail): every one is `LOGIC_OR`. In 3 of them a talk's finish exec sets the var to the value
-  another talk needs (a first meeting and its repeat), and they are `LOGIC_OR` too.
+  whose talks clash: no one state of the quest vars (`QUEST_COND_QUEST_VAR_EQUAL`, `_NOT_EQUAL`,
+  `_GREATER`, `_LESS`, by main and index), quest global vars (the `QUEST_GLOBAL_VAR` four, by id)
+  and gender (`QUEST_COND_PLAYER_CHOOSE_MALE`) their begin conds read lets both begin. Each
+  talk's begin conds are read under their own comb, whatever it is, and over all their vars at
+  once; a cond on anything else counts as met, which every comb allows as none negates. The list
+  has no comb from the 7.2 data or any overlay row, and official 3.4 holds no comb over the same
+  contents. The row is `Inferred`.
+- **Evidence.** Official 3.4 holds 125 lists of that shape whose contents equal 7.2's: every one
+  is `LOGIC_OR`. 108 of them (107 finish, 1 fail) clash on one var under one cond or `LOGIC_AND`,
+  the rule as first written; the other 17 only under an `ETCOR` begin comb or over several vars
+  together. In 3 of them a talk's finish exec sets the var to the value another talk needs (a
+  first meeting and its repeat), and they are `LOGIC_OR` too.
 - **Left out.** A chain, where two or more talks of the list each set the var to a value another
   needs, may be a list played in order. A list where only some pairs clash, or with a content that
   is not a talk, fits no comb or several. A step with no accept row: a row holding only a comb has
   no accept cond, which accepts the step at login, so it waits on its accept data (079).
+- **Detector.** `ShapeKind::VarBranchAnd` (D12), `Derived`, with no anchor; blocking when the
+  list is a finish list and the step is on the `finishParent` path. Like D11 it skips a step with
+  no accept row. `shape/begin.rs` reads the begin conds: each var cond's state is tried at its
+  value and one either side, up to 4,096 states a pair, past which the pair counts as no clash.
+- **Widened (11-28).** The rule as first written read a talk's begin conds only as one cond or
+  `LOGIC_AND`, one var at a time, so main 76085's 7608502 stayed AND and never finished (test run
+  L24-1): its talk 7608502 begins on 7608502 live and any of global vars 7605202 to 7605204 at 0
+  (`LOGIC_A_AND_ETCOR`), talk 7608511 on all three at 1, and no single var clashes. That the
+  vars are set only by the main's hidden plot steps did not matter, as the chain test reads the
+  talks' own finish execs.
 
 Tests: real pack, in `crates/open-shen-player-quest/tests/pack.rs`, that a sample of B7 steps
 (quest var, global var with a first-meeting talk, gender, a fail list, a former `Official` row)
-reads `LOGIC_OR`, and that talk 2402102 alone finishes a forced 2402101. In-game: QST-276.
+reads `LOGIC_OR`, that talk 2402102 alone finishes a forced 2402101, that no step with an accept
+row reports D12, and that each step the widening adds finishes, once forced, on the last talk of
+its list alone. Unit: the begin cond reads in `shape/begin.rs`, and D12's fixtures in `shape.rs`
+(a finish list that fires and blocks, a fail list that fires without blocking, quiet under
+`LOGIC_OR`, still flagged with a first meeting, quiet with two talks feeding each other, with two
+talks that can begin together and on a rowless step). In-game: QST-94 (76085), QST-276.
 
 ### Dialog branch combs
 
@@ -508,8 +558,17 @@ statue and ascension tests: each fixed main is startable, its co-accepted steps 
 after the anchor's event, a counter reaches its count, and the parent finishes when its steps are
 finished in data order. `shape` over the real pack reports no strong finding for the batch's
 mains.
-B7's: `the_b7_branch_talk_lists_read_logic_or` and
-`talk_2402102_alone_finishes_a_forced_2402101` (Design, "Branch talk combs").
+B7's: `the_b7_branch_talk_lists_read_logic_or`,
+`talk_2402102_alone_finishes_a_forced_2402101`,
+`no_step_with_an_accept_row_reads_and_over_talks_no_var_state_begins_together` and
+`each_widened_b7_step_finishes_on_the_last_talk_of_its_list_alone` (Design, "Branch talk
+combs"); unit: `a_finish_list_of_talks_no_var_state_begins_together_under_and_blocks`,
+`a_fail_list_of_var_branch_talks_under_and_never_blocks`,
+`var_branch_talks_under_or_are_not_flagged`,
+`a_first_meeting_setting_the_var_its_repeat_needs_is_still_flagged`,
+`var_branch_talks_each_setting_the_var_the_other_needs_are_not_flagged`,
+`a_list_two_of_whose_talks_can_begin_together_is_not_flagged`,
+`a_rowless_step_s_var_branch_talks_are_not_flagged`, and the begin cond tests in `shape/begin.rs`.
 B8's: `no_step_with_an_accept_row_reads_and_over_one_dialog_s_branches` and
 `each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone` (Design, "Dialog branch
 combs"); unit: `a_finish_list_of_one_dialog_s_branches_under_and_blocks`,
@@ -517,11 +576,17 @@ combs"); unit: `a_finish_list_of_one_dialog_s_branches_under_and_blocks`,
 `one_dialog_s_branches_under_or_are_not_flagged`,
 `branches_where_one_talk_runs_on_into_another_are_not_flagged`,
 `a_rowless_step_s_dialog_branches_are_not_flagged`.
+B9's and B10's: `the_b9_mains_keep_no_derived_finding`,
+`each_b9_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`,
+`the_b10_mains_keep_no_derived_finding`,
+`each_b10_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` and
+`a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live` (74091's 7409112 on 7409101).
 
 In-game checks, per batch, unticked under the batch's feature in `docs/CATALOGUE.md` (QST-88 to
-QST-94, QST-224, QST-225 and QST-276): play each fixed main from its entrance on a fresh or
-prepared account, and see its parent finish and the next main start. A batch of more than ten
-mains records one check per main for its AQ and LQ mains and a sample of three for the rest.
+QST-94, QST-224, QST-225, QST-276 and QST-278): play each fixed main from its entrance on a fresh
+or prepared account, and see its parent finish and the next main start. A batch of more than ten
+mains records one check per main for its AQ and LQ mains and a sample of three for the rest; B9
+and B10 record one check per rule, on a short main a tester can force-start.
 
 ## References
 
@@ -577,10 +642,16 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   well; 999, 70516, 70660, 72266 and 73007 keep official 3.4's rows, 73285 a later version's.
 - [x] **B7.** Branch talk combs (Design, "Branch talk combs"), every main type at once: 171
   `Inferred` rows over 125 mains; 28 steps with no accept row and 38 lists the rule leaves open
-  go to C1 (Progress, 11-27).
+  go to C1 (Progress, 11-27). Widened to any begin comb and several vars at once, as shape kind
+  D12: 13 more rows over 6 mains, 7608502 among them (Progress, 11-28).
 - [x] **B8.** Dialog branch combs (Design, "Dialog branch combs"; an assumption pending q253),
   every main type at once: 49 `Inferred` rows over 36 mains; 12 steps with no accept row go to C1
   (Progress, 11-27).
+- [x] **B9.** Chained anchors (R7) over the C1 mains whose finding steps had several anchors on
+  different conds: 149 `Inferred` rows over 25 mains (Progress, 11-28).
+- [x] **B10.** Rowless anchors (R8) over the C1 mains whose anchor has no row: 80 `Inferred` rows
+  over 18 mains, 77128 with R7 too (Progress, 11-28). A `TalkGate` with no anchor has no official
+  3.4 pattern and stays in C1.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -959,3 +1030,63 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   before. Unblocked, no longer waiting on a pack: 4012 under QST-91 and QST-276, 15006, 16003 and
   16010 under QST-92, 24018 and 40140 under QST-93, 76085 under QST-94, and QST-258's 11019
   check (its `Official` rows are in the pack). Still blocked: 24021 under QST-93 (079). None run.
+- [11-28-2026] (00:46:00) B7 widened (Design, "Branch talk combs"), on
+  `fix/player-quest-76085-finish-and-early-plot` and the resource pack's
+  `fix/quest-finish-comb-var-branches` at `1168855`, after test run L24-1 stuck on 76085's 7608502.
+  The rule's first scan read a talk's begin conds only as one cond or `LOGIC_AND`, one var at a
+  time; it now runs in the shape check as `ShapeKind::VarBranchAnd` (D12), reading each talk's begin
+  conds under their own comb over every var at once, with unit tests seen failing on `todo!()` stubs
+  first. On the 7.2.0-wave42 pack, before B7's rows, D12 finds the 171 lists B7 gave rows plus 17
+  more; on 7.2.0-wave45 it finds 13 finish lists, all on steps with an accept row, and no new
+  rowless step or chain: 1600406, 2400802, 2400806, 2400807, 2400811, 2400812, 2400816, 2400901,
+  7402506, 7402507, 7608502, 7609308 and 7609309 (mains 16004, 24008, 24009, 74025, 76085 and
+  76093). Each takes `LOGIC_OR` as an `Inferred` row: 6 restate a seed row with its `seededFrom`,
+  2400901 the build's commission first step row, and 6 rows already in `7.2.0/QuestAccept.json` take
+  the comb. The other 4 lists D12 adds past B7 (500018, 1402001, 2501903 and 7407232) took
+  `LOGIC_OR` in B8, and official 3.4 gives `LOGIC_OR` to all 17 it holds of the widened shape. Shape
+  check on wave45 with only `Server/QuestAccept.json` replaced, before and after the rows: 5,030
+  findings in 1,245 mains to 5,017 in 1,244; mains with a derived finding 159 to 156, blocking mains
+  105 to 101 (findings 296 to 285), as 7609308's `TalkGate` no longer blocks. Tests:
+  `no_step_with_an_accept_row_reads_and_over_talks_no_var_state_begins_together`,
+  `each_widened_b7_step_finishes_on_the_last_talk_of_its_list_alone` and the B5, B6.2 and B6.4
+  derived-finding tests (D12 in 24008, 74025 and 76085) fail on wave45; all 56 real pack tests pass
+  with the rows. The client reports 76085's drink plot (`FINISH_PLOT` 7608504) during talk 7608502,
+  before the hidden steps 7608504 to 7608506 are accepted on 7608502's finish; official 3.4 delivers
+  content progress only to live quests and keeps no plot record to read on accept, as the server
+  does, so their accept is left for a recording (079). Main 76085 still may not end in game:
+  7608503's finish list holds a `QUEST_STATE_EQUAL` beside three talks and is still AND (B7, "A
+  content that is not a talk"). In-game: QST-94's 76085 check, not run; it waits on a pack built
+  with these rows. The wiki page is regenerated from that pack.
+  - Later the same day: the resource pack co-accepts 7608504 to 7608506 with 7608502 (on 7608501
+    finished) and gives 7608503's finish list `LOGIC_OR`, both `Inferred` and unconfirmed by a
+    recording, so the drink plot reaches its hidden step and 76085 can end; pack 7.2.0-wave47.
+- [11-28-2026] (01:39:54) B9 and B10 (Offline rules, R7 and R8) on
+  `feat/player-quest-accept-audit-b9` and the resource pack's `fix/quest-accept-audit-b9`, one
+  commit per batch. The wiki page regenerated from 7.2.0-wave47 matched the wave45 run: 5,017
+  findings in 1,244 mains, 156 with a derived finding, 101 blocking mains with 285 blocking
+  findings (StateDeadlock 132, TalkGate 111, FailAtAccept 31, LateCounter 6, FailOnCoAccepted 4,
+  FailPastRowless 1). By why the rules stopped: several anchors on different conds 102 findings in
+  28 mains, an anchor with no row 60 in 25, a `TalkGate` with no anchor 30 in 8, anchors looping
+  back 28 in 9, mains official 3.4 holds 27 in 15, a finding step with no row 21 in 9, and rows
+  that would leave a cycle or add a hint 17 in 7. R7 and R8 come from official 3.4's rows for the
+  first two (Offline rules); the third has no clear pattern and stays in C1. B9 (R7): 149 rows over
+  25 mains (6000, 6015, 13031, 14045, 15000, 15024, 24009, 24010, 24012, 40132, 40190, 74008,
+  74010, 74044, 74195, 75010, 75017, 75111, 75212, 75213, 75233, 75247, 76003, 76059, 77209), 93
+  blocking findings gone. B10 (R8): 80 rows over 18 mains (4005, 11035, 13032, 15032, 16801,
+  71107, 71111, 71115, 71134, 73337, 74091, 74098, 75009, 75103, 76031, 76131, 77128 with R7 too,
+  79065), 46 gone; their steps accept only once the anchor does, so they wait on its accept data
+  (079) or a forced accept. Four of the rows replace B7 comb rows (2401212, 2401215, 7712813,
+  7906517), their combs kept. Each main checked alone and all together (no derived finding left,
+  no new finding, no accept cycle through it). Left in C1 with the same causes: 70065 and 70067
+  (R7's rows leave a cycle or add a `SerializedSubIdSet` hint), 74131 and 74164 (R8's rows leave a
+  `FailOnCoAccepted` or a cycle), 73351, 74014, 74082, 75952, 77012 and 77669 (a rowless anchor
+  with another kind), and the anchor-loop, rowless-step and no-anchor mains above. Shape check on
+  wave47 with only `Server/QuestAccept.json` replaced, before and after: 5,017 findings in 1,244
+  mains to 4,656 in 1,226; mains with a derived finding 156 to 113 (AQ 18 to 15, LQ 14 to 7, IQ 8
+  to 5, EQ 8 to 6, WQ 108 to 80), blocking 101 to 58 (findings 285 to 146: TalkGate 69,
+  StateDeadlock 61, FailAtAccept 7, LateCounter 4, FailOnCoAccepted 4, FailPastRowless 1);
+  accept cycles 91 to 64. Tests: B9's and B10's (Tests) fail on wave47 (derived findings in every
+  main; 6000, 40132, 40190, 75111 and 77209 of B9 and 11 of B10 left open by forced play; 7409112
+  not live with 7409101) and all 61 real pack tests pass with the rows. In-game: QST-278's two
+  checks (24010 for R7, 76031 for R8), not run; they wait on a pack built with the rows. The wiki
+  page is regenerated from that pack.

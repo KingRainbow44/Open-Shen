@@ -17,30 +17,32 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
     ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
-    ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables, BlossomRefreshCond,
-    BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty,
-    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
-    ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow, ConstValues,
-    DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables,
-    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
-    ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
-    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables,
+    BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
+    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
+    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow,
+    ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
+    DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
+    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
+    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
+    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
+    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
     HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LeyLineDungeonRow,
     LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
     LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables, ResourcePack, RewardRow,
-    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow,
-    ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow,
-    SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
+    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
+    SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType,
+    SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow, VintageTraderDemand,
+    WatcherTriggerType, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -578,6 +580,91 @@ fn score_limit_300() -> ScoreLimitRow {
         id: SCORE_LIMIT_300,
         activity_id: BANNER,
         limit_value: 300,
+    }
+}
+
+pub(crate) fn sign_in(schedule_id: u32, config_id: u32, begin: u64, end: u64) -> SignInScheduleRow {
+    SignInScheduleRow {
+        schedule_id,
+        config_id,
+        begin_time: UnixMillis(begin),
+        end_time: UnixMillis(end),
+    }
+}
+
+pub(crate) fn op(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> ActivityScheduleRow {
+    ActivityScheduleRow {
+        schedule_id,
+        activity_id,
+        begin_time: UnixMillis(begin),
+        end_time: UnixMillis(end),
+    }
+}
+
+fn level_cond(config_id: u32, level: u32) -> SignInCondRow {
+    let cond = SignInCond {
+        kind: TypeName::Known(SignInCondType::PlayerLevel),
+        param_list: vec![level, 0],
+    };
+    SignInCondRow {
+        config_id,
+        cond_list: vec![cond],
+    }
+}
+
+fn day(config_id: u32, day_count: u32, item: u32) -> SignInDayRow {
+    let reward = ItemCount {
+        item: ItemId(item),
+        count: day_count * 5,
+    };
+    SignInDayRow {
+        config_id,
+        day_count,
+        reward_item_list: vec![reward],
+    }
+}
+
+/// 1001 needs level 10, 1002 level 40; 1003 has a 3.4 type 7.2 never uses, 1004 no params.
+pub(crate) fn op_tables(
+    sign_ins: Vec<SignInScheduleRow>,
+    ops: Vec<ActivityScheduleRow>,
+) -> OpActivityTables {
+    let unknown = SignInCond {
+        kind: TypeName::Unknown("SIGN_IN_COND_AVATAR_NUM".into()),
+        param_list: vec![4],
+    };
+    let conds = vec![
+        level_cond(1001, 10),
+        level_cond(1002, 40),
+        SignInCondRow {
+            config_id: 1003,
+            cond_list: vec![unknown],
+        },
+        SignInCondRow {
+            config_id: 1004,
+            cond_list: vec![SignInCond {
+                kind: TypeName::Known(SignInCondType::PlayerLevel),
+                param_list: Vec::new(),
+            }],
+        },
+    ];
+    let days = vec![
+        day(1001, 2, 104_012),
+        day(1001, 1, 104_002),
+        day(1002, 1, 223),
+    ];
+    let activity = |op_activity_id| OpActivityRow {
+        op_activity_id,
+        bonus_value: 3,
+        ..OpActivityRow::default()
+    };
+
+    OpActivityTables {
+        sign_in_schedules: Table::from_rows("sign-ins", sign_ins).unwrap(),
+        op_activity_schedules: Table::from_rows("ops", ops).unwrap(),
+        sign_in_conds: Table::from_rows("conds", conds).unwrap(),
+        sign_in_days: MultiTable::from_rows("days", days),
+        op_activities: Table::from_rows("activities", vec![activity(201), activity(202)]).unwrap(),
     }
 }
 
@@ -2117,8 +2204,22 @@ impl Harness {
         Self::restored(&SaveEnvelope::default())
     }
 
+    /// `new`, with `op` for the pack's sign-in and op activity tables.
+    pub(crate) fn with_op(op: OpActivityTables) -> Self {
+        let mut pack = test_pack();
+        pack.set_activity(ActivityTables {
+            op,
+            ..activity_tables()
+        });
+        Self::restored_in(&SaveEnvelope::default(), pack)
+    }
+
     /// A fresh world with no calendar; the player restored from `envelope`, level 30, logged in.
     pub(crate) fn restored(envelope: &SaveEnvelope) -> Self {
+        Self::restored_in(envelope, test_pack())
+    }
+
+    fn restored_in(envelope: &SaveEnvelope, pack: ResourcePack) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
         registrar.add(CATCHER);
@@ -2127,7 +2228,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(pack),
             now: NOW,
         };
         let parts = registry.new_world(&init, &|_| {});

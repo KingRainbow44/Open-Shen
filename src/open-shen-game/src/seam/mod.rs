@@ -383,6 +383,8 @@ mod tests {
             "feature-mail",
             #[cfg(feature = "feature-match")]
             "feature-match",
+            #[cfg(feature = "feature-role-combat")]
+            "feature-role-combat",
             #[cfg(feature = "feature-shop")]
             "feature-shop",
             #[cfg(feature = "feature-social")]

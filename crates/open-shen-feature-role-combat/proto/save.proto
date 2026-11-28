@@ -1,0 +1,23 @@
+syntax = "proto3";
+package open_shen.feature_role_combat;
+
+// The `feature-role-combat/run` part: the run in progress, if any.
+message RoleCombatCompBin {
+  RunBin run = 1;
+}
+
+message RunBin {
+  uint32 schedule_id = 1;
+  uint32 difficulty_id = 2;
+  // The 7.2 run state's wire value.
+  uint32 state = 3;
+  uint32 coin = 4;
+  repeated CastBin cast = 5;
+}
+
+message CastBin {
+  oneof source {
+    uint32 avatar_id = 1;
+    uint32 trial_id = 2;
+  }
+}

@@ -8,7 +8,7 @@ use tracing::{info, warn};
 use crate::area::{
     AchievementTables, Area, AvatarTables, CraftTables, DropTables, DungeonTables,
     ExplorationTables, GachaTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
-    SceneTables, TowerTables, WatcherTables, WeaponTables, WorldSpawnTables,
+    RoleCombatTables, SceneTables, TowerTables, WatcherTables, WeaponTables, WorldSpawnTables,
 };
 use crate::binout::ability::AbilityTables;
 use crate::binout::widget::WidgetTables;
@@ -51,6 +51,7 @@ pub struct ResourcePack {
     gcg: Option<GcgTables>,
     widget: Option<WidgetTables>,
     exploration: Option<ExplorationTables>,
+    role_combat: Option<RoleCombatTables>,
     world_spawns: Option<WorldSpawnTables>,
 }
 
@@ -93,6 +94,7 @@ impl ResourcePack {
             gcg,
             widget,
             exploration,
+            role_combat,
             world_spawns,
         ) = thread::scope(|scope| {
             let path_hashes = needs_path_hashes
@@ -123,6 +125,8 @@ impl ResourcePack {
             let widget = wants(Area::Widget).then(|| scope.spawn(|| WidgetTables::load(pack)));
             let exploration =
                 wants(Area::Exploration).then(|| scope.spawn(|| ExplorationTables::load(pack)));
+            let role_combat =
+                wants(Area::RoleCombat).then(|| scope.spawn(|| RoleCombatTables::load(pack)));
             let world_spawns =
                 wants(Area::WorldSpawns).then(|| scope.spawn(|| WorldSpawnTables::load(pack)));
             (
@@ -150,6 +154,7 @@ impl ResourcePack {
                 join(gcg),
                 join(widget),
                 join(exploration),
+                join(role_combat),
                 join(world_spawns),
             )
         });
@@ -180,6 +185,7 @@ impl ResourcePack {
             gcg: collect(gcg, &mut errors),
             widget: collect(widget, &mut errors),
             exploration: collect(exploration, &mut errors),
+            role_combat: collect(role_combat, &mut errors),
             world_spawns: collect(world_spawns, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
@@ -239,6 +245,7 @@ impl ResourcePack {
             gcg: None,
             widget: None,
             exploration: None,
+            role_combat: None,
             world_spawns: None,
         }
     }
@@ -333,6 +340,10 @@ impl ResourcePack {
 
     pub fn set_exploration(&mut self, tables: ExplorationTables) {
         self.exploration = Some(tables);
+    }
+
+    pub fn set_role_combat(&mut self, tables: RoleCombatTables) {
+        self.role_combat = Some(tables);
     }
 
     pub fn set_world_spawns(&mut self, tables: WorldSpawnTables) {
@@ -491,6 +502,12 @@ impl ResourcePack {
             .expect("exploration tables requested at startup")
     }
 
+    pub fn role_combat(&self) -> &RoleCombatTables {
+        self.role_combat
+            .as_ref()
+            .expect("role combat tables requested at startup")
+    }
+
     /// `None` only in a test pack built without them; startup always requests them.
     pub fn try_exploration(&self) -> Option<&ExplorationTables> {
         self.exploration.as_ref()
@@ -616,6 +633,9 @@ impl ResourcePack {
         }
         if let Some(exploration) = &self.exploration {
             counts.extend(exploration.row_counts());
+        }
+        if let Some(role_combat) = &self.role_combat {
+            counts.extend(role_combat.row_counts());
         }
         if let Some(world_spawns) = &self.world_spawns {
             counts.extend(world_spawns.row_counts());

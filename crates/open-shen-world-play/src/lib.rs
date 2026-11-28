@@ -53,6 +53,7 @@ fn build(r: &mut Registrar) {
     r.on_event(seal::on_clock_rewound);
     r.on_event(seal::on_left_scene);
     r.on_event(seal::on_monster_died);
+    r.on_notify(handlers::on_back_reborn);
     r.on_request(handlers::on_get_all);
     r.on_request(handlers::on_interrupt);
 }

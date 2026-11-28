@@ -133,11 +133,15 @@ triggers = {
     { config_id = 10, name = "stage_start", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_START, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 11, name = "stage_end", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 12, name = "all_enter", event = EventType.EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER, source = "", action = "action_stage", trigger_count = 0 },
+    { config_id = 13, name = "back", event = EventType.EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT, source = "", action = "action_back", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter" }, rand_weight = 100 } }
+suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "back" }, rand_weight = 100 } }
 function action_record(context, evt)
     Record(context, evt.type .. " " .. evt.param1 .. " " .. evt.param2)
+end
+function action_back(context, evt)
+    Record(context, "back " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3)
 end
 function action_stage(context, evt)
     Record(context, "stage " .. evt.type .. " " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name)
@@ -740,14 +744,29 @@ impl Harness {
         self.arrive(uid);
     }
 
-    /// Runs the registered request handler as `uid` sent it, settles, and decodes the response.
-    pub fn request<Q: Command, P: Command>(&mut self, uid: Uid, req: Q) -> P {
-        let ctx = HandlerCtx {
+    fn ctx(&self, uid: Uid) -> HandlerCtx {
+        HandlerCtx {
             uid,
             player: self.player(uid),
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
+        }
+    }
+
+    /// Runs the registered notify handler as `uid` sent it, then settles.
+    pub fn notify<M: Command>(&mut self, uid: Uid, message: M) {
+        let ctx = self.ctx(uid);
+        let registry = self.registry.clone();
+        let Some(Handler::Notify(handler)) = registry.handler(M::KIND) else {
+            panic!("no notify handler for {:?}", M::KIND);
         };
+        handler(&mut self.world, &ctx, message.into());
+        self.settle();
+    }
+
+    /// Runs the registered request handler as `uid` sent it, settles, and decodes the response.
+    pub fn request<Q: Command, P: Command>(&mut self, uid: Uid, req: Q) -> P {
+        let ctx = self.ctx(uid);
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);

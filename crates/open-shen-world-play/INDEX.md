@@ -85,7 +85,9 @@ mechanicus kinds.
 - `src/gallery/revive.rs`: The scene's `AfterLastValid` `ReviveOverride` from the first running
   gallery (a prepare included) whose revive point is a `points` entry of its loaded group;
   `point` also finds hide and seek's born points.
-- `src/handlers.rs`: `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq` (7.2 ids 29535, 346).
+- `src/handlers.rs`: `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq` (7.2 ids 29535, 346),
+  and `BackRebornGalleryReq` (2858, a notify handler: its reply has no command) back to the
+  running gallery's revive point with `GALLERY_BACK` and the control group's event.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-play`, after world-dungeon): the
   gallery kinds, the info notify react system, the subscribers, the despawning hooks, the
   seal's `leaving` hook and `any_running` as world-dungeon's candidate gallery check.
@@ -136,8 +138,8 @@ mechanicus kinds.
   `despawn_entities` still loses at once, `SealWatch`), and `on_clock_rewound` (a live rewind
   moves every battle's stamps back).
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
-- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal and multistage
-  event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
+- `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage
+  and back to revive point event probes, a seal gadget, revive point 901), a second world scene, fourteen gallery rows (a
   home one, a prepared luminance one, a handball one, a char amusement football one and the five
   Stage A kinds on 7.2's params among them; `TIMED` with all four ability group lists), five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3, hide and

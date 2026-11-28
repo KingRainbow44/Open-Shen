@@ -82,6 +82,7 @@ use crate::excel::player::{
 use crate::excel::region_search::{RegionSearchCondRow, RegionSearchRow};
 use crate::excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 use crate::excel::reward::RewardRow;
+use crate::excel::role_combat::{RoleCombatAvatarConfigRow, RoleCombatScheduleRow};
 use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow,
@@ -142,12 +143,13 @@ pub enum Area {
     Watcher,
     Widget,
     Exploration,
+    RoleCombat,
     /// Not in `ALL`: the game asks for it only with `[game.world] world_spawns` on.
     WorldSpawns,
 }
 
 impl Area {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Avatar,
         Self::Weapon,
         Self::Item,
@@ -171,6 +173,7 @@ impl Area {
         Self::Watcher,
         Self::Widget,
         Self::Exploration,
+        Self::RoleCombat,
     ];
 
     /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
@@ -347,6 +350,9 @@ const TOWER_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerFloorExcelConfigData.json";
 const TOWER_LEVEL_EXCEL: &str = "ExcelBinOutput/TowerLevelExcelConfigData.json";
 const TOWER_REWARD_EXCEL: &str = "ExcelBinOutput/TowerRewardExcelConfigData.json";
 const TOWER_BUFF_EXCEL: &str = "ExcelBinOutput/TowerBuffExcelConfigData.json";
+const ROLE_COMBAT_SCHEDULE_EXCEL: &str = "ExcelBinOutput/RoleCombatScheduleExcelConfigData.json";
+const ROLE_COMBAT_AVATAR_CONFIG_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatAvatarConfigExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -617,6 +623,13 @@ pub struct TowerTables {
     pub buffs: Table<TowerBuffRow>,
     /// The optional `Server/TowerScheduleOverride.json`; empty when the pack has none.
     pub overrides: Table<TowerScheduleOverride>,
+}
+
+/// The Imaginarium Theater's seasons and cast configs (plan 082).
+#[derive(Debug, Default)]
+pub struct RoleCombatTables {
+    pub schedules: Table<RoleCombatScheduleRow>,
+    pub avatar_configs: Table<RoleCombatAvatarConfigRow>,
 }
 
 /// Statues, offerings, explore points, city reputation and the handbook (plan 069).
@@ -1441,6 +1454,21 @@ impl TowerTables {
             self.buffs.len(),
             self.overrides.len(),
         ]
+    }
+}
+
+impl RoleCombatTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
+            avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.schedules.len(), self.avatar_configs.len()]
     }
 }
 
