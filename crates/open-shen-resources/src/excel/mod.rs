@@ -35,6 +35,7 @@ pub(crate) mod mail;
 pub(crate) mod matching;
 pub(crate) mod monster;
 pub(crate) mod npc;
+pub(crate) mod op_activity;
 pub(crate) mod personal_line;
 pub(crate) mod player;
 pub(crate) mod quest;
@@ -82,12 +83,13 @@ pub(crate) fn warn_unknown<R>(
     counts
 }
 
-/// `{"id": 202, "count": 10}` (`itemId` in binout), padded with `{}` in the dump.
+/// `{"id": 202, "count": 10}`, `itemId` in binout, `ItemId`/`Count` in 7.2 sign-in days; `{}` pads.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct IdCount {
-    #[serde(alias = "itemId")]
+    #[serde(alias = "itemId", alias = "ItemId")]
     id: ItemId,
+    #[serde(alias = "Count")]
     count: u32,
 }
 

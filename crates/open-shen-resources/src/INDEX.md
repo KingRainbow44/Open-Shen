@@ -361,6 +361,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
   `itemID`).
 - `excel/npc.rs`: `NpcRow`, the id alone.
+- `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
+  `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
+  `checkDb*Config`, rows ended at load dropped (062).
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
@@ -497,7 +500,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
-  official schedule windows), by schedule, read by multi as pack calendar entries.
+  official schedule windows), by schedule, read by multi as pack calendar entries; also the
+  row of `Server/OpActivitySchedule.json`, whose `activityId` is an `opActivityId`.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
@@ -572,6 +576,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `optionFlag` and `battlePassPlan`), written onto `BattlePassScheduleRow::reward_plan`; a schedule
   the excel lacks, one listed twice, a row without options, or an option value that is no level
   band fails the load.
+- `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
+  `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
   `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
   `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by

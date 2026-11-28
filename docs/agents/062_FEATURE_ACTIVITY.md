@@ -22,8 +22,9 @@ Builds `crates/open-shen-feature-activity` (plugin name `feature-activity`): the
 the activity calendar, per-player activity records and their lifecycle, cond groups, activity
 watchers and their reward claims, scores and score rewards, a table of activity kinds that all
 share one base behaviour, the joins to world-side play (galleries, dungeons) through events and
-intents, the builder hook through which a compose-your-own server adds its own kinds, and stubs
-for the operation activities (sign-in, bonus and op activities, login rewards).
+intents, the builder hook through which a compose-your-own server adds its own kinds, the sign-in
+and op activity schedules from the pack, and stubs for the rest of the operation activities
+(sign-in records, bonus activities, login rewards).
 Every official activity type is listed under Data. None gets its own logic here, as the human
 ruled for limited-time activities, except where a `ScriptLib` binding needs it (human,
 2026-11-21: every `ScriptLib` function; the priority overrides this scope for calendar batches;
@@ -114,7 +115,7 @@ crates/open-shen-feature-activity/
   src/play.rs          PlaySettle, PlaySource, PlayOutcome, on_play_settled, StartGallery
   src/info.rs          ActivityInfo and ActivityScheduleInfo builders
   src/handlers.rs      request handlers
-  src/op.rs            sign-in, bonus and op activity stubs
+  src/op.rs            sign-in and op activity schedules, bonus activity stubs
   src/stubs.rs         stub answers for the requests of undesigned activity kinds
   src/save.rs          ACTIVITIES PersistEntry
   src/exhibition.rs    Exhibitions, the recovered key and series tables, PendingExhibition,
@@ -657,24 +658,85 @@ settle no open activity owns is dropped at `trace!`. Going into a world-side pla
 intent: `StartGallery` here, `EnterDungeon` from player-core. Nothing in the base pushes either;
 kinds do.
 
-### Operation activities (stubs)
+### Operation activities (`op.rs`)
 
 Sign-in, bonus activities, op activities (`OpActivityExcelConfigData`, double drops) and login
-rewards have client tables but their schedules are server-side and absent (Data). `op.rs`
-answers so menus do not hang:
+rewards have client tables; their schedules were official database tables (079). Sign-in and op
+activity schedules come from two optional pack overlay tables (018), seeded empty, which the game
+reads itself, as each official gameserver loaded `t_sign_in_schedule_config` and
+`t_op_activity_schedule_config` (agent). They are no multi calendar kind, so no operator entry
+overrides them (Open questions).
 
-- `SignInInfoReq` (28108) to `SignInInfoRsp { sign_in_info_list: [] }` with retcode 0. The
-  7.2 client sends it only for a sign-in entry of `OpActivityStateNotify`, which nothing sends
-  yet (Tasks).
-- `GetSignInRewardReq` to `GetSignInRewardRsp { retcode: OP_ACTIVITY_NOT_OPEN }`.
-- `BonusActivityInfoReq` to an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq` to
-  `OP_ACTIVITY_NOT_OPEN`.
-- `GetOpActivityInfoReq` to an empty `GetOpActivityInfoRsp`, waiting on its 7.2 command id the
-  same way.
-- Login rewards (official mails sent on login inside a window) send nothing.
+```json
+// Server/SignInSchedule.json, key scheduleId; configId is the SignInPeriodExcelConfigData row
+{ "scheduleId": 1001001, "configId": 1001,
+  "beginTime": "2026-01-01T00:00:00Z", "endTime": "2026-02-01T00:00:00Z" }
+// Server/OpActivitySchedule.json, key scheduleId; activityId is the opActivityId
+{ "scheduleId": 201001, "activityId": 201,
+  "beginTime": "2026-01-01T00:00:00Z", "endTime": "2026-02-01T00:00:00Z" }
+```
 
-Nothing is saved for them. When a plan designs them, each becomes a calendar-driven record of its
-own next to `Activities`.
+```rust
+// open-shen-resources excel/op_activity.rs, ActivityTables::op
+pub struct OpActivityTables {
+    pub sign_in_schedules: Table<SignInScheduleRow>,
+    pub op_activity_schedules: Table<ActivityScheduleRow>, // activityId is the opActivityId
+    pub sign_in_conds: Table<SignInCondRow>,      // SignInCondExcelConfigData
+    pub sign_in_days: MultiTable<SignInDayRow>,   // SignInDayExcelConfigData by ConfigId
+    pub op_activities: Table<OpActivityRow>,      // OpActivityExcelConfigData, bonusValue
+}
+// feature-activity op.rs, pure over the tables
+pub(crate) fn sign_in_tags(tables: &OpActivityTables, level: u32, now: UnixMillis)
+    -> Vec<OpActivityTagBriefInfo>;
+pub(crate) fn sign_in_infos(tables: &OpActivityTables, level: u32, now: UnixMillis)
+    -> Vec<SignInInfo>;
+pub(crate) fn op_activity_infos(tables: &OpActivityTables, now: UnixMillis)
+    -> Vec<OpActivityInfo>;
+```
+
+Rules (official 3.4, agent reading):
+
+- Load (official `load`, `rewriteDb*Config` and `checkDb*Config`): a schedule id given twice
+  (reported as a duplicate) or an end not after its begin fails the pack load on any row. Rows
+  whose end has passed at load (the system clock, so a later admin offset brings none back) are
+  then dropped, and only the rest are checked: a sign-in `configId` with no
+  `SignInCondExcelConfigData` row, an op `activityId` with no `OpActivityExcelConfigData` row, or
+  two op schedules of one activity whose windows overlap fail the load.
+- Open means `begin <= now < end` (official `findActive*Schedules`), on the world's wall clock.
+- `OpActivityStateNotify` (20380) in the login burst at rank 2700 (official `PlayerSignInComp`),
+  sent even when empty: one tag `{config_id, op_activity_type: 1, has_reward: false}` per open
+  sign-in schedule whose conds hold. Bonus activity tags (type 2) and
+  `finished_bonus_activity_id_list` stay empty.
+- `SignInInfoReq` (official `getCurOrNextSignInInfo`): with a sign-in schedule open, each open one
+  whose conds hold; with none open, every schedule open at the next begin or end after now, conds
+  unchecked. Each `SignInInfo` carries the schedule, config, begin and end (seconds) and one
+  `SignInData` per `SignInDayExcelConfigData` row of the config in `DayCount` order with its
+  non-empty rewards, and `is_cond_satisfied` true on the open ones (official
+  `scheduleRecordToClient`), false on the next ones (`scheduleConfigToClient`);
+  `sign_in_count`, `last_sign_in_time` and `reward_day_list` stay empty, since no record is kept.
+- Conds (official `isOpenCondSatisfied`): `SIGN_IN_COND_PLAYER_LEVEL` holds at player level >=
+  param 1; padding entries are dropped at load and a typed entry without params is unmet (and
+  fails the whole list, official "cond.param_list is empty"); any other 3.4 type (quest, parent
+  quest, avatar level, avatar count; no 7.2 row uses one) is unmet. Every 7.2 row has one typed
+  entry, so official's cond combination (`evaluateLogicComb`) is not read.
+- `OpActivityDataNotify` (1348) in the login burst at rank 4900 (official
+  `PlayerOpActivityComp::notifyAllData`), sent even when empty: one `OpActivityInfo` per open op
+  schedule with activity id, schedule id, begin, end and `bonus_info.left_bonus_count` equal to
+  the activity's `bonusValue`, since no bonus is spent.
+- `GetSignInRewardReq` answers `OP_ACTIVITY_NOT_OPEN`; `BonusActivityInfoReq` an empty
+  `BonusActivityInfoRsp`; `GetBonusActivityRewardReq` `OP_ACTIVITY_NOT_OPEN`.
+- Not built: sign-in records (official `SignInRecordBin`: the once-a-day auto sign-in and the
+  claims), bonus activities, op activity bonus counts and the double drops they gate (WLD-397,
+  DUN-96), the timers re-sending both notifies when a window opens or closes mid-session
+  (official 60 s `op_activity_timer` and `refresh_op_activity_timer_`), `GetOpActivityInfoReq`
+  (no 7.2 command id) and login reward mails.
+- Client recovery: the 7.2 `SignInInfo` carries `is_cond_satisfied` at 13, and the 7.2
+  client's `SignInInfoRsp` handler keeps only the infos with it set; its bool at 3 stays
+  unmapped. The 7.2 `OpActivityInfo` has a `repeated uint32` at 4 with no 3.4 counterpart, which
+  the client copies into its bonus activity model next to the left count; left empty. The 7.2
+  `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so their infos carry no
+  days; official also caps the days at `SignInCondExcelConfigData`'s total day count, a
+  scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
 
 ### Undesigned activity requests (`stubs.rs`)
 
@@ -3327,7 +3389,8 @@ handler, for example `SeaLampFlyLampReq`, `SalesmanDeliverItemReq`, `StartEffigy
 `FlightActivityRestartReq`.
 
 Sent: `ActivityScheduleInfoNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
-`ActivityCondStateChangeNotify`, the matching responses.
+`ActivityCondStateChangeNotify`, `OpActivityStateNotify` and `OpActivityDataNotify` (login burst
+only), the matching responses.
 
 Orderings: a watcher claim sends the item notifies, then `ActivityUpdateWatcherNotify`, then any
 `ActivityCondStateChangeNotify`, then the response. A calendar change sends
@@ -3360,7 +3423,9 @@ settled.
 | `LuminanceStoneChallengeStageExcelConfigData` | present, 5 rows, named (`stageId`, `bundleID`, `dayIndex`) | the luminance kind's stage track |
 | `Fungus`, `FungusCamp`, `FungusBase`, `FungusTrainingDungeon`, `FungusPlotDungeon` excel | present, 10, 5, 1, 10 and 6 rows, named | the fungus fighter kind (`fungus_fighter.rs`) |
 | `Server/ActivitySchedule` | overlay, seeded empty (pack format 2.17) | pack calendar entries, read by multi (036) |
-| `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
+| `SignInCondExcelConfigData`, `SignInDayExcelConfigData`, `OpActivityExcelConfigData` | present, 21, 105 and 13 rows; the cond's total day count is scrambled (`JCDDGMCHOIN`); no day rows for configs 10014 to 10019 | sign-in conds and day rewards, op activity bonus counts (`op.rs`) |
+| `Server/SignInSchedule`, `Server/OpActivitySchedule` | overlay, seeded empty (pack format 2.18) | sign-in and op activity windows, read by the game (`op.rs`) |
+| `SignInPeriod`, `BonusActivity` excel | present | not read; stubs |
 
 `Server/ActivitySchedule` row, key `scheduleId` (018 format):
 
@@ -3549,8 +3614,17 @@ Unit tests:
   `a_record_past_its_end_refuses_claims_before_the_first_calendar`,
   `activity_info_leaves_out_a_settled_record`,
   `activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar`.
-- `op.rs`: `sign_in_info_answers_an_empty_list`, `bonus_activity_info_answers_an_empty_list`,
-  `sign_in_and_bonus_rewards_answer_not_open`.
+- `op.rs`: `a_sign_in_tag_names_each_open_schedule_whose_conds_hold`,
+  `a_window_opens_at_its_begin_and_closes_at_its_end`,
+  `an_open_sign_in_lists_its_window_and_each_day_reward_in_day_order`,
+  `with_a_sign_in_open_only_the_open_ones_whose_conds_hold_are_listed`,
+  `with_none_open_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`,
+  `a_level_cond_without_params_is_unmet`,
+  `an_open_op_activity_lists_its_window_and_a_full_bonus_count`,
+  `sign_in_info_answers_an_empty_list`, `bonus_activity_info_answers_an_empty_list`,
+  `sign_in_and_bonus_rewards_answer_not_open`, `the_burst_ranks_match_the_game_table`;
+  `tests/pack.rs` `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`.
+  Resources `excel/op_activity.rs` covers the overlay loads.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
 
@@ -3568,10 +3642,10 @@ entry, set through admin):
   after it passes the activity shows as ended without relogging.
 - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
   does not hang.
-- [ ] **In-game:** waits on the `OpActivityStateNotify` task: with a sign-in schedule open, log
-  in; right after `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108
-  answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list), and no
-  sign-in page hangs.
+- [ ] **In-game:** add the FEA-364 sign-in row (schedule 1001001, config 1001) to the pack,
+  restart the game server and log in on a player at level 10 or above; right after
+  `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108 answered by
+  `SignInInfoRsp` on 27018 listing schedule 1001001 (retcode 0), and no sign-in page hangs.
 - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
   buttons answer with the activity-closed message, and nothing hangs.
 - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
@@ -3641,11 +3715,14 @@ entry, set through admin):
   `set_cond_state`, login burst hook.
   - [ ] The handlers whose request has no 7.2 command id: `GetActivityScheduleReq`,
     `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; they wait on those ids.
-  - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs`.
-  - [ ] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
-    does, login first, once sign-in schedules are designed
-    (`079#sign-in-bonus-and-op-activity-schedules`). Until then the 7.2 client never sends
-    `SignInInfoReq`.
+  - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
+    schedule open or next; FEA-364 lists them).
+  - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
+    does, login first: the login burst at 2700 (Operation activities).
+  - [x] The `Server/SignInSchedule` and `Server/OpActivitySchedule` overlays (018), their reads
+    and checks, `SignInInfoRsp` and `OpActivityDataNotify` from them (FEA-364).
+  - [ ] Sign-in records, auto sign-in and claims; bonus activities; op activity bonus counts;
+    the mid-session refresh timers (Operation activities, Not built).
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
@@ -3756,6 +3833,9 @@ entry, set through admin):
 
 ## Open questions
 
+- Sign-in and op activity schedules: should operators set them at runtime like activity
+  schedules, as two new multi calendar kinds whose entries replace a pack row with the same id
+  (036, PLT-288)? Built meanwhile as official: the game reads the pack tables, no override.
 - `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (battle pass 76805, activity watchers 1201711 to 1201730):
   should the console's `fungus cultivate` take official GM's cultivate row id and step, so
   `cultivate_by_gm` can raise the watcher event (row, step) on every call as official does, or
@@ -4615,3 +4695,18 @@ entry, set through admin):
     list and raises the event the 5107 page listens for, so the claim path is not
     type-specific. FEA-337 and FEA-338 stay blocked on a page with a claim button; 5099 and 5114
     draw, but neither is yet seen to show one.
+- [11-27-2026] (23:08:33) On `feat/feature-activity-pack-op-schedules`: sign-in and op activity
+  schedules from the optional `Server/SignInSchedule` and `Server/OpActivitySchedule` overlays
+  (pack format 2.18, seeded empty), checked at load as official; the login burst sends
+  `OpActivityStateNotify` (2700) and `OpActivityDataNotify` (4900), and `SignInInfoReq` lists the
+  open or next sign-ins with their day rewards ("Operation activities"). Agent pick: the game reads
+  the tables itself, as official gameservers did, with no operator override (Open questions).
+  Records, bonus activities, bonus counts and refresh timers are not built. Tests seen failing
+  first; in-game checks under FEA-364 and FEA-243, not run.
+- [11-28-2026] On `feat/feature-activity-pack-op-schedules`, review fixes: rows ended at load are
+  dropped before the config, activity and overlap checks (official `rewriteDb*Config`), a
+  repeated schedule id is reported as a duplicate, a typed sign-in cond without params is unmet,
+  unknown cond types warn at load, the open sign-ins carry `is_cond_satisfied`, and the op
+  activity overlay reads `ActivityScheduleRow`. `is_cond_satisfied` is mapped at 13 in the
+  protocol (the 7.2 client drops a sign-in without it); the `OpActivityInfo` list at 4 stays
+  unknown and empty (Operation activities, client recovery).
