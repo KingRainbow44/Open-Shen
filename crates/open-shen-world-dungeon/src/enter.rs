@@ -421,7 +421,10 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
         dungeon_id: id,
         reason,
     };
-    if let Some(jump) = world.get::<DungeonScene>(scene).and_then(pass_jump) {
+    let jump = world
+        .get::<DungeonScene>(scene)
+        .and_then(|instance| pass_jump(instance).or(instance.quit_to));
+    if let Some(jump) = jump {
         jump_on(world, player, uid, scene, jump)?;
         emit(world, left);
         return Ok(());
@@ -472,6 +475,30 @@ fn pass_jump(instance: &DungeonScene) -> Option<DungeonId> {
     instance.def.pass_jump.filter(|_| won && single)
 }
 
+/// Off the instance the player stands in and into `dungeon_id`, whose every quit comes back.
+pub fn enter_from(
+    world: &mut World,
+    player: Entity,
+    dungeon_id: DungeonId,
+) -> Result<Entity, DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let uid = world
+        .get::<PlayerUid>(player)
+        .ok_or(DungeonError::NotInDungeon)?
+        .0;
+    let left = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?
+        .def
+        .id;
+
+    let entered = jump_on(world, player, uid, scene, dungeon_id)?;
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(entered) {
+        instance.quit_to = Some(left);
+    }
+    Ok(entered)
+}
+
 /// Off the old instance first; a refused entry puts them back so the countdown still moves them.
 fn jump_on(
     world: &mut World,
@@ -479,7 +506,7 @@ fn jump_on(
     uid: Uid,
     scene: Entity,
     jump: DungeonId,
-) -> Result<(), DungeonError> {
+) -> Result<Entity, DungeonError> {
     let back = world.get::<ReturnPoint>(player).copied();
     let entry_point = world
         .get::<DungeonScene>(scene)
@@ -495,21 +522,24 @@ fn jump_on(
         arrival: None,
         players: vec![player],
     };
-    if let Err(error) = enter(world, plan) {
-        if let Some(mut instance) = world.get_mut::<DungeonScene>(scene)
-            && !instance.players.contains(&uid)
-        {
-            instance.players.push(uid);
+    let entered = match enter(world, plan) {
+        Ok(entered) => entered,
+        Err(error) => {
+            if let Some(mut instance) = world.get_mut::<DungeonScene>(scene)
+                && !instance.players.contains(&uid)
+            {
+                instance.players.push(uid);
+            }
+            return Err(error);
         }
-        return Err(error);
-    }
+    };
 
     // With no entry point `enter` aims it at the old dungeon; the first entrance must stay.
     if let Some(back) = back {
         world.entity_mut(player).insert(back);
     }
 
-    Ok(())
+    Ok(entered)
 }
 
 /// Official `checkRestartDungeon`'s world checks, then the instance resets in place.
@@ -882,6 +912,54 @@ mod tests {
         harness.advance(Duration::from_secs(10));
 
         assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, SECOND_SCENE);
+    }
+
+    #[test]
+    fn a_dungeon_entered_from_another_comes_back_to_it_on_quit() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        enter_from(&mut harness.world, player, REVISED).unwrap();
+
+        assert!(harness.instance().players.is_empty());
+        harness.settle();
+        harness.arrive(OWNER);
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        assert_eq!(harness.instance().def.id, FIGHT);
+        assert_eq!(harness.instance().players, [OWNER]);
+        let back = harness.world.get::<ReturnPoint>(player).copied().unwrap();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_refused_entry_from_a_dungeon_keeps_the_player_on_it() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        let refused = enter_from(&mut harness.world, player, DungeonId(999));
+
+        assert!(refused.is_err());
+        assert_eq!(harness.instance().players, [OWNER]);
+        assert!(harness.entering(OWNER).is_none());
+    }
+
+    #[test]
+    fn entering_from_a_dungeon_needs_one_to_stand_in() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+
+        let refused = enter_from(&mut harness.world, player, FIGHT);
+
+        assert!(matches!(refused, Err(DungeonError::NotInDungeon)));
+        assert!(harness.dungeon_scene().is_none());
     }
 
     fn code(checked: Result<(), DungeonError>) -> Result<(), Retcode> {

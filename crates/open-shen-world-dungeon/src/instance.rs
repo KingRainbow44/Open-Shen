@@ -60,6 +60,8 @@ pub struct DungeonScene {
     pub challenge_left_times: ChallengeLeftTimes,
     /// Official `level_config_id_map_`, by base `DungeonDataType`; only a tower level fills it.
     pub level_config_ids: BTreeMap<u32, u32>,
+    /// Not official: the dungeon `enter_from` left, which every quit re-enters.
+    pub quit_to: Option<DungeonId>,
 }
 
 /// Official `challenge_left_time_map_`: seconds left at each timed challenge's finish.
@@ -120,6 +122,7 @@ impl DungeonScene {
             tower_time: TowerTime::default(),
             challenge_left_times: ChallengeLeftTimes::default(),
             level_config_ids: BTreeMap::new(),
+            quit_to: None,
         }
     }
 }
@@ -212,6 +215,7 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     fresh.transaction = old.transaction;
     fresh.team = old.team;
     fresh.level_config_ids = old.level_config_ids;
+    fresh.quit_to = old.quit_to;
     fresh.reset_ban = true;
     debug!("dungeon {} reset in place", fresh.def.id);
     world.entity_mut(scene).insert(fresh);
