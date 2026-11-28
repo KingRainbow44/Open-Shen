@@ -610,6 +610,7 @@ fn activity_tables() -> ActivityTables {
         bonus_id: 1001,
         source_type: "SOURCE_TYPE_BLOSSOM".to_owned(),
         source_param: "1".to_owned(),
+        ..OpActivityBonusRow::default()
     };
     ActivityTables {
         op_activity_bonuses: ResourceTable::from_rows(

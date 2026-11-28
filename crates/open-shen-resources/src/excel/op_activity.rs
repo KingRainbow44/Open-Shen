@@ -93,6 +93,8 @@ impl Row for SignInDayRow {
 pub struct OpActivityRow {
     pub op_activity_id: u32,
     pub bonus_value: u32,
+    /// `OpActivityBonusExcelConfigData` ids.
+    pub bonus_list: Vec<u32>,
 }
 
 impl Row for OpActivityRow {
@@ -304,6 +306,7 @@ mod tests {
         let row = |op_activity_id| OpActivityRow {
             op_activity_id,
             bonus_value: 3,
+            ..OpActivityRow::default()
         };
         Table::from_rows("activities", vec![row(201), row(202)]).unwrap()
     }
@@ -496,12 +499,13 @@ mod tests {
     }
 
     #[test]
-    fn an_op_activity_row_reads_its_bonus_value() {
+    fn an_op_activity_row_reads_its_bonus_value_and_bonuses() {
         let json = r#"{"bonusList": [1011, 1008], "bonusType": "TYPE_DAILY", "bonusValue": 3,
             "icon": 2, "opActivityId": 201, "tabText": "UI_OPACTIVITY_TAB_3"}"#;
 
         let row: OpActivityRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.op_activity_id, row.bonus_value), (201, 3));
+        assert_eq!(row.bonus_list, [1011, 1008]);
     }
 }

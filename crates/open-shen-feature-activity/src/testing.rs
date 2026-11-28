@@ -619,6 +619,7 @@ pub(crate) fn op_tables(
     let activity = |op_activity_id| OpActivityRow {
         op_activity_id,
         bonus_value: 3,
+        ..OpActivityRow::default()
     };
 
     OpActivityTables {

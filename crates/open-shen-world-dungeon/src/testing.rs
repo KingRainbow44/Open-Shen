@@ -478,6 +478,7 @@ fn activity_tables() -> ActivityTables {
         bonus_id: 1005,
         source_type: "SOURCE_TYPE_DUNGEON".to_owned(),
         source_param: FIGHT.0.to_string(),
+        ..OpActivityBonusRow::default()
     };
     ActivityTables {
         op_activity_bonuses: ResourceTable::from_rows(
