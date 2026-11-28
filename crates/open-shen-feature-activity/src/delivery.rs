@@ -409,6 +409,7 @@ mod tests {
         let progressed = WatcherProgressed {
             uid: UID,
             watcher_id: WatcherId::new(WatcherKind::Activity, DELIVERY_WATCHERS[0]),
+            before: 0,
             cur: 1,
             total: 1,
             status: watcher::WatcherStatus::Finished,

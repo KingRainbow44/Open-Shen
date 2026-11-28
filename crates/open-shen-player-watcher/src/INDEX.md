@@ -30,7 +30,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `counters.rs`: `UpgradeCounters` (official `PlayerItemComp`'s level-up counts): each weapon
   level, weapon promote level and artifact rank's level a change passed, capped as official,
   and each gadget's finished interacts (official `PlayerSceneComp`'s); only refreshes read them.
-- `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
+- `event.rs`: `WatcherProgressed` (with official's `old_progress` as `before`), `PushTipsChanged`.
 - `global.rs`: Global watchers: the login pass (official `onLogin`, every predicate kind as
   `checkGlobalWatcherPredicateConfig`), `on_quest_finished`, `on_current_avatar_changed` and
   `on_gcg_level_up` (official `onFinishQuest`, `onChangeAvatar`, `onGCGLevelUp`), `finish`

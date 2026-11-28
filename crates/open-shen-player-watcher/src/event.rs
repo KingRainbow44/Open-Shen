@@ -9,6 +9,8 @@ use crate::state::{WatcherId, WatcherStatus};
 pub struct WatcherProgressed {
     pub uid: Uid,
     pub watcher_id: WatcherId,
+    /// Official `old_progress`; equal to `cur` when a re-add of a finished watcher fires it.
+    pub before: u32,
     pub cur: u32,
     pub total: u32,
     pub status: WatcherStatus,

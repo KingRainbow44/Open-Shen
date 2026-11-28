@@ -105,6 +105,7 @@ pub(crate) fn insert(
         added_at,
     };
     let finished = state.is_finished();
+    let before = state.cur;
     watchers.active.insert(id, state);
     if let Some(kind) = config.trigger.known() {
         let mut index = entity.entry::<WatcherIndex>().or_default().into_mut();
@@ -115,7 +116,7 @@ pub(crate) fn insert(
     }
 
     if finished {
-        progressed(world, player, id);
+        progressed(world, player, id, before);
     } else {
         refresh(world, player, id);
     }
@@ -317,12 +318,12 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
     if cur == state.cur {
         return;
     }
-    state.cur = cur;
-    progressed(world, player, id);
+    let before = std::mem::replace(&mut state.cur, cur);
+    progressed(world, player, id, before);
 }
 
 /// Official `fireWatcherProgressUpdateEvent` and its handler, which retires a finished global.
-fn progressed(world: &mut World, player: Entity, id: WatcherId) {
+fn progressed(world: &mut World, player: Entity, id: WatcherId, before: u32) {
     let Some(progress) = live(world, player, id).map(|state| state.progress()) else {
         return;
     };
@@ -333,6 +334,7 @@ fn progressed(world: &mut World, player: Entity, id: WatcherId) {
     let event = WatcherProgressed {
         uid,
         watcher_id: id,
+        before,
         cur: progress.cur,
         total: progress.total,
         status: progress.status,
@@ -515,6 +517,30 @@ mod tests {
         let progressed = harness.take_progressed();
         assert_eq!(progressed.len(), 1);
         assert_eq!((progressed[0].cur, progressed[0].total), (2, 10));
+    }
+
+    #[test]
+    fn progressed_carries_the_progress_before_its_step() {
+        let mut harness = Harness::new();
+        harness.add(ACHIEVEMENT, &obtain(2));
+        harness.obtain(ITEM, 2);
+        harness.take_progressed();
+
+        harness.obtain(ITEM, 1);
+
+        let progressed = harness.take_progressed();
+        assert_eq!((progressed[0].before, progressed[0].cur), (2, 3));
+    }
+
+    #[test]
+    fn re_adding_a_finished_watcher_reports_no_progress_made() {
+        let mut harness = Harness::new();
+        harness.set_dormant(ACHIEVEMENT, 3);
+
+        harness.add(ACHIEVEMENT, &obtain(2));
+
+        let progressed = harness.take_progressed();
+        assert_eq!((progressed[0].before, progressed[0].cur), (3, 3));
     }
 
     #[test]

@@ -2621,3 +2621,10 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
     `ELECTROHERCULES_BATTLE_FINISH_LEVEL` and the two `LAN_V3_*`.
   - Tests first, each against a `todo!()` or a missing entry: the leaf entries in `table.rs`;
     062's chess and treasure seelie tests. In-game checks under FEA-366 and FEA-365, not run.
+- [11-28-2026] (01:58:16) on `fix/player-quest-runtime-side-findings`: `WatcherProgressed`
+  carries `before`, official `fireWatcherProgressUpdateEvent`'s `old_progress` (equal to `cur`
+  when a re-add of an already finished watcher fires it), so an owner that official deletes at
+  the first finish (062's activity watchers) can ignore the steps after it. Progress still runs
+  past the target in the engine, as official. Tests
+  `progressed_carries_the_progress_before_its_step` and
+  `re_adding_a_finished_watcher_reports_no_progress_made`, seen failing first.
