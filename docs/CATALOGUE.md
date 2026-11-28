@@ -10317,7 +10317,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: resources `a_score_limit_row_reads_its_scrambled_limit`, `the_cond_exec_names_read_as_their_actions`; feature-activity `a_score_stops_at_the_limit_and_answers_what_it_added`, `no_score_is_added_before_a_limit_is_set`, `a_set_score_limit_reads_its_row_and_shows_on_the_info`, `an_unknown_score_limit_row_changes_nothing`, `a_score_add_moves_the_missions_of_its_activity_by_what_it_added`, `a_new_mission_takes_the_held_score_once`, `a_mission_of_a_closed_activity_takes_nothing`, `each_run_exec_reads_its_params`, `activities_round_trip_through_the_save_part`; player-watcher `activity_score_exceed_value_is_a_leaf_the_score_add_reports`
   - partial: the limit, the add and the watcher route are built / nothing adds activity score on main: the hide and seek settle adds it only for a play that records score, which only the unbuilt match start asks for, and its sum reads server-only exhibition score rows (079 "Exhibition keys, series and displays"); 7.2 has no `HideAndSeekSettleNotify`
   - see also: FEA-234, FEA-275, QST-181
-  - [ ] **In-game:** on a fresh account, run `open-shen-cli activity calendar set activity 5111001 5111
+  - [x] **In-game:** on a fresh account, run `open-shen-cli activity calendar set activity 5111001 5111
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; cond 5111008 meets (day 7 on), and the gate
     trace shows the `ActivityInfoNotify` or `GetActivityInfoRsp` info of 5111 with `score_limit` 6000
     (row 5023007).
