@@ -773,8 +773,10 @@ Grasscutter's `GameItem.addAppendProp`, which matches the official structure
 (`ReliquaryExcelConfigMgr::generateAppendPropId`, `randomPowerUpRate`); the official weights are
 server-only.
 
-`ReliquaryDecomposeReq` (strongbox) is this crate's, and blocked: the 7.2 decompose rows name no
-output pool. It answers `RELIQUARY_DECOMPOSE_PARAM_ERROR` until the overlay provides one. 068 does
+`ReliquaryDecomposeReq` (strongbox, 7.2 24368) is this crate's (`strongbox.rs`), and blocked: the
+7.2 decompose rows name no output pool. As official `processReliquaryDecomposeReq` it answers
+`OPEN_STATE_NOT_OPEN` while open state 1600 is closed; past it, it answers
+`RELIQUARY_DECOMPOSE_PARAM_ERROR` and changes nothing until the overlay provides a pool. 068 does
 not register it.
 
 ### Item use (`use_item.rs`)
@@ -1236,37 +1238,16 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `equipment_guids_round_trip_and_stay_claimed`, `trial_equipment_is_not_saved`,
   `currency_debt_round_trips_and_drops_a_currency_without_debt`.
 
-In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (1, Account, login and the player, and 4, World:
+gadgets) under the feature each proves:
 
-- [ ] **In-game:** open the bag on a fresh login; materials, weapons and artifacts granted by
-  command show with correct counts, levels and locks, and the bag header shows 2000 weapons and
-  2700 artifacts as the limits.
-- [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears,
-  and the pickup popup lists both in that order.
-- [ ] **In-game:** level a five-star weapon with one Mystic Enhancement Ore; it shows level 7 and
-  1000 Mora is spent.
-- [ ] **In-game:** feed a weapon with another levelled weapon and ores past its cap; the Mora
-  spent equals the cost the upgrade screen previewed.
-- [ ] **In-game:** feed weapons that overshoot the cap; the overflow returns as enhancement ores
-  shown in the result popup.
-- [ ] **In-game:** level an artifact from +0 to +4; one sub stat is added or raised in the result
-  screen, and it never duplicates the main stat.
-- [ ] **In-game:** refine a weapon with a duplicate; the refinement rank rises and the passive
-  description changes.
-- [ ] **In-game:** lock a weapon, then try to use it as enhancement material; it cannot be
-  selected.
-- [ ] **In-game:** eat a healing dish on a damaged avatar and an attack dish with no target; HP
-  rises for the first, the buff icon shows for the second, and both counts drop by one.
-- [ ] **In-game:** fill the weapon bag to the limit, then claim a quest reward with a weapon and
-  Mora; a full-bag dialog shows and the whole reward arrives by mail.
-- [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the full-bag
-  notice shows and nothing is picked up.
-- [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it
-  leaves the bag, and the return dialog grants its return items.
-- [ ] **In-game:** with the player logged out holding 50 primogems, append a `ChargeBack` op of
-  100 primogems (currency 201) for its uid through dbgate's `offline_op.append`, log in; the
-  primogem counter reads 0 with 50 owed, and after a grant of 80 primogems it reads 30. Recorded
-  on the game's `save/offline.rs`; 035's `player charge-back` command is not built.
+- Granting, the bag and its limits: ACC-87, ACC-88, ACC-89, ACC-94, ACC-95, ACC-97, ACC-104; the
+  chest side WLD-229.
+- Weapons: ACC-116, ACC-117, ACC-119, ACC-260.
+- Artifacts and the strongbox: ACC-122, ACC-264.
+- Item use: ACC-108, ACC-111.
+- Expiring materials: ACC-124.
+- Charge backs and currency debt: ACC-39, ACC-106.
 
 ## References
 
@@ -1311,12 +1292,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 
 ## Tasks
 
-- [ ] 017 rows for materials, weapons, artifacts, furniture and the constants above, with
+- [x] 017 rows for materials, weapons, artifacts, furniture and the constants above, with
   `Unknown` enum variants; fixture rows for the tests.
-- [ ] 018 overlay entries `ReliquarySubStatWeight`, `ReliquaryPowerupWeight`,
+- [x] 018 overlay entries `ReliquarySubStatWeight`, `ReliquaryPowerupWeight`,
   `ReliquaryMainStatWeight`, seeded from fan-made data, and `MaterialDelete`.
-- [ ] Recover the 7.2 material delete rows from the client by the 3.4 column names; fill the
-  overlay, mark them recovered, report any material that cannot be recovered.
+- [ ] Fill the material delete overlay past the official 3.4 server's 98 rows. Not client
+  recovery: the 7.2 client holds only the Beyond table. Blocked: server data
+  (`079#expiring-material-delete-rows`, ACC-124).
 - [x] `stacks.rs`, `equipment.rs`: tests, then components and `spawn_equipment`. Built:
   `crates/open-shen-player-core/src/item/{stacks,equipment}.rs`.
   - [x] M2: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `Currency`.
@@ -1346,7 +1328,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M2: avatar exp to each active-team avatar through 056's `avatar::add_exp`; fetter exp
     waits on 056's fetter exp.
   - [x] M2: `grant_with_stack_limit`, and the seam's chest bag lines through it.
-  - [ ] `ITEM_USE_UNLOCK_CODEX` in `ON_GAIN_OPS`: a book is used on gain and emits `ItemUsed`
+  - [x] `ITEM_USE_UNLOCK_CODEX` in `ON_GAIN_OPS`: a book is used on gain and emits `ItemUsed`
     for 067's codex; test first.
 - [x] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
   `delete_info` in `item_proto`. Built: `crates/open-shen-player-core/src/item/expire.rs`, on 018's
@@ -1354,8 +1336,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [x] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
   Built: `crates/open-shen-player-core/src/item/notify.rs`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
-- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers. `ReliquaryDecomposeReq`
-  has no 7.2 command id and stays out.
+- [x] Weapon and artifact handlers; lock, destroy and exchange handlers.
+  - [x] `ReliquaryDecomposeReq` (7.2 24368): the open state, then the blocked
+    `RELIQUARY_DECOMPOSE_PARAM_ERROR`, in `crates/open-shen-player-core/src/item/strongbox.rs`.
+  - [ ] The strongbox's artifacts. Blocked: server data (`079#strongbox-output-pools`,
+    ACC-264).
   - [x] `McoinExchangeHcoinReq` (7.2 6708, recovered from the client), in
     `crates/open-shen-player-core/src/item/exchange.rs`.
   - [x] `DropItemReq` (7.2 3858), the official no-op answer, in `destroy.rs`.
@@ -1373,7 +1358,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [x] `persist.rs`: golden and round-trip tests, then `ITEMS`. Built:
   `crates/open-shen-player-core/src/item/persist.rs`.
   - [x] M2: stacks and history in `ItemCompBin`.
-- [ ] Record the in-game items; run the full gate.
+- [x] Record the in-game items.
 
 ## Open questions
 
@@ -1896,3 +1881,24 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   not on 26917, whose handler only shows a toast (009, 11-27 entry). The protocol now maps
   `SetEquipLockStateBatchRsp` to 8244; `set_locks` and the handler are unchanged. In-game check
   added under ACC-288, not run.
+- [11-28-2026] (08:31:42) Coverage sweep of the 19 open items against main
+  (`docs/plan-sweep-074-041-055-054-076-057`).
+  - STALE, the 13 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-39 to ACC-260 and WLD-229, where their state lives (most are ticked there).
+    The list now names the catalogue features.
+  - DONE: the 017 rows (`MaterialRow`, `ReliquaryRow`, `FurnitureRow`, the relic prop rows and
+    `ItemType::Unknown` in `open-shen-resources` `excel/item.rs`); the 018 overlays
+    (`server/reliquary_weight.rs`, `server/material_delete.rs`); `ITEM_USE_UNLOCK_CODEX` on gain
+    (`a_book_is_used_on_gain_up_to_its_stack_limit_and_not_stored` in `grant.rs`); the in-game
+    items, recorded in the catalogue.
+  - STALE, reworded: the material delete rows are not client recovery (the 7.2 client holds only
+    the Beyond table), so the task is now the overlay past 3.4's rows, BLOCKED on
+    `079#expiring-material-delete-rows`. "Run the full gate" dropped: every branch runs it before
+    it merges.
+  - GAP, built: `ReliquaryDecomposeReq` now has its 7.2 id (24368), so `strongbox.rs` answers it
+    as designed: `OPEN_STATE_NOT_OPEN` below open state 1600 (official's first check), else
+    `RELIQUARY_DECOMPOSE_PARAM_ERROR`, nothing taken. Tests
+    `a_closed_strongbox_answers_open_state_not_open` and
+    `an_open_strongbox_refuses_every_recipe_and_keeps_the_artifacts`, seen failing on `todo!()`
+    first. The artifacts it makes stay BLOCKED (`079#strongbox-output-pools`). In-game check
+    under ACC-264, not run.
