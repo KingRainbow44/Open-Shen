@@ -199,6 +199,20 @@ pub(super) fn batch_set_open_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     Ok(())
 }
 
+/// Recovered: a map layer or a `;` list, then 1 to unlock or 0 to relock.
+pub(super) fn set_map_layer_unlock_state(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let layers = params.list(0, &[';'])?;
+    let unlocked = params.flag(1)?;
+
+    scene_progress::set_map_layers(cx.world, cx.player, &layers, unlocked)
+        .map_err(|_| ExecError::Refused(Retcode::FAIL))?;
+    Ok(())
+}
+
 pub(super) fn set_is_flyable(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     set_flag(cx, exec, PlayerProp::IsFlyable)?;
     Ok(())
@@ -311,8 +325,48 @@ mod tests {
     use open_shen_proto::game::{OpenStateChangeNotify, ScenePointUnlockNotify};
 
     use crate::testing::{
-        COMMON_DEPOT, Harness, MAIN, MAP_AREA, QUEST, SCENE_POINT, TRAVELER, UID, of, run_exec,
+        COMMON_DEPOT, Harness, MAIN, MAP_AREA, MAP_LAYER, QUEST, SCENE_POINT, SUB_MAP_LAYER,
+        TRAVELER, UID, of, run_exec,
     };
+
+    fn scene_3_layers(harness: &Harness) -> Option<Vec<u32>> {
+        let scenes = scene_progress::map_layer_scenes(&harness.world, harness.player);
+        scenes
+            .get(&SceneId(3))
+            .map(|layers| layers.iter().copied().collect())
+    }
+
+    #[test]
+    fn set_map_layer_unlock_state_unlocks_a_list_and_relocks_one() {
+        let mut harness = Harness::new();
+        let run = set_map_layer_unlock_state;
+        let list = format!("{MAP_LAYER};{SUB_MAP_LAYER}");
+        let relock = MAP_LAYER.to_string();
+
+        run_exec(&mut harness, QUEST, MAIN, run, &[&list, "1"]).unwrap();
+        let unlocked = scene_3_layers(&harness);
+        run_exec(&mut harness, QUEST, MAIN, run, &[&relock, "0"]).unwrap();
+
+        assert_eq!(unlocked, Some(vec![MAP_LAYER, SUB_MAP_LAYER]));
+        assert_eq!(scene_3_layers(&harness), Some(vec![SUB_MAP_LAYER]));
+    }
+
+    #[test]
+    fn set_map_layer_unlock_state_refuses_an_unplaced_layer_and_a_bad_flag() {
+        let mut harness = Harness::new();
+        let run = set_map_layer_unlock_state;
+        let list = format!("{MAP_LAYER};999");
+        let layer = MAP_LAYER.to_string();
+
+        let unplaced = run_exec(&mut harness, QUEST, MAIN, run, &[&list, "1"]);
+        let bad = run_exec(&mut harness, QUEST, MAIN, run, &[&layer, "2"]);
+        let missing = run_exec(&mut harness, QUEST, MAIN, run, &[&layer]);
+
+        assert!(matches!(unplaced, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 1, .. })));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 1 })));
+        assert_eq!(scene_3_layers(&harness), Some(Vec::new()));
+    }
 
     #[test]
     fn modify_aranara_collection_state_asks_for_type_id_and_state() {

@@ -44,7 +44,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   the spot's level 1 polygon, else the held one), the `SceneUnlockFacts` cached fact and its
   resend on change, `InstanceForces` with `unlock_instance_force`, `lock_instance_force` and
   `reset_instance_forces` (a dungeon's or home's forces, kept on the scene entity),
-  `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`) and
+  `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`, each layer scene's
+  `MapLayerInfo` with its layers and groups from the facts, empty ones included; a layer or
+  group change resends it) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host, or following another
   entity's holder, as monster weapons do), `refresh_authority` with one

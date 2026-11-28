@@ -411,13 +411,14 @@ pub fn eval(world: &World, ctx: &ExecCtx, kind: &ConfigTypeName, value: &Dynamic
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
     let specials = instance.map(|instance| &instance.config.specials);
-    eval_with(world, ctx.caster, instance, specials, kind, value)
+    eval_with(world, ctx.caster, None, instance, specials, kind, value)
 }
 
-/// `eval` for `caster`: `instance` overrides, then `specials` (the config's `abilitySpecials`).
+/// `eval` for `caster`: `instance` overrides, `global_source`'s global values, then `specials`.
 pub(crate) fn eval_with(
     world: &World,
     caster: Entity,
+    global_source: Option<Entity>,
     instance: Option<&AbilityInstance>,
     specials: Option<&BTreeMap<AbilityKey, f32>>,
     what: impl Display,
@@ -425,17 +426,29 @@ pub(crate) fn eval_with(
 ) -> f32 {
     static MALFORMED: AtomicU32 = AtomicU32::new(0);
 
-    let globals = world.get::<GlobalValues>(caster);
-    let server_globals = world.get::<ServerGlobalValues>(caster);
     let server_dynamic = world
         .get_resource::<AbilitySwitches>()
         .is_some_and(|switches| switches.use_server_dynamic_value);
-    let server_copies = world
-        .get::<ServerDynamicValues>(caster)
-        .filter(|_| server_dynamic);
     let server_first = world
         .get_resource::<AbilityConfig>()
         .is_some_and(|config| config.use_server_override_map);
+    let dynamic = |entity: Entity, key: AbilityKey| {
+        let server_copies = world
+            .get::<ServerDynamicValues>(entity)
+            .filter(|_| server_dynamic);
+        if let Some(value) = server_copies.and_then(|values| values.get(key)) {
+            return Some(value);
+        }
+
+        let client = world
+            .get::<GlobalValues>(entity)
+            .and_then(|values| values.get(key));
+        let server = world
+            .get::<ServerGlobalValues>(entity)
+            .and_then(|values| values.get(key));
+        (client.is_some() || server.is_some())
+            .then(|| server.filter(|_| server_dynamic).or(client).unwrap_or(0.0))
+    };
     let lookup = |key: AbilityKey| {
         let server = instance.filter(|_| server_first);
         if let Some(value) = server.and_then(|instance| instance.server_overrides.get(key)) {
@@ -444,16 +457,14 @@ pub(crate) fn eval_with(
         if let Some(value) = instance.and_then(|instance| instance.overrides.get(key)) {
             return value;
         }
+        if let Some(value) = global_source.and_then(|source| dynamic(source, key)) {
+            return value;
+        }
         if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
             return *value;
         }
-        if let Some(value) = server_copies.and_then(|values| values.get(key)) {
+        if let Some(value) = dynamic(caster, key) {
             return value;
-        }
-        let client = globals.and_then(|globals| globals.get(key));
-        let server = server_globals.and_then(|values| values.get(key));
-        if client.is_some() || server.is_some() {
-            return server.filter(|_| server_dynamic).or(client).unwrap_or(0.0);
         }
         FightProp::ALL
             .iter()

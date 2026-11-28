@@ -426,6 +426,7 @@ pub(crate) fn hook_eval(
     eval_with(
         world,
         ctx.caster,
+        None,
         instance,
         specials,
         &mixin.type_name,

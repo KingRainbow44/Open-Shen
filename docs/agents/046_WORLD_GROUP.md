@@ -2660,3 +2660,6 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     `a_pattern_group_sits_at_its_place_with_its_revise_level_and_runs_its_own_chunk`.
   - BLOCKED, kept open: the half remote vision level, on 079 "Vision level grid widths and
     ranges"; the task said client recovery, but official holds the values server-side.
+- [11-28-2026] (10:02:26) 049 knock-on on `feat/world-monster-guest-drop-ban`: a pool tide
+  candidate clears the pool row's `guest_ban_drop` with its drop, as official's fresh
+  `MonsterParam` never copies it (only `Group::createMonster` from a group entry does).

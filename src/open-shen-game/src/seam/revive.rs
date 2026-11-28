@@ -281,13 +281,29 @@ fn transfer_finished(world: &mut World, event: &TransferFinished) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_player_core::team::{TeamId, TeamPreset, Teams};
     use open_shen_player_quest::PendingRewindMove;
-    use open_shen_types::{SceneId, Vec3};
-    use open_shen_world_combat::ReviveRules;
-    use open_shen_world_scene::enter::Entering;
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{
+        ChangeAvatarReq, EnterSceneDoneReq, EnterSceneReadyReq, PostEnterSceneReq,
+        SceneInitFinishReq,
+    };
+    use open_shen_types::{AvatarId, Guid, SceneId, Vec3};
+    use open_shen_world_combat::{HpReason, ReviveRules, kill};
+    use open_shen_world_scene::enter::{
+        Arrival, ArrivalFrom, Entering, LoginEnter, LoginEnterKind, begin_arrival,
+        begin_login_enter,
+    };
+    use open_shen_world_scene::world::set_mode;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW};
+    use crate::runtime::testing::LEVEL;
+    use crate::seam::facts::tests::{
+        ANEMO, ELECTRO, HYDRO, PYRO, obtained, resonance_pack, send_request,
+    };
 
     fn downed_guest(mode: WorldMode) -> (World, Entity) {
         let registry = testing::registry();
@@ -382,5 +398,140 @@ mod tests {
         assert_eq!(dest.scene_id, SceneId(3));
         assert_ne!(dest.pos, rewind.pos);
         assert!(world.get::<PendingRewindMove>(host).is_none());
+    }
+
+    /// `uid` restored with `ids` as its selected team, the last of them its lead.
+    fn restored_with(
+        world: &mut World,
+        registry: &Registry,
+        uid: Uid,
+        ids: &[AvatarId],
+    ) -> Vec<Entity> {
+        let role = if uid == HOST {
+            WorldRole::Owner
+        } else {
+            WorldRole::Guest
+        };
+        let player = registry
+            .restore_player(world, uid, &SaveEnvelope::default(), role)
+            .unwrap();
+        let avatars = obtained(world, player, ids);
+        let guids: Vec<Guid> = avatars
+            .iter()
+            .map(|avatar| world.get::<ObjectGuid>(*avatar).unwrap().0)
+            .collect();
+        let preset = TeamPreset {
+            last_current: guids.last().copied(),
+            avatars: guids,
+            ..TeamPreset::default()
+        };
+        let teams = Teams {
+            presets: [(TeamId::FIRST, preset)].into(),
+            current: TeamId::FIRST,
+            ..Teams::default()
+        };
+        world.entity_mut(player).insert(teams);
+
+        avatars
+    }
+
+    /// The client's four steps of `uid`'s entry under way.
+    fn entered(world: &mut World, registry: &Registry, uid: Uid) {
+        let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+        let token = world.get::<Entering>(player).unwrap().token.0;
+        let steps: [Packet; 4] = [
+            EnterSceneReadyReq {
+                enter_scene_token: token,
+                ..EnterSceneReadyReq::default()
+            }
+            .into(),
+            SceneInitFinishReq {
+                enter_scene_token: token,
+                ..SceneInitFinishReq::default()
+            }
+            .into(),
+            EnterSceneDoneReq {
+                enter_scene_token: token,
+                ..EnterSceneDoneReq::default()
+            }
+            .into(),
+            PostEnterSceneReq {
+                enter_scene_token: token,
+                ..PostEnterSceneReq::default()
+            }
+            .into(),
+        ];
+        for step in steps {
+            send_request(world, registry, uid, step);
+        }
+    }
+
+    /// L25-4: a host wiped on the share a guest's arrival cut for it is revived on that share.
+    #[test]
+    fn a_co_op_host_revived_after_its_share_died_fields_the_share_again() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::coop::plugin());
+        registrar.add(open_shen_world_combat::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let mut world = testing::world(&registry, HOST);
+        world.insert_resource(GameData(resonance_pack()));
+        world.init_resource::<ReviveRules>();
+        let team = restored_with(&mut world, &registry, HOST, &[PYRO, HYDRO, ELECTRO]);
+        let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+        set_mode(&mut world, WorldMode::Multi);
+        let login = LoginEnter {
+            kind: LoginEnterKind::Fresh,
+        };
+        begin_login_enter(&mut world, host, login).unwrap();
+        entered(&mut world, &registry, HOST);
+        assert_eq!(on_field(&world, host), team);
+
+        restored_with(&mut world, &registry, GUEST, &[ANEMO]);
+        let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+        let arrival = Arrival {
+            dest: TransferDest::Born {
+                scene_id: SceneId(3),
+            },
+            reason: TransferReason::TeamJoin,
+            from: ArrivalFrom::Elsewhere,
+        };
+        begin_arrival(&mut world, guest, arrival).unwrap();
+        entered(&mut world, &registry, GUEST);
+        let share = [team[2], team[0]];
+        assert_eq!(on_field(&world, host), share);
+        let switch = ChangeAvatarReq {
+            guid: world.get::<ObjectGuid>(team[0]).unwrap().0.0,
+            ..ChangeAvatarReq::default()
+        };
+        send_request(&mut world, &registry, HOST, switch.into());
+        assert_eq!(world.get::<ActiveTeam>(host).unwrap().current, team[0]);
+
+        let alive = |world: &World, avatar: Entity| {
+            world
+                .get::<Life>(avatar)
+                .is_some_and(|life| life.state == LifeState::Alive)
+        };
+        for avatar in share {
+            kill(&mut world, avatar, HpReason::SubMonster, None);
+            assert!(!alive(&world, avatar));
+        }
+        assert_eq!(all_dead(&mut world, host, HOST), Retcode::SUCC);
+        world
+            .resource_mut::<WallClock>()
+            .set(NOW.saturating_add(MP_REVIVE_WAIT));
+        fire_due(&mut world, &mut |_| {});
+        assert_eq!(
+            world.get::<Entering>(host).map(|entering| entering.reason),
+            Some(TransferReason::Revival)
+        );
+        entered(&mut world, &registry, HOST);
+
+        assert_eq!(on_field(&world, host), share);
+        let current = world.get::<ActiveTeam>(host).unwrap().current;
+        assert!(share.contains(&current));
+        assert!(share.iter().all(|avatar| alive(&world, *avatar)));
     }
 }

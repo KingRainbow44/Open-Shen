@@ -285,6 +285,10 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
 - `fix/proto-v72-gcg-home-ids`, owned by 074 and recovered from the 7.2 client: the 23 GCG deck
   system, duel and growth reward messages base held as plain messages (`GCGAskDuelReq`,
   `GCGStartChallengeReq`, `GCGDSDeleteDeckReq`, ...) become commands 1741 to 1763 in name order.
+- `feat/proto-v72-map-layer-and-time-lock`, owned by 059 and recovered from the 7.2 client:
+  `MapLayerInfo` (layers and groups) at `SceneDataNotify` 3 and `PlayerWorldSceneInfo` 4,
+  `GetGameTimeLockedQuestListReq` becomes command 1893, and `UnlockMapLayerGroupReq` (1894,
+  `map_layer_group_id` 1) and `UnlockMapLayerGroupRsp` (1895, `retcode` 1) are added.
 
 ### Entity ids
 
@@ -5470,3 +5474,53 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `docs/CATALOGUE.md` holds under PRO-15 to PRO-56, where their state lives (most are ticked
     there; PRO-37's is blocked on whether the 7.2 client still sends `MonsterAlertChangeNotify`).
     None was run in this task. The run task stays open and points at PRO-15.
+- [11-28-2026] (09:05:32) `feat/proto-v72-map-layer-and-time-lock` (059): `MapLayerInfo` and the
+  game time locked quest pair, by static analysis of the 7.2 client.
+  - Base: `MapLayerInfo` (`unlock_map_layer_group_list` 1, `unlock_map_layer_list` 2), carried as
+    `SceneDataNotify.map_layer_info` 3 and `PlayerWorldSceneInfo.map_layer_info` 4;
+    `GetGameTimeLockedQuestListReq` gets the stable command 1893. Lock blessed.
+  - `MapLayerInfo` is `ABJMLEPLFJG`. Its parser (0x14BCFF4D0) reads tag 8/10 into the list at
+    0x18 and tag 56/58 into the one at 0x28; the group apply (0x152914190) checks group ids
+    against 0x28 and layer ids against 0x18, so layers are 1 and groups 7, the reverse of AstaPS.
+    Field 6 (0x20) is never read and stays unmapped. `SceneDataNotify` (3377) carries it at 6
+    (`KFIJNBDGBAH`, parser 0x14B2AB640, tag 50), applied by 0x14AA4F680 to the current scene;
+    `PlayerWorldSceneInfo` at 9 (same name), applied by 0x153A4ED90 to each info's scene. Both go
+    through the map layer manager's apply (0x14FCE3DE0), which skips a missing info.
+    `PlayerEnterSceneNotify` also carries one (1964), left unmapped: no server fill.
+  - `GetGameTimeLockedQuestListReq` is 23169 (`ALEIHCNCHNL`, cmd id getter 0x148CC2100, no
+    fields), sent by 0x1507FCC70 from the Paimon menu clock entry (0x148F49210) when a client
+    switch is on. `GetGameTimeLockedQuestListRsp` is 24836 (`FGEMCOAKAHJ`, getter 0x14B0A4720):
+    its parser (0x14B0A4550) reads tag 32 into the retcode (4) and tag 56/58 into the list (7).
+    The player module's handler (0x1507EE550) raises the event the menu listener (0x148F3DFF0)
+    reads: an empty list opens the clock page.
+  - `names.toml` names the message and fields, `overrides.json` holds the two cmd ids and the
+    response's two fields (`source` client). Golden tests, each seen failing first:
+    `v72_player_world_scene_info_carries_the_map_layer_info_at_9`,
+    `v72_scene_data_notify_carries_the_map_layer_info_at_6`,
+    `v72_get_game_time_locked_quest_list_req_takes_23169`,
+    `v72_get_game_time_locked_quest_list_rsp_takes_24836_with_the_list_at_7`. Generator `--check`
+    clean. In-game: PRO-311 and QST-217, not run.
+- [11-28-2026] (10:39:35) `feat/proto-v72-map-layer-and-time-lock` (059), review fixes: the map
+  layer group unlock, and `MapLayerInfo` in 6.5 and 6.6, by static analysis of the 7.2 client.
+  - Base: `UnlockMapLayerGroupReq` (command 1894, `map_layer_group_id` 1) and
+    `UnlockMapLayerGroupRsp` (1895, `retcode` 1); `MapLayerInfo.unlock_map_layer_group_list` takes
+    the alt `unlocked_layer_group_list`. Lock blessed.
+  - `UnlockMapLayerGroupReq` is 27899 (`NIJGOFKKMFC`, cmd id getter 0x151AC87B0); its writer
+    (0x151AC8680) emits tag 16 (2) from the uint32 at 0x18. The map layer module's sender
+    (0x150414A00) fills it with a group id, called from 0x14FCE6370 when the layer the avatar has
+    walked into (the 2 s check at 0x14FCE5810) belongs to a group the client shows locked, just
+    before it sends `EnterMapLayerReq` (7526). The same module's only packet handler (0x150414C30)
+    takes 5200 and shows the int32 at 0x18 as a retcode when not 0: the dump's 5200 is
+    `GENAMBFJDCI`, one int32 at 1 under retcode's obfuscated name, so `UnlockMapLayerGroupRsp` is
+    5200 with the retcode at 1. Both in `overrides.json` (`source` client).
+  - 6.5 and 6.6 paired `MapLayerInfo` and its carriers by name but none of its fields, so they
+    sent an empty info. Their group list is named (`unlocked_layer_group_list`, 6.6 at 9, 6.5's
+    `_unlocked_layer_group_list` at 2) and now pairs through the alt; their two other lists are
+    obfuscated with nothing to tell the layers apart, so the layers stay unpaired there and are
+    not written. 7.0 pairs both by name (layers 10, groups 15) and has no golden.
+  - Golden tests, each seen failing first:
+    `v72_unlock_map_layer_group_req_takes_27899_with_the_group_at_2`,
+    `v72_unlock_map_layer_group_rsp_takes_5200_with_the_retcode_at_1`,
+    `v66_map_layer_info_carries_the_groups_at_9_and_drops_the_layers`. Generator `--check`
+    clean; the `all-versions` and `runtime-schema` build and the proto tests pass. In-game:
+    PRO-312, not run.

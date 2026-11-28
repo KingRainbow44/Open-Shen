@@ -188,8 +188,9 @@ and info hooks, and the moderation callout.
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
   World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
-  scene's forces of player-core's `SceneProgress`), written for the player on `Spawned` (empty
-  without `SceneProgress`) and on its `SceneUnlocked`, `SceneLocked` and `ForceChanged`, only when
+  scene's forces of player-core's `SceneProgress`, `map_layer_scenes` and
+  `map_layer_group_scenes`), written for the player on `Spawned` (empty without `SceneProgress`)
+  and on its `SceneUnlocked`, `SceneLocked`, `ForceChanged` and `MapLayersChanged`, only when
   changed. World-scene's `team_changed` hook (`rebuild_resonances`, official `onSceneTeamChange`):
   `FieldAvatars`, player-core's resonance `rebuild`, then world-ability's `sync_field_grants`
   over the field, before every team change's scene team update is built (step 4, `grow_field`,
@@ -531,6 +532,8 @@ and info hooks, and the moderation callout.
   world-combat. Player-core's `specified::enter_scene` is world-scene's `joining` hook, and
   `may_enter_scene` its `may_enter` hook: any transfer into a scene whose row lists specified
   avatars, none of them owned, fails with `FAIL` (official `beginEnterScene`).
+  `lead_with_the_entry` is its `joined` hook: a co-op entry that kept the share without the
+  team's lead hands the lead to the share's lead with player-core's `replace_current`.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars

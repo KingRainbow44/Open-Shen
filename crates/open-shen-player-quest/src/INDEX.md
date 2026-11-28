@@ -182,7 +182,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, the recovered `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (any value, a
-  notify per changed state), `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and
+  notify per changed state), the recovered `SET_MAP_LAYER_UNLOCK_STATE` (a layer or `;` list and
+  1 or 0, player-core's `set_map_layers`, a refusal `FAIL`), `SET_IS_FLYABLE`,
+  `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and
   `SET_IS_GAME_TIME_LOCKED` (player-core's `set_game_time_locked` and the world lock intent),
   `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`),
   `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots; that depot's
@@ -240,7 +242,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
   (official `getVideoKeyByParentQuestId`: a running parent's key, 0 when its main has none, -1
-  for a parent not running or a main without a row).
+  for a parent not running or a main without a row); 7.2's `GetGameTimeLockedQuestListReq`,
+  always an empty list, so the Paimon menu clock opens.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
@@ -351,7 +354,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
   step accepted by the Lua notify key `42`, one while the current avatar is wind, a city level, an Aranara and a schedule end step, a
   rewind entrance with a step whose fail exec rolls back to it, 70 parallel entrances on one
-  quest's finish, a take-back gadget giving, quest 398's progress counter shape (a counter live
+  quest's finish, two map layers in the city's area, a take-back gadget giving, quest 398's
+  progress counter shape (a counter live
   before its three producers, one accepted after them), stand-in feature-activity and
   feature-exploration plugins for the gate, the world intents and gadget giving changes it logs,
   main 356's glider shape (a middle step setting the glider flag, a last step ending the parent),

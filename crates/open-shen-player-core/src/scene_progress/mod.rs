@@ -1,6 +1,7 @@
 //! The scene progress a player owns: points, areas, world scene locks, forces and map marks.
 
 mod chains;
+mod map_layers;
 mod marks;
 mod persist;
 mod trees;
@@ -24,6 +25,9 @@ use crate::event::{PlayerEventKind, emit_player};
 
 pub use chains::{
     ChainNotify, GadgetChains, chain_buff, chain_level, send_owner_levels, set_chain_level,
+};
+pub use map_layers::{
+    MapLayers, map_layer_group_scenes, map_layer_scenes, set_map_layers, unlock_map_layer_group,
 };
 pub use marks::{MAX_MAP_MARKS, MapMark, MapMarks, MarkOp, mark_map, notify_all_marks};
 pub use persist::SCENE_PROGRESS;
@@ -753,6 +757,7 @@ const CHAIN_RANK: LoginRank = LoginRank(600);
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
+    registrar.on_request(map_layers::on_unlock_map_layer_group);
     registrar.on_player(PlayerPhase::Login, marks::clear_deleting_scenes);
     registrar.on_player(PlayerPhase::Login, chains::init_chains);
     registrar.login_notify(CHAIN_RANK, chains::notify_all);
@@ -763,10 +768,10 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        DungeonEntryRow, DungeonTables, GadgetRow, GadgetTables, HexenzirkelTopicRow, QuestContent,
-        QuestContentType, QuestExec, QuestExecType, QuestTables, ScenePoints as PointFile,
-        SceneRow, SceneTables, SubQuestRow, TeamResonanceCond, TeamResonanceRow, TypeName,
-        WorldAreaRow, WorldLevelRow,
+        DungeonEntryRow, DungeonTables, GadgetRow, GadgetTables, HexenzirkelTopicRow,
+        MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, QuestContent, QuestContentType, QuestExec,
+        QuestExecType, QuestTables, ScenePoints as PointFile, SceneRow, SceneTables, SubQuestRow,
+        TeamResonanceCond, TeamResonanceRow, TypeName, WorldAreaRow, WorldLevelRow,
     };
     use open_shen_types::{AvatarId, DungeonId, ElementType, GadgetId, QuestId, Vec3};
 
@@ -776,6 +781,15 @@ pub(crate) mod tests {
     pub(crate) const TEYVAT: SceneId = SceneId(3);
     /// A second world scene, locked until a quest opens it.
     pub(crate) const OTHER_WORLD: SceneId = SceneId(101);
+    /// A layer whose own floor row places it in Teyvat.
+    pub(crate) const TEYVAT_LAYER: u32 = 3701;
+    /// A layer of `OTHER_WORLD` shown on `CHASM_LAYER`'s floor.
+    pub(crate) const SUB_LAYER: u32 = 10102;
+    pub(crate) const CHASM_LAYER: u32 = 10101;
+    pub(crate) const UNPLACED_LAYER: u32 = 999;
+    pub(crate) const TEYVAT_GROUP: u32 = 37;
+    pub(crate) const CHASM_GROUP: u32 = 101;
+    pub(crate) const UNPLACED_GROUP: u32 = 999;
     /// A dungeon without the persistent subtype, as in the 7.2 pack.
     pub(crate) const DUNGEON: SceneId = SceneId(20116);
     /// Like 7.2 scene 4: its row allows marks and deletes them.
@@ -865,10 +879,15 @@ pub(crate) mod tests {
             element_type: ElementType::Wind,
             ..area(1, WorldAreaType::Level1, 1, 0)
         };
+        let other_world_area = WorldAreaRow {
+            scene_id: OTHER_WORLD,
+            ..area(201, WorldAreaType::Level1, 20, 0)
+        };
         let areas = vec![
             statue_area,
             area(101, WorldAreaType::Level2, 1, 1),
             area(102, WorldAreaType::Level2, 1, 2),
+            other_world_area,
         ];
         let scene = |id, scene_type| SceneRow {
             id,
@@ -910,10 +929,35 @@ pub(crate) mod tests {
             world_areas: Table::from_rows("areas", areas).unwrap(),
             world_levels: Table::from_rows("world levels", world_levels).unwrap(),
             map_areas: Table::from_rows("map areas", map_areas).unwrap(),
+            map_layers: Table::from_rows("map layers", map_layer_rows()).unwrap(),
+            map_layer_floors: Table::from_rows("map layer floors", map_layer_floors()).unwrap(),
+            map_layer_groups: Table::from_rows("map layer groups", map_layer_groups()).unwrap(),
             team_resonances: Table::from_rows("resonances", team_resonances()).unwrap(),
             hexenzirkel_topics: Table::from_rows("topics", hexenzirkel_topics()).unwrap(),
             ..SceneTables::default()
         }
+    }
+
+    fn map_layer_rows() -> Vec<MapLayerRow> {
+        let layer = |id, floor_id| MapLayerRow { id, floor_id };
+        vec![
+            layer(TEYVAT_LAYER, TEYVAT_LAYER),
+            layer(CHASM_LAYER, CHASM_LAYER),
+            layer(SUB_LAYER, CHASM_LAYER),
+        ]
+    }
+
+    fn map_layer_floors() -> Vec<MapLayerFloorRow> {
+        let floor = |id, group_id| MapLayerFloorRow { id, group_id };
+        vec![
+            floor(TEYVAT_LAYER, TEYVAT_GROUP),
+            floor(CHASM_LAYER, CHASM_GROUP),
+        ]
+    }
+
+    fn map_layer_groups() -> Vec<MapLayerGroupRow> {
+        let group = |id, area_id_list| MapLayerGroupRow { id, area_id_list };
+        vec![group(TEYVAT_GROUP, vec![1]), group(CHASM_GROUP, vec![20])]
     }
 
     /// The rows behind `PLOT_DOOR` and `DOMAIN`.

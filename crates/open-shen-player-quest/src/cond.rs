@@ -443,7 +443,8 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 3] = [
+    const RECOVERED_EXECS: [QuestExecType; 4] = [
+        QuestExecType::SetMapLayerUnlockState,
         QuestExecType::BatchSetQuestVar,
         QuestExecType::SetOpenStateV2,
         QuestExecType::BatchSetOpenState,

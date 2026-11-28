@@ -79,6 +79,18 @@ pub(crate) fn on_get_video_key(
     }
 }
 
+/// The 7.2 Paimon menu clock opens only on an empty list; no exec keeps a per-main lock yet.
+pub(crate) fn on_get_game_time_locked_quest_list(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: wire::GetGameTimeLockedQuestListReq,
+) -> wire::GetGameTimeLockedQuestListRsp {
+    wire::GetGameTimeLockedQuestListRsp {
+        retcode: Retcode::SUCC.0,
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,5 +188,16 @@ mod tests {
             (unknown.retcode, unknown.parent_quest_id),
             (Retcode::FAIL.0, never_accepted.0)
         );
+    }
+
+    #[test]
+    fn the_game_time_locked_quest_list_is_empty_with_a_quest_running() {
+        let mut harness = Harness::with_live_quest();
+        let ctx = harness.ctx();
+
+        let req = wire::GetGameTimeLockedQuestListReq::default();
+        let rsp = on_get_game_time_locked_quest_list(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp, wire::GetGameTimeLockedQuestListRsp::default());
     }
 }

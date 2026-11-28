@@ -168,13 +168,14 @@ pub(crate) fn pool_candidates(
             continue;
         };
         let point = free.remove(at);
-        // Official builds a fresh `MonsterParam`, so the pool row's drop never carries over.
+        // Official's fresh `MonsterParam` leaves out the pool row's drop and guest ban.
         let mut candidate = MonsterScript {
             config_id: point.config_id,
             pos: point.pos,
             rot: point.rot,
             drop_id: None,
             drop_tag: None,
+            guest_ban_drop: 0,
             ..monster.clone()
         };
         if !spec.affix.is_empty() {
@@ -574,6 +575,7 @@ mod tests {
             vision_level: None,
             tag,
             kill_score: 0,
+            guest_ban_drop: 0,
         }
     }
 
@@ -645,6 +647,23 @@ mod tests {
             ([9].as_slice(), None)
         );
         assert_eq!(bits[0].affix, [7]);
+    }
+
+    #[test]
+    fn pool_candidates_leave_the_pool_rows_guest_ban_off() {
+        let banned = MonsterScript {
+            guest_ban_drop: 63,
+            ..monster(1, 0)
+        };
+
+        let candidates = pool_candidates(
+            &[banned],
+            &[point(10, 0)],
+            &BTreeSet::new(),
+            &spec(PointFilter::Any, false, &[]),
+        );
+
+        assert_eq!(candidates[0].guest_ban_drop, 0);
     }
 
     fn tide(candidates: u32, total: u32, min_alive: u32, max_alive: u32) -> PoolMonsterTide {

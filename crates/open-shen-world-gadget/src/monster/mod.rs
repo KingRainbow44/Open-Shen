@@ -40,6 +40,7 @@ use tracing::warn;
 use crate::client::sight_visibility;
 use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, insert_authority_prefs, insert_config_tags, vision_level};
+use crate::guest_ban::GuestBanDrop;
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
 use crate::weapon::init_weapon;
@@ -267,6 +268,10 @@ pub(crate) fn spawn_monster_as(
     world
         .entity_mut(monster)
         .insert((state, BornPos(spawn.pos), slots, kill_score));
+    let ban = script.map(|script| script.guest_ban_drop);
+    if let Some(ban) = ban.filter(|ban| *ban != 0) {
+        world.entity_mut(monster).insert(GuestBanDrop(ban));
+    }
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
@@ -619,6 +624,7 @@ mod tests {
             vision_level: None,
             tag: 0,
             kill_score: 0,
+            guest_ban_drop: 0,
         }
     }
 

@@ -692,6 +692,8 @@ mod tests {
             group_id,
             config_id: ConfigId(1),
             owners: vec![OWNER],
+            script_drop_owners: vec![OWNER],
+            kill_drop_owners: vec![OWNER],
             kind: MonsterKind::Unknown,
             drop: None,
             drop_tag: None,

@@ -225,6 +225,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (07:50:38) A dated line under the post-3.4 quest, talk and watcher server types
   entry: the recordings that decide `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`
   and `UNLOCK_AVATAR_TEAM_V2` (059, `feat/player-quest-post34-execs`).
+- [11-28-2026] (09:05:32) A dated line under the post-3.4 quest, talk and watcher server types
+  entry: `SET_MAP_LAYER_UNLOCK_STATE`'s scene is client data, so its recording only confirms
+  (059, `feat/proto-v72-map-layer-and-time-lock`).
+- [11-28-2026] (10:39:35) A dated line under the post-3.4 quest, talk and watcher server types
+  entry: the map layer group unlock and the relock of a default layer to record (059,
+  `feat/proto-v72-map-layer-and-time-lock`).
 
 ## Entries
 
@@ -669,6 +675,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   above. Surround drops wait on it.
 - `[11-20-2026]` 049: subfield drops stand in every player in the creature's scene for
   `getDropSurroundPlayers`, a superset of the unrecovered range; none in the scene drops nothing.
+- `[11-28-2026]` 049 recheck: still unrecovered. The 3.4 decompile lacks `loadConfig`, where the
+  getter's member is filled. Every 3.4 const row has a name, and the only one naming a kill drop
+  is `CONST_VALUE_KILL_DROP_EXP_CONFIG` (63), one value of 100 in 3.4 and in 7.2; nothing
+  decompiled reads it by name, so it is a candidate only. Official uses the one surround list for
+  every drop, banned or not: `Monster::dropDie` (script and excel drops, `owner_player_vec` taken
+  from it), `dropChangeHp`, `Gadget::dropDie` and the subfield drop. When the scene owner is in
+  simulation (`Player::getIsInSimulation`) the list is his current avatar alone, range unread.
+  Our stand-ins (killer and engaged players, killer else world owner, every scene player) stay
+  until the range lands. The recording above settles the candidate: a co-op sharer past 100 or a
+  non-sharer inside it rules it out.
 
 ### Item output limits
 
@@ -1200,6 +1216,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     and, while held, run a V2 unlock (14008's 1400807 finish); `AvatarTeamUpdateNotify` (down,
     29481) and `SceneTeamUpdateNotify` (down, 1144) there mean it releases any quest lock, none
     that it releases only a V2 one.
+- [11-28-2026] `SET_MAP_LAYER_UNLOCK_STATE` is built (059,
+  `feat/proto-v72-map-layer-and-time-lock`): the 7.2 client places each layer in a scene itself,
+  so the scene is not server data. Its recording above now checks the build: the layer in scene
+  3's `unlock_map_layer_list`, and whether `unlock_map_layer_group_list` (never sent) moves.
+- [11-28-2026] (10:39:35) Groups are sent now (059, same branch): the asked-for ones and those of
+  the quest-unlocked layers. Add to the recording above: walk into a layer area of a locked group
+  and record `UnlockMapLayerGroupReq` (up, 27899), `UnlockMapLayerGroupRsp` (down, 5200) and the
+  next `PlayerWorldSceneInfoListNotify`, for the retcode and whether the group is listed there.
+  And through main 7013 (its "2401 0" on a layer only ever relocked, so one the client unlocks by
+  default), record the same three notifies: the packet, if any, that hides a default layer.
 
 ### Random tasks and encounter quests
 

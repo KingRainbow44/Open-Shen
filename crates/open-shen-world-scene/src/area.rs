@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    EnterWorldAreaReq, EnterWorldAreaRsp, PlayerWorldSceneInfo, PlayerWorldSceneInfoListNotify,
-    SceneForceLockNotify, SceneForceUnlockNotify,
+    EnterWorldAreaReq, EnterWorldAreaRsp, MapLayerInfo, PlayerWorldSceneInfo,
+    PlayerWorldSceneInfoListNotify, SceneForceLockNotify, SceneForceUnlockNotify,
 };
 use open_shen_resources::{SceneTables, Table, WorldAreaRow, WorldAreaType};
 use open_shen_types::{Retcode, SceneId, SceneType, Uid, Vec3};
@@ -52,6 +52,7 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
         .map(|scene_id| {
             let unlocked = state.main_scene == Some(scene_id)
                 || facts.is_some_and(|facts| facts.unlocked_scenes.contains(&scene_id));
+            let map_layer_info = facts.and_then(|facts| map_layer_info(facts, scene_id));
             PlayerWorldSceneInfo {
                 scene_id: scene_id.0,
                 is_locked: !unlocked,
@@ -59,6 +60,7 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
                     .into_iter()
                     .map(|tag| tag.0)
                     .collect(),
+                map_layer_info,
                 ..PlayerWorldSceneInfo::default()
             }
         })
@@ -67,6 +69,22 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
         info_list,
         ..PlayerWorldSceneInfoListNotify::default()
     }
+}
+
+/// The 7.2 client adds its default layers to the list and shows only the listed groups.
+fn map_layer_info(facts: &SceneUnlockFacts, scene_id: SceneId) -> Option<MapLayerInfo> {
+    let layers = facts.map_layers.get(&scene_id);
+    let groups = facts.map_layer_groups.get(&scene_id);
+    if layers.is_none() && groups.is_none() {
+        return None;
+    }
+
+    let list = |ids: Option<&BTreeSet<u32>>| ids.into_iter().flatten().copied().collect();
+    Some(MapLayerInfo {
+        unlock_map_layer_list: list(layers),
+        unlock_map_layer_group_list: list(groups),
+        ..MapLayerInfo::default()
+    })
 }
 
 /// Official `broadcastPlayerWorldSceneInfoListNotify`: this world, then the owner's loaded home.
@@ -82,6 +100,10 @@ pub(crate) fn broadcast_world_scene_list(world: &mut World, except: Option<Uid>)
 pub struct SceneUnlockFacts {
     pub unlocked_scenes: BTreeSet<SceneId>,
     pub forces: BTreeMap<SceneId, BTreeSet<u32>>,
+    /// Every scene holding a map layer, with its unlocked ones.
+    pub map_layers: BTreeMap<SceneId, BTreeSet<u32>>,
+    /// The same scenes, with the map layer groups each shows.
+    pub map_layer_groups: BTreeMap<SceneId, BTreeSet<u32>>,
 }
 
 /// Official `Scene::unlock_info_.unlocked_force_set` of a scene no save keeps; dies with it.
@@ -276,9 +298,12 @@ pub(crate) fn resend_unlock_facts(
     let shown = shown.unwrap_or_default().0;
     world.entity_mut(player).insert(ShownUnlocks(now.clone()));
 
-    // Official sends the list only for scene locks and unlocks, never on entry or force change.
+    // Official resends only on scene (un)locks, not entry or force; 7.2 layers ride along.
     let big = world.resource::<WorldOwner>().kind == WorldKind::Big;
-    if big && !first && now.unlocked_scenes != shown.unlocked_scenes {
+    let moved = now.unlocked_scenes != shown.unlocked_scenes
+        || now.map_layers != shown.map_layers
+        || now.map_layer_groups != shown.map_layer_groups;
+    if big && !first && moved {
         let except = world
             .get::<ScenePresence>(player)
             .is_none()
@@ -810,6 +835,71 @@ mod tests {
             .map(|(to, notify)| (to, notify.force_id_list))
             .collect();
         assert_eq!(locks, [(in_scene(big_world), vec![4])]);
+    }
+
+    #[test]
+    fn scene_info_list_carries_each_layer_scene_s_layers_and_groups() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let layers = |world: &World| -> Vec<(u32, Option<MapLayerInfo>)> {
+            world_scene_info_list(world)
+                .info_list
+                .into_iter()
+                .map(|info| (info.scene_id, info.map_layer_info))
+                .collect()
+        };
+        assert_eq!(layers(&harness.world), [(3, None), (5, None)]);
+
+        let facts = SceneUnlockFacts {
+            map_layers: [(SceneId(3), [3701, 2901].into())].into(),
+            map_layer_groups: [
+                (SceneId(3), [37].into()),
+                (testing::LOCKED_WORLD, BTreeSet::new()),
+            ]
+            .into(),
+            ..SceneUnlockFacts::default()
+        };
+        harness.world.entity_mut(owner).insert(facts);
+
+        let main = MapLayerInfo {
+            unlock_map_layer_list: vec![2901, 3701],
+            unlock_map_layer_group_list: vec![37],
+            ..MapLayerInfo::default()
+        };
+        let locked = MapLayerInfo::default();
+        assert_eq!(layers(&harness.world), [(3, Some(main)), (5, Some(locked))]);
+    }
+
+    #[test]
+    fn a_map_layer_or_group_change_resends_the_scene_list() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(SceneUnlockFacts::default());
+        harness.settle();
+        harness.clear_sent();
+
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
+        facts.map_layers.insert(SceneId(3), [3701].into());
+        harness.settle();
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
+        facts.map_layer_groups.insert(SceneId(3), [37].into());
+        harness.settle();
+
+        let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
+        let main = |index: usize| {
+            let info = lists[index]
+                .1
+                .info_list
+                .iter()
+                .find(|info| info.scene_id == 3);
+            info.and_then(|info| info.map_layer_info.clone()).unwrap()
+        };
+        assert_eq!(lists.len(), 2);
+        assert_eq!(main(0).unlock_map_layer_list, [3701]);
+        assert_eq!(main(1).unlock_map_layer_group_list, [37]);
     }
 
     #[test]

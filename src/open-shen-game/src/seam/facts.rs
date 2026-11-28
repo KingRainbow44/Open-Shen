@@ -3,7 +3,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_match::facts::MatchFacts;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_core::scene_progress::{ScenePoints, SceneProgress};
+use open_shen_player_core::scene_progress::{
+    ScenePoints, SceneProgress, map_layer_group_scenes, map_layer_scenes,
+};
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_core::team::resonance;
 use open_shen_types::{SceneId, Uid};
@@ -70,6 +72,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::SceneUnlocked { .. }
             | PlayerEventKind::SceneLocked { .. }
             | PlayerEventKind::ForceChanged { .. }
+            | PlayerEventKind::MapLayersChanged
     ) {
         write_scene_unlocks(world, event.player);
     }
@@ -77,10 +80,12 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
 
 /// Written on spawn even with no `SceneProgress`, as world-scene's first write sends no list.
 fn write_scene_unlocks(world: &mut World, player: Entity) {
-    let facts = world
+    let mut facts = world
         .get::<SceneProgress>(player)
         .map(|progress| scene_unlock_facts(progress.iter()))
         .unwrap_or_default();
+    facts.map_layers = map_layer_scenes(world, player);
+    facts.map_layer_groups = map_layer_group_scenes(world, player);
     if world.get::<SceneUnlockFacts>(player) != Some(&facts) {
         world.entity_mut(player).insert(facts);
     }
@@ -207,6 +212,7 @@ pub(crate) mod tests {
 
     use open_shen_player_core::avatar::{AddNotify, by_id, obtain};
     use open_shen_player_core::basic::time::set_paused;
+    use open_shen_player_core::event::emit_player;
     use open_shen_player_core::team::specified::set_scene_team;
     use open_shen_player_core::team::{TeamId, TeamPreset, Teams};
     use open_shen_proto::Packet;
@@ -297,6 +303,7 @@ pub(crate) mod tests {
         let expected = SceneUnlockFacts {
             unlocked_scenes: [SceneId(101)].into(),
             forces: [(SceneId(3), [7].into()), (SceneId(101), [4, 5].into())].into(),
+            ..SceneUnlockFacts::default()
         };
         assert_eq!(scene_unlock_facts(scenes), expected);
     }
@@ -304,6 +311,7 @@ pub(crate) mod tests {
     #[test]
     fn a_player_without_scene_progress_gets_empty_unlock_facts() {
         let mut world = bare_world();
+        world.insert_resource(GameData(resonance_pack()));
         let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
         write_scene_unlocks(&mut world, host);
 
@@ -601,6 +609,17 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_map_layer_change_rewrites_the_unlock_facts_through_the_route() {
+        let (registry, mut world, host) = settled_host();
+        world.entity_mut(host).remove::<SceneUnlockFacts>();
+
+        emit_player(&mut world, host, PlayerEventKind::MapLayersChanged);
+        testing::emitted::<PlayerEvent>(&mut world, &registry);
+
+        assert!(world.get::<SceneUnlockFacts>(host).is_some());
+    }
+
+    #[test]
     fn matching_a_lone_host_into_multiplayer_puts_it_in_co_op() {
         let (_, mut world, host) = settled_host();
         assert!(!facts(&world, host).in_mp());
@@ -820,7 +839,7 @@ pub(crate) mod tests {
     }
 
     /// Runs `uid`'s request through its registered handler, queues the answer and settles.
-    fn send_request(world: &mut World, registry: &Registry, uid: Uid, req: Packet) {
+    pub(crate) fn send_request(world: &mut World, registry: &Registry, uid: Uid, req: Packet) {
         let Some(Handler::Request(handler)) = registry.handler(req.kind()) else {
             panic!("no request handler for {:?}", req.kind());
         };

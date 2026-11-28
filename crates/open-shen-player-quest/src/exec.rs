@@ -353,6 +353,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::OptionalRevivalTeam,
         world::optional_revival_team,
     ),
+    recovered(
+        QuestExecType::SetMapLayerUnlockState,
+        player::set_map_layer_unlock_state,
+    ),
     recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
     recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
     recovered(

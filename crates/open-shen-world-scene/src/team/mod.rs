@@ -144,12 +144,43 @@ fn next_field(
     field_avatars(team, current, allowed)
 }
 
+/// Official mp `initEnterSceneAvatar`: the share, led by `current` if in it, else by its first.
+pub(crate) fn entry_field(
+    share: &[Entity],
+    team: &[Entity],
+    current: Entity,
+    allowed: u32,
+    in_mp: bool,
+) -> (Vec<Entity>, Entity) {
+    let full = usize::try_from(allowed)
+        .unwrap_or(usize::MAX)
+        .min(team.len());
+    let fits = share.len() >= full && share.iter().all(|avatar| team.contains(avatar));
+
+    match share.first() {
+        Some(&first) if in_mp && fits => {
+            let lead = if share.contains(&current) {
+                current
+            } else {
+                first
+            };
+            (resized_field(share, lead, allowed), lead)
+        }
+        _ => (field_avatars(team, current, allowed), current),
+    }
+}
+
 pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
     if world.resource::<WorldState>().owner == uid {
         Host::Yes
     } else {
         Host::No
     }
+}
+
+/// A guest, or the host of a `Multi` world, even alone in it.
+pub(crate) fn field_in_mp(world: &World, uid: Uid) -> bool {
+    world_host(world, uid) == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi
 }
 
 /// The player's avatars on the field, in slot order.
@@ -225,7 +256,7 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     };
     let players = field_players(world);
     let host = world_host(world, uid);
-    let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
+    let in_mp = field_in_mp(world, uid);
     let allowed = allowed_avatars_now(world, players, host);
     let held = on_field(world, player);
     let desired = next_field(&held, &team.avatars, current, allowed, in_mp);
@@ -307,7 +338,7 @@ pub fn grow_field(world: &mut World, player: Entity) {
         return;
     };
     let host = world_host(world, uid);
-    let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
+    let in_mp = field_in_mp(world, uid);
     if !in_mp || world.get::<Entering>(player).is_some() {
         return;
     }
@@ -877,6 +908,53 @@ mod tests {
         let reordered = [team[1], team[0], team[2], team[3]];
         assert_eq!(next_field(&team, &reordered, team[0], 4, true), team);
         assert_eq!(next_field(&team, &reordered, team[0], 4, false), reordered);
+    }
+
+    #[test]
+    fn an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it() {
+        let team = entities(4);
+        let share = [team[2], team[0]];
+
+        assert_eq!(
+            entry_field(&share, &team, team[0], 2, true),
+            (share.to_vec(), team[0])
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[1], 2, true),
+            (share.to_vec(), team[2])
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[1], 1, true),
+            (vec![team[2]], team[2])
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[0], 1, true),
+            (vec![team[0]], team[0])
+        );
+    }
+
+    #[test]
+    fn an_entry_fields_the_team_solo_or_without_a_share_that_fits_it() {
+        let team = entities(4);
+        let share = [team[2], team[0]];
+        let head = vec![team[0], team[1]];
+
+        assert_eq!(
+            entry_field(&share, &team, team[1], 2, false),
+            (head.clone(), team[1])
+        );
+        assert_eq!(
+            entry_field(&[], &team, team[0], 2, true),
+            (head.clone(), team[0])
+        );
+        assert_eq!(
+            entry_field(&share, &team[1..], team[1], 2, true).0,
+            [team[1], team[2]]
+        );
+        assert_eq!(
+            entry_field(&share, &team, team[0], 4, true),
+            (team.clone(), team[0])
+        );
     }
 
     #[test]

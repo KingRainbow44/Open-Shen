@@ -166,6 +166,33 @@ pub struct MapAreaRow {
     pub map_area_state: MapAreaState,
 }
 
+/// `MapLayerExcelConfigData`: one map layer, placed by the floor row its `floor_id` names.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MapLayerRow {
+    pub id: u32,
+    #[serde(rename = "FIKANFFDGGJ")]
+    pub floor_id: u32,
+}
+
+/// `MapLayerFloorExcelConfigData`: one floor of a map layer group.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MapLayerFloorRow {
+    pub id: u32,
+    #[serde(rename = "KDDJALFKDCH")]
+    pub group_id: u32,
+}
+
+/// `MapLayerGroupExcelConfigData`: one map layer group and the level 1 areas it covers.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MapLayerGroupRow {
+    pub id: u32,
+    #[serde(rename = "FGPPGFADOCH")]
+    pub area_id_list: Vec<u32>,
+}
+
 /// Rows without a `mapAreaState` start closed, as official `initMapAreaInfoOnLogin` reads them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MapAreaState {
@@ -435,6 +462,27 @@ impl Row for WorldAreaRow {
 }
 
 impl Row for MapAreaRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for MapLayerRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for MapLayerFloorRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for MapLayerGroupRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id

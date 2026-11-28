@@ -11,6 +11,7 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::ids::InScene;
 
+use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::monster::Monster;
 use crate::monster::death::drop_owners;
 use crate::monster::summon::BanAllDrop;
@@ -33,7 +34,7 @@ pub struct MonsterHpDropped {
     pub origin: DropOrigin,
     pub monster_id: MonsterId,
     pub drop: DropId,
-    /// The engaged players, else the world owner.
+    /// The engaged players, else the world owner; with the script's ban, the world owner only.
     pub owners: Vec<Uid>,
 }
 
@@ -106,6 +107,10 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     world.entity_mut(monster).insert(DroppedHpPercent(lowest));
 
     let owners = drop_owners(world, monster, None);
+    let owners = drop_players(world, monster, GuestBanDrop::MONSTER_DROP_HP, owners);
+    if owners.is_empty() {
+        return;
+    }
     let reason = ActionReasonType::MONSTER_CHANGE_HP;
     let Some(mut origin) = drop_origin(world, monster, owners[0], reason) else {
         return;
@@ -154,11 +159,14 @@ mod tests {
         AttackResult, CombatInvocationsNotify, CombatInvokeEntry, EvtBeingHitInfo, ForwardType,
         GadgetBornType,
     };
+    use std::collections::BTreeSet;
+
     use open_shen_types::Vec3;
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
-    use crate::testing::{Harness, OWNER, SLIME, SLIME_HP_DROPS};
+    use crate::monster::alert::MonsterAlert;
+    use crate::testing::{GUEST, Harness, OWNER, SLIME, SLIME_HP_DROPS};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -384,5 +392,41 @@ mod tests {
         }
 
         assert_eq!(harness.log(), ["7 hp 100 90", "7 hp 90 89"]);
+    }
+
+    #[test]
+    fn a_guest_banned_hp_drop_goes_to_the_world_owner_even_when_only_the_guest_is_engaged() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, guest_ban_drop = 16, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let owner_avatar = harness.enter(OWNER, scene, AT);
+        harness.add_guest();
+        let guest_avatar = harness.enter(GUEST, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        let both = MonsterAlert(BTreeSet::from([owner_avatar, guest_avatar]));
+        harness.world.entity_mut(monster).insert(both);
+
+        hit(&mut harness, monster, 30.0);
+        let guest_only = MonsterAlert(BTreeSet::from([guest_avatar]));
+        harness.world.entity_mut(monster).insert(guest_only);
+        hit(&mut harness, monster, 30.0);
+
+        let owners: Vec<Vec<Uid>> = harness
+            .events::<MonsterHpDropped>()
+            .into_iter()
+            .map(|dropped| dropped.owners)
+            .collect();
+        assert_eq!(owners, [[OWNER], [OWNER]]);
+        assert_eq!(
+            harness.world.get::<DroppedHpPercent>(monster),
+            Some(&DroppedHpPercent(50.0))
+        );
     }
 }

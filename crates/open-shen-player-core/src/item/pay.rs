@@ -52,8 +52,9 @@ pub fn check_equipment_cost(
         if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
             return Err(Retcode::EQUIP_IS_LOCKED);
         }
+        // Official `checkSubItemBatch` turns `Equip::checkConsume`'s 653 into -1.
         if world.get::<EquippedBy>(entity).is_some() {
-            return Err(Retcode::EQUIP_HAS_BEEN_WEARED);
+            return Err(Retcode::FAIL);
         }
         equipment.push(entity);
     }
@@ -432,7 +433,7 @@ mod tests {
         let wearer = harness.world.spawn_empty().id();
         harness.world.entity_mut(entity).insert(EquippedBy(wearer));
         let result = check_equipment(&harness, &[guid]);
-        assert_eq!(result.unwrap_err(), Retcode::EQUIP_HAS_BEEN_WEARED);
+        assert_eq!(result.unwrap_err(), Retcode::FAIL);
     }
 
     #[test]

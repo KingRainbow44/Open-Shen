@@ -1038,6 +1038,11 @@ Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (
   - unit-tested: player-core `only_mist_open_map_areas_start_open`, `a_changed_map_area_keeps_its_state_over_its_row_and_tells_the_world`, `open_all_opens_every_row_with_one_notify`, `changed_map_areas_round_trip`
   - see also: WLD-22
   - [x] **In-game:** open the map on a fresh account; only the `MistOpen` map areas are uncovered.
+- [x] **ACC-293** Map layer groups: the 7.2 client sends `UnlockMapLayerGroupReq` on walking into a layer whose group it shows locked; the group is kept and saved, answered with retcode 0 (a group the pack places in no scene `FAIL`), and the scene list is resent with it. Every layer scene's info lists the asked-for groups and those of the quest-unlocked layers, an empty info included, so a player going home drops the owner's layers. A guest's own change reaches its client on its next return home, as a scene unlock does.
+  - unit-tested: player-core `a_group_unlocks_once_and_an_unplaced_one_is_refused`, `the_group_request_answers_with_the_unlock_retcode`, `every_layer_scene_is_listed_with_its_unlocked_layers_and_shown_groups`, `unlocked_map_layers_and_groups_round_trip`, `emptied_map_layers_restore_as_absent_and_list_the_same_scenes`; world-scene `scene_info_list_carries_each_layer_scene_s_layers_and_groups`, `a_map_layer_or_group_change_resends_the_scene_list`; resources `a_map_layer_lies_in_the_scene_of_its_group_s_first_level_one_area`
+  - see also: QST-290, PRO-312
+  - [ ] **In-game:** on a fresh account, walk into an underground area whose map has a layer toggle (The Chasm's mines in scene 3); the gate trace shows `UnlockMapLayerGroupReq` (27899) with the group, `UnlockMapLayerGroupRsp` (5200) with retcode 0, then `PlayerWorldSceneInfoListNotify` (29592) listing the group in that scene's `unlock_map_layer_group_list`; the map shows the group's layer toggle, and it is still shown after a relog.
+  - [ ] **In-game:** a guest with no map layer groups joins a host who has unlocked one, opens the map there, then goes home; at home the map no longer shows the host's group toggle.
 
 ### 1.37 Gadget chain levels and wood
 Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), game (seam `tree.rs`). Plans: 057, 053, 032. Milestone: M8.
@@ -1462,7 +1467,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
     `every_finished_transfer_emits_transfer_finished`,
     `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
-  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
   - [x] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
@@ -4391,7 +4396,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
 - [ ] **WLD-250** Ore veins and other subfield sources drop their subfield items (iron chunks,
   crystals) up to their maximum count.
   - partial: `drop_subfield` and the `DropSubfield` action built / inert on the 7.2 pack, which
-    carries no subfield overlay; no per-player daily count or guest ban (049 task)
+    carries no subfield overlay; no per-player daily count (049 task); guest ban: WLD-408
   - unit-tested: world-gadget `an_ore_vein_drops_its_subfield_up_to_its_max_count`,
     `an_entity_without_a_row_or_a_listed_name_drops_nothing`,
     `the_drop_follows_the_entity_level_band`,
@@ -5415,7 +5420,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
   - unit-tested: world-gadget `both_alert_paths_ignore_a_monster_without_an_ai_config`,
     `both_alert_paths_ignore_a_friendly_monster`; resources
     `a_monster_config_reads_its_ai_friendliness_and_one_without_reads_zero`
-  - [ ] **In-game:** in co-op, the guest walks up to a wild boar (monster 28020301,
+  - [x] **In-game:** in co-op, the guest walks up to a wild boar (monster 28020301,
     friendliness 1) until it runs off, never hitting it, then the host kills it; only the host
     gets its Raw Meat (a hilichurl that noticed the guest drops for both, WLD-309).
 
@@ -5525,6 +5530,27 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     the watcher's mixin with no predicates); the Achievements menu shows 82229 complete.
   - [x] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
     kill; achievement 82229 completes for both players.
+- [x] **WLD-408** A group monster's or gadget's script `guest_ban_drop` keeps co-op guests out of
+  the drops its bits name (monster: script drop 2, excel kill drop 4, HP drops 16, subfield 32;
+  gadget: death drop 1, subfield 2): only the world owner gets them, engaged or not, and nobody
+  when the owner is out of the entity's scene (the stand-in for official's unrecovered drop
+  range); a banned subfield then counts nothing.
+  - partial: death, HP and subfield drops built / bit 8 waits on activity drops
+  - unit-tested: lua `monsters_and_gadgets_read_their_guest_ban_drop_absent_as_zero`;
+    world-gadget `each_guest_ban_bit_keeps_its_own_death_drop_to_the_world_owner`,
+    `a_guest_killed_banned_monster_drops_for_the_idle_world_owner_beside_it`,
+    `a_guest_banned_death_drop_with_the_world_owner_out_of_the_scene_goes_to_nobody`,
+    `a_guest_ban_leaves_a_lone_world_owner_every_drop`,
+    `a_guest_banned_hp_drop_goes_to_the_world_owner_even_when_only_the_guest_is_engaged`,
+    `a_guest_banned_gadget_drop_goes_to_the_world_owner_only`,
+    `a_guest_banned_subfield_drops_for_the_world_owner_only`,
+    `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`; world-group
+    `pool_candidates_leave_the_pool_rows_guest_ban_off`; game
+    `a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop`
+  - [ ] **In-game:** in co-op, both players go to group 133003082 (scene 3, near x 1824,
+    z -1538) and run `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
+    (`guest_ban_drop` 63) without ever being noticed while the guest pulls and kills it; the
+    guest gets no drop, the host does. 82001 is one-off: one run per host world.
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
@@ -6402,7 +6428,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina wheel is about a third full, not empty.
 - [x] **CMB-136** Each avatar the entry revive touched has its HP and life state told to the owner after the login burst; the current avatar's HP also goes to the other players viewing it, after the owner's (official `notifyProp`).
   - unit-tested: world-combat `an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst`, `a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched`, `an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst`, `the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp`
-  - [x] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
+  - [ ] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.
@@ -6701,7 +6727,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** in co-op, the host accepts a join and holds Zhongli's E before the guest's loading screen clears; once in, the guest sees the Jade Shield shell and its rotating stone fragments around the host's Zhongli, not only the stele and its ground wave.
   - [x] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then the guest joins; the guest sees the host's avatar in the same pose.
   - [x] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then the guest joins; the guest sees the mage's shield bar.
-  - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
+  - [x] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
   - [x] **In-game:** in co-op, both players in the world, the host's Zhongli at constellation 2 uses his burst within 40 m of the guest; the guest's own avatar shows the Jade Shield shell (only this burst path shields other teams, the plain skill shield stays on the caster's team). 7.2 draws no shield segment on an avatar's HP bar, the caster's own included.
   - [x] **In-game:** in co-op, the host uses Zhongli's burst near the guest; the guest sees the meteor fall.
   - [x] **In-game:** in co-op, the host's Zhongli at constellation 2 uses his burst within 40 m of
@@ -7154,8 +7180,8 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
   - [x] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest leaves the world, then the host enters another domain; the entry is not refused.
 - [x] **DUN-48** Inside a co-op domain each member fields exactly the avatars picked on the lobby panel (the seam's quest team lock), and leaving gives back each player's own pre-domain co-op party.
   - unit-tested: world-dungeon `chosen_avatars_keep_each_members_filled_slots_that_still_exist`, `the_entry_team_keeps_a_player_who_left_and_survives_a_reset`
-  - [x] **In-game:** in co-op, both players pick avatars on the team panel other than their field party (two slots each), press ready and enter; inside, each player fields exactly their picks. Leaving the domain, each player's own co-op party is back.
-  - [x] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself, take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping one avatar on the domain panel, then both leave from the pause menu; back in A's world B fields the party it had before the domain, not its selected team's first avatars, and A fields its own pre-domain party.
+  - [ ] **In-game:** in co-op, both players pick avatars on the team panel other than their field party (two slots each), press ready and enter; inside, each player fields exactly their picks. Leaving the domain, each player's own co-op party is back.
+  - [ ] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself, take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping one avatar on the domain panel, then both leave from the pause menu; back in A's world B fields the party it had before the domain, not its selected team's first avatars, and A fields its own pre-domain party.
 - [x] **DUN-49** The candidate team's activity and gallery checks (an activity dungeon's lobby): the create refuses while a gallery runs in the host's scene (`ANY_GALLERY_STARTED`); for the eight official activity kinds the create and each invitee run the activity check (the activity open; an effigy V2 level whose day is reached), a refused invitee gets no invite and a refused Hachi invitee is listed invalid.
   - partial: the gallery check, the activity open check, the effigy V2 level check / each other kind's own stage, map and unlock checks (062 keeps no such state; fleur fair's section row has no 7.2 `dungeonId`), the Theatre Mechanicus invite check (no mechanicus player state)
   - unit-tested: world-dungeon `a_running_gallery_in_the_scene_refuses_the_create`, `an_activity_kind_create_answers_the_activity_refusal`, `a_dungeon_of_no_activity_kind_skips_the_activity_check`, `an_invitee_refused_by_the_activity_check_gets_no_invite`, `a_refused_hachi_invitee_is_listed_invalid`, `the_candidate_activity_check_runs_for_the_eight_official_kinds`; feature-activity `an_activity_dungeon_needs_its_activity_open`, `an_effigy_v2_dungeon_needs_a_level_whose_day_is_reached`, `a_dungeon_of_no_candidate_activity_kind_is_refused`
@@ -7651,6 +7677,10 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>`, `quest finish 600713 @<uid>`, then `quest finish 600801 @<uid>` and `quest finish 600802 @<uid>` (`SET_OPEN_STATE_V2` 6001 to 1); an `OpenStateChangeNotify` carries open state 6001 at 1, and the login `OpenStateUpdateNotify` still does after a relog.
   - [ ] **In-game:** `quest accept 602410 --force @<uid>` then `quest finish 602410 @<uid>` (`SET_OPEN_STATE_V2` 6001 to 1, then 6002 to 1); two `OpenStateChangeNotify`, 6001 at 1 then 6002 at 1.
   - [ ] **In-game:** `quest accept 602220 --force @<uid>` then `quest finish 602220 @<uid>` (`BATCH_SET_OPEN_STATE` 6310, 6309, 6308 and 6303 to 1); four `OpenStateChangeNotify` in that order, each at 1 (fewer if the client had opened one already), and after a relog the login `OpenStateUpdateNotify` holds all four at 1.
+- [x] **QST-290** The recovered `SET_MAP_LAYER_UNLOCK_STATE` unlocks (1) or relocks (0) a map layer or a `;` list, a layer the pack places in no scene refusing the whole list; each layer scene's `PlayerWorldSceneInfo` carries its unlocked layers and their groups, and a set that moves a layer resends the list. The 7.2 client adds its own default layers to the list, so a relock of one of those is not shown.
+  - unit-tested: player-quest `set_map_layer_unlock_state_unlocks_a_list_and_relocks_one`, `set_map_layer_unlock_state_refuses_an_unplaced_layer_and_a_bad_flag`; player-core `map_layers_unlock_and_relock_with_one_event_per_moving_set`, `a_set_that_moves_nothing_writes_no_layers_and_tells_no_one`, `a_layer_in_no_scene_refuses_the_list_and_writes_nothing`; game `a_map_layer_change_rewrites_the_unlock_facts_through_the_route`; proto-v72 `v72_player_world_scene_info_carries_the_map_layer_info_at_9`
+  - see also: ACC-293
+  - [ ] **In-game:** `quest accept 7719213 --force @<uid>` then `quest finish 7719213 @<uid>` (`SET_MAP_LAYER_UNLOCK_STATE` layer 3701 to 1); the gate trace shows `PlayerWorldSceneInfoListNotify` (29592) whose scene 3 info carries 3701 in `unlock_map_layer_list` and its group 37 in `unlock_map_layer_group_list`; on the map, layer 3701's floor shows as unlocked and group 37's layer toggle is shown, and after a relog the login list still carries both.
 - [x] **QST-218** `SET_IS_FLYABLE` lets the player glide.
   - [x] **In-game:** on a fresh account in Act I's 356, finish step 35604 (`SET_IS_FLYABLE` 1); the glider opens on the next jump from a height.
 - [x] **QST-219** `SET_IS_WEATHER_LOCKED` locks or unlocks the weather.
@@ -12409,7 +12439,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - blocked: prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles)
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
-  - [ ] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
+  - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
 
 ### 13.2 Applying, accepting and joining a world
 Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`, login transfer), gate, node. Plans: 033, 027, 028, 031, 041. Milestone: M6.
@@ -12441,7 +12471,7 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
 - [x] **MP-14** Admission rechecks the host when the guest arrives: an allowance lasts 60 s (`enter_ttl_ms`), two guests for the last slot admit one, a host gone or alone in a dungeon fails the join with `JoinPlayerFailNotify` and the guest loads into its own world; a host in a dungeon with guests is joined where it left the big world.
   - unit-tested: game `an_allowed_guest_is_admitted_once`, `the_allowance_is_valid_for_sixty_seconds`, `the_allowance_expires_after_the_enter_ttl`, `two_guests_for_the_last_slot_admit_only_one`, `a_host_leaving_or_alone_in_a_dungeon_fails_the_join`, `a_host_in_a_dungeon_with_guests_is_joined_where_it_left_the_big_world`, `a_missing_host_sends_the_guest_home_with_join_player_fail`
   - see also: ACC-250, ACC-251
-  - [ ] **In-game:** B accepts A's request, then enters a domain before A arrives; A's client shows the join failure and A loads into A's own world.
+  - [x] **In-game:** B accepts A's request, then enters a domain before A arrives; A gets `JoinPlayerFailNotify` and loads into A's own world without a failure text (the 7.2 client has no text for any join-failure code).
 - [x] **MP-15** The join is announced as official: `PlayerPreEnterMpNotify` ("trying to join") to the others on arrival, `WorldPlayerInfoNotify` and the world chat's enter line only at the guest's `SceneInitFinishReq`, then the first guest turns the world multiplayer (`WorldDataNotify`) and jumps the host in place.
   - unit-tested: game `an_arrival_tells_the_others_only_who_is_entering`, `every_world_enter_tells_everyone_who_is_here_and_the_guest_its_enter_line`, `the_first_guest_switches_the_world_to_multi_and_jumps_the_host_in_place`, `the_first_guest_entering_is_announced_before_the_mode_switch_and_the_host_jump`, `the_others_get_the_enter_line_once_at_the_guests_enter_done`, `the_guest_gets_its_enter_line_at_init_finish_and_the_host_after_both_entries`, `a_hint_is_a_system_line_from_the_player_on_the_world_channel`
   - see also: WLD-17, WLD-27
@@ -12454,7 +12484,7 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
 - [x] **MP-17** A guest that never finishes loading into the host's world is timed out by the official 300 s slot timer: the others get the TIMEOUT, no "has joined" or leave line, and the guest is sent to its own world.
   - unit-tested: game `a_guest_gone_before_its_world_enter_raises_no_leave_and_times_out_after_300_s`, `a_guest_still_unentered_after_300_s_times_out_and_leaves_without_a_leave_line`, `a_guest_arriving_again_gets_a_fresh_300_s_slot`
   - [ ] **In-game:** with two 7.2 clients, B accepts A and A's client stays connected on the loading screen into B's world for five minutes without finishing it (its `SceneInitFinishReq` held back); B's "trying to join" notice ends then, B gets no "has joined" line, and A is moved to A's own world.
-  - [ ] **In-game:** with two 7.2 clients, B accepts A and A's client is killed on the loading screen into B's world; B's "trying to join" notice ends five minutes after A started loading (not at the two minute hold), B gets no "has joined" or leave line, and B can still edit its team.
+  - [x] **In-game:** with two 7.2 clients, B accepts A and A's client is killed on the loading screen into B's world; B's "trying to join" notice ends five minutes after A started loading (not at the two minute hold), B gets no "has joined" or leave line, and B can still edit its team.
 - [x] **MP-18** A guest whose client dies is held for the 120 s reconnect hold, its avatar still in the host's world; logging in again within the hold lands it back in the host's world (also mid-arrival).
   - unit-tested: game `a_disconnected_guest_keeps_its_slot_for_the_120_s_hold`, `a_held_guest_logging_in_again_lands_back_in_the_hosts_scene`, `a_guest_held_mid_arrival_logs_in_again_into_that_arrival`, `a_guest_held_before_its_first_entry_logs_in_again_at_the_host`, `a_guest_whose_session_closes_before_attach_is_held_and_never_turns_the_world_multi`
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in again within two minutes loads into B's world next to B.
@@ -12483,10 +12513,13 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
   - [x] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
-  - [ ] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves, it stands still again.
-- [x] **MP-24** A co-op player whose whole team dies sees the "Down" screen and is revived 5 s later (`rebornTeam`) at the nearest waypoint the host unlocked, since the 7.2 co-op down screen has no revive button.
+- [x] **MP-24** A co-op player whose whole team dies sees the "Down" screen and is revived 5 s later (`rebornTeam`) at the nearest waypoint the host unlocked, since the 7.2 co-op down screen has no revive button. The revive, like every co-op entry into a world scene, fields the player's co-op share again (official `initEnterSceneAvatar` reads the world's scene team), not its team's first avatars.
+  - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`
+  - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
   - see also: WLD-20, WLD-303, CMB-6
-  - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar standing. Repeat with the host's team.
+  - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
+    - FAIL 2026-11-28 L25-4: the down screen, the 5 s wait and the waypoint were right, but the reborn `SceneTeamUpdateNotify` fielded the first two avatars of each player's selected team (guest Zhongli + Kaeya came back as Zhongli + Bennett, host Venti + Klee as Venti + Arlecchino). Fixed for rerun: an entry in co-op now keeps the share held in the scene, or the one held in the last world scene left, as official.
+  - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
   - see also: WLD-22
   - [x] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and the guest can teleport to one of them.
@@ -13275,7 +13308,7 @@ Crates: ecs. Plans: 020, 021, 030. Milestones: M1, M6.
 - [x] **PLT-153** A guest moved into a host's world keeps its own state: world-owner tags stay undecoded and byte for byte, objects a part not loaded may own stay disabled and are saved back, and links the guest could not resolve are written back.
   - unit-tested: ecs `a_guest_leaves_world_owner_tags_undecoded`, `a_guest_keeps_its_world_owner_blobs_byte_for_byte_across_a_move`, `an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data`, `a_guest_disabled_object_is_whole_again_once_its_owner_part_loads`, `a_guest_with_an_unresolved_link_still_saves_its_changes`, `a_player_moved_between_two_worlds_keeps_its_links`, `extract_removes_the_whole_tree_and_its_index_entries`, `timers_owned_by_an_extracted_player_never_fire`
   - [ ] **In-game:** as a guest in a co-op world, change the team and obtain an avatar, log out, then log in alone; the team change and the new avatar are both kept.
-  - [ ] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon equipped; the guest avatar appears in the host world holding that weapon, and after returning home the weapon is still equipped.
+  - [x] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon equipped; the guest avatar appears in the host world holding that weapon, and after returning home the weapon is still equipped.
 - [x] **PLT-154** Leaving hooks run before the extract snapshot; a failed snapshot keeps the player in the world.
   - unit-tested: ecs `leaving_hooks_run_before_the_extract_snapshot`, `a_failed_extract_snapshot_keeps_the_player`, `spawned_hooks_run_after_every_tag_is_loaded`, `changes_made_by_spawned_hooks_are_saved`
 - [x] **PLT-155** Only the allowed `bevy_ecs` subset is used (messages, observers and reflection banned by `clippy.toml`).
@@ -13932,6 +13965,9 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - [ ] **In-game:** start a quest step that plays a cutscene; the gate trace shows `CutSceneBeginNotify` (21974), `CutSceneFinishNotify` (25299) and `CutSceneEndNotify` (29046), none undecodable, and control returns after the cutscene.
 - [x] **PRO-200** Script-driven client tips, guides, sounds and effects decode on their 7.2 ids: `ShowCommonTipsNotify` (9157), `CloseCommonTipsNotify` (5764), `ShowClientGuideNotify` (23660), `ShowClientTutorialNotify` (21174), `ScenePlayerSoundNotify` (22378), `LuaEnvironmentEffectNotify` (25685), `PerformOperationNotify` (7546), `LuaSetOptionNotify` (24883), `NormalUidOpNotify` (8577), `DungeonShowReminderNotify` (20868). Behaviour: WLD-171, WLD-173, WLD-169.
   - [ ] **In-game:** enter a group whose script shows a common tip and a client guide (a tutorial puzzle); the gate trace shows `ShowCommonTipsNotify` (9157), `CloseCommonTipsNotify` (5764) and `ShowClientGuideNotify` (23660), none undecodable, and the tip shows and closes.
+- [x] **PRO-311** The Paimon menu clock's `GetGameTimeLockedQuestListReq` (23169) is answered by `GetGameTimeLockedQuestListRsp` (24836) with an empty list (field 7) and retcode 0 (field 4), which opens the clock page; official 3.4 has neither message.
+  - unit-tested: proto-v72 `v72_get_game_time_locked_quest_list_req_takes_23169`, `v72_get_game_time_locked_quest_list_rsp_takes_24836_with_the_list_at_7`; player-quest `the_game_time_locked_quest_list_is_empty_with_a_quest_running`
+  - [ ] **In-game:** open the Paimon menu and pick the clock; if the gate trace shows `GetGameTimeLockedQuestListReq` (23169), it is answered by `GetGameTimeLockedQuestListRsp` (24836) and the clock page opens with no hint (a 7.2 client switch decides whether the request is sent at all).
 - [x] **PRO-201** Server announcements and messages decode on their 7.2 ids: `ServerAnnounceNotify` (2228), `ShowMessageNotify` (25545).
   - [x] **In-game:** run `announce <text>` from the console; the gate trace shows `ServerAnnounceNotify` (2228) and the banner shows the text.
 
@@ -14351,6 +14387,9 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [x] **In-game:** open the map's domain popup; the gate trace shows `GetDailyDungeonEntryInfoRsp` (27460), never undecodable, and the popup lists today's domains.
 - [x] **PRO-250** Seal battles end and multistage plays decode on their 7.2 ids: `SealBattleEndNotify` (3720), `MultistagePlayInfoNotify` (23302), `MultistagePlayStageEndNotify` (9751), `MultistagePlayEndNotify` (26192). Behaviour: WLD-350, WLD-345.
   - [ ] **In-game:** finish the seal battle of scene 3 group 133001106; the gate trace shows `SealBattleEndNotify` (3720), never undecodable, and the reward chest appears; in a multistage play, each stage ends with `MultistagePlayStageEndNotify` (9751).
+- [x] **PRO-312** The 7.2 map layer group unlock decodes and answers on its ids: `UnlockMapLayerGroupReq` (27899, the group at 2) and `UnlockMapLayerGroupRsp` (5200, the retcode at 1); 6.5 and 6.6 carry `MapLayerInfo`'s groups (`unlocked_layer_group_list`) but not its layers, whose fields are unnamed there. Behaviour: ACC-293.
+  - unit-tested: proto-v72 `v72_unlock_map_layer_group_req_takes_27899_with_the_group_at_2`, `v72_unlock_map_layer_group_rsp_takes_5200_with_the_retcode_at_1`; proto-v66 `v66_map_layer_info_carries_the_groups_at_9_and_drops_the_layers`
+  - [ ] **In-game:** walk into a map layer area whose group is locked; the gate trace shows `UnlockMapLayerGroupReq` (27899) decoded and answered by `UnlockMapLayerGroupRsp` (5200), neither undecodable.
 
 ### 15.14 Gadget wheel and portable waypoints
 Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M8.
@@ -14966,7 +15005,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** pick difficulty 1 and a team of two own characters, leaving the other slots empty (and a boss, if the page asks for one), and confirm; the server answers 28510 with retcode 0 and the client enters dungeon 20003 (scene 30002); difficulty 4 enters dungeon 20000. A team holding a character the player does not own is refused with 14276 and nothing is entered, and confirming again from inside the fight is refused with 14271.
     - FAIL 2026-11-28 lead25: confirm on Normal sent `LeyLineChallengeConfirmTeamReq` with `difficulty` 1 and no teams, 28510 came back with retcode 0 and the client entered dungeon 20003 (scene 30002); the client showed no team picker and the domain's exit button sent nothing, so the refusals and difficulty 4 were not reachable.
   - [ ] **In-game:** clear the boss; the Stygian Onslaught settle page shows the clear time (counted from the fight's start, not the loading) and a new record. A second client, a friend of the first, opens its profile: the Stygian Onslaught part shows the medal of the hardest difficulty cleared this season and that clear's time, as `GetPlayerSocialDetailRsp` carries them at 37 and 38 with this season's schedule id (5269013 in November 2026) at 39; a friend with no clear this season shows the part empty. Let the team fall in another run, or leave it: the settle page shows a failed run (26544 with `is_succ` false) and no record is kept.
-  - [ ] **In-game:** enter difficulty 1, then leave the domain by teleport (`tp 977 261 -196 3`); `DungeonSettleNotify` result 3 is followed by 26544 with `is_succ` false and no record is kept.
+  - [x] **In-game:** enter difficulty 1, then leave the domain by teleport (`tp 977 261 -196 3`); `DungeonSettleNotify` result 3 is followed by 26544 with `is_succ` false and no record is kept.
   - [ ] **In-game:** on a pack with the 7.2.0 overlay's inferred cond groups, finish quest 39604 and relog; activity 5269's `meet_cond_list` in `GetActivityInfoRsp` holds 5269001, and intro quest 71670's talk takes its cond-met branch.
 - [ ] **FUT-13** Stellar Reunion as 7.2 has it: eligibility, sign-in, missions and their watchers, privileges such as the resin discount.
   - blocked: client recovery (the 7.2 Stellar Reunion messages and client logic)

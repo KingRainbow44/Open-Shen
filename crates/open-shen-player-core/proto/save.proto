@@ -248,6 +248,10 @@ message SceneProgressCompBin {
   map<uint32, uint32> gadget_chains = 4;
   // Official `obtained_wood_type_list`: tree types that dropped wood.
   repeated uint32 obtained_wood_types = 5;
+  // Map layer ids a quest unlocked.
+  repeated uint32 unlocked_map_layers = 6;
+  // Map layer groups the client asked to unlock.
+  repeated uint32 unlocked_map_layer_groups = 7;
 }
 
 message ScenePointsBin {

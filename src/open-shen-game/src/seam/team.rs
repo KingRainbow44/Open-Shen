@@ -5,8 +5,8 @@ use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
-    TeamId, add_backup, change_avatar, choose_team, del_backup, lock, rename, set_mp_team,
-    set_up_team, specified,
+    TeamId, add_backup, change_avatar, choose_team, del_backup, lock, rename, replace_current,
+    set_mp_team, set_up_team, specified,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
@@ -20,8 +20,9 @@ use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
 use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::team::{
-    Host, OnField, allowed_avatars_now, current_avatar, field_players_counting,
+    Host, OnField, allowed_avatars_now, current_avatar, field_players_counting, on_field,
 };
+use tracing::debug;
 
 use super::scene::retcode;
 
@@ -30,6 +31,7 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.may_enter.push(may_enter_scene);
         hooks.joining.push(specified::enter_scene);
+        hooks.joined.push(lead_with_the_entry);
     });
     r.on_request(set_up_avatar_team);
     r.on_request(choose_cur_avatar_team);
@@ -40,6 +42,24 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(change_mp_team_avatar);
     r.on_event(counters_after_scene_init);
     r.on_event(counters_after_team_change);
+}
+
+/// A co-op entry led by its share's first, the team's lead outside it, hands the lead over.
+fn lead_with_the_entry(world: &mut World, player: Entity) {
+    let Some(lead) = current_avatar(world, player) else {
+        return;
+    };
+    let field = on_field(world, player);
+    let on = world
+        .get::<ActiveTeam>(player)
+        .is_some_and(|team| field.contains(&team.current));
+    if on {
+        return;
+    }
+
+    if let Err(retcode) = replace_current(world, player, lead) {
+        debug!("{player} could not lead with {lead} on entry: {retcode:?}");
+    }
 }
 
 fn counters_after_scene_init(world: &mut World, event: &SceneInitFinished) {
@@ -260,4 +280,83 @@ pub(super) fn dead_avatars(world: &mut World) -> Vec<Entity> {
             state.is_some_and(|state| state != LifeState::Alive)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::team::{TeamPreset, Teams};
+    use open_shen_types::{EntityCategory, EntityId};
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::team::CurrentAvatar;
+    use open_shen_world_scene::world::{WorldMode, set_mode};
+
+    use super::*;
+    use crate::coop::testing::{self, HOST};
+    use crate::seam::facts::tests::{ELECTRO, HYDRO, PYRO, obtained, resonance_pack};
+
+    /// The host in a multiplayer world on a team of three led by the second.
+    fn host_led_by_the_second() -> (World, Entity, Vec<Entity>) {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        world.insert_resource(GameData(resonance_pack()));
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let team = obtained(&mut world, host, &[PYRO, HYDRO, ELECTRO]);
+        let guids: Vec<Guid> = team
+            .iter()
+            .map(|avatar| world.get::<ObjectGuid>(*avatar).unwrap().0)
+            .collect();
+        let preset = TeamPreset {
+            last_current: Some(guids[1]),
+            avatars: guids,
+            ..TeamPreset::default()
+        };
+        let teams = Teams {
+            presets: [(TeamId::FIRST, preset)].into(),
+            current: TeamId::FIRST,
+            ..Teams::default()
+        };
+        world.entity_mut(host).insert(teams);
+        set_mode(&mut world, WorldMode::Multi);
+
+        let (mut react, limits) = (registry.build_react(), SettleLimits::default());
+        settle(&mut world, registry.routes(), &mut react, limits);
+        assert_eq!(world.get::<ActiveTeam>(host).unwrap().current, team[1]);
+
+        (world, host, team)
+    }
+
+    /// `field` in slot order, `lead` its current avatar, as an entry leaves them.
+    fn place_field(world: &mut World, team: &[Entity], field: &[Entity], lead: Entity) {
+        for avatar in team {
+            world
+                .entity_mut(*avatar)
+                .remove::<(OnField, CurrentAvatar)>();
+        }
+        for (slot, avatar) in (0..).zip(field) {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(slot) + 1).unwrap();
+            let on_field = OnField { slot, weapon_id };
+            world.entity_mut(*avatar).insert(on_field);
+        }
+        world.entity_mut(lead).insert(CurrentAvatar);
+    }
+
+    #[test]
+    fn an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it() {
+        let (mut world, host, team) = host_led_by_the_second();
+        place_field(&mut world, &team, &[team[0], team[2]], team[0]);
+
+        lead_with_the_entry(&mut world, host);
+
+        assert_eq!(world.get::<ActiveTeam>(host).unwrap().current, team[0]);
+    }
+
+    #[test]
+    fn an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone() {
+        let (mut world, host, team) = host_led_by_the_second();
+        place_field(&mut world, &team, &[team[0], team[1]], team[0]);
+
+        lead_with_the_entry(&mut world, host);
+
+        assert_eq!(world.get::<ActiveTeam>(host).unwrap().current, team[1]);
+    }
 }
