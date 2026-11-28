@@ -155,6 +155,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official 3.4 raises quest start and finish on a group only through a `NOTIFY_GROUP_LUA` exec,
   and 7302525 has none on that group (official and the 7.2 data alike), while 7302506 does. The
   check now accepts 7302506. Tests: WLD-179.
+- [ ] **L24-1** (fixed for rerun in part, needs a pack build) Main 76085's step 7608502 stuck at
+  [1,0] after talk 7608502: its finish talks 7608502 and 7608511 are exclusive by quest global
+  vars 7605202 to 7605204 (any at 0 under `LOGIC_A_AND_ETCOR`, all at 1), which plan 080's B7 rule
+  missed as it read begin conds only under AND and one var at a time. The rule now runs as shape
+  kind D12 and 13 steps, 7608502 among them, take `LOGIC_OR` in the resource pack's
+  `fix/quest-finish-comb-var-branches` (080, 11-28 entry). Still open: the drink plot
+  (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
+  official 3.4 drops such progress as the server does, so their accept waits on a recording (079);
+  7608503's finish list still reads AND. Tests: QST-94.
 
 ## 2. Unbuilt work
 
