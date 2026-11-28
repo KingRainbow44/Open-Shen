@@ -2608,11 +2608,11 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   `ToTheMoonLeaveSceneReq`), which the 7.2 client sends once a service sat idle and repeats every
   3 s until answered, get retcode 0 (7.2 only; official 3.4 has no such pair).
   - see also: PRO-299
-  - [ ] **In-game:** stand in the open world until the gate trace shows `ToTheMoonLeaveSceneReq` on
+  - [x] **In-game:** stand in the open world until the gate trace shows `ToTheMoonLeaveSceneReq` on
     6151; it is answered once by `ToTheMoonLeaveSceneRsp` on 6112 with retcode 0 and not repeated
     every 3 s, and the next flying monster's path query is preceded by `ToTheMoonEnterSceneReq` on
     6191.
-  - [ ] **In-game:** stay in the realm until the gate trace shows `PathfindingLeaveSceneReq` on
+  - [x] **In-game:** stay in the realm until the gate trace shows `PathfindingLeaveSceneReq` on
     2343; it is answered once by `PathfindingLeaveSceneRsp` on 2359 with retcode 0 and not repeated
     every 3 s.
 
@@ -7922,8 +7922,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (task B12)
   - partial: steps with an accept row / 30 steps with no accept row in 26 mains wait on their accept data (079 "Quest accept data")
   - see also: QST-93, QST-106, QST-107
-  - [ ] **In-game:** main 24018 (Other Duties) at 2401805, on a pack built with the B12 rows: `quest accept 2401801 --force @<uid>` (2401802 to 2401804 too if no commission offers them) and talk to Semaine (npc 5085) until 2401805 is accepted; giving 2401801 opens (`GivingRecordChangeNotify`), and with one of items 101233, 101235 or 101236 in the bag Semaine offers the hand-in talk (2401810), and handing the item in finishes 2401805.
-  - [ ] **In-game:** main 25022 (Tending to a Tepetlisaurus: In Search of a Recipe) at 2502202, on a pack built with the B12 rows: `quest accept 2502201 --force @<uid>` and talk to Cazcal (npc 14267, talk 2502201); 2502202 is accepted, giving 2502001 opens, Hora (npc 14268) offers talk 2502202, and handing in one of items 101236, 101211 or 100031 finishes 2502202.
+  - [x] **In-game:** main 24018 (Other Duties) at 2401805, on a pack built with the B12 rows: `quest accept 2401801 --force @<uid>` (2401802 to 2401804 too if no commission offers them) and talk to Semaine (npc 5085) until 2401805 is accepted; giving 2401801 opens (`GivingRecordChangeNotify`), and with one of items 101233, 101235 or 101236 in the bag Semaine offers the hand-in talk (2401810), and handing the item in finishes 2401805.
+  - [x] **In-game:** main 25022 (Tending to a Tepetlisaurus: In Search of a Recipe) at 2502202, on a pack built with the B12 rows: `quest accept 2502201 --force @<uid>` and talk to Cazcal (npc 14267, talk 2502201); 2502202 is accepted, giving 2502001 opens, Hora (npc 14268) offers talk 2502202, and handing in one of items 101236, 101211 or 100031 finishes 2502202.
 - [ ] **QST-284** Quest accept audit B13: the steps of one `subIdSet` that the rules split are co-accepted (R10), and a step feeding a counter the rows accepted only once that counter finished is co-accepted with the counter (R11), so neither leaves an accept cycle (`Inferred` rows); official 3.4 co-accepts 188 of the 197 sets the seed serializes and accepts 452 of 456 such producers before their counter finishes; 65 rows over 9 mains.
   - plan: 080 (task B13)
   - partial: 9 mains with a cycle or a split set / anchor loops, rowless finding steps, rowless anchors of other kinds, talk gates with no anchor, 601, 70065, 74131, 76101 and 40140's 4014013 stay in 080's C1 (079 "Quest accept data")
@@ -14008,7 +14008,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** finish quest 35725 (it enables global watcher row 1026, `ENTER_AIRFLOW`) and ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` on 682 with 1026 at 4, then the client's `WatcherEventNotify` on 29994 for 1026.
 - [x] **PRO-83** Quest item givings and bargains decode: `ItemGivingReq` (3192, giving 2, guid map 7, items 10) with `Rsp` (4706), and `BargainOfferPriceReq` (29926, price 11, bargain 15) answered on 3140.
   - unit-tested: proto-v72 `v72_item_giving_req_is_3192_with_the_items_at_10_the_guid_map_at_7_and_the_giving_at_2`, `v72_bargain_offer_price_req_is_29926_with_the_price_at_11_and_the_bargain_at_15`
-  - [ ] **In-game:** hand the asked items to an NPC in a quest giving; the gate trace shows `ItemGivingReq` on 3192 with the giving at 2 and the items at 10, answered by `ItemGivingRsp` on 4706, and the quest step finishes.
+  - [x] **In-game:** hand the asked items to an NPC in a quest giving; the gate trace shows `ItemGivingReq` on 3192 with the giving at 2 and the items at 10, answered by `ItemGivingRsp` on 4706, and the quest step finishes.
   - [ ] **In-game:** offer a price in a quest bargain; the gate trace shows `BargainOfferPriceReq` on 29926 with the bargain at 15 and the price at 11, answered on 3140.
 - [x] **PRO-84** Story quest lines decode: `PersonalLineAllDataRsp` (unlockable lines 10, ongoing 13) and `UnlockPersonalLineReq` (28530, line 13) answered on 27915.
   - unit-tested: proto-v72 `v72_personal_line_all_data_rsp_lists_the_unlockable_lines_at_10_and_the_ongoing_at_13`, `v72_unlock_personal_line_req_is_28530_with_the_line_at_13`
@@ -14016,7 +14016,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-85** Sealed cutscene keys decode: `GetParentQuestVideoKeyReq` (2974, quest 2) and `Rsp` (9768) with the key as text at 4, and `ParentQuest` carrying the key text at 395.
   - unit-tested: proto-v72 `v72_get_parent_quest_video_key_req_is_2974_with_the_quest_at_2`, `v72_get_parent_quest_video_key_rsp_is_9768_without_the_video_key`, `v72_get_parent_quest_video_key_rsp_carries_the_key_text_at_4`, `v72_parent_quest_carries_the_key_text_at_395`
   - partial: the numeric `video_key` has no 7.2 field; the 7.2 client reads only the text form, which the answer fills
-  - [ ] **In-game:** start a quest with a sealed cutscene; the gate trace shows `GetParentQuestVideoKeyReq` on 2974 with the parent quest at 2, and the client accepts `GetParentQuestVideoKeyRsp` sent on 9768.
+  - [x] **In-game:** start a quest with a sealed cutscene; the gate trace shows `GetParentQuestVideoKeyReq` on 2974 with the parent quest at 2, and the client accepts `GetParentQuestVideoKeyRsp` sent on 9768.
 - [x] **PRO-86** `TribalChapterDataNotify` (27792, row id 2, state 14) and `TribalChapterUpdateNotify` (20150) carry the Natlan tribal chapters.
   - unit-tested: proto-v72 `v72_tribal_chapter_notifies_take_27792_and_20150`
   - [x] **In-game:** log in with a finished Natlan tribal chapter; the gate trace shows `TribalChapterDataNotify` sent on 27792, and Quests > Story Quests > Tribal Chronicles lists the chapter as finished, which needs the row id at 2 and the state at 14.
@@ -14042,8 +14042,8 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [x] **In-game:** open the Archive's tutorials and click an entry; the gate trace shows `SetCodexPushtipsReadReq` on 594 with the entry's codex id at 5 and the category, if sent, at 14 (logged requests omit it, so 0), answered by `SetCodexPushtipsReadRsp` on 3881.
 - [x] **PRO-154** Push tips decode: `PushTipsAllDataNotify` (26129), `PushTipsChangeNotify` (22373), `PushTipsReadFinishReq` (23199, tip 3) with `PushTipsReadFinishRsp` (24454) and `GetPushTipsRewardReq` (24813) with `GetPushTipsRewardRsp` (9626). Behaviour: QST-153, QST-154.
   - unit-tested: proto-v72 `v72_single_field_requests_read_their_recovered_numbers`
-  - [ ] **In-game:** on a fresh account, open an unread tip in Archive > Tutorials, then leave the page; the gate trace shows `ViewCodexReq` on 27775 and `SetCodexPushtipsReadReq` on 594, answered by `PushTipsChangeNotify` on 22373 (state 2, then 3), and after a relog `PushTipsAllDataNotify` on 26129 lists the tip as read. The 7.2 client never sends `PushTipsReadFinishReq`, also not when a popped tip closes.
-  - [ ] **In-game:** in the same run, `ViewCodexRsp` lists the read tips in `push_tips_reward_list` and `ItemAddHintNotify` (reason 43) adds their reward to the bag; the 7.2 client sends no `GetPushTipsRewardReq`.
+  - [x] **In-game:** on a fresh account, open an unread tip in Archive > Tutorials, then leave the page; the gate trace shows `ViewCodexReq` on 27775 and `SetCodexPushtipsReadReq` on 594, answered by `PushTipsChangeNotify` on 22373 (state 2, then 3), and after a relog `PushTipsAllDataNotify` on 26129 lists the tip as read. The 7.2 client never sends `PushTipsReadFinishReq`, also not when a popped tip closes.
+  - [x] **In-game:** in the same run, `ViewCodexRsp` lists the read tips in `push_tips_reward_list` and `ItemAddHintNotify` (reason 43) adds their reward to the bag; the 7.2 client sends no `GetPushTipsRewardReq`.
 - [x] **PRO-92** `QuestProgressUpdateNotify` carries `fail_progress_list`, so the quest failure counter shows: finish at 6 and fail at 10, and `Quest` finish at 10 and fail at 11 (009 field audit batch 7).
   - unit-tested: proto-v72 `v72_quest_progress_update_notify_carries_the_finish_progress_at_6_and_the_fail_progress_at_10`, `v72_quest_carries_the_finish_progress_at_10_and_the_fail_progress_at_11`
   - [ ] **In-game:** fail a timed quest step once (let a quest challenge's timer run out) and look at the quest tracker; it shows the failure count, from `QuestProgressUpdateNotify`'s fail list.
