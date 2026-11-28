@@ -13336,9 +13336,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - [x] **In-game:** on a pack built with 018's 7.2 binout name maps, log in fresh and enter the big world; the team entity's ability list holds the six `TeamAbility_*` abilities and the server log has no `AbilityInvocationFailNotify` for the team entity.
   - [x] **In-game:** in co-op, the guest fights a hilichurl camp with a sword avatar (Skirk: skill, normal attacks, burst) until it gains energy from its hits; the host sees the energy effect and the server log has no `AbilityInvocationFailNotify` for `Avatar_Attack_ReviveEnergy`.
   - plan: 017, 018, 044, 045
-- [ ] **PLT-172** `LevelEntity` and `dungeonAbilities` read under 7.2 rename tables recovered from the client.
-  - partial: `LevelEntity` reads by alias / the pack tool's 7.2 rename table for `LevelEntity` and `dungeonAbilities` is not written
-  - blocked: client recovery (`LevelEntity` and `dungeonAbilities` binout keys)
+- [x] **PLT-172** `LevelEntity`'s three ability lists read under their 7.2 keys by alias, and the dungeon list stays empty: 7.2 ships no `dungeonAbilities` key (3.4's is empty), so no rename table is left to write (018).
+  - unit-tested: resources `ability_lists_read_under_the_7_2_keys`
 - [x] **PLT-173** Server-only overlay tables load from the pack's `Server/` folder when present and empty when absent, each refusing unknown keys and ids the excel lacks with an error naming its file and row; one bullet per overlay family follows.
   - unit-tested: resources `a_pack_without_the_vision_overlay_loads_it_empty`, `a_vision_overlay_with_a_typo_fails_the_load`, `a_drop_id_in_both_overlays_fails_the_load`, `a_pack_without_the_quest_accept_overlay_loads_quests_without_accept_data`, `the_daily_attendance_config_overrides_the_keys_it_names`, `a_home_group_config_with_a_typo_fails_the_load_naming_its_file`, `a_tower_override_naming_an_unknown_schedule_fails_the_load`, `the_real_pack_drop_overlays_match_the_seed`, `the_real_pack_vision_rows_match_the_seed`, `the_real_pack_world_spawn_seed_loads_its_monster_spawns`
 - [x] **PLT-264** Drop overlays: `DropTable`, `DropSubTable`, `DropMaterial` (auto-pick), `ChestDrop`, `ChestDropFix`, `MonsterDropTag`, `DropSubfield` and `EntityDropSubfield` feed monster, chest and gather drops (WLD, CMB).
