@@ -43,20 +43,21 @@ authorities read.
   event by `hashed_anim_event_id`, a gadget's damage trigger action, else the hit's
   `DamageByAttackValue`, `TriggerAttackEvent` or `TriggerAttackTargetMapEvent` site by its
   `ability_identifier`, floats through `eval`, and a bullet's `bulletWane`; none for a modifier
-  attack, a level element or global value ability, `canHitHead` or a 7.2 wane its unnamed keys leave open) and
-  `DamageHooks.mixins` (an actor's mixins in official `foreachMixin` order: `ModifyDamageMixin`
-  on `onHittingOther`, `ModifyBeHitDamageMixin` on `onBeHittingOther`, `MonsterDefendMixin` and
-  `ClampDamageReceivedMixin` on `onBeingHit`, and `ElementShieldMixin` there, which takes a hit
-  inside its `shieldAngle` of the hit's force angle to no damage, and `EliteShieldMixin` and
-  `GlobalMainShieldMixin`, which absorb such a hit by official `tryCostEliteShield` and write
-  `costShieldRatioName`); `ByTargetForwardAndSelfPosition` reads the hit's entity angle. The hit
-  keeps the client number when a listed damage mixin holds an unread key or predicate
-  (`ByHitBoxType`), an attacker holds `ModifyDamageCountMixin`, the defender holds a global sub
-  shield or a shield that heals by absorbed damage, or either holds a 7.2 mixin with no 3.4 hook that changes, absorbs or
-  rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack), or the
-  attacker's or defender's team entity holds `AreaLevelOverrideMixin` (walked as official
-  `AbilityGlobalSubShieldMixin` walks it). `DamageHooks.hit_source` runs whatever the switch: the
-  hit's ability from its caster's instance, and its modifier's applier, else the modifier owner.
+  attack, a level element or global value ability, `canHitHead` or a 7.2 wane its unnamed keys
+  leave open) and `DamageHooks.mixins` (an actor's mixins in official `foreachMixin` order:
+  `ModifyDamageMixin` on `onHittingOther`, `ModifyBeHitDamageMixin` on `onBeHittingOther`,
+  `MonsterDefendMixin` and `ClampDamageReceivedMixin` on `onBeingHit`, and `ElementShieldMixin`
+  there, which takes a hit inside its `shieldAngle` of the hit's force angle to no damage, and
+  `EliteShieldMixin` and `GlobalMainShieldMixin`, which absorb such a hit by official
+  `tryCostEliteShield` and write `costShieldRatioName`); `ByTargetForwardAndSelfPosition` reads
+  the hit's entity angle. The hit keeps the client number when a listed damage mixin holds an
+  unread key or predicate (`ByHitBoxType`), an attacker holds `ModifyDamageCountMixin`, the
+  defender holds a global sub shield or a shield that heals by absorbed damage, or either holds a
+  7.2 mixin with no 3.4 hook that changes, absorbs or rejects a hit (`DEFENDER_7_2`,
+  `ATTACKER_7_2`, audited against the whole 7.2 pack), or the attacker's or defender's team entity
+  holds `AreaLevelOverrideMixin` (walked as official `AbilityGlobalSubShieldMixin` walks it).
+  `DamageHooks.hit_source` runs whatever the switch: the hit's ability from its caster's instance,
+  and its modifier's applier, else the modifier owner.
 - `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
   `AbilityLuaCall` intent for the script side to run, resolved when the action runs (`LuaCallSrc`:
   the source or, under `isTarget`, the target, its gadget owner under the `Owner` call types,
