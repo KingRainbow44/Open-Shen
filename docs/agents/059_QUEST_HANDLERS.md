@@ -2948,3 +2948,13 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     scene gets an info now) and "Not sent: `unlock_map_layer_group_list`" (sent).
   - In-game: QST-290 (7719213, layer 3701 and its group 37 shown; moved off QST-217), ACC-293
     (walking into a locked group, and a guest going home), PRO-312 (the two ids), none run.
+- [11-28-2026] (12:12:50) `feat/proto-v72-enter-map-layer`: the 7.2 client's `EnterMapLayerReq`
+  (cmd 7526) is answered, so a layer change no longer logs an unhandled packet.
+  - Client recovery: the 2 s layer check (0x14FCE5810) sends `EnterMapLayerReq` with the layer
+    it found the avatar in (0 for none) on every change of layer, after the group unlock check;
+    the 10:39:35 entry's "then `EnterMapLayerReq`" holds for every change, a locked group or
+    not. The reply, `EnterMapLayerRsp` (8723, retcode 12), has no 7.2 client reader that was
+    found. 009 maps both (009 Progress, same date).
+  - Official 3.4 has no map layer messages, so nothing keeps the layer: player-core's
+    `on_enter_map_layer`, beside the group unlock handler, answers retcode 0 and writes nothing.
+  - In-game: PRO-313 (walking between layers in The Chasm), not run.
