@@ -469,6 +469,13 @@ pub fn leave_world(world: &mut World, player: Entity);
    the cut. A player mid-entry is skipped, since its own entry or post-enter sync fits it, and so
    is one in another scene (official deletes entities only where `isPlayerSceneTeamIdenticalToThis`
    holds); that field keeps its size through switches until its own next entry fits it.
+   In multiplayer mode the entry keeps the player's share by the team section's step 1 rule,
+   then cuts it to `allowed` with `resized_field`: the field held in this scene (a revive, a
+   same-map waypoint), else `WorldShare`, the field held in the last non-dungeon scene left.
+   Official `initEnterSceneAvatar` takes the player's avatars in the destination's scene team
+   before the selected team in mp mode; a world's scene team serves all its non-dungeon scenes
+   from `PlayerWorld` join to leave, and a dungeon has its own, empty at entry, so a domain entry
+   ignores `WorldShare` and fields the team, and leaving the domain brings the share back.
 4. `set_anchor(world, player, scene, dest.pos)` (040).
 
 `leave_scene`:
@@ -483,7 +490,8 @@ pub fn leave_world(world: &mut World, player: Entity);
    `InfoHooks::player_leaving` on the player, while the avatars still hold the field (official
    `Scene::playerLeave` runs `Player::onLeaveScene` after deleting the avatar entities, and
    048's vehicle exit reads the current avatar's guid there); avatars only lose `InScene`,
-   `OnField`, `CurrentAvatar`. Remove `LoadAnchor` and `ScenePresence`.
+   `OnField`, `CurrentAvatar`. Remove `LoadAnchor` and `ScenePresence`. Leaving a non-dungeon
+   scene writes the field left as `WorldShare` in multiplayer mode and removes it solo.
 3. Own world: write `PlayerLocation` into `OwnedScene.owner_location`.
 4. `refresh_authority` for entities the player held.
 5. `ScenePlayerInfoNotify` to the remaining players of the scene (official `playerLeave` sends no
@@ -491,7 +499,7 @@ pub fn leave_world(world: &mut World, player: Entity);
    lifetime is `WhileOccupied`, nobody is left and no player's `Entering` heads there.
 
 `leave_world` (logout, kick, transfer out): `leave_scene` with `VISION_REMOVE` if in a scene, drop
-`Entering` and `LeavingWorld` (then the scene it headed for goes under the same rule), then (039)
+`Entering`, `LeavingWorld` and `WorldShare` (then the scene it headed for goes under the same rule), then (039)
 `release_peer`; to remaining players `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify`
 without the leaver (official `PlayerWorld::playerLeave`: the player list, then
 `SceneTeam::onPlayerLeave`). Once the leaver is gone, 033's `coop::left` calls `grow_field` for
@@ -1478,3 +1486,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-28-2026] On `feat/recovered-id-behaviours`: `TransferReason::GalleryBack` (official
   `ENTER_REASON_GALLERY_BACK`, 83, vision TRANSPORT) for 051's `BackRebornGalleryReq`; the reason
   code test gained its row and was seen failing on `todo!()` first.
+- [11-28-2026] L25-4 on `fix/game-coop-reborn-keeps-mp-team` (MP-24): a co-op revive refielded
+  the first avatars of the selected team, as every entry fitted the field with `field_avatars`.
+  Official 3.4's `initEnterSceneAvatar` takes the player's avatars in the destination's scene
+  team first in mp mode, and a world's scene team keeps them from world join to leave, so
+  `place_field_avatars` now keeps the share by `next_field`'s rule and cuts it with
+  `resized_field`: the field held in the scene, else `WorldShare`, written by `leave_scene` for a
+  non-dungeon scene (removed there solo and by `leave_world`). A domain entry still fields the
+  team, as a dungeon's scene team starts empty. Not built: official also keeps the share when the
+  current avatar is outside it and picks another lead; here the entry then fields the team. Tests
+  `a_co_op_revive_in_the_same_scene_keeps_the_share`,
+  `a_co_op_move_to_another_world_scene_keeps_the_share` and
+  `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back` were seen failing first.
+  WLD-14, CMB-136 and DUN-48's co-op entry checks are unticked. Not run in-game.
