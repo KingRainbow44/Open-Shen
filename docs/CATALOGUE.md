@@ -12476,7 +12476,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
   - [x] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
-  - [ ] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves, it stands still again.
+  - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
 - [x] **MP-24** A co-op player whose whole team dies sees the "Down" screen and is revived 5 s later (`rebornTeam`) at the nearest waypoint the host unlocked, since the 7.2 co-op down screen has no revive button.
   - see also: WLD-20, WLD-303, CMB-6
   - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar standing. Repeat with the host's team.
