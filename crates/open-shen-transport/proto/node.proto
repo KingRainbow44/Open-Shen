@@ -49,6 +49,7 @@ message CommandInfo {
 message RegisterServerRsp {
   int32 retcode = 1;
   fixed64 node_incarnation = 2;
+  uint64 server_ttl_ms = 3;    // node's [node] server_ttl_ms; a heartbeat must fit twice in it
 }
 
 message ServerHeartbeatReq {

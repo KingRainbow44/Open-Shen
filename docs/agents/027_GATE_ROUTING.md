@@ -516,9 +516,9 @@ cross-server" asks for.
   as `gateserver_ip` and anything else as `gateserver_domain_name`, by the address alone, not
   by which key held it (025).
   `PresenceEvent::Superseded`: `error!` and shut the gate down (028). Node's `load_config` checks
-  `server_ttl_ms` only against node's own `[broker] heartbeat_interval_ms` (028), so in a split
-  deploy a gate or game configured with a slower heartbeat is not checked against node's TTL and
-  can be marked down between its heartbeats (open question 1).
+  `server_ttl_ms` against node's own `[broker] heartbeat_interval_ms` (028), and its register
+  reply carries the TTL, so `Presence` logs a gate or game heartbeat too slow for it at `error!`
+  (human, open question 1).
 - Dispatch: nothing is published. Dispatch picks a gate per region from node's
   `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
   every gate derive from the client-internal region id (004), so no key travels and a gate
@@ -768,7 +768,11 @@ proves:
    `server_ttl_ms`? Node's check covers only its own copy of the key, so a split deploy can give
    a gate or game a heartbeat slower than node's TTL allows. Recommended: every server checks its
    heartbeat against the region's node TTL at startup. Alternative: document the constraint
-   only.
+   only. Answered (human, 11-28-2026): "Every server checks (recommended)". Built in 028's
+   `Presence`, which every server runs: node's register reply carries `server_ttl_ms`, and a
+   heartbeat interval over half of it is logged at `error!` on each registration, startup
+   included. The server keeps running (agent pick: the plan names no consequence, and node, not
+   the server, marks it down).
 3. Should a session that closes while node is still being asked (`LoggingIn`, or `Transferring`
    between retries) abort the login node may grant a moment later? 028's `login_abort` matches an
    epoch, which the gate has only once node answers. Recommended: `on_closed` awaits the

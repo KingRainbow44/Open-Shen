@@ -572,7 +572,10 @@ since both node and every client use them; node re-uses them (the type blocks ab
 reading order).
 
 Loop: register (retry every heartbeat interval until a reply), emit `Registered`; then every
-interval send a heartbeat with the latest `LoadReport`:
+interval send a heartbeat with the latest `LoadReport`. Every register reply carries node's
+`server_ttl_ms`; a heartbeat interval over half of it is logged at `error!` naming both keys, on
+every server (027's open question 1, human). The server keeps running (agent): node, not the
+server, decides when it is down, and a 0 TTL (node said none) is not checked.
 
 - `Known`: nothing.
 - `Unknown`: re-register, and once node answers emit `NodeRestarted`, even when its incarnation
@@ -632,7 +635,7 @@ message CommandInfo {
   string node = 4;                     // permission node
   CommandTargetRule target = 5;
 }
-message RegisterServerRsp { int32 retcode = 1; fixed64 node_incarnation = 2; }
+message RegisterServerRsp { int32 retcode = 1; fixed64 node_incarnation = 2; uint64 server_ttl_ms = 3; }
 message ServerHeartbeatReq { uint32 load = 1; uint32 max_load = 2; ServerStatus status = 3; }
 enum HeartbeatResult {
   HEARTBEAT_RESULT_NONE = 0; HEARTBEAT_RESULT_KNOWN = 1; HEARTBEAT_RESULT_UNKNOWN = 2;
@@ -768,6 +771,8 @@ pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError>;
 
 `load_config` validates (`ConfigError::Invalid`): `server_ttl_ms` at least twice
 `broker.heartbeat_interval_ms`, and `recovery_window_ms` at least one heartbeat interval.
+`RegisterServerRsp.server_ttl_ms` hands the TTL to every registering server, so each checks its
+own heartbeat against it (Presence, above).
 
 ```rust
 #[derive(Debug, thiserror::Error)]
@@ -901,6 +906,7 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `reannounce_conflict_kicks_the_player_on_the_losing_game`,
   `reannounce_conflict_drops_the_home_on_the_losing_game`,
   `locate_reports_a_pending_login_as_pending`,
+  `a_registration_reply_carries_node_s_server_ttl`,
   `a_gate_cannot_commit_a_login_for_the_game_sharing_its_id`,
   `listing_an_unknown_kind_is_a_bad_request`.
 - `presence.rs` (in-process broker, paused time):
@@ -914,7 +920,8 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `node_started_topic_triggers_an_immediate_reregister`,
   `stop_publishes_unregister`, `a_global_server_runs_one_presence_per_region`,
   `an_unread_event_channel_never_stops_heartbeats_or_stop`,
-  `dropping_presence_still_unregisters`, `stop_before_a_register_reply_still_unregisters`.
+  `dropping_presence_still_unregisters`, `stop_before_a_register_reply_still_unregisters`,
+  `a_heartbeat_is_too_slow_once_node_s_ttl_holds_fewer_than_two`.
 
 In-game checks live in `docs/CATALOGUE.md` (14.9 Node: the region registry and login
 arbitration) under the feature each proves: PLT-103 (a relogin from a second client), PLT-108

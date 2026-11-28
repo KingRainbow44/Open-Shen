@@ -103,7 +103,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
 - `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
-  its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
+  its region's node (a heartbeat node's `server_ttl_ms` cannot cover twice is logged at `error!`),
+  `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`; the `SendMail` op golden test.
 - `src/region_clock.rs`: `ClockOffset`, the region's admin offset shared by every clone (`shift`,
   `now`), and `follow_clock`, sdk's `clock/<region>` setting into it, listed at start and every

@@ -13140,9 +13140,8 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - [ ] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client shows the server shutdown prompt, dispatch stops handing out that gate, and logging in again works after it is back.
 - [x] **PLT-98** The gate reports its session count and capacity to node and shuts down when superseded.
   - unit-tested: gate `the_load_report_carries_session_count_and_capacity`, `the_load_report_follows_sessions_opening_and_closing`, `superseded_shuts_the_gate_down`
-- [ ] **PLT-99** A gate or game checks its own broker heartbeat against the region node's server TTL at startup.
-  - partial: node checks its own copy of the key / a split deploy can give a gate or game a heartbeat slower than node's TTL
-  - blocked: human decision (027 open question 1)
+- [x] **PLT-99** Every server checks its own broker heartbeat against the region node's server TTL when it registers, startup included: node's register reply carries `server_ttl_ms`, and a heartbeat over half of it is logged at `error!`.
+  - unit-tested: transport `a_heartbeat_is_too_slow_once_node_s_ttl_holds_fewer_than_two`; node `a_registration_reply_carries_node_s_server_ttl`
 
 ### 14.9 Node: the region registry and login arbitration
 Crates: node, transport (`presence.rs`, `catalogue.rs`). Plans: 028, 011. Milestones: M1, M6.

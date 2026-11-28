@@ -330,9 +330,11 @@ impl Node {
         );
         // Before the reply, so a watcher subscribed after it never sees this up.
         self.publish_changes(changes, &context).await;
+        let server_ttl = self.store.config.server_ttl.as_millis();
         let reply = RegisterServerRsp {
             retcode: Retcode::SUCC.0,
             node_incarnation: self.store.incarnation().get(),
+            server_ttl_ms: u64::try_from(server_ttl).unwrap_or(u64::MAX),
             ..RegisterServerRsp::default()
         };
         answer(responder.reply(&reply).await);
@@ -1401,6 +1403,22 @@ mod tests {
         );
         assert!(refused, "{by_gate:?}");
         assert_eq!(by_game.outcome, CommitOutcome::COMMITTED);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_registration_reply_carries_node_s_server_ttl() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let game_server = broker(&bus, ServiceKind::Game, 1);
+
+        let route = node::SERVER_REGISTER.to(&dev()).unwrap();
+        let request = RegisterServerReq::default();
+        let context = Context::default();
+
+        let reply = game_server.request(&route, &request, &context).await;
+        let reply = reply.unwrap();
+        assert_eq!(reply.server_ttl_ms, 15_000);
         node.stop().await;
     }
 

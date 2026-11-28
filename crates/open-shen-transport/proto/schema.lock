@@ -909,6 +909,7 @@ message RegisterServerReq
 message RegisterServerRsp
   field 1 retcode int32 implicit
   field 2 node_incarnation fixed64 implicit
+  field 3 server_ttl_ms uint64 implicit
 message RegisteredCommand
   field 1 info CommandInfo implicit
   field 2 server_ids uint32 repeated
