@@ -12,7 +12,7 @@ use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
 use crate::event::{PlayerEventKind, emit_player};
 
-/// Which list `ActiveTeam` shows, in priority order from the last.
+/// Which list `ActiveTeam` shows; `mode` ranks them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TeamMode {
     Preset(TeamId),
@@ -28,14 +28,19 @@ pub struct MpTeam {
     pub(crate) lead: Guid,
 }
 
+/// Official mp `initEnterSceneAvatar` takes a held share before the quest lock.
 pub fn mode(world: &World, player: Entity) -> TeamMode {
     if specified::is_specified(world, player) {
         return TeamMode::Specified;
     }
+    let in_mp = WorldFacts::of(world, player).in_mp();
+    if in_mp && world.get::<MpTeam>(player).is_some() {
+        return TeamMode::Mp;
+    }
     if lock::is_locked(world, player) {
         return TeamMode::QuestLock;
     }
-    if WorldFacts::of(world, player).in_mp() {
+    if in_mp {
         return TeamMode::Mp;
     }
 
@@ -101,12 +106,23 @@ pub(crate) fn follow_world_facts(
         if !in_mp {
             world.entity_mut(player).remove::<MpTeam>();
         } else if world.get::<MpTeam>(player).is_none()
-            && let Some(team) = preset_snapshot(world, player)
+            && let Some(team) = share_seed(world, player)
         {
             world.entity_mut(player).insert(team);
         }
 
         write_active(world, player);
+    }
+}
+
+/// Official's scene team already holds a quest lock's avatars when co-op starts.
+fn share_seed(world: &World, player: Entity) -> Option<MpTeam> {
+    match world.get::<lock::QuestTeamLock>(player) {
+        Some(lock) => Some(MpTeam {
+            avatars: lock.guids.clone(),
+            lead: lock.lead,
+        }),
+        None => preset_snapshot(world, player),
     }
 }
 
@@ -838,7 +854,7 @@ mod tests {
     }
 
     #[test]
-    fn a_quest_lock_wins_over_the_co_op_team() {
+    fn a_quest_lock_taken_in_co_op_becomes_the_share() {
         let mut harness = Harness::spawned();
         let [traveler, _, lumine] = party(&mut harness);
         let player = harness.player;
@@ -847,7 +863,42 @@ mod tests {
 
         lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
 
-        assert_eq!(mode(&harness.world, player), TeamMode::QuestLock);
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [traveler]);
+        assert_eq!(shared.lead, traveler);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [aether]);
+    }
+
+    #[test]
+    fn a_co_op_team_set_over_a_quest_lock_is_fielded() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
+
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+
+        assert!(lock::is_locked(&harness.world, player));
+        assert_eq!(mode(&harness.world, player), TeamMode::Mp);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [lumine_entity]);
+    }
+
+    #[test]
+    fn a_quest_lock_held_when_co_op_starts_is_the_share() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, _] = party(&mut harness);
+        let player = harness.player;
+        lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
+
+        co_op(&mut harness);
+        harness.settle();
+
+        assert_eq!(mode(&harness.world, player), TeamMode::Mp);
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert_eq!(shared.avatars, [traveler]);
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         assert_eq!(active_avatars(&harness.world, player), [aether]);
     }

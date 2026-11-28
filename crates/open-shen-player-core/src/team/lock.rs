@@ -4,7 +4,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
 use open_shen_types::{AvatarId, Guid};
 
-use super::active::{current_preset, lead_with, with_trials, write_active};
+use super::active::{MpTeam, current_preset, lead_with, with_trials, write_active};
+use super::facts::WorldFacts;
 use super::presets::check_change_current;
 use super::specified::SpecifiedTeam;
 use crate::avatar;
@@ -15,6 +16,8 @@ use crate::avatar::force::{ForceParams, weighted_force};
 pub struct QuestTeamLock {
     pub(crate) guids: Vec<Guid>,
     pub(crate) lead: Guid,
+    /// The co-op share the first lock replaced, which `unlock_without_sync` puts back.
+    replaced: Option<MpTeam>,
 }
 
 /// Official `lockTeamAvatarByQuest`: each id's formal or stronger trial avatar, else the born one.
@@ -42,14 +45,28 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
         return Err(Retcode::FAIL);
     };
 
+    let replaced = match world.get::<QuestTeamLock>(player) {
+        Some(held) => held.replaced.clone(),
+        None => world.get::<MpTeam>(player).cloned(),
+    };
     let lock = QuestTeamLock {
         guids: guids.to_vec(),
         lead,
+        replaced,
     };
-    world
-        .entity_mut(player)
-        .insert(lock)
-        .remove::<SpecifiedTeam>();
+    let in_mp = WorldFacts::of(world, player).in_mp();
+
+    let mut entity = world.entity_mut(player);
+    entity.insert(lock).remove::<SpecifiedTeam>();
+    // Official writes the lock into the scene team, which in co-op is the player's share.
+    if in_mp {
+        let share = MpTeam {
+            avatars: guids.to_vec(),
+            lead,
+        };
+        entity.insert(share);
+    }
+
     write_active(world, player);
     Ok(())
 }
@@ -71,13 +88,17 @@ pub fn unlock(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// Drops the lock alone, without `unlock`'s preset sync, so a held co-op team fields again.
+/// Drops the lock alone, without `unlock`'s preset sync, so the co-op share it replaced fields.
 pub fn unlock_without_sync(world: &mut World, player: Entity) -> bool {
-    if world.get::<QuestTeamLock>(player).is_none() {
+    let Some(lock) = world.entity_mut(player).take::<QuestTeamLock>() else {
         return false;
-    }
+    };
 
-    world.entity_mut(player).remove::<QuestTeamLock>();
+    if let Some(share) = lock.replaced
+        && WorldFacts::of(world, player).in_mp()
+    {
+        world.entity_mut(player).insert(share);
+    }
     write_active(world, player);
     true
 }
