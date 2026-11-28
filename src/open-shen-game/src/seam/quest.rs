@@ -10,6 +10,7 @@ use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSce
 use open_shen_player_quest::{
     Entered, PendingRewindMove, QuestTrigger, WorldReads, take_rewind_move, trigger,
 };
+use open_shen_proto::game::EnterType;
 use open_shen_resources::{AvatarTables, SceneTables};
 use open_shen_types::{
     ConfigId, DungeonId, EntityId, GadgetId, GroupId, LifeState, MainQuestId, SceneId, SceneType,
@@ -261,10 +262,9 @@ fn enter_trigger(event: &EnteredScene) -> QuestTrigger {
     }
 }
 
-/// Official `triggerEnterSceneEvent` also raises `EnterDungeonEvent` for a dungeon scene.
 fn entered_scene(world: &mut World, event: &EnteredScene) {
     to_player(world, event.uid, enter_trigger(event));
-    if event.kind != SceneKind::Dungeon {
+    if !enters_dungeon(event) {
         return;
     }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
@@ -273,6 +273,11 @@ fn entered_scene(world: &mut World, event: &EnteredScene) {
     if let Some(dungeon_id) = cur_dungeon(world, player) {
         trigger(world, player, QuestTrigger::EnterDungeon { dungeon_id });
     }
+}
+
+/// Official `onEnterDungeon`: only an entry of type `ENTER_DUNGEON` into a dungeon scene counts.
+fn enters_dungeon(event: &EnteredScene) -> bool {
+    event.kind == SceneKind::Dungeon && event.enter_type == EnterType::ENTER_DUNGEON
 }
 
 /// Official `playerSettle`: success finishes the dungeon for each player, anything else fails it.
@@ -641,7 +646,24 @@ mod tests {
             scene_id: SceneId(3),
             kind,
             owner_uid: Uid(owner),
+            enter_type: EnterType::ENTER_JUMP,
         }
+    }
+
+    #[test]
+    fn only_an_enter_dungeon_entry_into_a_dungeon_raises_the_dungeon_content() {
+        let raises = |kind, enter_type| {
+            let event = EnteredScene {
+                enter_type,
+                ..entered(kind, 10001)
+            };
+            enters_dungeon(&event)
+        };
+
+        assert!(raises(SceneKind::Dungeon, EnterType::ENTER_DUNGEON));
+        assert!(!raises(SceneKind::Dungeon, EnterType::ENTER_SELF));
+        assert!(!raises(SceneKind::Dungeon, EnterType::ENTER_GOTO));
+        assert!(!raises(SceneKind::BigWorld, EnterType::ENTER_DUNGEON));
     }
 
     fn kind_of(event: &EnteredScene) -> Entered {
