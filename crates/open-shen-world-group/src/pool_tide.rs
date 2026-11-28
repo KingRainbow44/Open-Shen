@@ -649,6 +649,23 @@ mod tests {
         assert_eq!(bits[0].affix, [7]);
     }
 
+    #[test]
+    fn pool_candidates_leave_the_pool_rows_guest_ban_off() {
+        let banned = MonsterScript {
+            guest_ban_drop: 63,
+            ..monster(1, 0)
+        };
+
+        let candidates = pool_candidates(
+            &[banned],
+            &[point(10, 0)],
+            &BTreeSet::new(),
+            &spec(PointFilter::Any, false, &[]),
+        );
+
+        assert_eq!(candidates[0].guest_ban_drop, 0);
+    }
+
     fn tide(candidates: u32, total: u32, min_alive: u32, max_alive: u32) -> PoolMonsterTide {
         let candidates = (1..=candidates)
             .map(|config| MonsterScript {
