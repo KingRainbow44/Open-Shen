@@ -7,7 +7,7 @@ use open_shen_types::{AvatarId, Guid, ItemId, QuestId, SkillDepotId, SkillId, Un
 use tracing::warn;
 
 use super::expedition::{AvatarExpedition, ExpeditionState};
-use super::mirror::{MirrorAvatar, PendingGear, SnapshotKind};
+use super::mirror::{MirrorAvatar, PendingGear, Removing, SnapshotKind};
 use super::rename::{AvatarRename, AvatarRenames};
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
@@ -345,7 +345,7 @@ fn link_equip(
 fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin> {
     let avatar = object
         .get::<Avatar>()
-        .filter(|_| !object.contains::<TrialAvatar>())?;
+        .filter(|_| !object.contains::<TrialAvatar>() && !object.contains::<Removing>())?;
     let core = object.get::<AvatarCore>()?;
     let depots = object.get::<AvatarDepots>();
     let mirror = object.get::<MirrorAvatar>();
@@ -585,7 +585,7 @@ mod tests {
     use open_shen_types::{ElementType, SkillId};
 
     use super::*;
-    use crate::avatar::mirror::{SnapshotKind, mirror_of, snapshot};
+    use crate::avatar::mirror::{SnapshotKind, mirror_of, remove_kind, snapshot};
     use crate::avatar::{AddNotify, by_id, change_element, check_change_element_to, obtain};
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{
@@ -1114,5 +1114,24 @@ mod tests {
         );
         let scene = &world.get::<AvatarSceneInfo>(copied).unwrap().0;
         assert_eq!(scene.reliquary_list.len(), 1);
+    }
+
+    #[test]
+    fn a_mirror_being_recalled_is_not_saved() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
+        let source = Guid::new(UID, 1);
+        let kind = SnapshotKind::MIST_TRIAL_ACTIVITY;
+        snapshot(&mut harness.world, player, source, kind).unwrap();
+        remove_kind(&mut harness.world, player, kind);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        assert_eq!(mirror_of(world, restored.player, source, kind), None);
+        assert!(by_id(world, restored.player, AETHER).is_some());
     }
 }
