@@ -550,12 +550,16 @@ pub struct RequestSlot { pub quest: QuestId, pub reward_taken: bool }
   plus the two new flags. 7.2 reads none of these and lists `reward_info_list` instead, one
   `CityReputationRewardInfo` per reward type. `waiting_rewards` runs official `hasReward`'s four
   checks (level, parent quest, explore, bounty) as `RewardKind`s and the plain
-  `reward_info_list` groups the cities under each kind, in kind then city order, leaving out kinds
-  nobody waits on. The tribe lists stay empty: 3.4 has no tribes. Tests:
+  `reward_info_list` groups the cities and the Natlan tribes under each kind, in kind then id
+  order, leaving out kinds nobody waits on. The 7.2 client reads the tribe list instead of the
+  city list for a city with tribal reputation rows, so the tribes come from `tribal` (below); this
+  goes beyond official 3.4, which has no tribes (assumption q257). Tests:
   `waiting_rewards_names_each_kind_of_reward_apart`,
   `reward_info_list_gives_each_waiting_kind_its_cities`,
-  `reward_info_list_is_empty_when_no_city_waits`,
-  `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`; in-game under PRO-97.
+  `reward_info_list_lists_tribes_beside_cities_under_each_kind`,
+  `reward_info_list_is_empty_when_no_city_or_tribe_waits`,
+  `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`,
+  `the_map_info_lists_a_tribe_s_unclaimed_level_reward_in_the_tribe_list`; in-game under PRO-97.
 - Quests without pack data cannot start (human ruling): such a request slot is skipped at refresh
   with a `warn!`, never offered.
 - Built as official `CityReputation`: `addExp` loops while `exp >= nextLevelExp` below the last
@@ -633,6 +637,15 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
 - Explore and parent quest claims also need their entrance's conds, as official
   `takeExploreReward` and `takeParentQuestReward` (`CITY_REPUTATION_ENTRANCE_NOT_OPEN`); the level
   claim needs none, as official `takeLevelReward`.
+- Map reward marks (beyond official 3.4, assumption q257): `waiting_by_tribe` lists each open
+  tribe with a reward waiting, and `GetCityReputationMapInfoRsp` puts it in the
+  `reward_tribe_list` of each kind it waits on. `waiting_rewards` runs city reputation's
+  `hasReward` rule over the tribe tables: a reached level reward not taken (level 0 has none), a
+  finished tribe parent quest not taken, an explore row the tribe areas' percent reaches not
+  taken. No entrance check, as official `hasReward`. Hunting stays empty: the Natlan bounty board
+  keeps no waiting reward. Tests: `waiting_rewards_names_each_kind_a_tribe_has_waiting`,
+  `waiting_by_tribe_leaves_out_closed_tribes_and_tribes_with_nothing_waiting`; in-game under
+  PRO-97.
 - Messages (recovered, 009's 7.2 map; 3.4 city reputation's shapes):
   - `GetTribalReputationInfoReq` (2632, the tribe) answers `GetTribalReputationInfoRsp` (20531):
     own world (`NOT_IN_SELF_SCENE`) and the tribe open (`TRIBAL_REPUTATION_NOT_OPEN`), then
@@ -2545,3 +2558,9 @@ None.
   `reputation`; tests seen failing against `todo!()` stubs first. Agent pick: the Natlan tribe
   lists stay empty, since official 3.4 has no tribes; a tribe's waiting rewards would come from
   `tribal.rs`. The in-game checks under PRO-97 are not run.
+- [11-27-2026] (23:40:35) On `feat/feature-reputation-72-tribe-rewards`: the map reply's tribe
+  lists (q257, an orchestrator assumption), beyond official 3.4, which has no tribes.
+  `tribal::waiting_by_tribe` runs city reputation's `hasReward` rule over each open tribe's
+  level, quest and explore rewards, and `reward_info_list` lists the tribes beside the cities
+  under each kind; tests seen failing against `todo!()` stubs first. Hunting stays empty for
+  tribes. The new Natlan check under PRO-97 is not run.

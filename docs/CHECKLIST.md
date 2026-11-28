@@ -326,7 +326,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-139
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (2 tests): FEA-149, FEA-304
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (2 tests): FEA-167
-- [ ] **FEA 10.13** Tribal reputation (Natlan) (4 tests): FEA-169
+- [ ] **FEA 10.13** Tribal reputation (Natlan) (5 tests): FEA-169, PRO-97
 - [ ] **FEA 10.16** Gadgets (widgets) (3 tests): FEA-191, FEA-196, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240

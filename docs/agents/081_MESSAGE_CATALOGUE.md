@@ -2159,7 +2159,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Exploration, crafting, codex and wishes
 
-34. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's reward entries are mapped (PRO-97), but its tribe lists stay empty and its two new flags have no 7.2 reader; the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
+34. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's reward entries are mapped (PRO-97), but its two new flags have no 7.2 reader; the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
 35. Fishing (game): recovered in the sixth client batch: `StartFishingReq` (28310), `ExitFishingReq` (27833), the `FishCastRodReq` bait, rod and rod entity (3, 6, 4) and the `FishBattleEndRsp` drop and talent lists (6, 2). The 7.2 client never fills `StartFishingReq.rod_entity_id`.
 36. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
 37. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
