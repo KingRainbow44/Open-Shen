@@ -618,7 +618,7 @@ exec sets the var the next step waits on (the talk listed as its touchpoint), an
 talks whose begin conds clash, and the broken exec parse (a rollback to a rowless quest, a
 refresh naming a group with no script). Real pack, in `tests/pack.rs`: the check walks every main of
 `OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end. No in-game check for the check itself;
-its in-game follow-up is the touchpoint list (QST-278).
+its in-game follow-up is the touchpoint list (QST-279).
 
 ## Persistence
 
@@ -767,7 +767,7 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   over 18 mains, 77128 with R7 too (Progress, 11-28). A `TalkGate` with no anchor has no official
   3.4 pattern and stays in C1.
 - [x] **T2.** The static chain check (Design, "Static chain check"): `chain.rs`, the
-  `quest_chain_check` example and its wiki page, run on the live pack (Progress, 11-28). QST-278.
+  `quest_chain_check` example and its wiki page, run on the live pack (Progress, 11-28). QST-279.
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1206,7 +1206,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   not live with 7409101) and all 61 real pack tests pass with the rows. In-game: QST-278's two
   checks (24010 for R7, 76031 for R8), not run; they wait on a pack built with the rows. The wiki
   page is regenerated from that pack.
-- [11-28-2026] (02:21:51) Static chain check (Design, "Static chain check", QST-278) on
+- [11-28-2026] (02:21:51) Static chain check (Design, "Static chain check", QST-279) on
   `feat/player-quest-static-chain-check`, unit tests seen failing on `todo!()` first. Run on the
   7.2.0-wave46 pack (4,507 mains with steps, 7 s in release): 3.4 mains 1,996, 1,823 reach their
   end and 173 stall; later mains 2,511, 1,906 and 605. 3.4 stalls by reason: `Cycle` 66 (mostly
