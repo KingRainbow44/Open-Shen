@@ -18,6 +18,7 @@ pub struct DungeonDef {
     pub sub_kind: SubKind,
     pub play: PlayType,
     pub involve: Involve,
+    pub forbid_mp: ForbidMp,
     pub pass: PassRule,
     pub revive: ReviveRule,
     pub countdowns: SettleCountdowns,
@@ -153,6 +154,14 @@ pub enum Involve {
     SingleMultiple,
 }
 
+/// 7.2's `forbidMpType`; official 3.4 had none and refused plot types by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForbidMp {
+    None,
+    Plot,
+    Activity,
+}
+
 /// What the scene waits after settling before it quits everyone, by result.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SettleCountdowns {
@@ -211,6 +220,7 @@ impl DungeonDef {
             sub_kind: sub_kind(&row.sub_type),
             play: play_type(&row.play_type),
             involve: involve(&row.involve_type),
+            forbid_mp: forbid_mp(&row.forbid_mp_type),
             pass,
             revive: ReviveRule {
                 max: row.revive_max_count,
@@ -267,6 +277,14 @@ fn involve(name: &str) -> Involve {
     match name {
         "INVOLVE_SINGLE_MULTIPLE" => Involve::SingleMultiple,
         _ => Involve::OnlySingle,
+    }
+}
+
+fn forbid_mp(name: &str) -> ForbidMp {
+    match name {
+        "DUNGEON_FORBID_MP_PLOT" => ForbidMp::Plot,
+        "DUNGEON_FORBID_MP_ACTIVITY" => ForbidMp::Activity,
+        _ => ForbidMp::None,
     }
 }
 

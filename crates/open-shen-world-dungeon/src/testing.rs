@@ -73,6 +73,8 @@ pub(crate) const FOGGY: DungeonId = DungeonId(17);
 pub(crate) const BANNED: DungeonId = DungeonId(18);
 /// Co-op; official lists an invitee its activity check refuses as invalid.
 pub(crate) const HACHI_DUNGEON: DungeonId = DungeonId(19);
+/// As `FIGHT`, an Imaginarium Theater act with `DUNGEON_FORBID_MP_ACTIVITY`.
+pub(crate) const THEATER: DungeonId = DungeonId(20);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -379,6 +381,10 @@ fn dungeon_tables() -> DungeonTables {
             revive_interval_time: 10,
             is_ban_die_option_revive_after_settle: true,
             ..dungeon(BANNED, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            forbid_mp_type: "DUNGEON_FORBID_MP_ACTIVITY".to_owned(),
+            ..dungeon(THEATER, "DUNGEON_ROLE_COMBAT", "INVOLVE_ONLY_SINGLE")
         },
     ];
     DungeonTables {

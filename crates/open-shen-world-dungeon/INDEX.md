@@ -37,11 +37,12 @@ settle and its countdown.
   `DungeonReviseLevelNotify` on each arrival; `relax_time` (the time limit timer moved).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
   `DungeonKind` (`Other` for unnamed types; `runs_candidate_activity_check`), `SubKind`, `PlayType`, `Involve`,
+  `ForbidMp` (7.2's scrambled forbid MP column),
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
   official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
 - `src/enter.rs`: `EnterPlan` (with an optional arrival pos and rot), `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, an entry still unanswered replaced rather than refused, plot dungeons
-  alone, `isCanMulEnter`, no entry into a settled run),
+  alone, `isCanMulEnter`, a `DUNGEON_FORBID_MP_ACTIVITY` dungeon alone (`MP_IN_MP_MODE`, not official), no entry into a settled run),
   `enter` (the row's type as world-group's `SceneDungeonType` on the scene; the requester
   transfers first and its refusal fails the entry, a later member's is skipped), `quit` (a lone player's running instance is cancelled first, failed on giving up;
   a won single-player run with a `passJumpDungeon` enters that dungeon instead, official `quitToOtherScene`,

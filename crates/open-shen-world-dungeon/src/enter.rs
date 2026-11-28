@@ -19,7 +19,7 @@ use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
 use crate::config::DungeonConfig;
-use crate::def::{DungeonDef, DungeonKind, Involve};
+use crate::def::{DungeonDef, DungeonKind, ForbidMp, Involve};
 use crate::error::DungeonError;
 use crate::events::DungeonLeft;
 use crate::instance::{DungeonPhase, DungeonScene, create, dungeon_of, reset, start};
@@ -115,6 +115,10 @@ pub fn check_enter_led(
     let co_op = world.resource::<PlayerIndex>().len() > 1;
     if co_op && matches!(def.kind, DungeonKind::Plot | DungeonKind::Dreamland) {
         return refuse(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP);
+    }
+    // Not official: 3.4 had no `forbidMpType`, and the 7.2 retcode for it is not recovered.
+    if co_op && def.forbid_mp == ForbidMp::Activity {
+        return refuse(Retcode::MP_IN_MP_MODE);
     }
     let owner = world.resource::<WorldOwner>().uid;
     let own_world = world.get::<PlayerUid>(*creator).map(|uid| uid.0) == Some(owner);
@@ -988,6 +992,18 @@ mod tests {
         assert_eq!(code(fight), Ok(()));
         assert_eq!(code(plot), Err(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP));
         assert_eq!(code(daily), Ok(()));
+    }
+
+    #[test]
+    fn a_forbid_mp_activity_dungeon_is_refused_in_co_op_only() {
+        let mut harness = Harness::new();
+        let alone = check_enter(&harness.world, &plan(&harness, THEATER));
+        harness.add_guest();
+
+        let co_op = check_enter(&harness.world, &plan(&harness, THEATER));
+
+        assert_eq!(code(alone), Ok(()));
+        assert_eq!(code(co_op), Err(Retcode::MP_IN_MP_MODE));
     }
 
     #[test]
