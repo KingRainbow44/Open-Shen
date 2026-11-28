@@ -985,6 +985,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Recoverable per step: the `QuestProgressUpdateNotify` (down, 4955) for one talk of the list and
   a `QuestListUpdateNotify` (down, 24303) finishing or failing the step in the same burst means
   `LOGIC_OR`; a step that stays live until every content is met means `LOGIC_AND`.
+- [11-27-2026] plan 080 B8: 49 `Inferred` rows give `LOGIC_OR` to finish lists of the talks one
+  dialog branches into (all `nextTalks` of one talk, none running on into another), 4012's 401203
+  among them; an assumption pending the maintainer's answer (080, "Dialog branch combs"), since
+  official 3.4 to 4.0 give all 85 such lists they hold `LOGIC_OR`. Still missing: the comb itself
+  as official holds it, and the 12 such steps with no accept row (600210, 2401108, 7493501,
+  7604801, 7605501, 7614001, 7666101, 7666501, 7666901, 7713414, 7731601 and 7906101).
+  Recoverable per step as for B7, one account per dialog choice.
 
 ### Post-3.4 quest, talk and watcher server types
 

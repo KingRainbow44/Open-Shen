@@ -97,13 +97,14 @@ Detectors. Each runs over every main; "blocking" below means the step can never 
 | D8 | Hidden world step | A hidden step finished by a world event (`LUA_NOTIFY`, `GADGET_STATE_CHANGE`, `TRIGGER_FIRE`, `ENTER_ROOM`, `LEAVE_SCENE`, `LEAVE_SCENE_RANGE`, `CLEAR_GROUP_MONSTER`, `INTERACT_GADGET`) on a chain-shaped row | 1,689 steps |
 | D9 | Fail past a rowless step | A fail content `QUEST_CONTENT_QUEST_STATE_EQUAL [E, 3]` on the main's entrance E (its first step by `order`) that the rows do not order before the step because its chain reaches a step with no row; played in data order the step is accepted after E finishes and fails at accept (B6: 74014) | 2 steps in 1 main (7.2.0-wave39 pack; Progress, 11-27) |
 | D10 | Fail on a co-accepted step | A fail content `QUEST_CONTENT_QUEST_STATE_EQUAL [A, 2]` on a step co-accepted with A, by the rows (equal accept conds and comb) or by the rules (a derived finding anchors one on the other), so A is live as the step is accepted and it fails at once (B6: 74246) | 8 steps in 6 mains (same pack) |
+| D11 | Dialog branch list | A finish or fail list of two or more `QUEST_CONTENT_COMPLETE_TALK`s on talks that are all `nextTalks` of one talk, none running on into another, with no comb, so it reads AND though one dialog plays only one of them (B8: 401203) | 49 steps with an accept row in 36 mains, 12 without (7.2.0-wave43 pack with the shared-anchor rows; Progress, 11-27) |
 
 Talk begin conds come from the pack's `ExcelBinOutput/TalkExcelConfigData.json` (45,699 talks),
 which covers all but 152 of the 16,172 steps finished by a talk; the quest files' own talk lists
 miss the talks of 1,423 of them.
 
-Strong detectors are D1, D2, D3's deadlock, never-holds and fail-at-accept cases, D4, D5, D9
-and D10:
+Strong detectors are D1, D2, D3's deadlock, never-holds and fail-at-accept cases, D4, D5, D9,
+D10 and D11:
 each names a contradiction between the rows and client data official reads. The rest (D2b, D3's
 late-watcher and lost-fail cases, D6, D7, D8) are hints; D2b was strong until official 3.4's rows
 showed it serializing 904 of the 1,048 such steps it holds (Offline rules, 11-26). D8 fires on mains 306 and 356, which were
@@ -323,7 +324,7 @@ before and after.
 pub enum ShapeKind {
     LateCounter, TalkGate, ParallelTalk, StateDeadlock, StateNeverHolds, FailAtAccept,
     BranchTalk, UnreachableFinishParent, LateWatcher, LostFail, SerializedSubIdSet,
-    HiddenWorldStep, FailPastRowless, FailOnCoAccepted,
+    HiddenWorldStep, FailPastRowless, FailOnCoAccepted, DialogBranchAnd,
 }
 pub enum Strength { Derived, Hint }
 pub struct ShapeFinding {
@@ -419,6 +420,37 @@ Tests: real pack, in `crates/open-shen-player-quest/tests/pack.rs`, that a sampl
 (quest var, global var with a first-meeting talk, gender, a fail list, a former `Official` row)
 reads `LOGIC_OR`, and that talk 2402102 alone finishes a forced 2402101. In-game: QST-276.
 
+### Dialog branch combs
+
+An assumption, pending the maintainer's answer to q253 (Open questions). B7's rule needs the
+talks' begin conds to clash; talks a dialog branches into often share the same begin conds, so B7
+leaves them. Such a list reads AND and never holds: main 4012's 401203 finishes on talks 401225
+and 401226, the two choices talk 401203's dialog runs on into, and the client plays only the one
+picked. Batch B8 gives these lists `LOGIC_OR`:
+
+- **Rule.** A finish or fail list of two or more `QUEST_CONTENT_COMPLETE_TALK`s whose talks are
+  all in the `nextTalks` of one talk, where no talk of the list runs on into another through
+  `nextTalks`. The list has no comb from the 7.2 data or any overlay row, official 3.4 to 4.0
+  hold no comb over the same contents, and the step has an accept row. The row is `Inferred`.
+- **Evidence.** Official 3.4 to 4.0 hold 89 lists whose talks share a `nextTalks` parent in the
+  7.2 talk table: 86 `LOGIC_OR` (68 finish, 18 fail), 2 `LOGIC_AND` (1010037, 4112711) and 1
+  `LOGIC_A_AND_B_AND_ETCOR` (7081020). All three that are not `LOGIC_OR` hold a talk that runs on
+  into another of the list, as does one `LOGIC_OR` list (7081019); the 85 without one are all
+  `LOGIC_OR`.
+- **Left out.** A list where one talk runs on into another may be played in order, so it keeps
+  AND. A step with no accept row waits on its accept data (079), as in B7, since a comb-only row
+  would accept it at login.
+- **Detector.** `ShapeKind::DialogBranchAnd` (D11), `Derived`, with no anchor; blocking when the
+  list is a finish list and the step is on the `finishParent` path. It reads `TalkRow::next_talks`
+  and `TalkTables::led_from`, the talks whose `nextTalks` name a talk.
+
+If the answer is `LOGIC_AND`, B8's rows are withdrawn and D11 becomes a capture target list.
+
+Tests: unit fixtures in `shape.rs` (a finish list that fires and blocks, a fail list that fires
+without blocking, quiet under `LOGIC_OR`, with a talk running on into another, and on a rowless
+step); real pack, in `crates/open-shen-player-quest/tests/pack.rs`, that no step reports D11 and
+that each B8 step finishes, once forced, on the last talk of its list alone. In-game: QST-276.
+
 ## Persistence
 
 None.
@@ -473,6 +505,13 @@ finished in data order. `shape` over the real pack reports no strong finding for
 mains.
 B7's: `the_b7_branch_talk_lists_read_logic_or` and
 `talk_2402102_alone_finishes_a_forced_2402101` (Design, "Branch talk combs").
+B8's: `no_step_with_an_accept_row_reads_and_over_one_dialog_s_branches` and
+`each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone` (Design, "Dialog branch
+combs"); unit: `a_finish_list_of_one_dialog_s_branches_under_and_blocks`,
+`a_fail_list_of_one_dialog_s_branches_under_and_never_blocks`,
+`one_dialog_s_branches_under_or_are_not_flagged`,
+`branches_where_one_talk_runs_on_into_another_are_not_flagged`,
+`a_rowless_step_s_dialog_branches_are_not_flagged`.
 
 In-game checks, per batch, unticked under the batch's feature in `docs/CATALOGUE.md` (QST-88 to
 QST-94, QST-224, QST-225 and QST-276): play each fixed main from its entrance on a fresh or
@@ -533,6 +572,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **B7.** Branch talk combs (Design, "Branch talk combs"), every main type at once: 171
   `Inferred` rows over 125 mains; 28 steps with no accept row and 38 lists the rule leaves open
   go to C1 (Progress, 11-27).
+- [x] **B8.** Dialog branch combs (Design, "Dialog branch combs"; an assumption pending q253),
+  every main type at once: 49 `Inferred` rows over 36 mains; 12 steps with no accept row go to C1
+  (Progress, 11-27).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -550,6 +592,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - Per-row provenance: a row field (`curatedFrom`, accepted and ignored by the server like
   `seededFrom`, behind a pack format bump) or the README sentence per batch (default until
   answered).
+- Dialog branch combs (q253, pending): does a finish list of talks that are all `nextTalks` of
+  one talk, none running on into another, take `LOGIC_OR`? Built on that assumption (Design,
+  "Dialog branch combs", B8), since AND leaves the step unfinishable and official 3.4 to 4.0 give
+  all 85 such lists they hold `LOGIC_OR`; a `LOGIC_AND` answer withdraws B8's rows.
 - Answered (human answer 2026-11-26): `TalkGate` (D2) stays `Derived`, as designed, though it
   fires on 1014, 1015 and 2009, whose rows official holds as they are; in the mains official 3.4
   matches its rows win over the seed, so no rule runs there (Evidence, class 2).
@@ -848,3 +894,25 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   derived finding and 121 blocking mains all stay; blocking findings 354 to 351, as the
   `TalkGate` findings on 2103606, 7712813 and 7906517 no longer block. The wiki page is
   regenerated from that pack.
+- [11-27-2026] (21:47:46) B8, dialog branch combs (Design, "Dialog branch combs"; an assumption
+  pending q253), on `fix/player-quest-dialog-branch-finish-or` and the resource pack's
+  `fix/quest-finish-comb-dialog-branches`, branched from `fix/quest-accept-audit-shared-anchors`.
+  `TalkRow::next_talks`, `TalkTables::led_from` and `ShapeKind::DialogBranchAnd` (D11), with unit
+  tests seen failing on `todo!()` stubs first. On the 7.2.0-wave43 pack with the shared-anchor rows
+  (only `Server/QuestAccept.json` replaced), D11 finds 61 finish lists and no fail list: 49 steps
+  with an accept row in 36 mains take `LOGIC_OR` as `Inferred` rows (43 restate a seed row with its
+  `seededFrom`, 3 the build's commission first step row, 2401401, 2401801 and 2502501, and 3 rows
+  already in `7.2.0/QuestAccept.json`, 2401809, 2501903 and 7010011, take the comb). 7323521 is a
+  rework: official 3.6 finishes it on talk 7323521 alone. Three of B7's open lists (1501204,
+  7407232, 7413404) are among them. Left for C1, 12 steps with no accept row: 600210, 2401108,
+  7493501, 7604801, 7605501, 7614001, 7666101, 7666501, 7666901, 7713414, 7731601 and 7906101. Not
+  flagged, as their lists hold a talk running on into another: 1010037 and 4112711, which keep AND
+  (official `LOGIC_AND`), and 7081019 and 7081020 (official combs). Shape check on that pack before
+  and after the rows: 5,066 findings in 1,254 mains to 5,017 in 1,244; mains with a derived finding
+  188 to 156 (AQ 22 to 18, LQ 18 to 14, IQ 13 to 8, EQ 9 to 8, WQ 126 to 108), blocking mains 131 to
+  102 (findings 331 to 286). Tests:
+  `no_step_with_an_accept_row_reads_and_over_one_dialog_s_branches` and
+  `each_b8_step_finishes_on_the_last_talk_of_its_dialog_branch_list_alone` fail on that pack (all 49
+  steps open, and the B2 to B6 derived-finding tests trip on D11 in their mains) and all 54 real
+  pack tests pass with the rows. In-game: 4012 under QST-276, not run; it waits on a pack built with
+  the shared-anchor and B8 rows. The wiki page is regenerated from that pack.
