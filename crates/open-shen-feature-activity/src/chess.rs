@@ -1,11 +1,17 @@
-//! Official `ChessActivity` without its play: map unlocks, finished maps, level and detail.
+//! Official `ChessActivity` without its play: map unlocks, finished maps, exp, level and detail.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::AppliedVirtual;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::ChessActivityDetailInfo;
 use open_shen_proto::game::activity_info::Detail;
-use open_shen_resources::{NewActivityActionType, NewActivityType, TypeName};
+use open_shen_resources::{
+    ChessTables, NewActivityActionType, NewActivityType, TypeName, WatcherTriggerType,
+};
 use open_shen_types::{DungeonId, Retcode};
+use tracing::{debug, warn};
 
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
@@ -115,7 +121,7 @@ pub fn clear_finished_maps_by_gm(world: &mut World, player: Entity) -> Result<()
     Ok(())
 }
 
-/// Official GM `CHESS SET_LEVEL`; official also zeroes the exp, which nothing here keeps.
+/// Official GM `CHESS SET_LEVEL`, which also zeroes the exp.
 pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<(), Retcode> {
     let activity = opening_chess(world, player)?;
     let max_level = world.resource::<GameData>().0.activity().chess.max_level();
@@ -123,8 +129,103 @@ pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<
         return Err(Retcode::FAIL);
     }
 
-    update(world, player, activity, |detail| detail.level = level);
+    update(world, player, activity, |detail| {
+        detail.level = level;
+        detail.exp = 0;
+    });
     Ok(())
+}
+
+/// Official `addVirtualItem`'s item 129: chess exp obtained while a chess is open.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
+        return;
+    };
+    let exp_item = AppliedVirtual::ChessExp.item_id();
+    let count = items
+        .iter()
+        .filter(|item| item.item_id == exp_item)
+        .fold(0, |sum: u32, item| sum.saturating_add(item.count));
+    if count > 0 {
+        add_exp(world, event.player, count);
+    }
+}
+
+/// Official `addVirtualItem`'s cap by `getRemainExp`, then `addExp`.
+fn add_exp(world: &mut World, player: Entity, count: u32) {
+    let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::Chess) else {
+        return debug!("{count} chess exp lost: no chess is open");
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().chess;
+    let day = schedule_day_index(world, schedule).unwrap_or(0);
+    let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
+    let added = count.min(remain_exp(tables, &detail, day));
+    if added == 0 {
+        return debug!("{count} chess exp lost: day {day}'s limit is reached");
+    }
+
+    let old_level = detail.level;
+    let levelled = level_up(tables, &mut detail, added);
+    if levelled {
+        let obtained = detail.daily_obtained_exp.entry(day).or_default();
+        *obtained = obtained.saturating_add(added);
+    }
+    write_detail(world, player, activity, &detail);
+    if !levelled {
+        return warn!("chess level {old_level} has no row: {added} exp kept without a level-up");
+    }
+
+    if detail.level != old_level {
+        let kind = WatcherTriggerType::ChessReachLevel;
+        watcher::report_with(world, player, kind, &detail.level, reach_level);
+    }
+    send_info(world, player, activity);
+}
+
+/// Official `addExp`'s loop; false for a level with no row, which keeps the exp all the same.
+fn level_up(tables: &ChessTables, detail: &mut ChessDetailBin, added: u32) -> bool {
+    detail.exp = detail.exp.saturating_add(added);
+    let Some(mut row) = tables.levels.get(detail.level) else {
+        return false;
+    };
+    let max_level = tables.max_level();
+
+    while detail.exp >= row.exp_to_next {
+        if detail.level >= max_level {
+            detail.exp = row.exp_to_next;
+            break;
+        }
+        let Some(next) = tables.levels.get(detail.level + 1) else {
+            warn!("chess level {} has no row past it", detail.level);
+            break;
+        };
+        detail.level += 1;
+        detail.exp -= row.exp_to_next;
+        row = next;
+    }
+
+    true
+}
+
+/// Official `getRemainExp`: every day's `expUpLimit` up to `day`, less what those days took.
+fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32 {
+    let mut obtained: u32 = 0;
+    let mut available: u32 = 0;
+    for past in 1..=day {
+        let taken = detail.daily_obtained_exp.get(&past).copied().unwrap_or(0);
+        obtained = obtained.saturating_add(taken);
+        if let Some(row) = tables.schedules.get(past) {
+            available = available.saturating_add(row.exp_up_limit);
+        }
+    }
+
+    available.saturating_sub(obtained)
+}
+
+/// Official `ChessLevelWatcher`: one step for each level-up to p0 or above.
+fn reach_level(config: &WatcherConfig, &level: &u32) -> Option<Step> {
+    (level >= config.param(0).unwrap_or(0)).then_some(Step::Add(1))
 }
 
 /// Official GM's -1 without an opening chess; `start_chess` answers `ACTIVITY_CLOSE`.
@@ -213,6 +314,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
     Some(Detail::ChessInfo(ChessActivityDetailInfo {
         level: saved.level,
+        exp: saved.exp,
         finished_map_id_list: saved.finished_maps,
         is_teach_dungeon_finished: saved.is_teach_dungeon_finished,
         content_close_time: begin_secs_by_open_day(close_day, record.begin, rules),
@@ -223,8 +325,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_types::UnixMillis;
+    use open_shen_player_core::item::{self, ActionReason};
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
+    use open_shen_proto::game::{ActionReasonType, ActivityInfoNotify};
+    use open_shen_types::{ItemCount, UnixMillis};
 
     use super::*;
     use crate::dungeon_context::check_enter_activity_dungeon;
@@ -252,6 +356,92 @@ mod tests {
     fn at_day(harness: &mut Harness, day: u32) {
         let days = u64::from(day - 1);
         harness.advance_to(UnixMillis(BEGIN.0 + days * DAY_MS + 3_600_000));
+    }
+
+    fn give_exp(harness: &mut Harness, count: u32) {
+        let items = [ItemCount {
+            item: AppliedVirtual::ChessExp.item_id(),
+            count,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+
+        item::grant(&mut harness.world, harness.player, &items, reason);
+        harness.settle();
+    }
+
+    fn level_watcher(harness: &Harness) -> u32 {
+        let id = WatcherId::new(WatcherKind::Activity, CHESS_LEVEL_WATCHER);
+        let progress = watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
+    fn level_and_exp(harness: &Harness) -> (u32, u32) {
+        let info = chess_info(harness);
+        (info.level, info.exp)
+    }
+
+    #[test]
+    fn chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0() {
+        let mut harness = Harness::open(CHESS);
+
+        give_exp(&mut harness, 400);
+        assert_eq!(level_and_exp(&harness), (1, 400));
+        assert_eq!(level_watcher(&harness), 0);
+        give_exp(&mut harness, 200);
+        assert_eq!(level_and_exp(&harness), (2, 100));
+        assert_eq!(level_watcher(&harness), 1);
+
+        give_exp(&mut harness, 100);
+        assert_eq!(level_and_exp(&harness), (2, 200));
+        assert_eq!(level_watcher(&harness), 1);
+    }
+
+    #[test]
+    fn chess_exp_is_capped_at_the_days_limits_so_far() {
+        let mut harness = Harness::open(CHESS);
+        let [first_day, second_day, _] = CHESS_DAY_EXP;
+
+        give_exp(&mut harness, 1100);
+        give_exp(&mut harness, 500);
+        let first_cap = first_day - CHESS_EXP_TO_NEXT[0];
+        assert_eq!(level_and_exp(&harness), (2, first_cap));
+        give_exp(&mut harness, 50);
+        assert_eq!(level_and_exp(&harness), (2, first_cap));
+
+        at_day(&mut harness, 2);
+        give_exp(&mut harness, 300);
+        assert_eq!(level_and_exp(&harness), (2, first_cap + 300));
+        harness.relog();
+        give_exp(&mut harness, second_day);
+        assert_eq!(level_and_exp(&harness), (2, first_cap + second_day));
+    }
+
+    #[test]
+    fn chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it() {
+        let mut harness = Harness::open(CHESS);
+        let player = harness.player;
+        set_level_by_gm(&mut harness.world, player, CHESS_MAX_LEVEL).unwrap();
+
+        give_exp(&mut harness, 1200);
+
+        let highest = CHESS_EXP_TO_NEXT[CHESS_MAX_LEVEL as usize - 1];
+        assert_eq!(level_and_exp(&harness), (CHESS_MAX_LEVEL, highest));
+        set_level_by_gm(&mut harness.world, player, 1).unwrap();
+        assert_eq!(level_and_exp(&harness), (1, 0));
+    }
+
+    #[test]
+    fn chess_exp_without_an_opening_chess_is_lost() {
+        let mut harness = Harness::open(CHESS);
+        harness.apply_next(Vec::new());
+
+        give_exp(&mut harness, 600);
+
+        let saved =
+            read_detail::<ChessDetailBin>(&harness.world, harness.player, ActivityId(CHESS));
+        let saved = saved.unwrap_or_default();
+        assert_eq!((saved.level, saved.exp), (1, 0));
+        assert!(saved.daily_obtained_exp.is_empty());
     }
 
     #[test]

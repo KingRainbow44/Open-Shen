@@ -738,7 +738,7 @@ pub(crate) fn on_set_friend_option(
     }
 }
 
-/// No apply ever waits: 7.2 has no id for `PlayerApplyCreateBlueprintNotify`, the owner's ask.
+/// No apply ever waits: nothing sends the owner's ask, `PlayerApplyCreateBlueprintNotify`, yet.
 pub(crate) fn on_apply_result(
     _: &mut World,
     _: &HandlerCtx,

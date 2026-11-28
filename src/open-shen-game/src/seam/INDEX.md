@@ -26,7 +26,8 @@ and info hooks, and the moderation callout.
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
   block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
-  `on_general_reward_taken`.
+  `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
+  `on_chest_opened`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
@@ -548,7 +549,8 @@ and info hooks, and the moderation callout.
   `TrialGrant::TrialAvatarActivity` as the entry team (one already lent is reused; when one
   fails all are taken back and the scene loses its trial context, so a win marks nothing),
   recalled on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's
-  creator into `DungeonSettleNotify`.
+  creator into `DungeonSettleNotify`; a login standing in a `TrialAvatar` scene (a relogin)
+  gets `TrialAvatarInDungeonIndexNotify` with its index.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into

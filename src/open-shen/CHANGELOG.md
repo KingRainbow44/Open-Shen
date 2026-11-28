@@ -105,6 +105,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `feature-ugc` Cargo feature (in `full` through `all-logic`) and plugin, and
   `open_shen::feature::ugc`: stub answers for the UGC beatmap and UGC dungeon requests the
   protocol can route, with `UgcNotify` (publishing and share links closed) in the login burst.
+- The `feature-role-combat` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::role_combat`: the Imaginarium Theater's current season, the cast pick
+  starting a run and `RoleCombatDataNotify` in the login burst.
 - The `admin` Cargo feature (in `all-servers`) and `open_shen::servers::admin`. `[admin]` with
   `listen` (`127.0.0.1:22400`), `max_message_bytes` (64 MiB, refused at 0) and
   `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`); `[admin.tls]` with `dir`

@@ -624,6 +624,7 @@ fn apply(
         AppliedVirtual::AdventureExp => add_adventure_exp(world, player, count, reason, report),
         AppliedVirtual::GcgExp
         | AppliedVirtual::TreasureMapToken
+        | AppliedVirtual::ChessExp
         | AppliedVirtual::CityReputationExp(_) => {
             report.obtained.push(ObtainedItem {
                 item_id: item,

@@ -2350,6 +2350,43 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   `the_signal_groups_register_while_the_activity_is_open`. Whether a registered group loads and
   its Lua runs is an in-game check on each file's index entry.
 
+### Treasure seelie region chests (`treasure_seelie.rs`, agent, QST-181)
+
+Official `TreasureSeelieActivity::onChestOpenEvent`, for battle pass mission 76608
+(`TRIGGER_TREASURE_SEELIE_DONE_REGION` `5091`, `5091001`, `6`); no 7.2 activity watcher uses the
+kind.
+
+```rust
+// resources: TreasureSeelieRegionRow gains, read through 018's `FLCEHMHBBLC` alias
+pub chest_config_id_list: Vec<ConfigId>,
+// treasure_seelie.rs
+pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId);
+```
+
+- Save: `TreasureSeelieDetailBin { map<uint32, TreasureSeelieRegionBin> regions = 1; }` keyed by
+  region id, `TreasureSeelieRegionBin { repeated uint32 opened_chests = 1; bool is_done = 2; }`
+  (official `RegionData`'s opened chest set and done flag).
+- The active region (official `getActiveRegion`): the lowest `openDay` region of the record's
+  schedule that is open and not done. Open is official's server-only
+  `OPEN_TREASURE_SEELIE_REGION` exec; `openDay` at most the schedule's day stands in, as for the
+  region groups above (`079#activity-group-loading-execs`).
+- `on_chest_opened`, with the player's opening `TREASURE_SEELIE` record: a chest of the active
+  region's `chestGroupId` whose config id is in its `chestConfigIdList` joins the opened set;
+  the region is done once every listed chest is in it, which reports the leaf with (activity,
+  schedule, region) and rechecks the conds (official `updateAllConds`). Any other chest, or no
+  active region, changes nothing. Official also resends the info, which has no detail here.
+- `TRIGGER_TREASURE_SEELIE_DONE_REGION` (official `TreasureSeelieDoneRegionWatcher`, a
+  `ServerWatcher`): p0 the activity, p1 the schedule, p2 the region, all equal, sets progress 1.
+  061's `HANDLERS` gains its `Leaf` entry.
+- The seam's `ChestOpened` (world-gadget) goes to the world owner's `on_chest_opened`, the
+  player official's chest open event reaches (as the watcher seam's).
+- Tests (`treasure_seelie.rs`): `opening_every_chest_of_the_active_region_moves_its_mission_once`,
+  `a_chest_of_another_region_or_group_moves_nothing`,
+  `the_next_region_is_active_once_the_first_is_done`, `a_closed_treasure_seelie_counts_no_chest`;
+  resources
+  `a_treasure_seelie_region_reads_the_scrambled_chest_group_key` reads the list; player-watcher's
+  leaf test. The seam route is wiring, checked in-game (FEA-365).
+
 ### Slab camp rotation (`channeller_slab.rs`)
 
 Official `ChannellerSlabActivity::onTakeGeneralRewardEvent`, fed by 048's `GeneralRewardTaken`
@@ -2886,9 +2923,9 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
 
 - Save: `ChessDetailBin { uint32 level = 1; repeated uint32 finished_maps = 2;
   bool is_teach_dungeon_finished = 3; bool is_content_closed = 4; }` in `save.proto`, the
-  finished maps ascending (official's `std::set`). Official's exp, daily obtained exp, coin and
-  punish end stay out: only the play's settle, its reward items (virtual items 129 and 130) and
-  leaving a running play write them.
+  finished maps ascending (official's `std::set`); the exp and daily obtained exp are under
+  "Chess exp and level" below. Official's coin and punish end stay out: only the play's settle,
+  its coin reward (virtual item 130) and leaving a running play write them.
 - `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
   close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
   in for official `onClear`.
@@ -2899,7 +2936,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `is_content_closed` once and resends the info (official `execAction` and `closeContent`); 017's
   `NewActivityActionType` gains `CloseChessContent`. Other actions fall to the base.
 - `on_daily_refresh`: resends the info (official `onDailyRefresh`).
-- `detail`: `chess_info` with the level, exp 0, the finished maps, the teach flag,
+- `detail`: `chess_info` with the level, the exp, the finished maps, the teach flag,
   `content_close_time` the begin of day `max_day + 1` from the record's begin (official
   `getContentCloseTime`; day 15 on 7.2 data) and `is_content_closed`. 7.2's
   `ChessActivityDetailInfo` has no `obtained_exp`, `available_exp` or `punish_over_time`.
@@ -2924,13 +2961,13 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   else `... refused: <retcode>`. Each needs the opening record (`FAIL`, official GM's -1). `finishmap`:
   no map row `FAIL`, else the map joins the set, a teach map sets the flag, and the info is
   resent. `clearmap`: empties the set and the flag, resends. `level`: 0 or above `max_level`
-  `FAIL`, else sets the level and resends (official also zeroes the exp). The GM's play
+  `FAIL`, else sets the level, zeroes the exp and resends. The GM's play
   subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`) wait on the play.
 - Retcodes: types gains `CHESS_TEACH_MAP_FINISHED` 9183, `CHESS_TEACH_MAP_UNFINISHED` 9184,
   `CHESS_PREV_MAP_UNFINISHED` 9188 and `CHESS_MAP_LOCKED` 9189.
 - Not built, with the play (WLD-388, 079): `onDungeonSettle` (a won chess dungeon's map and teach
-  flag), `addExp` (the schedule rows' cumulative `expUpLimit`, level-ups by `expToNext`), the coin
-  (virtual items 129 and 130, `fillActivityCoinInfo`), `dealPunish` and the play's level reads.
+  flag), the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish` and the play's level
+  reads. `addExp` is built (below).
   053 still binds the play's names on official's no-play failure.
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
@@ -2943,6 +2980,43 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
   034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
   In-game: FEA-345.
+
+### Chess exp and level (`chess.rs`, agent, QST-181)
+
+Official `addVirtualItem`'s item 129 and `ChessActivity::addExp`, for battle pass mission 75703
+(`TRIGGER_CHESS_REACH_LEVEL` `6`). Only the play's rewards grant item 129 in official, so on main
+a grant (`give 129 <n>`) is its only source.
+
+```rust
+// player-core: AppliedVirtual gains ChessExp (item 129), obtained like the treasure map token
+// resources: ChessLevelRow gains exp_to_next, ChessScheduleRow exp_up_limit (both named in 7.2)
+// chess.rs
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);
+fn add_exp(world: &mut World, player: Entity, count: u32);
+/// Official `getRemainExp`: every day's `expUpLimit` up to today, less what those days took.
+fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32;
+```
+
+- Save: `ChessDetailBin` gains `uint32 exp = 5; map<uint32, uint32> daily_obtained_exp = 6;`
+  (official `exp_` and `daily_obtained_exp_map_`, keyed by day index from 1).
+- `on_player_event`: item 129 obtained goes to `add_exp` with the player's opening `CHESS`; none
+  open loses it (official logs and stops). The count is capped at `remain_exp` of the schedule's
+  day (day 0, before the begin, has none); nothing past the cap is added. Official reports only
+  the capped count as obtained; the grant here reports what it was given, as the token does.
+- `add_exp` (official, in order): exp grows by the count; a level with no row stops there; while
+  exp reaches the level's `expToNext`, at the highest level exp is clamped to `expToNext` and the
+  loop ends, else the level rises and exp drops by the old level's `expToNext` (a missing next row
+  ends it). The day's obtained exp then grows by the count, a changed level reports the leaf with
+  the new level, and the info is resent.
+- `TRIGGER_CHESS_REACH_LEVEL` (official `ChessLevelWatcher`, a `ServerWatcher` on
+  `ChessLevelUpEvent`): adds 1 when the new level is at least p0. 061's `HANDLERS` gains its
+  `Leaf` entry; no refresh, so a level held before the mission is added does not count.
+- The detail's `exp` reads the saved exp; GM `chess level` now zeroes it, as official.
+- Tests (`chess.rs`): `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`,
+  `chess_exp_is_capped_at_the_days_limits_so_far`,
+  `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`,
+  `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`
+  reads the two columns; player-core's classify test; player-watcher's leaf test. In-game: FEA-366.
 
 ### Fleur fair and Irodori (not built, 053 batch 20)
 
@@ -3158,8 +3232,14 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   it is registered with feature-activity alone, no dungeon plugin needed. The settle keys the
   index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
   rows give each index its own dungeon, so both agree.
-- Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (no 7.2 command,
-  PRO-308); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
+- `TrialAvatarInDungeonIndexNotify` (7.2 27918), official `PlayerTrialAvatarComp::onLogin`: a
+  login hook of the game seam (`seam/trial_avatar.rs`) sends it to a player whose current scene
+  still holds the `TrialAvatar` context, with that context's index. Only a relogin to a held
+  player can stand in such a scene (a fresh login has no scene yet); the entry that follows
+  resumes outside the dungeon, as 041's `Resume` does. Official sends it nowhere else, so a plain
+  dungeon entry sends none. Neither the 7.2 nor the 7.0 client handles the notify (009 11-28).
+  Test: the login sends the index inside the trial scene and nothing elsewhere.
+- Not built: the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
   rows' own `triggerConfig` watchers, which no 7.2 activity lists; the post-3.4 training steps.
   The trial loadouts follow 056's reduced build (`079#trial-avatar-loadouts`); schedules are the
   operator's calendar (`079#activity-schedules-and-conditions`).
@@ -4809,6 +4889,20 @@ entry, set through admin):
   activity overlay reads `ActivityScheduleRow`. `is_cond_satisfied` is mapped at 13 in the
   protocol (the 7.2 client drops a sign-in without it); the `OpActivityInfo` list at 4 stays
   unknown and empty (Operation activities, client recovery).
+- [11-28-2026] (00:02:17) QST-181's battle pass activity kinds (061 Progress 11-28 00:02): the
+  chess exp and level (`TRIGGER_CHESS_REACH_LEVEL`, under "Chess exp and level") and the treasure
+  seelie region chests (`TRIGGER_TREASURE_SEELIE_DONE_REGION`, under "Treasure seelie region
+  chests"). Tests seen failing on `todo!()` first; in-game checks under FEA-366 and FEA-365, not
+  run.
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `TrialAvatarInDungeonIndexNotify`
+  is 7.2 27918 (`trial_avatar_index_id` 12), so sending it at login inside the dungeon is no longer
+  blocked on a command id; PRO-308 keeps the reward detail's three field numbers. The vintage camp
+  notifies stay without a 7.2 command id (FEA-263).
+- [11-28-2026] PRO-308 on `feat/recovered-id-behaviours`: `TrialAvatarInDungeonIndexNotify`
+  (27918) from a login hook of the game seam, as official `PlayerTrialAvatarComp::onLogin`, for a
+  relogin standing in a scene with the `TrialAvatar` context ("Trial avatar activity"). Agent
+  pick: no send on a plain dungeon entry, since official has none. Test seen failing on `todo!()`
+  first. In-game check under PRO-308, not run.
 - [11-28-2026] On `feat/feature-activity-sign-in-records` (FEA-364 follow-up): sign-in records
   (`sign_in.rs`, `feature-activity/sign-ins`) with the once-a-reset-day auto sign-in at login,
   the daily refresh, a level up and the 60 s timer, `GetSignInRewardReq` claims with official's

@@ -616,6 +616,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         dungeon::level_avatar_finish_dungeon_count,
         None,
     ),
+    leaf(T::ChessReachLevel),
     server(
         T::FinishQuestAnd,
         On::QuestFinished,
@@ -762,6 +763,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     ),
     leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::LuminanceStoneChallengeScoreReach),
+    leaf(T::TreasureSeelieDoneRegion),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
     leaf(T::VintageMarketCoinA),
@@ -1027,6 +1029,14 @@ mod tests {
         let mode = handler(T::ActivityScoreExceedValue).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report() {
+        for kind in [T::ChessReachLevel, T::TreasureSeelieDoneRegion] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]

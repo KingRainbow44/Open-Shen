@@ -234,6 +234,8 @@ impl TransferReason {
     pub const fn vision(self) -> VisionType;
 }
 
+// GalleryBack (official ENTER_REASON_GALLERY_BACK, 83, TRANSPORT): 051's BackRebornGalleryReq.
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Destination { pub scene_id: SceneId, pub kind: SceneKind, pub pos: Vec3,
                          pub rot: Vec3, pub dungeon: Option<DungeonId> }
@@ -1473,3 +1475,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `WorldAreaEntered` and is replaced by the client's next report. Every reader (`spawn_near`,
   `rand_task`, `CreateMonsterFaceAvatar`) reads only `level1` against the current scene's zones.
   Tests seen failing first. Not run in-game.
+- [11-28-2026] On `feat/recovered-id-behaviours`: `TransferReason::GalleryBack` (official
+  `ENTER_REASON_GALLERY_BACK`, 83, vision TRANSPORT) for 051's `BackRebornGalleryReq`; the reason
+  code test gained its row and was seen failing on `todo!()` first.

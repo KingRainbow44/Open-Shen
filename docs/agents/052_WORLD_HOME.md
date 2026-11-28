@@ -2379,3 +2379,7 @@ None.
     back, so the tank capacities still need a runtime read.
   - HOM-100: the 7.2 client's `HomeworldGroup_*` binout carries no follow field and the map is
     read from group Lua, so it is server data (079 "Home group follow members").
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `HomeUpdateFishFarmingInfoRsp`
+  is 7.2 21303 (`retcode` 13): the fish page registers its own packet listener for it rather than
+  the home dispatcher, so 28284 is not it. The existing handler's reply now reaches the client;
+  HOM-57 keeps only the get request's prerequisite and gains an in-game check.

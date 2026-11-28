@@ -38,6 +38,7 @@ impl Row for ChessMapRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ChessLevelRow {
     pub level: u32,
+    pub exp_to_next: u32,
 }
 
 impl Row for ChessLevelRow {
@@ -53,6 +54,7 @@ impl Row for ChessLevelRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ChessScheduleRow {
     pub day: u32,
+    pub exp_up_limit: u32,
 }
 
 impl Row for ChessScheduleRow {
@@ -110,8 +112,14 @@ mod tests {
             ..ChessMapRow::default()
         };
         let maps = vec![map(9999, 7400), map(1, 7401), map(2, 7402)];
-        let levels = [3, 10, 1].map(|level| ChessLevelRow { level });
-        let schedules = [14, 1, 7].map(|day| ChessScheduleRow { day });
+        let levels = [3, 10, 1].map(|level| ChessLevelRow {
+            level,
+            ..ChessLevelRow::default()
+        });
+        let schedules = [14, 1, 7].map(|day| ChessScheduleRow {
+            day,
+            ..ChessScheduleRow::default()
+        });
         ChessTables {
             maps: Table::from_rows(MAP_EXCEL, maps).unwrap(),
             levels: Table::from_rows(LEVEL_EXCEL, levels.to_vec()).unwrap(),
@@ -144,7 +152,8 @@ mod tests {
         };
         assert_eq!(read(&teach), (9999, 7400, 1, true, 0));
         assert_eq!(read(&later), (2, 7402, 3, false, 1));
-        assert_eq!((level.level, schedule.day), (2, 2));
+        assert_eq!((level.level, level.exp_to_next), (2, 500));
+        assert_eq!((schedule.day, schedule.exp_up_limit), (2, 2000));
     }
 
     #[test]
