@@ -5579,3 +5579,13 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   only by that clone and the client's message type table (0x151A91170), so no code builds any of
   them. With 211 unhandled (11-19 entry), the 7.2 client has no name card request; FEA-92 goes to
   066's open question 1.
+- [11-28-2026] (16:10:00) `feat/protocol-minigame-command-ids` (069, FEA-151): the daily
+  investigation notify ack, by static analysis of the 7.2 client.
+  - Base: `InvestigationReadQuestDailyNotify` gains command 1900. Lock blessed.
+  - `InvestigationReadQuestDailyNotify` is 22957 (`MHPIBPFLLAA`, empty, cmd id getter
+    0x14AADC170, `mov ax,59ADh`). The 20737 handler (0x151F04130) sends it at once when its daily
+    page (UI 1020) is not available, else opens the page, which (0x148A30190) sends it once shown.
+  - `overrides.json` holds the cmd id. Golden test, seen failing first:
+    `v72_investigation_read_quest_daily_notify_takes_22957_and_is_empty`. Generator `--check`
+    clean. In-game: FEA-151, not run.
+
