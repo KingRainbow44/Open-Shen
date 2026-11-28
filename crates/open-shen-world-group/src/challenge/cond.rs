@@ -6,10 +6,10 @@ use crate::challenge::kind::{CondKind, CondSpec};
 
 /// Official `CrystallizeFire` to `CrystallizeIce`, in the order of the include params.
 const CRYSTALLIZE: [ReactionType; 4] = [
-    ReactionType(27),
-    ReactionType(28),
-    ReactionType(29),
-    ReactionType(30),
+    ReactionType::CRYSTALLIZE_FIRE,
+    ReactionType::CRYSTALLIZE_WATER,
+    ReactionType::CRYSTALLIZE_ELECTRIC,
+    ReactionType::CRYSTALLIZE_ICE,
 ];
 
 /// Official `SwirlFire` to `SwirlIce`, in the order of the include params.
@@ -1329,7 +1329,11 @@ mod tests {
         let mut crystal = cond(CondKind::CrystalElementReactionCount, &[1, 0, 0, 1, 2]);
         assert_eq!(crystal.state, CondState::None);
         assert_eq!(crystal.notify_value(), Some(0));
-        let (fire, water, ice) = (ReactionType(27), ReactionType(28), ReactionType(30));
+        let (fire, water, ice) = (
+            ReactionType::CRYSTALLIZE_FIRE,
+            ReactionType::CRYSTALLIZE_WATER,
+            ReactionType::CRYSTALLIZE_ICE,
+        );
 
         assert!(crystal.on_element_reaction(water, true, NOW).is_empty());
         assert!(crystal.on_element_reaction(fire, false, NOW).is_empty());
@@ -1360,7 +1364,7 @@ mod tests {
         );
         assert!(
             swirl
-                .on_element_reaction(ReactionType(28), true, NOW)
+                .on_element_reaction(ReactionType::CRYSTALLIZE_WATER, true, NOW)
                 .is_empty()
         );
         assert_eq!(
@@ -1383,7 +1387,7 @@ mod tests {
                 .on_element_reaction(ReactionType::MELT, true, NOW)
                 .is_empty()
         );
-        let met = crystal.on_element_reaction(ReactionType(29), true, NOW);
+        let met = crystal.on_element_reaction(ReactionType::CRYSTALLIZE_ELECTRIC, true, NOW);
         assert_eq!(met, [Effect::Met]);
         let met = swirl.on_element_reaction(ReactionType::SWIRL_ICE, false, NOW);
         assert_eq!(met, [Effect::Met]);
