@@ -3992,3 +3992,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     in some order (the three names it shares with the no damage result's 5, 2 and 7), its
     `last_hp`, `before_hp` and `flag` are 9, 10 and 5 in some order, and `GCGLimitsInfo`'s two
     uint32s (4 and 13) are unplaced; each needs its reader.
+- [11-27-2026] (15:14:05) `fix/world-combat-72-reaction-types`, client recovery for the reaction
+  challenges, not reached. The 7.2 `ElementReactionType` past 37: the 7.0 and 7.1 dumps number 38
+  to 48 identically (`PhlogistonSolidification` 38 to `StarSwirlWind` 48, `MoonCrystallizeWater`
+  42, `StarSwirlIce` 47), but the 7.2 database has no local type for the enum and its string
+  list cannot be built inside one small call, so neither the 7.2 numbering nor the client's
+  grouping of the Moon and Star reactions was read; world-combat names none of them and the
+  challenge sets stay official 3.4's. QST-240's Theater target code was not reached either.
+

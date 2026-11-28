@@ -1151,4 +1151,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   - The 7.2 reactions past 37 (`MoonCrystallizeWater` 42, `StarSwirlIce` 47 and `StarSwirlWind`
     48 in the 7.0 and 7.1 dumps) are not added to the crystal or swirl sets: the 7.2 numbering and
     how the 7.2 client groups them were not confirmed, so the sets stay official 3.4's four each.
-
+- [11-27-2026] (19:47:57) On `fix/world-combat-72-reaction-numbers`: world-combat now names the
+  7.2 Moon and Star reactions (043), `MoonCrystallizeWater` 42, `StarSwirlIce` 47 and
+  `StarSwirlWind` 48 among them. The crystal and swirl sets still leave them out: official 3.4
+  has none, and nothing in the 7.2 client groups them with the 3.4 kinds (its bonus getter reads
+  each from its own property, apart from `SwirlIce`'s, and `CrystallizeWater` has none), so how
+  the official 7.2 server counts them stays unknown. The include params have no wind slot for
+  `StarSwirlWind` either. `ELEMENT_REACTION_COUNT` already takes any code, so a 7.2 row naming
+  one of them counts it.

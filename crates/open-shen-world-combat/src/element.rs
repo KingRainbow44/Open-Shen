@@ -80,6 +80,14 @@ impl ReactionType {
     pub const OVERDOSE_GRASS: Self = Self(35);
     pub const OVERGROW_MUSHROOM_FIRE: Self = Self(36);
     pub const OVERGROW_MUSHROOM_ELECTRIC: Self = Self(37);
+    // 7.2 only, as 7.1 numbers them: the client's bonus switch keeps 7.1's gaps at 43 and 46.
+    pub const MOON_SHOCK: Self = Self(40);
+    pub const MOON_OVERGROW: Self = Self(41);
+    pub const MOON_CRYSTALLIZE_WATER: Self = Self(42);
+    pub const STAR_SUPERCONDUCTOR_ELECTRIC: Self = Self(44);
+    pub const STAR_SUPERCONDUCTOR_ICE: Self = Self(45);
+    pub const STAR_SWIRL_ICE: Self = Self(47);
+    pub const STAR_SWIRL_WIND: Self = Self(48);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,8 +152,6 @@ mod tests {
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
-    const MELT: ReactionType = ReactionType(3);
-
     #[derive(Component)]
     struct TestOwner(Entity);
 
@@ -168,7 +174,7 @@ mod tests {
         ReactionReport {
             target,
             trigger: EntityId::from_raw(scene.entity_id(trigger)),
-            reaction: MELT,
+            reaction: ReactionType::MELT,
         }
     }
 
@@ -199,7 +205,7 @@ mod tests {
         let triggered = ElementReactionTriggered {
             target: monster,
             source: avatar,
-            reaction: MELT,
+            reaction: ReactionType::MELT,
             source_uid: Some(OWNER),
             by_avatar: true,
         };
