@@ -2359,7 +2359,8 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `the_area_at_a_position_prefers_the_previous_type_then_any_other`
   - unit-tested: resources `the_common_block_and_each_template_speed_read_by_type_code`,
     `a_fractional_damping_time_rounds_to_the_millisecond`,
-    `a_type_two_templates_name_or_an_unknown_type_fails_the_read`
+    `a_type_two_templates_name_or_an_unknown_type_fails_the_read`,
+    `a_template_without_a_climate_type_reads_as_normal`
   - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
     the cold debuff shows, then the second debuff once full.
 - [x] **WLD-362** Outside every climate area the meter waits out the damping second, then drains and
@@ -2391,7 +2392,8 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_full_trans_climate_meter_resets_and_asks_for_the_areas_transfer`,
     `a_full_meter_of_another_type_moves_nobody`,
     `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`,
-    `an_empty_trans_meter_is_never_full_even_without_a_climate_config`
+    `a_trans_meter_is_never_full_without_a_climate_config`,
+    `a_full_trans_meter_that_did_not_change_this_tick_moves_nobody`
   - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
     (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills the
     player is moved to the nearest unlocked trans point of that area with enter reason 73 (75 in
@@ -8590,7 +8592,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     to about 1.2 s). Delivery watchers send the client no notify, as official; read the saved
     watcher progress, or see the check on feature-activity's `delivery.rs`.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a thunderstorm until lightning strikes the current avatar; 81045 completes.
-  - [x] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
+  - [ ] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
   - [x] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021) rises and stamina drains while gliding.
   - [ ] **In-game:** with activity 5006's delivery watchers live, get the current avatar hit by
     Pyro, Hydro, Cryo and Electro ten times each; the matching watcher progresses within about a

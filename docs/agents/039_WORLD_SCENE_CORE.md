@@ -1292,8 +1292,14 @@ pub fn rates(world: &World) -> &ClimateConfig;
   `temperatureOptions.speed`). 017 reads it into `SceneTables::climate`: the damping in whole
   milliseconds (official `damping_time * 1000 + 0.5`), and a type two templates name or an
   unknown type name fails the load (official `loadClimateConfig`'s "same climate_type not
-  supported yet"). An absent file loads empty, as the other optional `Server/` files do, so no
-  meter rises and a trans meter never fills. That file is client data, not 079.
+  supported yet"). A template without `climateType` reads as `Normal`, as official
+  `ConfigClimateInfo`'s default. An absent file loads empty, as the other optional `Server/`
+  files do, so no meter rises and a trans meter never fills (official fails the load instead).
+  As official `updateClimateMeter`, a meter is checked for full only on a tick that changed it.
+  Not ported: official `checkClimateConfig`'s check that each debuff id is in the buff table
+  (needs 017's buff table here; a bad id shows only as the team buff warning), and its keeping
+  only templates whose `$type` is `ConfigClimateInfo` (every 7.2 template is one). That file is
+  client data, not 079.
 - The shapes are 017's climate areas: an xz polygon (the file's `y` is world z) with `bottom`
   and `top`. `climate_area_at` is official `getClimateAreaIdByPos`: first an open area whose
   type is `prev_type`, then any open area of another type, each needing `pos.y` from `bottom` to
@@ -2814,4 +2820,12 @@ the feature each proves:
   at speed 0, which hold the meter as an absent type did. An empty meter is never full, so a pack
   without the file cannot move a player out of a trans area every tick. Tests seen failing first;
   WLD-83's, WLD-85's, WLD-362's and WLD-363's in-game checks are unticked for a rerun (checklist
-  WLD 2.11), not run.
+  WLD 2.15), not run.
+- [11-28-2026] (12:33:52) Review fixes on `feat/world-scene-climate-from-pack`: a meter
+  restored above 0 on a pack without the config no longer counts as full, since
+  `take_trans_full` needs a non-zero `length` and `update_climate` checks for full only on a
+  tick that changed the meter, as official `updateClimateMeter`. A template without
+  `climateType` reads as `Normal`. The absent file loading empty, the missing buff id check and
+  the unapplied `$type` filter stay, noted under "Climate meter". QST-175's Sheer Cold check,
+  which rides on the same rates, is unticked and joins the rerun, now checklist WLD 2.15. Tests
+  seen failing first; in-game checks not run.

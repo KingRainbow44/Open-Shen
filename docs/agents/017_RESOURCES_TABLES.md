@@ -1801,6 +1801,7 @@ character's stats at level 1 and after a level and ascension).
   climate meter): `ClimateConfig` from the optional `Server/ConfigClimate.json`, the 7.2 client's
   `ConfigClimate` (`climate_config.rs`): `common`'s length, threshold, damping (whole
   milliseconds) and fade, its debuffs and area buffs, and each template's speed, all by official
-  `JsonClimateType` code. A type two templates name or an unknown type name fails the load; an
-  absent file loads empty. `ResourcePack::try_dungeon`, like `try_gadget`, for 059's typed
+  `JsonClimateType` code. A type two templates name or an unknown type name fails the load, a
+  template without `climateType` reads as `Normal` (official's default); an absent file loads
+  empty. `ResourcePack::try_dungeon`, like `try_gadget`, for 059's typed
   dungeon contents on a test pack without dungeon tables. Tests seen failing first.
