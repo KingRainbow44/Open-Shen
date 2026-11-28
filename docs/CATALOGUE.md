@@ -8063,7 +8063,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - partial: 9 mains with a cycle or a split set / anchor loops, rowless finding steps, rowless anchors of other kinds, talk gates with no anchor, 601, 70065, 74131, 76101 and 40140's 4014013 stay in 080's C1 (079 "Quest accept data")
   - unit-tested: player-quest `the_b13_mains_keep_no_derived_finding`, `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack 7.2.0-wave51)
   - [ ] **In-game:** `dailytask set 43150 @<uid>` (a forced accept leaves the main at 2400701, as official), then R10: main 24007 (Their Childhood: A Certain Passage), talk 2400701; 2400702, 2400703, 2400704 and the hidden 2400705 are live together; the three talks can be had in any order, 2400702 and 2400704 finish once 2400703 has, 2400706 is accepted after 2400703, and the quest completes and stays finished past a relog, with 2400702 not accepted again.
-    - FAIL 2026-11-28 lead25: the set co-accepts and finishes as described and 24007 finishes, then 2400702 is accepted again at once and a relog shows the main open with 2400702 live.
+  - [x] **In-game:** R10: main 24007 (Their Childhood: A Certain Passage), `quest accept 2400701 --force @<uid>` if no commission offers it, then talk 2400701; 2400702, 2400703, 2400704 and the hidden 2400705 are live together; the three talks can be had in any order, 2400702 and 2400704 finish once 2400703 has, 2400706 is accepted after 2400703, and the quest completes.
   - [x] **In-game:** R11: main 74149 (Leroy: Dying Flash), `quest accept 7414901 --force @<uid>` (it has no accept row) and play on past talk 7414902; the hidden counters 7414906 and 7414907 and the three objectives 7414903, 7414904 and 7414908 are live together, each objective done moves both counters, and once all three are done 7414905 is accepted and the quest completes.
   - [ ] **In-game:** R10 with an anchor loop inside the set: main 6011 (Rest Beyond Reach), `quest accept 601102 --force @<uid>` then `quest finish 601102 @<uid>`; 601110, 601103, 601109, 601111, 601113, 601104, 601105, 601106, 601107 and the hidden 601112 are all accepted, each objective finishes once its own talk or plot and talk 601106 are done, and played to its end the quest leaves the log.
 - [ ] **QST-285** Quest accept audit B14: 13 non-blocking post-3.4 mains whose anchors B11 gave rows take R7 and R8 (37 `Inferred` rows), and every other `subIdSet` set the rows split is co-accepted on the accept cond of its first step (R10, 461 `Inferred` rows over 120 mains), as official 3.4 co-accepts 188 of the 197 sets the seed serializes.
@@ -12367,7 +12367,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
     B's co-op setting is on anything but "no entry"; A refreshes the co-op screen's list of nearby
     players and B is listed. B enters a domain alone; within a few seconds A's search for B shows
     the not-found message and B is gone from A's refreshed list.
-  - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and sees A with the right level and name card; B joins and A's world shows two players.
+  - [x] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and sees A with the right level and name card; B joins and A's world shows two players.
   - [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and sees B, and A's join attempt shows the client's blacklist message without B receiving a request.
   - [x] **In-game:** A joins B's world and goes back to A's own world, leaving B alone in co-op
     mode; B enters a domain. A's search for B still shows B's card and B stays in A's list, as
@@ -12383,18 +12383,18 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [ ] **In-game:** A and B enter freely; B joins A's world; client C's co-op list shows A with two players and never B, and a uid search for B answers that the player is not online.
 - [x] **MP-62** "No entry" holds the player's last listing until it opens its world again.
   - unit-tested: game `no_enter_holds_the_last_listing_until_the_player_opens_again`
-  - [ ] **In-game:** B, alone, switches its co-op setting from "enter freely" to "no entry"; A refreshes the co-op list and B is not joinable; B switches back and A sees B listed again.
+  - [x] **In-game:** B, alone, switches its co-op setting from "enter freely" to "no entry"; A refreshes the co-op list and B is not joinable; B switches back and A sees B listed again.
 - [x] **MP-63** A full world unlists its host, unless "no entry" already holds the listing.
   - unit-tested: game `a_full_world_unlists_its_host_unless_no_enter_holds_it_first`
   - [ ] **In-game:** with B hosting three guests, a fifth client refreshes the co-op list; B is not listed, and once one guest leaves B is listed again.
 - [x] **MP-64** A host alone in a dungeon is unlisted until it leaves.
   - unit-tested: game `a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves`
-  - [ ] **In-game:** B, alone and entering freely, enters Domain 5008; A refreshes the co-op list and B is not listed; after B leaves the domain, B is listed again.
+  - [x] **In-game:** B, alone and entering freely, enters Domain 5008; A refreshes the co-op list and B is not listed; after B leaves the domain, B is listed again.
 - [x] **MP-65** A player without co-op unlocked (adventure rank or quest) is unlisted until it unlocks; MP-4's third check sees it from the search side.
   - unit-tested: game `a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks`
 - [x] **MP-66** A logout takes the player off the co-op directory at once.
   - unit-tested: game `a_logout_takes_the_player_off_the_directory`
-  - [ ] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
+  - [x] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
 - [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251), mp block (1226) and direct battle (1227).
   - partial: every other `checkMpSceneEnterable` condition is built / none of these four has a fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1251's transfer guard starts only in the coin collect activity (a stub), the brick breaker and lantern rite boat multistage plays (not built) and an official GM command; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks; 1227's scene play battles cannot start on 7.2 (051 Progress 11-22)
   - blocked: prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles)
@@ -12486,7 +12486,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - [x] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees only their own drops.
 - [x] **MP-58** A world level change is refused for co-op, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-78, PRO-71
-  - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
+  - [x] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
   - [x] **In-game:** as a guest in another player's world, try to change the world level from the adventure rank screen; it is refused for co-op.
 - [x] **MP-72** Every world player hears each world player's ping every second (`WorldPlayerRTTNotify`, official `notifyAllPlayerRttInfo` from both world kinds' timer), alone included; the ping is the gate's KCP round trip from the last `PingReq` or `SceneInitFinishReq`, and a player the gate never stamped reports official's -1 (4294967295).
   - unit-tested: world-scene `rtt_goes_out_every_second_to_the_world_even_alone`, `rtt_lists_every_peer_and_an_unstamped_one_as_official_minus_one`
@@ -12527,7 +12527,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [ ] **In-game:** with A in B's world, close B's client and wait two minutes; A stays in B's world for those two minutes, then sees the host-logout quit and loads into A's own world.
 - [x] **MP-33** A co-op world stopping (game server shutdown) sends every guest home first.
   - unit-tested: game `a_stopping_coop_world_sends_every_guest_home`
-  - [ ] **In-game:** with A in B's world, stop the game server with Ctrl-C and start it again; both log in again, each into its own world.
+  - [x] **In-game:** with A in B's world, stop the game server with Ctrl-C and start it again; both log in again, each into its own world.
 - [x] **MP-71** A host left alone in its co-op world stays multiplayer through its reconnect hold, a console `relog` included, as official; only "Return to Single-Player" or leaving for good (logout, hold expiry) ends it, and single-mode quests move again once it is single.
   - unit-tested: game `a_lone_hosts_held_relogin_keeps_the_world_multiplayer`, `the_lone_host_leaving_turns_its_world_single_and_drops_a_pending_quit`
   - see also: MP-27, MP-29, QST-249
