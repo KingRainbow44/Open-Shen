@@ -65,7 +65,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `getClimateTypeByClimateAreaId` and `modifyClimateAreaType`) over 017's climate area types and
   the scene's `WeatherAreas` climate state; type 0 closes an area. `climate_area_at` (official
   `getClimateAreaIdByPos`) and the `ClimateMeter` (official `PlayerBasicComp`'s climate meter:
-  1 s tick, `update_climate`, `server_buffs`; held under a client time lock), behind
+  1 s tick, `update_climate`, `server_buffs`, on `rates`, 017's `SceneTables::climate`; held
+  under a client time lock), behind
   `[game.world] climate_meter`, emitting
   `ClimateChanged` for the game's props and team buffs, then `ClimateAreaChanged` on a new area
   id (official `ChangeClimateAreaEvent`) and `ClimateAreaEntered` when the area's climate type
@@ -77,8 +78,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ClimateResistHook` (world-ability's resist sum, `ResistQuery`) scales each rise and fade;
   `change_climate_meter` and `reset_climate_meter` (official `changeCurClimateMeter` and
   `resetCurClimateMeter`) move the meter for 045's climate actions.
-- `src/climate_rates.rs`: `JsonClimateType` and `ClimateRates`, the meter's rates and buffs per
-  climate type, copied from the 7.2 client's `ConfigClimate` in one place until the pack loads it.
+- `src/climate_rates.rs`: `JsonClimateType`, official's climate type codes and `is_trans`.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
 - `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,

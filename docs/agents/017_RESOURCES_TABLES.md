@@ -1797,3 +1797,10 @@ character's stats at level 1 and after a level and ascension).
   fixture pack carries one row. Tests `a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column`
   and `the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one`, the second seen failing on
   pack `7.2.0-wave54` (no seeded column) first.
+- [11-28-2026] (11:03:28) `SceneTables::climate` (`feat/world-scene-climate-from-pack`, for 039's
+  climate meter): `ClimateConfig` from the optional `Server/ConfigClimate.json`, the 7.2 client's
+  `ConfigClimate` (`climate_config.rs`): `common`'s length, threshold, damping (whole
+  milliseconds) and fade, its debuffs and area buffs, and each template's speed, all by official
+  `JsonClimateType` code. A type two templates name or an unknown type name fails the load; an
+  absent file loads empty. `ResourcePack::try_dungeon`, like `try_gadget`, for 059's typed
+  dungeon contents on a test pack without dungeon tables. Tests seen failing first.

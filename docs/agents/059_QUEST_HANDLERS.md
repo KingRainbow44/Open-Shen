@@ -2867,3 +2867,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   5001 (daily fight) and 5002 (weekly fight). Both new tests were seen failing on their `todo!()`
   stubs first. Two unticked in-game checks under the new QST-289 (a pack edit, CHECKLIST batch
   3); not run.
+- [11-28-2026] (11:03:28) On `feat/world-scene-climate-from-pack`: `FINISH_DAILY_DUNGEON` and
+  `FINISH_WEEKLY_DUNGEON` read the dungeon row through 017's `ResourcePack::try_dungeon`, so a
+  pack loaded without the dungeon tables counts nothing instead of panicking. Test
+  `a_pack_without_dungeon_tables_counts_no_daily_or_weekly_finish` seen failing (the panic) first.
