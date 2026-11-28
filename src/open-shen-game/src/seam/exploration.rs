@@ -1010,7 +1010,7 @@ struct Candidate {
     level: u32,
     is_alive: bool,
     is_area_locked: bool,
-    /// 0 outside a loaded group with a refresh policy.
+    /// 0 without a refresh policy.
     next_refresh_secs: u32,
     /// 0 without a refresh policy.
     refresh_interval_secs: u32,
