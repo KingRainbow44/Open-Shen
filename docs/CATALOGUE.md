@@ -8411,7 +8411,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - unit-tested: resources `a_capture_widget_reads_its_capture_tags`
   - see also: QST-191, QST-241, FEA-194, FEA-320
   - [x] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
-  - [ ] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
+  - [x] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
 - [x] **QST-268** Catching a monster env animal by hand (a lizard, a crab) unlocks its Living Beings entry (official `PlayerCodexComp::onCatchEnvAnimal`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. A gadget env animal (a butterfly) names no monster and unlocks nothing, as official.
   - see also: WLD-285, QST-235, QST-244
   - [ ] **In-game:** catch a lizard by hand whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the lizard.
@@ -12563,7 +12563,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - [x] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no `encoded elsewhere` line appears.
 - [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`) and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
   - unit-tested: gate `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`, `the_limit_is_pro_rated_to_how_long_the_window_ran`, `a_flood_keeps_the_session_by_default`, `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`, `limits_that_switch_the_rate_or_the_window_off_are_refused`
-  - [ ] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes; the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit` line.
+  - [x] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes; the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit` line.
   - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
 - [ ] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
   - partial: the whole-session rate window is built / no per-command table, so no single command is ever dropped or closed on
