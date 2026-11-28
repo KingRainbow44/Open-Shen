@@ -472,7 +472,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - unit-tested: player-core `a_new_avatar_has_level_one_its_depot_and_its_initial_weapon_worn`, `a_weapon_from_grant_equipment_is_not_new_to_a_later_grant`
   - [x] **In-game:** finish the born screen with a fresh account and open the weapon tab of the bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the limit.
-  - [ ] **In-game:** finish the born screen with a fresh account, then obtain a second Dull Blade; the pickup popup does not mark it as new.
+  - [ ] **In-game:** with `[game.debug] auto_born` off (the default; on, the born screen is skipped as ACC-27 says), finish the born screen with a fresh account, then obtain a second Dull Blade; the pickup popup does not mark it as new.
 - [x] **ACC-90** Experience items apply on grant: adventure exp to the player level, avatar exp (101) to every active-team avatar, friendship exp (105) to the active team but the traveler; none is stored.
   - unit-tested: player-core `adventure_exp_goes_to_the_player_level`, `avatar_exp_goes_to_every_active_team_avatar`, `fetter_exp_goes_to_the_active_team_and_is_not_stored`, `invokation_exp_is_reported_as_obtained_and_not_stored`
   - [x] **In-game:** with a four-avatar field team, grant 1000 of item 101 (avatar exp) through a command; each of the four gains 1000 exp in its details, an avatar off the team gains none.
