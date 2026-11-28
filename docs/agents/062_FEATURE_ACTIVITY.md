@@ -748,8 +748,11 @@ Rules (official 3.4, agent reading):
   record of a schedule no longer open goes, each open schedule whose activity has an
   `OpActivityExcelConfigData` row gets one, and a record with a reset between its last refresh
   and now has its spent count and extra rolls zeroed. It runs at login, the daily refresh, on the 60 s timer and before a
-  bonus pick; the timer and the pick send `OpActivityDataNotify` on a change, the daily refresh
-  and a level up always (official `notifyAllData`).
+  bonus pick; the timer, the pick and the daily refresh send `OpActivityDataNotify` on a change,
+  a level up always (official `notifyAllData`). Official's `onDailyRefresh` sends it always; here
+  player-core's refresh at spawn is handled after `on_login` has refreshed, and the burst (or,
+  for a new player, the burst after born) already carries it, so a refresh with nothing to change
+  sends nothing. A live reset always changes an open record, so only an empty list is not resent.
 - `OpActivityDataNotify` (1348) in the login burst at rank 4900, sent even when empty: one
   `OpActivityInfo` per record (activity id, schedule id, begin, end) with
   `bonus_info.left_bonus_count` the activity's `bonusValue` less today's spent count, 0 at most.
@@ -792,9 +795,16 @@ Rules (official 3.4, agent reading):
 - Client recovery: the 7.2 `SignInInfo` carries `is_cond_satisfied` at 13, and the 7.2
   client's `SignInInfoRsp` handler keeps only the infos with it set; its bool at 3 stays
   unmapped. The 7.2 `OpActivityInfo` has a `repeated uint32` at 4 with no 3.4 counterpart, which
-  the client copies into its bonus activity model next to the left count; left empty. Whether
-  the client reads it (perhaps as bonus ids) to decide which domain or blossom offers the double
-  drop claim is not recovered, so DUN-96 and WLD-397 may be blocked on it. The 7.2
+  the client copies into its bonus activity model next to the left count; left empty, since the
+  double drop claim does not read it. Static analysis of the 7.2 client: the model's list is read
+  in one place, the row builder of the operation bonus artifact domain page (0x14BE58690), which
+  takes each bonus dungeon's first entry point and, with that point still locked, shows a second
+  marker when the point is in the list (scene point ids; with the point unlocked or not listed,
+  the list changes nothing). The claim paths read only the activity id and left count off the
+  model, and the bonus rows from `OpActivityBonusExcelConfigData`: the dungeon pick (0x14A753FF0,
+  `SOURCE_TYPE_DUNGEON` and `SOURCE_TYPE_RELIQUARY_DUNGEON` rows listing the dungeon) and the
+  blossom pick (0x14A7545B0, `SOURCE_TYPE_BLOSSOM` rows), each taking the highest ratio among
+  records with bonus left; the event pages read the left count, end time and change flag. The 7.2
   `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so their infos carry no
   days; official also caps the days at `SignInCondExcelConfigData`'s total day count, a
   scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
@@ -4935,3 +4945,16 @@ entry, set through admin):
   clamp stays out of the engine: achievement stage chains (067) read progress past the root's
   target, and official battle pass cross missions keep theirs. Test
   `progress_past_a_finished_watcher_s_total_reaches_no_one`, seen failing first.
+- [11-28-2026] Gate fix on `feat/feature-activity-sign-in-records`: player-core's daily refresh at
+  spawn is dispatched after the login hooks and the burst, so the unconditional
+  `OpActivityDataNotify` on `DailyRefresh` leaked ahead of `SetPlayerBornDataRsp` for a new player
+  and doubled the burst's on the first login of a day. The daily refresh now notifies only on a
+  change (`the_spawn_daily_refresh_after_the_login_refresh_sends_no_data`, seen failing first);
+  sign-in already did (`the_spawn_daily_refresh_after_the_login_refresh_sends_no_tags`).
+- [11-28-2026] On `fix/feature-activity-op-info-field-4`: the 7.2 `OpActivityInfo` list at 4 is
+  not needed for the double drop claim (Operation activities, client recovery): static analysis
+  of the 7.2 client finds its only reader in the operation bonus artifact domain page, a marker
+  for a listed entry point still locked, while the dungeon and blossom claim picks read the
+  activity id, the left count and the bonus rows. The list stays unmapped and empty, and DUN-96
+  and WLD-397 no longer wait on it. The client's dungeon pick also takes
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows, which the server does not read (3.4 maps only the two).

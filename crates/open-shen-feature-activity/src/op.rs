@@ -99,17 +99,14 @@ fn on_timer(world: &mut World, fired: Fired) {
     refresh_and_notify(world, fired.owner);
 }
 
-/// Official `onDailyRefresh` and `onPlayerLevelupEvent`, which send the data either way.
+/// Official `onDailyRefresh` and `onPlayerLevelupEvent`, which always send the data.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
-        PlayerEventKind::DailyRefresh { .. } => {
-            refresh(world, event.player);
-        }
-        PlayerEventKind::LevelUp { .. } => {}
-        _ => return,
+        // Only on a change: the spawn refresh lands after `on_login`, and the burst carries that.
+        PlayerEventKind::DailyRefresh { .. } => refresh_and_notify(world, event.player),
+        PlayerEventKind::LevelUp { .. } => notify_op_activities(world, event.player),
+        _ => {}
     }
-
-    notify_op_activities(world, event.player);
 }
 
 fn refresh_and_notify(world: &mut World, player: Entity) {
@@ -676,6 +673,20 @@ mod tests {
         let data: Vec<OpActivityDataNotify> = harness.sent_of();
         assert_eq!(left(&data[0].op_activity_info_list[0]), 3);
         assert_eq!(op_records(&harness).0[&201_001].last_refresh, reset);
+    }
+
+    #[test]
+    fn the_spawn_daily_refresh_after_the_login_refresh_sends_no_data() {
+        let mut harness = Harness::with_op(op_tables(Vec::new(), vec![week(201_001, 201)]));
+        let player = harness.player;
+        harness.sent();
+
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        emit_player(&mut harness.world, player, refresh);
+        harness.settle();
+
+        let data: Vec<OpActivityDataNotify> = harness.sent_of();
+        assert!(data.is_empty());
     }
 
     #[test]
