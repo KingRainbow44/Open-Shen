@@ -27,6 +27,7 @@ pub enum ShapeKind {
     HiddenWorldStep,
     FailPastRowless,
     FailOnCoAccepted,
+    DialogBranchAnd,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +50,7 @@ pub struct ShapeFinding {
 }
 
 impl ShapeKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::LateCounter,
         Self::TalkGate,
         Self::ParallelTalk,
@@ -64,6 +65,7 @@ impl ShapeKind {
         Self::HiddenWorldStep,
         Self::FailPastRowless,
         Self::FailOnCoAccepted,
+        Self::DialogBranchAnd,
     ];
 
     pub fn strength(self) -> Strength {
@@ -287,6 +289,7 @@ impl<'a> MainShape<'a> {
         found.extend(self.serialized_sub_id_sets());
         found.extend(self.hidden_world_steps());
         found.extend(self.fails_past_rowless());
+        found.extend(self.dialog_branches());
         let co_accepted = self.fails_on_co_accepted(&found);
         found.extend(co_accepted);
 
@@ -732,6 +735,69 @@ impl<'a> MainShape<'a> {
 
         same_rows || by_rule
     }
+
+    /// D11: a finish or fail list of the talks one dialog branches into, read under AND.
+    fn dialog_branches(&self) -> Vec<ShapeFinding> {
+        let mut found = Vec::new();
+        for &step in self.steps {
+            let Some(row) = self.row(step).filter(|row| row.accept.is_some()) else {
+                continue;
+            };
+            if self.is_dialog_branch_list(row.finish_cond_comb, &row.finish_cond) {
+                let mut branches = self.finding(step, ShapeKind::DialogBranchAnd, None);
+                branches.blocking = self.on_finish_path(step);
+                found.push(branches);
+            }
+            if self.is_dialog_branch_list(row.fail_cond_comb, &row.fail_cond) {
+                found.push(self.finding(step, ShapeKind::DialogBranchAnd, None));
+            }
+        }
+
+        found
+    }
+
+    /// No comb over two or more talks, all `next_talks` of one talk, none running on into another.
+    fn is_dialog_branch_list(&self, comb: LogicType, contents: &[QuestContent]) -> bool {
+        if comb != LogicType::None || contents.len() < 2 {
+            return false;
+        }
+        let talks: Option<Vec<TalkId>> = contents
+            .iter()
+            .map(|content| self.talk_of(content).map(|talk| talk.id))
+            .collect();
+        let Some(talks) = talks else {
+            return false;
+        };
+
+        let talk_tables = &self.tables.talk;
+        let shares_a_parent = talk_tables.led_from(talks[0]).iter().any(|&parent| {
+            let row = talk_tables.talks.get(parent);
+            row.is_some_and(|row| talks.iter().all(|talk| row.next_talks.contains(talk)))
+        });
+
+        shares_a_parent && !talks.iter().any(|&talk| self.runs_on_into(talk, &talks))
+    }
+
+    /// `talk`'s dialog can go on, through `next_talks`, into another talk of `talks`.
+    fn runs_on_into(&self, talk: TalkId, talks: &[TalkId]) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut queue = vec![talk];
+        while let Some(current) = queue.pop() {
+            let Some(row) = self.tables.talk.talks.get(current) else {
+                continue;
+            };
+            for &next in &row.next_talks {
+                if next != talk && talks.contains(&next) {
+                    return true;
+                }
+                if seen.insert(next) {
+                    queue.push(next);
+                }
+            }
+        }
+
+        false
+    }
 }
 
 struct Producer {
@@ -1121,6 +1187,31 @@ mod tests {
         )
     }
 
+    /// 90102 ends the main on talks 90111 and 90112 under `comb`.
+    fn branching_step(comb: LogicType) -> SubQuestRow {
+        SubQuestRow {
+            finish_cond: vec![talk_content(90111), talk_content(90112)],
+            finish_cond_comb: comb,
+            finish_parent: true,
+            ..step(90102, &[ENTRANCE])
+        }
+    }
+
+    /// Talk 90110's dialog branches into 90111 or 90112; 90111 runs on into `after_first`.
+    fn dialog_branch_main(branching: SubQuestRow, after_first: &[u32]) -> QuestTables {
+        let leading = |id, next_talks: &[u32]| TalkRow {
+            next_talks: next_talks.iter().copied().map(TalkId).collect(),
+            ..talk(id, LogicType::None, &[90102])
+        };
+        let talks = vec![
+            leading(90110, &[90111, 90112]),
+            leading(90111, after_first),
+            leading(90112, &[]),
+        ];
+
+        tables(vec![step(ENTRANCE, &[]), branching], talks)
+    }
+
     /// 90102 fails while 90103 runs; both end the main, so the rules co-accept the two.
     fn live_fail_main(rows: Rows) -> QuestTables {
         let failing = SubQuestRow {
@@ -1397,6 +1488,56 @@ mod tests {
         let found = of_kind(&tables(subs, Vec::new()), ShapeKind::FailOnCoAccepted);
 
         assert_eq!(found, []);
+    }
+
+    #[test]
+    fn a_finish_list_of_one_dialog_s_branches_under_and_blocks() {
+        let tables = dialog_branch_main(branching_step(LogicType::None), &[]);
+
+        let found = of_kind(&tables, ShapeKind::DialogBranchAnd);
+
+        let branches = finding(90102, ShapeKind::DialogBranchAnd, None, true);
+        assert_eq!(found, [branches]);
+    }
+
+    #[test]
+    fn a_fail_list_of_one_dialog_s_branches_under_and_never_blocks() {
+        let failing = SubQuestRow {
+            fail_cond: vec![talk_content(90111), talk_content(90112)],
+            finish_parent: true,
+            ..step(90102, &[ENTRANCE])
+        };
+        let tables = dialog_branch_main(failing, &[]);
+
+        let found = of_kind(&tables, ShapeKind::DialogBranchAnd);
+
+        let branches = finding(90102, ShapeKind::DialogBranchAnd, None, false);
+        assert_eq!(found, [branches]);
+    }
+
+    #[test]
+    fn one_dialog_s_branches_under_or_are_not_flagged() {
+        let tables = dialog_branch_main(branching_step(LogicType::Or), &[]);
+
+        assert_eq!(of_kind(&tables, ShapeKind::DialogBranchAnd), []);
+    }
+
+    #[test]
+    fn branches_where_one_talk_runs_on_into_another_are_not_flagged() {
+        let tables = dialog_branch_main(branching_step(LogicType::None), &[90112]);
+
+        assert_eq!(of_kind(&tables, ShapeKind::DialogBranchAnd), []);
+    }
+
+    #[test]
+    fn a_rowless_step_s_dialog_branches_are_not_flagged() {
+        let rowless = SubQuestRow {
+            accept: None,
+            ..branching_step(LogicType::None)
+        };
+        let tables = dialog_branch_main(rowless, &[]);
+
+        assert_eq!(of_kind(&tables, ShapeKind::DialogBranchAnd), []);
     }
 
     struct QuietCase {
