@@ -2661,3 +2661,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `todo!()` stub first, and the seam's exactly-one-executor check covers `ReloadTerrain`. In-game
   checks recorded on QST-222 (the pattern pair still blocked on QST-16, the other two on pack
   edits), not run.
+- [11-27-2026] (20:41:11) on `fix/player-quest-pattern-level-and-owner-kinds`: the 7.2 template
+  of main 30000 leaves `CREATE_PATTERN_GROUP`'s `params[2]` blank, which read as revise level 0.
+  Official `execCreatePatternGroup` parses it with `strToNum` allowing empty (blank is 0) and
+  takes the main world scene encounter's `getLastZoneLevel` for any 0, so a blank or `0` level now
+  gives `revise_level: None`, as a missing one did. Test
+  `create_pattern_group_takes_the_last_zone_level_for_a_blank_or_zero_level`, seen failing first.
