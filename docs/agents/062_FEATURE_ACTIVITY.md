@@ -792,9 +792,16 @@ Rules (official 3.4, agent reading):
 - Client recovery: the 7.2 `SignInInfo` carries `is_cond_satisfied` at 13, and the 7.2
   client's `SignInInfoRsp` handler keeps only the infos with it set; its bool at 3 stays
   unmapped. The 7.2 `OpActivityInfo` has a `repeated uint32` at 4 with no 3.4 counterpart, which
-  the client copies into its bonus activity model next to the left count; left empty. Whether
-  the client reads it (perhaps as bonus ids) to decide which domain or blossom offers the double
-  drop claim is not recovered, so DUN-96 and WLD-397 may be blocked on it. The 7.2
+  the client copies into its bonus activity model next to the left count; left empty, since the
+  double drop claim does not read it. Static analysis of the 7.2 client: the model's list is read
+  in one place, the row builder of the operation bonus artifact domain page (0x14BE58690), which
+  takes each bonus dungeon's first entry point and, with that point still locked, shows a second
+  marker when the point is in the list (scene point ids; with the point unlocked or not listed,
+  the list changes nothing). The claim paths read only the activity id and left count off the
+  model, and the bonus rows from `OpActivityBonusExcelConfigData`: the dungeon pick (0x14A753FF0,
+  `SOURCE_TYPE_DUNGEON` and `SOURCE_TYPE_RELIQUARY_DUNGEON` rows listing the dungeon) and the
+  blossom pick (0x14A7545B0, `SOURCE_TYPE_BLOSSOM` rows), each taking the highest ratio among
+  records with bonus left; the event pages read the left count, end time and change flag. The 7.2
   `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so their infos carry no
   days; official also caps the days at `SignInCondExcelConfigData`'s total day count, a
   scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
@@ -4924,3 +4931,10 @@ entry, set through admin):
   `GetSignInRewardReq`/`Rsp` and `OpActivityUpdateNotify` went into the protocol. Whether the
   7.2 client needs `OpActivityInfo`'s list at 4 to offer the double drop claim is not settled
   (no client read this round); DUN-96 and WLD-397 record that outcome against PRO-128.
+- [11-28-2026] On `fix/feature-activity-op-info-field-4`: the 7.2 `OpActivityInfo` list at 4 is
+  not needed for the double drop claim (Operation activities, client recovery): static analysis
+  of the 7.2 client finds its only reader in the operation bonus artifact domain page, a marker
+  for a listed entry point still locked, while the dungeon and blossom claim picks read the
+  activity id, the left count and the bonus rows. The list stays unmapped and empty, and DUN-96
+  and WLD-397 no longer wait on it. The client's dungeon pick also takes
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows, which the server does not read (3.4 maps only the two).
