@@ -505,7 +505,7 @@ config ids); the 7.2 dump has no such enum, so the 3.4 numbers are assumed (081)
   `levelRevise`, a tower level's `monsterLevel`), `scene_level` official
   `AbilityComp::getDungeonReviseLevel`: that revise plus 1, through world-combat's
   `adjust_monster_level` at the `DungeonWorldLevel` of a dynamic level dungeon. The 7.2 message
-  maps only `dungeon_id` (081).
+  carries all three (009, PRO-310).
 - `relax_time` (official `useItemAddDungeonCondTime` past its item checks, then
   `relaxTimeRestriction`): the player's instance (`NotInDungeon` without one), `play_type` 0 or
   the row's play type code (official `DungeonPlayType`: none 0, foggy maze 1, trial avatar 2,

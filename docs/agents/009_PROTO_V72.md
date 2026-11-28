@@ -5332,3 +5332,26 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   generator writes as three plain fields. The v72 file now holds the plain fields (same wire; base
   keeps the oneof), and `RoleCombatActResult` maps `difficulty_id` at 7 from its 7.2 parser, as
   the generator leaves out a message with no mapped field. `--check` passes again.
+- [11-28-2026] (04:26:19) `fix/proto-v72-drag-back-and-revise-level`, static analysis of the 7.2
+  client.
+  - `DungeonReviseLevelNotify` (7864): `revise_level` 3 and `scene_level` 12, which the 11-28
+    (01:55:30) entry left unmapped. The handler (0x153A266A0) stores 8 in the map module (0x2F4),
+    12 at 0x2A0 and 3 at 0x2B4. Two level readers take 0x2B4 inline, reaching the module through
+    its global slot (`qword_14586B480` + 0xA400): 0x14D646260 returns it as the level, run through
+    one more step for one entity kind, and 0x15201A5E0 turns it into a float level on an entity,
+    each only while the module's current dungeon (0x2B8) equals the notify's (0x2F4). 0x2B4 is
+    where the 7.0 handler stores `revise_level` 4, so 3 is `revise_level`; 12 is `scene_level`
+    by elimination, 7.0's number for it at the module slot before it (0x298 there), with no
+    reader found. The server already fills both, so a 7.2 client now gets the revise. Overrides,
+    the v72 lines and golden test
+    `v72_dungeon_revise_level_notify_carries_the_revise_level_at_3_and_the_scene_level_at_12`,
+    seen failing first (PRO-310; DUN-90's check unticked, the bytes changed).
+  - `ForceDragBackTransferNotify` (29057): already mapped (PRO-309). Official 3.4's message is
+    empty and `onForceDragBackTransferNotify` reads none of it: it needs the current scene, one of
+    the two drag config flags, a set drag-back position, then begins `ENTER_GOTO`, `VISION_MEET`,
+    `ENTER_REASON_FORCE_DRAG_BACK` to that position with the current avatar's rotation.
+    `on_force_drag_back_transfer` does the same and reads none of the now filled fields, so no
+    change.
+  - The v72 lines match a fresh run: `--check` passes on the protocol's main once its updated
+    dump fix is in.
+
