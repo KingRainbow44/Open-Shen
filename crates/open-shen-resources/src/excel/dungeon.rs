@@ -36,7 +36,7 @@ pub struct DungeonRow {
     pub limit_level: u32,
     pub forbidden_restart: bool,
     pub pass_jump_dungeon: DungeonId,
-    /// Server-only: no 7.2 or official 3.4 row sets it, so absent is 0, listed without a pass.
+    /// Server-only, absent is 0; 7.2's unnamed `DGINDCCGHIM` (5 rows) may be it, not read yet.
     pub prev_dungeon_id: DungeonId,
     /// `SETTLE_SHOW_TIME_COST` and the other official names, padded with `SETTLE_SHOW_NONE`.
     pub settle_shows: Vec<String>,
