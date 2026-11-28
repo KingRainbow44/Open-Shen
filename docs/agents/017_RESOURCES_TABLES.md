@@ -264,10 +264,11 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   `$type` is an obfuscated 11-letter name, and `Common/ConfigGlobalCombat.json` `defaultAbilities`
   carries three obfuscated lists (`IJAKKGBINDD` holds the `TeamAbility_*` names). The per-version
   rename table for these keys lives in the resource pack (018, agent) and is applied when the pack
-  is built, so serde here only sees plain names: 018's 7.2 table names `IJAKKGBINDD`
-  `defaultTeamAbilities` and `ECKEKIALKKH` `nonHumanoidMoveAbilities`, both read by name with no
-  alias, and `DGMMHCBBEJK` `evaluateGlobalValueAbilities`, read by name and by a serde alias for
-  packs built before that row. `LevelEntity` is unreadable until its table exists.
+  is built, so serde here reads plain names, with a serde alias only for a key a pack can still
+  carry hidden: 018's 7.2 table names `IJAKKGBINDD` `defaultTeamAbilities` and `ECKEKIALKKH`
+  `nonHumanoidMoveAbilities`, both read by name with no alias, and `DGMMHCBBEJK`
+  `evaluateGlobalValueAbilities`, read by name and by alias for packs built before that row.
+  `LevelEntity` has no table; its three ability lists read by alias (`level_entity.rs`).
   Starlight (kitkat-multiverse)'s per-field 7.0 fallback names show the same need; they do not
   occur in 7.2. One plain key is
   misspelt in the client data and is read as spelt: `defaultAbilities.monterEliteAbilityName` (value
