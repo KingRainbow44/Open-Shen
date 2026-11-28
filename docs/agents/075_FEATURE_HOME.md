@@ -574,8 +574,20 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   apply: no apply ever waits, since nothing sends `PlayerApplyCreateBlueprintNotify` (the apply to the
   owner, 7.2 9827) and 3.4 has no such flow, so the reply echoes `apply_uid` and
   `is_agreed` with `FAIL`.
-- Not built: `HomeSaveBlueprintToSlotReq` (open question 1: 3.4 has no such request); a
-  friend's create in a home whose owner allows copies (official reads the owner's
+- `HomeSaveBlueprintToSlotReq` (7.2 2900, reply 22291; 3.4 has none, built from open question
+  1's answer): in the own home (`in_own_home`'s two refusals); a code that does not parse as a
+  share code `HOME_BLUEPRINT_SHARE_CODE_INVALID`, one already in a slot of the player's
+  `HOME_BLUEPRINT_SEARCH_SELF`, no empty row of the slot table `HOME_BLUEPRINT_SLOT_FULL` (9816,
+  the 7.2 client's slot full dialog). Pushes `Lookup` (`Save`); an unknown code or one whose slot
+  denies copies answers `HOME_BLUEPRINT_SHARE_CODE_INVALID`, as search does. The reply fills the
+  first empty slot in table order (9816 when none is left by then) with the searched code itself,
+  the found layout's realm, scene and block, the time, and `saved_from_other` (sent as
+  `is_save_from_other`, which the 7.2 slot row shows with no copy button and no code), and
+  answers its slot info. The author's record stays the author's: deleting a saved slot clears it
+  without `blueprint.delete`, and a copy option change on it is refused by multi's owner check.
+  A search for a code a slot holds answers `HOME_BLUEPRINT_SEARCH_SELF`, saved slots included.
+  The save cooldown (9818) waits on 079 "Home blueprint cooldown slots" with the others.
+- Not built: a friend's create in a home whose owner allows copies (official reads the owner's
   `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
   create stays refused) and the owner-confirm apply (`PlayerApplyCreateBlueprintNotify` is 7.2
   9827, 009 11-28), which needs that friend's create first. The visitor learns the answer from
@@ -985,6 +997,8 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
   The 7.2 ids are recovered (009, 11-24-2026): `HomeSearchBlueprintReq` 1311,
   `HomePreviewBlueprintReq` 21622, `HomeSaveBlueprintToSlotReq` 2900 and its reply 22291 (base
   commands 1793 and 1794) and `HomeGetBlueprintSlotInfoReq` 1177 (009, R2).
+- [x] `blueprint.rs`: `HomeSaveBlueprintToSlotReq` as open question 1's answer, tests first; the
+  slot's `saved_from_other` saved as `BlueprintSlotBin` field 8.
 - [x] Report to the lead for 032: the routes of 052's `HomeArrangementChanged`,
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and `HomeSummonFinished` into
   this crate's calls.
@@ -1036,8 +1050,17 @@ client:
   slot's only other bool, base's only unmapped field, and the name 6.5 and 6.6 give it. The 7.0
   tree of Starlight-Protocol calls it `is_copy_need_approval`, a label no client string backs;
   a per-slot approval would also need a setter, and 7.2's `HomeSetBlueprintSlotOptionReq` sends
-  only `slot_id` and `is_allow_copy`. Nothing sets it yet: official 3.4 never fills it, and the
-  save that would (open question 1) is not built.
+  only `slot_id` and `is_allow_copy`. Official 3.4 never fills it; the save to slot sets it
+  (open question 1's answer).
+
+Live trace wanted, the save to slot (HOM-76, open question 1's note): on account B, search a
+code account A published, press save on the search result, then open the slot list. Trace the
+save reply handler (0x151B84DE0) and the slot store (0x14C240F50) for the `slot_info` the server
+answered, and the slot row (0x1511220D0) for the shown state; B's slot list should show the saved
+slot as another player's layout with no copy button. The trace checks only how the 7.2 client
+takes our answer: which empty slot official fills and whether official kept the searched code
+are not on the client, and [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot)
+says how a recording settles them.
 
 A friend's copy with owner confirmation, read from the 7.2 client (HOM-77):
 
@@ -1084,7 +1107,12 @@ marked blocked in the crate's `INDEX.md`.
    slot, any empty listed slot is taken, a full set answers 9816. Not shown: which empty slot,
    and what a saved slot holds (the searched code itself, or the layout published again under a
    new code), which decides how delete (multi deletes only an owner's code) and the copy option
-   treat it. Still open.
+   treat it.
+   Answered (human, 11-28-2026): "First empty slot, keep the searched code (recommended)", with
+   the note "Note to verify with a client trace (and potentially capture)". Built as Handlers
+   describes; the trace is under Client recovery ("Live trace wanted, the save to slot") and the
+   capture is [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot).
+   Both still to run.
 
 ## Progress
 
@@ -1427,3 +1455,18 @@ marked blocked in the crate's `INDEX.md`.
     into Client recovery.
   - Golden tests seen failing first (009 11-28). In-game: PRO-315, PRO-316, unticked and blocked
     on their prerequisites; not run.
+- [11-28-2026] (18:00:44) On `feat/feature-home-answered-decisions` (HOM-76), open question 1
+  answered (human): "First empty slot, keep the searched code (recommended)", note "Note to
+  verify with a client trace (and potentially capture)". Built `HomeSaveBlueprintToSlotReq` as
+  Handlers describes: `LookupPurpose::Save`, `first_empty_slot`, `SlotOrigin` (saved as
+  `BlueprintSlotBin.saved_from_other`, field 8, lock blessed) sent as `is_save_from_other`, and a
+  saved slot's delete kept local. The verification is recorded, not run: the client trace is
+  "Live trace wanted, the save to slot" (a HOM-76 in-game check), the capture is 079 "Home
+  blueprint save to slot". Nothing the 7.2 client shows contradicts the answer: its reply handler
+  fills whichever empty slot the reply names and its slot row hides the code of a saved slot.
+  Tests `saving_needs_the_own_home_a_well_formed_new_code_and_an_empty_slot`,
+  `a_saved_code_fills_the_first_empty_slot_as_another_players`,
+  `a_save_of_an_unknown_or_uncopyable_code_or_into_a_full_set_is_refused` and
+  `deleting_a_saved_slot_clears_it_without_touching_the_authors_code`, seen failing on `todo!()`
+  stubs first; `home_state_round_trips` now carries a saved slot. In-game: two HOM-76 checks and
+  PRO-316's, not run.

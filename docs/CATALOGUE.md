@@ -11684,9 +11684,11 @@ Crates: feature-home (`blueprint.rs`), game (`multi/blueprint.rs`, seam `home_wo
 - [x] **HOM-75** Deleting a filled slot empties it and removes its code from the index (owner only).
   - unit-tested: feature-home `a_delete_reply_clears_the_slot`, `a_preview_of_a_deleted_code_answers_not_exist`; multi `only_the_owner_deletes_a_code`
   - [x] **In-game:** delete a filled slot; it empties, and a search for its code finds nothing.
-- [ ] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900).
-  - blocked: human decision (075 open question 1: which empty slot a save takes, and whether a saved slot holds the searched code or a new publish of its layout; the 7.2 client takes any empty listed slot the reply names and answers a full set with 9816)
-  - partial: `HomeBlueprintSlotInfo.is_save_from_other` is mapped at 7.2 field 4 (PRO-316); the slot row then hides the copy button and the share code / nothing sets it, as official 3.4
+- [x] **HOM-76** Saving a searched blueprint into an own slot (`HomeSaveBlueprintToSlotReq`, 7.2 2900): the first empty slot of the slot table takes the searched code itself with `is_save_from_other` (075 open question 1, human); a full set answers 9816, an unknown or uncopyable code 9802; deleting a saved slot clears only the slot, and the author's code stays searchable.
+  - unit-tested: feature-home `saving_needs_the_own_home_a_well_formed_new_code_and_an_empty_slot`, `a_saved_code_fills_the_first_empty_slot_as_another_players`, `a_save_of_an_unknown_or_uncopyable_code_or_into_a_full_set_is_refused`, `deleting_a_saved_slot_clears_it_without_touching_the_authors_code`, `home_state_round_trips`
+  - see also: PRO-316
+  - [ ] **In-game:** on account B in its own realm, search a code account A published and press save on the result; the slot list shows a new slot in the first empty place with no share code and no copy button. Delete it on B; it empties, and a search from B for A's code still finds A's layout.
+  - [ ] **In-game:** with the save above, trace the 7.2 save reply handler (0x151B84DE0) and the slot store (0x14C240F50) as 075 "Live trace wanted, the save to slot" says, and record the `slot_info` the client took.
 - [ ] **HOM-77** Blueprint cooldowns and the friend copy option.
   - partial: `HomeSetBlueprintFriendOptionReq` (28739) stores and saves the option in the own home and sends `HomeBlueprintInfoNotify` to the whole home, a visitor hears the owner's option, and `PlayerApplyCreateBlueprintResultReq` (25479) is answered (`FAIL`, no apply ever waits) / the cooldowns, a friend's create in a home allowing copies, the owner-confirm apply
   - blocked: server data (079 "Home blueprint cooldown slots")
@@ -14819,7 +14821,6 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
 - [x] **PRO-316** A realm blueprint slot saved from another player's code carries `is_save_from_other` at 7.2 field 4. Behaviour: HOM-76.
   - unit-tested: proto-v72 `v72_home_blueprint_slot_info_takes_is_save_from_other_at_4`
   - [ ] **In-game:** save a searched blueprint into an own slot and open the slot list; the gate trace shows the slot in `HomeGetBlueprintSlotInfoRsp` (9551) with field 4 set, and the slot shows no share code or copy button.
-    - blocked: prerequisite (the save handler, HOM-76)
 - [x] **PRO-139** Realm wood exchange decodes: `GetHomeExchangeWoodInfoRsp` (25452) lists each `HomeExchangeWoodInfo` with the wood at 13, the weekly limit at 14, the exchanged count at 2 and the refresh time at 10, and `HomeExchangeWoodReq` (25790, wood 2, materials 13) is answered by `HomeExchangeWoodRsp` (5942, wood 8, count 15, exchanged 7, retcode 13). Behaviour: HOM-78, HOM-91.
   - unit-tested: proto-v72 `v72_home_wood_info_and_exchange_rsp_carry_the_wood_and_its_counts`, `v72_single_field_requests_read_their_recovered_numbers`
   - [ ] **In-game:** close a read push tip and exchange wood at the realm depot; the gate trace shows `PushTipsReadFinishReq` on 23199 with the tip at 3 and `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13.
