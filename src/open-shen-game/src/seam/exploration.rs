@@ -62,7 +62,7 @@ use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::{EnteredScene, SceneInitFinished, SceneTagChanged};
+use open_shen_world_scene::events::{SceneInitFinished, SceneTagChanged, TransferFinished};
 use open_shen_world_scene::ids::SceneTagId;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -1306,7 +1306,7 @@ fn tracked_monster_died(world: &mut World, event: &MonsterDied) {
     });
 }
 
-fn daily_investigation_on_entry(world: &mut World, event: &EnteredScene) {
+fn daily_investigation_on_entry(world: &mut World, event: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -1369,8 +1369,8 @@ mod tests {
     use open_shen_player_core::dungeon_records::count_boss_chest_take;
     use open_shen_player_quest::daily::DailyTasks;
     use open_shen_proto::game::{
-        DeathZoneInfoNotify, GroupLinkAllNotify, WorldAllRoutineTypeNotify,
-        WorldOwnerBlossomBriefInfoNotify, WorldOwnerDailyTaskNotify,
+        DeathZoneInfoNotify, GroupLinkAllNotify, InvestigationQuestDailyNotify,
+        WorldAllRoutineTypeNotify, WorldOwnerBlossomBriefInfoNotify, WorldOwnerDailyTaskNotify,
     };
     use open_shen_resources::{
         AbilityTables, AvatarTables, CityLevelupAction, CityLevelupRow, CityRow, DropTables,
@@ -1387,6 +1387,7 @@ mod tests {
     use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
     use open_shen_world_group::vm::ScriptInputs;
     use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+    use open_shen_world_scene::enter::TransferReason;
     use open_shen_world_scene::scene::{
         SceneLayout, SceneLayouts, despawn_scene, get_or_spawn_scene_of_kind,
     };
@@ -1923,6 +1924,25 @@ suites = {
         assert!(!unloaded.is_alive);
         let next = loaded + u64::from(REFRESH_SECS);
         assert_eq!(u64::from(unloaded.next_refresh_secs), next);
+    }
+
+    #[test]
+    fn a_same_scene_transfer_sends_the_daily_investigation_notify() {
+        let mut harness = Harness::new();
+        harness.world.resource_mut::<Outbox>().take();
+        let finished = TransferFinished {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+            reason: TransferReason::TransPoint,
+        };
+
+        daily_investigation_on_entry(&mut harness.world, &finished);
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let daily = sent
+            .into_iter()
+            .filter(|sent| InvestigationQuestDailyNotify::try_from(sent.packet.clone()).is_ok());
+        assert_eq!(daily.count(), 1);
     }
 
     #[test]
