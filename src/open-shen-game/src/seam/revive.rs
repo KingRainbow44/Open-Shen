@@ -300,6 +300,7 @@ mod tests {
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW};
+    use crate::runtime::testing::LEVEL;
     use crate::seam::facts::tests::{
         ANEMO, ELECTRO, HYDRO, PYRO, obtained, resonance_pack, send_request,
     };
@@ -468,7 +469,13 @@ mod tests {
     /// L25-4: a host wiped on the share a guest's arrival cut for it is revived on that share.
     #[test]
     fn a_co_op_host_revived_after_its_share_died_fields_the_share_again() {
-        let registry = Arc::new(crate::GameBuilder::stock().assemble().unwrap().registry);
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::coop::plugin());
+        registrar.add(open_shen_world_combat::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = Arc::new(registrar.finish().unwrap());
         let mut world = testing::world(&registry, HOST);
         world.insert_resource(GameData(resonance_pack()));
         world.init_resource::<ReviveRules>();
