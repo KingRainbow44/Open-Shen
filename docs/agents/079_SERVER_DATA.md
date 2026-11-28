@@ -1998,6 +1998,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   file keeps today's behaviour. 052's arrangement check reads them (the scene's group, the exact
   units, the cylinder); the home scene group loading and the stake record still have no reader
   (`feat/resources-home-group-and-fleur-fair-overlays`).
+- [11-28-2026] The group records and the home galleries read them too: `UpdateStakeHomePlayRecord`
+  adds stake plays, and a home gallery sends its events to the group its row's `groupFurnitureId`
+  config names for the scene (052, `feat/world-home-galleries`).
 - [11-24-2026] The 7.2 client carries part of it: `BinOutput/HomeFurniture/HomeworldGroup/`
   holds `HomeworldGroup_0001` to `_0010` with `radius`, `height` and `groupUnits` of
   `furnitureID` (some with a pose), but no `sceneGroupMap` and no unit `groupConfigID`. Those two

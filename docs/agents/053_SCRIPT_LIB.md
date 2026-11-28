@@ -122,7 +122,7 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `hp.rs`, `monster.rs`, `platform.rs` |
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `gallery.rs`, `seal.rs` |
-| `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs`: `UpdateStakeHomePlayRecord`; `StartHomeGallery` to come |
+| `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs`: `StartHomeGallery`, `UpdateStakeHomePlayRecord` |
 | `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `giving.rs`: `ActiveGadgetItemGiving`, `GetGivingItemList` |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the schedule reads, push tips and the treasure seelie day; `exhibition.rs`: the exhibition reads and writes |
@@ -1756,8 +1756,8 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   names move from `STUB` to `PLAY`.
 - Not bound, each a stub until its provider exists (the gallery ability group calls are bound
   since batch 8): the kind calls of kinds 051 has no module for (hide and seek, char
-  amusement, fleur fair, ...), multistage, gadget play and scene play battles, and
-  `StartHomeGallery` (`open-shen-script-world-home`, 052).
+  amusement, fleur fair, ...), multistage, gadget play and scene play battles.
+  `StartHomeGallery` is bound since 052's home galleries (`open-shen-script-world-home`).
 - Tests (`gallery.rs` and `seal.rs`, through Lua on a world from the real plugins, a control
   group holding a seal gadget and a revive point, the owner standing in the scene):
   `start_gallery_starts_a_row_of_the_frames_scene_once`,
@@ -2893,7 +2893,8 @@ them (073, 052):
   group, which creates the group's record from the record type of the furniture that placed the
   group. That furniture comes from the home furniture group configs
   (`079#home-furniture-group-configs`), so no home group loads, no record exists and none can be
-  created.
+  created. Superseded by 052's group records: with the configs in the pack it adds the play and
+  answers 0 (Progress, `feat/world-home-galleries`).
 
 | Name | Lua arguments | Returns |
 |---|---|---|
@@ -2902,7 +2903,7 @@ them (073, 052):
 | `GetCurrentCustomDungeonForbidSkill` | `()` | false |
 | `GetCustomDungeonOpenRoomVec` | `()` | `{}` |
 | `GetCustomDungeonCoinNum` | `()` | 0 |
-| `UpdateStakeHomePlayRecord` | `(uid_list)` | -1 |
+| `UpdateStakeHomePlayRecord` | `(uid_list)` | -1 (0 with 052's records) |
 
 - "Dungeon scene" is official `dynamic_pointer_cast<DungeonScene>`: a scene whose `SceneRoot`
   kind is `Dungeon`. The owner is official `Scene::getOwnPlayer`, the frame's `owner_uid` in the
@@ -4341,3 +4342,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `get_variable_value_is_bound_and_answers_zero`,
   `set_variable_value_is_bound_and_answers_zero_without_writing_anything`,
   `get_monster_id_is_bound_and_answers_zero_even_for_a_live_monster`, each seen failing first.
+- [11-28-2026] (08:21:59) On `feat/world-home-galleries` (052): `StartHomeGallery(gallery_id,
+  owner_uid)` is bound in `open-shen-script-world-home` over 051's `start_home` with the frame
+  scene's players, -1 when refused; `UpdateStakeHomePlayRecord` now adds a stake play on the frame's group (0) and
+  answers -1 only on official's failures. Tests
+  `start_home_gallery_starts_one_gallery_on_the_group_its_piece_names`,
+  `start_home_gallery_is_minus_one_outside_a_home_or_for_an_absent_owner`, each seen failing
+  first. The catalogue rows keep their fallbacks for a build without the crate.

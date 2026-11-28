@@ -357,6 +357,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
+- [ ] **HOM 11.15** Home galleries and group records (7 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (8 tests): GCG-22, GCG-102
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
@@ -673,7 +674,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Hide and seek end transfer positions"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
-- [ ] server data (079 "Home furniture group configs"): HOM-80, HOM-81
+- [ ] server data (079 "Home furniture group configs"): HOM-80
 - [ ] server data (079 "Home blueprint cooldown slots"): HOM-77
 - [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
 - [ ] server data (079 "Home group follow members"): HOM-100
