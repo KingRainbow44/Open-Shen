@@ -619,14 +619,9 @@ tag over entities outside the tree (`Crowd`):
   `a_failed_extract_snapshot_keeps_the_player`,
   `a_leaving_hook_that_despawns_the_player_is_not_leave_aborted`.
 
-In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/persist/INDEX.md`:
-
-- [ ] **In-game:** log in, equip a different weapon on the current avatar, log out, wait for the
-  save to finish, log in again; the avatar holds the new weapon and its ATK matches the character
-  screen from before the logout.
-- [ ] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon
-  equipped; the guest avatar appears in the host world holding that weapon, and after returning
-  home the weapon is still equipped (needs 033_GAME_COOP_TRANSFER).
+In-game checks live in `docs/CATALOGUE.md` (14.14 Game engine core: ECS, signals, timers and
+persistence) under the feature each proves: PLT-151 (an equip change across a relog), PLT-153
+(a guest's weapon across a co-op visit).
 
 ## References
 
@@ -682,7 +677,7 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   `Disabled`; a link still dangling after the one restart breaks the claim rule and is warned.
 - [x] Human answers, tests first: objects a `load` parented under a link that dangles again move
   back under the root instead of being despawned with it.
-- [ ] The open questions below, once answered.
+- [x] The open questions below, once answered. The last was answered as built (11-26-2026).
 - [x] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
   tag is planned in the owning crate only if a save stalls its world task.
@@ -820,3 +815,12 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   189 KB in 5 parts. A snapshot with nothing changed costs about as much as a full one, so the
   `changed` checks (or the encode they guard) dominate, not the dirty set. No world task stall at
   this size, so no collection tag is split.
+- [11-28-2026] (09:57:37) Coverage sweep of the 3 open items against main
+  (`docs/plan-sweep-small-plans`). No GAP, so no code changed.
+  - STALE, the 2 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-151 and PLT-153, where their state lives (both unticked; none was run in
+    this task). The list now names the catalogue features.
+  - DONE, "The open questions below, once answered": the one left (clearing an unresolved slot)
+    was answered "enough, as built" (human, 11-26-2026), so nothing was left to build; the
+    behaviour is `SaveCx::unresolved` in `crates/open-shen-ecs/src/persist/save.rs`, tested by
+    `a_guest_with_an_unresolved_link_still_saves_its_changes` in `persist/load.rs`.
