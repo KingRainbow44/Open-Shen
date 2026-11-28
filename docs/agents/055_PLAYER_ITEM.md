@@ -491,7 +491,8 @@ pub fn pay(world: &mut World, token: CostToken);
   answers -1 for each (no skipping of zero lines).
 - Retcodes: a currency short is `Currency::not_enough`; a material short is
   `ITEM_COUNT_NOT_ENOUGH`; a guid not owned is `ITEM_NOT_EXIST`; locked is `EQUIP_IS_LOCKED`;
-  worn is `EQUIP_HAS_BEEN_WEARED`; the same guid twice is `ITEM_INVALID_USE_COUNT`.
+  worn is `FAIL` (official `checkSubItemBatch` turns a failed `Equip::checkConsume` into -1); the
+  same guid twice is `ITEM_INVALID_USE_COUNT`.
 - `pay` subtracts and despawns. Nothing takes the items between check and pay in one world task
   (032; a caller may grant first, as official `GadgetGeneralRewardComp::interact` grants before
   its `subItem`), so a shortfall in `pay` is a bug: it saturates, logs `error!`, and continues.
@@ -633,8 +634,9 @@ Handlers (player-core requests, registered by the game seam behind official
 - `WeaponUpgradeReq`: a target not in the bag is `ITEM_NOT_EXIST` (the handler's `findItem`);
   then open state 10; a target at its max level (the `unlockMaxLevel` of its promote row) or an
   empty feed is `FAIL`. Each food in turn: the target itself, a repeat, a weapon not the
-  player's, or one whose `enhanceRule` is not 0 (official `isCanFood`) is `FAIL`; then
-  `check_equipment_cost` (locked `EQUIP_IS_LOCKED`, worn `EQUIP_HAS_BEEN_WEARED`). Ores: a 0 count
+  player's, or one whose `enhanceRule` is not 0 (official `isCanFood`) is `FAIL`, and a locked
+  one `EQUIP_IS_LOCKED` before the next food is looked at; then `check_equipment_cost` (worn
+  `FAIL`). Ores: a 0 count
   or a material that is not one `ITEM_USE_ADD_WEAPON_EXP` use is `FAIL`, a short one its cost
   retcode. A feed that wastes a food is `FAIL` (official `getWeaponUpgradeExp`); Mora is
   `upgrade_mora(mora_exp)`, which counts the whole feed, the part past the cap included, but not
@@ -1896,3 +1898,16 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   not on 26917, whose handler only shows a toast (009, 11-27 entry). The protocol now maps
   `SetEquipLockStateBatchRsp` to 8244; `set_locks` and the handler are unchanged. In-game check
   added under ACC-288, not run.
+- [11-28-2026] (10:24:51) `fix/player-core-equip-cost-retcodes`: worn and locked cost pieces
+  checked against official 3.4 per request. Every equipment cost goes through official
+  `ItemStore::checkSubItemBatch` on the guids, which per guid in order answers locked 691 and a
+  failed `Equip::checkConsume` (worn, 653) -1, so `check_equipment_cost` now answers `FAIL` for a
+  worn piece. Per request: `WeaponUpgradeReq` checks each food's lock in its own food loop (691,
+  before the next food is looked at), then the batch (worn -1); `food_weapons` now does the same,
+  which changes `[locked, unfeedable]` from `FAIL` to `EQUIP_IS_LOCKED`. `ReliquaryUpgradeReq`
+  has no lock check in its food loop, so the batch answers both (691, worn -1) after every food
+  passed; unchanged apart from worn. `DestroyMaterialReq` batches the materials, then the
+  equipment guids (691, worn -1); unchanged apart from worn. `WeaponAwakenReq`'s handler checks
+  the copy's lock (691) and its `checkSubItem` maps any failure to -1, as `awaken.rs` already
+  did. `WeaponPromoteReq` pays no equipment. No client message changes visibly, so no in-game
+  check.
