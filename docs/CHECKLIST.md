@@ -187,6 +187,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   pack's commission rule gives it to them from 7.2.0-wave54 on (058 and 080, 11-28 entries).
   Rerun on that pack, starting with `dailytask set 43150 @<uid>` instead of the forced accept,
   which leaves the main at 2400701 as official does. Tests: QST-284.
+- [ ] **L25-5** (not a code path, waits on the swap decision) On MAIN93 three co-op guest
+  rejoins took the host world's `slow_inputs` from 21 to 68. Each slow input was a host packet
+  queued behind the guest's `enter of` call (107 and 138 ms, about 7000 major faults each) or a
+  162 ms leave (5096 faults); the warm rejoin took 37 ms with 494 faults and added none, and the
+  queued invocations then ran at 0 faults (030, 11-28 entry). Same cause as L19-2's MAIN72 stall.
+  Tests: ACC-42.
 
 ## 2. Unbuilt work
 
