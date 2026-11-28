@@ -4726,10 +4726,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     7.2 has two unmapped uint32s, 7 and 9; the reply handler (0x148522C70) copies 9 into the
     bargain record's 0x18 and 7 into its 0x24, and the quest conditions 35 to 37
     (`QUEST_COND_BARGAIN_ITEM_GT`, `EQ` and `LT`, 0x1485F54C8) compare the player's count of the
-    bargain item with 7. That did not settle which of base's two 7 is, so neither is mapped.
+    bargain item with 7; the bargain page (0x14834C3B0) reads only the record's mood and the
+    value derived beside it. That did not settle which of base's two 7 is, so neither is mapped.
     `CityReputationInfo.total_accept_request_num` (base 8), against the unmapped uint32s at 2 and
     11 (2 shares its name with the uint32 of `TribalReputationInfo`'s unmapped member at 213, 11
-    with `TribalReputationInfo`'s unmapped 15; no reader reached).
+    with `TribalReputationInfo`'s unmapped 15; the reply handler, 0x14EBAD3F0, keeps the info
+    whole, and no reader of either was reached).
   - Not settled, none filled by the server: `UgcMusicBriefInfo`'s `publish_time` 2 against
     `save_time` 15 and its four bools, and `SocialShowAvatarInfo`'s `talent_level` 4 against
     `avatar_element_type` 5. `FriendBrief`'s groups stay as the seventh batch left them.
