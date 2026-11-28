@@ -2,19 +2,22 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_player_core::basic::props::{PlayerProp, set_prop};
+use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_notify};
 use open_shen_proto::game::{
-    RoleCombatAvatar, RoleCombatAvatarType, RoleCombatData, RoleCombatDataNotify,
-    RoleCombatSelectAvatarReq,
+    RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify, RoleCombatCoinChangeReason,
+    RoleCombatData, RoleCombatDataNotify, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
+    RoleCombatSelectAvatarReq, RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp,
+    RoleCombatStartFightReq, RoleCombatStartFightRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
-use open_shen_types::Retcode;
+use open_shen_types::{AvatarId, Retcode};
 use tracing::debug;
 
 use crate::cast::{CastSource, validate_cast};
+use crate::fight::check_fight_team;
 use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
-use crate::{DifficultyId, OPEN_STATE, ScheduleId};
+use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
 
 /// Sent at login and after every run change; an empty run is the client's "no run".
 pub(crate) fn notify_data(world: &mut World, player: Entity) {
@@ -55,6 +58,100 @@ pub(crate) fn on_select_avatar(
     }
 }
 
+/// 24372: the act's team, checked against the cast; 1375 releases the client's team page.
+pub(crate) fn on_set_fight_team(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: RoleCombatSetFightTeamReq,
+) -> RoleCombatSetFightTeamRsp {
+    let checked = fight_team(world, ctx.player, &req.avatar_id_list);
+    if let Err(retcode) = &checked {
+        debug!("act team {:?} refused: {retcode:?}", req.avatar_id_list);
+    }
+
+    RoleCombatSetFightTeamRsp {
+        retcode: checked.map_or_else(|retcode| retcode.0, |_| Retcode::SUCC.0),
+        ..RoleCombatSetFightTeamRsp::default()
+    }
+}
+
+/// 29804 is refused: which dungeon an act plays in is server-only and not recovered (079).
+pub(crate) fn on_start_fight(
+    _world: &mut World,
+    ctx: &HandlerCtx,
+    _req: RoleCombatStartFightReq,
+) -> RoleCombatStartFightRsp {
+    debug!(
+        "{} cannot start an act: its dungeon is not recovered",
+        ctx.uid
+    );
+
+    RoleCombatStartFightRsp {
+        retcode: Retcode::FAIL.0,
+        ..RoleCombatStartFightRsp::default()
+    }
+}
+
+/// 23111 keeps the run; the client quits the dungeon on any 21673, a `FAIL` only adds a popup.
+pub(crate) fn on_quit_stage(
+    _world: &mut World,
+    _ctx: &HandlerCtx,
+    _req: RoleCombatQuitStageReq,
+) -> RoleCombatQuitStageRsp {
+    RoleCombatQuitStageRsp {
+        retcode: Retcode::SUCC.0,
+        ..RoleCombatQuitStageRsp::default()
+    }
+}
+
+/// Moves the run's coin; a real change goes out as 7853, the prop and 312.
+pub(crate) fn change_coin(
+    world: &mut World,
+    player: Entity,
+    delta: i64,
+    reason: RoleCombatCoinChangeReason,
+) -> Result<(), Retcode> {
+    let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
+        return Err(Retcode::FAIL);
+    };
+    // Marked only once the coin moves, so a no-op skips the save part.
+    let Some(run) = role_combat.bypass_change_detection().run.as_mut() else {
+        return Err(Retcode::FAIL);
+    };
+    let Some(coin) = run.change_coin(delta)? else {
+        return Ok(());
+    };
+    role_combat.set_changed();
+
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let notify = RoleCombatCoinChangeNotify {
+            reason,
+            coin,
+            ..RoleCombatCoinChangeNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    set_prop_and_notify(world, player, PlayerProp::RoleCombatCoin, i64::from(coin));
+    notify_data(world, player);
+
+    Ok(())
+}
+
+fn fight_team(world: &World, player: Entity, team: &[u32]) -> Result<Vec<AvatarId>, Retcode> {
+    let Some(run) = run(world, player) else {
+        return Err(Retcode::FAIL);
+    };
+
+    check_fight_team(run, team, &|trial| lent_avatar(world, trial))
+}
+
+fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
+    let data = &world.resource::<GameData>().0;
+    let row = data.avatar().trials.get(trial.0)?;
+    Some(row.avatar_id())
+}
+
 fn start_run(
     world: &mut World,
     player: Entity,
@@ -80,7 +177,8 @@ fn start_run(
     };
 
     let owned = |avatar_id| avatar::by_id(world, player, avatar_id).is_some();
-    let cast = validate_cast(&req.pick_list, config, &owned)?;
+    let trial_avatar = |trial| lent_avatar(world, trial);
+    let cast = validate_cast(&req.pick_list, config, &owned, &trial_avatar)?;
 
     let schedule = ScheduleId(row.schedule_id);
     let run = Run::start(schedule, DifficultyId(req.difficulty_id), cast);
@@ -156,8 +254,11 @@ mod tests {
     use open_shen_player_core::basic::props::prop;
     use open_shen_proto::game::role_combat_avatar_pick::Detail;
     use open_shen_proto::game::{
-        RoleCombatAvatar, RoleCombatAvatarPick, RoleCombatAvatarType, RoleCombatState,
+        PlayerPropNotify, RoleCombatAvatar, RoleCombatAvatarPick, RoleCombatAvatarType,
+        RoleCombatState,
     };
+    use open_shen_proto::{Command, Packet};
+    use open_shen_types::Retcode;
 
     use super::*;
     use crate::cast::CastSource;
@@ -291,6 +392,127 @@ mod tests {
 
         assert_eq!(run(&harness).unwrap().cast[0], CastSource::Own(FURINA));
         assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+    }
+
+    fn started() -> Harness {
+        let mut harness = Harness::new();
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+        harness.sent();
+        harness
+    }
+
+    fn set_team(harness: &mut Harness, team: Vec<u32>) -> i32 {
+        let req = RoleCombatSetFightTeamReq {
+            avatar_id_list: team,
+            ..RoleCombatSetFightTeamReq::default()
+        };
+        let rsp: RoleCombatSetFightTeamRsp = harness.request(req);
+        rsp.retcode
+    }
+
+    #[test]
+    fn a_fight_team_from_the_cast_is_accepted_during_a_run() {
+        let mut harness = started();
+
+        let retcode = set_team(&mut harness, vec![FURINA.0, GUEST_AVATAR.0]);
+
+        assert_eq!(retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn a_fight_team_is_refused_outside_the_cast_or_without_a_run() {
+        let mut idle = Harness::new();
+        let mut started = started();
+
+        let without_run = set_team(&mut idle, vec![FURINA.0]);
+        let outside_cast = set_team(&mut started, vec![BENNETT.0]);
+
+        assert_eq!(without_run, Retcode::FAIL.0);
+        assert_eq!(outside_cast, Retcode::CAN_NOT_FIND_AVATAR.0);
+    }
+
+    #[test]
+    fn starting_a_fight_is_refused_while_the_act_dungeon_is_unknown() {
+        let mut harness = started();
+
+        let rsp: RoleCombatStartFightRsp = harness.request(RoleCombatStartFightReq::default());
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(run(&harness).is_some());
+    }
+
+    #[test]
+    fn quitting_the_stage_keeps_the_run_and_succeeds_with_or_without_one() {
+        let mut idle = Harness::new();
+        let mut started = started();
+
+        let idle_rsp: RoleCombatQuitStageRsp = idle.request(RoleCombatQuitStageReq::default());
+        let rsp: RoleCombatQuitStageRsp = started.request(RoleCombatQuitStageReq::default());
+
+        assert_eq!(idle_rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(run(&started).is_some());
+    }
+
+    #[test]
+    fn a_coin_change_sends_the_new_coin_with_its_reason_and_mirrors_the_prop() {
+        let mut harness = started();
+        let player = harness.player;
+        let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
+
+        change_coin(&mut harness.world, player, 30, reason).unwrap();
+        harness.settle();
+
+        let sent = harness.sent_of::<RoleCombatCoinChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!((sent[0].reason, sent[0].coin), (reason, 30));
+        let coin = prop(&harness.world, player, PlayerProp::RoleCombatCoin);
+        assert_eq!(coin, 30);
+    }
+
+    #[test]
+    fn a_coin_change_sends_its_notify_then_the_prop_then_the_run() {
+        let mut harness = started();
+        let player = harness.player;
+        let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
+
+        change_coin(&mut harness.world, player, 30, reason).unwrap();
+        harness.settle();
+
+        let kinds: Vec<_> = harness.sent().iter().map(Packet::kind).collect();
+        let expected = [
+            RoleCombatCoinChangeNotify::KIND,
+            PlayerPropNotify::KIND,
+            RoleCombatDataNotify::KIND,
+        ];
+        assert_eq!(kinds, expected);
+    }
+
+    #[test]
+    fn a_coin_change_that_moves_nothing_or_is_refused_sends_and_marks_nothing() {
+        let mut harness = started();
+        let player = harness.player;
+        let reason = RoleCombatCoinChangeReason::CARD_COST;
+        harness.world.clear_trackers();
+
+        change_coin(&mut harness.world, player, 0, reason).unwrap();
+        let refused = change_coin(&mut harness.world, player, -1, reason);
+        let role_combat = harness.world.entity(player).get_ref::<RoleCombat>();
+        let marked = role_combat.unwrap().is_changed();
+        harness.settle();
+
+        assert_eq!(refused, Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH));
+        assert!(!marked);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_run_from_the_current_season_survives_login() {
+        let mut harness = started();
+
+        harness.login();
+
+        assert!(run(&harness).is_some());
     }
 
     #[test]

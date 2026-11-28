@@ -150,7 +150,7 @@ fn applied_modifier(
             ..ModifierDurability::default()
         }),
         sbuff_uid: modifier.server_buff_uid,
-        is_serverbuff_modifier: modifier.scope == ModifierScope::ServerBuff,
+        is_serverbuff_modifier: modifier.scope.into(),
         ..AbilityAppliedModifier::default()
     }
 }

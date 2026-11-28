@@ -1036,6 +1036,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   40197, 74228, 74246, 75104, 76004); and the rowless-anchor mains of other kinds (73351, 74014,
   74082, 75952, 77012, 77669). Recoverable per main as for B3: the `QuestListUpdateNotify` (down,
   24303) run that accepts the talk step shows which step's event accepts it.
+- [11-28-2026] plan 080 B11: 304 `Inferred` rows for steps with no accept row over 190 post-3.4
+  Archon, story and event mains, from what the client's successor links and the wiki's quest pages
+  say (080, "Accept conds from quest text"), calibrated on official 3.4's rows. Still missing: the
+  other 3,112 rowless steps. World quest, event, hangout and commission entrances match official in
+  under half the calibration cases, since official starts them on a talk
+  (`QUEST_COND_COMPLETE_TALK`), a region, an activity cond or a var no text names; hidden steps and
+  steps after them likewise. Recoverable per main as above: the `QuestListUpdateNotify` (down,
+  24303) that first carries the entrance and the up message just before it (`NpcTalkReq`, up,
+  28616, for a talk).
+- [11-28-2026] plan 080 B12: 110 `Inferred` rows over 72 post-3.4 mains give a step finished on
+  an item giving nothing opens the begin exec `QUEST_EXEC_ACTIVE_ITEM_GIVING` for it (080, "Item
+  giving activation"; official 3.4 opens 393 of its 442 such givings in the step's own begin exec
+  and has no other way to open one), commissions 24018 and 25022 among them (test run L24-3).
+  Still missing: the begin execs official holds for these steps, which may open the giving a step
+  earlier or do more (24021's 2402102 also registers groups 133409386 and 133409147), and the 30
+  such steps with no accept row. Recoverable per step: the `GivingRecordChangeNotify` (down,
+  22665, `is_deactive` false) that opens the giving and the `QuestListUpdateNotify` (down, 24303)
+  in the same burst name the step whose accept or finish opened it; `GivingRecordNotify` (down,
+  27680) at login lists the open givings.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -3729,12 +3748,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Imaginarium Theater acts and scenes
 
-- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, round 1 built).
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` (`open-shen-feature-role-combat`, rounds 1 and 2 built).
 - **Missing:** what an Imaginarium Theater act runs on the server: the block and group scripts of
   scenes 48001 to 48003 (dungeons 149 to 151; the pack holds only `scene4800N.lua`), which
-  `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, the coin
-  a run opens with and each act and card pays, and the reward items each round, medal and one-off
-  row actually grants. Round 1 starts a run on a cast pick with 0 coin; no act runs yet.
+  `RoleCombatFightRule` entry each act rolls from its pool and how the weights are drawn, which
+  of the three dungeons each act enters (no table maps an act to one), the coin a run opens with
+  and each act and card pays, and the reward items each round, medal and one-off row actually
+  grants. A run starts on a cast pick with 0 coin, an act pays 0 (`LEVEL_REWARD`) and the start
+  fight request is refused, so no act dungeon is entered yet.
 - **Why server-side:** official 3.4 has no Theater; the 7.2 client holds the tables (schedule,
   difficulty, pools, rewards) but never the scene scripts or the server's rolls and payouts, which
   reach it only as results.
@@ -3743,7 +3764,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - The data notify (down, 312, `RoleCombatDataNotify`) at login and on opening the Theater page, and the
     replies carrying the whole run (down, 7303 and 28867): the run state, level list, coin.
   - The cast pick (up, 5537, `RoleCombatSelectAvatarReq`: `difficulty_id` at 8, picks at 12) and the replies right after it
-    (down, 20120 and 7303 are the candidates): the levels the server rolled for the run.
+    (down, 7303 is the candidate): the levels the server rolled for the run.
+  - The act team (up, 24372, reply 1375) and the start fight request (up, 29804, reply 3556),
+    then the scene entry that follows: which dungeon and scene each act loads.
+  - The run-end summary (down, 20120: levels at 7, `difficulty_id` at 10), shown on the
+    surrender page: the levels and difficulty a finished or abandoned run reached.
   - `SceneEntityAppearNotify` (down) in each act's dungeon scene: the monsters, levels and gadgets
     the act spawned, and the group ids they carry.
   - The coin change notify (down, 7853: reason at 2, the coin at 12) on every coin change: the
@@ -3764,13 +3789,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Stygian Onslaught bosses and rewards
 
-- **Plans:** `083_FEATURE_LEY_LINE.md` (`open-shen-feature-activity`, not built).
+- **Plans:** `083_FEATURE_LEY_LINE.md` (`open-shen-feature-activity`, round 1 built).
 - **Missing:** what a Stygian Onslaught fight runs on the server: the groups of scenes 30002 to
   30004 (dungeons 20000 to 20002; the pack's one group per scene holds positions only, no
   monsters, gadgets or triggers), which monsters and challenge each `LeyLineLevelConfig` boss
   spawns at each difficulty, how the clear time is measured (from which gallery or challenge
   event), the popular-character list each season shows, and the items an artifact claim grants
-  from the picked domain. Nothing of the mode is built, so nothing runs today.
+  from the picked domain. Round 1 enters dungeon 20000 on a team confirm and records a won
+  fight's time, but no fight runs in it, so no clear happens today.
 - **Why server-side:** official 3.4 has no Stygian Onslaught; the 7.2 client holds the tables
   (seasons, difficulties, levels, bosses, domains) but never the fight scripts, the drops or the
   popular list, which is drawn from every player's clears and reaches the client only as results.
@@ -3779,9 +3805,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GetActivityInfoRsp` (down, 26746) and `ActivityInfoNotify` (down, 3191) for activity 5269:
     `ActivityInfo` field 90, the mode's detail, with its resident info (13): the popular
     characters per schedule and the characters each schedule qualified.
-  - The popular-character list notify (down, 8055, `PAGCJIDKCJO`: the list at 6) at login and on
+  - The popular-character list notify (down, 8055, `LeyLineChallengePopularAvatarNotify`: the list at 6) at login and on
     opening the page.
-  - The team confirm (up, 20391: difficulty at 4, teams at 13) and the dungeon context notify
+  - The team confirm (up, 20391, `LeyLineChallengeConfirmTeamReq`: difficulty at 4, teams at 13) and the dungeon context notify
     (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12) through the
     prepare and battle stages.
   - `SceneEntityAppearNotify` (down) in each boss's dungeon scene: the monsters, levels and
@@ -3789,7 +3815,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GalleryStartNotify` (down, 21594) for galleries of type 178 and 179, and
     `DungeonChallengeFinishNotify` (down, 5786) at the fight's end: the timing the clear time
     is counted from.
-  - The settle notify (down, 26544, `FKBPPJMKPFM`: `is_succ` 5, the team record 9 with its
+  - The settle notify (down, 26544, `LeyLineChallengeSettleNotify`: `is_succ` 5, the team record 9 with its
     `cost_time`, difficulty 12) after each clear.
   - The artifact claim (up, 22026: resin cost type at 1) and its items reply (down, 9785:
     items at 13), with `ItemAddHintNotify` (down) under `ACTION_REASON_LEY_LINE_CHALLENGE` (1202)

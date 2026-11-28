@@ -138,13 +138,20 @@ pub struct QuestGlobalVarRow {
     pub default_value: i32,
 }
 
+/// Official's excel loader sizes every accept cond to five params, a blank one 0.
+const COND_PARAMS: usize = 5;
+
 /// An accept cond: `{"type": "QUEST_COND_STATE_EQUAL", "param": [35104, 3]}`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct QuestCond {
     #[serde(rename = "type")]
     pub kind: TypeName<QuestCondType>,
-    #[serde(rename = "param")]
+    #[serde(
+        rename = "param",
+        default = "blank_params",
+        deserialize_with = "five_params"
+    )]
     pub params: Vec<i64>,
     pub param_str: Box<str>,
     pub count: u32,
@@ -187,6 +194,18 @@ pub struct QuestExec {
     pub kind: TypeName<QuestExecType>,
     #[serde(rename = "param")]
     pub params: Vec<Box<str>>,
+}
+
+fn blank_params() -> Vec<i64> {
+    vec![0; COND_PARAMS]
+}
+
+fn five_params<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<i64>, D::Error> {
+    let mut params = Vec::deserialize(deserializer)?;
+    if params.len() < COND_PARAMS {
+        params.resize(COND_PARAMS, 0);
+    }
+    Ok(params)
 }
 
 fn nonzero_chapter<'de, D: Deserializer<'de>>(
@@ -364,6 +383,21 @@ mod tests {
             TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into())
         );
         assert_eq!(contents[1].target(), 2);
+    }
+
+    #[test]
+    fn an_accept_cond_reads_its_blank_params_as_zero() {
+        let params = |json| serde_json::from_str::<QuestCond>(json).unwrap().params;
+
+        assert_eq!(
+            params(r#"{"param": [73101], "type": "QUEST_COND_QUEST_GLOBAL_VAR_EQUAL"}"#),
+            [73101, 0, 0, 0, 0]
+        );
+        assert_eq!(params(r#"{"type": "QUEST_COND_QUEST_VAR_EQUAL"}"#), [0; 5]);
+        assert_eq!(
+            params(r#"{"param": [1, 2, 3, 4, 5, 6], "type": "QUEST_COND_UNKNOWN"}"#),
+            [1, 2, 3, 4, 5, 6]
+        );
     }
 
     #[test]

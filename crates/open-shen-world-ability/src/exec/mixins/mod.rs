@@ -17,7 +17,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{
-    AbilityMixinRecoverInfo, MassivePropParam, ability_mixin_recover_info,
+    AbilityMixinRecoverInfo, MassivePropParam, ModifierSource, ability_mixin_recover_info,
 };
 use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, Site};
 use open_shen_world_combat::CreatureDied;
@@ -446,11 +446,11 @@ pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRe
         let (source, is_serverbuff_modifier) = match slot.source {
             MixinSource::Ability(id) => (
                 ability_mixin_recover_info::Source::InstancedAbilityId(id.0),
-                false,
+                ModifierSource::NORMAL,
             ),
             MixinSource::Modifier((scope, id)) => (
                 ability_mixin_recover_info::Source::InstancedModifierId(id.0),
-                scope == ModifierScope::ServerBuff,
+                scope.into(),
             ),
         };
         infos.push(AbilityMixinRecoverInfo {

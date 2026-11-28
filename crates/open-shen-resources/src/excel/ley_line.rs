@@ -1,0 +1,180 @@
+//! The Stygian Onslaught tables behind its activity kind (plan 083).
+
+use open_shen_types::DungeonId;
+use serde::Deserialize;
+
+use crate::error::PackError;
+use crate::excel::tower::{LocalTime, local_time};
+use crate::pack::PackDir;
+use crate::table::{Row, Table};
+
+const SCHEDULE_EXCEL: &str = "ExcelBinOutput/LeyLineChallengeExcelConfigData.json";
+const LEVEL_EXCEL: &str = "ExcelBinOutput/LeyLineLevelExcelConfigData.json";
+const DUNGEON_EXCEL: &str = "ExcelBinOutput/LeyLineDungeonExcelConfigData.json";
+const DIFFICULTY_EXCEL: &str = "ExcelBinOutput/LeyLineDifficultyExcelConfigData.json";
+
+/// `LeyLineChallengeExcelConfigData`, one season; 7.2 keeps its window and dungeons obfuscated.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LeyLineScheduleRow {
+    pub schedule_id: u32,
+    #[serde(rename = "AEJFHOCGHFK", deserialize_with = "local_time")]
+    pub begin_time: LocalTime,
+    #[serde(rename = "ABOANGKBLMB", deserialize_with = "local_time")]
+    pub end_time: LocalTime,
+    /// One `LeyLineLevelExcelConfigData` row per difficulty.
+    pub level_id_list: Vec<u32>,
+    /// `LeyLineDungeonExcelConfigData` ids.
+    #[serde(rename = "DOOBEAIAEHK")]
+    pub dungeon_list: Vec<u32>,
+}
+
+impl Row for LeyLineScheduleRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.schedule_id
+    }
+}
+
+/// `LeyLineLevelExcelConfigData`, one season's difficulty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LeyLineLevelRow {
+    pub id: u32,
+    #[serde(rename = "AOGHKCFKBBC")]
+    pub difficulty: u32,
+    pub revise_level: u32,
+}
+
+impl Row for LeyLineLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `LeyLineDungeonExcelConfigData`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LeyLineDungeonRow {
+    pub id: u32,
+    pub dungeon_id: DungeonId,
+}
+
+impl Row for LeyLineDungeonRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `LeyLineDifficultyExcelConfigData`; only the first three difficulties name a dungeon.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LeyLineDifficultyRow {
+    pub id: u32,
+    #[serde(rename = "JNNKOLOIOMP")]
+    pub dungeon_id: Option<DungeonId>,
+}
+
+impl Row for LeyLineDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct LeyLineTables {
+    pub schedules: Table<LeyLineScheduleRow>,
+    pub levels: Table<LeyLineLevelRow>,
+    pub dungeons: Table<LeyLineDungeonRow>,
+    pub difficulties: Table<LeyLineDifficultyRow>,
+}
+
+impl LeyLineTables {
+    pub(crate) fn load(pack: &PackDir, errors: &mut Vec<PackError>) -> Self {
+        Self {
+            schedules: super::activity::table(pack, SCHEDULE_EXCEL, errors),
+            levels: super::activity::table(pack, LEVEL_EXCEL, errors),
+            dungeons: super::activity::table(pack, DUNGEON_EXCEL, errors),
+            difficulties: super::activity::table(pack, DIFFICULTY_EXCEL, errors),
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
+        [
+            self.schedules.len(),
+            self.levels.len(),
+            self.dungeons.len(),
+            self.difficulties.len(),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_season_row_reads_its_obfuscated_window_and_dungeons() {
+        let json = r#"{"ABOANGKBLMB": "2026-12-23 09:59:59", "AEJFHOCGHFK": "2026-11-11 10:00:00",
+            "DIJKAKEPGPK": 10, "DOOBEAIAEHK": [1, 2, 3], "FFJPPJPBOHM": 1526911,
+            "challengeNameTextMapHash": 2822733406,
+            "levelIdList": [101301, 101302, 101303, 101304, 101305, 101306],
+            "scheduleId": 5269013}"#;
+
+        let row: LeyLineScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.schedule_id, 5_269_013);
+        assert_eq!(
+            row.begin_time,
+            LocalTime::parse("2026-11-11 10:00:00").unwrap()
+        );
+        assert_eq!(
+            row.end_time,
+            LocalTime::parse("2026-12-23 09:59:59").unwrap()
+        );
+        assert_eq!(row.level_id_list.len(), 6);
+        assert_eq!(row.dungeon_list, [1, 2, 3]);
+    }
+
+    #[test]
+    fn a_level_row_reads_its_obfuscated_difficulty() {
+        let json = r#"{"AOGHKCFKBBC": 6, "DIBOJPCFGLL": [1013061, 1006063, 1008061],
+            "NICGDALFBHE": [180], "OBAOLOCNHOG": [[1001, 1003], [1002, 1004]], "id": 101306,
+            "reviseLevel": 109, "watcherList": [1526906, 1526907]}"#;
+
+        let row: LeyLineLevelRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.difficulty, row.revise_level),
+            (101_306, 6, 109)
+        );
+    }
+
+    #[test]
+    fn a_dungeon_row_reads_its_dungeon() {
+        let json = r#"{"IOIDKKNDNCK": 83302, "LDGKACNBAMC": 83301, "dungeonId": 20000, "id": 1}"#;
+
+        let row: LeyLineDungeonRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.dungeon_id), (1, DungeonId(20000)));
+    }
+
+    #[test]
+    fn a_difficulty_row_reads_its_obfuscated_dungeon_or_none() {
+        let first = r#"{"DMHDLDLNKBI": 1001, "JNNKOLOIOMP": 20003, "OFCDLGCAOMF": true, "id": 1}"#;
+        let fourth = r#"{"BIHODGKAKBP": 3, "DMHDLDLNKBI": 1004, "id": 4}"#;
+
+        let first: LeyLineDifficultyRow = serde_json::from_str(first).unwrap();
+        let fourth: LeyLineDifficultyRow = serde_json::from_str(fourth).unwrap();
+
+        assert_eq!((first.id, first.dungeon_id), (1, Some(DungeonId(20003))));
+        assert_eq!((fourth.id, fourth.dungeon_id), (4, None));
+    }
+}

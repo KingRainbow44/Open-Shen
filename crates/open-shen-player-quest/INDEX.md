@@ -11,13 +11,22 @@ deduction pages, the quest notifies and the quest save part.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_quest`.
+- `examples/quest_accept_from_text.rs`: Prints the pack's accept cycles and shape summary and the
+  text rules' calibration, and writes the `Inferred` overlay rows `accept_text::infer` trusts,
+  from a pack and a text facts JSON.
+- `examples/quest_accept_text_facts.json`: The text facts of the 7.2 pack (client successor links,
+  wiki requirements and previous parts, as main ids and ranks) and the calibration mains.
 - `examples/quest_accept_shape.rs`: Writes `docs/wiki/missing-resources/quest-accept-shape.md`,
   the shape findings by main quest type.
+- `examples/quest_chain_check.rs`: Walks every main with `chain::ChainCheck` and writes
+  `docs/wiki/missing-resources/quest-chain-check.md` (stalls by reason, the 3.4 stalls, touchpoint
+  totals, broken execs) and the per-step JSON to the path it is given.
 - `proto/save.proto`: Save messages `QuestCompBin`, `SubQuestBin`, `ParentQuestBin`,
   `InferenceWordBin`, `ChapterBin`, `TalkCompBin`, `GivingCompBin`, `GivingRecordBin`; pinned by
   `proto/schema.lock`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
-- `tests/pack.rs`: Against the real pack (`OPEN_SHEN_TEST_PACK`): 35104 held from the first
+- `tests/pack.rs`: Against the real pack (`OPEN_SHEN_TEST_PACK`): the chain check walks every
+  main with steps and some 3.4 main reaches its end; 35104 held from the first
   login past the born step; Act I's mains, 394, 20101, 388 and 303 startable; 1000502 accepted on
   a forced 1000501's finish; all 63 statue steps accepted at login past 35205 or live with 353's
   next steps on its finish, none before it; main 1013 startable and 101301 accepted once 101407

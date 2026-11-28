@@ -1,5 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::RoleCombatState;
+use open_shen_types::Retcode;
 
 use crate::cast::CastSource;
 use crate::{DifficultyId, ScheduleId};
@@ -70,6 +71,29 @@ impl Run {
             coin: 0,
         }
     }
+
+    /// The coin after `delta`, `None` when it stays; no limit is known, so only `u32` bounds it.
+    pub(crate) fn change_coin(&mut self, delta: i64) -> Result<Option<u32>, Retcode> {
+        let Some(next) = i64::from(self.coin).checked_add(delta) else {
+            return Err(if delta > 0 {
+                Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT
+            } else {
+                Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH
+            });
+        };
+        if next < 0 {
+            return Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH);
+        }
+        let Ok(next) = u32::try_from(next) else {
+            return Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT);
+        };
+        if next == self.coin {
+            return Ok(None);
+        }
+
+        self.coin = next;
+        Ok(Some(next))
+    }
 }
 
 /// Player entity: the Theater run, `None` between runs.
@@ -97,6 +121,61 @@ mod tests {
         );
         assert_eq!(run.cast, cast);
         assert_eq!(run.coin, 0);
+    }
+
+    fn run_with_coin(coin: u32) -> Run {
+        let cast = vec![CastSource::Own(AvatarId(10_000_089))];
+        let mut run = Run::start(ScheduleId(31), DifficultyId(127), cast);
+        run.coin = coin;
+        run
+    }
+
+    #[test]
+    fn a_coin_change_moves_the_coin_and_reports_the_new_amount() {
+        let mut run = run_with_coin(40);
+
+        assert_eq!(run.change_coin(20), Ok(Some(60)));
+        assert_eq!(run.change_coin(-60), Ok(Some(0)));
+        assert_eq!(run.coin, 0);
+    }
+
+    #[test]
+    fn a_zero_change_reports_nothing() {
+        let mut run = run_with_coin(40);
+
+        assert_eq!(run.change_coin(0), Ok(None));
+        assert_eq!(run.coin, 40);
+    }
+
+    #[test]
+    fn a_coin_change_past_either_bound_is_refused_and_leaves_the_coin() {
+        let mut short = run_with_coin(10);
+        let mut full = run_with_coin(u32::MAX);
+
+        assert_eq!(
+            short.change_coin(-11),
+            Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH)
+        );
+        assert_eq!(
+            full.change_coin(1),
+            Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT)
+        );
+        assert_eq!((short.coin, full.coin), (10, u32::MAX));
+    }
+
+    #[test]
+    fn a_delta_past_i64_is_refused_by_its_sign() {
+        let mut run = run_with_coin(10);
+
+        assert_eq!(
+            run.change_coin(i64::MAX),
+            Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT)
+        );
+        assert_eq!(
+            run.change_coin(i64::MIN),
+            Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH)
+        );
+        assert_eq!(run.coin, 10);
     }
 
     #[test]

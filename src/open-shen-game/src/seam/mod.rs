@@ -42,6 +42,8 @@ mod hunting;
 mod intents;
 mod interact;
 mod item;
+#[cfg(feature = "feature-activity")]
+mod ley_line;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod luminance;
 mod matched_play;
@@ -55,6 +57,8 @@ mod quest_exec;
 mod quest_transmit;
 mod rand_task;
 mod revive;
+#[cfg(feature = "feature-role-combat")]
+mod role_combat;
 mod routes;
 mod scene;
 #[cfg(feature = "feature-shop")]
@@ -174,6 +178,7 @@ fn build(r: &mut Registrar) {
         trial_avatar::register_reward(r);
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
             activity_dungeon::register(r);
+            ley_line::register(r);
             trial_avatar::register(r);
         }
         if r.has(open_shen_player_quest::PLUGIN.name) {

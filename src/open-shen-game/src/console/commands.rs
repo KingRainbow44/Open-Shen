@@ -845,7 +845,8 @@ fn start_of(
         ActivityDungeon::Chess { map_id } => start_chess(world, player, map_id),
         ActivityDungeon::FungusFighter(_)
         | ActivityDungeon::MistTrial { .. }
-        | ActivityDungeon::TrialAvatar { .. } => {
+        | ActivityDungeon::TrialAvatar { .. }
+        | ActivityDungeon::LeyLine(_) => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };

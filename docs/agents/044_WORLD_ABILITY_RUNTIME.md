@@ -1931,3 +1931,17 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   loaded avatar its `AbilityChangeNotify` after the team update. Told first, the 7.2 client added
   a stayer's new resonance ability before the update named the resonance, so its `AttackRatio`
   stayed 0.
+- [11-28-2026] (03:00:03) On `fix/proto-v72-field-audit-batch-21` (q277, 045's open question on
+  the head's 15): base types `AbilityInvokeEntryHead.is_serverbuff_modifier` as the 7.2
+  `ModifierSource` enum (`NORMAL` 0, `SERVER_BUFF` 1, `SERVER` 2), so a head the client sends
+  with `SERVER` is forwarded as 2, not 1 (009's batch 21 entry). `modifier_key` takes every
+  source but `NORMAL` as the server buff space, as the bool read did; official 3.4 has only the
+  bool. Test `a_head_from_any_server_source_keys_the_server_buff_space`, seen failing first.
+- [11-28-2026] (03:36:22) On `fix/proto-v72-modifier-source-rest`: base types the server buff flag of
+  `AbilityAppliedModifier`, `AbilityAttachedModifier`, `AbilityMixinRecoverInfo` and
+  `AbilityIdentifier` as `ModifierSource` too (009's batch 21 entry). `ModifierScope::from` takes
+  every source but `NORMAL` as the server buff space, for `modifier_key` and the hit's modifier
+  applier lookup alike, and a server buff modifier or its mixin syncs as `SERVER_BUFF`, the bool's
+  true. Tests `a_scope_writes_the_source_its_own_reads_back` and
+  `a_server_buff_hit_finds_its_modifier_in_the_server_buff_scope`, now over all three sources,
+  seen failing first.

@@ -165,6 +165,23 @@ impl Harness {
         self.settle();
     }
 
+    /// Runs the registered request handler as the player sent it, settles, decodes the answer.
+    pub fn request<Q: Command, P: Command>(&mut self, req: Q) -> P {
+        let ctx = HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
+            panic!("no request handler for {:?}", Q::KIND);
+        };
+        let packet = handler(&mut self.world, &ctx, req.into());
+        self.settle();
+        P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
+    }
+
     /// Gives the pack a closed `OPEN_STATE` row the player has not opened.
     pub fn close_theater(&mut self) {
         let closed = OpenStateRow {

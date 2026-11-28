@@ -266,11 +266,7 @@ pub(crate) fn parent_of(
 }
 
 pub(crate) fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
-    let scope = if head.is_serverbuff_modifier {
-        ModifierScope::ServerBuff
-    } else {
-        ModifierScope::Ability
-    };
+    let scope = ModifierScope::from(head.is_serverbuff_modifier);
     (scope, InstancedModifierId(head.instanced_modifier_id))
 }
 
@@ -476,7 +472,7 @@ mod tests {
         AbilityMetaSetModifierApplyEntityId, AbilityMetaSetPoseParameter,
         AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction,
         AbilityScalarValueEntry, AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
-        ability_scalar_value_entry, ability_string,
+        ModifierSource, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::{FightProp, Vec3};
@@ -592,6 +588,32 @@ mod tests {
             ..AbilityMetaModifierChange::default()
         };
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+    }
+
+    #[test]
+    fn a_head_from_any_server_source_keys_the_server_buff_space() {
+        let sources = [
+            ModifierSource::NORMAL,
+            ModifierSource::SERVER_BUFF,
+            ModifierSource::SERVER,
+        ];
+
+        let scopes = sources.map(|source| {
+            let head = AbilityInvokeEntryHead {
+                instanced_modifier_id: 7,
+                is_serverbuff_modifier: source,
+                ..AbilityInvokeEntryHead::default()
+            };
+            modifier_key(&head)
+        });
+
+        let expected = [
+            ModifierScope::Ability,
+            ModifierScope::ServerBuff,
+            ModifierScope::ServerBuff,
+        ]
+        .map(|scope| (scope, InstancedModifierId(7)));
+        assert_eq!(scopes, expected);
     }
 
     #[test]

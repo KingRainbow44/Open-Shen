@@ -1665,6 +1665,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - The 7.2 head field 15 is an enum (`NORMAL` 0, `SERVER_BUFF` 1, `SERVER` 2) mapped onto base's
   `bool is_serverbuff_modifier`, so `SERVER` reads as server buff and is forwarded as 1. The
   schema lock refuses a type change; a new base field, or leaving 15 unmapped, needs a decision.
+  Answered (orchestrator assumption q277, 11-28-2026): base's field becomes the `ModifierSource`
+  enum at a new number, mapped at 15, and a reader takes any source but `NORMAL` as the server
+  buff space (044's 11-28 entry).
 - 7.2 keeps some 3.4 mixin list keys obfuscated (`AvatarCombatMixin` `DALABPIBIAE`,
   `ListenWindZoneMixin` `HPCKEGNBAOA`, `VelocityDetectMixin` `CFFBCBJINHF`,
   `DoActionByEventMixin` `ABDEOINCMAJ`, `InputActionHoldChargeMixin` `NDAAKHHFBPJ` and others);

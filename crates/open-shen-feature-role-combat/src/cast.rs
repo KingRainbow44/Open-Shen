@@ -17,12 +17,14 @@ pub(crate) fn validate_cast(
     picks: &[RoleCombatAvatarPick],
     config: &RoleCombatAvatarConfigRow,
     owned: &impl Fn(AvatarId) -> bool,
+    trial_avatar: &impl Fn(TrialAvatarId) -> Option<AvatarId>,
 ) -> Result<Vec<CastSource>, Retcode> {
     if picks.is_empty() {
         return Err(Retcode::FAIL);
     }
 
     let mut cast = Vec::with_capacity(picks.len());
+    let mut characters = Vec::with_capacity(picks.len());
     for pick in picks {
         let source = match pick.detail {
             Some(Detail::AvatarId(id)) if owned(AvatarId(id)) => CastSource::Own(AvatarId(id)),
@@ -35,10 +37,15 @@ pub(crate) fn validate_cast(
             }
             Some(Detail::TrialConfigId(_)) | None => return Err(Retcode::FAIL),
         };
-        if cast.contains(&source) {
+        let character = match source {
+            CastSource::Own(avatar) => Some(avatar),
+            CastSource::Trial(trial) => trial_avatar(trial),
+        };
+        if cast.contains(&source) || character.is_some_and(|id| characters.contains(&id)) {
             return Err(Retcode::FAIL);
         }
         cast.push(source);
+        characters.extend(character);
     }
 
     Ok(cast)
@@ -51,6 +58,8 @@ mod tests {
     const FURINA: AvatarId = AvatarId(10_000_089);
     const BENNETT: AvatarId = AvatarId(10_000_032);
     const GUEST: u32 = 6062;
+    const FURINA_GUEST: u32 = 6076;
+    const SECOND_FURINA_GUEST: u32 = 6077;
 
     fn pick(detail: Detail) -> RoleCombatAvatarPick {
         RoleCombatAvatarPick {
@@ -62,14 +71,18 @@ mod tests {
     fn config() -> RoleCombatAvatarConfigRow {
         RoleCombatAvatarConfigRow {
             avatar_config_id: 1,
-            trial_ids: vec![GUEST, 6076],
+            trial_ids: vec![GUEST, FURINA_GUEST, SECOND_FURINA_GUEST],
         }
     }
 
     fn validate(picks: &[RoleCombatAvatarPick]) -> Result<Vec<CastSource>, Retcode> {
-        validate_cast(picks, &config(), &|avatar| {
-            [FURINA, BENNETT].contains(&avatar)
-        })
+        let owned = |avatar| [FURINA, BENNETT].contains(&avatar);
+        let trial_avatar = |trial: TrialAvatarId| match trial.0 {
+            GUEST => Some(AvatarId(10_000_096)),
+            FURINA_GUEST | SECOND_FURINA_GUEST => Some(FURINA),
+            _ => None,
+        };
+        validate_cast(picks, &config(), &owned, &trial_avatar)
     }
 
     #[test]
@@ -127,6 +140,21 @@ mod tests {
 
         assert_eq!(validate(&own), Err(Retcode::FAIL));
         assert_eq!(validate(&guest), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn one_character_from_two_sources_is_refused() {
+        let own_and_guest = [
+            pick(Detail::AvatarId(FURINA.0)),
+            pick(Detail::TrialConfigId(FURINA_GUEST)),
+        ];
+        let two_guests = [
+            pick(Detail::TrialConfigId(FURINA_GUEST)),
+            pick(Detail::TrialConfigId(SECOND_FURINA_GUEST)),
+        ];
+
+        assert_eq!(validate(&own_and_guest), Err(Retcode::FAIL));
+        assert_eq!(validate(&two_guests), Err(Retcode::FAIL));
     }
 
     #[test]

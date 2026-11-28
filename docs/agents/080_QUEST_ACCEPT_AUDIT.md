@@ -228,6 +228,8 @@ same event.
   `TalkGate`, `FailAtAccept` or `LateCounter`, the set's steps wait on
   `QUEST_COND_STATE_EQUAL [A, 2]` instead: accepted as soon as A is, in the post quest pass of
   A's own accept (B10, 11-28). Other kinds on a rowless anchor go to capture.
+- **R9 Giving activation.** A step finished on an item giving nothing activates opens it in its
+  own begin exec (Design, "Item giving activation"; B12, 11-28).
 
 A step with several anchors is co-accepted with all of them, and an anchor the rules move counts
 as whatever it is co-accepted with. That yields one answer only when every anchor ends on the same
@@ -506,6 +508,239 @@ without blocking, quiet under `LOGIC_OR`, with a talk running on into another, a
 step); real pack, in `crates/open-shen-player-quest/tests/pack.rs`, that no step reports D11 and
 that each B8 step finishes, once forced, on the last talk of its list alone. In-game: QST-276.
 
+### Static chain check
+
+The human's direction (2026-11-28): validate the server-side part of every quest chain up to 3.x
+by static analysis instead of playing it, and list the client-dependent links separately for a
+later, narrower in-game pass. The shape check reads the rows; this check runs them through the
+server's own quest code, one main at a time, with the client's part assumed.
+
+**What it reads.** The pack's quest area: main and sub quest rows (order, `finishParent`, gain
+items), accept conds and combs, begin execs, finish and fail contents with their combs, finish and
+fail execs, the talk table with its begin conds and finish execs, quest vars and global vars, and
+chapters (their level gate). The scene groups the pack's `Scripts/Scene/` holds, for the exec
+check only.
+
+**Classes.** Every accept cond, finish or fail content and talk begin cond is one of:
+
+- **Server**: settled by the server's own state, read by the real cond and content handlers:
+  quest state (`STATE_EQUAL`, `STATE_NOT_EQUAL`, `QUEST_STATE_*`, `STATE_INTERVAL`), quest vars
+  some exec or talk exec writes, global vars, `ADD_QUEST_PROGRESS`, time vars, player level, open
+  state, and items this main's gain items grant (or any "less than" item check).
+- **External**: a server cond or content on another main's quest, quest vars or time vars, or on
+  a global var, `ADD_QUEST_PROGRESS` id or item only another main's execs or gain items write. Assumed to hold: the
+  walk covers one main, and the main it waits on is walked on its own.
+- **Client**: everything else: talks the client completes (`COMPLETE_TALK`, `COMPLETE_ANY_TALK`),
+  `FINISH_PLOT`, Lua notifies a group raises, region enters, gadget, trigger, monster and room
+  events, dungeons, item givings, co-op save points, game time, client requests, items no step
+  grants, and quest vars no exec writes (the 7.2 client's quest Lua writes those through
+  `QuestUpdateQuestVarReq`; group Lua has no var setter, and global vars have no client
+  writer). Each one is a **touchpoint** of its step.
+
+**What it simulates.** A fresh player at level 60 (past every chapter's level gate) in a real
+world built from the crate's plugin, per main:
+
+1. The first step (the main's first entrance, else its lowest `order`) is accepted as a GM accept
+   would; its own accept conds are the previous main's business.
+2. Repeat, one action at a time, settling the world after each; each pass goes lowest `order`
+   first, and the first pass with an action wins:
+   - a step never accepted whose accept conds hold without a player action, its External conds
+     counted true, is accepted (the normal accept path when only Server conds are involved,
+     else as a GM accept), so steps co-accepted on one event are all live before any of them
+     moves;
+   - a live step's unmet finish content of class Client fires: a talk through `on_talk` (its
+     finish execs run, as official), only while its begin conds hold; a plot through
+     `finish_plot` and a Lua key through `lua_notify`, as many times as the content's count
+     still needs; any other content has its counter set to its count and the step's state
+     checked. An External content is set the same way;
+   - a step whose accept needs a Client cond is accepted the same way, through its talk or Lua
+     key when the cond is one;
+   - a talk of the main that no content names but whose finish exec writes a var is played, as
+     a player takes the optional talks a later talk's begin conds count;
+   - with nothing left, a step waiting on a time var lets eight days pass and fires the timers.
+3. Client fail contents never fire (the player avoids them); Server ones fire on their own.
+4. A talk, plot or Lua key fires at most once in a walk, as does each other content and each
+   assumed accept, so a rollback that needs one again stops the walk.
+
+**What it reports.** Per main: **reaches end** (its parent finishes) or **stalls** at a step with
+a reason: `NoAcceptRow` (the step has no accept row, 079), `AcceptNeverHolds` (a Server accept
+cond nothing satisfies), `GlobalVarNeverSet` (no exec or talk exec in the pack writes it),
+`TalkMissing`, `TalkNeverBegins` (its begin conds never hold), `Spent` (the talk, plot, Lua key
+or content was used before the step was live), `ExclusiveTalks` (an AND over talks whose begin
+conds clash), `ContentNeverHolds`, `Failed` (a step failed on a Server content),
+`NoFinishParent` (every step ended, none finished the parent) and `Cycle` (the stalled step is in
+an accept cycle, was live again after a rollback, or the settle guard tripped). Talk begin conds
+are classed against the walked main, so a talk of another main gated on that main's steps counts
+them External. Every reason names the cond or content kind. Also per main: its touchpoints per step, its External
+assumptions, the talks whose finish exec the server refused (no quest hears those), and its
+broken execs: a `ROLLBACK_QUEST` to a quest with no row, or a group exec
+(`REFRESH_GROUP_SUITE`, `REGISTER_DYNAMIC_GROUP`, `REGISTER_DYNAMIC_GROUP_ONLY`,
+`UNREGISTER_DYNAMIC_GROUP`, `REFRESH_GROUP_MONSTER`, `NOTIFY_GROUP_LUA`) naming a group the pack
+has no script for; those do not change the outcome. Mains are split by era: **3.4** when some
+step carries an `Official` accept row (Evidence, class 2), else **later**.
+
+`open-shen-player-quest`, new module `chain.rs`:
+
+```rust
+pub enum Era { Official, Later }
+pub enum Class { Server, External, Client }
+pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>) }
+pub struct Touchpoint { pub quest: QuestId, pub touch: Touch }
+pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32),
+    TalkMissing(TalkId), TalkNeverBegins(TalkId), ExclusiveTalks(TalkId), Spent(Touch), ContentNeverHolds(Box<str>), Failed, NoFinishParent, Cycle }
+pub enum Outcome { ReachesEnd, Stalls { step: QuestId, stall: Stall } }
+pub enum Missing { Quest(QuestId), Group(u32) }
+pub struct ExecFinding { pub main: MainQuestId, pub quest: QuestId, pub kind: QuestExecType,
+    pub missing: Missing }
+pub struct ChainReport { pub main: MainQuestId, pub era: Era, pub outcome: Outcome,
+    pub touchpoints: Vec<Touchpoint>, pub external: Vec<Touchpoint>, pub waits: u32,
+    pub refused_talks: Vec<TalkId> }
+pub struct ChainCheck { .. }
+impl ChainCheck {
+    pub fn new(data: Arc<ResourcePack>) -> Self;
+    pub fn walk(&self, main: MainQuestId) -> ChainReport;
+}
+pub fn era(tables: &QuestTables, main: MainQuestId) -> Era;
+pub fn broken_execs(tables: &QuestTables, main: MainQuestId, groups: &BTreeSet<u32>) -> Vec<ExecFinding>;
+pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String;
+```
+
+The `quest_chain_check` example walks every main, writes
+`docs/wiki/missing-resources/quest-chain-check.md` (the regenerate command on its first lines; the
+counts, the 3.4 stalls one per line, the later stalls by reason, the touchpoint totals by kind)
+and the full per-main, per-step JSON to a path given on its command line.
+
+Kinds are excel names (`QUEST_CONTENT_GADGET_STATE_CHANGE`), so an unknown type reads too; a
+kind this build does not know is Server, and its step stalls on it, as the server would.
+
+Tests, unit, in `chain.rs` over hand-built packs, seen failing on `todo!()` first: a chain of
+plots that reaches its end, a step waiting on a global var no exec sets, a quest var no exec
+writes counted the client's touchpoint, a talk-finished step whose talk
+exec sets the var the next step waits on (the talk listed as its touchpoint), an AND over two
+talks whose begin conds clash, and the broken exec parse (a rollback to a rowless quest, a
+refresh naming a group with no script). Real pack, in `tests/pack.rs`: the check walks every main of
+`OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end. No in-game check for the check itself;
+its in-game follow-up is the touchpoint list (QST-279).
+
+### Accept conds from quest text
+
+Batch B11 fills steps that have no accept row at all (079's placeholders) where what the quest
+text says about a main's prerequisites, the way the card game's skills were read from their card
+text, matches official 3.4's rows in the large majority. Human direction (2026-11-28): derive the
+accept conds of post-3.4 quests from the client's English text map and the wiki, calibrated on
+the mains official 3.4 holds before any row is trusted.
+
+What states a prerequisite, and how it maps:
+
+| Field | Says | Cond |
+|---|---|---|
+| `suggestTrackMainQuestList` of main A naming B (client) | B is offered once A ends | `QUEST_COND_STATE_EQUAL [A's finishParent step, 3]` on B's first step |
+| Wiki quest infobox `prev` (the part before, in a series) | the same | the same |
+| Wiki quest infobox `requirement`: "Complete X", "Complete step n of X", "Reach Adventure Rank n" | X finished, X's nth shown step finished, a rank | `STATE_EQUAL [X's finishParent step, 3]`, `[nth shown step, 3]`, `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER [n]` |
+| A shown step right after a shown step, by `order` (client) | play it next | `STATE_EQUAL [previous step, 3]` (the seed's chain, R0's shape) |
+| Chapter `needPlayerLevel`, chapter and unlock text | the chapter's own gate | none: `chapter::can_start_parent` already gates on it, and only 31 of official 3.4's 2,125 entrances carry a level cond |
+
+- A main's first step (`order`, then id) takes the conds of its main's facts; a named main with no
+  single `finishParent` step, an unknown main, or a requirement naming anything else (a talk, a
+  wait, an event stage, a story key) settles nothing, and an incomplete wiki requirement also
+  vetoes the client's link.
+- Two client mains that suggest each other are siblings, not prerequisites, and are left out.
+  A wiki page holding several mains gives its requirement to the first and resolves, as a
+  prerequisite, only when it holds one.
+- The English text map resolves about half the main titles and no chapter text, so it adds no
+  fact of its own beyond the titles that find the wiki pages; the wiki infobox `id` finds the rest.
+
+Calibration (`accept_text::calibrate`) runs each rule over the 2,084 mains official 3.4 holds with
+their 7.2 step set, whose pack rows are official's (Evidence, class 2), and counts an exact match
+when the predicted conds equal the row's as a set under an AND comb. A rule writes rows for a main
+kind (Archon, story, hangout, event, world, commission) and source only at 85% or more over at
+least 20 cases (`TRUSTED_PERCENT`, `MIN_CALIBRATION_CASES`); under the text and wiki method a
+trusted complete wiki requirement comes first, then the client's link.
+
+| Rule, kind | Client (text only) | Wiki | Text and wiki |
+|---|---|---|---|
+| First step, Archon | 92 of 103 (89%) | 87 of 99 (88%) | 89 of 101 (88%) |
+| First step, story | 84 of 87 (97%) | 80 of 88 (91%) | 83 of 91 (91%) |
+| First step, hangout | 2 of 59 | 2 of 48 | not written |
+| First step, event | 17 of 53 | 13 of 49 | not written |
+| First step, world | 16 of 55 | 70 of 274 | not written |
+| First step, commission | none | 0 of 30 | not written |
+
+The wiki's `requirement` field, the one that names prerequisites in words, matches official in 16
+of 154 world quests and none of the 15 commissions it covers: official starts those on a talk, a
+region, an activity or a var, which no text names. Its `prev` field carries the Archon (87 of 98)
+and story (80 of 85) results.
+
+| Next shown step | Per step | Per main (every such step right) |
+|---|---|---|
+| Archon | 698 of 794 (88%) | 78 of 115 (68%) |
+| Story | 825 of 951 (87%) | 82 of 127 (65%) |
+| Event | 779 of 900 (87%) | 54 of 100 (54%) |
+| Hangout | 419 of 537 (78%) | 50 of 93 |
+| World | 2,399 of 3,244 (74%) | 284 of 554 |
+
+The misses are steps official co-accepts with the one before (the shape check's business) or
+accepts on an earlier step. A hidden step, or a shown one after a hidden one, matches the chain in
+under half the cases and is never written.
+
+The batch rule (Offline rules) applies per main: a main whose rows add any shape finding, make one
+blocking or close an accept cycle keeps no row. Tool:
+`cargo run -p open-shen-player-quest --example quest_accept_from_text -- <pack>
+crates/open-shen-player-quest/examples/quest_accept_text_facts.json [rows.json]` prints the
+calibration, the pack's cycles and shape summary, and writes the rows. The facts file holds only
+ids and ranks, regenerated locally from the client's English text map, the 7.2 quest tables and
+the wiki's quest pages; no wiki prose is kept.
+
+Tests: unit, in `accept_text.rs`, seen failing on `todo!()` stubs first: the first step waits on
+each named main's single ending and the rank, two endings or an unknown main settle nothing, the
+wiki over the client and its incomplete veto, the nth shown step, the next shown step rule and
+its hidden cases, hangouts told by their coop series, calibration per source and only on exact
+conds, the 85% over 20 gate, rows only for rowless steps of trusted cells, and the row format.
+In-game: QST-280.
+
+### Item giving activation
+
+A step finished by `QUEST_CONTENT_FINISH_ITEM_GIVING [g]` needs giving g active before the hand-in
+talk (which begins on `QUEST_COND_ITEM_GIVING_ACTIVED [g]`) is offered. Official opens a quest
+giving only through `PlayerGivingComp::activeItemGiving`, called from
+`QUEST_EXEC_ACTIVE_ITEM_GIVING` in `PlayerQuestComp::execAction`, from an activity's
+`NEW_ACTIVITY_ACTION_ACTIVE_ITEM_GIVING`, and from `onItemGivingReq` to reopen a finished
+repeatable giving marked `is_reset`. `GivingExcelConfig` has no always-active field, and the
+daily task code opens no giving (hk4e-sources); `activeGadgetItemGiving` opens gadget givings
+only. So no server rule stands in for the exec, and the giving must come from the quest data.
+The 7.2 client carries finish and fail execs but no begin execs, so where the seed has no begin
+exec the giving never opens and the step never finishes (test run L24-3: 24018 at 2401805, 25022
+at 2502202, both commissions).
+
+Official 3.4's quest excel holds 442 steps finished on a giving (450 giving contents). Where it
+activates each step's giving:
+
+| Activated by | Steps | Of them in commissions |
+|---|---|---|
+| The step's own begin exec | 393 (89%) | 87 |
+| Another step's begin exec | 37 | 5 |
+| A finish exec (the step before, mostly) | 10 | 4 |
+| Nothing | 2 (7101614, 7214025) | 0 |
+
+The 7.2.0-wave49 pack holds 584 such steps (594 contents); for 142 of them (144 givings, 97
+mains) nothing activates the giving: no begin exec in any accept row, no finish or fail exec of
+any step, and no activity exec (the activity conds open other givings only).
+
+- **Rule R9, giving activation.** A step finished on giving g that nothing in the pack
+  activates gets the begin exec `QUEST_EXEC_ACTIVE_ITEM_GIVING [g]`, one per such giving in its
+  finish list order, so g opens as the step is accepted. Its row restates the seed's accept cond
+  and `seededFrom`, or keeps the earlier `Inferred` row's fields, and is `Inferred`.
+- **Left out.** A step with no accept row: an exec does not accept it, so it waits on its
+  accept data (079), 30 steps in 26 mains. 7101614 and 7214025 keep official 3.4's rows, which
+  open nothing either.
+- Activating the step's own giving instead of opening it a step earlier, as official does for the
+  other 47, offers the hand-in talk once the step is live, which is when its objective shows.
+
+Batch B12: 110 `Inferred` rows over 72 mains, 101 new (FanSeed rows restated) and 9 earlier
+`Inferred` rows that gain the exec. No unit test: the rows are data, and the exec, the cond and
+the hand-in are already built and tested (059, QST-106, QST-107); the real pack tests run on the
+pack built with them. In-game: QST-281.
+
 ## Persistence
 
 None.
@@ -652,6 +887,13 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **B10.** Rowless anchors (R8) over the C1 mains whose anchor has no row: 80 `Inferred` rows
   over 18 mains, 77128 with R7 too (Progress, 11-28). A `TalkGate` with no anchor has no official
   3.4 pattern and stays in C1.
+- [x] **T2.** The static chain check (Design, "Static chain check"): `chain.rs`, the
+  `quest_chain_check` example and its wiki page, run on the live pack (Progress, 11-28). QST-279.
+- [x] **B11.** Accept conds from quest text (Design, "Accept conds from quest text"): 304
+  `Inferred` rows for steps with no accept row over 190 post-3.4 mains (Progress, 11-28).
+- [x] **B12.** Giving activation (R9; Design, "Item giving activation"): 110 `Inferred` rows over
+  72 post-3.4 mains give a step the begin exec that opens the item giving it finishes on; 30
+  steps with no accept row go to C1 (Progress, 11-28).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1090,3 +1332,73 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   not live with 7409101) and all 61 real pack tests pass with the rows. In-game: QST-278's two
   checks (24010 for R7, 76031 for R8), not run; they wait on a pack built with the rows. The wiki
   page is regenerated from that pack.
+- [11-28-2026] (02:21:51) Static chain check (Design, "Static chain check", QST-279) on
+  `feat/player-quest-static-chain-check`, unit tests seen failing on `todo!()` first. Run on the
+  7.2.0-wave46 pack (4,507 mains with steps, 7 s in release): 3.4 mains 1,996, 1,823 reach their
+  end and 173 stall; later mains 2,511, 1,906 and 605. 3.4 stalls by reason: `Cycle` 66 (mostly
+  repeating hidden counters whose finish exec `ROLLBACK_PARENT_QUEST`s, 348, 349, 500 to 509, 515
+  to 524, as designed), `NoFinishParent` 29 (no `finishParent` step on the walked path), `Spent`
+  27 (a plot, Lua key or talk shared by two steps, the second accepted after it played: the
+  in-game pass decides whether the client replays it), `TalkNeverBegins` 17, `ContentNeverHolds`
+  16 (11 in-main `ADD_QUEST_PROGRESS` counters whose producers never add up, the late counter shape
+  of D1, e.g. 522's 52217 has no producer at all), `AcceptNeverHolds` 14 and `TalkMissing` 4.
+  Our bug, filed as CHECKLIST CAT-4: 8 of the 14 `AcceptNeverHolds` are accept conds whose
+  official row leaves a param blank (`QUEST_GLOBAL_VAR_EQUAL [73101]`), which official's loader
+  reads as 0 and our handlers refuse (127 `Official` conds). Data gaps, notes here: the 4
+  `TalkMissing` talks (41401, 46519 and those of 7102208 and 7210915) are absent from the 7.2
+  talk table, client recovery from the 7.2 client; the 11 counters go to C1 with the other D1
+  findings. Touchpoints over the 3.4 mains: 12,808 (talks, plots and Lua keys most); 1,783
+  External assumptions; 18 talks whose finish exec the server refused in the walk's bare world;
+  60 broken execs in 3.4 mains (group execs naming a group with no script), 5,013 in later ones.
+  Found on the way and built into the walk: steps co-accepted on one event must all be live
+  before any moves (counter steps), and quest vars no exec writes are the 7.2 client's quest Lua
+  writes (`QuestUpdateQuestVarReq`), so they are touchpoints, not stalls.
+- [11-28-2026] (03:31:42) Blank accept cond params (QST-282) on
+  `fix/player-quest-chain-check-followups`, closing CHECKLIST CAT-4. Official 3.4's excel loader
+  sizes each accept cond to five params and reads a blank one as 0, so its `size > 1` checks
+  always pass; the pack writes only the filled ones and our handlers refused the shorter conds. The
+  fix sits in the loader: `QuestCond` reads at least five params, a blank one 0, so every cond
+  kind (quest var, global var, state, item, giving, the post quest index) sees official's shape.
+  Contents need nothing: official keeps two params per content and every pack content carries
+  both. Tests, seen failing on the old loader first: resources
+  `an_accept_cond_reads_its_blank_params_as_zero` and real pack
+  `no_3_4_main_stalls_on_an_accept_cond_with_a_blank_param`. Chain check rerun on 7.2.0-wave46:
+  3.4 mains 1,996, 1,836 reach their end and 160 stall (13 fewer); later mains unchanged at
+  1,906 and 605. 3.4 stalls by reason: `Cycle` 66, `NoFinishParent` 29, `Spent` 26,
+  `TalkNeverBegins` 17, `ContentNeverHolds` 15, `AcceptNeverHolds` 4 and `TalkMissing` 3. Beside
+  the 8 CAT-4 mains, 23032 and 40039 (`QUEST_VAR_EQUAL` with no params) now pass their accept,
+  and 22007, 71022 and 71044 reach their end on the newly accepted steps. The 4 `AcceptNeverHolds`
+  left (1904601, 2102704, 2102902, 7306304) carry full params. Touchpoints over the 3.4 mains:
+  12,896; External assumptions 1,751; 11 refused talks; broken execs unchanged (60 and 5,013).
+  In-game: QST-282's 3001 check, not run.
+- [11-28-2026] (02:50:00) B11, accept conds from quest text (Design, "Accept conds from quest
+  text"), on `feat/player-quest-accept-from-text` and the resource pack's
+  `fix/quest-accept-from-text`: `accept_text.rs` and the `quest_accept_from_text` example, unit
+  tests seen failing on `todo!()` stubs first, and the facts file from the client's text map, the
+  7.2 quest tables and 2,694 wiki quest pages. Calibrated on the 2,084 mains official 3.4 holds
+  (Design, the two tables): the first-step rule is trusted for Archon and story mains, from the
+  client's successor links and the wiki's `prev`, and the next shown step rule for Archon, story and
+  event mains; nothing for hangouts, world quests or commissions. On the 7.2.0-wave46 pack with
+  B9 and B10's rows laid over it, the tool writes 387 rows; 22 mains whose rows add a shape finding,
+  turn one blocking or close an accept cycle keep none (600, 4018, 5003, 6002, 6004, 6025, 7027,
+  7029, 7031, 13030, 14021, 14023, 15008, 15025, 15030, 15031, 15033 (their facts form a ring),
+  40100, 40113, 40116, 40124 and 40185). Left: 304 rows over 190 mains, first steps of 94 Archon
+  and 80 story mains (92 and 77 from the wiki, 5 from the client) and 93 Archon, 22 story and 15
+  event next steps; 164 mains (86 Archon, 78 story) now have a row on every step. Shape check and
+  cycles before and after on that pack: 4,656 findings in 1,226 mains, 404 derived, 147 blocking,
+  64 accept cycles, unchanged. Of 3,416 rowless steps, 3,112 stay; world quest, event and hangout
+  entrances need a recording (079). In-game: QST-280, not run; it waits on a pack built with the
+  rows.
+- [11-28-2026] (03:52:36) B12, giving activation (Design, "Item giving activation", rule R9), on
+  `feat/player-quest-giving-activation` and the resource pack's `feat/quest-giving-activation`,
+  from test run L24-3 (24018 stops at 2401805, 25022 at 2502202). hk4e-sources opens a quest
+  giving only through an exec (quest, activity, or a reset repeatable giving's own hand-in), so
+  no server rule replaces the rows. Official 3.4 opens 393 of the 442 givings its steps finish on
+  in the step's own begin exec, all 96 commission steps by an exec. On 7.2.0-wave49, 142 of 584
+  steps finish on a giving nothing opens; B12 writes 110 rows over 72 mains (101 new, 9 earlier
+  `Inferred` rows gaining the exec) and leaves the 30 steps with no accept row and official 3.4's
+  7101614 and 7214025. Pack 7.2.0-wave50 is wave49 with only those 110 rows of
+  `Server/QuestAccept.json` changed; 31 givings stay unopened there. Shape check on wave49 and
+  wave50: 4,656 findings either way, the report unchanged, so the wiki page stays. Real pack tests
+  on wave50: player-quest 61 passed, resources load 100 passed. In-game: QST-281's two checks
+  (24018 at 2401805, 25022 at 2502202), not run.
