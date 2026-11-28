@@ -401,7 +401,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
 - [ ] **GCG 12.10** Duel rules engine (1 test): GCG-92, GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
-- [ ] **MP 13.2** Applying, accepting and joining a world (4 tests): MP-14, MP-18, MP-59
+- [ ] **MP 13.2** Applying, accepting and joining a world (5 tests): MP-14, MP-18, MP-59
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (2 tests): MP-32, MP-33
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-41
 - [ ] **MP 13.7** Region services in multi (18 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69
