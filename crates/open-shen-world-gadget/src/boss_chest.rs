@@ -240,8 +240,8 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
     }
     let from = world.get::<FromGroup>(gadget).ok_or(Retcode::FAIL)?;
     let group = world.get::<Group>(from.group).ok_or(Retcode::FAIL)?;
-    let in_dungeon = group.scene_kind == SceneKind::Dungeon;
-    if !in_dungeon && is_guest(world, uid) && guest_below_host(world, player) {
+    let dungeon = chest_dungeon(world, gadget);
+    if dungeon.is_none() && is_guest(world, uid) && guest_below_host(world, player) {
         return Err(Retcode::BOSS_CHEST_GUEST_WORLD_LEVEL);
     }
     if !chest.qualify.contains(&uid) {
@@ -249,6 +249,10 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
     }
     if !chest.remain.contains(&uid) {
         return Err(Retcode::BOSS_CHEST_HAS_TAKEN);
+    }
+    // A dungeon scene no dungeon runs in (a GM jump) has no serial; official's 811, not a count.
+    if dungeon.is_none() && group.scene_kind == SceneKind::Dungeon {
+        return Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT);
     }
 
     let config = config_of(group, from.config_id).ok_or(Retcode::FAIL)?;
@@ -261,7 +265,7 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
         resin: config.resin,
         take_num: config.take_num,
         drop: dead_level_drop(world, gadget, chest.dead_level),
-        dungeon: chest_dungeon(world, gadget),
+        dungeon,
     })
 }
 
@@ -516,6 +520,18 @@ mod tests {
         let refused = try_check(&harness, GUEST, gadget);
 
         assert_eq!(refused, Err(Retcode::BOSS_CHEST_NO_QUALIFICATION));
+    }
+
+    #[test]
+    fn a_chest_in_a_dungeon_scene_no_dungeon_runs_in_refuses_with_the_week_limit() {
+        let (mut harness, group) = harness();
+        harness.world.get_mut::<Group>(group).unwrap().scene_kind = SceneKind::Dungeon;
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+
+        let refused = try_check(&harness, OWNER, gadget);
+
+        assert_eq!(refused, Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT));
     }
 
     #[test]

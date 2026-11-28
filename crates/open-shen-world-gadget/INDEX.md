@@ -57,15 +57,17 @@ monster weapons and the monster death pipeline.
   `BossChestActivateNotify`, else waits on the group (`BossDeaths`, unsaved) for a chest made within
   300 scene seconds (`prepare`, before the appear; a live boss leaves it locked). Qualified are the
   drop owners and the scene owner, until the script's `life_time` (0 a week). `check` (804, 810,
-  812 outside dungeons, 809 and 813 in official order, then the claim with the script's resin and
-  take count, the drop at the boss's level and the scene's dungeon, `chest_dungeon`), `apply` (state 102, the last claimer destroys it with
+  812 unless `chest_dungeon` names the scene's dungeon, 809 and 813 in official order, 811 in a
+  dungeon scene without one, then the claim with the script's resin and take count, the drop at
+  the boss's level and that dungeon), `apply` (state 102, the last claimer destroys it with
   `ANY_GADGET_DIE` and `VISION_DIE`), the life timer (`on_clock_rewound` moves `dead_time` back by
   a live rewind and restarts it), and the appear's `boss_chest` content. The
   seam checks the week's takes, pays and grants.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests refuse, as they claim through `boss_chest`, and so
-  do blossom chests `blossom_chest` did not make), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
-  row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
+  do blossom chests `blossom_chest` did not make), the `Finish` reward (the script's nonzero
+  `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the script level, else
+  `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
