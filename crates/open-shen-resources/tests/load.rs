@@ -1391,10 +1391,10 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(role_combat.avatar_configs.get(1).unwrap().trial_ids, [1001]);
     let acts = role_combat.acts.get((1, 1, 1));
     let levels: Vec<_> = acts.iter().map(|act| act.level_id).collect();
-    assert_eq!(levels, [901, 902]);
-    assert_eq!(acts[0].dungeon_id, Some(DungeonId(149)));
-    assert_eq!(acts[0].waves[0].monsters[0].monster_id, MonsterId(21010101));
-    assert_eq!(acts[1].dungeon_id, None);
+    assert_eq!(levels, [902, 901]);
+    assert_eq!(acts[0].dungeon_id, None);
+    assert_eq!(acts[1].dungeon_id, Some(DungeonId(149)));
+    assert_eq!(acts[1].waves[0].monsters[0].monster_id, MonsterId(21010101));
 }
 
 #[test]

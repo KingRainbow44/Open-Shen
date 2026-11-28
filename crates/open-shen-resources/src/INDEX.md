@@ -587,7 +587,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   band fails the load.
 - `server/role_combat_act.rs`: `RoleCombatActRow` (with `RoleCombatActWave`, `RoleCombatActMonster`
   and `RoleCombatActEntry`), a row of the optional `Server/RoleCombatAct.json`: one Imaginarium
-  Theater act of a season and difficulty, its scene, optional dungeon, monster waves and coin.
+  Theater act of a season and difficulty, its scene, optional dungeon, and optional monster waves
+  and coin.
 - `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
   `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official

@@ -16,7 +16,9 @@ pub struct RoleCombatActRow {
     /// Absent when the act's dungeon was never seen; such an act cannot be entered.
     #[serde(default)]
     pub dungeon_id: Option<DungeonId>,
+    #[serde(default)]
     pub waves: Vec<RoleCombatActWave>,
+    #[serde(default)]
     pub entries: Vec<RoleCombatActEntry>,
 }
 
@@ -75,15 +77,21 @@ mod tests {
     }
 
     #[test]
-    fn an_act_row_without_a_dungeon_reads_none_and_an_unknown_field_is_refused() {
+    fn an_act_row_without_a_dungeon_waves_or_entries_reads_them_empty() {
         let bare = r#"{"scheduleId": 31, "difficultyId": 127, "actIndex": 2, "levelId": 902,
-            "sceneId": 48002, "waves": [], "entries": []}"#;
-        let typo = r#"{"scheduleId": 31, "difficultyId": 127, "actIndex": 2, "levelId": 902,
-            "sceneId": 48002, "dungeonID": 150, "waves": [], "entries": []}"#;
+            "sceneId": 48002}"#;
 
         let row: RoleCombatActRow = serde_json::from_str(bare).unwrap();
 
         assert_eq!(row.dungeon_id, None);
+        assert!(row.waves.is_empty() && row.entries.is_empty());
+    }
+
+    #[test]
+    fn an_act_row_with_an_unknown_field_is_refused() {
+        let typo = r#"{"scheduleId": 31, "difficultyId": 127, "actIndex": 2, "levelId": 902,
+            "sceneId": 48002, "dungeonID": 150, "waves": [], "entries": []}"#;
+
         assert!(serde_json::from_str::<RoleCombatActRow>(typo).is_err());
     }
 }
