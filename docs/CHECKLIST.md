@@ -83,9 +83,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   is blocked on client recovery. Tests: DUN-85.
 
 - [ ] **L12-6** (MAIN27, minor: ACC-288 itself passed) After the refine page's Auto Add prompt is confirmed, `SetEquipLockStateBatchRsp`
-  answers retcode 0 and the refine slots stay empty until Auto Add is pressed again. The reply
-  and the store change before it match what the 7.2 client reads; what empties the slots is not
-  recovered (009, 11-26 entry). Tests: ACC-288.
+  answers retcode 0 and the refine slots stay empty until Auto Add is pressed again. The 7.2
+  refine page refills them only on the reply to 26018 it waits for, 8244; Open Shen answers on
+  26917, whose handler only shows a toast. Needs a protocol change moving the reply to 8244, its
+  field numbers read from the client first (009, 11-27 entry). Tests: ACC-288.
 - [ ] **L12-2** The 7.2 client logged repeated `EnetPingTimeout` delayed reconnects while every
   `PingReq` was answered. Not a server bug: the 3 s and 6 s ones come from the client's window
   focus handler, which sends a `PingReq` (answered within milliseconds) and keeps the session;
