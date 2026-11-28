@@ -257,6 +257,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
     - FAIL 2026-11-27 L21-2: on MAIN68 the host world's `slow_inputs` went from 0 to 1 over the three cycles (`TowerAllDataReq took 56.812724ms to handle` on the second join), and the guest's own world logged `a world call took 107.568365ms` on the first leave, its return login. Fixed for rerun: the tower handler answers in well under a millisecond on the real pack, so the request waited behind an untimed wake; ticks and timer wakes now warn with their own time like calls, so a rerun names it. The return login's quest round updated every unfinished quest for each quest state and quest var change; those now try only the steps whose contents can read them, as official. Rerun reading the counter; any `a tick took` or `a timer wake took` line in the host world names the next slow spot.
     - FAIL 2026-11-27 V7-1: on MAIN72 the host world's `slow_inputs` went from 14 to 15 over the three cycles, the first leave's `ChangeWorldToSingleModeReq` in the host world (`leave of 100000009 took 106.034861ms`, extract 94.9 ms, the world-scene `Leaving` hook 41.2 ms; the other two leaves took under 10 ms), and the guest's own world logged `a world call took 53.388565ms` right after the third leave.
     - FAIL 2026-11-28 L25-5: on MAIN93 the host world's `slow_inputs` went from 21 to 68 over the three cycles, all at the second and third rejoins (`CombatInvocationsNotify took 113.946868ms` and `141.926679ms`, 0 major faults each). Not a code path: those were the host's own packets queued behind the guest's `enter of` call (106.9 and 137.8 ms, 6995 and 7338 major faults) and a 162 ms leave (5096), while the warm rejoin took 37.3 ms with 494 and added none. Waits on the swap decision above.
+    - FAIL 2026-11-28 L26-4: on MAIN97 the host world's `slow_inputs` went from 215 to 224 over the three cycles and the host world logged `a world call took 168.307674ms` on the second join, with 11752 major faults and 24 GiB of swap in use.
   - [x] **In-game:** host and guest in co-op, the guest stays in the host's world for at least five minutes, then leaves; the host world's `leave of <guest uid> took` debug line ends with `N major faults`, and a leave over 50 ms shows thousands of them (swap) rather than a handful (a slow path in the code).
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
   - unit-tested: game `a_response_is_flushed_after_the_notifies_its_request_caused`, `a_response_carries_its_request_client_seq`, `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`
@@ -1470,7 +1471,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
     `every_finished_transfer_emits_transfer_finished`,
     `a_peer_sees_a_same_scene_mover_missed_off_scene_then_transported`
-  - [ ] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
+  - [x] **In-game:** in co-op, the host teleports to a waypoint in the same map; on both clients the
     host's avatar shows at the waypoint once, switching characters still works, and no duplicate of
     the old avatar stays behind (ids kept, short burst).
   - [x] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
@@ -2706,7 +2707,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - unit-tested: world-group `a_single_load_group_loads_only_out_of_coop`,
     `a_multi_load_group_loads_only_in_coop`, `a_group_with_activity_conditions_does_not_load`,
     `a_group_outside_its_life_cycle_does_not_load`, `find_or_load_refuses_a_group_of_the_other_mode`
-  - [ ] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
+  - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
     back; the server log shows it never loading while the world is in co-op.
 - [x] **WLD-111** A group with a `weathers` list loads only where the climate at its position is
@@ -4946,9 +4947,9 @@ Crates: world-gadget (`worktop.rs`). Plans: 048. Milestones: M2.
 - [x] **WLD-281** A guest may operate a worktop only when its script allows it.
   - unit-tested: world-gadget `a_worktop_lets_guests_operate_when_its_script_says_so`,
     `a_guest_cannot_select_unless_the_worktop_lets_guests_operate`
-  - [ ] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group 133002066
-    (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs. Waits on its
-    quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
+  - [x] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group 133002066
+    (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs. The group is
+    `dynamic_load`: run `dynamicgroup reg 133002066` and `suite 133002066 2` first.
 - [x] **WLD-282** Worktop options are saved only for a persistent gadget whose config is persistent.
   - unit-tested: world-gadget `a_worktop_without_is_persistent_comes_back_with_its_init_options`
   - [ ] **In-game:** at a persistent worktop whose script removes its option once used, use it, walk
@@ -5550,8 +5551,9 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`; world-group
     `pool_candidates_leave_the_pool_rows_guest_ban_off`; game
     `a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop`
-  - [ ] **In-game:** in co-op, both players go to group 133003082 (scene 3, near x 1824,
-    z -1538) and run `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
+  - [x] **In-game:** in co-op, both players go to group 133003082 (scene 3, near x 1824,
+    z -1538) and run `dynamicgroup reg 133003082` (it is `dynamic_load`), then
+    `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
     (`guest_ban_drop` 63) without ever being noticed while the guest pulls and kills it; the
     guest gets no drop, the host does. 82001 is one-off: one run per host world.
 
@@ -6431,7 +6433,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina wheel is about a third full, not empty.
 - [x] **CMB-136** Each avatar the entry revive touched has its HP and life state told to the owner after the login burst; the current avatar's HP also goes to the other players viewing it, after the owner's (official `notifyProp`).
   - unit-tested: world-combat `an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst`, `a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched`, `an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst`, `the_entry_refresh_tells_the_owner_then_the_other_viewers_the_current_avatar_hp`
-  - [ ] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
+  - [x] **In-game:** in co-op, let monsters kill the host's whole team near the guest and let the host revive; on the guest's screen the host's avatar comes back with its HP bar at about a third, not empty.
 - [x] **CMB-44** A swimming avatar whose stamina reaches zero drowns the whole field team (`all_avatar_die` under `DRAWN`); on land it kills nobody unless the cost forces it.
   - unit-tested: world-combat `stamina_running_out_while_swimming_drowns_every_field_avatar`, `stamina_running_out_on_land_kills_nobody`, `a_forced_zero_die_cost_drowns_the_team_on_land`, `swimming_in_with_no_stamina_drowns_at_once`
   - [x] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation plays and the team loads back in at the shore.
@@ -7183,8 +7185,8 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
   - [x] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest leaves the world, then the host enters another domain; the entry is not refused.
 - [x] **DUN-48** Inside a co-op domain each member fields exactly the avatars picked on the lobby panel (the seam's quest team lock), and leaving gives back each player's own pre-domain co-op party.
   - unit-tested: world-dungeon `chosen_avatars_keep_each_members_filled_slots_that_still_exist`, `the_entry_team_keeps_a_player_who_left_and_survives_a_reset`
-  - [ ] **In-game:** in co-op, both players pick avatars on the team panel other than their field party (two slots each), press ready and enter; inside, each player fields exactly their picks. Leaving the domain, each player's own co-op party is back.
-  - [ ] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself, take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping one avatar on the domain panel, then both leave from the pause menu; back in A's world B fields the party it had before the domain, not its selected team's first avatars, and A fields its own pre-domain party.
+  - [x] **In-game:** in co-op, both players pick avatars on the team panel other than their field party (two slots each), press ready and enter; inside, each player fields exactly their picks. Leaving the domain, each player's own co-op party is back.
+  - [x] **In-game:** with two 7.2 clients, B in A's world fielding a co-op party it set itself, take the matched entry into Domain 5008 at Valley of Remembrance (point 42) with B swapping one avatar on the domain panel, then both leave from the pause menu; back in A's world B fields the party it had before the domain, not its selected team's first avatars, and A fields its own pre-domain party.
 - [x] **DUN-49** The candidate team's activity and gallery checks (an activity dungeon's lobby): the create refuses while a gallery runs in the host's scene (`ANY_GALLERY_STARTED`); for the eight official activity kinds the create and each invitee run the activity check (the activity open; an effigy V2 level whose day is reached), a refused invitee gets no invite and a refused Hachi invitee is listed invalid.
   - partial: the gallery check, the activity open check, the effigy V2 level check / each other kind's own stage, map and unlock checks (062 keeps no such state; fleur fair's section row has no 7.2 `dungeonId`), the Theatre Mechanicus invite check (no mechanicus player state)
   - unit-tested: world-dungeon `a_running_gallery_in_the_scene_refuses_the_create`, `an_activity_kind_create_answers_the_activity_refusal`, `a_dungeon_of_no_activity_kind_skips_the_activity_check`, `an_invitee_refused_by_the_activity_check_gets_no_invite`, `a_refused_hachi_invitee_is_listed_invalid`, `the_candidate_activity_check_runs_for_the_eight_official_kinds`; feature-activity `an_activity_dungeon_needs_its_activity_open`, `an_effigy_v2_dungeon_needs_a_level_whose_day_is_reached`, `a_dungeon_of_no_candidate_activity_kind_is_refused`
@@ -7640,7 +7642,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `dungeon_open_statue_counts_the_claim_of_its_own_dungeon`, `a_daily_or_weekly_content_counts_any_finished_dungeon_of_its_type`
   - see also: QST-54, DUN-42
   - [x] **In-game:** with a pack edit giving a live step `DUNGEON_OPEN_STATUE` with `params[0]` 4200 (a daily domain, scene 40200), clear dungeon 4200 and claim its reward tree; the step finishes once the reward list shows.
-  - [ ] **In-game:** with a pack edit giving a live step `FINISH_DAILY_DUNGEON` with params `[0, 0]`, clear dungeon 4200; the step finishes at the success settle, and clearing a plot domain instead leaves it open.
+  - [x] **In-game:** with a pack edit giving a live step `FINISH_DAILY_DUNGEON` with params `[0, 0]`, clear dungeon 4200; the step finishes at the success settle, and clearing a plot domain instead leaves it open.
 - [ ] **QST-58** The three `IRODORI_*` objectives (with feature-activity): each sets 1 on its own Irodori event when the theme id is `params[0]` (10 steps of mains 72687 to 72693).
   - unit-tested: player-quest `each_irodori_content_sets_1_on_its_own_event_and_theme_only`, `activity_entries_are_official_and_need_its_plugin`
   - partial: the three contents, and the flower one raised by the GM `irodori flowerfinish` (FEA-357) / the poetry events and the flower edit request (FEA-358)
@@ -8683,7 +8685,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - crates: player-watcher (`table.rs`), feature-activity (`fungus_fighter.rs`), game (`console/commands.rs`)
   - see also: ACC-278, FEA-266, QST-181, QST-272
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`, `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in; in chat `fungus capture 1` and `fungus cultivate 1 9`; the gate trace shows `ActivityUpdateWatcherNotify` with watcher 1201711 at 1 of 1 and none for 1201721 (step limit 7). Then `fungus cultivate 1 7`; 1201721 goes to 1 of 1.
-  - [ ] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
+  - [x] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
   - blocked: client recovery (who counts a `TRIGGER_ELEMENT_REACTION` target and what its params mean: the 7.2 version dump has no Theater level, target or reaction message, and no 7.2 database was open to read the client's target code; 061 "`ELEMENT_REACTION`")
@@ -11048,8 +11050,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: feature-activity, resources
   - unit-tested: feature-activity `the_close_exec_closes_the_content_on_its_day`, `the_assignment_quests_go_by_day_then_index`, `the_detail_lists_each_day_from_its_open_time`; resources `a_find_hilichurl_level_reads_its_day_and_group`, `a_find_hilichurl_assignment_reads_its_day_order_and_quest`
   - partial: built / `FindHilichurlAcceptQuestNotify` and `FindHilichurlFinishSecondQuestNotify` (no 7.2 command) are not sent, and the set game time group event is not built
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
-    <today>T00:00:00Z 2027-01-01T00:00:00Z` and log in; the gate trace's `GetActivityInfoRsp`
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
+    <the last 04:00 region reset> 2027-01-01T00:00:00Z` and log in; the gate trace's `GetActivityInfoRsp`
     entry for 5024 carries `find_hilichurl_info` with seven day entries a day apart from the
     begin, `day_index` and `player_day_index` 1, and `content_close_time` the start of day 11
     (cond 5024003) (the 7.2 client has no events page for 5024, R12-1).
@@ -11170,9 +11172,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: server data (079 "Tower defense controller scripts")
   - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
   - see also: WLD-388, PRO-159
-  - [ ] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
-  - [ ] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
-  - [ ] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
+  - [x] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
+  - [x] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
+  - [x] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
 - [x] **FEA-366** Chess (5037) exp and level: chess exp (item 129) obtained while the chess is open adds up to the summed `expUpLimit` of the schedule's days so far, levels the chess by each level's `expToNext` (exp clamped at the highest level) and moves the `TRIGGER_CHESS_REACH_LEVEL` watchers (battle pass mission 75703, level 6) once per level-up to p0 or above; the detail shows the exp, and `chess level` zeroes it.
   - unit-tested: feature-activity `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`, `chess_exp_is_capped_at_the_days_limits_so_far`, `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`, `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`; player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`; player-watcher `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`
   - partial: built / in official only the chess play's rewards grant item 129, and the play is not built (FEA-345), so `give 129 <n>` is its source on main; the item hint shows the count given, official's the capped count
@@ -12522,8 +12524,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`
   - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
   - see also: WLD-20, WLD-303, CMB-6
-  - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
-    - FAIL 2026-11-28 L25-4: the down screen, the 5 s wait and the waypoint were right, but the reborn `SceneTeamUpdateNotify` fielded the first two avatars of each player's selected team (guest Zhongli + Kaeya came back as Zhongli + Bennett, host Venti + Klee as Venti + Arlecchino). Fixed for rerun: an entry in co-op now keeps the share held in the scene, or the one held in the last world scene left, as official.
+  - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
   - see also: WLD-22
@@ -13313,6 +13314,7 @@ Crates: ecs. Plans: 020, 021, 030. Milestones: M1, M6.
 - [x] **PLT-153** A guest moved into a host's world keeps its own state: world-owner tags stay undecoded and byte for byte, objects a part not loaded may own stay disabled and are saved back, and links the guest could not resolve are written back.
   - unit-tested: ecs `a_guest_leaves_world_owner_tags_undecoded`, `a_guest_keeps_its_world_owner_blobs_byte_for_byte_across_a_move`, `an_object_a_part_not_loaded_may_claim_stays_disabled_and_keeps_its_data`, `a_guest_disabled_object_is_whole_again_once_its_owner_part_loads`, `a_guest_with_an_unresolved_link_still_saves_its_changes`, `a_player_moved_between_two_worlds_keeps_its_links`, `extract_removes_the_whole_tree_and_its_index_entries`, `timers_owned_by_an_extracted_player_never_fire`
   - [ ] **In-game:** as a guest in a co-op world, edit the selected team in team setup, set a different co-op team, and obtain an avatar, log out, then log in alone; the selected team edit and the new avatar are both kept, the co-op team is not (official saves none), and rejoining the host fields the selected team's first avatars again.
+  - [x] **In-game:** as a guest in a co-op world, change the co-op party and obtain an avatar, then relog; back in the host's world the changed party and the new avatar are both kept. Leave and log in alone; the new avatar is still owned (the co-op party itself is session state and is rebuilt from the selected team on the next join, as official).
   - [x] **In-game:** join a friend's world as a guest while the guest's current avatar has a weapon equipped; the guest avatar appears in the host world holding that weapon, and after returning home the weapon is still equipped.
 - [x] **PLT-154** Leaving hooks run before the extract snapshot; a failed snapshot keeps the player in the world.
   - unit-tested: ecs `leaving_hooks_run_before_the_extract_snapshot`, `a_failed_extract_snapshot_keeps_the_player`, `spawned_hooks_run_after_every_tag_is_loaded`, `changes_made_by_spawned_hooks_are_saved`
@@ -13972,7 +13974,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - [ ] **In-game:** enter a group whose script shows a common tip and a client guide (a tutorial puzzle); the gate trace shows `ShowCommonTipsNotify` (9157), `CloseCommonTipsNotify` (5764) and `ShowClientGuideNotify` (23660), none undecodable, and the tip shows and closes.
 - [x] **PRO-311** The Paimon menu clock's `GetGameTimeLockedQuestListReq` (23169) is answered by `GetGameTimeLockedQuestListRsp` (24836) with an empty list (field 7) and retcode 0 (field 4), which opens the clock page; official 3.4 has neither message.
   - unit-tested: proto-v72 `v72_get_game_time_locked_quest_list_req_takes_23169`, `v72_get_game_time_locked_quest_list_rsp_takes_24836_with_the_list_at_7`; player-quest `the_game_time_locked_quest_list_is_empty_with_a_quest_running`
-  - [ ] **In-game:** open the Paimon menu and pick the clock; if the gate trace shows `GetGameTimeLockedQuestListReq` (23169), it is answered by `GetGameTimeLockedQuestListRsp` (24836) and the clock page opens with no hint (a 7.2 client switch decides whether the request is sent at all).
+  - [x] **In-game:** open the Paimon menu and pick the clock; if the gate trace shows `GetGameTimeLockedQuestListReq` (23169), it is answered by `GetGameTimeLockedQuestListRsp` (24836) and the clock page opens with no hint (a 7.2 client switch decides whether the request is sent at all).
 - [x] **PRO-201** Server announcements and messages decode on their 7.2 ids: `ServerAnnounceNotify` (2228), `ShowMessageNotify` (25545).
   - [x] **In-game:** run `announce <text>` from the console; the gate trace shows `ServerAnnounceNotify` (2228) and the banner shows the text.
 
@@ -14009,7 +14011,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
   - unblocked: `change_hp_debts` recovered (11, `paid_hp_debts` 14), nothing left to build
   - see also: CMB-72
-  - [ ] **In-game:** `avatar add 10000096 @<uid>` (Arlecchino), put her in the team and use her elemental skill so she gains a Bond of Life; the gate trace shows `EntityFightPropChangeReasonNotify` on 2257 with `change_hp_debts` set, and the Bond of Life bar matches the HP debt the same trace's fight prop update carries.
+  - [x] **In-game:** `avatar add 10000096 @<uid>` (Arlecchino), put her in the team, use her elemental skill on a monster and absorb the mark with a charged attack so she gains a Bond of Life; the gate trace shows `EntityFightPropChangeReasonNotify` on 2257 with `change_hp_debts` set, and the Bond of Life bar matches the HP debt the same trace's fight prop update carries (the bar's full width is twice her max HP).
 - [x] **PRO-202** The forwarded combat events decode on their 7.2 ids: `EvtDoSkillSuccNotify` (21893), `EvtBulletMoveNotify` (2475), `EvtBulletDeactiveNotify` (2060), `EvtBeingHitsCombineNotify` (8440), `EvtAvatarExitFocusNotify` (9718), `EvtAvatarUpdateFocusNotify` (25472), `EvtAnimatorParameterNotify` (29059), `AnimatorForceSetAirMoveNotify` (21512), `EvtEntityRenderersChangedNotify` (25907), `EvtEntityStartDieEndNotify` (135), `EvtFaceToDirNotify` (20780), `EvtFaceToEntityNotify` (7118), `EvtSetAttackTargetNotify` (29999), `ServerBuffChangeNotify` (714). Behaviour: CMB-20, WLD-363.
   - [x] **In-game:** fight a hilichurl camp with a bow user and a melee user for a minute; the gate trace shows `CombatInvocationsNotify` entries `EVT_BEING_HIT` and `FACE_TO_DIR` decoded as typed payloads, never `Raw`, and any `EvtDoSkillSuccNotify` (21893) decodes.
   - [x] **In-game:** in co-op, the host fires charged bow shots near the guest; the gate trace shows the host's standalone `EvtBulletMoveNotify` (2475) decoded and forwarded to the guest, none undecodable.
