@@ -13519,9 +13519,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - plan: 018, 076
 - [ ] **PLT-180** The pack carries the maintainer-supplied map data set, with the overlay tables it seeds recorded.
   - plan: 018
-- [ ] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
-  - partial: overlay keys are settled (the build keys each table by its server row's key fields, SPEC.md rule 3) and so are group script fixes (human, 048: `Server/ChestDropFix.json`, keyed by scene, group and config id) / the two report shapes are not
-  - blocked: human decision (018 open questions 1 and 2: the `resolvedHashes` count and the per-language `namesUnresolved` shape)
+- [x] **PLT-181** The pack build's open questions are settled: the `resolvedHashes` and per-language `namesUnresolved` report shapes, overlay key columns beyond `id`, and a script overlay so group script fixes survive a rebuild.
 - [x] **PLT-182** `examples/missing_quest_accept.rs` writes the wiki list of main quests whose sub quests have no accept row.
 - [x] **PLT-288** Activity schedule entries come from the pack (a `Server/ActivitySchedule` table loaded by multi), so an operator need not set every schedule by hand; an operator entry on a pack schedule id replaces the row, and removing that entry restores it (calendar: MP 13.7, FEA events menu).
   - unit-tested: resources `a_schedule_row_reads_its_window_as_utc_instants`, `an_empty_table_reads_as_no_schedules`, `a_zone_less_time_or_an_unknown_field_is_refused`, `a_schedule_id_given_twice_fails_the_load`; multi `a_schedule_row_is_a_pack_activity_entry`, `a_row_naming_an_unknown_activity_or_an_empty_window_is_returned_not_loaded`, `an_operator_entry_on_a_pack_schedule_id_replaces_it_and_its_removal_restores_it`, `an_operator_entry_of_another_kind_leaves_the_pack_entry_with_its_id`, `pack_entries_are_served_until_an_operator_entry_takes_their_id`

@@ -803,12 +803,13 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
 
 ## Open questions
 
-- `resolvedHashes` counts, per followed field, the rows resolved by each index `source`. Is that
-  the count meant?
-- `namesUnresolved` is now counted per language, `{ "<LANG>": { "<KIND>": n } }`, since each
-  `Names/<LANG>.json` leaves different rows out; the example above shows one map. Is per language
-  the intended shape?
-- Settled: overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool
+- Answered (human, 2026-11-28: "Confirm all three (recommended)"): `resolvedHashes` counts, per
+  followed field, the rows resolved by each index `source`. Is that the count meant? Yes, as
+  built.
+- Answered (human, 2026-11-28, the same answer): `namesUnresolved` is now counted per language,
+  `{ "<LANG>": { "<KIND>": n } }`, since each `Names/<LANG>.json` leaves different rows out; the
+  example above shows one map. Is per language the intended shape? Yes, as built.
+- Settled, and confirmed by the same answer: overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool
   has no per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that
   the intended stand-in? The row structs exist and the build now keys each table by its row's
   key fields (SPEC.md rule 3), so no stand-in remains.
@@ -1365,3 +1366,6 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   `FLEHHGDBLBH` is `flycloakId`, and `FBBOPPGICOK` `materialId` by 3.4's field order (017's entry
   of that date). The `names/excel/` entry is a change in the resources repository, left for its
   owner (PLT-282).
+- [11-28-2026] (17:49:50) Open questions 1 to 3 answered (human, 2026-11-28: "Confirm all three
+  (recommended)"): the `resolvedHashes` count per index source, the per-language
+  `namesUnresolved` and the per-row key fields stay as built. No code changed; PLT-181 is done.
