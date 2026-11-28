@@ -107,13 +107,15 @@ scripts/v72/
   cmdids.ts     assign and cross-check cmd ids
   masks.ts      carry v70 masks over and check them against the hand-applied list
   shared.ts     check shared types keep their numbering in 7.2
+  audit.ts      compare every emitted field with the 7.2 client class that reads it
   emit.ts       write v72/*.proto
   report.ts     print the gap summary
   overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
                   client (runtime or static), with how it was obtained: a field number, a
                   cmd id, a 7.2 mask, the dump message a base message is renamed to, or
                   `unpaired` when the dump's message of the same name is another message
-  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto [--check]
+  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] [--export <file>]
+                  --out v72/proto [--check]
 ```
 
 `v72/proto/` is only ever the tool's output: every hand-recovered value goes into
@@ -211,6 +213,20 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
 12. **Report.** `report.ts` prints counts and lists: commands without a cmd id, base fields absent,
     dump types left unpaired, values taken from AstaPS, commands base lacks. The summary goes in
     this file's progress notes; the full list is regenerated, not committed.
+13. **Field audit** (`audit.ts`, PRO-148). Every emitted field is compared with the 7.2 client
+    class that reads it: its number must exist there with the same shape (scalar type, enum,
+    message, repeated, map key). A run reaches the client classes from two seeds: each v72
+    command's cmd id in the single-file export (`--export <file>`; read by the audit alone, never
+    by the generator), and each base message paired with a dump message, unless it is a command
+    whose v72 cmd id is not that dump message's (an override moved it to another class). A cmd id
+    the export gives to several classes seeds nothing. From each seed the audit follows every
+    message-typed field into the client's type at that number, so nested types are compared
+    through the field that holds them; a shared message is compared at its base numbers. The
+    report lists each emitted field that differs, each emitted message no seed reaches and each
+    cmd id the export shares. It compares numbers and shapes only, so two same-typed fields at
+    swapped numbers pass it, and enum values are not compared. The export is not an input
+    (input 1): a mismatch it shows is fixed only from the client (input 7), through
+    `overrides.json`.
 
 The tool is re-runnable: `v72/proto/` is its output, and any hand fix goes into the tool, into
 `overrides.json` or into `base/proto/`. The crate files around it (`v72/Cargo.toml`, `build.rs`,
@@ -578,6 +594,12 @@ Tool tests (bun, in `scripts/v72/`):
 - `an_unpaired_override_keeps_the_same_named_dump_message_off`
 - `a_generated_tree_differing_from_the_committed_one_is_listed`
 - `check_compares_against_the_committed_tree_only_with_astaps`
+- `an_emitted_field_the_client_class_lacks_or_types_differently_is_reported`
+- `a_command_is_compared_with_the_export_class_of_its_cmd_id_and_its_nested_types`
+- `a_dump_pair_on_another_cmd_id_is_not_compared`
+- `a_cmd_id_the_export_gives_to_several_classes_is_listed_and_seeds_nothing`
+- `an_emitted_message_no_client_class_reaches_is_listed`
+- `a_shared_message_is_compared_at_its_base_numbers`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
 bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
@@ -702,6 +724,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `custom_radius`, `is_abs_follow_pos`, `disable_protect`, `blend_type`, `blend_duration`) and
   `BeginCameraSceneLookWithTemplateNotify`'s `look_pos` and `follow_pos`; until then a 053 look
   by position reaches the 7.2 client with no target.
+- [x] Write `audit.ts` (algorithm step 13, PRO-148) and its tests; run it with `--export` and
+  fix each mismatch it shows from the client, listing the rest under Progress.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -5546,3 +5570,26 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`,
     `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
     In-game: PRO-313, not run.
+- [11-28-2026] (15:52:53) `feat/proto-v72-sent-field-audit`, PRO-148's field audit: the generator
+  now compares every emitted v72 field with the 7.2 client class that reads it (algorithm step
+  13, `audit.ts`), by number and shape, instead of trusting the name pairing.
+  - Tool: `--export <file>` seeds each v72 command with the single-file export's class of its cmd
+    id; every base message paired with a dump message seeds the dump's class, unless an override
+    moved its cmd id to another class; message-typed fields are followed into the client's type
+    at their number, and shared messages are read at their base numbers. Three report sections:
+    the fields that differ, the emitted messages no class reaches, the cmd ids the export gives
+    to several classes. The 7 bun tests were seen failing on the stub first.
+  - Run over the committed tree (protocol `fe5b85c`): 1508 commands seeded from the export, every
+    emitted message but three reached, 0 fields differ, so no override changed. Without
+    `--export`, 365 emitted messages stay unreached (the commands the dump lacks or holds under
+    another cmd id). A trial run with two overrides moved (`AddBackupAvatarTeamRsp.retcode` to 8,
+    `AvatarExpeditionGetRewardReq.avatar_guid` to 4) listed both, then the file was restored.
+  - Open, not compared by the audit: `AbilityMetaAddAbility`, `AbilityMetaAddSpecialEnergyValue`
+    and `AbilityMetaSetModifierApplyEntityId`, ability payloads the sorted dump leaves out and no
+    command reaches (bytes on the wire); their overrides cite the export class by hand.
+    `EnterSceneDoneReq` (1017) shares its cmd id with a second export class, so it is compared
+    only through the dump pairing, which agrees.
+  - Not settled by the audit: two same-typed fields at swapped numbers pass it, so the same-typed
+    groups PRO-148's partial line names stay open; enum values are not compared (base's
+    `SvrMsgId` 6, `SVR_MSG_ID_MECHANICUS_COIN_LIMIT`, is absent from the 7.2 enum, and nothing
+    sends it; `ProtEntityType` 10 is open question 2).
