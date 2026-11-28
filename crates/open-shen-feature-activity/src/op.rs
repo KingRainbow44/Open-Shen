@@ -161,7 +161,7 @@ fn refresh_records(
     }
 
     for record in records.0.values_mut() {
-        if !same_day(now, record.last_refresh, rules) {
+        if !same_day(record.last_refresh, now, rules) {
             *record = OpActivityRecord {
                 last_refresh: now,
                 ..OpActivityRecord::default()
@@ -389,9 +389,9 @@ pub(crate) fn is_open(begin: UnixMillis, end: UnixMillis, now: UnixMillis) -> bo
     begin <= now && now < end
 }
 
-/// Official `isSameDay` over the region's reset, either way round.
-pub(crate) fn same_day(first: UnixMillis, second: UnixMillis, rules: DailyRules) -> bool {
-    boundaries_crossed(first, second, rules) == 0 && boundaries_crossed(second, first, rules) == 0
+/// No reset crossed from `last` to `now`; a clock moved back counts as the same day.
+pub(crate) fn same_day(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool {
+    boundaries_crossed(last, now, rules) == 0
 }
 
 pub(crate) const OP_ACTIVITIES: PersistEntry = PersistEntry {
@@ -672,6 +672,25 @@ mod tests {
         let data: Vec<OpActivityDataNotify> = harness.sent_of();
         assert_eq!(left(&data[0].op_activity_info_list[0]), 3);
         assert_eq!(op_records(&harness).0[&201_001].last_refresh, reset);
+    }
+
+    #[test]
+    fn a_clock_moved_back_a_day_resets_no_bonus() {
+        let rules = DailyRules::default();
+        let tables = op_tables(Vec::new(), vec![week(1, 201)]);
+        let reset = next_boundary(NOW, rules);
+        let spent = OpActivityRecord {
+            use_bonus_count: 2,
+            last_refresh: reset,
+            bonus_drops: 2,
+        };
+        let mut records = OpActivities(BTreeMap::from([(1, spent)]));
+
+        let moved_back = refresh_records(&mut records, &tables, NOW, rules);
+        let back_at_the_shift = refresh_records(&mut records, &tables, reset, rules);
+
+        assert!(!moved_back && !back_at_the_shift);
+        assert_eq!(records.0[&1], spent);
     }
 
     #[test]

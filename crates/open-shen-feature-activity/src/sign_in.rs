@@ -562,6 +562,24 @@ mod tests {
     }
 
     #[test]
+    fn a_clock_moved_back_a_day_signs_nothing_new() {
+        let tables = op_tables(Vec::new(), Vec::new());
+        let rules = DailyRules::default();
+        let reset = next_boundary(NOW, rules);
+        let mut record = SignInRecord {
+            sign_in_count: 1,
+            last_sign_in: reset,
+            ..SignInRecord::default()
+        };
+
+        let moved_back = auto_sign_in(&mut record, &tables, 1001, 30, NOW, rules);
+        let back_at_the_shift = auto_sign_in(&mut record, &tables, 1001, 30, reset, rules);
+
+        assert!(!moved_back && !back_at_the_shift);
+        assert_eq!((record.sign_in_count, record.last_sign_in), (1, reset));
+    }
+
+    #[test]
     fn no_day_is_signed_past_the_last_day_row_or_with_the_conds_unmet() {
         let tables = op_tables(Vec::new(), Vec::new());
         let rules = DailyRules::default();
