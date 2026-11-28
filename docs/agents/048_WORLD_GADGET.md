@@ -2410,8 +2410,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `ability.rs` remainder: `Summon`, `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   alive-by-owner sub creatures leaving with their owner, and the caller of `spawn_at_avatar`
   (11-26-2026 progress). `MoveStateMixin` needs nothing: official has no hook for it.
-- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `hasDrop`, `isElite`, `levelDelta`
-  and `affixList`, then apply `isElite` and `affixList` at the spawn.
+- [x] `Summon`'s 7.2 `affixList` and `levelDelta` keys, and `affixList` applied at the spawn
+  (11-27-2026 progress).
+- [ ] `Summon`'s 7.2 keys: client recovery of the obfuscated `hasDrop` and `isElite`, then apply
+  `isElite` at the spawn.
 - [ ] `WindSeedSpawnerMixin` with the scene's wind seed play (no 7.2 site).
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
@@ -3991,3 +3993,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   config of the same gadget. No official 3.4 gadget config sets a non-zero `startValue` or
   `stopValue`, and no 7.2 config carries either, so a gear's maxima come only from scripts and the
   config needs no reader (Gears). No code changed.
+- [11-27-2026] (14:40:00) On `fix/proto-v72-combat-avatar-activity-fields` (WLD-265): 7.2's
+  `Summon` class (the one action config class holding all six obfuscated keys of the pack's
+  `Summon` rows) has exactly one uint array, `DBHGLFOFDIE`, and one `DynamicInt`,
+  `PGPKECLLGBH`, as the 2.8 client's named `Summon` has only `affixList` and `levelDelta`; every
+  `DBHGLFOFDIE` value in the pack is a `MonsterAffixExcelConfigData` id, and no 7.2 row sets
+  `PGPKECLLGBH`. 017 reads them as `affix_list` and `level_delta`, and `summon` hands the list to
+  `spawn_monster_as` as the official `summonHandler` adds it to the new monster's affix set. The
+  class holds twelve bools (3.4 has five, two of them default true in 7.2's constructor) and its
+  own methods read none, so `hasDrop` and `isElite` stay unrecovered. Tests
+  `a_7_2_summon_reads_its_affix_list_and_level_delta_keys` and `a_summon_takes_its_actions_affixes`,
+  seen failing first; in-game check under WLD-265, not run.

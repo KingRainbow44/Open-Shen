@@ -278,10 +278,11 @@ pub fn notify_counters(world: &mut World, player: Entity);
 ```
 
 `notify_counters` sends `TeamMoonPhaseChangeNotify { moon_phase_type, moon_phase_level }`, then
-`TeamHexenzirkelChangeNotify` with the hexenzirkel level, for the player's active team. It runs
-from 032's route of 041's `SceneInitFinished` (so both arrive after burst row 14, as 041 orders
-them) and on every scene team change (041's `SceneTeamChanged`). The Hexenzirkel notify is not
-sent until its 7.2 shape is recovered (009's 11-26 22:55 entry). `moon_phase_type` is
+`TeamHexenzirkelChangeNotify { info { hexenzirkel_level } }` with the hexenzirkel level, for the
+player's active team. It runs from 032's route of 041's `SceneInitFinished` (so both arrive after
+burst row 14, as 041 orders them) and on every scene team change (041's `SceneTeamChanged`). The
+7.2 client sums the info's two counts against a config threshold, so the single level fills the
+first and the second stays unset (009's 11-27 14:40 entry). `moon_phase_type` is
 `MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (10000, AstaPS). The ability global values these
 levels drive are world-ability's, not set here.
 
@@ -1415,3 +1416,9 @@ None.
   `SceneTeamChanged`, as AstaPS sends it at scene init and on every team update. The Hexenzirkel
   notify stays unsent. Tests seen failing on `todo!()` stubs first; in-game check under ACC-191,
   not run.
+- [11-27-2026] (14:40:00) ACC-191 on `fix/proto-v72-combat-avatar-activity-fields`: 25838 is
+  mapped as `TeamHexenzirkelChangeNotify` (009's entry). Every 7.2 reader of it reduces its two
+  counts to their sum, so 057's single level fits. `notify_counters` now sends it after the moon
+  phase notify with the active team's Hexenzirkel avatar count. Test
+  `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, seen failing first;
+  in-game check under ACC-191, not run.

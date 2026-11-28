@@ -1466,14 +1466,21 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   at 11 under the same obfuscated name as `SceneAvatarInfo.weapon_skin_id`; base and v72 now map
   it and `scene_weapon` fills it. Still open: what refreshes a field avatar's weapon model when
   the skin changes. No official server has skins; AstaPS replaces the entity and flashes a fake
-  weapon change, which is not built here. Recover the 7.2 client's reaction to
-  `AvatarWeaponSkinDataNotify`, or decide on a refresh.
-- `AvatarWeaponSkinDataNotify` timestamp: AstaPS's 7.1 notify has a `uint64 timestamp` at field
-  20000 that base lacks. Recover from the 7.2 client whether it reads one and what it holds.
+  weapon change, which is not built here. Narrowed (11-27-2026): the 7.2 notify handler only
+  replaces the skin list and the record list, and `AvatarChangeWeaponSkinRsp`'s handler only
+  writes the skin into each listed avatar's data and its weapon's; neither touches the scene
+  entity, so the field model refresh must come from a scene packet. Which one, or decide on a
+  refresh.
+- `AvatarWeaponSkinDataNotify` timestamp: recovered (11-27-2026). It is 7.2 field 7, a uint64 the
+  avatar module keeps and reads only to print, as a date in seconds since the epoch, in the
+  message `AvatarChangeWeaponSkinRsp` shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin with
+  `RET_BAN_WEAPON_SKIN`: the end of a skin ban. Nothing here bans a skin, so it stays unmapped
+  and unsent (009's 11-27 14:40 entry).
 - `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
   pick (AstaPS's), and how a `USE_TIME_TYPE_LEY_LINE` skin expires is unknown.
 - The use time type key: `OHIOEHOEJMI` holds the `USE_TIME_TYPE_*` enum in the 7.2 client but has
-  no recovered name, so 018 lists it to locate; the expiry above waits on both.
+  no recovered name, so 018 lists it to locate; the expiry above waits on both. Its one 7.2 use
+  found (11-27-2026): the change reply's ban message above reads it from the skin's row.
 - `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` (7.2 only, 212 `PhotographPosenameExcelConfigData` open
   conds): its param is the pose's own `fetterId`, and `MATERIAL_PHOTOGRAPH_POSE` items unlock it
   through `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`. Building it needs an owned pose set in the save, that

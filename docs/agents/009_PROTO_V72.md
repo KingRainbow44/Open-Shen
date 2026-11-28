@@ -3783,3 +3783,30 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `CityReputationDataNotify`, the catalogue watcher notify, `BlossomBriefInfoNotify`, the
     battle pass notifies, `AvatarPriorityListNotify`, `AvatarExpeditionDataNotify`,
     `AranaraCollectionDataNotify`, `ActivityScheduleInfoNotify` and `AchievementAllDataNotify`.
+- [11-27-2026] (14:40:00) `fix/proto-v72-combat-avatar-activity-fields`, the avatar and activity
+  blockers of CHECKLIST section 4, from static analysis of the 7.2 client. Each mapping is an
+  `overrides.json` entry with a golden test seen failing first.
+  - `TeamHexenzirkelChangeNotify` (base command 1870, 7.2 25838): `info` 9 holding
+    `TeamHexenzirkelInfo.hexenzirkel_level` 1. The team counter module that handles 29960
+    handles 25838 (0x151AADF00) and builds its state from it (0x150EA75E0); both read only the
+    sum of the nested uint32s at 1 and 4 and compare it with a config threshold, so 057's single
+    level at 1 reads the same as any split. 7.2 field 4 stays unmapped. Golden test
+    `v72_team_hexenzirkel_change_notify_is_25838_with_the_level_at_9_1`; ACC-191.
+  - `TreasureMapRegionInfo`: `current_progress` 6, `goal_points` 7, `is_find_mp_spot` 9,
+    `is_done_mp_spot` 10. The region notify handler (0x14ED630A0) toasts the stored 7 with the new
+    6 and its rise when 6 grows short of 7; the map mark refresh (0x14ED71220) marks a region's mp
+    spot once its start time has passed, 9 is set and 10 is clear.
+    `TreasureMapActivityDetailInfo`: `active_region_index` 2 (the end check at 0x1520FB6B0 ends
+    the play once 2 passes the last region), `currency_num` 6 (the currency notify's handler
+    writes its only uint32 there, and the dump gives both the same obfuscated name),
+    `total_mp_spot_num` 9 by elimination (the last of the nine 3.4 fields; no 7.2 reader found).
+    Golden test `v72_treasure_map_detail_reads_its_progress_currency_and_active_region`; FEA-273.
+  - `AvatarWeaponSkinDataNotify` field 7 (uint64): the notify handler (0x1507FE9B0) stores it on
+    the avatar module, whose only reader formats it as seconds since the epoch into the message
+    the change reply handler (0x1508008F0) shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin
+    (the row's use time type, `OHIOEHOEJMI`, at offset 0x6C) with `RET_BAN_WEAPON_SKIN` (188):
+    a skin ban end. Not mapped: base has no such field and nothing here bans a skin, so the
+    unset field already reads as no ban (056, ACC-156).
+  - Not settled here: what refreshes the field weapon model after a skin change (056), the 7.2
+    `Summon` keys of `hasDrop` and `isElite` (045, 048) and whether CMB-33's overridden area
+    level reaches the non-reaction damage (045; the reaction coefficient reads it).

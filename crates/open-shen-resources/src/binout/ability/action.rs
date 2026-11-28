@@ -768,7 +768,7 @@ pub enum CampTargetType {
     AllianceIncludeSelf,
 }
 
-/// 7.2 hides `hasDrop`, `isElite`, `levelDelta` and `affixList`: all read 0.
+/// 7.2 hides `hasDrop` and `isElite`: both read false.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SummonParams {
@@ -782,7 +782,9 @@ pub struct SummonParams {
     pub alive_by_owner: bool,
     pub has_drop: bool,
     pub is_elite: bool,
+    #[serde(alias = "PGPKECLLGBH")]
     pub level_delta: i32,
+    #[serde(alias = "DBHGLFOFDIE")]
     pub affix_list: Vec<u32>,
 }
 
@@ -2036,6 +2038,23 @@ mod tests {
         assert!(alive.alive_by_owner);
         assert!(!fail_branch.alive_by_owner);
         assert!(!alive.has_drop);
+    }
+
+    #[test]
+    fn a_7_2_summon_reads_its_affix_list_and_level_delta_keys() {
+        let summon = ActionParams::parse(
+            ActionKind::Summon,
+            &object(
+                r#"{ "monsterID": 30011292, "summonTag": 30011292, "PJEGBFJJDOB": true,
+                     "DBHGLFOFDIE": [62405, 62432], "PGPKECLLGBH": 2 }"#,
+            ),
+        );
+        let ActionParams::Summon(params) = summon else {
+            panic!("not a summon: {summon:?}");
+        };
+
+        assert_eq!(params.affix_list, [62405, 62432]);
+        assert_eq!(params.level_delta, 2);
     }
 
     #[test]
