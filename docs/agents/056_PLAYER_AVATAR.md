@@ -571,9 +571,10 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   equipped_avatar_guid_list, expire_time }, record_weapon_skin_id_list }` before the response,
   which echoes the request with the retcode. That notify is also in the login burst, right after
   `AvatarDataNotify`: one info per owned skin in id order, its wearers in guid order, and every
-  owned skin in the record list. Skins whose row has a use time type (an obfuscated field, value
-  `USE_TIME_TYPE_LEY_LINE`) are kept without expiry until its meaning is recovered from the 7.2
-  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. The worn skin rides in
+  owned skin in the record list. Every skin is kept without expiry: the row's use time type
+  (`USE_TIME_TYPE_NONE` 0, `USE_TIME_TYPE_LEY_LINE` 1) marks a skin the server may ban for a time,
+  not one that expires, and nothing here bans a skin; `expire_time` is AstaPS's never-expiring
+  value, 253402300799000. The worn skin rides in
   `SceneAvatarInfo.weapon_skin_id` and in `SceneWeaponInfo.weapon_skin_id` (base 10, 7.2 field
   11, named in the maintainer-supplied 7.2 version dump; AstaPS fills the same field), which
   `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. Nothing refreshes
@@ -1479,10 +1480,15 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `RET_BAN_WEAPON_SKIN`: the end of a skin ban. Nothing here bans a skin, so it stays unmapped
   and unsent (009's 11-27 14:40 entry).
 - `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
-  pick (AstaPS's), and how a `USE_TIME_TYPE_LEY_LINE` skin expires is unknown.
-- The use time type key: `OHIOEHOEJMI` holds the `USE_TIME_TYPE_*` enum in the 7.2 client but has
-  no recovered name, so 018 lists it to locate; the expiry above waits on both. Its one 7.2 use
-  found (11-27-2026): the change reply's ban message above reads it from the skin's row.
+  pick (AstaPS's). Narrowed (11-28-2026): the 7.2 notify handler keeps only its low 32 bits on the
+  skin's entry, so the client reads it as seconds and our milliseconds land as 3525302296 (2081);
+  no reader of that entry field was found. A `USE_TIME_TYPE_LEY_LINE` skin does not expire (below).
+- The use time type key: recovered (11-28-2026). `OHIOEHOEJMI` holds the two-value enum
+  `USE_TIME_TYPE_NONE` 0 and `USE_TIME_TYPE_LEY_LINE` 1 (the 6.7 and 7.0 dumps' names; the 7.2
+  change reply handler compares the row's value with 1). Its only 7.2 use is the ban message
+  above: a `LEY_LINE` skin is one the server may ban until the notify's timestamp, not one that
+  expires, so keeping every skin without expiry stands. The key's field name is still unrecovered
+  (018).
 - `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` (7.2 only, 212 `PhotographPosenameExcelConfigData` open
   conds): its param is the pose's own `fetterId`, and `MATERIAL_PHOTOGRAPH_POSE` items unlock it
   through `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`. Building it needs an owned pose set in the save, that
@@ -2253,3 +2259,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-27-2026] (14:51:05) 018 located the special proud skill open keys (`LHFOOPMJHBN`, its
   entries' `FINHFCNILNN` condition type and `HGNPCIHMABD` sub quest ids); nothing reads them, since
   the grant is an open question. The glider pair stays on `FBBOPPGICOK`, the same id either way.
+- [11-28-2026] (04:19:56) ACC-156 on `fix/proto-v72-drag-back-and-revise-level`: the use time
+  type is `USE_TIME_TYPE_NONE` 0 or `USE_TIME_TYPE_LEY_LINE` 1, and the 7.2 client reads it only to
+  pick the ban message of `AvatarChangeWeaponSkinRsp`'s `RET_BAN_WEAPON_SKIN` (0x1508008F0, the
+  row's 0x6C equal to 1). It says when a skin may be banned, not when it expires, so the never
+  expiring skins are right and no code changed. The notify handler (0x1507FE9B0, per skin
+  0x153996660) copies only the low 32 bits of `expire_time` onto the skin's entry; its reader was
+  not found (Open questions).
