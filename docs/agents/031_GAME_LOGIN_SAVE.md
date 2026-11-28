@@ -749,7 +749,7 @@ past every shutdown budget, so the player stays present instead and its world's 
 through `leave_stopping_world`. `ForeignWrite` ignores the abort and despawns, since it saves
 nothing (agent). A kick ignores it too and leaves unsaved, its session closed with the kick's
 reason, since node or an admin may already have handed the uid to another game or barred it
-(agent, open question 2).
+(human, open question 2).
 A stopping world leaves through `leave_stopping_world` instead (human): an aborted extract is
 retried once. A leave of a stopping world that goes unsaved anyway (a second abort, or a
 `Leaving` hook that despawned the player) is logged at `error!` and reported lost
@@ -1396,6 +1396,7 @@ In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the featu
    Recommended: the kick goes ahead unsaved with an `error!`, so a uid node handed to another
    game or a banned account never stays online here (built, agent). Alternative: retry the extract
    once and then go unsaved, as a stopping world does.
+   Answered (human, 11-28-2026): "Keep (recommended)". The kick goes ahead unsaved, as built.
 3. Where does a player go whose leave aborts with no client and a zero reconnect grace? There is
    no grace to hold it for. Recommended: detached and present until a relogin rebinds it or the
    world stops, which retries the leave (built, agent). Alternative: go unsaved at once and be

@@ -217,7 +217,6 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - blocked: human decision (031 open question 3)
 - [x] **ACC-253** A kick whose leave aborts still closes the session with its reason, unsaved.
   - unit-tested: game `a_kick_whose_leave_aborts_still_closes_with_its_reason`
-  - blocked: human decision (031 open question 2)
 - [x] **ACC-254** A stopping world retries an aborted leave once and reports any player it leaves unsaved as lost.
   - unit-tested: game `a_stopping_world_retries_an_aborted_leave_once`, `a_stopping_world_reports_any_player_it_leaves_unsaved_lost`
 - [x] **ACC-36** The save envelope is Open Shen's own versioned format: parts in tag order, unknown parts kept, format steps run on load, player, block and home blobs never mixed up, retired tags never reused.
