@@ -8,8 +8,9 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_resources::{
     AbilityTables, AvatarTables, ConstValueRow, ConstValues, DropTables, DungeonTables,
-    GadgetTables, HomeFurnitureRow, HomeGroupConfig, HomeTables, ItemTables, MonsterTables,
-    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
+    GadgetTables, GalleryRow, HomeFurnitureRow, HomeGroupConfig, HomeTables, ItemTables,
+    MonsterTables, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    WeaponTables,
 };
 use open_shen_types::{GroupId, ItemId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
@@ -20,6 +21,8 @@ use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_home::home_root;
 use open_shen_world_home::records::{GroupRecord, HomeGroupRecords, StakePlay};
+use open_shen_world_play::Gallery;
+use open_shen_world_play::gallery::{GalleryId, find};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
@@ -33,6 +36,8 @@ const GROUP: u32 = 7;
 const SCENE: SceneId = SceneId(3);
 /// A stake piece whose config puts group 7 in scene 3.
 const STAKE_PIECE: ItemId = ItemId(376161);
+/// A balloon range played on `STAKE_PIECE`'s group.
+const BALLOON_GALLERY: GalleryId = GalleryId(410002);
 
 const SCENE_3: &str = "
 scene_config = {
@@ -130,6 +135,20 @@ fn item_tables() -> ItemTables {
     }
 }
 
+fn dungeon_tables() -> DungeonTables {
+    let balloon = GalleryRow {
+        id: BALLOON_GALLERY.0,
+        gallery_type: "GALLERY_TYPE_HOME_BALLOON".to_owned(),
+        group_furniture_id: STAKE_PIECE,
+        duration_secs: 60,
+        ..GalleryRow::default()
+    };
+    DungeonTables {
+        galleries: ResourceTable::from_rows("galleries", vec![balloon]).unwrap(),
+        ..DungeonTables::default()
+    }
+}
+
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
@@ -141,7 +160,7 @@ fn pack() -> ResourcePack {
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
-    pack.set_dungeon(DungeonTables::default());
+    pack.set_dungeon(dungeon_tables());
     let scene = SceneRow {
         id: SCENE,
         scene_type: SceneType::World,
@@ -276,6 +295,12 @@ impl Harness {
         };
         let uids = |play: &StakePlay| play.players.iter().map(|player| player.uid).collect();
         plays.iter().map(uids).collect()
+    }
+
+    /// The group the started balloon range sends its events to.
+    pub fn home_gallery_group(&self) -> Option<GroupId> {
+        let gallery = find(&self.world, self.scene, BALLOON_GALLERY)?;
+        Some(self.world.get::<Gallery>(gallery)?.control_group)
     }
 
     fn settle(&mut self) {
