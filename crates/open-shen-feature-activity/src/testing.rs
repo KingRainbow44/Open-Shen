@@ -35,8 +35,9 @@ use open_shen_resources::{
     SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow,
     SlabLoopDungeonRow, SlabLoopPreviewRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
     SummerTimeFloatSignalRow, Table, TreasureMapBonusRegionRow, TreasureMapRegionRow,
-    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarRow, TriggerConfig,
-    TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
+    TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow,
+    TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName,
+    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintagePresentRow,
     VintageTraderDemand, WatcherTriggerType, WeaponTables, WinterCampBattleRow,
     WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
@@ -313,6 +314,15 @@ pub(crate) const IRODORI: u32 = 2012;
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const FUNGUS: u32 = 2017;
+/// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
+pub(crate) const TRIAL_AVATAR: u32 = 5002;
+pub(crate) const TRIAL_INDEXES: [u32; 2] = [1, 2];
+pub(crate) const TRIAL_DUNGEONS: [DungeonId; 2] = [DungeonId(6131), DungeonId(6001)];
+/// An index of schedule 2 only, on `TRIAL_OTHER_DUNGEON`.
+pub(crate) const TRIAL_OTHER_INDEX: u32 = 3;
+pub(crate) const TRIAL_OTHER_DUNGEON: DungeonId = DungeonId(6145);
+/// Index 1's lent team: its row lists `MIST_TRIAL_TRIALS`, and its `trialAvatarId` 1002 leads.
+pub(crate) const TRIAL_TEAM: [u32; 2] = [1002, 1001];
 /// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
 /// Cultivate row 1's `taskId`, of fungus 1; the other rows have none.
@@ -907,6 +917,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Irodori,
             vec![IRODORI_THEME_WATCHER],
         ),
+        kind(TRIAL_AVATAR, NewActivityType::TrialAvatar),
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
@@ -1035,7 +1046,44 @@ pub(crate) fn activity_tables() -> ActivityTables {
         sales: Table::from_rows("sales", sales()).unwrap(),
         irodori_flower_themes: Table::from_rows("flower themes", flower_themes()).unwrap(),
         arena_challenges: Table::from_rows("arena challenges", arena_challenges()).unwrap(),
+        trial_avatar: trial_avatar_tables(),
         ..ActivityTables::default()
+    }
+}
+
+/// Schedule 1 lists `TRIAL_INDEXES`, schedule 2 `TRIAL_OTHER_INDEX`.
+fn trial_avatar_tables() -> TrialAvatarActivityTables {
+    let schedule = |schedule_id, avatar_index_id_list, reward_id_list| TrialAvatarActivityRow {
+        schedule_id,
+        avatar_index_id_list,
+        reward_id_list,
+    };
+    let [first, second] = TRIAL_INDEXES;
+    let schedules = vec![
+        schedule(
+            1,
+            vec![first, second, 0],
+            vec![FIVE_GEMS, WATCHER_REWARD, RewardId(0)],
+        ),
+        schedule(2, vec![TRIAL_OTHER_INDEX], vec![FIVE_GEMS]),
+    ];
+    let trial =
+        |trial_avatar_index_id, dungeon_id, battle_avatars_list: &str| TrialAvatarActivityDataRow {
+            trial_avatar_index_id,
+            dungeon_id,
+            trial_avatar_id: TRIAL_TEAM[0],
+            battle_avatars_list: battle_avatars_list.to_owned(),
+        };
+    let [first_dungeon, second_dungeon] = TRIAL_DUNGEONS;
+    let trials = vec![
+        trial(first, first_dungeon, "1001,1002"),
+        trial(second, second_dungeon, "1002,x"),
+        trial(TRIAL_OTHER_INDEX, TRIAL_OTHER_DUNGEON, "1003"),
+    ];
+
+    TrialAvatarActivityTables {
+        schedules: Table::from_rows("trial avatar schedules", schedules).unwrap(),
+        trials: Table::from_rows("trial avatar dungeons", trials).unwrap(),
     }
 }
 
@@ -1419,6 +1467,10 @@ fn dungeon_tables() -> DungeonTables {
         dungeon_type: dungeon_type.to_owned(),
         ..DungeonRow::default()
     };
+    let trial_dungeon = |id: DungeonId| DungeonRow {
+        play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
+        ..dungeon(id.0, 41131, "DUNGEON_ACTIVITY")
+    };
     let galleries = vec![
         gallery(28009, 51008),
         gallery(28001, 51008),
@@ -1437,6 +1489,9 @@ fn dungeon_tables() -> DungeonTables {
         dungeon(V2_UNLISTED_DUNGEON.0, 0, "DUNGEON_EFFIGY_CHALLENGE_V2"),
         dungeon(LOOP_DUNGEON.0, 0, "DUNGEON_CHANNELLER_SLAB_LOOP"),
         dungeon(CHESS_DUNGEON.0, 0, "DUNGEON_CHESS"),
+        trial_dungeon(TRIAL_DUNGEONS[0]),
+        trial_dungeon(TRIAL_DUNGEONS[1]),
+        trial_dungeon(TRIAL_OTHER_DUNGEON),
     ];
     DungeonTables {
         galleries: Table::from_rows("galleries", galleries).unwrap(),

@@ -1,4 +1,4 @@
-//! Effigy, effigy V2, slab, char amusement and mist trial dungeons: the picks on the scene.
+//! Effigy, effigy V2, slab, char amusement, mist trial and trial avatar dungeons on the scene.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,6 +44,10 @@ pub enum ActivityDungeon {
     MistTrial {
         level_id: u32,
         lends: Vec<MistTrialLend>,
+    },
+    /// Official `TrialAvatarActivityContext`: the `TrialAvatarActivityDataExcelConfigData` index.
+    TrialAvatar {
+        index: u32,
     },
 }
 
