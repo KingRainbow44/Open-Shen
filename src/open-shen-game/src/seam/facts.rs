@@ -211,7 +211,7 @@ pub(crate) mod tests {
     use open_shen_player_core::team::{TeamId, TeamPreset, Teams};
     use open_shen_proto::Packet;
     use open_shen_proto::game::{
-        AbilityControlBlock, ActionReasonType, EnterSceneReadyReq, SceneInitFinishReq,
+        AbilityControlBlock, ActionReasonType, EnterSceneReadyReq, EnterType, SceneInitFinishReq,
     };
     use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
     use open_shen_types::{
@@ -489,6 +489,7 @@ pub(crate) mod tests {
             scene_id,
             kind: SceneKind::Dungeon,
             owner_uid: HOST,
+            enter_type: EnterType::ENTER_DUNGEON,
         };
         emit(&mut world, entered);
         testing::emitted::<EnteredScene>(&mut world, &registry);

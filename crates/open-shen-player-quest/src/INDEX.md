@@ -33,7 +33,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
 - `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
-  (an unknown or unsupported cond is false), the `LUA_NOTIFY` cond and its runtime
+  and `holds` (an unknown or unsupported cond holds, as official `checkCond`'s `default:`, or is
+  false under `QuestConfig`'s `strict_unsupported_cond`; its type logged once per process), the
+  `LUA_NOTIFY` cond and its runtime
   `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
 - `cond/activity.rs`: Through `WorldReads`, each needing feature-activity: `ACTIVITY_COND` (a
   cond, then 1 for met or 2 for expired), `ACTIVITY_END` (a schedule id past its end) and
@@ -62,6 +64,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
   accepts and at login (the gate skipped for a live parent), `ServerCondMeetQuestListUpdateNotify`
   deltas and the whole set in the quest burst.
+- `config.rs`: `QuestConfig` (`[game.quest]`, inserted by the game): `strict_unsupported_cond`,
+  off by default.
 - `config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,
   `has_passed` (blank or unparsable has passed).
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the

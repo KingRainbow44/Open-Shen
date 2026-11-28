@@ -728,7 +728,7 @@ mod tests {
     use open_shen_proto::Packet;
     use open_shen_proto::game::home_mark_point_furniture_data::Extra;
     use open_shen_proto::game::{
-        HomeAvatarCostumeChangeNotify, HomeBasicInfoNotify, HomeComfortInfoNotify,
+        EnterType, HomeAvatarCostumeChangeNotify, HomeBasicInfoNotify, HomeComfortInfoNotify,
         HomeMarkPointFurnitureData, HomeMarkPointNPCData, HomeMarkPointNotify,
         HomeMarkPointSceneData,
     };
@@ -853,6 +853,7 @@ mod tests {
             scene_id: SceneId(2001),
             kind: SceneKind::HomeWorld,
             owner_uid: OWNER,
+            enter_type: EnterType::ENTER_SELF_HOME,
         }
     }
 

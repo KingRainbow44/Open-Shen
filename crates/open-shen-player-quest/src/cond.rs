@@ -8,10 +8,15 @@ mod player;
 mod state;
 mod vars;
 
-use open_shen_ecs::prelude::*;
-use open_shen_resources::{LogicType, QuestCond, QuestCondType};
-use open_shen_types::{MainQuestId, QuestId};
+use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
 
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{LogicType, QuestCond, QuestCondType, TypeName};
+use open_shen_types::{MainQuestId, QuestId};
+use tracing::debug;
+
+use crate::config::QuestConfig;
 use crate::handler::{ACTIVITY, EXPLORATION, GCG, Handlers, Needs, Provenance};
 use crate::{coop, daily, giving, personal_line, talk, time_var};
 
@@ -203,18 +208,47 @@ fn lua_notify(cx: &CondCx, cond: &QuestCond) -> bool {
     cond.params.first() == Some(&i64::from(raised))
 }
 
-/// `LogicType` over the conds; an unknown or unsupported kind is false.
+/// `LogicType` over the conds, each read by `holds`.
 pub fn eval_conds(cx: &CondCx, comb: LogicType, conds: &[QuestCond]) -> bool {
-    let handlers = Handlers::of(cx.world);
-    let holds: Vec<bool> = conds
-        .iter()
-        .map(|cond| {
-            let handler = cond.kind.known().and_then(|kind| handlers.cond(kind));
-            handler.is_some_and(|handler| (handler.eval)(cx, cond))
-        })
-        .collect();
+    let holds: Vec<bool> = conds.iter().map(|cond| holds(cx, cond)).collect();
 
     comb.eval(&holds)
+}
+
+/// An unknown or unsupported kind holds, as official `checkCond`'s `default:`, unless strict.
+pub(crate) fn holds(cx: &CondCx, cond: &QuestCond) -> bool {
+    let handlers = Handlers::of(cx.world);
+    if let Some(handler) = cond.kind.known().and_then(|kind| handlers.cond(kind)) {
+        return (handler.eval)(cx, cond);
+    }
+
+    let strict = cx
+        .world
+        .get_resource::<QuestConfig>()
+        .is_some_and(|config| config.strict_unsupported_cond);
+    unsupported_once(&cond.kind, strict);
+
+    !strict
+}
+
+/// One `debug!` per cond type per process.
+fn unsupported_once(kind: &TypeName<QuestCondType>, strict: bool) {
+    static SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let name = match kind {
+        TypeName::Known(kind) => kind.excel_name().to_owned(),
+        TypeName::Unknown(name) => name.to_string(),
+    };
+    let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if !seen.insert(name.clone()) {
+        return;
+    }
+
+    let reading = if strict {
+        "false (strict)"
+    } else {
+        "true, as official"
+    };
+    debug!("quest cond {name} has no handler; it reads {reading}");
 }
 
 #[cfg(test)]
@@ -524,6 +558,25 @@ mod tests {
         }
     }
 
+    fn eval_with(strict: bool, comb: LogicType, conds: &[QuestCond]) -> bool {
+        let mut world = World::new();
+        world.insert_resource(Handlers {
+            conds: TEST_CONDS,
+            ..Handlers::BUILT
+        });
+        world.insert_resource(QuestConfig {
+            strict_unsupported_cond: strict,
+        });
+        let cx = CondCx {
+            world: &world,
+            player: Entity::PLACEHOLDER,
+            quest: QuestId(1),
+            main: MainQuestId(1),
+        };
+
+        eval_conds(&cx, comb, conds)
+    }
+
     #[test]
     fn the_cond_table_is_sorted_by_kind_without_repeats() {
         assert!(is_sorted_without_repeats(CONDS, |handler| handler.kind));
@@ -761,28 +814,33 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_or_unsupported_cond_never_holds() {
-        let mut world = World::new();
-        world.insert_resource(Handlers {
-            conds: TEST_CONDS,
-            ..Handlers::BUILT
-        });
-        let cx = CondCx {
-            world: &world,
-            player: Entity::PLACEHOLDER,
-            quest: QuestId(1),
-            main: MainQuestId(1),
-        };
+    fn an_unknown_or_unsupported_cond_holds_as_official_s_default() {
         let level = TypeName::Known(QuestCondType::PlayerLevelEqualGreater);
         let unsupported = TypeName::Known(QuestCondType::StateEqual);
         let unknown = TypeName::Unknown("QUEST_COND_FROM_A_LATER_CLIENT".into());
+        let either = [cond(unsupported.clone(), 2), cond(level.clone(), 1)];
 
-        assert!(eval_conds(&cx, LogicType::And, &[cond(level.clone(), 2)]));
-        assert!(!eval_conds(&cx, LogicType::And, &[cond(level.clone(), 1)]));
-        let either = [cond(unsupported, 2), cond(level, 2)];
-        assert!(eval_conds(&cx, LogicType::Or, &either));
-        assert!(!eval_conds(&cx, LogicType::And, &either));
-        assert!(!eval_conds(&cx, LogicType::Or, &[cond(unknown, 2)]));
-        assert!(eval_conds(&cx, LogicType::And, &[]));
+        assert!(eval_with(false, LogicType::And, &[cond(level.clone(), 2)]));
+        assert!(!eval_with(false, LogicType::And, &[cond(level.clone(), 1)]));
+        assert!(eval_with(false, LogicType::Or, &either));
+        assert!(!eval_with(false, LogicType::And, &either));
+        let both = [cond(unsupported, 2), cond(level, 2)];
+        assert!(eval_with(false, LogicType::And, &both));
+        assert!(eval_with(false, LogicType::And, &[cond(unknown, 2)]));
+        assert!(eval_with(false, LogicType::And, &[]));
+    }
+
+    #[test]
+    fn strict_unsupported_cond_reads_an_unknown_or_unsupported_cond_false() {
+        let level = TypeName::Known(QuestCondType::PlayerLevelEqualGreater);
+        let unsupported = TypeName::Known(QuestCondType::StateEqual);
+        let unknown = TypeName::Unknown("QUEST_COND_FROM_A_LATER_CLIENT".into());
+        let either = [cond(unsupported, 2), cond(level.clone(), 2)];
+
+        assert!(eval_with(true, LogicType::And, &[cond(level, 2)]));
+        assert!(eval_with(true, LogicType::Or, &either));
+        assert!(!eval_with(true, LogicType::And, &either));
+        assert!(!eval_with(true, LogicType::Or, &[cond(unknown, 2)]));
+        assert!(eval_with(true, LogicType::And, &[]));
     }
 }

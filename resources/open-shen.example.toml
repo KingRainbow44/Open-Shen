@@ -143,6 +143,10 @@ auto_pass_hours = 72
 single_only_in_co_op = false
 forbid_restart = false
 
+[game.quest]
+# A quest accept cond the server has no handler for reads false, stricter than official.
+strict_unsupported_cond = false
+
 [game.player.bag]
 legendary_key_limit = 3
 

@@ -232,6 +232,7 @@ pub(crate) fn on_post_enter_scene(
             scene_id: dest.scene_id,
             kind: dest.kind,
             owner_uid,
+            enter_type: entering.enter_type,
         };
         emit(world, entered);
     }

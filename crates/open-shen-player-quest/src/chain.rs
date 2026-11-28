@@ -16,11 +16,10 @@ use open_shen_types::{EntityId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
 use crate::PLUGIN;
 use crate::api::{accept, force_accept, parent_state, state};
-use crate::cond::CondCx;
+use crate::cond::{self, CondCx};
 use crate::content::reach;
 use crate::exec::ExecParams;
 use crate::gate::Gate;
-use crate::handler::Handlers;
 use crate::ops::AcceptSource;
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::talk::on_talk;
@@ -813,10 +812,7 @@ impl<'a> Walk<'a> {
             quest,
             main,
         };
-        let handlers = Handlers::of(&self.world);
-        let handler = cond.kind.known().and_then(|kind| handlers.cond(kind));
-
-        handler.is_some_and(|handler| (handler.eval)(&cx, cond))
+        cond::holds(&cx, cond)
     }
 
     /// Whether a client or external cond can be counted true now.
@@ -1578,6 +1574,36 @@ mod tests {
         let mut waiting = last(vec![plot(LAST)]);
         if let Some(accept) = waiting.accept.as_mut() {
             accept.conds.push(daytime);
+        }
+        let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), waiting];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let plots: Vec<Touchpoint> = [FIRST, LAST]
+            .map(|quest| Touchpoint {
+                quest,
+                touch: Touch::Plot(quest.0),
+            })
+            .into();
+        assert_eq!(report.touchpoints, plots);
+    }
+
+    /// Official 3.4's `checkCond` holds a kind it has no case for, so no client event either.
+    #[test]
+    fn an_unsupported_or_unknown_accept_cond_holds_and_is_no_touchpoint() {
+        let unsupported = QuestCond {
+            kind: TypeName::Known(QuestCondType::AchievementStateEqual),
+            params: vec![1],
+            ..QuestCond::default()
+        };
+        let unknown = QuestCond {
+            kind: TypeName::Unknown("QUEST_COND_FROM_A_LATER_CLIENT".into()),
+            ..QuestCond::default()
+        };
+        let mut waiting = last(vec![plot(LAST)]);
+        if let Some(accept) = waiting.accept.as_mut() {
+            accept.conds.extend([unsupported, unknown]);
         }
         let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), waiting];
 

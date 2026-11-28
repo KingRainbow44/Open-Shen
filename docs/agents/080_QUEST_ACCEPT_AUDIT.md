@@ -1739,3 +1739,18 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
     7011801 to 7011815, finish `EQUAL 1`, 7011801 `EQUAL 0`; stalls 77160 and 77203). Those five
     stalls and the six above make wave51's 11 `GlobalVarNeverSet` stalls.
 
+- [11-28-2026] (07:45:00) The cond default and the dungeon entry type, on
+  `feat/player-quest-official-cond-default`. An accept cond with no handler (a known kind with no
+  official or recovered reading, or a name this build cannot parse) now holds, as official 3.4's
+  `checkCond` `default:` returns true; `[game.quest] strict_unsupported_cond = true` keeps the old
+  false, stricter than official and off by default (059 Progress, 11-28). Contents keep no such
+  default: official's `Quest::isCondSatisfy` reads only progress, which moves on a matching event
+  alone. No 7.2.0-wave52 `Server/QuestAccept.json` row names an unhandled cond kind, so the chain
+  check on 7.2.0-wave52 is unchanged: no main starts or reaches its end that did not before (3.4
+  1,836 reach their end and 160 stall, later 1,977 and 534, touchpoints 12,893 and 13,724); the
+  regenerated wiki page is identical. The `ENTER_DUNGEON` row of the touchpoint table above now
+  matches official in full: world-scene's `EnteredScene` carries the enter type, and the seam
+  raises `EnterDungeon` only for `ENTER_DUNGEON`, as official `onEnterDungeon` (QST-54). A login
+  or arrival into a dungeon scene no longer counts; every in-world dungeon transfer is
+  `ENTER_DUNGEON`, so no shipped step changes. QST-279's playthrough check is removed, superseded
+  by QST-286's per-kind checks. In-game: QST-287's two pack edit checks, not run.
