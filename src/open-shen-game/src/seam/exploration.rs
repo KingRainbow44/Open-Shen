@@ -1010,7 +1010,7 @@ struct Candidate {
     level: u32,
     is_alive: bool,
     is_area_locked: bool,
-    /// 0 outside a loaded group with a refresh policy.
+    /// 0 without a refresh policy.
     next_refresh_secs: u32,
     /// 0 without a refresh policy.
     refresh_interval_secs: u32,
@@ -1121,6 +1121,7 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
         let entry_area = entry.area;
         let next_refresh = group_next_refresh(world, scene_id, group_id, entry.refresh_id);
         let refresh_due = next_refresh.is_some_and(|(next, _)| now_secs > next);
+        // Without a policy official sends u32::MAX, which 7.2 counts down as ~694000 hours.
         let next_refresh_at = next_refresh.map_or(0, |(next, _)| u32::try_from(next).unwrap_or(0));
         let refresh_interval = next_refresh.map_or(0, |(_, interval)| interval);
         let monsters = script
@@ -2175,6 +2176,14 @@ suites = {
         let mut harness = Harness::new();
 
         assert_eq!(harness.first_place().refresh_interval_secs, REFRESH_SECS);
+    }
+
+    #[test]
+    fn a_group_without_a_refresh_id_or_its_row_has_no_next_refresh() {
+        let harness = Harness::new();
+        let next = |refresh_id| group_next_refresh(&harness.world, BIG_WORLD, CAMP, refresh_id);
+
+        assert_eq!((next(None), next(Some(99))), (None, None));
     }
 
     #[test]
