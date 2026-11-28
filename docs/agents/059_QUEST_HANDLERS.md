@@ -2950,8 +2950,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     (walking into a locked group, and a guest going home), PRO-312 (the two ids), none run.
 - [11-28-2026] (12:38:14) The `quest ops for <player> passed 2000 in one drain` error (seen at
   17:25:13 UTC when a guest joined a host after `time shift +1d` and `time reset`) is a burst
-  official 3.4 runs too, not a cycle and not the clock. No code changed; the cap waits on a
-  decision.
+  official 3.4 runs too, not a cycle and not the clock. Fixed by taking official's cap.
   - Seen: 65 of these errors in that day's log, 64 at a login (own world or co-op, with no time
     shift) and one after a console `quest` command, all ending on the same steps. Each login
     one is the `Login` hook's `daily::on_login` start: a quest commission held makes
@@ -2966,9 +2965,10 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `findAcceptCondQuestSet` before any runs; `QuestOperator::process` counts ops per drain and
     asserts only past 1,000,000 (`0xF4240`). The 2000 cap is 058's agent pick, stricter than
     official.
-  - Proposed, not built: `DRAIN_CAP` to 1,000,000 as official (the queue still clears and logs
-    instead of asserting), or any value well above the largest burst (about 2200 today). The
-    accepts cannot be pre-checked at push time instead: an accept earlier in the drain can make a
-    later step's `STATE_EQUAL` cond hold, as official checks each one when it runs.
-  - In-game: QST-14 (time shift, reset and a guest join; no drain error), not run, with a FAIL
-    line (CAT-4) until the cap moves.
+  - Built (coordinator decision, same day): `DRAIN_CAP` is official's 1,000,000; past it the
+    queue still clears and logs instead of asserting. The accepts are not pre-checked at push
+    time instead: an accept earlier in the drain can make a later step's `STATE_EQUAL` cond
+    hold, as official checks each one when it runs. Test (seen failing at 2000 first):
+    `a_daily_task_start_burst_of_2143_accepts_runs_whole`; the runaway test now runs the full
+    1,000,000 ops in about 2 s.
+  - In-game: QST-14 (time shift, reset and a guest join; no drain error), not run.
