@@ -347,10 +347,13 @@ mod tests {
     ];
 
     /// Plan 059's M7 dungeon content rows built for the opening chain.
-    const DUNGEON_CONTENTS: [QuestContentType; 3] = [
+    const DUNGEON_CONTENTS: [QuestContentType; 6] = [
         QuestContentType::EnterDungeon,
         QuestContentType::FinishDungeon,
         QuestContentType::FailDungeon,
+        QuestContentType::DungeonOpenStatue,
+        QuestContentType::FinishDailyDungeon,
+        QuestContentType::FinishWeeklyDungeon,
     ];
 
     const TALK_CONTENTS: [QuestContentType; 4] = [

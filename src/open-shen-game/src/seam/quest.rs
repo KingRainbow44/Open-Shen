@@ -18,7 +18,9 @@ use open_shen_types::{
 };
 use open_shen_world_ability::AvatarSkillStarted;
 use open_shen_world_combat::{Life, SkillSucceeded};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, dungeon_of};
+use open_shen_world_dungeon::{
+    DungeonOutcome, DungeonScene, DungeonSettled, DungeonStatueClaimed, dungeon_of,
+};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
 use open_shen_world_gadget::monster::death::MonsterDied;
@@ -77,6 +79,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(skill_succeeded);
     r.on_event(avatar_skill_started);
     r.on_event(dungeon_settled);
+    r.on_event(dungeon_statue_claimed);
     r.on_intent(register_scene_range);
     r.on_intent(unregister_scene_range);
 }
@@ -292,6 +295,16 @@ fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
     for player in &event.players {
         to_player(world, player.uid, settled);
     }
+}
+
+/// Official `onDungeonOpenStatue`, to the player whose claim went through.
+fn dungeon_statue_claimed(world: &mut World, event: &DungeonStatueClaimed) {
+    let dungeon_id = event.dungeon_id;
+    to_player(
+        world,
+        event.uid,
+        QuestTrigger::DungeonOpenStatue { dungeon_id },
+    );
 }
 
 /// Official `onEvtDoSkillSuccNotify` raises `SkillEvent` for any skill but the normal attack.

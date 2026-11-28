@@ -96,6 +96,10 @@ pub enum QuestTrigger {
     FailDungeon {
         dungeon_id: DungeonId,
     },
+    /// Official `DungeonOpenStatueEvent`, to the player whose statue claim went through.
+    DungeonOpenStatue {
+        dungeon_id: DungeonId,
+    },
     /// Group Lua's `NotifyQuestWorktopSelection`, to the context's player.
     WorktopSelect {
         scene_id: SceneId,

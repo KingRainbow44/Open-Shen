@@ -1,4 +1,4 @@
-//! Contents on dungeons: entering one, the last settle of each, and a tower level passed.
+//! Contents on dungeons: entering one, the last settle of each, a statue claim, a tower level.
 
 use open_shen_resources::QuestContent;
 use open_shen_types::DungeonId;
@@ -7,7 +7,11 @@ use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::notify::Refreshing;
 use crate::reads::WorldReads;
 use crate::state::{DungeonSettle, QuestBook};
+use crate::tables;
 use crate::trigger::QuestTrigger;
+
+const DAILY_FIGHT: &str = "DUNGEON_DAILY_FIGHT";
+const WEEKLY_FIGHT: &str = "DUNGEON_WEEKLY_FIGHT";
 
 pub(super) fn enter_dungeon(
     _: &ContentCx,
@@ -48,6 +52,45 @@ pub(super) fn fail_dungeon(
 
 pub(super) fn fail_dungeon_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     settled_now(cx, content, DungeonSettle::Failed)
+}
+
+/// Official `onFinishDungeon`'s typed update: any daily fight dungeon, whatever the params.
+pub(super) fn finish_daily_dungeon(
+    cx: &ContentCx,
+    _: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    finished_of_type(cx, event, DAILY_FIGHT)
+}
+
+pub(super) fn finish_weekly_dungeon(
+    cx: &ContentCx,
+    _: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    finished_of_type(cx, event, WEEKLY_FIGHT)
+}
+
+fn finished_of_type(cx: &ContentCx, event: &ContentEvent, dungeon_type: &str) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::FinishDungeon { dungeon_id }) = *event else {
+        return None;
+    };
+    let data = tables(cx.world);
+    let row = data.dungeon().dungeons.get(dungeon_id)?;
+
+    (row.dungeon_type == dungeon_type).then_some(Step::Add(1))
+}
+
+/// Official `onDungeonOpenStatue`: `params[0]` the dungeon whose statue was claimed.
+pub(super) fn dungeon_open_statue(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::DungeonOpenStatue { dungeon_id }) = *event else {
+        return None;
+    };
+    first_is(content, dungeon_id.0).then_some(Step::Add(1))
 }
 
 /// Official `isQuestContentParamMatch`: `params[0]` the floor index, `params[1]` the level index.
@@ -94,7 +137,8 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
-        DUNGEON_AFTER, DUNGEON_QUEST, Harness, MAIN, QUEST, TestHandlers, content,
+        DAILY_DUNGEON, DUNGEON_AFTER, DUNGEON_QUEST, Harness, MAIN, QUEST, TestHandlers,
+        WEEKLY_DUNGEON, content,
     };
     use crate::trigger::Entered;
 
@@ -219,6 +263,52 @@ mod tests {
         assert_eq!(finish_dungeon(&cx, &finish, &failed), None);
         assert_eq!(fail_dungeon(&cx, &fail, &failed), Some(Step::Add(1)));
         assert_eq!(fail_dungeon(&cx, &fail, &finished), None);
+    }
+
+    #[test]
+    fn a_daily_or_weekly_content_counts_any_finished_dungeon_of_its_type() {
+        let harness = Harness::new();
+        let daily = content(QuestContentType::FinishDailyDungeon, &[0, 0]);
+        let daily_naming_another = content(QuestContentType::FinishDailyDungeon, &[1001, 0]);
+        let weekly = content(QuestContentType::FinishWeeklyDungeon, &[0, 0]);
+        let finished = |dungeon_id| world(QuestTrigger::FinishDungeon { dungeon_id });
+        let failed = world(QuestTrigger::FailDungeon {
+            dungeon_id: DAILY_DUNGEON,
+        });
+
+        let cx = cx(&harness);
+        let daily_step = |content, event| finish_daily_dungeon(&cx, content, &event);
+        let weekly_step = |event| finish_weekly_dungeon(&cx, &weekly, &event);
+        let counted = Some(Step::Add(1));
+        assert_eq!(daily_step(&daily, finished(DAILY_DUNGEON)), counted);
+        assert_eq!(
+            daily_step(&daily_naming_another, finished(DAILY_DUNGEON)),
+            counted
+        );
+        assert_eq!(daily_step(&daily, finished(WEEKLY_DUNGEON)), None);
+        assert_eq!(daily_step(&daily, finished(TEMPLE)), None);
+        assert_eq!(daily_step(&daily, finished(DungeonId(9999))), None);
+        assert_eq!(daily_step(&daily, failed), None);
+        assert_eq!(weekly_step(finished(WEEKLY_DUNGEON)), counted);
+        assert_eq!(weekly_step(finished(DAILY_DUNGEON)), None);
+    }
+
+    #[test]
+    fn dungeon_open_statue_counts_the_claim_of_its_own_dungeon() {
+        let harness = Harness::new();
+        let statue = content(QuestContentType::DungeonOpenStatue, &[1001, 0]);
+        let claimed = |id| {
+            world(QuestTrigger::DungeonOpenStatue {
+                dungeon_id: DungeonId(id),
+            })
+        };
+        let finished = world(QuestTrigger::FinishDungeon { dungeon_id: TEMPLE });
+
+        let cx = cx(&harness);
+        let step = |event| dungeon_open_statue(&cx, &statue, &event);
+        assert_eq!(step(claimed(1001)), Some(Step::Add(1)));
+        assert_eq!(step(claimed(1003)), None);
+        assert_eq!(step(finished), None);
     }
 
     #[test]
