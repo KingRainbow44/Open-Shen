@@ -419,12 +419,18 @@ pub(crate) enum Action {
    pierces him for 1 (the pack test now expects 4, the fallback order gave 5).
 4. Triggered actions go to the front of the queue in that order, so a reaction to an effect
    resolves before the next effect of the same skill.
-5. After the queue empties: defeated characters are processed (usage tokens, `CharacterDie`
-   triggers), then the win check (all characters of a side defeated), then a `Die` phase if an
-   active character fell. Official `GCGGameMode::onCardDie` differs: a side left with no
-   character breaks the running triggers at once (`setIsNeedBreakForSpecialAsk`, `toFinPhase`),
-   so of two lethal End Phase hits the first one's side wins where the engine draws. Not built:
-   it needs the defeat check moved into the queue, ahead of `CharacterDefeated` revives.
+5. The win check runs after every action, as official `GCGGameMode::onCardDie` does at each
+   skill's end: a side left with no living character has its fresh defeats processed (`CharDie`,
+   attachments stripped) and the duel ends at once, the other side winning, both sides beaten a
+   draw. The rest of the queue and the defeat's own triggers never run (official `toFinPhase`
+   calls `clearAllAction`), so of two lethal End Phase hits the first one's side wins, and a
+   `CharacterDefeated` or `TakeDamage` revive cannot save a side's last character (official
+   skips a dying character's `ON_BEING_DAMAGE` too). Only a `WouldBeDefeated` trigger, which
+   keeps the character alive at 0 HP, lets the duel go on. Otherwise, after the queue empties,
+   defeated characters are processed (usage tokens, `CharacterDefeated` triggers), then a `Die`
+   phase if an active character fell. The engine checks per action, official per skill, so one
+   skill that defeats both sides' last characters (a self-hit after the lethal one) draws
+   officially and goes to the first hit here (agent); no pack script does that.
 6. More than 4,096 actions in one resolve ends the duel with `EndReason::Effect` and an
    `error!` naming the last card (agent): an infinite trigger loop is a content bug.
 
@@ -722,8 +728,8 @@ pub struct DeclaredValues(BTreeMap<i32, i32>);           // one Gcg_DeclaredValu
   on a switch or `ChangeOnstage`; `DealDamage` (source's side), `TakeDamage` (target's side) and
   `Reaction` (source's side) after the `SkillResult`; `DealDamage` and `Reaction` are about the
   acting character, the source's own character when a status or equipment deals the damage or
-  attaches the element (agent); `CharacterDefeated` when the queue empties with a fresh defeat,
-  before the win check, so a revive trigger can still save the side.
+  attaches the element (agent); `CharacterDefeated` when the queue empties with a fresh defeat
+  that left the side a living character (Resolution, step 5).
 - Board order for triggers and modifiers is the fallback above. Attachments run statuses before
   equipment, each in attach order.
 - Modifiers. A card covers the character it is attached to, a character itself, a summon its own
@@ -3316,3 +3322,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   fingerprint. The element change keeps the first converter, confirmed against official (Damage
   and reactions, step 1); two lethal End Phase hits still draw (Resolution, step 5).
   `RULES_REVISION` is 24. Tests seen failing first. In-game check under GCG-48, not run.
+- [11-27-2026] (20:08:18) `fix/gcg-engine-win-check-on-defeat` (GCG-105): the win check runs
+  after every action, as official `onCardDie` ends the duel at once (Resolution, step 5): of two
+  lethal End Phase hits the first one's side wins, the rest of the queue is dropped, and a
+  `CharacterDefeated` revive no longer saves a side's last character (its test now expects the
+  loss; no pack script holds one). `RULES_REVISION` is 25. Tests seen failing first. In-game
+  check under GCG-105, not run.
