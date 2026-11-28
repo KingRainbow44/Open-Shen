@@ -420,6 +420,11 @@ impl ResourcePack {
             .expect("dungeon tables requested at startup")
     }
 
+    /// `None` only in a test pack built without them; startup always requests them.
+    pub fn try_dungeon(&self) -> Option<&DungeonTables> {
+        self.dungeon.as_ref()
+    }
+
     pub fn tower(&self) -> &TowerTables {
         self.tower
             .as_ref()
