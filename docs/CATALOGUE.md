@@ -5435,7 +5435,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_steps_no_watcher`, `the_predicates_read_the_kills_attack_tag`
   - [x] **In-game:** with achievement 82229 unfinished, defeat monster 23021101 (its ability holds
     the watcher's mixin with no predicates); the Achievements menu shows 82229 complete.
-  - [ ] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
+  - [x] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
     kill; achievement 82229 completes for both players.
 
 ### 5.4 Monster routes
