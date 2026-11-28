@@ -706,8 +706,10 @@ Rules (official 3.4, agent reading):
   non-empty rewards; `sign_in_count`, `last_sign_in_time` and `reward_day_list` stay empty, since
   no record is kept.
 - Conds (official `isOpenCondSatisfied`): `SIGN_IN_COND_PLAYER_LEVEL` holds at player level >=
-  param 1; padding entries are dropped at load and an entry without params holds; any other 3.4
-  type (quest, parent quest, avatar level, avatar count; no 7.2 row uses one) is unmet.
+  param 1; padding entries are dropped at load and a typed entry without params is unmet (and
+  fails the whole list, official "cond.param_list is empty"); any other 3.4 type (quest, parent
+  quest, avatar level, avatar count; no 7.2 row uses one) is unmet. Every 7.2 row has one typed
+  entry, so official's cond combination (`evaluateLogicComb`) is not read.
 - `OpActivityDataNotify` (1348) in the login burst at rank 4900 (official
   `PlayerOpActivityComp::notifyAllData`), sent even when empty: one `OpActivityInfo` per open op
   schedule with activity id, schedule id, begin, end and `bonus_info.left_bonus_count` equal to
@@ -3604,6 +3606,7 @@ Unit tests:
   `an_open_sign_in_lists_its_window_and_each_day_reward_in_day_order`,
   `with_a_sign_in_open_only_the_open_ones_whose_conds_hold_are_listed`,
   `with_none_open_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`,
+  `a_level_cond_without_params_is_unmet`,
   `an_open_op_activity_lists_its_window_and_a_full_bonus_count`,
   `sign_in_info_answers_an_empty_list`, `bonus_activity_info_answers_an_empty_list`,
   `sign_in_and_bonus_rewards_answer_not_open`, `the_burst_ranks_match_the_game_table`;

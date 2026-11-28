@@ -201,7 +201,7 @@ fn sign_in_data(day: &SignInDayRow) -> SignInData {
     }
 }
 
-/// Official `isOpenCondSatisfied` for the player level; the 3.4 types 7.2 never uses fail.
+/// Official `isOpenCondSatisfied` for the player level; no params or a 3.4 type 7.2 lacks fails.
 fn conds_hold(tables: &OpActivityTables, config_id: u32, level: u32) -> bool {
     let Some(row) = tables.sign_in_conds.get(config_id) else {
         return false;
@@ -209,7 +209,7 @@ fn conds_hold(tables: &OpActivityTables, config_id: u32, level: u32) -> bool {
 
     row.cond_list.iter().all(|cond| {
         let Some(&param) = cond.param_list.first() else {
-            return true;
+            return false;
         };
         match cond.kind {
             TypeName::Known(SignInCondType::PlayerLevel) => param <= level,
@@ -280,7 +280,7 @@ mod tests {
         }
     }
 
-    /// Config 1001 needs level 10, 1002 level 40; 1003 has a 3.4 cond type 7.2 never uses.
+    /// 1001 needs level 10, 1002 level 40; 1003 has a 3.4 type 7.2 never uses, 1004 no params.
     fn tables(sign_ins: Vec<SignInScheduleRow>, ops: Vec<ActivityScheduleRow>) -> OpActivityTables {
         let unknown = SignInCond {
             kind: TypeName::Unknown("SIGN_IN_COND_AVATAR_NUM".into()),
@@ -292,6 +292,13 @@ mod tests {
             SignInCondRow {
                 config_id: 1003,
                 cond_list: vec![unknown],
+            },
+            SignInCondRow {
+                config_id: 1004,
+                cond_list: vec![SignInCond {
+                    kind: TypeName::Known(SignInCondType::PlayerLevel),
+                    param_list: Vec::new(),
+                }],
             },
         ];
         let days = vec![
@@ -334,6 +341,18 @@ mod tests {
         };
         assert_eq!(tags, [tag]);
         assert!(sign_in_tags(&tables, 9, NOW).is_empty());
+    }
+
+    #[test]
+    fn a_level_cond_without_params_is_unmet() {
+        let rows = vec![sign_in(1, 1004, BEGIN.0, BEGIN.0 + DAY_MS)];
+        let tables = tables(rows, Vec::new());
+
+        let tags = sign_in_tags(&tables, 60, NOW);
+        let infos = sign_in_infos(&tables, 60, NOW);
+
+        assert!(tags.is_empty());
+        assert!(infos.is_empty());
     }
 
     #[test]
