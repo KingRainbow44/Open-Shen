@@ -49,6 +49,9 @@ pub struct DungeonRow {
     pub first_pass_reward_preview_id: RewardId,
     /// A `DungeonSerialConfigData` id; official reads it on `DUNGEON_BOSS` rows only.
     pub serial_id: u32,
+    /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key; empty on most rows.
+    #[serde(rename = "NLDNHHFINMF")]
+    pub forbid_mp_type: String,
 }
 
 impl DungeonRow {
@@ -313,6 +316,18 @@ mod tests {
         for kind in open {
             assert!(!row(kind).is_story(), "{kind}");
         }
+    }
+
+    #[test]
+    fn a_dungeon_row_reads_its_forbid_mp_type_from_the_scrambled_key() {
+        let rows: Vec<DungeonRow> = serde_json::from_str(
+            r#"[{"id": 149, "sceneId": 48001, "type": "DUNGEON_ROLE_COMBAT",
+                "NLDNHHFINMF": "DUNGEON_FORBID_MP_ACTIVITY"}, {"id": 6}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].forbid_mp_type, "DUNGEON_FORBID_MP_ACTIVITY");
+        assert_eq!(rows[1].forbid_mp_type, "");
     }
 
     #[test]
