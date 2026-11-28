@@ -4127,3 +4127,51 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Next pass, from `TakeBattlePassRewardRsp` down: the `Take*` replies, `SubmitInferenceWordRsp`,
     `StoreItemDelNotify`, `StartFishingRsp`, `StartCoopPointRsp`,
     `SkyCrystalDetectorDataUpdateNotify` and on through the rest of the alphabet.
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445`, seven section 4 field
+  recoveries from static analysis of the 7.2 client. A class's readers were found through the
+  methods that take it as a parameter; its parser ties each tag to an instance offset.
+  - Mapped: `CoopChapter.lock_reason_list` 11 (QST-129). The parser (0x147F9A3B0) reads tags 88
+    and 90 into the list at 0x40; the co-op page's lock text (0x14D66AD30) takes each entry minus
+    one as an index into the chapter row's unlock cond tips, so the 1-based reasons the server
+    sends now reach it. The other two unmapped uint32 lists, 1 (0x18) and 14 (0x28), are not read
+    there.
+  - Fixed: `CoopChapter.finished_end_count` 8 -> 15 and `total_end_count` 15 -> 8. The page row
+    (0x14D669070) shows its all endings text when 0x50 (tag 120, field 15) equals 0x54 (tag 64,
+    field 8), and otherwise formats 0x50 as `{0}` and 0x54 as `{1}` of an endings template
+    (`UI_COOP_CHAPTER_ENDING_DESC2` "{0}/{1}" or `UI_COOP_TASK_ENDING_NUM` "Endings: {0}/{1}"),
+    so 15 is the reached count. Golden test
+    `v72_coop_chapter_carries_the_lock_reasons_at_11_the_finished_ends_at_15_and_the_total_at_8`.
+  - Mapped: `SceneGalleryLuminanceStoneChallengeInfo` `kill_monster_count` 4,
+    `kill_special_monster_count` 3 and `clean_mud_count` 8 (WLD-341). The gallery module's copy
+    (0x151F4F760) puts 4, 3 and 8 in its challenge data's 0x10, 0x14 and 0x18 and the mapped
+    score 14 in 0x1C; the 2.8 client's same class names those slots `killMonsterCount`,
+    `killSpecialMonsterCount`, `cleanMudCount` and `finalScore`, and the HUD (0x149D1A210) shows
+    the first three as its rows under the score. Golden test
+    `v72_luminance_stone_info_carries_the_mud_at_8_the_kills_at_4_and_the_special_kills_at_3`.
+  - Settled, nothing to build: `LuminanceStoneChallengeGallerySettleInfo` has a 7.2 type after
+    all (the dump's six-field class whose counts carry the info's obfuscated names, inside the
+    settle info and a notify shaped as `LuminanceStoneChallengeSettleNotify`), but that notify has
+    no command id getter and its handler (0x151F45A10) has no caller, so no settle reaches the
+    7.2 client.
+  - Settled, nothing to build: `SceneEntityAiInfo.monster_route` 9 (WLD-321) was confirmed in
+    batch 4; the dump names every field of the route type it carries (`route_points` 1,
+    `speed_level` 2, `route_type` 3, `arrive_range` 4) and of `RoutePoint` (`position` 1,
+    `arrive_range` 2, `has_reach_event` 3, the two oneofs), all at base's numbers, so the route
+    reaches the client as sent.
+  - Narrowed, not decided: `InvestigationMonsterInfo.is_area_locked` against 3 and 4. The tracked
+    monster refresh (0x1513881C0) and the Enemies page fill (0x14B931880) copy the bools at 0x49
+    (4) and 0x4A (3) into their records beside `is_alive`; no reader of those record bytes was
+    located. Starlight-Protocol's 7.0 schema names the 7.0 class's two new bools
+    `is_respawning` and `is_area_locked`, which is not a reader.
+  - Narrowed, not decided: `GetCityReputationMapInfoRsp` (PRO-97). 7.2 replaced the two city
+    lists: 1 is a list of a new message keyed by a reputation reward type enum (`LEVEL` 1,
+    `QUEST` 2, `EXPLORE` 3, `HUNTING` 4) holding two uint32 lists (4, 5). The map model's fill
+    (0x14AF97800) keys a dictionary by the type and keeps 4 and 5 as two sets; its red dot checks
+    (0x14AF97000, 0x14AF97120) test a city in the set the boolean argument picks, and the area
+    check (0x14AF97490) asks the false set for the city and the true set for each of its child
+    ids. The bools 2, 10 and 3 go to the model's 0x18, 0x19 and 0x1A, whose getters have no code
+    caller. Mapping needs new base types and the server's fill, a design this pass did not make.
+  - Not settled, no reader: `ChapterStateNotify` 8 and 11 (PRO-164). The handler's deferred
+    path only clones the notify for a later replay; both bools go to debug toasts and neither
+    uint32 is read. `ExpeditionActivityDetailInfo` 2 and 6 (PRO-182): the activity's detail getter
+    (0x14ED53F10) has no code caller and no logic class takes the expedition page views.

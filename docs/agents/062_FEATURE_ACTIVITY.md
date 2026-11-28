@@ -4301,3 +4301,5 @@ entry, set through admin):
   `the_detail_reports_region_progress_apart_from_its_goal` and
   `the_active_index_counts_only_the_regions_sent`; in-game check under
   FEA-273, not run.
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ExpeditionActivityDetailInfo` 2 and 6 retried; the activity's detail
+  getter has no code caller in the 7.2 client, so `cur_challenge_id` stays unmapped.

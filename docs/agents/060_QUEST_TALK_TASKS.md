@@ -1477,3 +1477,6 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   and fills no `dialog_set`, so `CoopChapter.finish_dialog_list` stays empty). Test
   `a_dialog_save_echoes_both_ids_with_success_and_stores_nothing`, seen failing on a `todo!()` stub
   first. One in-game check added on QST-135, not run.
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): the 7.2 `CoopChapter` carries `lock_reason_list` at 11 and its
+  ending counts the other way round (`finished_end_count` 15, `total_end_count` 8), read from the
+  co-op page; no server change, the reasons and counts already sent now reach the page.

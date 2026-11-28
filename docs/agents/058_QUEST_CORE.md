@@ -1843,3 +1843,5 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   message, not at `Quest` 10. v72 now maps all four, so the fail counts the server already fills
   reach the client in both messages, as official 3.4 sends them, and the human question "Quest
   fail counts on 7.2" no longer has a premise (PRO-92, QST-209).
+- [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `ChapterStateNotify` 8 and 11 retried from the handler's deferred
+  path; it only replays the notify, so no reader of either uint32 exists and PRO-164 stays blocked.

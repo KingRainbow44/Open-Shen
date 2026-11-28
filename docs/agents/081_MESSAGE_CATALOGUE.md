@@ -2152,7 +2152,7 @@ Missing or partial messages across every component, the ones a player hits in no
 29. `DungeonPlayerDieNotify`, `DungeonReviseLevelNotify` (world-dungeon, game): `murderer_entity_id`, `revise_level` and `scene_level` are unmapped: no killer entity, no level revise for the client. `DungeonDataNotify`'s map keys are unverified (no 7.2 `DungeonDataType`). `DungeonCandidateTeamInviteNotify.valid_deadline_time_sec` (14), `DungeonRestartReq` (7857) and `DungeonRestartInviteReplyReq` (27209) were recovered.
 30. Gallery score notifies (world-play): `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`, `GalleryBrokenFloorFallNotify` have no 7.2 type, so Fleur Fair, Wind Flora and the bullet game show no per-hit score.
 31. `CoinCollectChooseSkillReq` (feature-activity): the coin collect skill choice has a 7.2 type but no id. `GalleryStopNotify.reason` was recovered (14).
-32. Play nested fields (world-play): three `SceneGalleryLuminanceStoneChallengeInfo` counts are unmapped; `FallPlayerBrief` and `LuminanceStoneChallengeGallerySettleInfo` have no 7.2 type.
+32. Play nested fields (world-play): `FallPlayerBrief` has no 7.2 type; `LuminanceStoneChallengeGallerySettleInfo` has one, but no 7.2 command carries it (009, 11-27-2026 22:21:02).
 33. `TowerMonthlyCombatRecord` (feature-tower): nested in the handbook reply, maps only `most_reveal_avatar_list`: the damage, kill and skill pairs never reach a 7.2 client.
 
 ### Exploration, crafting, codex and wishes
