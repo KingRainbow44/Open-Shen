@@ -50,4 +50,5 @@ deduction pages, the quest notifies and the quest save part.
   recovered post-3.4 content moves, and on a pack with the post-3.4 fail combs those steps read
   `LOGIC_OR` and fail on one content.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
-  first's finish, the player extracted and restored, and the login notifies carry the parent.
+  first's finish, the player extracted and restored, and the login notifies carry the parent; and
+  the resources fixture pack's accept row finish exec running after the step's own.
