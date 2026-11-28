@@ -1044,7 +1044,9 @@ achievements) under the feature each proves:
 - [ ] `ELEMENT_REACTION` (29 7.2 rows): no 3.4 type and no watcher row, all 29 are
   `RoleCombatExtraLevelTargetExcelConfigData` targets; out of this crate's scope.
   Blocked on client recovery (Progress, 11-26; QST-240): 082 now runs the Theater's acts, but who
-  counts such a target and what its params mean is still not recovered.
+  counts such a target and what its params mean is still not recovered. 082 round 5 recovered
+  the params (a set of reaction kinds and a count) and found no native client reader, so the
+  count is the server's; which message reports the progress is still open (082 open question 27).
 - [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
   `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
 - [x] `WatcherEventTypeNotify`: tests, then the handler.

@@ -8698,7 +8698,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - [x] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
-  - blocked: client recovery (who counts a `TRIGGER_ELEMENT_REACTION` target and what its params mean: the 7.2 version dump has no Theater level, target or reaction message, and no 7.2 database was open to read the client's target code; 061 "`ELEMENT_REACTION`")
+  - blocked: client recovery (which message reports a target's progress to the client: the params are a set of reaction kinds and a count, the 7.2 client has no native reader of the target table so the count is the server's, and no Theater message names a target; 082 open question 27, 061 "`ELEMENT_REACTION`")
   - see also: FUT-11
 
 ### 9.26 Achievements
