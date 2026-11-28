@@ -506,8 +506,8 @@ post-3.4, so no official rule says when or in which list they are sent (Open que
 
 - `AvatarChangeCostumeReq { avatar_guid, costume_id }`: 0 resets to default; otherwise owned and
   `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
-  `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054); `CostumeChanged`
-  is not emitted yet (an event outside this module). world-scene sends `AvatarChangeCostumeNotify` with the entity info to
+  `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054), and emits
+  `CostumeChanged`. world-scene sends `AvatarChangeCostumeNotify` with the entity info to
   `Recipient::World` for every costume change, on the field or not (it reacts to
   `Changed<AvatarSceneInfo>`; official `FashionComp::notifyCostumeChange` notifies the world
   whatever the avatar's place, and the 7.2 dressing room waits for it), so co-op partners see it.
@@ -524,10 +524,10 @@ post-3.4, so no official rule says when or in which list they are sent (Open que
   `ITEM_USE_GAIN_FLYCLOAK`, both on gain in 7.2) add to `Wardrobe` and send
   `AvatarGainCostumeNotify` or `AvatarGainFlycloakNotify`; a glider needs its
   `AvatarFlycloakExcelConfigData` row, as official `addFlycloak` does. `CostumeObtained` and
-  `FlycloakObtained` are not emitted yet. An owned costume leaves `Wardrobe` untouched, so
-  nothing is re-saved. The default glider (official `getDefaultFlycloakId`, 140001) counts as
-  owned without being listed in `Wardrobe.flycloaks`, which official `onLogin` adds it to; the
-  owned list sent and `hasFlycloak` include it.
+  `FlycloakObtained` are not emitted: nothing reads them. An owned costume leaves `Wardrobe`
+  untouched, so nothing is re-saved. The default glider (official `getDefaultFlycloakId`,
+  140001) counts as owned without being listed in `Wardrobe.flycloaks`, which official `onLogin`
+  adds it to; the owned list sent and `hasFlycloak` include it.
 - Each `Login` unlocks every `isDefaultUnlock` costume not yet owned through `unlock_costume`
   (official `tryAddDefaultUnlockCostume` calls `addCostume`). The game's login drops every packet
   the login hooks push, so on a fresh login the client learns of them only from the burst's
@@ -751,7 +751,7 @@ one); the item already worn by this avatar, a weapon whose `weaponType` differs 
 avatar's, and a weapon worn by another avatar while this one has none are `FAIL`. Takeoff
 (official `takeOffEquip`): the weapon is `EQUIP_CAN_NOT_WAKE_OFF_WEAPON`, an unknown or empty slot
 `FAIL`. Trial avatars wear only their `TrialEquip` and trial equipment goes on no one else
-(`Retcode::FAIL`), once `trial.rs` exists. Not built: official refuses an item whose `useLevel` is
+(`Retcode::FAIL`, `trial.rs`). Not built: official refuses an item whose `useLevel` is
 above the player level (619), which no 7.2 weapon or artifact row sets; `isEquipSwitchClosed`
 (142) is never closed here.
 
@@ -772,8 +772,8 @@ World-side checks are the seam's (`seam/equip.rs`), in official order: `isCurAva
    player in the world for each returned avatar (official `Avatar::notifySceneTeam`), the weapon's
    entity id from world-scene's `OnField.weapon_id` until 048's `respawn_weapon_gadget` exists.
 
-Not built yet: a react system that re-runs `rebuild_equip` for wearers of items whose `Weapon` or
-`Reliquary` changed (055 upgrades), so world-combat recalculates without this module knowing why.
+055's weapon and artifact upgrades call `rebuild_equip` and `write_scene_info` on the wearer
+directly (`item/weapon.rs` `changed`, `item/relic_upgrade.rs`), so no react system is needed.
 
 ### Property and ability sources (`props.rs`)
 
@@ -1273,47 +1273,20 @@ Unit tests, in the file they cover:
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
 
-In-game checks, recorded on each file in `crates/open-shen-player-core/src/avatar/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (1, Account, login and the player) under the
+feature each proves:
 
-- [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
-  sword on the field and in the weapon screen (needs `WeaponRow.gadget_id` from 017 and 032's
-  born handler).
-- [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
-  traveler's level 1 base HP, ATK and DEF.
-
-- [ ] **In-game:** obtain an avatar through a command; it appears in the character list at level
-  1 holding its starting weapon. Obtain it again; a constellation item appears in the bag.
-- [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
-  Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
-- [ ] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
-  constellation item is added and the card screen shows no transfer item.
-- [ ] **In-game:** raise a level 90 avatar at full ascension with Masterless Stella Fortuna; it
-  reaches 95, then 100 for two more, the attributes page shows the new level, and the cap shown
-  matches.
-- [ ] **In-game:** unlock a weapon skin, put it on two sword users; both show the skin on the
-  field, and a catalyst user cannot select it.
-- [ ] **In-game:** unlock a trace effect and apply it; the effect shows on the field.
-- [ ] **In-game:** reach rank 36 by command and open the expedition screen; five expeditions can
-  run at once.
-- [ ] **In-game:** level an avatar with experience books, then ascend it; the level, the new cap
-  and the stats on the attributes page update, and Mora drops by the shown cost.
-- [ ] **In-game:** upgrade a talent and unlock a constellation; the talent level and the
-  constellation screen update, and a third constellation shows a +3 talent level.
-- [ ] **In-game:** resonate the traveler with another element at a statue; the traveler's skills
-  change to that element and keep their own levels when switching back.
-- [ ] **In-game:** equip a weapon held by another avatar; the two avatars swap weapons and both
-  attribute pages change.
-- [ ] **In-game:** equip a four-piece artifact set; both set bonuses show as active.
-- [ ] **In-game:** change an avatar's outfit and wing glider; the model and the glider change,
-  and a co-op partner sees the new glider.
-- [ ] **In-game:** send an avatar on a four hour expedition, wait it out (or advance server time),
-  claim it; the reward is added and the avatar is free again.
-- [ ] **In-game:** send two characters on expeditions at once; both show as dispatched, and both
-  can be collected after their time.
-- [ ] **In-game:** reach friendship level 10 with an avatar by command and claim the reward; the
-  name card is unlocked.
-- [ ] **In-game:** accept a quest that grants a trial avatar; it joins the party with its trial
-  weapon and leaves after the quest step.
+- `obtain.rs`: ACC-126, ACC-127.
+- `props.rs`: ACC-142.
+- `level.rs`: ACC-131, ACC-133, ACC-135.
+- `skill.rs`: ACC-137, ACC-138.
+- `depot.rs`: ACC-149.
+- `equip/mod.rs`: ACC-139.
+- `skin.rs`: ACC-155, ACC-157, ACC-266.
+- `fashion.rs`: ACC-154, ACC-265.
+- `fetter.rs`: ACC-160.
+- `expedition.rs`: ACC-162, ACC-163, ACC-165.
+- `trial.rs`: ACC-169.
 
 ## References
 
@@ -1387,10 +1360,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `crates/open-shen-player-core/src/avatar/skill.rs`.
   - [x] M4: skill upgrade, talent unlock and extra levels in `skill.rs`; the open configs are
     017's `OpenConfigTable`, resolved into the `Talent` source by `props.rs`.
-- [ ] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
-  - [x] M4: all four and `equip_change_notify`; trial equipment and the react system on 055
-    upgrades are still open.
-- [ ] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
+- [x] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
+  - [x] M4: all four and `equip_change_notify`.
+  - [x] Trial equipment (`trial.rs`), and 055's weapon and artifact upgrades re-running
+    `rebuild_equip` on the wearer directly (`item/weapon.rs` `changed`, `item/relic_upgrade.rs`)
+    instead of a react system.
+- [x] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
   - [x] The depot list, costumes, friendship exp, levels, entries and rewards, expeditions
     (start, timer, call back, reward).
   - [x] The 7.2 start list: `requested_starts` and `start_all`, several expeditions per request.
@@ -1402,9 +1377,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] Flycloaks (`AvatarWearFlycloakReq` with the 7.2 guid list, `unlock_flycloak`,
     `AvatarGainFlycloakNotify`, the owned list) and the friendship refresh on quest, point,
     level and promote changes.
-  - [ ] The platform-exclusive glider rules (079#platform-exclusive-gliders); the
-    `PlayerEventKind` variants `FetterLevelUp`, `CostumeObtained`, `CostumeChanged`,
-    `ExpeditionStarted`, `ExpeditionFinished` (`event.rs`, outside this branch's scope).
+  - [x] The `PlayerEventKind` variants `FetterLevelUp`, `CostumeChanged`, `ExpeditionStarted`
+    and `ExpeditionFinished`. `CostumeObtained` and `FlycloakObtained` are not added: nothing
+    reads them.
+  - [ ] The platform-exclusive glider rules (079#platform-exclusive-gliders).
 - [x] `trial.rs`: tests, then grants and removal. Built:
   `crates/open-shen-player-core/src/avatar/trial.rs`.
 - [x] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
@@ -1416,13 +1392,14 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] the extra level: `check_extra_level`, `extra_level` and the `AvatarExtraLevelUpgradeReq`
     handler in `crates/open-shen-player-core/src/avatar/level.rs`, the rows in 017's
     `AvatarTables.extra_levels`.
-  - [ ] In-game fixes (11-23-2026): `AvatarChangeCostumeNotify` for an off-field avatar too;
+  - [x] In-game fixes (11-23-2026): `AvatarChangeCostumeNotify` for an off-field avatar too;
     `SceneWeaponInfo.weapon_skin_id` from `scene_weapon`, tests first.
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
     on load. Open: the first caller and the 057 and 062 contract. The quest caller waits on
-    059's unrecovered `LOCK_MIRROR_AVATAR_TEAM` (059 Progress 11-22).
+    059's unrecovered `LOCK_MIRROR_AVATAR_TEAM` (059 Progress 11-22,
+    079#post-34-quest-talk-and-watcher-server-types).
 - [x] `props.rs`: `special_energy`, the gauge size and burst cost of Mavuika's and Skirk's
   bursts in `Base` (045's special energy design), with its test.
 - [x] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`. Built:
@@ -1436,7 +1413,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] `ItemRenameAvatarReq` with the item rename audit closed: `check_item_rename`,
     `rename_with_item`, 017's `renameItemID` and `renamePreQuestID`.
   - [ ] The rename audit, its cooldown and the resets (an operator channel, 079#avatar-rename-mails).
-- [ ] Record the in-game items; run the full gate.
 
 ## Open questions
 
@@ -2281,3 +2257,28 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   fields, only this one is not an official 3.4 field. Test
   `the_weapon_skin_data_lists_each_skin_with_its_wearers_and_no_expiry`, seen failing first; the
   in-game check under ACC-156, not run.
+- [11-28-2026] (07:40:34) Coverage sweep of the 27 open items against main
+  (`docs/plan-sweep-056-033-032`). No item is a GAP, so no code changed.
+  - STALE, the 19 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under ACC-126 to ACC-169, where their state lives. The list now names the catalogue
+    features per file. Two had no catalogue copy and moved there unticked: the four-piece set
+    (ACC-142) and five expeditions from rank 36 (ACC-162).
+  - DONE, `equip/mod.rs`: trial gear in `trial.rs`
+    (`trial_gear_stays_out_of_the_bag_and_off_other_avatars`); 055's upgrades rebuild the
+    wearer's equip source directly (`item/weapon.rs` `changed`, `item/relic_upgrade.rs`,
+    `refining_a_worn_weapon_grants_the_new_refinement_s_affix_params`; ACC-118's worn weapon
+    check ticked), so the react system is dropped.
+  - DONE, the depot, fashion, fetter and expedition task's events:
+    `an_exp_add_that_moves_the_level_tells_the_watchers_once`,
+    `a_costume_change_raises_costume_changed_and_sends_no_skill_info_itself`,
+    `each_avatar_sent_out_tells_the_watchers`,
+    `an_expedition_the_timer_finishes_tells_the_watchers`.
+    STALE, `CostumeObtained` and `FlycloakObtained`: no watcher, quest or feature reads them.
+  - DONE, the 11-23 in-game fixes: world-scene `an_off_field_costume_change_sends_one_notify_too`,
+    player-core `the_worn_skin_rides_on_the_scene_weapon_until_taken_off` (ACC-153, ACC-266).
+  - STALE, "Record the in-game items; run the full gate": the checks live in the catalogue and
+    every change runs the gate.
+  - BLOCKED, kept open: the platform-exclusive weapon affixes (079 "Platform exclusive weapon
+    affixes") and gliders (079 "Platform exclusive gliders", ACC-285); `mirror.rs`'s first caller
+    (059's unrecovered `LOCK_MIRROR_AVATAR_TEAM`, 079 "Post-3.4 quest, talk and watcher server
+    types"); the rename audit and resets (079 "Avatar rename mails").
