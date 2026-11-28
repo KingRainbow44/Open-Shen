@@ -144,8 +144,6 @@ mod tests {
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
-    const MELT: ReactionType = ReactionType(3);
-
     #[derive(Component)]
     struct TestOwner(Entity);
 
@@ -168,7 +166,7 @@ mod tests {
         ReactionReport {
             target,
             trigger: EntityId::from_raw(scene.entity_id(trigger)),
-            reaction: MELT,
+            reaction: ReactionType::MELT,
         }
     }
 
@@ -199,7 +197,7 @@ mod tests {
         let triggered = ElementReactionTriggered {
             target: monster,
             source: avatar,
-            reaction: MELT,
+            reaction: ReactionType::MELT,
             source_uid: Some(OWNER),
             by_avatar: true,
         };
