@@ -51,10 +51,14 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Activity {
         return;
     }
+    let id = event.watcher_id.id;
+    let data = world.resource::<GameData>().0.clone();
+    if data.activity().watchers.get(id).is_none() {
+        return;
+    }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    let id = event.watcher_id.id;
     let Some(activity) = world.resource::<ActivityIndex>().watcher(id) else {
         return;
     };
@@ -160,13 +164,9 @@ pub(crate) fn watcher_info(
     player: Entity,
     activity: ActivityId,
     id: u32,
-) -> ActivityWatcherInfo {
+) -> Option<ActivityWatcherInfo> {
     let data = &world.resource::<GameData>().0;
-    let total = data
-        .activity()
-        .watchers
-        .get(id)
-        .map_or(1, |row| row.progress);
+    let total = data.activity().watchers.get(id)?.progress;
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -179,13 +179,13 @@ pub(crate) fn watcher_info(
         progress.map_or(0, |progress| progress.cur)
     };
 
-    ActivityWatcherInfo {
+    Some(ActivityWatcherInfo {
         watcher_id: id,
         cur_progress: cur,
         total_progress: total,
         is_taken_reward: taken,
         ..ActivityWatcherInfo::default()
-    }
+    })
 }
 
 /// A save from before the finished set: a watcher saved at its total loads as finished.
@@ -284,9 +284,12 @@ fn replaceable_settle_num(config: &WatcherConfig, change: &ExhibitionChange) -> 
 }
 
 fn send_watcher(world: &mut World, player: Entity, activity: ActivityId, id: u32) {
+    let Some(info) = watcher_info(world, player, activity, id) else {
+        return;
+    };
     let notify = ActivityUpdateWatcherNotify {
         activity_id: activity.0,
-        watcher_info: Some(watcher_info(world, player, activity, id)),
+        watcher_info: Some(info),
         ..ActivityUpdateWatcherNotify::default()
     };
     send_to(world, player, notify);
@@ -448,7 +451,8 @@ mod tests {
         let id = WatcherId::new(WatcherKind::Activity, WATCHER);
         assert!(watcher::progress(&harness.world, harness.player, id).is_none());
         assert!(harness.record(BANNER).finished_watchers.contains(&WATCHER));
-        let info = watcher_info(&harness.world, harness.player, ActivityId(BANNER), WATCHER);
+        let info =
+            watcher_info(&harness.world, harness.player, ActivityId(BANNER), WATCHER).unwrap();
         assert_eq!((info.cur_progress, info.total_progress), (1, 1));
     }
 
@@ -484,8 +488,32 @@ mod tests {
         harness.progress(0);
 
         assert!(harness.sent_of::<ActivityUpdateWatcherNotify>().is_empty());
-        let info = watcher_info(&harness.world, harness.player, ActivityId(BANNER), WATCHER);
+        let info =
+            watcher_info(&harness.world, harness.player, ActivityId(BANNER), WATCHER).unwrap();
         assert_eq!((info.cur_progress, info.total_progress), (1, 1));
+    }
+
+    #[test]
+    fn progress_of_a_watcher_with_no_row_reaches_no_one() {
+        let mut harness = Harness::open(BANNER);
+        let player = harness.player;
+        let id = WatcherId::new(WatcherKind::Activity, ROWLESS_WATCHER);
+        let config = WatcherConfig {
+            trigger: TypeName::Known(WatcherTriggerType::GachaNum),
+            params: ["", "", "", "", ""].map(Box::from),
+            progress: 1,
+        };
+        watcher::add(&mut harness.world, player, id, &config);
+        harness.sent();
+
+        harness.progress(0);
+
+        assert!(notified(&mut harness, ROWLESS_WATCHER).is_empty());
+        assert!(live(&harness, ROWLESS_WATCHER));
+        let finished = harness.record(BANNER).finished_watchers;
+        assert!(!finished.contains(&ROWLESS_WATCHER));
+        let info = watcher_info(&harness.world, player, ActivityId(BANNER), ROWLESS_WATCHER);
+        assert!(info.is_none());
     }
 
     fn reset(_: &WatcherConfig, _: &()) -> Option<Step> {
@@ -539,7 +567,7 @@ mod tests {
         let kind = WatcherTriggerType::GachaNum;
         watcher::report_with(&mut harness.world, player, kind, &(), reset);
         harness.settle();
-        let info = watcher_info(&harness.world, player, ActivityId(BANNER), WATCHER);
+        let info = watcher_info(&harness.world, player, ActivityId(BANNER), WATCHER).unwrap();
         harness.progress(0);
 
         assert_eq!((info.cur_progress, info.total_progress), (1, 1));

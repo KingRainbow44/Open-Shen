@@ -41,7 +41,7 @@ pub(crate) fn activity_info(
             .watchers
             .iter()
             .filter(|&&id| watchers.get(id).is_some_and(|w| !w.is_disuse));
-        live.map(|&id| watcher_info(world, player, activity, id))
+        live.filter_map(|&id| watcher_info(world, player, activity, id))
             .collect()
     };
 
