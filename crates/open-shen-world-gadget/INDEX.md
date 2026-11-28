@@ -179,6 +179,7 @@ monster weapons and the monster death pipeline.
   `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.
   A gadget only its interact row drives (`Consume`) answers `CONSUME`, as official; a row's
   `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` puts the gadget's chain in `InteractPlan.chain_buff`.
+  `InteractReward::item_limit` gives the seam the reward's official output limit code.
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
   with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP

@@ -4,7 +4,9 @@ mod check;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{InterOpType, InteractType, Retcode};
-use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, ItemCount, Uid, Vec3};
+use open_shen_types::{
+    ConfigId, DropId, EntityId, GadgetId, GroupId, ItemCount, ItemLimitType, Uid, Vec3,
+};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
@@ -101,6 +103,24 @@ pub enum InteractReward {
         items: Vec<ItemCount>,
         limit: ItemLimit,
     },
+}
+
+impl InteractReward {
+    /// The official output limit code the grant counts against; a chest's own is not built.
+    pub const fn item_limit(&self) -> ItemLimitType {
+        let limit = match self {
+            Self::None => return ItemLimitType::NONE,
+            Self::Drop { owner_items, .. } => *owner_items,
+            Self::Items { limit, .. } => *limit,
+        };
+
+        match limit {
+            ItemLimit::None | ItemLimit::Chest => ItemLimitType::NONE,
+            ItemLimit::BlossomChestDrop => ItemLimitType::BLOSSOM_CHEST_DROP,
+            ItemLimit::Gather => ItemLimitType::GATHER,
+            ItemLimit::EnvAnimal => ItemLimitType::ENV_ANIMAL,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
