@@ -4150,6 +4150,9 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears as
     the script's gadget 70210106. Open it with at least 20 Original Resin; the resin drops by 20,
     the rewards reach the bag once and the chest fades.
+  - [ ] **In-game:** at the same blossom, with under 20 Original Resin and no Condensed Resin,
+    defeat its monsters and try to claim; the claim is refused, the resin count is unchanged and
+    the chest stays.
 - [x] **WLD-234** Condensed, Fragile or Transient Resin, or the day's resin price in Primogems,
   claims a blossom three times where it stands in for 20 Original Resin.
   - unit-tested: world-gadget
@@ -7551,6 +7554,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-54** Domain objectives: `ENTER_DUNGEON` (on the loading screen's end), `FINISH_DUNGEON` and `FAIL_DUNGEON` (the settle, also read from the recorded last settle in the login refresh, outside that dungeon) and `FINISH_TOWER_LEVEL` (no 7.2 quest uses it).
   - unit-tested: player-quest `dungeon_contents_count_their_own_dungeon_and_event`, `a_dungeon_entered_stays_unsettled_until_its_settle_or_another_scene`, `a_recorded_settle_counts_only_in_the_login_refresh_and_outside_the_dungeon`, `a_settle_is_recorded_and_the_login_refresh_clears_it`, `a_quest_started_inside_the_login_refresh_ignores_the_recorded_settle`, `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, `finish_tower_level_matches_its_floor_and_level`, `the_tower_content_is_official_and_needs_its_plugin`; game `only_a_dungeon_entry_counts_as_a_dungeon`
   - [ ] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry step ticks on the loading screen's end and the next objective shows.
+  - [ ] **In-game:** clear a domain the current quest step asks for (`FINISH_DUNGEON`); the step completes, and the result screen still opens with its rewards without stalling on the settle countdown.
 - [x] **QST-55** Activity objective `ACTIVITY_TRIGGER_UPDATE` (with feature-activity): exactly the activity and key; refreshed to the record's count while it is opening.
   - unit-tested: player-quest `an_update_adds_1_only_for_its_activity_and_key`, `an_update_content_without_exactly_two_params_never_steps`, `an_update_content_refreshes_to_the_record_s_count_while_opening`
   - [ ] **In-game:** with activity 2017 scheduled as in feature-activity's fungus checks, accept the quest whose step waits on `ACTIVITY_TRIGGER_UPDATE` [2017, 4008106], in chat `fungus capture <id>` for every fungus of camp 1, then relog; the step finishes after the relog and not before.
