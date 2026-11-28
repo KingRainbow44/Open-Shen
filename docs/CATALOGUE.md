@@ -2068,6 +2068,7 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `EntityAuthorityChangeNotify` giving the camp's monsters to the guest's peer, the guest's
     screen shows them still fighting, and they stay on the guest after the host resumes.
   - [x] **In-game:** in co-op with the gate trace on, both players stand idle for a minute with a
+    - FAIL 2026-11-27 V8-1: on MAIN74 the first run gave the camp to the guest 2.07 s after the stop (to both peers), but the host's relog after the resume handed it back to peer 1 in a notify sent to the host only, and 45 s later to peer 2 in one sent to the guest only; the rerun stayed on the guest.
     hilichurl camp in view but out of its reach; the trace shows no `EntityAuthorityChangeNotify`
     for the camp while both clients keep pinging.
   - [x] **In-game:** in co-op with the gate trace on, the host draws a monster that summons into
@@ -5328,7 +5329,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `engaged_players_include_a_player_this_monster_killed_last`
   - [x] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits; the
     host kills the hilichurl and the guest gets its drops too.
-  - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
+  - [x] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
     waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
     still gets its drop.
 - [x] **WLD-310** Alerts are ignored for a monster whose AI config is missing or friendly
@@ -5444,7 +5445,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_steps_no_watcher`, `the_predicates_read_the_kills_attack_tag`
   - [x] **In-game:** with achievement 82229 unfinished, defeat monster 23021101 (its ability holds
     the watcher's mixin with no predicates); the Achievements menu shows 82229 complete.
-  - [ ] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
+  - [x] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
     kill; achievement 82229 completes for both players.
 
 ### 5.4 Monster routes
