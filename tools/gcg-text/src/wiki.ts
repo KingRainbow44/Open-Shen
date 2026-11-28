@@ -43,7 +43,7 @@ export function infoboxEffect(wikitext: string): string | undefined {
     return effect === "" ? undefined : effect;
 }
 
-/** Adds `wiki` to each card or skill whose description is empty or kept a placeholder. */
+/** Fills each card or skill text gap from the wiki, or lists its 7.2 namesakes instead. */
 export async function fillGaps(
     entries: TextEntry[],
     cache: WikiCache
@@ -55,6 +55,12 @@ export async function fillGaps(
         const gap = entry.description?.includes("$[") ?? true;
         const listing = CATEGORY[entry.kind];
         if (!gap || entry.name === undefined || listing === undefined) {
+            continue;
+        }
+
+        const sameName = namesakes(entries, entry);
+        if (sameName.length > 0) {
+            entry.sameName = sameName;
             continue;
         }
 
@@ -75,6 +81,17 @@ export async function fillGaps(
     }
 
     return filled;
+}
+
+function namesakes(entries: TextEntry[], entry: TextEntry): number[] {
+    return entries
+        .filter(
+            (other) =>
+                other !== entry &&
+                other.kind === entry.kind &&
+                other.name === entry.name
+        )
+        .map((other) => other.id);
 }
 
 /** A skill's character card name, for skill pages titled `<skill> (<character>)`. */

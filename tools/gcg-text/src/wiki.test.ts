@@ -120,3 +120,40 @@ it("looks up the wiki only for cards and skills whose 7.2 text leaves a gap", as
         undefined
     ]);
 });
+
+it("skips the wiki for a gap entry whose name another entry of its kind carries, naming them", async () => {
+    const root = await tempDir();
+    await writeJson(join(root, "meta", "cat_Character_Card_Skills.json"), [
+        "Attacking Momentum"
+    ]);
+    const offline: WikiRequest = async (params) => {
+        throw new Error(`unexpected request ${JSON.stringify(params)}`);
+    };
+    const entries: TextEntry[] = [
+        {
+            kind: "card",
+            id: 1,
+            name: "Attacking Momentum",
+            description: "Deals 1 DMG."
+        },
+        {
+            kind: "skill",
+            id: 86043,
+            name: "Attacking Momentum",
+            description:
+                "After an opposing character is defeated: gain 2 stacks."
+        },
+        { kind: "skill", id: 86044, name: "Attacking Momentum" },
+        { kind: "skill", id: 86045, name: "Attacking Momentum" }
+    ];
+
+    const filled = await fillGaps(entries, { root, request: offline });
+
+    expect(filled).toBe(0);
+    expect(entries.map((entry) => [entry.wiki, entry.sameName])).toEqual([
+        [undefined, undefined],
+        [undefined, undefined],
+        [undefined, [86043, 86045]],
+        [undefined, [86043, 86044]]
+    ]);
+});

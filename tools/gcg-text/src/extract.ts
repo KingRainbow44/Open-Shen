@@ -27,6 +27,8 @@ export interface TextEntry {
     /** Placeholders and templates left as written: `$[D__KEY__ELEMENT]`, `#{REALNAME[..]}`. */
     unresolved?: string[];
     wiki?: WikiEffect;
+    /** Other ids of this kind and name, set on a gap the wiki then skipped. */
+    sameName?: number[];
 }
 
 /** One entry per card game row carrying text, sorted by kind then id. */
