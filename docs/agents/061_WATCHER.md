@@ -2649,3 +2649,10 @@ achievements) under the feature each proves:
     ring) and the 51 battle pass activity kinds waiting on their 062 plays (QST-181). The commits
     since sweep 3 (11-27 21:10) add no producer for a 3.4 kind without an entry: the Stygian
     Onslaught and Theater work raise only post-3.4 kinds, if any.
+- [11-28-2026] (09:32:35) Coverage sweep of the 6 open items against main
+  (`docs/plan-sweep-022-018-065-013-061-030-014-008`). No GAP, so no code changed.
+  - BLOCKED, kept open as the 08:20 sweep left them: `ELEMENT_REACTION` (QST-240), the
+    server-mode post-3.4 types and their parent item (QST-145), the routes and leaves waiting on
+    their producers (QST-146) and the 51 battle pass activity kinds (QST-181). The commits merged
+    since 08:20 (the Theater, mist trial, tower and dungeon settle fixes, the home galleries) add
+    no producer for a kind still without an entry or route.
