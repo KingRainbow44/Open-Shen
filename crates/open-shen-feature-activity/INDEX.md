@@ -23,10 +23,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
-  amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`, the Irodori's
+  amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`
+  (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
+  `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
-  indexes); pinned by
+  indexes), the sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin`
+  and `OpActivityRecordBin`; pinned by
   `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
@@ -59,9 +62,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
   time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
   every stage row with its open flag and record, resent at the daily refresh.
-- `src/chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, finished
-  maps and teach flag in `ChessDetailBin`, the detail, the content close exec, `check_enter_dungeon`
-  for the candidate team, `start_chess` for the console's entry and the GM map and level calls.
+- `src/chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, exp,
+  finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
+  `check_enter_dungeon` for the candidate team, `start_chess` for the console's entry and the GM
+  map and level calls; chess exp (item 129) obtained while open, capped by the days'
+  `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, and the post-3.4 ones matched by
   name), `eval_group` (a cond starts from its server `defaultState`, else the OR stand-in),
@@ -217,7 +222,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
-- `src/op.rs`: The sign-in and bonus requests with a command id, answered as not open or empty.
+- `src/op.rs`: Op activity schedules from the pack and `OpActivities` (official
+  `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
+  schedule, its bonus count reset each reset day, `OpActivityDataNotify`, the 60 s refresh timer
+  re-sending it and the sign-in tags when a window moves, and for the game seam's
+  reward statues and blossom chests `pick_op_bonus` (official `tryGetMaxDropCountIn*`),
+  `over_double_limit` (official `checkDropBonus`'s 698) and `use_op_bonus` (the extra rolls
+  counted, `OpActivityUpdateNotify`); the bonus activity requests answer not open.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -242,6 +253,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
   exec's row), `take_score_reward` and `take_all_score_rewards`.
+- `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
+  the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
+  auto sign-in at login, the daily refresh, a level up and the refresh timer,
+  `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts and the trial avatar reward are the game seam's.
@@ -268,7 +283,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/treasure_seelie.rs`: The `TREASURE_SEELIE` kind's region groups (official
   `TreasureSeelieActivity`, reduced): each region of the record's schedule registers its chest
   group through 058's `RegisterDynamicGroup` from its `openDay` (079), again at each login and
-  daily refresh, all unregistered at settle. Coins, chests, orbs and the detail are not built.
+  daily refresh, all unregistered at settle. `on_chest_opened` (official `onChestOpenEvent`, from
+  the game seam): a listed chest of the earliest open region not yet done is recorded, and its
+  last one finishes the region, moves `TREASURE_SEELIE_DONE_REGION` and rechecks the conds.
+  Coins, orbs and the detail are not built.
 - `src/trial_avatar.rs`: The `TRIAL_AVATAR` kind (official `TrialAvatarActivity`): the detail
   lists each index of the schedule row with its reward and passed and received flags;
   `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`
@@ -311,5 +329,5 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `battle_challenge_succeeded`, `race_settled` (a race's best score), `WinterCampReads` (a
   group's gadgets, the explore's total), the detail, and `opening_winter_camp` for 053.
   Snowmen, gifts, wishes and rewards are not built.
-- `tests/pack.rs`: Real-pack tests of the 7.2 activity tables and 5049's cond group, run with
-  `OPEN_SHEN_TEST_PACK`.
+- `tests/pack.rs`: Real-pack tests of the 7.2 activity tables, 5049's cond group and the 7.2
+  sign-in and op activity rows, run with `OPEN_SHEN_TEST_PACK`.

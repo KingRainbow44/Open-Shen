@@ -26,7 +26,8 @@ and info hooks, and the moderation callout.
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
   block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
-  `on_general_reward_taken`.
+  `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
+  `on_chest_opened`.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `MistTrialSelectAvatarAndEnterDungeonReq` and
@@ -310,14 +311,16 @@ and info hooks, and the moderation callout.
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
   `statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),
-  `statue::op_activity_drop_count` for an op activity claim, the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
+  feature-activity's `pick_op_bonus` for an op activity claim (its ratio as the rolls, one roll
+  and no spend past `over_double_limit`, the bonus spent by `use_op_bonus` after the grant's
+  item notifies; without feature-activity `FAIL` for an uncovered source, else not open), the statue's drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll,
   `check_loose`, then `pay` (a Primogem claim counted as the day's resin purchase), `grant` under
   `DUNGEON_STATUE_DROP`, `GadgetAutoPickDropInfoNotify` with what was granted (official's statue
   drop reason shows it) and `statue::apply`; a `Start` op only checks.
   A blossom chest takes world-gadget's `blossom_chest` path the same way (`OPEN_CHEST`):
   `reachable`, `blossom_chest::check`, open state 45 set if closed (official `interactCheck`),
   `blossom_chest::plan`, `check_cost` (any item refusal `RESIN_NOT_ENOUGH`, as official;
-  Primogems as the statue's), `blossom_chest::op_activity_drop_count` for an op activity claim,
+  Primogems as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim,
   the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
   `GADGET_NOT_INTERACTIVE`. A boss chest outside dungeons takes world-gadget's `boss_chest` path
@@ -548,7 +551,8 @@ and info hooks, and the moderation callout.
   `TrialGrant::TrialAvatarActivity` as the entry team (one already lent is reused; when one
   fails all are taken back and the scene loses its trial context, so a win marks nothing),
   recalled on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's
-  creator into `DungeonSettleNotify`.
+  creator into `DungeonSettleNotify`; a login standing in a `TrialAvatar` scene (a relogin)
+  gets `TrialAvatarInDungeonIndexNotify` with its index.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into

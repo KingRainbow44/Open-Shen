@@ -210,9 +210,18 @@ opts in, since many galleries survive a death; the dungeon holding the gallery s
 `GALLERY_INTERRUPT_NOT_OWNER`, more than one player `GALLERY_INTERRUPT_ONLY_ON_SINGLE_MODE`, row
 says not interruptible `GALLERY_CANNOT_INTERRUPT`; else `stop(ClientInterrupt)`, then the Rsp.
 
-`BackRebornGalleryReq { gallery_id }`: transfer the player to the revive point's position (group,
-config id from the row or set by Lua `SetGalleryRevivePoint`; a `points` entry of that group's
-script, official `BaseGallery::findGalleryRevivePoint`).
+`BackRebornGalleryReq { gallery_id }` (`handlers.rs`, official `onBackRebornGalleryReq` then
+`BaseGallery::backRevivePoint`), in official order: no current scene or no gallery row `FAIL`; no
+gallery of that id in the scene, or one not running (a prepare counts), `GALLERY_NOT_START`; a
+player mid-transfer, or a revive point that does not resolve, does nothing and succeeds; else
+`begin_transfer` to the point (group and config id from the row or Lua `SetGalleryRevivePoint`, a
+`points` entry of that group's script, official `findGalleryRevivePoint`) in the current scene,
+`TransferReason::GalleryBack`, then `EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT` on the control group
+with the requester's uid, the point's group and its config id as params 1 to 3. A refused transfer
+is its retcode. Official's earlier branch, an active gallery scene transfer awaiter's own reborn
+point, has no counterpart: Open Shen builds no awaiter. `BackRebornGalleryRsp` has no base or 7.2
+command, so the request is a notify handler and nothing answers it. Tests: the move and the event,
+the refusals, and the two silent cases; the client side is WLD-330's in-game check.
 
 Reborn point: while a gallery with a revive point is `Started`, it sets the scene's 041
 `ReviveOverride { pos, rot, slot: ReviveSlot::AfterLastValid }` from that point (on entering
@@ -413,8 +422,7 @@ Galleries:
   `set_revive_point`.
 - Not built: the row's
   `groupId` registration (no 7.2 gallery group is `dynamic_load`, so official's call is a no-op
-  on this data), `BackRebornGalleryReq` (no command id in base or 7.2, and 041 has no
-  `GALLERY_BACK` transfer reason), the sword way and vintage hunting start checks (activities).
+  on this data), the sword way and vintage hunting start checks (activities).
 - `on_quit_mp_mode(world, host)` is official `onQuitMpMode`: 033's `quit_now` (official
   `internalQuitMpMode`) calls it after the mode flag notify and before the quit notify, and every
   gallery of the host's current scene, a prepare included, stops with `StopReason::None` and the
@@ -1640,7 +1648,7 @@ player's current scene.
 
 Handled: `InterruptGalleryReq`, `GetAllSceneGalleryInfoReq` (the running galleries of the
 player's scene that hold the player); 7.2 sends them on 29535 and 346 (009).
-`BackRebornGalleryReq` has no command id; `MultistagePlayFinishStageReq` and the kinds' own
+`BackRebornGalleryReq` (base 1878, 7.2 2858) is handled as a notify, its reply having no command; `MultistagePlayFinishStageReq` and the kinds' own
 requests come with their tasks.
 
 Sent: `GalleryPreStartNotify`, `GalleryStartNotify`, `GalleryStopNotify`,
@@ -1778,8 +1786,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] `gallery/mod.rs`: lifecycle tests against stub groups, then `start`, `stop`, timers,
   automatic stops, `SceneGalleryInfoNotify` coalescing.
 - [x] `handlers.rs`: interrupt and info; the gallery `ReviveOverride` in `gallery/revive.rs`.
-- [ ] `BackRebornGalleryReq`, once the request has a command id and 041 a `GALLERY_BACK`
-  transfer reason.
+- [x] `BackRebornGalleryReq` (base 1878, 7.2 2858) with 041's new `GALLERY_BACK` transfer
+  reason.
 - [x] Ability groups on start and stop, as built under "Ability groups".
 - [x] `start_home`, the kinds' `can_start` and `on_player_enter`, and `any_running`, for 052
   and 050.
@@ -2067,3 +2075,12 @@ None.
 - [11-27-2026] (22:21:02) `fix/proto-v72-field-recovery-batch-445` (009): `SceneGalleryLuminanceStoneChallengeInfo` maps
   `kill_monster_count` 4, `kill_special_monster_count` 3 and `clean_mud_count` 8, so the counts
   the kind already fills reach the HUD; the settle info has a 7.2 type but no 7.2 command carries it.
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `BackRebornGalleryReq` is
+  7.2 2858 (`gallery_id` 4), base command 1878; WLD-330 now waits only on 041's `GALLERY_BACK`
+  transfer reason. The 7.2 gallery restart 24472 is a post-3.4 request no plan handles.
+- [11-28-2026] WLD-330 on `feat/recovered-id-behaviours`: `BackRebornGalleryReq` (2858) as
+  official `onBackRebornGalleryReq` and `BaseGallery::backRevivePoint` (Lifecycle), over 041's new
+  `TransferReason::GalleryBack` (83). Registered as a notify, since `BackRebornGalleryRsp` has no
+  command; official's gallery scene transfer awaiter branch has no counterpart. The harness gained
+  `notify` and the control script a recorder for `EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT`. Tests
+  seen failing on `todo!()` first. In-game checks under WLD-330, not run.

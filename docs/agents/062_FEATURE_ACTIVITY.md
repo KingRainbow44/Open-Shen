@@ -22,8 +22,9 @@ Builds `crates/open-shen-feature-activity` (plugin name `feature-activity`): the
 the activity calendar, per-player activity records and their lifecycle, cond groups, activity
 watchers and their reward claims, scores and score rewards, a table of activity kinds that all
 share one base behaviour, the joins to world-side play (galleries, dungeons) through events and
-intents, the builder hook through which a compose-your-own server adds its own kinds, and stubs
-for the operation activities (sign-in, bonus and op activities, login rewards).
+intents, the builder hook through which a compose-your-own server adds its own kinds, the sign-in
+and op activity schedules from the pack with the player's sign-in records and op activity bonus
+counts, and stubs for the rest of the operation activities (bonus activities, login rewards).
 Every official activity type is listed under Data. None gets its own logic here, as the human
 ruled for limited-time activities, except where a `ScriptLib` binding needs it (human,
 2026-11-21: every `ScriptLib` function; the priority overrides this scope for calendar batches;
@@ -114,7 +115,8 @@ crates/open-shen-feature-activity/
   src/play.rs          PlaySettle, PlaySource, PlayOutcome, on_play_settled, StartGallery
   src/info.rs          ActivityInfo and ActivityScheduleInfo builders
   src/handlers.rs      request handlers
-  src/op.rs            sign-in, bonus and op activity stubs
+  src/op.rs            op activity schedules, bonus counts, the refresh timer, bonus activity stubs
+  src/sign_in.rs       sign-in schedules, records, auto sign-in and claims
   src/stubs.rs         stub answers for the requests of undesigned activity kinds
   src/save.rs          ACTIVITIES PersistEntry
   src/exhibition.rs    Exhibitions, the recovered key and series tables, PendingExhibition,
@@ -657,24 +659,155 @@ settle no open activity owns is dropped at `trace!`. Going into a world-side pla
 intent: `StartGallery` here, `EnterDungeon` from player-core. Nothing in the base pushes either;
 kinds do.
 
-### Operation activities (stubs)
+### Operation activities (`op.rs`, `sign_in.rs`)
 
 Sign-in, bonus activities, op activities (`OpActivityExcelConfigData`, double drops) and login
-rewards have client tables but their schedules are server-side and absent (Data). `op.rs`
-answers so menus do not hang:
+rewards have client tables; their schedules were official database tables (079). Sign-in and op
+activity schedules come from two optional pack overlay tables (018), seeded empty, which the game
+reads itself, as each official gameserver loaded `t_sign_in_schedule_config` and
+`t_op_activity_schedule_config` (agent). They are no multi calendar kind, so no operator entry
+overrides them (Open questions).
 
-- `SignInInfoReq` (28108) to `SignInInfoRsp { sign_in_info_list: [] }` with retcode 0. The
-  7.2 client sends it only for a sign-in entry of `OpActivityStateNotify`, which nothing sends
-  yet (Tasks).
-- `GetSignInRewardReq` to `GetSignInRewardRsp { retcode: OP_ACTIVITY_NOT_OPEN }`.
-- `BonusActivityInfoReq` to an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq` to
+```json
+// Server/SignInSchedule.json, key scheduleId; configId is the SignInPeriodExcelConfigData row
+{ "scheduleId": 1001001, "configId": 1001,
+  "beginTime": "2026-01-01T00:00:00Z", "endTime": "2026-02-01T00:00:00Z" }
+// Server/OpActivitySchedule.json, key scheduleId; activityId is the opActivityId
+{ "scheduleId": 201001, "activityId": 201,
+  "beginTime": "2026-01-01T00:00:00Z", "endTime": "2026-02-01T00:00:00Z" }
+```
+
+```rust
+// open-shen-resources excel/op_activity.rs, ActivityTables::op
+pub struct OpActivityTables {
+    pub sign_in_schedules: Table<SignInScheduleRow>,
+    pub op_activity_schedules: Table<ActivityScheduleRow>, // activityId is the opActivityId
+    pub sign_in_conds: Table<SignInCondRow>,      // SignInCondExcelConfigData
+    pub sign_in_days: MultiTable<SignInDayRow>,   // SignInDayExcelConfigData by ConfigId
+    pub op_activities: Table<OpActivityRow>,      // OpActivityExcelConfigData, bonusValue
+}
+// feature-activity sign_in.rs: official SignInRecord, by schedule id
+pub(crate) struct SignInRecord { sign_in_count: u32, last_sign_in: UnixMillis, reward_days: Vec<u32> }
+#[derive(Component)] pub(crate) struct SignIns(BTreeMap<u32, SignInRecord>);
+pub(crate) fn refresh_and_notify(world: &mut World, player: Entity);   // checkRefreshScheduleAndTryNotify
+// feature-activity op.rs: official OpActivityRecord, by schedule id
+pub(crate) struct OpActivityRecord { use_bonus_count: u32, last_refresh: UnixMillis, bonus_drops: u32 }
+#[derive(Component)] pub(crate) struct OpActivities(BTreeMap<u32, OpActivityRecord>);
+pub enum OpBonusSource { Dungeon(DungeonId), Blossom(u32) }
+pub struct OpBonus { pub schedule_id: u32, pub drop_count: u32 }
+pub fn pick_op_bonus(world: &mut World, player: Entity, source: OpBonusSource)
+    -> Result<OpBonus, Retcode>;                                       // tryGetMaxDropCountIn*
+pub fn over_double_limit(world: &World, player: Entity, bonus: OpBonus) -> bool; // checkDropBonus 698
+pub fn use_op_bonus(world: &mut World, player: Entity, bonus: OpBonus); // addUseBonusCount, recordDropBonus
+```
+
+Rules (official 3.4, agent reading):
+
+- Load (official `load`, `rewriteDb*Config` and `checkDb*Config`): a schedule id given twice
+  (reported as a duplicate) or an end not after its begin fails the pack load on any row. Rows
+  whose end has passed at load (the system clock, so a later admin offset brings none back) are
+  then dropped, and only the rest are checked: a sign-in `configId` with no
+  `SignInCondExcelConfigData` row, an op `activityId` with no `OpActivityExcelConfigData` row, or
+  two op schedules of one activity whose windows overlap fail the load.
+- Open means `begin <= now < end` (official `findActive*Schedules`), on the world's wall clock.
+- Sign-in records (official `PlayerSignInComp`, agent reading): `checkRefreshSchedule` drops the
+  record of a schedule no longer open and adds an empty one for each open schedule, conds
+  unchecked, then auto signs in every record. It runs at login (no notify; the burst sends the
+  tags), at the daily refresh, before a claim and on the 60 s timer; the last three send
+  `OpActivityStateNotify` when anything changed. A level up runs only the auto sign-in
+  (`checkIsAnyOpActivityCanOpenAndNotify`) and notifies on a change; official's quest, parent
+  quest, avatar level and obtain avatar events do the same, but no cond they move is built.
+- Auto sign-in (official `tryAutoSignIn`): nothing when no reset lies between the last sign-in
+  and now (official `isSameDay` with the time offset; here player-core's `DailyRules`, one way as
+  everywhere else in the repository, `boundaries_crossed(last, now) == 0`, q270); else the next
+  day count
+  needs its `SignInDayExcelConfigData` row and the conds; then the count grows by one and the
+  last sign-in is now. A new record (last sign-in 0) signs at once.
+- `OpActivityStateNotify` (20380) in the login burst at rank 2700, sent even when empty: one tag
+  `{config_id, op_activity_type: 1, has_reward}` per record whose schedule row exists and whose
+  conds hold, `has_reward` while fewer days are claimed than signed. Bonus activity tags (type 2)
+  and `finished_bonus_activity_id_list` stay empty.
+- `SignInInfoReq` (official `getCurOrNextSignInInfo`, records as they stand): with any record,
+  each whose conds hold (official `scheduleRecordToClient`: the record's count, last sign-in in
+  seconds and claimed days, the window, the days, `is_cond_satisfied`); with none, every schedule
+  open at the next begin or end after now, conds unchecked, `is_cond_satisfied` false
+  (`scheduleConfigToClient`). Each lists one `SignInData` per day row of the config in
+  `DayCount` order with its non-empty rewards.
+- `GetSignInRewardReq` (official `doGetSignInReward`, after `checkRefreshScheduleAndTryNotify`),
+  in order: no record `SIGN_IN_RECORD_NOT_FOUND` (1506); no schedule or no day row of the
+  config `NOT_FOUND_CONFIG` (5); a day past the count signed `FAIL`; a claimed day
+  `SIGN_IN_REWARDED` (1510); the bag check's code (`check_grant`). Conds are not checked, as
+  official. Then the day is recorded, the rewards granted under `SIGN_IN_REWARD`, and the tags
+  sent once every signed day is claimed; the response carries the record's `SignInInfo`.
+- Conds (official `isOpenCondSatisfied`): `SIGN_IN_COND_PLAYER_LEVEL` holds at player level >=
+  param 1; padding entries are dropped at load and a typed entry without params is unmet (and
+  fails the whole list, official "cond.param_list is empty"); any other 3.4 type (quest, parent
+  quest, avatar level, avatar count; no 7.2 row uses one) is unmet. Every 7.2 row has one typed
+  entry, so official's cond combination (`evaluateLogicComb`) is not read.
+- Op activity records (official `PlayerOpActivityComp::checkRefreshScheduleAndBonusCount`): the
+  record of a schedule no longer open goes, each open schedule whose activity has an
+  `OpActivityExcelConfigData` row gets one, and a record with a reset between its last refresh
+  and now has its spent count and extra rolls zeroed. It runs at login, the daily refresh, on the 60 s timer and before a
+  bonus pick; the timer, the pick and the daily refresh send `OpActivityDataNotify` on a change,
+  a level up always (official `notifyAllData`). Official's `onDailyRefresh` sends it always; here
+  player-core's refresh at spawn is handled after `on_login` has refreshed, and the burst (or,
+  for a new player, the burst after born) already carries it, so a refresh with nothing to change
+  sends nothing. A live reset always changes an open record, so only an empty list is not resent.
+- `OpActivityDataNotify` (1348) in the login burst at rank 4900, sent even when empty: one
+  `OpActivityInfo` per record (activity id, schedule id, begin, end) with
+  `bonus_info.left_bonus_count` the activity's `bonusValue` less today's spent count, 0 at most.
+- Double drops (official `tryGetMaxDropCountInDungeon` and `tryGetMaxDropCountInBlossom`), for
+  the game seam's reward statue and blossom chest claims at `OP_ACTIVITY` cost after their cost
+  check: the bonuses covering the dungeon (`SOURCE_TYPE_DUNGEON`) or the chest's refresh id
+  (`SOURCE_TYPE_BLOSSOM`), none `FAIL`; over the records with bonus left today, each covering
+  bonus in the activity's `bonusList` (a dungeon one only at player level >= `openLevel`) with
+  the highest `bonusRatio`, the earliest schedule end on a tie. Its ratio is the claim's drop
+  rolls; with none, `OP_ACTIVITY_BONUS_NOT_FOUND` (9301) if any record had bonus left, else
+  `OP_ACTIVITY_NOT_OPEN`. After the grant and its item notifies the seam spends it
+  (`addUseBonusCount`), and `OpActivityUpdateNotify` (4670) carries that schedule's info, not
+  sent when the schedule or activity row is gone (official `notifyScheduleUpdate`). 7.2's
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only the two.
+- Daily double limit (official `PlayerItemComp::checkDropBonus` with `buildDropBonusParam`, source
+  op activity, config the schedule's activity): the extra rolls taken today by the activity's
+  records (`bonus_drops`, official `SingleBonusRecord.bonus_count` per activity, kept here per
+  schedule and summed) plus this claim's ratio less one; past twice the day cap
+  (`LIMIT_CONST_VALUE_DAY_BONUS_COUNT`, 3 in official 3.4 data, a constant here since the pack has
+  no `ItemLimitConstValueData`, 079 "Item output limits") or twice the activity's `bonusValue`, the claim answers 698
+  internally: it still pays, rolls once and spends no bonus (official `if (is_use_bonus && ret !=
+  698)`). Both official forbid switches (`BONUS_OUTPUT_SWITCH_ONE` and `_TWO`) are on in 3.4 data
+  and are not modelled; between the cap and twice the cap official only raises an alarm. With the
+  7.2 rows (every ratio 2, every `bonusValue` 3) it never triggers. A claim with a single roll
+  skips it.
+- Without feature-activity the seam answers an `OP_ACTIVITY` claim `FAIL` for a dungeon or refresh
+  id no bonus row covers and `OP_ACTIVITY_NOT_OPEN` otherwise, as before this change.
+- The refresh timer: one 60 s wall timer per player from its first login in the world (official
+  `refresh_op_activity_timer_` and `op_activity_timer`, both 60 s), so a window edge reaches an
+  online player within a minute.
+- `BonusActivityInfoReq` answers an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq`
   `OP_ACTIVITY_NOT_OPEN`.
-- `GetOpActivityInfoReq` to an empty `GetOpActivityInfoRsp`, waiting on its 7.2 command id the
-  same way.
-- Login rewards (official mails sent on login inside a window) send nothing.
-
-Nothing is saved for them. When a plan designs them, each becomes a calendar-driven record of its
-own next to `Activities`.
+- Not built: bonus activities, `GetOpActivityInfoReq` (no 7.2 command id), login reward mails,
+  official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
+  for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
+- Departure from official: official `isSameDay` is symmetric, so a clock moved back across a
+  reset signs a day and refills the bonuses again; here neither happens until the clock passes
+  the last sign-in's or refresh's reset day. Only an admin clock move (`time shift`, then `time
+  reset`) or a host clock step tells the two apart.
+- Client recovery: the 7.2 `SignInInfo` carries `is_cond_satisfied` at 13, and the 7.2
+  client's `SignInInfoRsp` handler keeps only the infos with it set; its bool at 3 stays
+  unmapped. The 7.2 `OpActivityInfo` has a `repeated uint32` at 4 with no 3.4 counterpart, which
+  the client copies into its bonus activity model next to the left count; left empty, since the
+  double drop claim does not read it. Static analysis of the 7.2 client: the model's list is read
+  in one place, the row builder of the operation bonus artifact domain page (0x14BE58690), which
+  takes each bonus dungeon's first entry point and, with that point still locked, shows a second
+  marker when the point is in the list (scene point ids; with the point unlocked or not listed,
+  the list changes nothing). The claim paths read only the activity id and left count off the
+  model, and the bonus rows from `OpActivityBonusExcelConfigData`: the dungeon pick (0x14A753FF0,
+  `SOURCE_TYPE_DUNGEON` and `SOURCE_TYPE_RELIQUARY_DUNGEON` rows listing the dungeon) and the
+  blossom pick (0x14A7545B0, `SOURCE_TYPE_BLOSSOM` rows), each taking the highest ratio among
+  records with bonus left; the event pages read the left count, end time and change flag. The 7.2
+  `SignInDayExcelConfigData` has no rows for configs 10014 to 10019, so their infos carry no
+  days; official also caps the days at `SignInCondExcelConfigData`'s total day count, a
+  scrambled 7.2 key (`JCDDGMCHOIN`, 7 on every row) that is not read.
 
 ### Undesigned activity requests (`stubs.rs`)
 
@@ -2227,6 +2360,43 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   `the_signal_groups_register_while_the_activity_is_open`. Whether a registered group loads and
   its Lua runs is an in-game check on each file's index entry.
 
+### Treasure seelie region chests (`treasure_seelie.rs`, agent, QST-181)
+
+Official `TreasureSeelieActivity::onChestOpenEvent`, for battle pass mission 76608
+(`TRIGGER_TREASURE_SEELIE_DONE_REGION` `5091`, `5091001`, `6`); no 7.2 activity watcher uses the
+kind.
+
+```rust
+// resources: TreasureSeelieRegionRow gains, read through 018's `FLCEHMHBBLC` alias
+pub chest_config_id_list: Vec<ConfigId>,
+// treasure_seelie.rs
+pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId);
+```
+
+- Save: `TreasureSeelieDetailBin { map<uint32, TreasureSeelieRegionBin> regions = 1; }` keyed by
+  region id, `TreasureSeelieRegionBin { repeated uint32 opened_chests = 1; bool is_done = 2; }`
+  (official `RegionData`'s opened chest set and done flag).
+- The active region (official `getActiveRegion`): the lowest `openDay` region of the record's
+  schedule that is open and not done. Open is official's server-only
+  `OPEN_TREASURE_SEELIE_REGION` exec; `openDay` at most the schedule's day stands in, as for the
+  region groups above (`079#activity-group-loading-execs`).
+- `on_chest_opened`, with the player's opening `TREASURE_SEELIE` record: a chest of the active
+  region's `chestGroupId` whose config id is in its `chestConfigIdList` joins the opened set;
+  the region is done once every listed chest is in it, which reports the leaf with (activity,
+  schedule, region) and rechecks the conds (official `updateAllConds`). Any other chest, or no
+  active region, changes nothing. Official also resends the info, which has no detail here.
+- `TRIGGER_TREASURE_SEELIE_DONE_REGION` (official `TreasureSeelieDoneRegionWatcher`, a
+  `ServerWatcher`): p0 the activity, p1 the schedule, p2 the region, all equal, sets progress 1.
+  061's `HANDLERS` gains its `Leaf` entry.
+- The seam's `ChestOpened` (world-gadget) goes to the world owner's `on_chest_opened`, the
+  player official's chest open event reaches (as the watcher seam's).
+- Tests (`treasure_seelie.rs`): `opening_every_chest_of_the_active_region_moves_its_mission_once`,
+  `a_chest_of_another_region_or_group_moves_nothing`,
+  `the_next_region_is_active_once_the_first_is_done`, `a_closed_treasure_seelie_counts_no_chest`;
+  resources
+  `a_treasure_seelie_region_reads_the_scrambled_chest_group_key` reads the list; player-watcher's
+  leaf test. The seam route is wiring, checked in-game (FEA-365).
+
 ### Slab camp rotation (`channeller_slab.rs`)
 
 Official `ChannellerSlabActivity::onTakeGeneralRewardEvent`, fed by 048's `GeneralRewardTaken`
@@ -2763,9 +2933,9 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
 
 - Save: `ChessDetailBin { uint32 level = 1; repeated uint32 finished_maps = 2;
   bool is_teach_dungeon_finished = 3; bool is_content_closed = 4; }` in `save.proto`, the
-  finished maps ascending (official's `std::set`). Official's exp, daily obtained exp, coin and
-  punish end stay out: only the play's settle, its reward items (virtual items 129 and 130) and
-  leaving a running play write them.
+  finished maps ascending (official's `std::set`); the exp and daily obtained exp are under
+  "Chess exp and level" below. Official's coin and punish end stay out: only the play's settle,
+  its coin reward (virtual item 130) and leaving a running play write them.
 - `on_start`: level 1 on the detail the opening execs left, so a record opened on or after the
   close day stays closed (official `onStart`). A new schedule starts a fresh record, which stands
   in for official `onClear`.
@@ -2776,7 +2946,7 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `is_content_closed` once and resends the info (official `execAction` and `closeContent`); 017's
   `NewActivityActionType` gains `CloseChessContent`. Other actions fall to the base.
 - `on_daily_refresh`: resends the info (official `onDailyRefresh`).
-- `detail`: `chess_info` with the level, exp 0, the finished maps, the teach flag,
+- `detail`: `chess_info` with the level, the exp, the finished maps, the teach flag,
   `content_close_time` the begin of day `max_day + 1` from the record's begin (official
   `getContentCloseTime`; day 15 on 7.2 data) and `is_content_closed`. 7.2's
   `ChessActivityDetailInfo` has no `obtained_exp`, `available_exp` or `punish_over_time`.
@@ -2801,13 +2971,13 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   else `... refused: <retcode>`. Each needs the opening record (`FAIL`, official GM's -1). `finishmap`:
   no map row `FAIL`, else the map joins the set, a teach map sets the flag, and the info is
   resent. `clearmap`: empties the set and the flag, resends. `level`: 0 or above `max_level`
-  `FAIL`, else sets the level and resends (official also zeroes the exp). The GM's play
+  `FAIL`, else sets the level, zeroes the exp and resends. The GM's play
   subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`) wait on the play.
 - Retcodes: types gains `CHESS_TEACH_MAP_FINISHED` 9183, `CHESS_TEACH_MAP_UNFINISHED` 9184,
   `CHESS_PREV_MAP_UNFINISHED` 9188 and `CHESS_MAP_LOCKED` 9189.
 - Not built, with the play (WLD-388, 079): `onDungeonSettle` (a won chess dungeon's map and teach
-  flag), `addExp` (the schedule rows' cumulative `expUpLimit`, level-ups by `expToNext`), the coin
-  (virtual items 129 and 130, `fillActivityCoinInfo`), `dealPunish` and the play's level reads.
+  flag), the coin (virtual item 130, `fillActivityCoinInfo`), `dealPunish` and the play's level
+  reads. `addExp` is built (below).
   053 still binds the play's names on official's no-play failure.
 - Tests (`chess.rs`): `a_started_record_is_level_one_and_its_detail_shows_the_close_day`,
   `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`,
@@ -2820,6 +2990,43 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`;
   034's `chess_parses_each_action_and_refuses_a_bad_line` and the `actdungeon` parser's chess line.
   In-game: FEA-345.
+
+### Chess exp and level (`chess.rs`, agent, QST-181)
+
+Official `addVirtualItem`'s item 129 and `ChessActivity::addExp`, for battle pass mission 75703
+(`TRIGGER_CHESS_REACH_LEVEL` `6`). Only the play's rewards grant item 129 in official, so on main
+a grant (`give 129 <n>`) is its only source.
+
+```rust
+// player-core: AppliedVirtual gains ChessExp (item 129), obtained like the treasure map token
+// resources: ChessLevelRow gains exp_to_next, ChessScheduleRow exp_up_limit (both named in 7.2)
+// chess.rs
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);
+fn add_exp(world: &mut World, player: Entity, count: u32);
+/// Official `getRemainExp`: every day's `expUpLimit` up to today, less what those days took.
+fn remain_exp(tables: &ChessTables, detail: &ChessDetailBin, day: u32) -> u32;
+```
+
+- Save: `ChessDetailBin` gains `uint32 exp = 5; map<uint32, uint32> daily_obtained_exp = 6;`
+  (official `exp_` and `daily_obtained_exp_map_`, keyed by day index from 1).
+- `on_player_event`: item 129 obtained goes to `add_exp` with the player's opening `CHESS`; none
+  open loses it (official logs and stops). The count is capped at `remain_exp` of the schedule's
+  day (day 0, before the begin, has none); nothing past the cap is added. Official reports only
+  the capped count as obtained; the grant here reports what it was given, as the token does.
+- `add_exp` (official, in order): exp grows by the count; a level with no row stops there; while
+  exp reaches the level's `expToNext`, at the highest level exp is clamped to `expToNext` and the
+  loop ends, else the level rises and exp drops by the old level's `expToNext` (a missing next row
+  ends it). The day's obtained exp then grows by the count, a changed level reports the leaf with
+  the new level, and the info is resent.
+- `TRIGGER_CHESS_REACH_LEVEL` (official `ChessLevelWatcher`, a `ServerWatcher` on
+  `ChessLevelUpEvent`): adds 1 when the new level is at least p0. 061's `HANDLERS` gains its
+  `Leaf` entry; no refresh, so a level held before the mission is added does not count.
+- The detail's `exp` reads the saved exp; GM `chess level` now zeroes it, as official.
+- Tests (`chess.rs`): `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`,
+  `chess_exp_is_capped_at_the_days_limits_so_far`,
+  `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`,
+  `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`
+  reads the two columns; player-core's classify test; player-watcher's leaf test. In-game: FEA-366.
 
 ### Fleur fair and Irodori (not built, 053 batch 20)
 
@@ -3035,8 +3242,14 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   it is registered with feature-activity alone, no dungeon plugin needed. The settle keys the
   index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
   rows give each index its own dungeon, so both agree.
-- Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (no 7.2 command,
-  PRO-308); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
+- `TrialAvatarInDungeonIndexNotify` (7.2 27918), official `PlayerTrialAvatarComp::onLogin`: a
+  login hook of the game seam (`seam/trial_avatar.rs`) sends it to a player whose current scene
+  still holds the `TrialAvatar` context, with that context's index. Only a relogin to a held
+  player can stand in such a scene (a fresh login has no scene yet); the entry that follows
+  resumes outside the dungeon, as 041's `Resume` does. Official sends it nowhere else, so a plain
+  dungeon entry sends none. Neither the 7.2 nor the 7.0 client handles the notify (009 11-28).
+  Test: the login sends the index inside the trial scene and nothing elsewhere.
+- Not built: the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
   rows' own `triggerConfig` watchers, which no 7.2 activity lists; the post-3.4 training steps.
   The trial loadouts follow 056's reduced build (`079#trial-avatar-loadouts`); schedules are the
   operator's calendar (`079#activity-schedules-and-conditions`).
@@ -3287,6 +3500,20 @@ message ExhibitionsCompBin { repeated ExhibitionBin exhibitions = 1; }   // asce
 message ExhibitionBin { uint32 id = 1; uint32 replaceable = 2; uint32 accumulable = 3; }
 ```
 
+Two more parts, scope `Player`, schema 1, each on the player entity with `changed` on its
+component: `feature-activity/sign-ins` holds `SignIns` (official `PlayerSignInCompBin`) and
+`feature-activity/op-activities` holds `OpActivities` (official `PlayerOpActivityCompBin`); a
+record of a schedule the pack no longer opens is dropped at the next refresh, as official.
+
+```proto
+message SignInsCompBin { repeated SignInRecordBin records = 1; }             // ascending schedule id
+message SignInRecordBin { uint32 schedule_id = 1; uint32 sign_in_count = 2;
+  uint64 last_sign_in_ms = 3; repeated uint32 reward_days = 4; }            // days in claim order
+message OpActivitiesCompBin { repeated OpActivityRecordBin records = 1; }     // ascending schedule id
+message OpActivityRecordBin { uint32 schedule_id = 1; uint32 use_bonus_count = 2;
+  uint64 last_refresh_ms = 3; uint32 bonus_drops = 4; }
+```
+
 ## Events and intents
 
 Published (events, mechanism 1): `ActivityStarted { uid, activity_id, schedule_id }`,
@@ -3327,7 +3554,8 @@ handler, for example `SeaLampFlyLampReq`, `SalesmanDeliverItemReq`, `StartEffigy
 `FlightActivityRestartReq`.
 
 Sent: `ActivityScheduleInfoNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
-`ActivityCondStateChangeNotify`, the matching responses.
+`ActivityCondStateChangeNotify`, `OpActivityStateNotify` and `OpActivityDataNotify` (the login
+burst, then on a change), `OpActivityUpdateNotify` (a spent bonus), the matching responses.
 
 Orderings: a watcher claim sends the item notifies, then `ActivityUpdateWatcherNotify`, then any
 `ActivityCondStateChangeNotify`, then the response. A calendar change sends
@@ -3360,7 +3588,9 @@ settled.
 | `LuminanceStoneChallengeStageExcelConfigData` | present, 5 rows, named (`stageId`, `bundleID`, `dayIndex`) | the luminance kind's stage track |
 | `Fungus`, `FungusCamp`, `FungusBase`, `FungusTrainingDungeon`, `FungusPlotDungeon` excel | present, 10, 5, 1, 10 and 6 rows, named | the fungus fighter kind (`fungus_fighter.rs`) |
 | `Server/ActivitySchedule` | overlay, seeded empty (pack format 2.17) | pack calendar entries, read by multi (036) |
-| `SignInPeriod`, `SignInDay`, `SignInCond`, `OpActivity`, `BonusActivity` excel | present | not read; stubs |
+| `SignInCondExcelConfigData`, `SignInDayExcelConfigData`, `OpActivityExcelConfigData` | present, 21, 105 and 13 rows; the cond's total day count is scrambled (`JCDDGMCHOIN`); no day rows for configs 10014 to 10019 | sign-in conds and day rewards, op activity bonus counts (`op.rs`) |
+| `Server/SignInSchedule`, `Server/OpActivitySchedule` | overlay, seeded empty (pack format 2.18) | sign-in and op activity windows, read by the game (`op.rs`) |
+| `SignInPeriod`, `BonusActivity` excel | present | not read; stubs |
 
 `Server/ActivitySchedule` row, key `scheduleId` (018 format):
 
@@ -3549,8 +3779,40 @@ Unit tests:
   `a_record_past_its_end_refuses_claims_before_the_first_calendar`,
   `activity_info_leaves_out_a_settled_record`,
   `activity_info_leaves_out_a_record_past_its_end_before_the_first_calendar`.
-- `op.rs`: `sign_in_info_answers_an_empty_list`, `bonus_activity_info_answers_an_empty_list`,
-  `sign_in_and_bonus_rewards_answer_not_open`.
+- `sign_in.rs`: `an_open_schedule_gains_a_record_and_a_closed_one_loses_its_own`,
+  `a_record_signs_in_once_per_reset_day`, `a_clock_moved_back_a_day_signs_nothing_new`,
+  `no_day_is_signed_past_the_last_day_row_or_with_the_conds_unmet`,
+  `a_claim_of_an_unsigned_or_already_claimed_day_is_refused`,
+  `a_claim_without_a_record_or_a_day_row_is_refused`,
+  `a_sign_in_tag_names_each_record_whose_conds_hold`,
+  `a_tag_has_a_reward_while_a_signed_day_is_unclaimed`, `a_level_cond_without_params_is_unmet`,
+  `a_window_opens_at_its_begin_and_closes_at_its_end`,
+  `an_open_sign_in_lists_its_window_record_and_each_day_reward_in_day_order`,
+  `with_records_only_those_whose_conds_hold_are_listed`,
+  `with_no_record_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`,
+  `sign_in_info_answers_an_empty_list`, `logging_in_signs_day_one_and_claiming_it_adds_its_reward`,
+  `the_daily_refresh_signs_the_next_day_and_resends_the_tags`,
+  `a_level_up_meeting_the_cond_signs_in_and_resends_the_tags`, `sign_ins_survive_a_relog`,
+  `sign_ins_part_matches_the_golden_bytes`.
+- `op.rs`: `an_open_schedule_of_a_known_activity_gains_a_record_and_a_new_day_resets_its_count`,
+  `an_open_op_activity_lists_its_window_and_the_bonus_count_left`,
+  `a_dungeon_claim_takes_the_highest_ratio_its_level_reaches`,
+  `an_equal_ratio_takes_the_schedule_ending_first`, `a_blossom_claim_ignores_the_open_level`,
+  `a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses_as_official`,
+  `spending_a_bonus_counts_it_until_the_daily_refresh`, `a_clock_moved_back_a_day_resets_no_bonus`,
+  `spending_a_bonus_counts_its_extra_rolls`,
+  `a_double_drop_past_twice_either_daily_cap_is_refused_and_a_single_roll_never`,
+  `op_activity_records_survive_a_relog`,
+  `op_activities_part_matches_the_golden_bytes`,
+  `a_sign_in_opening_mid_session_sends_its_tag_at_the_next_minute`,
+  `an_op_activity_closing_mid_session_resends_the_data_and_a_quiet_minute_nothing`,
+  `bonus_activity_info_answers_an_empty_list`, `bonus_rewards_answer_not_open`,
+  `the_burst_ranks_match_the_game_table`;
+  `tests/pack.rs` `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`.
+  Game seam `interact.rs`: `an_op_activity_statue_claim_rolls_twice_and_notifies_the_bonus_after_the_items`
+  (with feature-activity), `without_feature_activity_a_covered_claim_is_not_open_and_an_uncovered_one_fails`
+  (without); the client side of the claims is in-game (DUN-96, WLD-397).
+  Resources `excel/op_activity.rs` covers the overlay loads.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
 
@@ -3568,10 +3830,10 @@ entry, set through admin):
   after it passes the activity shows as ended without relogging.
 - [ ] **In-game:** open the bonus page from the menu; it shows nothing to claim and the client
   does not hang.
-- [ ] **In-game:** waits on the `OpActivityStateNotify` task: with a sign-in schedule open, log
-  in; right after `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108
-  answered by `SignInInfoRsp` on 27018 with an empty body (retcode 0, empty list), and no
-  sign-in page hangs.
+- [ ] **In-game:** add the FEA-364 sign-in row (schedule 1001001, config 1001) to the pack,
+  restart the game server and log in on a player at level 10 or above; right after
+  `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108 answered by
+  `SignInInfoRsp` on 27018 listing schedule 1001001 (retcode 0), and no sign-in page hangs.
 - [ ] **In-game:** open an undesigned activity's menu and press its buttons; it loads empty, the
   buttons answer with the activity-closed message, and nothing hangs.
 - [ ] **In-game:** schedule an activity whose `DAYS_LESS` cond expires, play past that day, then
@@ -3641,11 +3903,15 @@ entry, set through admin):
   `set_cond_state`, login burst hook.
   - [ ] The handlers whose request has no 7.2 command id: `GetActivityScheduleReq`,
     `ActivityTakeAllScoreRewardReq`, `GetOpActivityInfoReq`; they wait on those ids.
-  - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs`.
-  - [ ] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
-    does, login first, once sign-in schedules are designed
-    (`079#sign-in-bonus-and-op-activity-schedules`). Until then the 7.2 client never sends
-    `SignInInfoReq`.
+  - [x] `SignInInfoReq` on 28108, with `sign_in_info_answers_an_empty_list` in `op.rs` (no
+    schedule open or next; FEA-364 lists them).
+  - [x] Send `OpActivityStateNotify` (20380) where official `notifyAllOpActivityTagBriefInfo`
+    does, login first: the login burst at 2700 (Operation activities).
+  - [x] The `Server/SignInSchedule` and `Server/OpActivitySchedule` overlays (018), their reads
+    and checks, `SignInInfoRsp` and `OpActivityDataNotify` from them (FEA-364).
+  - [x] Sign-in records, auto sign-in and claims; op activity bonus counts and the double drops
+    of 050's statues and 069's blossom chests; the 60 s refresh timer (Operation activities).
+  - [ ] Bonus activities (Operation activities, Not built).
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
@@ -3756,6 +4022,9 @@ entry, set through admin):
 
 ## Open questions
 
+- Sign-in and op activity schedules: should operators set them at runtime like activity
+  schedules, as two new multi calendar kinds whose entries replace a pack row with the same id
+  (036, PLT-288)? Built meanwhile as official: the game reads the pack tables, no override.
 - `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` (battle pass 76805, activity watchers 1201711 to 1201730):
   should the console's `fungus cultivate` take official GM's cultivate row id and step, so
   `cultivate_by_gm` can raise the watcher event (row, step) on every call as official does, or
@@ -4615,3 +4884,66 @@ entry, set through admin):
     list and raises the event the 5107 page listens for, so the claim path is not
     type-specific. FEA-337 and FEA-338 stay blocked on a page with a claim button; 5099 and 5114
     draw, but neither is yet seen to show one.
+- [11-27-2026] (23:08:33) On `feat/feature-activity-pack-op-schedules`: sign-in and op activity
+  schedules from the optional `Server/SignInSchedule` and `Server/OpActivitySchedule` overlays
+  (pack format 2.18, seeded empty), checked at load as official; the login burst sends
+  `OpActivityStateNotify` (2700) and `OpActivityDataNotify` (4900), and `SignInInfoReq` lists the
+  open or next sign-ins with their day rewards ("Operation activities"). Agent pick: the game reads
+  the tables itself, as official gameservers did, with no operator override (Open questions).
+  Records, bonus activities, bonus counts and refresh timers are not built. Tests seen failing
+  first; in-game checks under FEA-364 and FEA-243, not run.
+- [11-28-2026] On `feat/feature-activity-pack-op-schedules`, review fixes: rows ended at load are
+  dropped before the config, activity and overlap checks (official `rewriteDb*Config`), a
+  repeated schedule id is reported as a duplicate, a typed sign-in cond without params is unmet,
+  unknown cond types warn at load, the open sign-ins carry `is_cond_satisfied`, and the op
+  activity overlay reads `ActivityScheduleRow`. `is_cond_satisfied` is mapped at 13 in the
+  protocol (the 7.2 client drops a sign-in without it); the `OpActivityInfo` list at 4 stays
+  unknown and empty (Operation activities, client recovery).
+- [11-28-2026] (00:02:17) QST-181's battle pass activity kinds (061 Progress 11-28 00:02): the
+  chess exp and level (`TRIGGER_CHESS_REACH_LEVEL`, under "Chess exp and level") and the treasure
+  seelie region chests (`TRIGGER_TREASURE_SEELIE_DONE_REGION`, under "Treasure seelie region
+  chests"). Tests seen failing on `todo!()` first; in-game checks under FEA-366 and FEA-365, not
+  run.
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery` (009): `TrialAvatarInDungeonIndexNotify`
+  is 7.2 27918 (`trial_avatar_index_id` 12), so sending it at login inside the dungeon is no longer
+  blocked on a command id; PRO-308 keeps the reward detail's three field numbers. The vintage camp
+  notifies stay without a 7.2 command id (FEA-263).
+- [11-28-2026] PRO-308 on `feat/recovered-id-behaviours`: `TrialAvatarInDungeonIndexNotify`
+  (27918) from a login hook of the game seam, as official `PlayerTrialAvatarComp::onLogin`, for a
+  relogin standing in a scene with the `TrialAvatar` context ("Trial avatar activity"). Agent
+  pick: no send on a plain dungeon entry, since official has none. Test seen failing on `todo!()`
+  first. In-game check under PRO-308, not run.
+- [11-28-2026] On `feat/feature-activity-sign-in-records` (FEA-364 follow-up): sign-in records
+  (`sign_in.rs`, `feature-activity/sign-ins`) with the once-a-reset-day auto sign-in at login,
+  the daily refresh, a level up and the 60 s timer, `GetSignInRewardReq` claims with official's
+  retcodes, `has_reward` tags and the records in `SignInInfoRsp`; op activity records
+  (`feature-activity/op-activities`) with the daily bonus count, `pick_op_bonus` and
+  `use_op_bonus` for the game seam's statue and blossom chest double drops (DUN-96, WLD-397),
+  replacing world-dungeon's and world-gadget's `op_activity_drop_count`; one 60 s refresh timer
+  per player re-sending both notifies on a change ("Operation activities"). The sign-in reads
+  moved from `op.rs` to `sign_in.rs` first. Agent picks: one timer runs both comps' refreshes;
+  a level up notifies the op data as official's `onPlayerLevelupEvent` does. Not built: bonus
+  activities, the sign-in item limit, cond events beyond a level up, the GM bonus reset. Tests
+  seen failing on `todo!()` first; in-game checks under FEA-364, DUN-96 and WLD-397, not run.
+- [11-28-2026] Review fixes on `feat/feature-activity-sign-in-records`: the same-day rule is
+  one-way (q270), so a clock moved back signs nothing and refills no bonus (a departure from
+  official under admin clock moves only); official's daily double limit (`checkDropBonus`, 698)
+  is built with the extra rolls kept per record (`bonus_drops`, save field 4) and 3.4's day cap of
+  3; `OpActivityUpdateNotify` follows the claim's item notifies and is skipped when empty; a
+  build without feature-activity answers `FAIL` again for an uncovered source. Golden tests for
+  `GetSignInRewardReq`/`Rsp` and `OpActivityUpdateNotify` went into the protocol. Whether the
+  7.2 client needs `OpActivityInfo`'s list at 4 to offer the double drop claim is not settled
+  (no client read this round); DUN-96 and WLD-397 record that outcome against PRO-128.
+- [11-28-2026] Gate fix on `feat/feature-activity-sign-in-records`: player-core's daily refresh at
+  spawn is dispatched after the login hooks and the burst, so the unconditional
+  `OpActivityDataNotify` on `DailyRefresh` leaked ahead of `SetPlayerBornDataRsp` for a new player
+  and doubled the burst's on the first login of a day. The daily refresh now notifies only on a
+  change (`the_spawn_daily_refresh_after_the_login_refresh_sends_no_data`, seen failing first);
+  sign-in already did (`the_spawn_daily_refresh_after_the_login_refresh_sends_no_tags`).
+- [11-28-2026] On `fix/feature-activity-op-info-field-4`: the 7.2 `OpActivityInfo` list at 4 is
+  not needed for the double drop claim (Operation activities, client recovery): static analysis
+  of the 7.2 client finds its only reader in the operation bonus artifact domain page, a marker
+  for a listed entry point still locked, while the dungeon and blossom claim picks read the
+  activity id, the left count and the bonus rows. The list stays unmapped and empty, and DUN-96
+  and WLD-397 no longer wait on it. The client's dungeon pick also takes
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows, which the server does not read (3.4 maps only the two).

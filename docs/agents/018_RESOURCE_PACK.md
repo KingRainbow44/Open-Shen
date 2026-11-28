@@ -543,6 +543,8 @@ Initial tables:
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
 | `ActivitySchedule` | `scheduleId` | none: official schedule windows, `{"scheduleId", "activityId", "beginTime", "endTime"}` (`079#activity-schedules-and-conditions`) | seeded empty (pack format 2.17); read by multi as pack calendar entries (036) | 062, 036 |
+| `OpActivitySchedule` | `scheduleId` | none: official op activity windows, `{"scheduleId", "activityId", "beginTime", "endTime"}` (`079#sign-in-bonus-and-op-activity-schedules`) | seeded empty (pack format 2.18); read by the game (062 "Operation activities") | 062 |
+| `SignInSchedule` | `scheduleId` | none: official sign-in windows, `{"scheduleId", "configId", "beginTime", "endTime"}` (`079#sign-in-bonus-and-op-activity-schedules`) | seeded empty (pack format 2.18); read by the game (062 "Operation activities") | 062 |
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
 | `DailyAttendanceConfig` | none: one object, not rows, an exception to rule 2 (human) | none: hand-authored; the built-in defaults are guesses (`079#encounter-point-amounts`) | optional; an absent file or key keeps its default | 017, 060 |
 | `BattlePassRewardPlan` | `scheduleId` | none: hand-authored (`079#battle-pass-reward-plans`) | optional | 017, 064 |
@@ -592,7 +594,8 @@ lists them as known stubs.
 
 Gacha banner windows and battle pass seasons have no overlay columns or table: their windows exist
 only as operator entries in multi's calendar (063, 064, 036), since no data carries them.
-`ActivitySchedule` is the only pack calendar source.
+`ActivitySchedule` is the only pack calendar source; `SignInSchedule` and `OpActivitySchedule`
+are read by the game, not the calendar.
 
 `MaterialDelete` rows carry the 3.4 columns, `{"id": 101001, "expireType": "CountDown",
 "expireTimeParam": ["604800"], "returnItemMap": {"202": 1.5}, "roundType": "ROUND_TYPE_FLOOR"}`:
@@ -1320,3 +1323,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   the `Server/ActivitySchedule` overlay, keyed by `scheduleId` in the build and SPEC.md's rule 3,
   seeded empty (`overlay/common/ActivitySchedule.json` is `[]`), listed in `overlay/README.md`
   with its gap. 017 reads it as `ActivityTables::schedules`, multi as pack calendar entries (036).
+- [11-27-2026] (23:08:33) Pack format 2.18 on the pack repository's
+  `feat/pack-op-activity-schedules`: the `Server/SignInSchedule` and `Server/OpActivitySchedule`
+  overlays, keyed by `scheduleId` in the build and SPEC.md's rule 3, seeded empty
+  (`overlay/common/SignInSchedule.json` and `OpActivitySchedule.json` are `[]`), listed in
+  `overlay/README.md` with their gap. 017 reads them as `ActivityTables::op` (062).

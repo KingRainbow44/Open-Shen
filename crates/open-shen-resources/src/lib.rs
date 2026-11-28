@@ -246,6 +246,9 @@ pub use excel::monster::{
     MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
+pub use excel::op_activity::{
+    OpActivityRow, OpActivityTables, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+};
 pub use excel::personal_line::PersonalLineRow;
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
@@ -342,6 +345,7 @@ pub use server::home_group::HomeGroupConfig;
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
+pub use server::sign_in_schedule::SignInScheduleRow;
 pub use server::subfield::{
     DropSubfieldId, DropSubfieldRow, EntitySubfieldRow, SubfieldDrops, SubfieldEntityType,
     SubfieldEntry,

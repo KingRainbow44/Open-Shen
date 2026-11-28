@@ -39,12 +39,13 @@ mod retired_page;
 mod sale;
 mod save;
 pub mod score;
+mod sign_in;
 mod stubs;
 mod summer_time;
 #[cfg(test)]
 mod testing;
 pub mod treasure_map;
-mod treasure_seelie;
+pub mod treasure_seelie;
 pub mod trial_avatar;
 pub mod vintage;
 mod vintage_booth;
@@ -74,6 +75,7 @@ pub use event::{
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
+pub use op::{OpBonus, OpBonusSource, over_double_limit, pick_op_bonus, use_op_bonus};
 pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settled};
 pub use record::CondActive;
 pub use save::ACTIVITIES;
@@ -115,6 +117,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
+    r.on_event::<PlayerEvent>(chess::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
@@ -135,6 +138,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_select_avatar_card);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
+    sign_in::register(r);
     stubs::register_stubs(r);
     r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
 }

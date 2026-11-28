@@ -11,9 +11,11 @@ use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
     ReceivedTrialAvatarActivityRewardReq, ReceivedTrialAvatarActivityRewardRsp,
+    TrialAvatarInDungeonIndexNotify,
 };
 use open_shen_types::{Guid, Retcode, SceneId};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
@@ -32,6 +34,7 @@ pub(super) fn register(r: &mut Registrar) {
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });
     r.on_event(on_left_scene);
+    r.on_player(PlayerPhase::Login, on_login);
 }
 
 /// The reply echoes the index and the activity only on success, as official's does.
@@ -56,6 +59,30 @@ fn received_trial_avatar_activity_reward(
             }
         }
     }
+}
+
+/// Official `PlayerTrialAvatarComp::onLogin`; only a relogin to a held player has a scene yet.
+fn on_login(world: &mut World, player: Entity) {
+    let Some(notify) = index_notify(world, player) else {
+        return;
+    };
+    let Some(PlayerUid(uid)) = world.get::<PlayerUid>(player).copied() else {
+        return;
+    };
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+fn index_notify(world: &World, player: Entity) -> Option<TrialAvatarInDungeonIndexNotify> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    let Some(ActivityDungeon::TrialAvatar { index }) = world.get::<ActivityDungeon>(scene) else {
+        return None;
+    };
+
+    Some(TrialAvatarInDungeonIndexNotify {
+        trial_avatar_index_id: *index,
+        ..TrialAvatarInDungeonIndexNotify::default()
+    })
 }
 
 /// Registered after player-core's `specified::enter_scene`, which drops the scene team.
@@ -179,6 +206,7 @@ mod tests {
     };
     use open_shen_types::{DungeonId, MainQuestId, QuestId, Retcode, RewardId, Uid, UnixMillis};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene, FailReason, SettleResult};
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::runtime::testing::{LEVEL, first_team, fixture_pack};
@@ -408,6 +436,36 @@ mod tests {
                 .is_none()
         );
         assert_eq!(won, None);
+    }
+
+    #[test]
+    fn a_login_inside_the_trial_dungeon_names_its_index_and_elsewhere_nothing() {
+        let mut fixture = fixture();
+        let plain = trial_scene(&mut fixture.world, OTHER_DUNGEON);
+        fixture.world.entity_mut(plain).remove::<ActivityDungeon>();
+        let stand_in = |world: &mut World, player: Entity, scene: Entity| {
+            let scene_id = world.get::<DungeonScene>(scene).unwrap().def.scene_id;
+            let kind = SceneKind::Dungeon;
+            world.entity_mut(player).insert(ScenePresence {
+                scene,
+                scene_id,
+                kind,
+            });
+        };
+
+        let nowhere = index_notify(&fixture.world, fixture.player);
+        stand_in(&mut fixture.world, fixture.player, plain);
+        let in_plain = index_notify(&fixture.world, fixture.player);
+        stand_in(&mut fixture.world, fixture.player, fixture.scene);
+        let in_trial = index_notify(&fixture.world, fixture.player);
+
+        assert_eq!(nowhere, None);
+        assert_eq!(in_plain, None);
+        let notify = TrialAvatarInDungeonIndexNotify {
+            trial_avatar_index_id: INDEX,
+            ..TrialAvatarInDungeonIndexNotify::default()
+        };
+        assert_eq!(in_trial, Some(notify));
     }
 
     #[test]

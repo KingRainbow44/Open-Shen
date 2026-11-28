@@ -111,9 +111,17 @@ scripts/v72/
   report.ts     print the gap summary
   overrides.json  hand-checked values, each naming its source: dump, AstaPS, or the 7.2
                   client (runtime or static), with how it was obtained: a field number, a
-                  cmd id, a 7.2 mask, or the dump message a base message is renamed to
-  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto
+                  cmd id, a 7.2 mask, the dump message a base message is renamed to, or
+                  `unpaired` when the dump's message of the same name is another message
+  main.ts       bun scripts/v72/main.ts --dump <dir> [--astaps <dir>] --out v72/proto [--check]
 ```
+
+`v72/proto/` is only ever the tool's output: every hand-recovered value goes into
+`overrides.json` first, then the tree is regenerated whole. `--check` writes nothing; it lists
+each file a fresh run would change and exits 1, so a hand edit or a dump change shows before
+commit. It refuses to run without `--astaps`, since the committed tree holds AstaPS values, and a
+missing `--out` folder reads as empty. Run `bun install` once from the protocol repository's root, the bun workspace over
+`scripts/`.
 
 Check protobufjs's `parse` options against its 8.8.1 documentation before writing `load.ts`; if it
 rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-Protocol's
@@ -563,6 +571,9 @@ Tool tests (bun, in `scripts/v72/`):
 - `the_generator_writes_only_to_a_folder_of_its_own`
 - `an_override_mask_fills_or_matches_the_carried_one`
 - `an_override_pairs_a_base_command_with_a_renamed_dump_command`
+- `an_unpaired_override_keeps_the_same_named_dump_message_off`
+- `a_generated_tree_differing_from_the_committed_one_is_listed`
+- `check_compares_against_the_committed_tree_only_with_astaps`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
 bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
@@ -4586,6 +4597,577 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     scene jump and init, arrangement, resource, plant, picture frame, bgm, module and limited shop
     replies and notifies, `HomeKickPlayerRsp`, the online status and group record replies and on
     through the rest of the alphabet.
+- [11-27-2026] (23:10:58) `fix/proto-v72-generator-drift`, PLT-310: a fresh run of the tool
+  changed eleven `v72/proto` files that nobody's overrides touched, so every mapping branch had
+  been keeping only its own hunks. Causes, each checked against the committed tree message by
+  message:
+  - Hand edits with no override behind them: `DungeonRestartResultNotify.is_add_accept` 4 and
+    `GetBeyondPlayerInfoRsp.player_info_list` 12, whose `names.toml` entries name obfuscated
+    fields while the dump spells them `is_add_accpet` and `beyond_player_info`, so a run dropped
+    both; and `MistTrialSelectAvatarAndEnterDungeonReq.SelectAvatarIndex` (trial avatar 6,
+    formal guid 1), which a run left unwritten. All three now come from `overrides.json` (the
+    nested pair on the evidence its golden test already pins); none was wrong.
+  - A hand deletion: `BartenderGetFormulaRsp` on 3364 (11-27, third pass), which the dump names
+    and so a run paired again. The new `unpaired` override keeps a base message off the dump
+    message of its name, and off any AstaPS opcode.
+  - Hand placement: fields appended at the end of a message, messages appended at the end of a
+    file, and two hand-written `oneof` blocks (`GCGPhaseDetail`, the mist trial slot). The tool
+    writes base order and flat fields, as in every other message with a base oneof; the wire is
+    the same.
+  - Drift, not a dump change: the dump has named `MirrorAvatarDataUpdateNotify` on 922
+    (`avatar_list` 15) since at least the 11-24 regeneration, and each mapping branch dropped it
+    with the rest of the hunks it did not own; mapped, golden test
+    `v72_mirror_avatar_data_update_notify_carries_the_avatars_at_15`.
+  - Not the tool: two runs give identical output, and no tool change since 11-16 moves fields.
+  - Check: `--check` lists each file a fresh run would change and exits 1; the regenerated tree
+    passes it, also after rebasing onto the mapping commits pushed meanwhile. The dump is not
+    versioned with this repository, so a dump change shows up there too. Bun tests
+    `an_unpaired_override_keeps_the_same_named_dump_message_off` and
+    `a_generated_tree_differing_from_the_committed_one_is_listed`, seen failing first.
+  - The protocol repository's root is now a bun workspace over `scripts/` (one `bun.lock` at
+    the root), so `bun install && bun test` work from a fresh checkout; CI's install in
+    `scripts/` still uses the root lock.
+- [11-27-2026] (23:35:48) `fix/proto-v72-generator-drift`, review fixes: overrides that would
+  silently do nothing now fail the run: a `number` on an entry that sets no field, `unpaired`
+  beside a `dump` rename of the same message (in either order), and an `unpaired` entry whose
+  same-named dump message is gone. `--check` needs `--astaps` (without it a correct tree reads as
+  24 stale files) and reads a missing `--out` folder as empty. The prettier config moved to the
+  protocol root so the root `package.json` is checked too. Bun tests in
+  `an_unpaired_override_keeps_the_same_named_dump_message_off` and
+  `check_compares_against_the_committed_tree_only_with_astaps`, seen failing first.
+- [11-27-2026] (23:47:06) `fix/proto-v72-field-audit-batch-14`, PRO-148's batch 14, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `HomeSetBlueprintFriendOptionRsp`, where batch 13 stopped, to
+  `HomeBlueprintInfoNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. None was read by an earlier pass. `HomePlantInfoRsp` is in the batch
+  though no handler builds it yet. Settles the clash batch 13 saw in passing.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and every obfuscated field name pairs only with v72 fields of
+    the same name, so no override, proto line or golden test changes.
+  - Settled, no change: no position is read as a rotation. `MapMarkPoint.pos` (its only Vector) is
+    the instance every v72 `pos` pairs with; the rotation one is the instance `PlayerLocationInfo`
+    13 and `VehicleLocationInfo` 15 carry. `WeekendDjinnInfo`'s parser (0x14BD91DB0) reads 14 into
+    the position instance at 0x18 and 5 into the rotation one at 0x20, and
+    `HomeBlockSubFieldData`'s (0x14EC744C0) reads 7 into the position at 0x20 and 1 into the
+    rotation at 0x18, as v72 maps them (`pos` 14 and `rot` 5, `pos` 7 and `rot` 1), so batch 13's
+    note does not hold; each tag loads its own instance before a store tail the two tags share.
+    `HomeBlockPlaceInfo`'s parser (0x14CAED3E0) dispatches through a jump table
+    (0x14CAED5B4): 1 the position at 0x20, 2 the rotation at 0x18, 3 the uint32 at 0x28, so `pos`
+    1, `rot` 2 and `block_id` 3.
+  - Already client-pinned, the parser agrees (5, plus 5 nested types):
+    `HomeSetBlueprintFriendOptionRsp` and `HomeBlueprintInfoNotify` (both bools by the request's
+    names), `HomeResourceTakeHomeCoinRsp`, `HomeResourceTakeFetterExpRsp`, `HomeExchangeWoodRsp`;
+    `HomeResource` (`next_refresh_time` 15 read as a fixed32), `HomeSceneArrangementInfo`
+    (`is_set_born_pos` 4, `born_rot` 7, `djinn_pos` 14, `stair_list` 8, `door_list` 10; `born_pos` 5
+    by name), `HomeBlockArrangementInfo` (`deploy_furniture_list` 1, `persistent_furniture_list`
+    9), `HomePlantSubFieldData` (`end_time` 4 read as a fixed32) and `HomeLimitedShopGoods`
+    (`bought_num` 4 by name).
+  - Settled by name and elimination, no change (14 nested types): `HomeBlueprintSearchInfo`,
+    `HomeScenePointFishFarmingInfo` (`scene_id` 13 by name, `local_entity_id` 14),
+    `HomeFurnitureData`, `HomeBlockFieldData` (`pos` 9, `rot` 13), `HomeAnimalData`,
+    `HomeNpcData`, `HomeFurnitureSuiteData`, `HomeBlockDotPattern`, `HomePlantFieldData`,
+    `HomeBlueprintSlotInfo` (five uint32s by name), `HomeBalloonGalleryRecord`,
+    `HomeRacingGalleryRecord`, `HomeGroupPlayerInfo` and `HomeGroupRecord` (`group_id` 9; its
+    case enum keeps the oneof at seek furniture 1251, stake 1262, balloon 1431 and racing 1978).
+  - Shared types at base's numbering, as earlier passes read them (3): `ItemParam`,
+    `ProfilePicture` and `Vector`.
+  - Checked by their parsers, single fields or one field per type (35, plus 13 nested types):
+    `HomeSearchBlueprintRsp`, `HomeScenePointFishFarmingInfoNotify`, `HomeSceneJumpRsp`,
+    `HomeSceneInitFinishRsp`, `HomeSaveArrangementNoChangeRsp`, `HomePreviewBlueprintRsp`,
+    `HomePreChangeEditModeNotify`, `HomePlantWeedRsp`, `HomePlantSeedRsp`, `HomePlantInfoRsp`,
+    `HomePlantInfoNotify`, `HomePlantFieldNotify`, `HomePictureFrameInfoNotify`,
+    `HomeNewUnlockedBgmIdListNotify`, `HomeModuleUnlockNotify`, `HomeModuleSeenRsp`,
+    `HomeLimitedShopInfoChangeNotify`, `HomeLimitedShopGoodsListRsp`, `HomeLimitedShopBuyGoodsRsp`,
+    `HomeKickPlayerRsp`, `HomeGetGroupRecordRsp`, `HomeGetBlueprintSlotInfoRsp`,
+    `HomeGetArrangementInfoRsp`, `HomeFishFarmingInfoNotify`, `HomeEnterEditModeFinishRsp`,
+    `HomeEditCustomFurnitureRsp`, `HomeDeleteBlueprintRsp`, `HomeCustomFurnitureInfoNotify`,
+    `HomeCreateBlueprintRsp`, `HomeClearGroupRecordRsp`, `HomeChooseModuleRsp`,
+    `HomeChangeModuleRsp`, `HomeChangeEditModeRsp`, `HomeChangeBgmRsp`, `HomeChangeBgmNotify`;
+    `HomeLimitedShop`, `HomeFishFarmingInfo`, `HomeCustomFurnitureInfo`, `CustomCommonNodeInfo`,
+    `HomeFurnitureCustomSuiteData`, `HomeFurnitureGroupData`, `HomeSeekFurnitureAllRecord`,
+    `HomeSeekFurnitureOneRecord`, `HomeSeekFurniturePlayerScore`, `HomeStakeRecord`,
+    `HomeStakePlayRecord`, `HomeBalloonRecord` and `HomeRacingRecord`. `HomePlantFieldStatus`
+    keeps its values in 7.2.
+  - Left unmapped, none filled by the server: `HomeSceneArrangementInfo`'s Vectors at 3 and 512 and
+    bool at 11, `HomeBlueprintSlotInfo`'s bool at 4 (base's `is_save_from_other` is the only
+    candidate; the server never sets it), `HomeGroupRecord`'s explosion member at 130,
+    `HomeGroupPlayerInfo`'s strings at 2 and 14 (the dump's `xbox_id` 14) and
+    `CustomCommonNodeInfo`'s int32 list at 4 (the dump's `param_list`).
+  - Next pass, from `HomeAvatarTalkRsp` down: the home avatar summon, reward event and costume
+    replies and notifies, the hide and seek replies and notifies, the group link notifies,
+    `GivingRecordChangeNotify`, the `Get*` replies from `GetWorldMpInfoRsp` and on through the
+    rest of the alphabet. `HitTreeNotify` is client-sent and `GuestPostEnterSceneNotify` was
+    batch 9's.
+- [11-28-2026] (00:08:25) `fix/proto-v72-field-audit-batch-16`, PRO-148's batch 16, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `HomeAvatarTalkRsp`, where batch 14 stopped, to
+  `GetAvatarRecommendationRsp`, plus the nested types they carry, all from static analysis of the
+  7.2 client by batch 8's method. Skipped as read by earlier passes: `GetGachaInfoRsp`,
+  `GetCityHuntingOfferRsp` and `GetBattlePassProductRsp`; `HitTreeNotify` is client-sent and
+  `GuestPostEnterSceneNotify` was batch 9's. `GetAllMailRsp`, further down, was read by the 11-26
+  batch and stays skipped.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, so no override, proto line or golden test changes.
+  - Named wrong, no wire effect: `LanV5CardBriefInfo` maps base's `import_from_ugc_guid` at 5, as
+    the version dump labels it, but 5 is the class's only uint64 and carries the obfuscated name
+    of every 7.2 `ugc_guid` (`GetUgcReq` 7, `SaveUgcRsp` 11, `GetUgcRsp` 8, `UgcMusicBriefInfo` 5);
+    AstaPS and Starlight-Protocol's 6.6 and 7.0 classes also name it `ugc_guid`. The server never
+    fills the brief, so nothing reaches the wire. Not changed: base has no `ugc_guid` here and the
+    overrides cannot unmap a field, so it needs a base decision (rename base's field or add
+    `ugc_guid`).
+  - Checked by their readers (1, plus 1 nested type): `HomeAvatarSummonAllEventNotify` and
+    `HomeAvatarSummonEventInfo` (the expiry check, 0x151B6C9C0, takes the server time in seconds
+    and reports the event over once it passes the uint32 at 0x20, which the parser fills from 14,
+    so 14 is `event_over_time` and `suit_id` 3 the other unnamed uint32; the server fills both).
+  - Already client-pinned, the parser agrees (11, plus 4 nested types):
+    `GetAvatarRecommendationRsp`, `GetBeyondPlayerInfoRsp`, `GetHomeLevelUpRewardRsp`,
+    `GetParentQuestVideoKeyRsp`, `GetProfilePictureDataRsp`, `GetReliquaryRecommendationRsp`,
+    `GetTribalReputationInfoRsp`, `GetHuntingV2OfferRsp`, `HideAndSeekPlayerReadyNotify`,
+    `HideAndSeekPlayerSetAvatarNotify`, `HideAndSeekSelectSkillRsp`; `TribalReputationInfo`
+    (`tribe_id` 14 by `HuntingV2OfferData`'s 4), `HuntingV2OfferData`, `CityReputationQuestInfo`
+    and `CompoundQueueData`.
+  - Settled by name and elimination, no change (6, plus 15 nested types):
+    `HomeAvatarCostumeChangeNotify` (`avatar_id` 2 and `costume_id` 4 by name),
+    `GetOnlinePlayerInfoRsp` (`target_uid` 3 and `param` 14 by name),
+    `GetPlayerMpModeAvailabilityRsp` (`retcode` 8 by name, `mp_ret` 15 the other int32),
+    `GetGameplayRecommendationRsp` (`type` 3 and `avatar_id` 9 by name), `GetSignInRewardRsp`,
+    `GetBlossomBriefInfoListRsp`; `GivingRecord` (`config_id` 5, `group_id` 6 and `giving_id` 11
+    by name, `last_group_id` 1 the last; `is_finished` 13 by name, `is_gadget_giving` 14 the other
+    bool), `HuntingPair` (`monster_config_id` 3 and `refresh_id` 4 by name), `SignInInfo` (six
+    uint32s by name), `BlossomBriefInfo` (seven uint32s by name, `monster_level` 4 the last),
+    `CityReputationInfo` (`next_refresh_time` 4, `exp` 6 and `level` 12 by name),
+    `CityReputationHuntInfo` (`is_open` 15 and `has_reward` 9 by name),
+    `CityReputationRequestInfo.RequestInfo` (`request_id` 11 and `quest_id` 12 by name),
+    `DailyDungeonEntryInfo`
+    (`recommend_dungeon_id` 5 and `dungeon_entry_config_id` 14 by name, `dungeon_entry_id` 15 the
+    last), `DungeonEntryInfo` (`dungeon_id` 1 and `next_refresh_time` 9 by name),
+    `BonusActivityInfo` (`state` 13 by name, `bonus_activity_id` 2), `GroupLinkBundle`
+    (`bundle_id` 5, `radius` 10 and `scene_id` 15 by name; `is_activated` 1 by name,
+    `is_show_mark` 14), `GameplayRecommendationElementReliquaryResponse` (`equip_type` 3 and
+    `element_type` 7 by name), `SocialShowAvatarInfo` (`avatar_id` 1, `level` 2 and `costume_id` 3
+    by name), `UgcMusicNote` (`end_time` 11 and `start_time` 12 by name), `LanV5CardEntry` (`id`
+    11 and `value` 13 by name).
+  - Shared types at base's numbering, as earlier passes read them (14): `ItemParam`, `Vector`,
+    `ProfilePicture`, `OnlinePlayerInfo`, `EquipParam`, `ShowAvatarInfo`, `ShowEquip`,
+    `PropValue`, `AvatarFetterInfo`, `FetterData`, `AvatarExcelInfo`, `Reliquary`, `Weapon` and
+    `WeeklyBossResinDiscountInfo`.
+  - Checked by their parsers, single fields or one field per type (22, plus 20 nested types):
+    `HomeAvatarTalkRsp`, `HomeAvatarSummonFinishRsp`, `HomeAvatarSummonEventRsp`,
+    `HomeAvatarRewardEventGetRsp`, `GroupLinkMarkUpdateNotify`, `GroupLinkDeleteNotify`,
+    `GivingRecordChangeNotify`, `GetWorldMpInfoRsp`, `GetUgcRsp` (its two oneofs at the dump's
+    numbers, record 9, 11 and 15 and brief 527, 798 and 861), `GetShopmallDataRsp`,
+    `GetRecentMpPlayerListRsp`, `GetPushTipsRewardRsp`, `GetOnlinePlayerListRsp`,
+    `GetMailItemRsp`, `GetHuntingOfferRewardRsp`, `GetFriendShowAvatarInfoRsp`,
+    `GetDungeonEntryExploreConditionRsp`, `GetDailyDungeonEntryInfoRsp`, `GetCompoundDataRsp`,
+    `GetCityReputationInfoRsp`, `GetBonusActivityRewardRsp`, `GetBargainDataRsp`;
+    `HomeAvatarTalkFinishInfo`, `UgcMusicRecord`, `UgcMusicTrack`, `LanV5CardRecord`,
+    `LanV5CardSocial`, `TribalReputationQuestInfo`, `TribalReputationHuntInfo`,
+    `TribalReputationExploreInfo`, `CityReputationExploreInfo`, `DungeonEntryCond`,
+    `BeyondPlayerInfo`, `BargainSnapshot`, the gameplay recommendation skill, reliquary, reliquary
+    set, element reliquary set, element weapon and weapon responses, its main prop data and its
+    weapon data. The enums
+    `UgcType` (7.2 adds 2 and 3), `RecordUsage` (adds 5), `FriendOnlineState`,
+    `FriendEnterHomeOption`, `PlatformType` (adds 15 to 22), `HuntingOfferState`,
+    `DungeonEntryBlockReason` and `BeyondPlayerInfo`'s online state and world type keep their
+    values in 7.2.
+  - Left unmapped, the server fills them: `BargainSnapshot`'s `price_low_limit` and
+    `expected_price` (the server fills both now, so batch 9's "none filled" no longer holds).
+    7.2 has two unmapped uint32s, 7 and 9; the reply handler (0x148522C70) copies 9 into the
+    bargain record's 0x18 and 7 into its 0x24, and the quest conditions 35 to 37
+    (`QUEST_COND_BARGAIN_ITEM_GT`, `EQ` and `LT`, 0x1485F54C8) compare the player's count of the
+    bargain item with 7; the bargain page (0x14834C3B0) reads only the record's mood and the
+    value derived beside it. That did not settle which of base's two 7 is, so neither is mapped.
+    `CityReputationInfo.total_accept_request_num` (base 8), against the unmapped uint32s at 2 and
+    11 (2 shares its name with the uint32 of `TribalReputationInfo`'s unmapped member at 213, 11
+    with `TribalReputationInfo`'s unmapped 15; the reply handler, 0x14EBAD3F0, keeps the info
+    whole, and no reader of either was reached).
+  - Not settled, none filled by the server: `UgcMusicBriefInfo`'s `publish_time` 2 against
+    `save_time` 15 and its four bools, and `SocialShowAvatarInfo`'s `talent_level` 4 against
+    `avatar_element_type` 5. `FriendBrief`'s groups stay as the seventh batch left them.
+  - Left unmapped, none filled by the server: `HomeAvatarTalkFinishInfo` 9,
+    `HomeAvatarCostumeChangeNotify` 7, `GroupLinkBundle` 7 and 12, `GetUgcRsp`'s short video
+    members 15 and 527, `UgcMusicBriefInfo`'s 13 other fields, `LanV5CardBriefInfo` 4, 6 to 11 and
+    15 (base's `is_liked` and `is_stored` among the bools), `LanV5CardEntry` 1, 5, 8, 10 and 15,
+    `TribalReputationHuntInfo` 4, `SignInInfo`'s bools 3 and 13 (base's `is_cond_satisfied`),
+    `GetShopmallDataRsp` 4, 10 and 14, `GetReliquaryRecommendationRsp` 2, 5, 8 and 14,
+    `GetRecentMpPlayerListRsp` 11, `GetProfilePictureDataRsp` 5, `GetParentQuestVideoKeyRsp` 3,
+    `GetMailItemRsp` 5, `GetAvatarRecommendationRsp` 6, `HuntingV2OfferData` 8, `ShowAvatarInfo`
+    14 to 18, `Reliquary` 6 to 8, `Weapon` 5 and 6, `DungeonEntryCond` 1, 2 and 4 to 6,
+    `DailyDungeonEntryInfo` 7 and 12, `DungeonEntryInfo` 5 and 15, `CityReputationInfo` 3,
+    `BonusActivityInfo` 3, `BeyondPlayerInfo` 11 and the gameplay recommendation responses' lists
+    and maps base has no counterpart for.
+  - Next pass, from `GetAuthkeyRsp` down: `GetAllUnlockNameCardRsp`, the all-mail notifies,
+    `GetActivityShopSheetInfoRsp`, the `GCG*` replies and notifies from
+    `GCGWorldChallengeUnlockNotify` and on through the rest of the alphabet.
+- [11-28-2026] (00:01:20) `fix/proto-v72-field-audit-batch-15`, PRO-148's batch 15, the most-sent
+  pass: the server-sent messages a 7.2 client session's server log (two fresh sessions, 150
+  server-sent kinds) shows that no earlier pass had read in the 7.2 client, by count, plus the
+  nested types they carry and `MaterialDeleteReturnNotify`, which batch 13 handed over. Only 15
+  qualify: every other kind in the log is checked by an earlier batch, so the pass stops short of
+  40. Method as batch 8: each class by its cmd id, its field table for every tag's wire type and
+  instance offset, and a parser or reader for each group of same-typed fields.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the field
+    table gives, and no shared instance name pairs with a different v72 field, so no override,
+    proto line or golden test changes.
+  - Checked by their readers (4, plus 2 nested types): `DailyAttendanceDataNotify` (the 7297
+    handler, 0x1501B8480, copies the seven uint32s into the daily task module; the stage check,
+    0x1501B3AB0, divides 10 by the stage count for one stage's points, divides 12 by that to count
+    reached stages and subtracts 7 from the stage total, the long-term ratio, 0x1501B67B0, divides 2
+    by the same stage points, and the reset countdown, 0x1501B32A0, reads 4, all as overrides.json
+    has them; 13 stays unmapped), `MaterialDeleteReturnNotify` (the parser, 0x1530FAC70, reads tag
+    114 into the map at +0x18 and tag 122 into +0x20; the bag's reader, 0x14A8D3750, acts only
+    while the enum at 4 is 0, the bag type, and opens the recycle dialog with +0x18 first),
+    `SceneTeamUpdateNotify` and `SceneTeamAvatar` (the team builder, 0x1507CFFD0, looks the avatar
+    entity up by the guid at 11, keys it by the entity id at 9 beside the uid at 3, compares 10
+    with the current scene and copies the bool at 2 into the team manager only for the local
+    player's avatar; `is_in_mp` 13 is the notify's only bool), `PlayerLoginRsp` (the 20835
+    handler, 0x150803AE0, switches on the retcode at 8, folds the double at 1852 into a global
+    time and compares 11 and 10 with two globals, named as `DataResVersionNotify`'s 1 and 11; the
+    server fills only 1852 and `player_data_version` 7, which this handler does not read).
+  - Already client-pinned, the field table agrees (5, plus 1 nested type):
+    `GetWidgetQuickSlotListRsp`, `TeamHexenzirkelChangeNotify` and `TeamHexenzirkelInfo` (the
+    handler sums 1 and 4, so a level at 1 reads the same), `GCGArenaScheduleBriefInfoNotify`
+    (`cur_schedule_id` 2 as `GetBattlePassProductRsp`'s 15, `end_schedule_id` 6 the other uint32),
+    `PathfindingEnterSceneRsp`.
+  - Checked by their field tables, one field per type (6): `SceneEntityAppearNotify` (2, 9 and 1;
+    batch 5 reached it only by its static constructor), `SceneInitFinishRsp`, `PostEnterSceneRsp`,
+    `EnterSceneReadyRsp`, `EnterSceneDoneRsp` (each a uint32 token and an int32 retcode, their masks
+    proven by scene entry) and `DeathZoneInfo` (`id` 5, `is_open` 6).
+  - Settled by name, official numbering and elimination, no change (2, plus 1 nested type):
+    `PlatformStartRouteNotify` (`entity_id` 1 and `scene_time` 14 by name, the latter as
+    `PlatformStopRouteNotify`'s 15), `PlatformInfo` (official 3.4's numbering throughout;
+    `route_id` 1 as `SceneRouteChangeInfo`'s 3, `point_id` 16 as the dungeon replies', `is_started`
+    8 as `HuntingOngoingNotify`'s 7, `is_active` 14 as `WidgetSlotData`'s 15), `GetPlayerTokenRsp`
+    (the uint32s and strings the server fills carry the version dump's names, `country_code` 1847
+    also as the token request's 8; `sign` 208 and `server_rand_key` 477 are proven by the key
+    exchange the login completes).
+  - Not settled, no reader reached (the numbers and types match; which is which rests on the
+    dump's labels): `SceneTeamAvatar`'s `is_on_scene` 549 against `is_player_cur_avatar` 15 (every
+    reader the team builder has tests both together), `GetPlayerTokenRsp`'s
+    `client_version_random_key` 658 against its other strings (the 27808 handler is a hotfix stub),
+    and `HomeExchangeWoodInfo`'s `exchanged_count` 2 against `exchange_limit` 14 (the 25452 handler,
+    0x151B84280, copies 13, 2, 14 and 10 into a sorted list whose consumers it does not reach;
+    `wood_id` 13 by the exchange request's name).
+  - Left unmapped, none filled by the server: `EnterSceneDoneRsp`'s message at 12, `PlayerLoginRsp`'s
+    `msg` 154, `platform_type` 120, the uint32s at 259 and 1331, the bools at 548, 972 and 451 and
+    the messages at 265, 288 and 470, `GetPlayerTokenRsp`'s strings at 410 (`game_biz` by name),
+    1170, 1726, 1745 and 808, its bytes at 838, its bools at 646, 1352 and 74 and the uint32s at
+    1031 and 1570, `DailyAttendanceDataNotify` 13, `PlatformInfo` 17 and `SceneTeamAvatar` 645.
+  - Left for later passes: `SceneEntityMoveNotify` and `MassiveEntityElementOpBatchNotify`, batch
+    5's other two partly checked messages, do not show in this log; `SceneEntityInfo` stays as
+    earlier passes graded it.
+- [11-28-2026] (00:32:02) `fix/proto-v72-command-id-recovery`, the section 4 command id blockers
+  once more, static analysis of the 7.2 client checked against the 7.0 client and its string
+  literals. Two routes the earlier passes missed: a page can register its own packet listener
+  (a page override passing the cmd id, and a page override comparing it) instead of a module
+  dispatcher answering, and the 7.0 client names the dialog texts its senders sit behind. Each
+  mapping is an `overrides.json` entry with a golden test seen failing first; base gains commands
+  1878 and 1879.
+  - Placed: `TrialAvatarInDungeonIndexNotify` 27918 (`trial_avatar_index_id` 12, PRO-308). Of the
+    seven commands holding the trial index's obfuscated name, 3605 is the first pass notify (the
+    dungeon settle notify names its case `trial_avatar_first_pass_dungeon_notify`), four are the
+    enter and reward pairs and 26598 holds the index with a training step; 27918 holds the index
+    alone. The 7.0 client has the same seven, and neither client handles the notify.
+  - Placed: `HomeUpdateFishFarmingInfoRsp` 21303 (`retcode` 13, HOM-57). The fish page that sends
+    7256 registers a listener for 21303 (0x148F992A0) and closes on it (0x148F983B0); the 7.0
+    fish page does the same for Starlight-Protocol's 7.0 id 20797. 28284, left by elimination
+    before, is not it.
+  - Placed: `BackRebornGalleryReq` 2858 (`gallery_id` 4, WLD-330, base 1878). The gallery
+    manager's two gallery-id senders are 2858 (0x151F3BF00, from confirm dialogs) and 24472
+    (0x151F5EB00, after an interrupt or from a settle page's restart). In the 7.0 client the same
+    pair is 3890, behind the wind field reset and island party stop challenge confirms, and 27910,
+    the restart button sent after an interrupt. An older client's named gallery module has one
+    gallery-id request beside the parameterless interrupt, `RequestBackRebornGallery`, and 3.4
+    has no generic gallery restart, so 24472 is a post-3.4 restart.
+  - Placed: `PlayerApplyCreateBlueprintNotify` 9827 (`src_player_info` 3, `src_app_id` 8, HOM-77,
+    base 1879). The mp module dispatcher routes 9827 to 0x148DE2D00, which queues an apply entry of
+    type 3 (the client's `BlueprintCopyConfirm`) exactly as the 24164 handler queues type 2; the
+    module's answer sends 25479 for type 3 (0x148DE6F70 through its jump table to 0x148DE7B00).
+    The bool at 6, unmapped in 24164 too, stays unmapped.
+  - Still open, `FurnitureMakeHelpReq` (HOM-42, PRO-158): the home module's only unmapped empty
+    requests are 5161, sent from the realm building page and the quick get page, and 7994, sent on
+    the building page's open; neither is the craft page's help.
+  - Still open, `PlayerGetForceQuitBanInfoReq` (FEA-331): the 26490 handler always opens the
+    leave dialog or leaves, and 375 is sent by the setup of an mp play avatar page (0x14F3B5E00),
+    so 375 is ruled out as 26756 was; the mp module sends no other unmapped empty request.
+  - Still open, `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` (WLD-347): all eight
+    candidate replies reach the multistage dispatcher's shared retcode toast.
+  - Still open, `EnterIrodoriChessDungeonReq` (WLD-389): 2275 is the only reply holding a retcode,
+    the level and a bool; 24485 and 24677 hold the level and a bool and were not read.
+  - Still open, the vintage camp notifies (FEA-263): the 7.0 client handles neither, and the 7.0
+    group bundle field's obfuscated name sits only in a reminder pair 7.2 dropped, so no 7.2 name
+    anchors it.
+  - Still open, `GCGPVEStartGameRsp` (GCG-103): 330's sender is called from the card game PvE
+    hard main page (0x150488490); its reply was not found.
+- [11-28-2026] (00:25:20) `fix/proto-v72-field-audit-batch-17`, PRO-148's batch 17, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log never
+  shows, in reverse name order from `GetAuthkeyRsp`, where batch 16 stopped, to
+  `GCGDSChangeDeckNameRsp`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. Skipped: `GetAllMailRsp`, read by the 11-26 batch,
+  `GadgetTalkChangeNotify`, which the log now shows, and `GetAllMailNotify`, which the 7.2 client
+  only writes (its class has no reader) and the server only receives.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes.
+  - Checked by their readers (1, plus 1 nested type): `GetAllMailResultNotify` (the handler,
+    0x150089E20, returns on a nonzero 5, picks the collected or the inbox list by the bool at 12,
+    keys the run by the string at 2, sizes its page flags by the uint32 at 4 and sets the flag at
+    the uint32 at 14 minus one, so `total_page_count` 4 and `page_index` 14, the order the dump
+    pins); `MailData` (the mail copy, 0x147AC9B30, takes 1 as the id, as the 1675 handler keys
+    it, and its sort, 0x147ACA8A0, puts mails whose bool at 12 is set or whose item list is empty
+    last, then mails with a nonzero 10 first, then the larger 8 first, so `is_attachment_got` 12,
+    `importance` 10 and `send_time` 8).
+  - Already client-pinned, the parser agrees (18, plus 30 nested types):
+    `GCGWorldChallengeUnlockNotify`, `GCGStartArenaChallengeRsp`, `GCGSkillPreviewNotify`,
+    `GCGSettleOptionRsp`, `GCGSettleNotify` (its oneof at the case enum's arena 512 and PvE
+    activity 1481), `GCGSetArenaDeckRsp`, `GCGOperationRsp`, `GCGLevelChallengeDeleteNotify`,
+    `GCGInitFinishRsp`, `GCGGrowthLevelTakeRewardRsp`, `GCGGetArenaScheduleInfoRsp`,
+    `GCGGetArenaHonorCharacterInfoRsp`, `GCGGetArenaHistoryInfoRsp`,
+    `GCGGetArenaHistoryDeckDetailInfoRsp`, `GCGGameBriefDataNotify`, `GCGDSFieldUnlockNotify`,
+    `GCGDSDeleteDeckRsp`, `GCGDSChangeFieldRsp`; the eight arena infos the replies carry,
+    `GCGArenaSettle`, `GCGPVEActivitySettle`, `GCGGameBriefData`, `GCGPlayerBriefData`, the
+    twelve skill preview and onstage change types, `GCGMsgPhaseChange`, `GCGPhaseDetail`,
+    `Discover` (4 a packed uint32 list), `GCGMsgUpdateController`, `GCGMsgAddDice` and
+    `GCGCostReviseInfo`.
+  - Settled by name and elimination, no change (7, plus 7 nested types and the duel messages
+    below): `GetAuthkeyRsp` (`game_biz` 5 and `auth_appid` 12 by name, `authkey` 1 the last
+    string; the field table holds only the dump's six fields), `GCGTCTavernInfoNotify` (five
+    uint32s by name), `GCGTavernNpcInfoNotify` (`character_npc` 10 the single info),
+    `GCGStartChallengeRsp`, `GCGStartChallengeByCheckRewardRsp` (`config_id` and `level_id` by
+    name), `GCGInviteGuestBattleRsp`, `GCGGrowthLevelNotify`; `MailTextContent` (`sender` 3 the
+    last string), `ActivityShopSheetInfo` (`sheet_id` 4 the last uint32), `GCGTavernNpcInfo`,
+    `GCGCard`, `GCGMessagePack` (`controller_id` 13 the other uint32), `GCGDamageDetail`,
+    `GCGMsgOpTimer` and the duel messages whose uint32s pair by name (`GCGMsgDiceRoll`'s
+    `dice_num` 2, `GCGMsgWaitingListChange`'s `cur_index` 3 and `GCGMsgMoveCard`'s
+    `fail_guid_list` 3 the last of their groups).
+  - `GCGMessage`: the 35 v72 cases sit at the numbers and types the oneof's case enum gives;
+    7.2 adds 14 more (transfer to opponent 53, discover end 230, character index 248, legend
+    469, replace 760, global variable 953, discover refresh count 1137, zone shuffle 1209, bust
+    1310, attachment 1394, discover refresh 1539, element mastery 1884, field update 2038, break
+    up 2040), none of which the server builds.
+  - Shared types at base's numbering, as earlier passes read them (6): `ItemParam`,
+    `ProfilePicture`, `EquipParam`, `MailItem`, `MaterialDeleteInfo` and `Uint32Pair`.
+  - Checked by their parsers, single fields or one field per type (14, plus their nested types):
+    `GetAllUnlockNameCardRsp`, `GetActivityShopSheetInfoRsp`, `GCGTCTavernChallengeUpdateNotify`,
+    `GCGTCInviteRsp`, `GCGMessagePackNotify`, `GCGLevelChallengeFinishNotify`,
+    `GCGInviteBattleNotify`, `GCGHeartBeatNotify`, `GCGGrowthLevelRewardNotify`,
+    `GCGDuelPrepareRsp`, `GCGDSDeckUpdateNotify`, `GCGDSDeckSaveRsp` (`create_time` 11 read as a
+    fixed32), `GCGDSDeckCodeRsp`, `GCGDSChangeDeckNameRsp`; `GCGTCTavernChallengeData` and the
+    other duel messages and cost infos the pack carries (`GCGMsgDiceReroll`'s side list at 10
+    read packed or not).
+  - Left unmapped, the server fills them, as earlier passes left them: `GCGGameBriefData`'s
+    `game_uid` and `verify_code` (the uint32s at 3 and 15, whose instance names only two unmapped
+    7.2 commands share), and `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s sequence,
+    source and hp fields (PRO-143's list).
+  - Left unmapped, none filled by the server: `GCGArenaScheduleDetailInfo` 1, 6 and 12 (base's
+    last win and fail counts and schedule end among them), `GCGSkillPreviewNotify` 1,
+    `GCGSkillPreviewTargetInfo` 14, `GCGSkillPreviewInfo` 5 and 9, `GCGSettleNotify` 13 and its
+    infinite and auto battle settle cases 188 and 1843, `GCGCard` 2, 7 and 11,
+    `GCGCostReviseInfo` 2, 3, 4, 7 and 13, `Discover` 1, 2, 5, 6 and 10, `GCGPlayCardCostInfo` 3
+    and 11, `GCGInviteGuestBattleRsp` 2 and `GCGInviteBattleNotify` 7 (base's
+    `festival_mode_type` is a candidate for each), `GCGGrowthLevelTakeRewardRsp` 2,
+    `GCGPlayerBriefData` 2, `GCGDSChangeFieldRsp` 1, `GCGMsgSkillLimitsChange` 13 and 14 and
+    `GCGLimitsInfo` 4 and 13.
+  - Next pass, from `GCGDSChangeCurDeckRsp` down: the deck, card face and card back replies and
+    notifies, `GCGCancelArenaChallengeRsp`, `GCGBossChallengeUpdateNotify`, `GCGBackToDuelRsp`,
+    `GCGAskDuelRsp`, the invite battle reply and notify, `GalleryPreStartNotify`, the gadget
+    notifies and on through the rest of the alphabet.
+- [11-28-2026] (01:21:09) `fix/proto-v72-field-audit-batch-18`, PRO-148's batch 18, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log
+  never shows, in reverse name order from `GCGDSChangeCurDeckRsp`, where batch 17 stopped, to
+  `FishBaitGoneNotify`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. Skipped as read by earlier passes: `GadgetStateNotify`,
+  `GadgetInteractRsp`, `GachaWishRsp` and `FinishMainCoopRsp`; `GachaOpenWishNotify` and
+  `ForceDragBackTransferNotify` are client-sent (their classes have a writer and no reader).
+  `GadgetTalkChangeNotify`, which batch 17 skipped as logged, is in: the fresh log no longer
+  shows it.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes.
+  - Already client-pinned, the parser agrees (11, plus the duel snapshot's nested types):
+    `GCGDSChangeCurDeckRsp`, `GCGDSChangeCardBackRsp`, `GCGDSCardProficiencyNotify`,
+    `GCGDSCardNumChangeNotify`, `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify`,
+    `GCGCancelArenaChallengeRsp` (with `GCGArenaScheduleDetailInfo` and `GCGArenaDeckInfo`),
+    `GCGBackToDuelRsp`, `GCGAskDuelRsp` (`GCGDuel` and its fields, phases, show infos, cost
+    revises, cards, op timers and challenges as the 11-24 duel snapshot pass mapped them),
+    `FurnitureMakeSlotUnlockRsp`, `ForceDragAvatarNotify` (`delta_time_ms` 8 and
+    `last_move_time_ms` 13 pinned; `entity_id` 4 and `scene_time` 5 by name).
+  - Oneofs read by their case enums: `GalleryStartNotify`'s detail takes `FlowerStartParam` at
+    15 and `ElectroherculesStartParam` at 11, so `flower_start_param` 15 is right; `Item`'s
+    detail takes material 5, equip 6 and furniture 7 (7.2 adds beyond material 8, facility 9
+    and tps weapon 10), and `Equip`'s reliquary 1 and weapon 2, with `is_locked` 3 the field
+    table's bool.
+  - Settled by name and elimination, no change (7, plus 6 nested types):
+    `GCGDSChangeCardFaceRsp` (`card_id` 12 as the pinned proficiency and count notifies' card,
+    `face_type` 13 as `GCGCard`'s 6), `GalleryStartNotify` (all five uint32s by name),
+    `GalleryPreStartNotify` (`gallery_id` 3 by name, `pre_start_end_time` 5 the other),
+    `GadgetTalkChangeNotify` (`gadget_entity_id` 15 by name, `cur_gadget_talk_state` 6 the
+    other), `ForgeQueueManipulateRsp` (return and output lists pinned,
+    `extra_output_item_list` 3 by name), `FishPoolDataNotify` (`today_fish_num` 11 by
+    `FishPoolInfo`'s name, `entity_id` 15), `FishBattleEndRsp` (talent and drop lists pinned,
+    `reward_item_list` 15 by name); `GadgetGeneralRewardInfo` (all four by name),
+    `FurnitureMakeData` (`make_id` 2, `avatar_id` 3 and `index` 15 by name, `dur_time` 7 the
+    last uint32; `begin_time` 8 by name, `accelerate_time` 5 the other fixed32),
+    `FurnitureMakeBeHelpedData` (`icon` 2 and `uid` 7 by name), `FurnitureMakeMakeInfo`
+    (`furniture_id` 2 by name, `make_count` 5), `ForgeQueueData` (`queue_id` 7, both finish
+    timestamps and `unfinished_count` 15 pinned, `forge_id` 2 and `avatar_id` 9 by name,
+    `finish_count` 3 the last) and `GalleryFlowerStartParam`.
+  - Checked by their parsers, single fields or one field per type (22, plus 2 nested types):
+    `GCGBossChallengeUpdateNotify` and `GCGBossChallengeData`, `GCGApplyInviteBattleRsp`,
+    `GCGApplyInviteBattleNotify`, `GalleryStopNotify`, `GadgetGeneralRewardInfoNotify`,
+    `GadgetChainLevelChangeNotify`, `GadgetAutoPickDropInfoNotify`, `FurnitureMakeStartRsp`
+    and `FurnitureMakeSlot`, `FurnitureMakeCancelRsp`, `FurnitureMakeBeHelpedNotify` (the
+    parser stores 2 in the slot and 10 in the helped data, as mapped),
+    `FunitureMakeMakeInfoChangeNotify`, `ForgeStartRsp`, `ForgeQueueDataNotify`,
+    `ForgeGetQueueDataRsp`, `ForgeFormulaDataNotify`, `FishEscapeNotify`, `FishChosenNotify`,
+    `FishCastRodRsp`, `FishBiteRsp`, `FishBattleBeginRsp`, `FishBaitGoneNotify`, and the empty
+    `FurnitureMakeFinishNotify` (neither side has a field).
+  - Shared types at base's numbering, as earlier passes read them: `ItemParam`, `ItemHint`,
+    `Material`, `MaterialDeleteInfo`, `Reliquary`, `Weapon`, `Furniture`, `MotionInfo`,
+    `Vector` and `ProfilePicture`.
+  - Left unmapped, none filled by the server: `GalleryStartNotify`'s electrohercules case 11
+    (base's `electrohercules_start_param` 7), `GCGDSChangeCardBackRsp`'s bool at 13,
+    `GadgetAutoPickDropInfoNotify`'s list at 8, and `ForceDragAvatarNotify`'s bool 1, double 3,
+    int32 7, float 9, string 14 and Vector 15 (base's six placeholders at 5000 to 5005).
+  - Next pass, from `FishAttractNotify` down: `ExitFishingRsp`, `ExecuteGroupTriggerRsp`,
+    `ExecuteGadgetLuaRsp`, the `Evt*` notifies the log does not show, `EntityMoveRoomNotify`,
+    the trial avatar, fishing and arena challenge entries, the dungeon way point, revive point,
+    restart, candidate team and die replies and notifies, the drafts and on through the rest of
+    the alphabet.
+- [11-27-2026] (23:10:58) `fix/proto-v72-generator-drift`, PLT-310: a fresh run of the tool
+  changed eleven `v72/proto` files that nobody's overrides touched, so every mapping branch had
+  been keeping only its own hunks. Causes, each checked against the committed tree message by
+  message:
+  - Hand edits with no override behind them: `DungeonRestartResultNotify.is_add_accept` 4 and
+    `GetBeyondPlayerInfoRsp.player_info_list` 12, whose `names.toml` entries name obfuscated
+    fields while the dump spells them `is_add_accpet` and `beyond_player_info`, so a run dropped
+    both; and `MistTrialSelectAvatarAndEnterDungeonReq.SelectAvatarIndex` (trial avatar 6,
+    formal guid 1), which a run left unwritten. All three now come from `overrides.json` (the
+    nested pair on the evidence its golden test already pins); none was wrong.
+  - A hand deletion: `BartenderGetFormulaRsp` on 3364 (11-27, third pass), which the dump names
+    and so a run paired again. The new `unpaired` override keeps a base message off the dump
+    message of its name, and off any AstaPS opcode.
+  - Hand placement: fields appended at the end of a message, messages appended at the end of a
+    file, and two hand-written `oneof` blocks (`GCGPhaseDetail`, the mist trial slot). The tool
+    writes base order and flat fields, as in every other message with a base oneof; the wire is
+    the same.
+  - Drift, not a dump change: the dump has named `MirrorAvatarDataUpdateNotify` on 922
+    (`avatar_list` 15) since at least the 11-24 regeneration, and each mapping branch dropped it
+    with the rest of the hunks it did not own; mapped, golden test
+    `v72_mirror_avatar_data_update_notify_carries_the_avatars_at_15`.
+  - Not the tool: two runs give identical output, and no tool change since 11-16 moves fields.
+  - Check: `--check` lists each file a fresh run would change and exits 1; the regenerated tree
+    passes it, also after rebasing onto the mapping commits pushed meanwhile. The dump is not
+    versioned with this repository, so a dump change shows up there too. Bun tests
+    `an_unpaired_override_keeps_the_same_named_dump_message_off` and
+    `a_generated_tree_differing_from_the_committed_one_is_listed`, seen failing first.
+  - The protocol repository's root is now a bun workspace over `scripts/` (one `bun.lock` at
+    the root), so `bun install && bun test` work from a fresh checkout; CI's install in
+    `scripts/` still uses the root lock.
+- [11-27-2026] (23:35:48) `fix/proto-v72-generator-drift`, review fixes: overrides that would
+  silently do nothing now fail the run: a `number` on an entry that sets no field, `unpaired`
+  beside a `dump` rename of the same message (in either order), and an `unpaired` entry whose
+  same-named dump message is gone. `--check` needs `--astaps` (without it a correct tree reads as
+  24 stale files) and reads a missing `--out` folder as empty. The prettier config moved to the
+  protocol root so the root `package.json` is checked too. Bun tests in
+  `an_unpaired_override_keeps_the_same_named_dump_message_off` and
+  `check_compares_against_the_committed_tree_only_with_astaps`, seen failing first.
+- [11-28-2026] (01:55:30) `fix/proto-v72-field-audit-batch-19`, PRO-148's batch 19, the long tail:
+  the next 40 server-sent messages the server can send that a 7.2 client session's server log
+  never shows, in reverse name order from `FishAttractNotify`, where batch 18 stopped, to
+  `DungeonPlayerDieRsp`, plus the nested types they carry, all from static analysis of the 7.2
+  client by batch 8's method. Skipped as read by earlier passes: `FinishMainCoopRsp`,
+  `EvtBulletHitNotify`, `EntityAuthorityChangeNotify`, `EntityAiSyncNotify` and
+  `DungeonEntryInfoRsp`; skipped as client-sent (their classes have a writer and no reader):
+  `EvtDoSkillSuccNotify`, `EvtDestroyServerGadgetNotify`, `EvtDestroyGadgetNotify`,
+  `EvtCreateGadgetNotify` and `EntityMoveRoomNotify`.
+  - No wrong number or type: every mapped field sits at the tag, wire type and field type the
+    parser and the field table give, and no shared instance name pairs with a different v72
+    field, so no override, proto line or golden test changes for the batch.
+  - Checked by their readers (1, plus its oneof): `DungeonSettleNotify` (the parser, 0x149B14C30,
+    stores 2 as the bool at 0x48, 5, 9, 10 and 11 as the uint32s at 0x50, 0x54, 0x58 and 0x5C, 7
+    at 0x60, and the lists and maps at 4, 6, 8, 12 and 15; the settle page, 0x149E4DD20, picks its
+    title by the bool at 2 and counts down 11 minus now, so `is_success` 2 and `close_time` 11; a
+    second page, 0x1482FF390, picks its text by whether 9 is 2, so `result` 9; another,
+    0x1500D3490, keeps 7 beside the dungeon id 10, as `use_time`; `create_player_uid` 5 by name).
+    Its oneof's case enum names every member v72 maps at the number mapped (effigy challenge 71,
+    tower level end 140, wind field 237, summer time 266, parkour 398, team chain 549, crystal
+    link 708, roguelike 723, trial avatar first pass 963, instable spray 1194, fungus fighter
+    1307, effigy challenge v2 1409, triathlon 1632, diversity battle 1684, pacman 1802), as do
+    `AnimatorParameterValueInfo`'s (`int_val` 2, `float_val` 3, `bool_val` 4) and `PropValue`'s
+    (`ival` 2, `fval` 3).
+  - Already client-pinned, the parser agrees (4, plus 5 nested types):
+    `EnterArenaChallengeLevelRsp` (virtualized parser), `EvtAnimatorParameterListNotify`,
+    `ExecuteGroupTriggerRsp`, `EvtAvatarEnterFocusNotify` (its seven bools; `unknown_01` 1 from the
+    dump); `EvtRushMoveInfo` (`pos` 13 the last Vector), `EvtAnimatorStateChangedInfo`
+    (`entity_id` 14 the last uint32), `TowerLevelEndNotify`, `HitCollision` (`hit_dir` 10 the
+    other Vector) and `AttackResult`'s 13 pinned members.
+  - Settled by name and elimination, no change (12, plus 13 nested types): `FishAttractNotify`,
+    `EvtSetAttackTargetNotify` (`select_point_index` 1 the last uint32), `EvtFaceToEntityNotify`
+    (`entity_id` 15 by name, `face_entity_id` 12), `EvtEntityStartDieEndNotify` (`entity_id` 4,
+    `die_state_flag` 9), `EvtAvatarStandUpNotify` (`direction` 9 by name, `performID` 3),
+    `EnterTrialAvatarActivityDungeonRsp`, `DungeonRestartRsp`, `DungeonRestartInviteNotify`,
+    `DungeonRestartInviteReplyRsp` (virtualized parser; `is_trans_point` 3 and `is_accept` 8 by
+    name), `EvtBeingHitsCombineNotify` and `EvtBeingHitNotify` (`EvtBeingHitInfo`'s `peer_id` 1 by
+    name, `frame_num` 9), `EvtAnimatorParameterNotify`; `EvtSetAttackTargetInfo`,
+    `EffigyChallengeDungeonResultInfo`, `TeamChainSettleInfo`, `CrystalLinkDungeonSettleInfo`
+    (`kill_elite_monster_num` 6 the last uint32), `RoguelikeDungeonSettleInfo`,
+    `InstableSprayDungeonSettleInfo`, `FungusFighterV2SettleInfo`, `DiversityBattleSettleInfo`,
+    `SummerTimeV2DungeonSettleInfo` (virtualized parser), `DungeonSettleExhibitionInfo` and
+    `ExhibitionDisplayInfo` (`detail_param` 3 the last), `EvtAnimatorParameterInfo` and
+    `AnimatorParameterValueInfoPair`.
+  - Checked by their parsers, single fields or one field per type (19, plus 7 nested types):
+    `ExitFishingRsp`, `ExecuteGadgetLuaRsp`, `EvtRushMoveNotify`,
+    `EvtLocalGadgetOwnerLeaveSceneNotify` (the owner lifes at 2 read packed or not),
+    `EvtFaceToDirNotify`, `EvtEntityRenderersChangedNotify`, `EvtBulletMoveNotify`,
+    `EvtBulletDeactiveNotify`, `EvtAvatarUpdateFocusNotify`, `EvtAvatarSitDownNotify`,
+    `EvtAvatarLockChairRsp`, `EvtAvatarExitFocusNotify`, `EvtAnimatorStateChangedNotify`,
+    `EntityPropNotify`, `EnterFishingRsp`, `DungeonWayPointNotify`, `DungeonWayPointActivateRsp`,
+    `DungeonSlipRevivePointActivateRsp`, `DungeonShowReminderNotify`, `DungeonRestartResultNotify`,
+    `DungeonRestartInviteReplyNotify`, `DungeonReviseLevelNotify`'s `dungeon_id` 8,
+    `DungeonPlayerDieRsp`; `EvtFaceToDirInfo`, `ParamList`, `TrialAvatarFirstPassDungeonNotify`,
+    `WindFieldDungeonSettleInfo`, `ThemeParkParkourSettleInfo`, `ThemeParkTriathlonSettleInfo`
+    and `EntityRendererChangedInfo`.
+  - Shared types at base's numbering, as earlier passes read them: `Vector`, `ItemParam`,
+    `ProfilePicture`, `OnlinePlayerInfo`, `PropValue` and `AbilityIdentifier`.
+  - Rest on the dump's labels: `AttackResult`'s unpinned uint32s `defense_id` 4, `attack_count`
+    905, `attack_timestamp_ms` 1075 and `critical_rand` 1564 and its bool `is_crit` 7 (the hit
+    reader was not followed), and `PacmanSettleInfo`'s `coin_num` 1 and `killed_monster_num` 2,
+    which the server never fills.
+  - Left unmapped, the server fills them, no reader settles which is which:
+    `DungeonReviseLevelNotify`'s uint32s at 3 and 12, base's `revise_level` and `scene_level`.
+    The handler (0x153A266A0) stores 8 in the map module at 0x2F4, 12 at 0x2A0 and 3 at 0x2B4;
+    the two getters (0x153A537A0, 0x153A29C80) have no direct caller, so their readers are
+    inlined and were not found. The 7.0 class numbers them `scene_level` 12 and `revise_level` 4
+    (its handler stores 4 at 0x2B4 and 12 at 0x298), which points at `revise_level` 3 and
+    `scene_level` 12 but does not pin them. So a 7.2 client gets the revise notify with only the
+    dungeon id (client recovery).
+  - Left unmapped, none filled by the server: `DungeonSettleNotify`'s list at 8 and the oneof
+    members base lacks or leaves unmapped (channeller slab loop 663, saurus 24, mvm2 257 and the
+    other 7.x settle infos), `StrengthenPointData` 1 and 4, `EffigyChallengeV2SettleInfo` 1 to 6,
+    `RoguelikeDungeonSettleInfo` 4 to 7 and `RoguelikeSettleCoinInfo` 1 to 3,
+    `CrystalLinkDungeonSettleInfo` 5 and 7, `FungusFighterV2SettleInfo` 2, 3 and 5,
+    `WindFieldDungeonSettleInfo` 1 and 2, `ExecuteGroupTriggerRsp`'s int list 4 and string 14,
+    `EnterFishingRsp` 6 and 12 in the class table only, `EvtBulletMoveNotify` 14,
+    `EvtAvatarLockChairRsp` 11, `EvtAvatarEnterFocusNotify` 6, 8, 9 and 15,
+    `EvtAnimatorStateChangedInfo`'s ten 7.2 members, `AttackResult`'s 14 and `HitCollision` 2.
+  - `ForceDragBackTransferNotify` (29057), outside the batch: v72 mapped none of the twelve
+    members the 7.2 writer (0x14C8BBAA0) emits, so the server read the client's drag-back request
+    empty. The `ForceDragAvatarNotify` handler (0x14AA4CF30) builds it from the notify, eleven
+    members copied (the Vector is not) and every member under the notify member's obfuscated
+    name: `motion_info` 12 (MotionInfo at 0x18), `delta_time_ms` 10 (u64 at 0x58),
+    `is_first_valid` 13 (bool at 0x50), `last_move_time_ms` 7 (u64 at 0x30), `scene_time` 4 and
+    `entity_id` 5 (uint32s at 0x4C and 0x48), and the notify's six unmapped members as base
+    placeholders: string 2, Vector 8, bool 9, double 6, int32 3, float 15. Base gains the twelve
+    fields, laid out as `ForceDragAvatarNotify`'s (the 11-26 (09:33:49) entry kept it empty); the
+    server's handler still reads none of them. Overrides, the v72 lines (matching a fresh
+    generator run) and golden test
+    `v72_force_drag_back_transfer_notify_carries_the_drag_notify_fields_at_the_writer_tags`, seen
+    failing first (PRO-309).
+  - Next pass, from `DungeonPlayerDieNotify` down: `DungeonInterruptChallengeRsp`,
+    `DungeonEntryToBeExploreNotify`, `DungeonDieOptionRsp`, `DungeonDataNotify`, the challenge
+    begin and finish notifies, the candidate team replies and notifies, `DropItemRsp`, the draft
+    replies and on through the rest of the alphabet.
 - [11-28-2026] (02:35:37) `feat/feature-role-combat-round-2` (plan 082): the generator's
   `--check` was stale on protocol main, since `RoleCombatAvatarPick` was committed as a oneof the
   generator writes as three plain fields. The v72 file now holds the plain fields (same wire; base

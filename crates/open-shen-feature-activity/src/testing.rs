@@ -17,22 +17,23 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
     ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
-    ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables, BlossomRefreshCond,
-    BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow, ChallengeDifficulty,
-    CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
-    ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow, ConstValues,
-    DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables,
-    DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow,
-    ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow, FungusCultivateRow,
-    FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow, GalleryRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarTables,
+    BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
+    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
+    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables, ConstValueRow,
+    ConstValues, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
+    DropTables, DungeonRow, DungeonTables, EffigyChallengeRow, EffigyConditionRow,
+    EffigyConditionType, EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow,
+    EffigyV2LevelRow, ExpeditionChallengeRow, ExplorationTables, FindHilichurlAssignmentRow,
+    FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow, FungusCampRow,
+    FungusCultivateRow, FungusPlotDungeonRow, FungusRow, FungusTables, FungusTrainingDungeonRow,
+    GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
     HideAndSeekSlot, HideAndSeekTables, IrodoriFlowerThemeRow, ItemTables, LogicType,
     LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, QuestTables,
-    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreLimitRow, ScoreRewardRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
+    SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow,
+    SignInCondType, SignInDayRow, SignInScheduleRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
     SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
     SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
@@ -43,8 +44,8 @@ use open_shen_resources::{
     WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId,
-    MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ConfigId, DungeonId, GadgetId, GroupId, ItemCount, ItemId, ItemType,
+    MainQuestId, MonsterId, QuestId, Retcode, RewardId, SceneId, Uid, UnixMillis,
 };
 
 use crate::calendar::{RawActivityEntry, apply_calendar};
@@ -256,7 +257,13 @@ pub(crate) const CHESS_LATE_DUNGEON: DungeonId = DungeonId(7402);
 /// A `DUNGEON_CHESS` dungeon no map names.
 pub(crate) const CHESS_UNMAPPED_DUNGEON: DungeonId = DungeonId(7499);
 pub(crate) const CHESS_MAX_LEVEL: u32 = 3;
+/// Each level's `expToNext`, from level 1.
+pub(crate) const CHESS_EXP_TO_NEXT: [u32; 3] = [500, 2000, 1000];
+/// Days 1, 2 and `CHESS_LAST_DAY`'s `expUpLimit`.
+pub(crate) const CHESS_DAY_EXP: [u32; 3] = [1200, 1000, 2000];
 pub(crate) const CHESS_LAST_DAY: u32 = 14;
+/// A `TRIGGER_CHESS_REACH_LEVEL` watcher of the chess: level 2, once.
+pub(crate) const CHESS_LEVEL_WATCHER: u32 = 5_037_901;
 /// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
 pub(crate) const COND_CHESS_CLOSE: u32 = 50_370_104;
 pub(crate) const CHESS_CLOSE_DAY: u32 = 3;
@@ -424,6 +431,13 @@ pub(crate) const LATE_CAMP_GROUP: GroupId = GroupId(133_315_305);
 pub(crate) const SEELIE: u32 = 5091;
 pub(crate) const SEELIE_SCHEDULE: u32 = 5_091_001;
 pub(crate) const SEELIE_GROUPS: [GroupId; 2] = [GroupId(133_315_072), GroupId(133_301_019)];
+/// Each region's `chestConfigIdList`.
+pub(crate) const SEELIE_CHESTS: [[ConfigId; 2]; 2] = [
+    [ConfigId(72_017), ConfigId(72_028)],
+    [ConfigId(19_017), ConfigId(19_028)],
+];
+/// A `TRIGGER_TREASURE_SEELIE_DONE_REGION` watcher of each region of `SEELIE_SCHEDULE`.
+pub(crate) const SEELIE_REGION_WATCHERS: [u32; 2] = [5_091_901, 5_091_902];
 /// A `DELIVERY`: day 1 lists quests 0 (fly) and 1 (fly, dash), day 2 quest 2 (dash).
 pub(crate) const DELIVERY: u32 = 5006;
 pub(crate) const DELIVERY_SCHEDULE: u32 = 5_006_001;
@@ -537,11 +551,115 @@ fn exhibition_watcher(
     }
 }
 
+/// Params `[SEELIE, SEELIE_SCHEDULE, region]`.
+fn seelie_watcher(id: u32, region: u32) -> ActivityWatcherRow {
+    let mut params: [Box<str>; 5] = Default::default();
+    let place = [SEELIE, SEELIE_SCHEDULE, region];
+    for (slot, param) in params.iter_mut().zip(place) {
+        *slot = param.to_string().into();
+    }
+
+    let trigger_config = TriggerConfig {
+        trigger: TypeName::Known(WatcherTriggerType::TreasureSeelieDoneRegion),
+        params,
+    };
+
+    ActivityWatcherRow {
+        trigger_config,
+        ..watcher_row(id, "", false)
+    }
+}
+
 fn score_limit_300() -> ScoreLimitRow {
     ScoreLimitRow {
         id: SCORE_LIMIT_300,
         activity_id: BANNER,
         limit_value: 300,
+    }
+}
+
+pub(crate) fn sign_in(schedule_id: u32, config_id: u32, begin: u64, end: u64) -> SignInScheduleRow {
+    SignInScheduleRow {
+        schedule_id,
+        config_id,
+        begin_time: UnixMillis(begin),
+        end_time: UnixMillis(end),
+    }
+}
+
+pub(crate) fn op(schedule_id: u32, activity_id: u32, begin: u64, end: u64) -> ActivityScheduleRow {
+    ActivityScheduleRow {
+        schedule_id,
+        activity_id,
+        begin_time: UnixMillis(begin),
+        end_time: UnixMillis(end),
+    }
+}
+
+fn level_cond(config_id: u32, level: u32) -> SignInCondRow {
+    let cond = SignInCond {
+        kind: TypeName::Known(SignInCondType::PlayerLevel),
+        param_list: vec![level, 0],
+    };
+    SignInCondRow {
+        config_id,
+        cond_list: vec![cond],
+    }
+}
+
+fn day(config_id: u32, day_count: u32, item: u32) -> SignInDayRow {
+    let reward = ItemCount {
+        item: ItemId(item),
+        count: day_count * 5,
+    };
+    SignInDayRow {
+        config_id,
+        day_count,
+        reward_item_list: vec![reward],
+    }
+}
+
+/// 1001 needs level 10, 1002 level 40; 1003 has a 3.4 type 7.2 never uses, 1004 no params.
+pub(crate) fn op_tables(
+    sign_ins: Vec<SignInScheduleRow>,
+    ops: Vec<ActivityScheduleRow>,
+) -> OpActivityTables {
+    let unknown = SignInCond {
+        kind: TypeName::Unknown("SIGN_IN_COND_AVATAR_NUM".into()),
+        param_list: vec![4],
+    };
+    let conds = vec![
+        level_cond(1001, 10),
+        level_cond(1002, 40),
+        SignInCondRow {
+            config_id: 1003,
+            cond_list: vec![unknown],
+        },
+        SignInCondRow {
+            config_id: 1004,
+            cond_list: vec![SignInCond {
+                kind: TypeName::Known(SignInCondType::PlayerLevel),
+                param_list: Vec::new(),
+            }],
+        },
+    ];
+    let days = vec![
+        day(1001, 2, 104_012),
+        day(1001, 1, 104_002),
+        day(1002, 1, 223),
+    ];
+    let activity = |op_activity_id| OpActivityRow {
+        op_activity_id,
+        bonus_value: 3,
+        ..OpActivityRow::default()
+    };
+
+    OpActivityTables {
+        sign_in_schedules: Table::from_rows("sign-ins", sign_ins).unwrap(),
+        op_activity_schedules: Table::from_rows("ops", ops).unwrap(),
+        sign_in_conds: Table::from_rows("conds", conds).unwrap(),
+        sign_in_days: MultiTable::from_rows("days", days),
+        op_activities: Table::from_rows("activities", vec![activity(201), activity(202)]).unwrap(),
     }
 }
 
@@ -755,6 +873,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         params: Default::default(),
     };
     let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
+    let chess_level = WatcherTriggerType::ChessReachLevel;
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -783,6 +902,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..watcher_row(DELIVERY_FINISH_WATCHER, "", false)
         },
         exhibition_watcher(SLAB_ALL_CAMP_WATCHER, all_camp, [SLAB, 1], 1),
+        exhibition_watcher(CHESS_LEVEL_WATCHER, chess_level, [2, 0], 1),
+        seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
+        seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
@@ -829,11 +951,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         day_index: stage_id,
     };
     let stages = vec![stage(1), stage(2), stage(3)];
-    let region = |id, open_day, chest_group_id| TreasureSeelieRegionRow {
+    let region = |id: u32, open_day, chest_group_id| TreasureSeelieRegionRow {
         id,
         schedule_id: SEELIE_SCHEDULE,
         open_day,
         chest_group_id,
+        chest_config_id_list: SEELIE_CHESTS[id as usize - 1].to_vec(),
     };
     let regions = vec![
         region(1, 1, SEELIE_GROUPS[0]),
@@ -928,7 +1051,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 FUNGUS_CULTIVATE_STEP_WATCHER,
             ],
         ),
-        kind(SEELIE, NewActivityType::TreasureSeelie),
+        with_watchers(
+            SEELIE,
+            NewActivityType::TreasureSeelie,
+            SEELIE_REGION_WATCHERS.to_vec(),
+        ),
         kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
         with_conds(
@@ -954,7 +1081,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Irodori,
             vec![IRODORI_THEME_WATCHER],
         ),
-        with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE]),
+        NewActivityRow {
+            watchers: vec![CHESS_LEVEL_WATCHER],
+            ..with_conds(CHESS, NewActivityType::Chess, vec![COND_CHESS_CLOSE])
+        },
         kind(TRIAL_AVATAR, NewActivityType::TrialAvatar),
     ];
     let level =
@@ -1507,8 +1637,17 @@ fn chess_tables() -> ChessTables {
         map(CHESS_FIRST_MAP, CHESS_FIRST_DUNGEON, 1, CHESS_TEACH_MAP),
         map(CHESS_LATE_MAP, CHESS_LATE_DUNGEON, 2, CHESS_FIRST_MAP),
     ];
-    let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow { level });
-    let schedules = [1, 2, CHESS_LAST_DAY].map(|day| ChessScheduleRow { day });
+    let levels = (1..=CHESS_MAX_LEVEL).map(|level| ChessLevelRow {
+        level,
+        exp_to_next: CHESS_EXP_TO_NEXT[level as usize - 1],
+    });
+    let schedule = |day, exp_up_limit| ChessScheduleRow { day, exp_up_limit };
+    let [first_day, second_day, last_day] = CHESS_DAY_EXP;
+    let schedules = [
+        schedule(1, first_day),
+        schedule(2, second_day),
+        schedule(CHESS_LAST_DAY, last_day),
+    ];
 
     ChessTables {
         maps: Table::from_rows("chess maps", maps).unwrap(),
@@ -2029,8 +2168,22 @@ impl Harness {
         Self::restored(&SaveEnvelope::default())
     }
 
+    /// `new`, with `op` for the pack's sign-in and op activity tables.
+    pub(crate) fn with_op(op: OpActivityTables) -> Self {
+        let mut pack = test_pack();
+        pack.set_activity(ActivityTables {
+            op,
+            ..activity_tables()
+        });
+        Self::restored_in(&SaveEnvelope::default(), pack)
+    }
+
     /// A fresh world with no calendar; the player restored from `envelope`, level 30, logged in.
     pub(crate) fn restored(envelope: &SaveEnvelope) -> Self {
+        Self::restored_in(envelope, test_pack())
+    }
+
+    fn restored_in(envelope: &SaveEnvelope, pack: ResourcePack) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
         registrar.add(CATCHER);
@@ -2039,7 +2192,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(pack),
             now: NOW,
         };
         let parts = registry.new_world(&init, &|_| {});

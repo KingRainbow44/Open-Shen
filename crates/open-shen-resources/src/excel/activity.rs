@@ -1,4 +1,4 @@
-use open_shen_types::{DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId, Vec3};
+use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, RewardId, Vec3};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -10,6 +10,7 @@ use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
+use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::salvage::SalvageTables;
@@ -467,6 +468,9 @@ pub struct TreasureSeelieRegionRow {
     /// Scrambled in 7.2; 018 locates it.
     #[serde(alias = "BCOAHGHJBDM")]
     pub chest_group_id: GroupId,
+    /// Scrambled in 7.2; 018 locates it.
+    #[serde(alias = "FLCEHMHBBLC")]
+    pub chest_config_id_list: Vec<ConfigId>,
 }
 
 impl Row for TreasureSeelieRegionRow {
@@ -922,6 +926,10 @@ pub struct OpActivityBonusRow {
     pub source_type: String,
     /// `"4200,4201"`: the dungeon ids of a dungeon bonus, the refresh ids of a blossom one.
     pub source_param: String,
+    /// The drop rolls a claim under this bonus makes.
+    pub bonus_ratio: u32,
+    /// Official reads it for a dungeon bonus only.
+    pub open_level: u32,
 }
 
 impl OpActivityBonusRow {
@@ -1011,6 +1019,7 @@ pub struct ActivityTables {
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
     pub trial_avatar: TrialAvatarActivityTables,
+    pub op: OpActivityTables,
 }
 
 impl ActivityTables {
@@ -1083,6 +1092,7 @@ impl ActivityTables {
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
+            op: OpActivityTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -1140,6 +1150,7 @@ impl ActivityTables {
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
         counts.extend(self.trial_avatar.row_counts());
+        counts.extend(self.op.row_counts());
         counts
     }
 }
@@ -1343,12 +1354,15 @@ mod tests {
 
     #[test]
     fn a_treasure_seelie_region_reads_the_scrambled_chest_group_key() {
-        let json = r#"{"BCOAHGHJBDM": 133315072, "BDFHBDDOOAE": 72035, "galleryId": 26001,
-            "id": 1, "openDay": 1, "scheduleId": 5091001}"#;
+        let json = r#"{"BCOAHGHJBDM": 133315072, "BDFHBDDOOAE": 72035,
+            "FLCEHMHBBLC": [72017, 72028, 72034], "galleryId": 26001, "id": 1, "openDay": 1,
+            "scheduleId": 5091001}"#;
 
         let row: TreasureSeelieRegionRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.chest_group_id, GroupId(133315072));
+        let chests = [72017, 72028, 72034].map(ConfigId);
+        assert_eq!(row.chest_config_id_list, chests);
         assert_eq!((row.id, row.schedule_id, row.open_day), (1, 5091001, 1));
     }
 
@@ -1461,6 +1475,16 @@ mod tests {
             [DungeonId(4200), DungeonId(4201), DungeonId(4202)]
         );
         assert!(blossom.dungeons().is_empty());
+    }
+
+    #[test]
+    fn a_bonus_reads_its_ratio_and_open_level() {
+        let json = r#"{"bonusId": 1005, "bonusRatio": 2, "openLevel": 25,
+            "sourceParam": "4200", "sourceType": "SOURCE_TYPE_DUNGEON"}"#;
+
+        let row: OpActivityBonusRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.bonus_ratio, row.open_level), (2, 25));
     }
 
     #[test]

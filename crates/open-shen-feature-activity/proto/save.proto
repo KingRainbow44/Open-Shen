@@ -165,6 +165,18 @@ message TreasureMapBonusBin {
   map<uint32, uint32> fragments = 5;
 }
 
+// `ActivityRecordBin.detail` of a treasure seelie; official `TreasureSeelieScheduleBin`'s regions.
+message TreasureSeelieDetailBin {
+  // Region id to its chests.
+  map<uint32, TreasureSeelieRegionBin> regions = 1;
+}
+
+message TreasureSeelieRegionBin {
+  // Ascending, each once.
+  repeated uint32 opened_chests = 1;
+  bool is_done = 2;
+}
+
 // `ActivityRecordBin.detail` of a winter camp; official `WinterCampActivity`'s stages.
 message WinterCampDetailBin {
   WinterCampExploreBin explore = 1;
@@ -228,6 +240,9 @@ message ChessDetailBin {
   repeated uint32 finished_maps = 2;
   bool is_teach_dungeon_finished = 3;
   bool is_content_closed = 4;
+  uint32 exp = 5;
+  // Day index from 1 to the exp obtained that day.
+  map<uint32, uint32> daily_obtained_exp = 6;
 }
 
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
@@ -280,4 +295,31 @@ message TrialAvatarDetailBin {
   repeated uint32 passed = 1;
   // Indexes whose first pass reward was taken, in claim order.
   repeated uint32 received = 2;
+}
+
+// The `feature-activity/sign-ins` part; modelled on the official `PlayerSignInCompBin`.
+message SignInsCompBin {
+  // Ascending schedule id.
+  repeated SignInRecordBin records = 1;
+}
+
+message SignInRecordBin {
+  uint32 schedule_id = 1;
+  uint32 sign_in_count = 2;
+  uint64 last_sign_in_ms = 3;
+  // Claimed days, in claim order.
+  repeated uint32 reward_days = 4;
+}
+
+// The `feature-activity/op-activities` part; modelled on the official `PlayerOpActivityCompBin`.
+message OpActivitiesCompBin {
+  // Ascending schedule id.
+  repeated OpActivityRecordBin records = 1;
+}
+
+message OpActivityRecordBin {
+  uint32 schedule_id = 1;
+  uint32 use_bonus_count = 2;
+  uint64 last_refresh_ms = 3;
+  uint32 bonus_drops = 4;
 }

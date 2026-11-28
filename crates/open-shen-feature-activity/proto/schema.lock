@@ -31,6 +31,8 @@ message ChessDetailBin
   field 2 finished_maps uint32 repeated
   field 3 is_teach_dungeon_finished bool implicit
   field 4 is_content_closed bool implicit
+  field 5 exp uint32 implicit
+  field 6 daily_obtained_exp map<uint32,uint32> repeated
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit
@@ -91,6 +93,20 @@ message MistTrialLevelBin
   field 5 success_times uint32 implicit
   field 6 best_hit_avatar MistTrialBestAvatarBin implicit
   field 7 strongest_blow uint32 implicit
+message OpActivitiesCompBin
+  field 1 records OpActivityRecordBin repeated
+message OpActivityRecordBin
+  field 1 schedule_id uint32 implicit
+  field 2 use_bonus_count uint32 implicit
+  field 3 last_refresh_ms uint64 implicit
+  field 4 bonus_drops uint32 implicit
+message SignInRecordBin
+  field 1 schedule_id uint32 implicit
+  field 2 sign_in_count uint32 implicit
+  field 3 last_sign_in_ms uint64 implicit
+  field 4 reward_days uint32 repeated
+message SignInsCompBin
+  field 1 records SignInRecordBin repeated
 message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit
@@ -114,6 +130,11 @@ message TreasureMapRegionBin
   field 3 done_groups uint32 repeated
   field 4 is_region_detected bool implicit
   field 5 fragment_share uint32 implicit
+message TreasureSeelieDetailBin
+  field 1 regions map<uint32,TreasureSeelieRegionBin> repeated
+message TreasureSeelieRegionBin
+  field 1 opened_chests uint32 repeated
+  field 2 is_done bool implicit
 message TrialAvatarDetailBin
   field 1 passed uint32 repeated
   field 2 received uint32 repeated

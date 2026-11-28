@@ -63,3 +63,22 @@ fn activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row
     assert!(conds.contains(&bundle_finish));
     assert_eq!(index.cond(bundle_finish), [ActivityId(5049)]);
 }
+
+#[test]
+fn the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let op = &data.activity().op;
+    let conds = op.sign_in_conds.iter().flat_map(|row| row.cond_list.iter());
+    let unknown = conds.filter(|cond| matches!(cond.kind, TypeName::Unknown(_)));
+    let configs = op.sign_in_conds.iter().map(|row| row.config_id);
+    let short = configs.filter(|&config| op.sign_in_days.get(config).len() != 7);
+
+    assert_eq!(op.sign_in_conds.len(), 21);
+    assert_eq!(op.sign_in_days.len(), 105);
+    assert_eq!(op.op_activities.len(), 13);
+    assert_eq!(op.op_activities.get(201).unwrap().bonus_value, 3);
+    assert_eq!(unknown.count(), 0);
+    assert_eq!(short.count(), 6);
+}

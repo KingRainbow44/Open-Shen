@@ -22,6 +22,7 @@ pub const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 pub const RANK_ACTIVITY: LoginRank = LoginRank(2300);
 pub const RANK_WATCHER: LoginRank = LoginRank(2400);
 pub const RANK_TOWER: LoginRank = LoginRank(2600);
+pub const RANK_SIGN_IN: LoginRank = LoginRank(2700);
 pub const RANK_RECHARGE: LoginRank = LoginRank(2800);
 pub const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 pub const RANK_BATTLE_PASS: LoginRank = LoginRank(3000);
@@ -35,6 +36,7 @@ pub const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);
 pub const RANK_COMBINE: LoginRank = LoginRank(4300);
 pub const RANK_OFFERING: LoginRank = LoginRank(4400);
 pub const RANK_ROUTINE: LoginRank = LoginRank(4600);
+pub const RANK_OP_ACTIVITY: LoginRank = LoginRank(4900);
 pub const RANK_REGION_SEARCH: LoginRank = LoginRank(5200);
 pub const RANK_HOME: LoginRank = LoginRank(5300);
 /// Not a 3.4 rank: the rest of the home burst, after the seam's basic info outside the home.
@@ -56,7 +58,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 41] = [
+    const ALL: [LoginRank; 43] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
@@ -74,6 +76,7 @@ mod tests {
         RANK_ACTIVITY,
         RANK_WATCHER,
         RANK_TOWER,
+        RANK_SIGN_IN,
         RANK_RECHARGE,
         RANK_BLOSSOM,
         RANK_BATTLE_PASS,
@@ -87,6 +90,7 @@ mod tests {
         RANK_COMBINE,
         RANK_OFFERING,
         RANK_ROUTINE,
+        RANK_OP_ACTIVITY,
         RANK_REGION_SEARCH,
         RANK_HOME,
         RANK_HOME_DATA,
