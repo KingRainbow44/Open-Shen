@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_player_core::basic::props::{PlayerProp, set_prop};
+use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_notify};
 use open_shen_proto::game::{
     RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify, RoleCombatCoinChangeReason,
     RoleCombatData, RoleCombatDataNotify, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
@@ -111,15 +111,17 @@ pub(crate) fn change_coin(
     delta: i64,
     reason: RoleCombatCoinChangeReason,
 ) -> Result<(), Retcode> {
-    let run = world
-        .get_mut::<RoleCombat>(player)
-        .and_then(|role_combat| role_combat.into_inner().run.as_mut());
-    let Some(run) = run else {
+    let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
+        return Err(Retcode::FAIL);
+    };
+    // Marked only once the coin moves, so a no-op skips the save part.
+    let Some(run) = role_combat.bypass_change_detection().run.as_mut() else {
         return Err(Retcode::FAIL);
     };
     let Some(coin) = run.change_coin(delta)? else {
         return Ok(());
     };
+    role_combat.set_changed();
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let notify = RoleCombatCoinChangeNotify {
@@ -129,8 +131,10 @@ pub(crate) fn change_coin(
         };
         send(world, Recipient::Player(uid), notify);
     }
-    sync_coin(world, player);
+
+    set_prop_and_notify(world, player, PlayerProp::RoleCombatCoin, i64::from(coin));
     notify_data(world, player);
+
     Ok(())
 }
 
@@ -250,8 +254,10 @@ mod tests {
     use open_shen_player_core::basic::props::prop;
     use open_shen_proto::game::role_combat_avatar_pick::Detail;
     use open_shen_proto::game::{
-        RoleCombatAvatar, RoleCombatAvatarPick, RoleCombatAvatarType, RoleCombatState,
+        PlayerPropNotify, RoleCombatAvatar, RoleCombatAvatarPick, RoleCombatAvatarType,
+        RoleCombatState,
     };
+    use open_shen_proto::{Command, Packet};
     use open_shen_types::Retcode;
 
     use super::*;
@@ -465,17 +471,39 @@ mod tests {
     }
 
     #[test]
-    fn a_coin_change_that_moves_nothing_or_is_refused_sends_nothing() {
+    fn a_coin_change_sends_its_notify_then_the_prop_then_the_run() {
+        let mut harness = started();
+        let player = harness.player;
+        let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
+
+        change_coin(&mut harness.world, player, 30, reason).unwrap();
+        harness.settle();
+
+        let kinds: Vec<_> = harness.sent().iter().map(Packet::kind).collect();
+        let expected = [
+            RoleCombatCoinChangeNotify::KIND,
+            PlayerPropNotify::KIND,
+            RoleCombatDataNotify::KIND,
+        ];
+        assert_eq!(kinds, expected);
+    }
+
+    #[test]
+    fn a_coin_change_that_moves_nothing_or_is_refused_sends_and_marks_nothing() {
         let mut harness = started();
         let player = harness.player;
         let reason = RoleCombatCoinChangeReason::CARD_COST;
+        harness.world.clear_trackers();
 
         change_coin(&mut harness.world, player, 0, reason).unwrap();
         let refused = change_coin(&mut harness.world, player, -1, reason);
+        let role_combat = harness.world.entity(player).get_ref::<RoleCombat>();
+        let marked = role_combat.unwrap().is_changed();
         harness.settle();
 
         assert_eq!(refused, Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH));
-        assert!(harness.sent_of::<RoleCombatCoinChangeNotify>().is_empty());
+        assert!(!marked);
+        assert!(harness.sent().is_empty());
     }
 
     #[test]
