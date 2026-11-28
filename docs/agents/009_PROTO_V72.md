@@ -4296,8 +4296,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     file, and two hand-written `oneof` blocks (`GCGPhaseDetail`, the mist trial slot). The tool
     writes base order and flat fields, as in every other message with a base oneof; the wire is
     the same.
-  - The dump: it now names `MirrorAvatarDataUpdateNotify` on 922 (`avatar_list` 15), which the
-    tree lacked; mapped, golden test `v72_mirror_avatar_data_update_notify_carries_the_avatars_at_15`.
+  - Drift, not a dump change: the dump has named `MirrorAvatarDataUpdateNotify` on 922
+    (`avatar_list` 15) since at least the 11-24 regeneration, and each mapping branch dropped it
+    with the rest of the hunks it did not own; mapped, golden test
+    `v72_mirror_avatar_data_update_notify_carries_the_avatars_at_15`.
   - Not the tool: two runs give identical output, and no tool change since 11-16 moves fields.
   - Check: `--check` lists each file a fresh run would change and exits 1; the regenerated tree
     passes it, also after rebasing onto the mapping commits pushed meanwhile. The dump is not
