@@ -883,43 +883,15 @@ CI step (a task below, not a Rust test, in `ci.yml`): `docker compose -f <file> 
 every compose file that has content, with dummy values for the required variables, so a YAML or
 interpolation error fails CI.
 
-In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDEX.md` for
-`src/docker-compose.yml`):
+In-game checks live in `docs/CATALOGUE.md` (14.22, the PLT features) under the feature each
+proves:
 
-- [ ] **In-game:** (`src/docker-compose.yml`) from the repository root,
-  `OPEN_SHEN_PACK=$PWD/pack/7.2 docker compose -f src/docker-compose.yml up --build`, point the
-  patched client at `http://127.0.0.1:8080`, log in; the avatar spawns.
-- [ ] **In-game:** (`dev-compose.yml`) from the repository root, `export
-  OPEN_SHEN_PACK=$PWD/pack/7.2`, then `docker compose -f resources/dev-compose.yml up --build`,
-  wait until every service is healthy in `docker compose -f resources/dev-compose.yml ps`, log in;
-  the avatar spawns. Then `docker compose -f resources/dev-compose.yml restart node` while in the
-  world; walking continues and a second client can still log in afterwards.
-- [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack, with
-  `registration-override.yml` and Cloudflare's always-pass Turnstile test keys, and one region on
-  NATS and Postgres, register an account and log in; the avatar spawns. `docker compose down` the
-  region, then the global stack (each command with its project's `-p`, `-f` and `--env-file`),
-  and up again global first; the same account logs in to the same position.
-- [ ] **In-game:** (`region-compose.yml`) add a second region project; the client's region list
-  shows both, and a login to each reaches a gate of that region (gate logs).
-- [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1`, with the region's `-p`,
-  `-f` and `--env-file`, while logged in; the container stops within 100 s and the game log shows
-  the players saved before exit.
-- [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
-  patched client pointed at `https://<domain>` logs in.
-- [ ] **In-game:** (`dev-compose.yml`) with `OPEN_SHEN_PACK` exported as above, `docker compose -f
-  resources/dev-compose.yml run --rm cli account create tester` with a password on stdin, then
-  log in with it; the avatar spawns, which proves the CLI reached admin over TLS with the
-  generated certificate.
-- [ ] **In-game:** (`dev-keys-override.yml`) with a private key set exported as `OPEN_SHEN_KEYS`,
-  the dev stack with this override; the stock patch logs in and the avatar spawns.
-- [ ] **In-game:** (`deploy-keys-override.yml`, `region-keys-override.yml`) the same with the
-  global stack and one region, each with its key override.
-- [ ] **In-game:** (`dev-hub-override.yml`) the dev stack with this override, the game container
-  stopped and `open-shen-game` run from `cargo run` as `DEV_SETUP.md` gives it; log in, the
-  avatar spawns and the host game's log shows the player.
-- [ ] **In-game:** (`image.yml`) push a `v0.0.1-test`-style tag on a fork, then run
-  `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag;
-  login works with no local build.
+- `src/docker-compose.yml`: PLT-228.
+- `dev-compose.yml`: PLT-229 (the stack and the CLI).
+- `deploy-compose.yml`, `region-compose.yml`: PLT-232, PLT-308, PLT-233, PLT-307.
+- The three keys overrides: PLT-234.
+- `dev-hub-override.yml`: PLT-231.
+- `image.yml`: PLT-236.
 
 ## References
 
@@ -949,8 +921,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [x] Add `docker compose -f <base> -f <override> config -q` steps for the three key overrides
   and `dev-hub-override.yml` to the `compose` job, with `OPEN_SHEN_KEYS`, `OPEN_SHEN_HUB_DIR` and
   `OPEN_SHEN_GID` dummies.
-- [ ] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
-  push.
+- [x] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
+  push. Built: `.github/workflows/image.yml`, pinned by
+  `the_image_workflow_builds_resources_dockerfile_on_version_tags`; the fork tag run is PLT-236's
+  in-game check.
 - [x] Create `resources/INDEX.md` (agent-index skill) with every file and the in-game checks.
 - [x] Write `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md` from the outlines, the
   admin and CLI items included, with `admin` and `cli` in `dev-compose.yml` and
@@ -1164,3 +1138,11 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
   backend on a throwaway network: the header arrived empty with the old file and intact with the
   new one, on both the sdk and the dispatch route; `the_caddyfile_lets_the_device_id_header_through`
   pins the line. In-game check added on `resources/INDEX.md`, not run.
+- [11-28-2026] (09:12:59) Coverage sweep of the 12 open items against main
+  (`docs/plan-sweep-031-025-038-067-060-071-037`). No GAP, so no code changed.
+  - DONE: `.github/workflows/image.yml` with its actions pinned by SHA
+    (`the_image_workflow_builds_resources_dockerfile_on_version_tags` in
+    `src/open-shen/tests/deploy_files.rs`); the fork tag run stays PLT-236's open in-game check.
+  - STALE, the 11 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under PLT-228 to PLT-308 (14.22), where their state lives (all open there; none was run
+    in this task). The list now names the catalogue features.

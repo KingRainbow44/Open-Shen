@@ -596,29 +596,13 @@ Unit tests:
   `redeeming_needs_enough_finished_commissions`.
 - `persist_tasks.rs`: one round-trip test per tag.
 
-In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDEX.md`:
+In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the feature each proves:
 
-- [ ] **In-game:** talk to a quest NPC whose dialogue finishes the step; the dialogue plays to the
-  end and the quest advances.
-- [ ] **In-game:** hand items to an NPC in a quest that asks for them; wrong items are refused
-  with the NPC's mistake line, the right ones finish the step and leave the bag.
-- [ ] **In-game:** after the daily reset, open the commission list while commissions are
-  blocked; it opens empty and the menu does not hang.
-- [ ] **In-game:** open the handbook's commission page past adventure rank 24; the encounter
-  point bar shows, empty, with four stages.
-- [ ] **In-game:** open chests and finish a world quest, then reopen the page; the bar fills by
-  the points earned.
-- [ ] **In-game:** with a full stage, claim it on the page; one commission reward lands in the
-  bag and the stage shows as claimed.
-- [ ] **In-game:** with points in the long-term store, spend 30 resin on a ley line; the page's
-  bar gains one stage and the store shrinks by as much.
-- [ ] **In-game:** after the daily reset, reopen the page; the bar is empty again.
-- [ ] **In-game:** start a hangout event while hangouts are blocked; the client gets
-  `COOP_POINT_LOCKED` and the hangout page stays usable.
-- [ ] **In-game:** redeem a story key after enough commissions and unlock a story quest; the key
-  count drops and the story quest starts.
-- [ ] **In-game:** log out in the middle of a bargain and log back in; the bargain is gone and the
-  quest step is back at the point that starts it.
+- Talks and givings: QST-97, QST-106.
+- Commissions and encounter points: QST-113, QST-122, QST-123, QST-124, QST-125, QST-126.
+- Hangouts: QST-130.
+- Story keys: QST-233, QST-137.
+- Bargains: QST-103.
 
 ## References
 
@@ -1484,3 +1468,9 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
   `SaveMainCoopReq` 4 and `MainCoop` 2 are `temp_var_map`, 5 and 7 `normal_var_map`. Saves now
   carry their vars, so `MAIN_COOP_VAR_EQUAL` moves on a saved temp var with no server change. One
   in-game check added on QST-239, not run.
+- [11-28-2026] (09:12:59) Coverage sweep of the 11 open items against main
+  (`docs/plan-sweep-031-025-038-067-060-071-037`). No GAP, so no code changed.
+  - STALE, the 11 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
+    holds under QST-97 to QST-233, where their state lives (the encounter point ones but the
+    resin one are ticked there, the rest open; none was run in this task). The list now names the
+    catalogue features.
