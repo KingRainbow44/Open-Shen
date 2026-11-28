@@ -649,7 +649,8 @@ pub fn apply(world: &mut World, plan: &StatuePlan);
   cost check passes, 062's `pick_op_bonus` (official `tryGetMaxDropCountInDungeon`) gives the
   rolls and the seam spends the bonus with `use_op_bonus` after the grant (062 "Operation
   activities"). 7.2's
-  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows are not read: 3.4 maps only `SOURCE_TYPE_DUNGEON`.
+  `SOURCE_TYPE_RELIQUARY_DUNGEON` rows (artifact domains, newer than 3.4) count as
+  `SOURCE_TYPE_DUNGEON` ones.
 - The seam answers a claim with `GadgetAutoPickDropInfoNotify` of what it granted (official
   `ACTION_REASON_DUNGEON_STATUE_DROP` sets `is_show_gadget_auto_pick_drop_info_notify`), which the
   7.2 client's reward panel is believed to wait on (runtime check pending).
