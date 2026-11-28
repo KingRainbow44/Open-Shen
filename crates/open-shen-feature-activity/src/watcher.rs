@@ -158,7 +158,7 @@ fn claim(
     Ok(items)
 }
 
-/// Official `fillWatcherProto`: a finished watcher shows its total, a live one its progress.
+/// Official `fillWatcherProto`: finished shows its total, live its progress, anything else zeroes.
 pub(crate) fn watcher_info(
     world: &World,
     player: Entity,
@@ -175,8 +175,11 @@ pub(crate) fn watcher_info(
     let cur = if finished || taken {
         total
     } else {
-        let progress = watcher::progress(world, player, WatcherId::new(WatcherKind::Activity, id));
-        progress.map_or(0, |progress| progress.cur)
+        let id = WatcherId::new(WatcherKind::Activity, id);
+        let Some(progress) = watcher::progress(world, player, id) else {
+            return Some(ActivityWatcherInfo::default());
+        };
+        progress.cur
     };
 
     Some(ActivityWatcherInfo {
@@ -514,6 +517,18 @@ mod tests {
         assert!(!finished.contains(&ROWLESS_WATCHER));
         let info = watcher_info(&harness.world, player, ActivityId(BANNER), ROWLESS_WATCHER);
         assert!(info.is_none());
+    }
+
+    #[test]
+    fn an_unfinished_watcher_that_is_not_live_is_an_all_zero_entry() {
+        let mut harness = Harness::open(BANNER);
+        let player = harness.player;
+        let id = WatcherId::new(WatcherKind::Activity, WATCHER);
+        watcher::delete(&mut harness.world, player, id);
+
+        let info = watcher_info(&harness.world, player, ActivityId(BANNER), WATCHER);
+
+        assert_eq!(info, Some(ActivityWatcherInfo::default()));
     }
 
     fn reset(_: &WatcherConfig, _: &()) -> Option<Step> {
