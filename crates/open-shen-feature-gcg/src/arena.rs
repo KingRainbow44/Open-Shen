@@ -471,24 +471,36 @@ fn card_ids(cards: &[GcgCardId]) -> Vec<u32> {
     cards.iter().map(|card| card.0).collect()
 }
 
-/// Rolls over to the open schedule first, unless an arena duel still has to settle on the run.
+/// Rolls over unless an arena duel has yet to settle; a new part saves once it holds a deck or run.
 fn edit<T>(world: &mut World, player: Entity, change: impl FnOnce(&mut GcgArena) -> T) -> T {
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
     let open = open_schedule(data.gcg(), zone, now);
 
-    let before = world.get::<GcgArena>(player).cloned().unwrap_or_default();
+    let saved = world.get::<GcgArena>(player).cloned();
+    let unused = saved.is_none();
+    let before = saved.unwrap_or_default();
     let mut arena = before.clone();
     if !in_arena_duel(world, player) {
         roll_over(&mut arena, open);
     }
     let out = change(&mut arena);
-    if arena != before {
+
+    let still_unused = unused && holds_only_its_schedule(&arena);
+    if arena != before && !still_unused {
         world.entity_mut(player).insert(arena);
     }
 
     out
+}
+
+fn holds_only_its_schedule(arena: &GcgArena) -> bool {
+    let bare = GcgArena {
+        schedule_id: arena.schedule_id,
+        ..GcgArena::default()
+    };
+    *arena == bare
 }
 
 #[cfg(test)]
@@ -814,6 +826,16 @@ mod tests {
                 fails: u32::MAX
             }
         );
+    }
+
+    #[test]
+    fn a_player_who_never_used_the_arena_gets_no_arena_part_saved() {
+        let mut harness = Harness::new();
+
+        let brief = brief_notify(&mut harness.world, harness.player);
+
+        assert_eq!(brief.cur_schedule_id, ARENA_SCHEDULE);
+        assert!(harness.world.get::<GcgArena>(harness.player).is_none());
     }
 
     #[test]
