@@ -5347,4 +5347,4 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `v72_investigation_monster_info_carries_the_boss_chest_takes_at_2`,
   `v72_investigation_monster_info_carries_the_refresh_interval_at_13` and
   `v72_investigation_monster_info_carries_the_boss_chest_max_at_14`, seen failing first. The
-  generator was not rerun; the v72 lines are written as its three overrides place them.
+  generator's `--check` passes on the current dump with the three overrides.
