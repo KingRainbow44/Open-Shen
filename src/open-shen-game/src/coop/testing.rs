@@ -128,6 +128,20 @@ pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: Sce
     player
 }
 
+/// Fills `player`'s social cache with `uids` as its blacklist, as multi's record does.
+#[cfg(feature = "feature-social")]
+pub(crate) fn block(world: &mut World, player: Entity, uids: &[u32]) {
+    use open_shen_feature_social::call::{FriendRecord, SocialReply, SocialRequest};
+
+    let record = FriendRecord {
+        blacklist: uids.iter().copied().map(Uid).collect(),
+        ..FriendRecord::default()
+    };
+    let fetch = SocialRequest::FetchRecord { generation: 0 };
+    let reply = Ok(SocialReply::Record(record));
+    open_shen_feature_social::call::on_social_reply(world, player, None, fetch, reply);
+}
+
 /// Stands `player` in a fresh instance of the fixture's dungeon 1 as a `kind` dungeon.
 pub(crate) fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind) {
     let data = world.resource::<GameData>().clone();
