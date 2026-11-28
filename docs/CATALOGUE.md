@@ -4262,7 +4262,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - [x] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants show
     (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
-  - [ ] **In-game:** pick an apple; it vanishes at once.
+  - [x] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a script
     watching `ANY_GADGET_DIE` reacts.
   - [x] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
@@ -13201,7 +13201,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now> <in a week>`; the wish menu shows the banner without a restart.
 - [x] **PLT-306** `activity calendar disable-banner` and `enable-banner [--end]` hide and bring back a banner without a restart (a permanent one ends 2031-01-01 UTC when enabled without `--end`).
   - unit-tested: cli `a_banner_disable_takes_its_schedule_and_banner`, `a_banner_enable_takes_an_optional_end`, `enable_banner_ends_where_a_permanent_banner_does`
-  - [ ] **In-game:** `open-shen-cli activity calendar disable-banner 893 22` with a player in the world; the wish menu no longer shows Wanderlust Invocation, without a restart. `open-shen-cli activity calendar enable-banner 893 22`; it is back.
+  - [x] **In-game:** `open-shen-cli activity calendar disable-banner 893 22` with a player in the world; the wish menu no longer shows Wanderlust Invocation, without a restart. `open-shen-cli activity calendar enable-banner 893 22`; it is back.
 - [x] **PLT-214** `offline-op dead list|show|replay|discard` manage parked offline ops.
   - unit-tested: cli `a_dead_list_asks_for_a_full_page_and_takes_a_cursor`, `a_full_dead_page_ends_with_the_next_cursor`; admin `a_dead_op_shows_its_payload_size_and_times`; transport `each_dead_letter_command_needs_its_own_node`
   - [ ] **In-game:** make an offline op fail to apply, then `open-shen-cli offline-op dead list`, `offline-op dead show <uid> <seq>`, and `offline-op dead replay <uid> <seq>` after fixing the cause; the next login applies it and the list no longer shows it.
