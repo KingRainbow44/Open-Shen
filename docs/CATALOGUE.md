@@ -7639,7 +7639,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - crates: player-quest (`content/dungeon.rs`, `trigger.rs`), game (seam `quest.rs`)
   - unit-tested: player-quest `dungeon_open_statue_counts_the_claim_of_its_own_dungeon`, `a_daily_or_weekly_content_counts_any_finished_dungeon_of_its_type`
   - see also: QST-54, DUN-42
-  - [ ] **In-game:** with a pack edit giving a live step `DUNGEON_OPEN_STATUE` with `params[0]` 4200 (a daily domain, scene 40200), clear dungeon 4200 and claim its reward tree; the step finishes once the reward list shows.
+  - [x] **In-game:** with a pack edit giving a live step `DUNGEON_OPEN_STATUE` with `params[0]` 4200 (a daily domain, scene 40200), clear dungeon 4200 and claim its reward tree; the step finishes once the reward list shows.
   - [ ] **In-game:** with a pack edit giving a live step `FINISH_DAILY_DUNGEON` with params `[0, 0]`, clear dungeon 4200; the step finishes at the success settle, and clearing a plot domain instead leaves it open.
 - [ ] **QST-58** The three `IRODORI_*` objectives (with feature-activity): each sets 1 on its own Irodori event when the theme id is `params[0]` (10 steps of mains 72687 to 72693).
   - unit-tested: player-quest `each_irodori_content_sets_1_on_its_own_event_and_theme_only`, `activity_entries_are_official_and_need_its_plugin`
