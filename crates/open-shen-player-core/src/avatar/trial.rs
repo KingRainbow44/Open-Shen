@@ -35,6 +35,8 @@ pub enum TrialGrant {
     Activity,
     /// The mist trial dungeon's lending; never saved, recalled on leaving the dungeon.
     MistTrial,
+    /// The trial avatar activity dungeon's lending; never saved, recalled on leaving it.
+    TrialAvatarActivity,
 }
 
 impl TrialGrant {
@@ -44,6 +46,8 @@ impl TrialGrant {
     const BY_ACTIVITY: u32 = 13;
     /// Official `GRANT_REASON_BY_MIST_TRIAL_ACTIVITY`.
     const BY_MIST_TRIAL: u32 = 4;
+    /// Official `GRANT_REASON_BY_TRIAL_AVATAR_ACTIVITY`.
+    const BY_TRIAL_AVATAR_ACTIVITY: u32 = 2;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
@@ -51,6 +55,7 @@ impl TrialGrant {
             Self::Quest { main, .. } => (Self::BY_QUEST, main.0),
             Self::Activity => (Self::BY_ACTIVITY, 0),
             Self::MistTrial => (Self::BY_MIST_TRIAL, 0),
+            Self::TrialAvatarActivity => (Self::BY_TRIAL_AVATAR_ACTIVITY, 0),
         }
     }
 
@@ -67,7 +72,7 @@ impl TrialGrant {
     pub const fn quest(self) -> Option<QuestId> {
         match self {
             Self::Quest { quest, .. } => Some(quest),
-            Self::Activity | Self::MistTrial => None,
+            Self::Activity | Self::MistTrial | Self::TrialAvatarActivity => None,
         }
     }
 }
@@ -198,6 +203,26 @@ pub fn grant(
     }
 
     Ok(Some(guid))
+}
+
+/// Official `addTrialAvatar` refuses an avatar another trial holds; this lending's own is reused.
+pub fn taken_by_another(
+    world: &World,
+    player: Entity,
+    trial_id: TrialId,
+    grant: TrialGrant,
+) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.avatar().trials.get(trial_id.0) else {
+        return false;
+    };
+    let avatar_id = row.avatar_id();
+    let lent = TrialAvatar { trial_id, grant };
+
+    trial_avatars(world, player).iter().any(|(_, avatar)| {
+        world.get::<TrialAvatar>(*avatar) != Some(&lent)
+            && avatar_id_of(world, *avatar) == Some(avatar_id)
+    })
 }
 
 /// A formal avatar of the id stays when it is fielded and the trial does not outweigh it.
@@ -557,11 +582,13 @@ mod tests {
     };
     use crate::equip::check_wear;
     use crate::proto::AvatarCompBin;
+    use crate::team::specified::set_entry_team;
     use crate::team::tests::born;
     use crate::team::{Teams, change_avatar};
     use open_shen_protobuf::Message;
     use open_shen_resources::{Area, ResourcesConfig};
 
+    const LENT: TrialGrant = TrialGrant::TrialAvatarActivity;
     const MAIN: MainQuestId = MainQuestId(306);
     const GRANT: TrialGrant = TrialGrant::Quest {
         main: MAIN,
@@ -964,6 +991,53 @@ mod tests {
     }
 
     #[test]
+    fn leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        let player = harness.player;
+        let mut lend = |trial_id| {
+            let mode = GrantMode::Force;
+            let lent = grant(&mut harness.world, player, trial_id, LENT, mode);
+            lent.unwrap().unwrap()
+        };
+        let first = lend(TRIAL);
+        let second = lend(LUMINE_TRIAL);
+        set_entry_team(&mut harness.world, player, &[first, second]);
+        harness.set_now(NOW.saturating_add(std::time::Duration::from_secs(5)));
+
+        change_avatar(&mut harness.world, player, second, |_| true).unwrap();
+        let teams = harness.world.get::<Teams>(player).unwrap();
+        let lead = teams.presets[&teams.current].last_current;
+        let led = harness.world.get::<ActiveTeam>(player).unwrap().current;
+
+        assert_eq!(lead, Some(traveler));
+        assert_eq!(Some(led), by_guid(&harness.world, player, second));
+    }
+
+    #[test]
+    fn an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        granted(&mut harness);
+        let player = harness.player;
+        let lent = grant(
+            &mut harness.world,
+            player,
+            LUMINE_TRIAL,
+            LENT,
+            GrantMode::Force,
+        );
+        lent.unwrap().unwrap();
+
+        let world = &harness.world;
+        assert!(taken_by_another(world, player, TRIAL, LENT));
+        assert!(!taken_by_another(world, player, LUMINE_TRIAL, LENT));
+        assert!(taken_by_another(world, player, LUMINE_TRIAL, GRANT));
+        assert!(!taken_by_another(world, player, AETHER_TRIAL, LENT));
+        assert!(!taken_by_another(world, player, TrialId(42), LENT));
+    }
+
+    #[test]
     fn remove_by_grant_takes_every_trial_of_that_quest_and_no_other() {
         let mut harness = Harness::spawned();
         born(&mut harness);
@@ -1147,6 +1221,31 @@ mod tests {
     }
 
     #[test]
+    fn a_trial_avatar_activity_grant_is_reason_2_and_never_saved() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        let grant_reason = TrialGrant::TrialAvatarActivity;
+        let lent = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            grant_reason,
+            GrantMode::Force,
+        );
+        let guid = lent.unwrap().unwrap();
+        harness.settle();
+
+        let avatar = by_guid(&harness.world, player, guid).unwrap();
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        let record = info.trial_avatar_info.unwrap().grant_record.unwrap();
+        assert_eq!((record.grant_reason, record.from_parent_quest_id), (2, 0));
+        let envelope = harness.snapshot();
+        let bin = AvatarCompBin::decode(&envelope.components[AVATARS.tag].data).unwrap();
+        assert!(bin.trials.is_empty());
+    }
+
+    #[test]
     fn a_saved_trial_the_pack_lacks_is_dropped_on_load() {
         let mut harness = Harness::spawned();
         born(&mut harness);
@@ -1159,6 +1258,24 @@ mod tests {
         let envelope = harness.snapshot();
 
         let restored = Harness::restored(&envelope, NOW, false);
+        assert!(trial_avatars(&restored.world, restored.player).is_empty());
+        let index = restored.world.resource::<GuidIndex>();
+        assert_eq!(index.get(guid), None);
+    }
+
+    #[test]
+    fn a_saved_trial_avatar_activity_grant_is_dropped_on_load() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let (guid, _) = granted(&mut harness);
+        let mut envelope = harness.snapshot();
+        let blob = envelope.components.get_mut(AVATARS.tag).unwrap();
+        let mut bin = AvatarCompBin::decode(&blob.data[..]).unwrap();
+        bin.trials[0].grant_reason = TrialGrant::BY_TRIAL_AVATAR_ACTIVITY;
+        blob.data = bin.encode_to_vec().into();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+
         assert!(trial_avatars(&restored.world, restored.player).is_empty());
         let index = restored.world.resource::<GuidIndex>();
         assert_eq!(index.get(guid), None);

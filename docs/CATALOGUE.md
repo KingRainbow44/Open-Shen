@@ -10409,6 +10409,9 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     at its own level and gear.
   - [x] **In-game:** leave that dungeon; your own team is back and the lent trial characters and the
     copy are gone from the character list.
+  - [ ] **In-game:** lead your own team with its second character, start level 14 with two trial
+    characters, switch to the second one in the dungeon and leave; your own team is back led by
+    that second character.
 - [x] **FEA-251** The mist trial run: the gallery's start sets the level's `serverGlobalValueKey` on the team entity, the floor level rises through `SetMistTrialServerGlobalValue`, and a fallen party gets `MistTrialDunegonFailNotify` (`FailMistTrialDungeonChallenge`).
   - unit-tested: script-feature-activity `fail_mist_trial_dungeon_challenge_tells_the_players_with_an_opening_mist_trial`, `fail_mist_trial_dungeon_challenge_is_minus_one_off_a_dungeon`, `set_mist_trial_server_global_value_writes_the_rows_key_on_the_owners_team`, `set_mist_trial_server_global_value_is_minus_one_without_the_activity_or_the_row`
   - see also: CMB-90
@@ -10817,7 +10820,19 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-284** Graven Innocence and its photo records; `InvaildGravenPhotoBundleMark` answers official's no-activity path meanwhile.
   - unit-tested: script-feature-activity `invaild_graven_photo_bundle_mark_answers_nil`
   - blocked: server data (079 "Group link bundle server fields")
-- [ ] **FEA-285** The stubbed activity requests, each a kind to design: Irodori chess (`EnterChessDungeonReq`), Sea Lamp contributions and their phase and contribution rewards, Lantern Rite fireworks reform, the bartender orders and formula, the trial avatar activity's dungeon and reward, the salesman, echo shell, spice, blessing picture, rhythm festival, arena challenge, buoyant combat, electrohercules battle, sumo team, coin collect skill, Aster mid difficulty, Graven Innocence photo, gacha activity reward and the roguelike runes and shikigami.
+- [x] **FEA-362** Character trials (`TRIAL_AVATAR`, 5002): the detail lists each index of the schedule's row with its reward, passed and taken flags; `EnterTrialAvatarActivityDungeonReq` enters the index's trial dungeon with its battle trial avatars lent as the team (reason 2, its `trialAvatarId` leading), recalled on leaving; a won trial dungeon marks its index passed once and the settle notify carries the first pass; `ReceivedTrialAvatarActivityRewardReq` pays a passed index's reward once (official `TrialAvatarActivity`).
+  - unit-tested: feature-activity `the_detail_lists_each_index_with_its_reward_and_state`, `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`, `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`, `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`, `the_lent_team_leads_with_the_rows_trial_avatar`, `a_start_refuses_an_index_whose_lent_team_cannot_be_read`, `a_start_refuses_an_opening_activity_of_another_type`; resources `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`, `a_trial_row_reads_its_dungeon_and_battle_avatars`, `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`, `a_saved_trial_avatar_activity_grant_is_dropped_on_load`, `an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not`, `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`; game `the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back`, `a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing`, `a_quest_trial_of_a_lent_avatar_refuses_the_start`, `a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing`, `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`
+  - partial: the detail, entry, lending, first pass and reward / `TrialAvatarInDungeonIndexNotify` at login in the dungeon, the full revive in it and the post-3.4 training steps
+  - plan: 062 ("Trial avatar activity")
+  - see also: PRO-159, PRO-181, PRO-308
+  - [ ] **In-game:** schedule activity 5002 as schedule 5002001 for a week in the calendar, log in and open the character trial event page; it lists the trials of indexes 1 to 3 and the gate trace shows `GetActivityInfoRsp` with `trial_avatar_info` listing indexes 1, 2 and 3 with rewards 480001 to 480003.
+  - [ ] **In-game:** with that schedule, start trial index 1 from the page; `EnterTrialAvatarActivityDungeonRsp` (29493) answers retcode 0, dungeon 6131 loads and the party is the four lent trial avatars led by the row's trial avatar; leaving the dungeon gives the player's own team back.
+  - [ ] **In-game:** lead your own team with its second character, start trial index 1, switch to
+    another lent character and leave the dungeon; your own team is back led by that second
+    character, not by its first.
+  - [ ] **In-game:** with that schedule, win trial index 1; `DungeonSettleNotify` carries `trial_avatar_first_pass_dungeon_notify` with index 1, and a second win carries it with index 0.
+  - [ ] **In-game:** with index 1 won, claim its reward on the page; `ReceivedTrialAvatarActivityRewardRsp` (23468) answers retcode 0 with index 1 and activity 5002 and reward 480001's items arrive; a second claim of index 1, or a claim of index 2 not yet won, answers retcode -1 and pays nothing.
+- [ ] **FEA-285** The stubbed activity requests, each a kind to design: Irodori chess (`EnterChessDungeonReq`), Sea Lamp contributions and their phase and contribution rewards, Lantern Rite fireworks reform, the bartender orders and formula, the salesman, echo shell, spice, blessing picture, rhythm festival, arena challenge, buoyant combat, electrohercules battle, sumo team, coin collect skill, Aster mid difficulty, Graven Innocence photo, gacha activity reward and the roguelike runes and shikigami.
   - partial: their requests answer `RET_ACTIVITY_CLOSE` / most have no 7.2 type
   - plan: 062 ("Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177)
 - [ ] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
@@ -14289,6 +14304,10 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: prerequisite (the 7.2 client lacks `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no cmd id in the export, 009 11-27 census)
   - see also: FEA-286
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
+- [ ] **PRO-308** The character trial detail and dungeon notify have 7.2 fields and a command: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`, `received_reward` and the post-3.4 `is_can_take_reward`, and `TrialAvatarInDungeonIndexNotify`.
+  - partial: the detail's `trial_avatar_index_id` 1 and `reward_id` 11 are mapped
+  - blocked: client recovery (the 7.2 numbers of `passed_dungeon`, `received_reward` and `is_can_take_reward`, and the `TrialAvatarInDungeonIndexNotify` cmd id)
+  - see also: FEA-362
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)
   - blocked: client recovery (`cur_challenge_id` and `expedition_count` are `ExpeditionActivityDetailInfo` 2 and 6, order unread)

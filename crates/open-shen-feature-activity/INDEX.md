@@ -24,7 +24,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage), the chess's `ChessDetailBin`, the Irodori's
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
-  finished quests); pinned by
+  finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
+  indexes); pinned by
   `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
@@ -239,8 +240,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and
   `take_all_score_rewards`.
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
-  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the three activity
-  dungeon starts are the game seam's.
+  answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
+  dungeon starts and the trial avatar reward are the game seam's.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each
@@ -265,6 +266,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `TreasureSeelieActivity`, reduced): each region of the record's schedule registers its chest
   group through 058's `RegisterDynamicGroup` from its `openDay` (079), again at each login and
   daily refresh, all unregistered at settle. Coins, chests, orbs and the detail are not built.
+- `src/trial_avatar.rs`: The `TRIAL_AVATAR` kind (official `TrialAvatarActivity`): the detail
+  lists each index of the schedule row with its reward and passed and received flags;
+  `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`
+  activity, a readable lent team and no lent avatar held by another trial), `first_pass` (a
+  won trial dungeon marks its index once, for the settle notify), `receive_reward` (a passed
+  index's reward once), `lent_trials` (the index's battle trial ids, its `trialAvatarId` first) and
+  `is_trial_dungeon` (official `isTrialAvatarActivityDungeon`).
 - `src/vintage.rs`: The `VINTAGE` kind's present stages (official `VintageActivity`): a stage
   opens on its rows' first `openDay` (079), sent as its open time, and registers its untaken
   presents' groups each in its own scene (scene 3 when unknown), again at each login;

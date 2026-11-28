@@ -271,3 +271,11 @@ message HideAndSeekDetailBin {
   // Plays entered as a hider since the last one entered as the hunter.
   uint32 hider_count = 1;
 }
+
+// `ActivityRecordBin.detail` of a trial avatar activity; official `TrialAvatarScheduleBin`.
+message TrialAvatarDetailBin {
+  // Indexes whose dungeon was won, in pass order.
+  repeated uint32 passed = 1;
+  // Indexes whose first pass reward was taken, in claim order.
+  repeated uint32 received = 2;
+}

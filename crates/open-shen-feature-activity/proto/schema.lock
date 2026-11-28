@@ -113,6 +113,9 @@ message TreasureMapRegionBin
   field 3 done_groups uint32 repeated
   field 4 is_region_detected bool implicit
   field 5 fragment_share uint32 implicit
+message TrialAvatarDetailBin
+  field 1 passed uint32 repeated
+  field 2 received uint32 repeated
 message VintageBargainBin
   field 1 price uint32 implicit
   field 2 rewarded bool implicit

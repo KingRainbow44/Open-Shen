@@ -45,6 +45,7 @@ mod summer_time;
 mod testing;
 pub mod treasure_map;
 mod treasure_seelie;
+pub mod trial_avatar;
 pub mod vintage;
 mod vintage_booth;
 mod vintage_camp;

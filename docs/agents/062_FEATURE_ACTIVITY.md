@@ -2938,6 +2938,120 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
 When those ids are recovered (009), each becomes a `KINDS` entry built from the official class
 above, and its rows leave `stubs.rs` in the same change.
 
+### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
+
+Read against official 3.4 `TrialAvatarActivity` (`toClient`, `onStart`, `receiveFirstPassReward`,
+`onTrialDungeonSucceed`, `isTrialAvatarActivityDungeon`), `ActivityHandler`'s
+`onEnterTrialAvatarActivityDungeonReq` (its settle callback) and
+`onReceivedTrialAvatarActivityRewardReq`, `PlayerTrialAvatarComp`'s `initEnterSceneAvatar` and
+`onLeaveScene`, and `TrialAvatarActivityExcelConfigMgr`'s `rewriteTrialConfig` and
+`rewriteTrialAvatarConfig`. 7.2 maps both requests (`EnterTrialAvatarActivityDungeonReq` 20741,
+`ReceivedTrialAvatarActivityRewardReq` 20742) and their replies; both rows leave `stubs.rs`.
+
+```rust
+// excel/trial_avatar_activity.rs (resources), in ActivityTables::trial_avatar
+pub struct TrialAvatarActivityRow { pub schedule_id: u32, pub avatar_index_id_list: Vec<u32>,
+    pub reward_id_list: Vec<RewardId> }            // keyed by schedule; PascalCase keys in 7.2
+pub struct TrialAvatarActivityDataRow { pub trial_avatar_index_id: u32, pub dungeon_id: DungeonId,
+    pub trial_avatar_id: u32, pub battle_avatars_list: String } // keyed by index
+impl TrialAvatarActivityTables {
+    /// Official `schedule_trial_reward_map`: the reward at the index's first nonzero place.
+    pub fn reward(&self, schedule_id: u32, index: u32) -> Option<RewardId>;
+    /// Official `dungeon_to_trial_map`.
+    pub fn index_of_dungeon(&self, dungeon: DungeonId) -> Option<u32>;
+}
+impl TrialAvatarActivityDataRow {
+    /// `"1022,1123"`: `TrialAvatarExcelConfigData` ids; `None` when one does not parse.
+    pub fn battle_avatars(&self) -> Option<Vec<u32>>;
+}
+
+// trial_avatar.rs (feature-activity)
+pub(crate) const KIND: ActivityKind; // detail
+pub fn start_trial_avatar(world: &World, player: Entity, owner: Uid, activity: ActivityId,
+    index: u32) -> Result<DungeonStart, Retcode>;
+pub fn first_pass(world: &mut World, player: Entity, dungeon: DungeonId)
+    -> Option<TrialAvatarFirstPassDungeonNotify>;
+pub fn receive_reward(world: &mut World, player: Entity, owner: Uid, index: u32)
+    -> Result<ActivityId, Retcode>;
+/// The lent team of the dungeon: the row's battle trial ids, its `trial_avatar_id` leading.
+pub fn lent_trials(data: &ResourcePack, index: u32) -> Option<Vec<TrialId>>;
+
+// dungeon_context.rs
+ActivityDungeon::TrialAvatar { index: u32 }
+
+// save.proto: `ActivityRecordBin.detail` of a trial avatar activity
+message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 received = 2; }
+```
+
+- The index map (official `receive_reward_map_`, filled at `onStart`) is the schedule row's
+  nonzero `AvatarIndexIdList` entries; the record keeps only the passed and received indexes.
+- The detail (official `toClient`): each nonzero index of the schedule row in row order, with the
+  `RewardIdList` entry at the same place (none past its end), `passed_dungeon` and
+  `received_reward` from the record. 7.2 numbers neither bool, nor the post-3.4
+  `is_can_take_reward`, so the 7.2 wire carries only the index and the reward (PRO-308).
+- `start_trial_avatar`, official order: no opening record of `activity` is `ACTIVITY_CLOSE`; a
+  player who is not `owner` is `NOT_IN_SELF_SCENE`; an activity of another type (official's
+  schedule reward map holds trial schedules only), a schedule with no reward row for the index,
+  an index with no data row or with a battle list that does not parse is `FAIL`. So is a lent
+  trial whose avatar another trial, such as a quest's, holds (player-core `taken_by_another`):
+  official `addTrialAvatar` refuses it and the scene entry fails. The start is the data row's dungeon, no
+  revise level. Official also refuses in scene 0, which a player in a world never is.
+- `first_pass`, official's settle callback: `None` without an opening `TRIAL_AVATAR` record; else
+  a notify, its index set only when the dungeon (a `DUNGEON_ACTIVITY` row of play type
+  `DUNGEON_PLAY_TYPE_TRIAL_AVATAR`) maps to an index of the schedule not yet passed, which is
+  then recorded as passed. Official never resends the info here; the settle notify carries it.
+- `receive_reward`, official order: not `owner` is `NOT_IN_SELF_SCENE`; no opening
+  `TRIAL_AVATAR` record is `ACTIVITY_CLOSE`; an index outside the map, not passed or already
+  received is `FAIL`, as is one with no reward; the grant check's refusal is its retcode; else
+  the reward is granted (`TRIAL_AVATAR_ACTIVITY_FIRST_PASS_REWARD`), the index recorded as
+  received and the activity id returned for the reply, which echoes the index only on success.
+- Game seam (`seam/activity_dungeon.rs`, `seam/trial_avatar.rs`): the enter request calls
+  `start_trial_avatar` with `WorldState.owner`, then `enter_activity_dungeon` at
+  `enter_point_id`, answering `activity_id` and `trial_avatar_index_id` whatever the retcode. On
+  joining a scene whose context is `TrialAvatar` (after 057's `specified::enter_scene`), official
+  `initEnterSceneAvatar`: each trial id is this activity's own lent trial of the id when held
+  (official `getOrCreateTrialAvatar`), else lent through player-core's `trial::grant` with the new
+  `TrialGrant::TrialAvatarActivity` (reason 2, never saved) and `GrantMode::Force`, then
+  `set_entry_team`; one that cannot be lent takes the others back, leaves the player's team and
+  drops the scene's `TrialAvatar` context, so the win marks no first pass (official
+  `resetDungeonAndRecallTrialAvatars`). After the entry, a dungeon that is no trial dungeon
+  (`is_trial_dungeon`) answers `FAIL` and drops the context too, official's check after
+  `enterDungeon`; the 7.2 rows all name trial dungeons. Switching to a lent trial in the dungeon
+  leaves the preset's `last_current` alone (official's temp set holds quest trials only), so the
+  recall gives the lead from before the entry back (057, 11-27). `lent_trials` moves the row's
+  `trialAvatarId` to the front, so
+  the lead is official's appearing avatar. Leaving the scene takes every reason 2 trial avatar back and drops
+  the scene team (official `onLeaveScene`'s `recallTrialAvatars`). A won dungeon with the context
+  puts `first_pass` for its creator into `DungeonSettleNotify.trial_avatar_first_pass_dungeon_notify`
+  (7.2 963). The reward request (`seam/trial_avatar.rs`) calls `receive_reward` with the owner;
+  it is registered with feature-activity alone, no dungeon plugin needed. The settle keys the
+  index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
+  rows give each index its own dungeon, so both agree.
+- Not built: `TrialAvatarInDungeonIndexNotify` at login inside the dungeon (no 7.2 command,
+  PRO-308); the 100% revive of a trial avatar in the dungeon (`tryReviveTrialAvatars`); the data
+  rows' own `triggerConfig` watchers, which no 7.2 activity lists; the post-3.4 training steps.
+  The trial loadouts follow 056's reduced build (`079#trial-avatar-loadouts`); schedules are the
+  operator's calendar (`079#activity-schedules-and-conditions`).
+- Tests (`trial_avatar.rs`): `the_detail_lists_each_index_with_its_reward_and_state`,
+  `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`,
+  `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`,
+  `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`,
+  `the_lent_team_leads_with_the_rows_trial_avatar`,
+  `a_start_refuses_an_index_whose_lent_team_cannot_be_read`,
+  `a_start_refuses_an_opening_activity_of_another_type`; resources
+  `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`,
+  `a_trial_row_reads_its_dungeon_and_battle_avatars`,
+  `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`,
+  `a_saved_trial_avatar_activity_grant_is_dropped_on_load`,
+  `an_avatar_another_trial_holds_is_taken_but_the_same_lending_is_not`,
+  `leading_with_a_dungeon_lent_trial_keeps_the_preset_lead_for_the_recall`; game
+  (`seam/trial_avatar.rs`) `the_entry_lends_the_index_team_and_the_recall_gives_the_players_team_back`,
+  `a_won_trial_dungeon_marks_its_index_for_its_creator_and_a_lost_one_nothing`,
+  `a_quest_trial_of_a_lent_avatar_refuses_the_start`,
+  `a_failed_lend_drops_the_trial_context_so_a_win_marks_nothing`,
+  `an_entered_dungeon_that_is_no_trial_dungeon_loses_the_trial_context`. The client side of the
+  lending, recall and settle are in-game checks (FEA-362).
+
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
 Official `BaseActivity::quest_content_map_`, the per-activity counters behind 059's
@@ -4421,3 +4535,19 @@ entry, set through admin):
   failing on `todo!()` stubs first. The rounds, card picks, building, settle, exp and coins stay
   with the unbuilt type 5 play (079); `EnterChessDungeonReq` keeps its stub, as it has no 7.2
   command id. In-game checks under FEA-345, not run.
+- [11-27-2026] (20:29:39) FEA-362 on `feat/feature-activity-trial-avatar`: the `TRIAL_AVATAR` kind
+  is built as designed under "Trial avatar activity": 017's two 7.2 tables, the detail, the
+  entry and the reward request (both rows leave `stubs.rs`), the reason 2 lending and recall in
+  the game seam and the first pass in the settle notify. Tests seen failing first (the claim once,
+  the wrong index, the dungeon win marking its index); in-game checks under FEA-362, not run. The
+  7.2 detail lacks the passed, received and can-take flags' numbers and the in-dungeon index
+  notify, client recovery under PRO-308.
+- [11-27-2026] (21:40:00) FEA-362 review fixes on `feat/feature-activity-trial-avatar`, official
+  3.4: the start refuses another activity type, an unreadable battle list and a lent avatar
+  another trial holds (official `addTrialAvatar` fails the entry; official
+  `getOrCreateTrialAvatar` reuses only this activity's own trial, not a quest's); a failed lending
+  drops the trial context so no first pass is marked; the post-entry trial dungeon check; the
+  reward request without the dungeon plugin; the lead from before the entry comes back on the
+  recall (057's `set_lead`, mist trial too). The settle keeps official's dungeon to index map.
+  Tests seen failing first, except the lending, settle and reason 2 load coverage, which pins
+  built behaviour; in-game checks under FEA-362 and FEA-250, not run.

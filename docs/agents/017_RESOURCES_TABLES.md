@@ -1763,3 +1763,7 @@ In-game checks:
   reads each `BinOutput/Gadget` config's top-level `canRemoveByClient` (`can_remove_by_client`,
   false when absent; 129 7.2 configs set it), with `with_removable_by_client` for packs built in
   code. Test `a_gadget_config_reads_can_remove_by_client`, seen failing first on a `todo!()` stub.
+- [11-27-2026] (20:29:39) `ActivityTables.trial_avatar` (`TrialAvatarActivityTables`) loads
+  `TrialAvatarActivityExcelConfigData` (15 rows in 7.2, PascalCase keys) and
+  `TrialAvatarActivityDataExcelConfigData` (122 rows), both optional, for 062's trial avatar kind
+  (`feat/feature-activity-trial-avatar`).

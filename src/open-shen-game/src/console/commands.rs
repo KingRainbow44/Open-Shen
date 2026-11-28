@@ -843,7 +843,9 @@ fn start_of(
             start_char_amusement(world, player, stage_id)
         }
         ActivityDungeon::Chess { map_id } => start_chess(world, player, map_id),
-        ActivityDungeon::FungusFighter(_) | ActivityDungeon::MistTrial { .. } => {
+        ActivityDungeon::FungusFighter(_)
+        | ActivityDungeon::MistTrial { .. }
+        | ActivityDungeon::TrialAvatar { .. } => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };

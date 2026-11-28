@@ -20,16 +20,14 @@ use open_shen_proto::game::{
     EchoShellTakeRewardRsp, EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp,
     ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp,
     EnterChessDungeonReq, EnterChessDungeonRsp, EnterIrodoriChessDungeonReq,
-    EnterIrodoriChessDungeonRsp, EnterTrialAvatarActivityDungeonReq,
-    EnterTrialAvatarActivityDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
-    ExpeditionStartReq, ExpeditionStartRsp, FleurFairMusicGameSettleReq,
-    FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp,
-    FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp, FungusCultivateReq, FungusCultivateRsp,
-    FungusRenameReq, FungusRenameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
+    EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp, ExpeditionStartReq,
+    ExpeditionStartRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp,
+    FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
+    FleurFairReplayMiniGameRsp, FungusCultivateReq, FungusCultivateRsp, FungusRenameReq,
+    FungusRenameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
     GearActivityFinishPlayPictureReq, GearActivityFinishPlayPictureRsp,
     GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
-    LanternRiteDoFireworksReformRsp, ReceivedTrialAvatarActivityRewardReq,
-    ReceivedTrialAvatarActivityRewardRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
+    LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
     SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
     SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq,
@@ -91,7 +89,6 @@ activity_stubs! {
     ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
     EnterChessDungeonReq => EnterChessDungeonRsp,
     EnterIrodoriChessDungeonReq => EnterIrodoriChessDungeonRsp,
-    EnterTrialAvatarActivityDungeonReq => EnterTrialAvatarActivityDungeonRsp,
     EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
     ExpeditionStartReq => ExpeditionStartRsp,
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
@@ -103,7 +100,6 @@ activity_stubs! {
     GearActivityFinishPlayPictureReq => GearActivityFinishPlayPictureRsp,
     GravenInnocencePhotoFinishReq => GravenInnocencePhotoFinishRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
-    ReceivedTrialAvatarActivityRewardReq => ReceivedTrialAvatarActivityRewardRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq => SalesmanTakeRewardRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
@@ -143,8 +139,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last seven are the game seam's: four starts enter a dungeon, then a play and the arena.
-    const HANDLED: [&str; 13] = [
+    /// The last nine are the game seam's: five starts enter a dungeon, a play, the arena, a reward.
+    const HANDLED: [&str; 15] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeScoreRewardReq",
@@ -158,6 +154,8 @@ mod tests {
         "HideAndSeekSelectSkillReq",
         "CheckArenaChallengeLevelReq",
         "EnterArenaChallengeLevelReq",
+        "EnterTrialAvatarActivityDungeonReq",
+        "ReceivedTrialAvatarActivityRewardReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

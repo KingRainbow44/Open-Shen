@@ -51,6 +51,7 @@ pub(crate) mod shop;
 pub(crate) mod talk;
 pub(crate) mod tower;
 pub(crate) mod treasure_map;
+pub(crate) mod trial_avatar_activity;
 pub(crate) mod tribal;
 pub(crate) mod watcher;
 pub(crate) mod watcher_type;

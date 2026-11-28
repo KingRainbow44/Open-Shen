@@ -1,14 +1,17 @@
-//! The activity dungeon starts: effigy, effigy challenge V2, the channeller slab loop, mist trial.
+//! The activity dungeon starts: effigy, effigy V2, the channeller slab loop, mist and avatar trials.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::ActivityId;
 use open_shen_feature_activity::DungeonStart;
 use open_shen_feature_activity::dungeon_context::{
     check_enter_activity_dungeon, start_effigy, start_effigy_v2, start_slab_loop,
 };
 use open_shen_feature_activity::mist_trial::start_mist_trial;
+use open_shen_feature_activity::trial_avatar::start_trial_avatar;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
     EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp,
+    EnterTrialAvatarActivityDungeonReq, EnterTrialAvatarActivityDungeonRsp,
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSelectAvatarAndEnterDungeonRsp,
     StartEffigyChallengeReq, StartEffigyChallengeRsp,
 };
@@ -20,12 +23,14 @@ use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
 use super::dungeon::enter_activity_dungeon;
+use super::trial_avatar::keep_trial_context;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(start_effigy_challenge);
     r.on_request(effigy_challenge_v2_enter_dungeon);
     r.on_request(channeller_slab_enter_loop_dungeon);
     r.on_request(mist_trial_select_avatar_and_enter_dungeon);
+    r.on_request(enter_trial_avatar_activity_dungeon);
     r.init_world(|world, _| {
         let mut checks = world.resource_mut::<CandidateChecks>();
         checks.activity.push(candidate_activity_check);
@@ -50,6 +55,10 @@ fn enter(
 ) -> i32 {
     let entered =
         start.and_then(|start| enter_activity_dungeon(world, ctx.player, start, PointId(point_id)));
+    retcode_of(ctx, entered.map(|_| ()))
+}
+
+fn retcode_of(ctx: &HandlerCtx, entered: Result<(), Retcode>) -> i32 {
     match entered {
         Ok(()) => Retcode::SUCC.0,
         Err(retcode) => {
@@ -136,6 +145,27 @@ fn mist_trial_select_avatar_and_enter_dungeon(
         retcode: enter(world, ctx, start, req.enter_point_id),
         trial_id: req.trial_id,
         ..MistTrialSelectAvatarAndEnterDungeonRsp::default()
+    }
+}
+
+/// The lending happens on joining the dungeon, in `trial_avatar.rs`.
+fn enter_trial_avatar_activity_dungeon(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: EnterTrialAvatarActivityDungeonReq,
+) -> EnterTrialAvatarActivityDungeonRsp {
+    let owner = world.resource::<WorldState>().owner;
+    let activity = ActivityId(req.activity_id);
+    let index = req.trial_avatar_index_id;
+    let point_id = PointId(req.enter_point_id);
+    let entered = start_trial_avatar(world, ctx.player, owner, activity, index)
+        .and_then(|start| enter_activity_dungeon(world, ctx.player, start, point_id))
+        .and_then(|scene| keep_trial_context(world, scene));
+    EnterTrialAvatarActivityDungeonRsp {
+        retcode: retcode_of(ctx, entered),
+        activity_id: req.activity_id,
+        trial_avatar_index_id: index,
+        ..EnterTrialAvatarActivityDungeonRsp::default()
     }
 }
 

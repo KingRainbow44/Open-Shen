@@ -65,6 +65,8 @@ mod team;
 #[cfg(feature = "feature-tower")]
 mod tower;
 mod tree;
+#[cfg(feature = "feature-activity")]
+mod trial_avatar;
 // Only the home glue calls it yet: the equip, item and interact handlers move onto it later.
 #[cfg_attr(
     not(any(test, all(feature = "world-home", feature = "feature-home"))),
@@ -169,8 +171,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
+        trial_avatar::register_reward(r);
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
             activity_dungeon::register(r);
+            trial_avatar::register(r);
         }
         if r.has(open_shen_player_quest::PLUGIN.name) {
             activity::register_quest(r);

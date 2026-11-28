@@ -1,4 +1,4 @@
-//! Effigy, effigy V2, slab, char amusement, mist trial and chess dungeons: the picks on the scene.
+//! Effigy (both), slab, char amusement, mist trial, chess and trial avatar dungeons on the scene.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,6 +48,10 @@ pub enum ActivityDungeon {
     /// Official sets none; it carries the console's stand-in for `EnterChessDungeonReq`.
     Chess {
         map_id: u32,
+    },
+    /// Official `TrialAvatarActivityContext`: the `TrialAvatarActivityDataExcelConfigData` index.
+    TrialAvatar {
+        index: u32,
     },
 }
 
