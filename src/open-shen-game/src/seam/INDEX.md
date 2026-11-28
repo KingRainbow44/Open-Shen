@@ -330,8 +330,9 @@ and info hooks, and the moderation callout.
   `BOSS_CHEST_WEEK_NUM_LIMIT`, open state 45, original resin only (the script's `resin`, halved
   by the weekly boss discount on a listed world boss or weekly boss dungeon), `check_cost`
   (`RESIN_NOT_ENOUGH`), then the drop at the boss's level, `FAIL` on an empty roll, `check_loose`,
-  the take counted (per serial in a dungeon), `pay`, `grant` under `OPEN_WORLD_BOSS_CHEST`, the discount counted and
-  `boss_chest::apply`. Its appear carries each qualified player's weekly discount in the scene. A
+  the take counted (per serial in a dungeon), `pay`, `grant` under `OPEN_WORLD_BOSS_CHEST`, the
+  discount counted and `boss_chest::apply`. Its appear carries each qualified player's weekly
+  discount in the scene. A
   general reward gadget takes world-gadget's `reward` path
   (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
   `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through

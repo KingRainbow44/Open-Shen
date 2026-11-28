@@ -4140,8 +4140,9 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - unit-tested: world-gadget `boss_and_blossom_chests_refuse_to_open_until_their_kinds_are_built`,
     `a_boss_chest_table_wins_over_the_blossom_flag`
   - see also: DUN-44
-  - [ ] **In-game:** try to open a world boss chest in Mondstadt after the boss falls (gadget
-    70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
+  - [ ] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
+    `boss_chest` table); it opens through the boss chest claim, for its resin with the boss drop,
+    never as a free common chest.
 - [x] **WLD-231** A client-made chest outside any group opens into the drop it was given.
   - unit-tested: world-gadget `a_client_made_chest_outside_any_group_opens_into_its_given_drop`
 - [x] **WLD-232** A chest killed through its HP names no drop.
@@ -7145,8 +7146,8 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
 - [x] **DUN-95** The reward tree's Replenish uses Fragile Resin (+60 Original Resin) when the player holds too little Original Resin.
   - [x] **In-game:** clear a domain holding Fragile Resin (107009) and too little Original Resin; the reward tree's Replenish offers it, using it spends one and adds 60 Original Resin, and the claim with Original Resin then goes through.
 - [x] **DUN-44** Boss chests inside dungeon scenes (weekly bosses) open for their resin with the boss's drop. Outside dungeons this is WLD-230; the weekly discount is ACC-205 and WLD-240.
-  - unit-tested: world-gadget `a_chest_in_a_dungeon_group_activates_and_its_claim_names_the_dungeon`, `a_guest_below_the_hosts_world_level_is_not_refused_for_it_in_a_dungeon`; player-core `a_dungeon_take_fills_its_serial_for_each_of_its_dungeons_without_the_world_count`, `a_serial_taken_in_an_earlier_week_starts_over`, `a_dungeon_without_a_row_a_serial_or_its_serial_row_is_full_and_counts_nothing`, `serial_boss_chest_takes_encode_to_the_golden_bytes`, `dungeon_records_round_trip`; game `a_dungeon_boss_chest_claim_pays_the_discount_grants_the_roll_and_fills_its_serial`, `a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing`
-  - partial: the weekly boss domains up to 3.4 claim (Dvalin, Childe, Azhdaha, Signora, Raiden, Scaramouche) / the newer ones have no drop rows and refuse with `FAIL`
+  - unit-tested: world-gadget `a_chest_in_a_dungeon_group_activates_and_its_claim_names_the_dungeon`, `a_qualified_guest_below_the_hosts_world_level_claims_in_a_dungeon`, `a_chest_in_a_dungeon_scene_no_dungeon_runs_in_refuses_with_the_week_limit`; player-core `a_dungeon_take_fills_its_serial_for_each_of_its_dungeons_without_the_world_count`, `a_serial_taken_in_an_earlier_week_starts_over`, `a_dungeon_without_a_row_a_serial_or_its_serial_row_is_full_and_counts_nothing`, `serial_boss_chest_takes_encode_to_the_golden_bytes`, `dungeon_records_round_trip`; game `a_dungeon_boss_chest_claim_pays_the_discount_grants_the_roll_and_fills_its_serial`, `a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing`, `a_weekly_boss_chest_in_its_domain_appears_with_the_owners_discount`, `a_boss_chest_claim_in_its_domain_pays_the_discount_and_fills_the_domains_serial`
+  - partial: the weekly boss domains up to 3.4 claim (Dvalin, Childe, Azhdaha, Signora, Raiden, Scaramouche), and so does scene 20179 (dungeons 139 to 142), whose script names Scaramouche's `「正机之神」` tag and claims with its rows / the newer ones have no drop rows and refuse with `FAIL`
   - blocked: server data (079 "Boss and blossom chests")
   - [ ] **In-game:** with at least 60 Original Resin, defeat Childe in his weekly boss domain (scene 20034) and touch the reward chest; its dialog shows the weekly discount, the claim takes 30 Original Resin (a week's first three discounted claims, 60 after) and grants Childe's drop, and after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
 - [ ] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.

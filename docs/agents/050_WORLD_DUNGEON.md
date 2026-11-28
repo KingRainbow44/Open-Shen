@@ -689,7 +689,11 @@ boss chests"): the same `start`, `onBossMonsterDie`, `interact` and drop at the 
 these parts read the dungeon, so they are all this section builds:
 
 - `interactCheck` skips the guest world level refusal in a `SCENE_DUNGEON` scene; the rest of its
-  order holds (lock, life, qualification, taken, then the take count).
+  order holds (lock, life, qualification, taken, then the take count). Here "in a dungeon" has
+  one source, `chest_dungeon`: official's every dungeon scene is a `DungeonScene` with an id, so
+  a dungeon kind scene no dungeon runs in (a GM scene jump) refuses with
+  `BOSS_CHEST_WEEK_NUM_LIMIT` after the taken check, as official's `findDungeonExcelConfig(0)`
+  fails, and never falls back to the open-world count per chest.
 - `isTakeNumValid` and `updateTakeNum` count per dungeon serial, not per chest: official
   `PlayerDungeonComp::refreshAndGetBossChestTakeNum(dungeon)` reads the dungeon row's `serialId`,
   restarts that serial's `take_num` once its `take_time` is in an earlier week, and the claim is
@@ -715,10 +719,13 @@ The seam's boss chest claim (032 `interact.rs`) takes the serial branch when `cl
 set. World-gadget's `prepare` no longer leaves a dungeon group's chest without its component.
 
 - Tests (`todo!()` first): world-gadget, a chest in a dungeon group activates on its boss's death,
-  names its dungeon and lets a guest below the host's world level through to the qualification
-  check; player-core, a serial's takes, a new week and a dungeon with no serial, the save field;
-  game, a qualified dungeon claim pays the discounted resin, grants the roll and counts the serial
-  and the discount, then a second is refused with the week limit before the resin check.
+  names its dungeon and lets a qualified guest below the host's world level claim, and a dungeon
+  scene without a dungeon refuses with the week limit; player-core, a serial's takes, a new week
+  and a dungeon with no serial, the save field; game, a qualified dungeon claim pays the
+  discounted resin, grants the roll and counts the serial and the discount, then a second is
+  refused with the week limit before the resin check and charges the resin held nothing; on the
+  7.2 pack through world-dungeon's own hook, the chest's appear carries the owner's discount and
+  the interact handler's claim fills Childe's serial.
 - In-game: DUN-44.
 
 ### Persistent dungeons (`persistent.rs`)
@@ -2368,3 +2375,10 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   state. The 7.2 pack already holds the drop rows of the weekly bosses up to 3.4; the newer ones
   stay on 079 "Boss and blossom chests". Not built: `isDungeonClosed`. Tests seen failing on
   `todo!()` first. In-game: DUN-44, not run.
+- [11-28-2026] (14:51:17) Review fixes for the dungeon boss chests: `chest_dungeon` is the one
+  source of "in a dungeon" for the guest world level skip and the take count, and a dungeon scene
+  no dungeon runs in refuses with `BOSS_CHEST_WEEK_NUM_LIMIT` instead of counting per chest. Tests
+  added for a qualified low world level guest's claim, the charge-free second claim after a real
+  first one, and, on the 7.2 pack with world-dungeon's own hook, the appear's discount and the
+  handler's claim. Scene 20179 claims with Scaramouche's tag (079). Co-op qualification from the
+  hate list stays a 048 open question. In-game: DUN-44, not run.

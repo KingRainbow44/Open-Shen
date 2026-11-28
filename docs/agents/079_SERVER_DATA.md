@@ -602,7 +602,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `take_num` and `life_time`, in dungeon scenes too (050, the take count per dungeon serial). The
   weekly boss domains newer than 3.4 have no drop rows for their tags (`正机之神` in scene 20199,
   `仆人` in 20214, `魔女` in 20258, `博士` in 20335 and 20342), so their chests answer `FAIL`;
-  scene 20236 has no `boss_chest` gadget in its scripts at all.
+  scene 20236 has no `boss_chest` gadget in its scripts at all. Scene 20179 (dungeons 139 to 142)
+  names Scaramouche's `「正机之神」` tag, as 20154 does, so its chest claims with that tag's rows,
+  whatever its official drop was.
   A blossom chest `CreateBlossomChestByGroupId` makes is claimed through world-gadget's
   `blossom_chest.rs` (069), rolling the `BlossomRefresh` row's `dropVec` ids from
   `Server/DropTable`; group blossom chests it did not make still refuse.
