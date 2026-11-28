@@ -2904,8 +2904,8 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   `initEnterSceneAvatar`: the lent avatars again when any are held, else each trial id through
   player-core's `trial::grant` with the new `TrialGrant::TrialAvatarActivity` (reason 2, never
   saved) and `GrantMode::Force`, then `set_entry_team`; one that cannot be lent takes the others
-  back and leaves the player's team. Every 7.2 row lists its `trialAvatarId` first, so the lead is
-  official's appearing avatar. Leaving the scene takes every reason 2 trial avatar back and drops
+  back and leaves the player's team. `lent_trials` moves the row's `trialAvatarId` to the front, so
+  the lead is official's appearing avatar. Leaving the scene takes every reason 2 trial avatar back and drops
   the scene team (official `onLeaveScene`'s `recallTrialAvatars`). A won dungeon with the context
   puts `first_pass` for its creator into `DungeonSettleNotify.trial_avatar_first_pass_dungeon_notify`
   (7.2 963). The reward request (`seam/trial_avatar.rs`) calls `receive_reward` with the owner.
@@ -2917,9 +2917,11 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
 - Tests (`trial_avatar.rs`): `the_detail_lists_each_index_with_its_reward_and_state`,
   `a_start_needs_the_opening_activity_the_owners_world_and_a_known_index`,
   `a_won_dungeon_marks_its_index_passed_once`, `a_dungeon_of_no_index_or_a_closed_activity_marks_nothing`,
-  `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`; resources
-  `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`, the 7.2 rows read by 017's real
-  pack test; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`. The lending,
+  `a_passed_index_pays_its_reward_once`, `a_wrong_or_unpassed_index_is_refused`,
+  `the_lent_team_leads_with_the_rows_trial_avatar`; resources
+  `the_trial_avatar_tables_map_rewards_and_dungeons_to_indexes`,
+  `a_trial_row_reads_its_dungeon_and_battle_avatars`,
+  `the_real_pack_trial_avatar_activity_rows_match_the_7_2_data`; player-core `a_trial_avatar_activity_grant_is_reason_2_and_never_saved`. The lending,
   recall and settle detail are in-game checks (FEA-362).
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
@@ -4385,3 +4387,10 @@ entry, set through admin):
   flags and the mp group count) stay unset, as no mp group exists on 7.2 data. Test
   `the_detail_reports_region_progress_the_currency_and_the_active_region`, seen failing first;
   in-game check under FEA-273, not run.
+- [11-27-2026] (20:29:39) FEA-362 on `feat/feature-activity-trial-avatar`: the `TRIAL_AVATAR` kind
+  is built as designed under "Trial avatar activity": 017's two 7.2 tables, the detail, the
+  entry and the reward request (both rows leave `stubs.rs`), the reason 2 lending and recall in
+  the game seam and the first pass in the settle notify. Tests seen failing first (the claim once,
+  the wrong index, the dungeon win marking its index); in-game checks under FEA-362, not run. The
+  7.2 detail lacks the passed, received and can-take flags' numbers and the in-dungeon index
+  notify, client recovery under PRO-308.
