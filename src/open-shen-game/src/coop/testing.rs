@@ -11,9 +11,9 @@ use open_shen_ecs::prelude::{
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_proto::game::{
-    EnterSceneDoneReq, EnterSceneReadyReq, JoinPlayerSceneReq, MpSettingType,
+    EnterSceneDoneReq, EnterSceneReadyReq, EnterType, JoinPlayerSceneReq, MpSettingType,
     PlayerApplyEnterMpReq, PlayerLoginReq, PostEnterSceneReq, SceneInitFinishReq,
-    SetPlayerBornDataReq, WorldDataNotify, prop_value,
+    SetPlayerBornDataReq, VisionType, WorldDataNotify, prop_value,
 };
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::proto::{
@@ -22,10 +22,13 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::tunnel::TunnelEvent;
 use open_shen_types::Retcode;
-use open_shen_types::{DungeonId, SceneId, Uid, UnixMillis};
+use open_shen_types::{DungeonId, SceneId, Uid, UnixMillis, Vec3};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
-use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
+use open_shen_world_scene::enter::{
+    Destination, EnterState, EnterToken, Entering, Origin, SameScene, ScenePresence, TransferReason,
+};
+use open_shen_world_scene::entity::VisionContext;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
@@ -138,6 +141,49 @@ pub(crate) fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind)
         kind: SceneKind::Dungeon,
     };
     world.entity_mut(player).insert(presence);
+}
+
+pub(crate) const DUNGEON_SCENE: SceneId = SceneId(1001);
+
+/// `player` notified of a transfer from scene 3 to `dest`, before its `EnterSceneReadyReq`.
+pub(crate) fn bound_for(world: &mut World, player: Entity, dest: Destination) {
+    let origin = Origin::InWorld {
+        scene_id: SceneId(3),
+        pos: Vec3::default(),
+        same_scene: SameScene::No,
+    };
+    let vision = VisionContext {
+        kind: VisionType::TRANSPORT,
+        param: 0,
+    };
+    let entering = Entering {
+        token: EnterToken(1000),
+        state: EnterState::Notified,
+        dest,
+        reason: TransferReason::DungeonEnter,
+        enter_type: EnterType::ENTER_DUNGEON,
+        origin,
+        vision,
+    };
+    world.entity_mut(player).insert(entering);
+}
+
+/// `bound_for` dungeon 1's scene.
+pub(crate) fn bound_for_dungeon(world: &mut World, player: Entity) {
+    let dest = Destination {
+        scene_id: DUNGEON_SCENE,
+        kind: SceneKind::Dungeon,
+        pos: Vec3::default(),
+        rot: Vec3::default(),
+        dungeon: Some(DungeonId(1)),
+    };
+    bound_for(world, player, dest);
+}
+
+/// Official `leaveCurScene` at `EnterSceneReadyReq`: in no scene until `SceneInitFinishReq`.
+pub(crate) fn ready(world: &mut World, player: Entity) {
+    world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
+    world.entity_mut(player).remove::<ScenePresence>();
 }
 
 /// An env over the fixture pack with scene 3 laid out, for worlds the directory starts.

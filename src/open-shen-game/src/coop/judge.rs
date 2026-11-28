@@ -11,15 +11,12 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_gadget::reward_point::latest_reserved_time;
-use open_shen_world_scene::enter::{
-    Entering, LeavingWorld, ScenePresence, in_dungeon, in_own_main_world, is_entering,
-};
-use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::enter::{LeavingWorld, in_dungeon, in_own_main_world, is_entering};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::admit::AllowedGuests;
 use super::apply::Applying;
-use crate::multi::mp::single_player;
+use crate::multi::mp::scenes_enterable;
 
 /// Official `OPEN_STATE_MULTIPLAYER`.
 pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
@@ -193,44 +190,20 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
     Ok(())
 }
 
-/// Official `checkMyWorldEnterable`, after `checkMpSceneEnterable`'s single player scene check.
+/// Official `checkMpSceneEnterable`'s scene reads, then `checkMyWorldEnterable`.
 pub(crate) fn host_takes_guests(world: &World, host: Entity) -> Result<(), Retcode> {
-    if in_single_player_scene(world, host) {
-        return Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
-    }
+    scenes_enterable(world, host)?;
     if mp_mode_available(world, host).is_err() {
         return Err(Retcode::MP_MODE_NOT_AVAILABLE);
     }
     if world.get::<LeavingWorld>(host).is_some() {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
-    let alone = world.resource::<WorldState>().mode == WorldMode::Single;
-    if alone && in_or_bound_for_dungeon(world, host) {
+    // Official `isInDungeon` reads the current scene only, never the transfer's destination.
+    if in_dungeon(world, host) && world.resource::<WorldState>().mode == WorldMode::Single {
         return Err(Retcode::MP_PLAYER_IN_DUNGEON);
     }
     Ok(())
-}
-
-/// Official reads both the current scene and the one a transfer is bound for.
-fn in_single_player_scene(world: &World, host: Entity) -> bool {
-    let current = world
-        .get::<ScenePresence>(host)
-        .map(|presence| presence.scene_id);
-    let dest = world
-        .get::<Entering>(host)
-        .map(|entering| entering.dest.scene_id);
-    current
-        .into_iter()
-        .chain(dest)
-        .any(|scene_id| single_player(world, scene_id))
-}
-
-/// Between `EnterSceneReadyReq` and `SceneInitFinishReq` the host is in no scene at all.
-fn in_or_bound_for_dungeon(world: &World, host: Entity) -> bool {
-    let bound = world
-        .get::<Entering>(host)
-        .is_some_and(|entering| entering.dest.kind == SceneKind::Dungeon);
-    bound || in_dungeon(world, host)
 }
 
 /// Official `checkKickPlayer`; the target's entity when the kick may go ahead.
