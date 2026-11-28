@@ -2855,3 +2855,15 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - CMB-54: every `GenerateElemBall` invoke in the recorded logs carried the typed argument,
     and no `ABILITY_NONE` invoke carried a body. Per the human answer above, a raw body stays
     unread.
+- [11-28-2026] (18:12:00) Live trace result, CMB-71 (a runtime trace of the 7.2 client on
+  MAIN101-OPT): Arlecchino on field with Bond of Life 2040.1, burst cast with
+  `ABOINDEIMHC.OINIDOLDLHI` hooked and the gate trace on. The factory is not called during the burst
+  (the runtime mixin is built with the ability, not per heal). The server paid the debt itself
+  (`EntityFightPropChangeReasonNotify` 2004, `ADD_ABILITY`, `PAY_FINISH`, 2040.1 paid). For the heal
+  the client sent only two `ONLY_SERVER` entries with no argument and no body on
+  `Avatar_Arlecchino_HealToHpDebts` (hash 3704414032, instanced ability 8), local ids 34306 and
+  165378, event id 60, which the server refuses with `AbilityInvocationFailNotify` ("no invoke
+  site"); the other unknown fields in the frame were `ABILITY_META_MODIFIER_CHANGE` field 4,
+  unrelated. Conclusion: the client sends no payload for the switch, so the built behaviour stands;
+  the two empty entries carry nothing to decode, and their missing invoke site is a server local id
+  gap. Log and shot: cmb71-log.txt, c1-39.png.

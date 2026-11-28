@@ -6575,7 +6575,7 @@ Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/m
   - unblocked: both keys are named in the resource pack's `Ability` binout name map (018, `LEKFLPFPKLC` and `GLMIOJMEJMA`), nothing left to build; a pack built from that name map is needed
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the bond stops at the cap while the modifier lasts.
 - [ ] **CMB-71** Confirm `SwitchHealToHPDebtsMixin`'s 7.2 invoke layout and whether the client sends it on top of the server's `HealHP` conversion (built: a switch holding a heal tag check ignores its invoke).
-  - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload)
+  - blocked: human decision (045 open question: `SwitchHealToHPDebtsMixin` payload; live trace 11-28: the client sends no payload for the switch, only two empty `ONLY_SERVER` entries on `Avatar_Arlecchino_HealToHpDebts`, 045)
 - [x] **CMB-72** `EntityFightPropChangeReasonNotify` carries `change_hp_debts` on 7.2, at 11, the reason the 7.2 client's HP debt branch reads.
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
   - [ ] **In-game:** with an HP-debt avatar in the team, take Bond of Life with its skill, then heal it off; the gate trace shows each debt change's `EntityFightPropChangeReasonNotify` (2257) with field 11 set (51 or 41 while it moves, 2 when paid off), and the bond bar fills and drains with no stale bar left.
