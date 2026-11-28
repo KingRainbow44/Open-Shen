@@ -7883,6 +7883,12 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - unit-tested: player-quest `the_b9_mains_keep_no_derived_finding`, `each_b9_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, `the_b10_mains_keep_no_derived_finding`, `each_b10_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, `a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live` (real pack built with the B9 and B10 rows)
   - [ ] **In-game:** R7: start main 24010 (Aesthetic Critique: Practice of Aesthetics) at its first step (`quest accept 2401001 --force @<uid>` if no commission offers it) and play on until 2401004 finishes; 2401005, 2401006 and 2401007 are live together, 2401005 finishes once the other two have, and the quest completes and leaves the log.
   - [ ] **In-game:** R8: `quest accept 7603101 --force @<uid>` (main 76031, May the Moonlight Connect Us, whose entrance has no row); 7603104 is accepted with it, its talk can be had while 7603101 runs, and playing on, the quest completes and leaves the log.
+- [ ] **QST-280** Quest accept audit B11: a post-3.4 Archon or story main whose first step had no accept row starts once the main its text names (the client's successor link, the wiki's previous part) ends, and its rowless shown steps follow the shown step before them (`Inferred` rows); 304 rows over 190 mains, calibrated on official 3.4's rows.
+  - plan: 080 (task B11)
+  - partial: Archon, story and event mains only / world quest, hangout, event and commission entrances, hidden steps and the 22 mains the batch rule held back wait on a recording (079)
+  - unit-tested: player-quest `accept_text` (15 tests)
+  - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>` then `quest finish 600713 @<uid>`; main 6008 (The Dark Side of Memory) starts on its own at 600801, and played to its end each objective can be finished and the quest leaves the log.
+  - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 1402911 --force @<uid>` then `quest finish 1402911 @<uid>`; main 14030 (The Truth of What Was) starts on its own at 1403001, and played to its end each objective can be finished and the quest leaves the log.
 - [ ] **QST-95** The open list: every main left open by B1 to B6 and the 881 hint-only mains, written into 079's quest accept entry with what each needs; event mains whose event has closed listed as unavailable.
   - plan: 080 (task C1)
   - blocked: server data (079 "Quest accept data")

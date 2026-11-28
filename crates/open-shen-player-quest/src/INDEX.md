@@ -8,6 +8,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 ---
 
+- `accept_text.rs`: Accept rows for steps with no accept row from text facts (the client's
+  successor links, the wiki's requirement): a main's first step waits on each named main's single
+  `finishParent` step and the named adventure rank, a shown step right after a shown step on that
+  step; `calibrate` scores each rule by main kind and source against official 3.4's rows, and
+  `infer` writes rows only where a cell matches 85% of at least 20 cases.
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
   player-core evaluators for `QuestFinished` and `MainQuestFinished`. A `force_finish` that ends

@@ -620,6 +620,82 @@ refresh naming a group with no script). Real pack, in `tests/pack.rs`: the check
 `OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end. No in-game check for the check itself;
 its in-game follow-up is the touchpoint list (QST-279).
 
+### Accept conds from quest text
+
+Batch B11 fills steps that have no accept row at all (079's placeholders) where what the quest
+text says about a main's prerequisites, the way the card game's skills were read from their card
+text, matches official 3.4's rows in the large majority. Human direction (2026-11-28): derive the
+accept conds of post-3.4 quests from the client's English text map and the wiki, calibrated on
+the mains official 3.4 holds before any row is trusted.
+
+What states a prerequisite, and how it maps:
+
+| Field | Says | Cond |
+|---|---|---|
+| `suggestTrackMainQuestList` of main A naming B (client) | B is offered once A ends | `QUEST_COND_STATE_EQUAL [A's finishParent step, 3]` on B's first step |
+| Wiki quest infobox `prev` (the part before, in a series) | the same | the same |
+| Wiki quest infobox `requirement`: "Complete X", "Complete step n of X", "Reach Adventure Rank n" | X finished, X's nth shown step finished, a rank | `STATE_EQUAL [X's finishParent step, 3]`, `[nth shown step, 3]`, `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER [n]` |
+| A shown step right after a shown step, by `order` (client) | play it next | `STATE_EQUAL [previous step, 3]` (the seed's chain, R0's shape) |
+| Chapter `needPlayerLevel`, chapter and unlock text | the chapter's own gate | none: `chapter::can_start_parent` already gates on it, and only 31 of official 3.4's 2,125 entrances carry a level cond |
+
+- A main's first step (`order`, then id) takes the conds of its main's facts; a named main with no
+  single `finishParent` step, an unknown main, or a requirement naming anything else (a talk, a
+  wait, an event stage, a story key) settles nothing, and an incomplete wiki requirement also
+  vetoes the client's link.
+- Two client mains that suggest each other are siblings, not prerequisites, and are left out.
+  A wiki page holding several mains gives its requirement to the first and resolves, as a
+  prerequisite, only when it holds one.
+- The English text map resolves about half the main titles and no chapter text, so it adds no
+  fact of its own beyond the titles that find the wiki pages; the wiki infobox `id` finds the rest.
+
+Calibration (`accept_text::calibrate`) runs each rule over the 2,084 mains official 3.4 holds with
+their 7.2 step set, whose pack rows are official's (Evidence, class 2), and counts an exact match
+when the predicted conds equal the row's as a set under an AND comb. A rule writes rows for a main
+kind (Archon, story, hangout, event, world, commission) and source only at 85% or more over at
+least 20 cases (`TRUSTED_PERCENT`, `MIN_CALIBRATION_CASES`); under the text and wiki method a
+trusted complete wiki requirement comes first, then the client's link.
+
+| Rule, kind | Client (text only) | Wiki | Text and wiki |
+|---|---|---|---|
+| First step, Archon | 92 of 103 (89%) | 87 of 99 (88%) | 89 of 101 (88%) |
+| First step, story | 84 of 87 (97%) | 80 of 88 (91%) | 83 of 91 (91%) |
+| First step, hangout | 2 of 59 | 2 of 48 | not written |
+| First step, event | 17 of 53 | 13 of 49 | not written |
+| First step, world | 16 of 55 | 70 of 274 | not written |
+| First step, commission | none | 0 of 30 | not written |
+
+The wiki's `requirement` field, the one that names prerequisites in words, matches official in 16
+of 154 world quests and none of the 15 commissions it covers: official starts those on a talk, a
+region, an activity or a var, which no text names. Its `prev` field carries the Archon (87 of 98)
+and story (80 of 85) results.
+
+| Next shown step | Per step | Per main (every such step right) |
+|---|---|---|
+| Archon | 698 of 794 (88%) | 78 of 115 (68%) |
+| Story | 825 of 951 (87%) | 82 of 127 (65%) |
+| Event | 779 of 900 (87%) | 54 of 100 (54%) |
+| Hangout | 419 of 537 (78%) | 50 of 93 |
+| World | 2,399 of 3,244 (74%) | 284 of 554 |
+
+The misses are steps official co-accepts with the one before (the shape check's business) or
+accepts on an earlier step. A hidden step, or a shown one after a hidden one, matches the chain in
+under half the cases and is never written.
+
+The batch rule (Offline rules) applies per main: a main whose rows add any shape finding, make one
+blocking or close an accept cycle keeps no row. Tool:
+`cargo run -p open-shen-player-quest --example quest_accept_from_text -- <pack>
+crates/open-shen-player-quest/examples/quest_accept_text_facts.json [rows.json]` prints the
+calibration, the pack's cycles and shape summary, and writes the rows. The facts file holds only
+ids and ranks, regenerated locally from the client's English text map, the 7.2 quest tables and
+the wiki's quest pages; no wiki prose is kept.
+
+Tests: unit, in `accept_text.rs`, seen failing on `todo!()` stubs first: the first step waits on
+each named main's single ending and the rank, two endings or an unknown main settle nothing, the
+wiki over the client and its incomplete veto, the nth shown step, the next shown step rule and
+its hidden cases, hangouts told by their coop series, calibration per source and only on exact
+conds, the 85% over 20 gate, rows only for rowless steps of trusted cells, and the row format.
+In-game: QST-280.
+
 ## Persistence
 
 None.
@@ -768,6 +844,8 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   3.4 pattern and stays in C1.
 - [x] **T2.** The static chain check (Design, "Static chain check"): `chain.rs`, the
   `quest_chain_check` example and its wiki page, run on the live pack (Progress, 11-28). QST-279.
+- [x] **B11.** Accept conds from quest text (Design, "Accept conds from quest text"): 304
+  `Inferred` rows for steps with no accept row over 190 post-3.4 mains (Progress, 11-28).
 - [ ] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
   of Design, "Capture". EQ mains whose event has closed are listed as unrecordable.
@@ -1245,3 +1323,21 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   left (1904601, 2102704, 2102902, 7306304) carry full params. Touchpoints over the 3.4 mains:
   12,896; External assumptions 1,751; 11 refused talks; broken execs unchanged (60 and 5,013).
   In-game: QST-282's 3001 check, not run.
+- [11-28-2026] (02:50:00) B11, accept conds from quest text (Design, "Accept conds from quest
+  text"), on `feat/player-quest-accept-from-text` and the resource pack's
+  `fix/quest-accept-from-text`: `accept_text.rs` and the `quest_accept_from_text` example, unit
+  tests seen failing on `todo!()` stubs first, and the facts file from the client's text map, the
+  7.2 quest tables and 2,694 wiki quest pages. Calibrated on the 2,084 mains official 3.4 holds
+  (Design, the two tables): the first-step rule is trusted for Archon and story mains, from the
+  client's successor links and the wiki's `prev`, and the next shown step rule for Archon, story and
+  event mains; nothing for hangouts, world quests or commissions. On the 7.2.0-wave46 pack with
+  B9 and B10's rows laid over it, the tool writes 387 rows; 22 mains whose rows add a shape finding,
+  turn one blocking or close an accept cycle keep none (600, 4018, 5003, 6002, 6004, 6025, 7027,
+  7029, 7031, 13030, 14021, 14023, 15008, 15025, 15030, 15031, 15033 (their facts form a ring),
+  40100, 40113, 40116, 40124 and 40185). Left: 304 rows over 190 mains, first steps of 94 Archon
+  and 80 story mains (92 and 77 from the wiki, 5 from the client) and 93 Archon, 22 story and 15
+  event next steps; 164 mains (86 Archon, 78 story) now have a row on every step. Shape check and
+  cycles before and after on that pack: 4,656 findings in 1,226 mains, 404 derived, 147 blocking,
+  64 accept cycles, unchanged. Of 3,416 rowless steps, 3,112 stay; world quest, event and hangout
+  entrances need a recording (079). In-game: QST-280, not run; it waits on a pack built with the
+  rows.

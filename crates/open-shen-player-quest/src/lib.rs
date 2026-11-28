@@ -1,5 +1,6 @@
 //! Per-player quest state: sub and parent quests, chapters, quest and global vars.
 
+pub mod accept_text;
 pub mod api;
 pub mod bargain;
 pub mod chain;

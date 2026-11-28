@@ -1036,6 +1036,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   40197, 74228, 74246, 75104, 76004); and the rowless-anchor mains of other kinds (73351, 74014,
   74082, 75952, 77012, 77669). Recoverable per main as for B3: the `QuestListUpdateNotify` (down,
   24303) run that accepts the talk step shows which step's event accepts it.
+- [11-28-2026] plan 080 B11: 304 `Inferred` rows for steps with no accept row over 190 post-3.4
+  Archon, story and event mains, from what the client's successor links and the wiki's quest pages
+  say (080, "Accept conds from quest text"), calibrated on official 3.4's rows. Still missing: the
+  other 3,112 rowless steps. World quest, event, hangout and commission entrances match official in
+  under half the calibration cases, since official starts them on a talk
+  (`QUEST_COND_COMPLETE_TALK`), a region, an activity cond or a var no text names; hidden steps and
+  steps after them likewise. Recoverable per main as above: the `QuestListUpdateNotify` (down,
+  24303) that first carries the entrance and the up message just before it (`NpcTalkReq`, up,
+  28616, for a talk).
 
 ### Post-3.4 quest, talk and watcher server types
 

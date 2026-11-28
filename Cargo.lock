@@ -3410,6 +3410,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "serde",
  "serde_json",
  "thiserror",
  "tracing",
