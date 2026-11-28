@@ -382,8 +382,13 @@ pub fn grant_or_mail(
     };
     let (mut items, past_u32) = merge(items);
     items.extend(past_u32);
-    let reason = reason.reason_type;
-    request(world, SendOverflowMail { uid, items, reason });
+    let mail = SendOverflowMail {
+        uid,
+        items,
+        reason: reason.reason_type,
+        item_limit: reason.item_limit,
+    };
+    request(world, mail);
     GrantOrMail::Mailed
 }
 
@@ -912,6 +917,7 @@ mod tests {
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::AvatarTables;
+    use open_shen_types::ItemLimitType;
 
     use super::*;
     use crate::avatar::{AddNotify, AvatarCore, by_id, obtain};
@@ -1513,6 +1519,7 @@ mod tests {
             uid: UID,
             items: batch.clone(),
             reason: ActionReasonType::QUEST_REWARD,
+            item_limit: ItemLimitType::NONE,
         };
         assert_eq!(harness.mailed(), [mailed]);
 

@@ -170,9 +170,10 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        DAILY_LIMIT, DULL_BLADE, FINE_ORE, Harness, MYSTIC_ORE, NOW, ORE, PERSISTENT_LIMIT,
+        DAILY_LIMIT, DULL_BLADE, FINE_ORE, Harness, MYSTIC_ORE, NOW, ORE, PERSISTENT_LIMIT, UID,
     };
-    use crate::item::{check_grant, count, grant};
+    use crate::intent::SendOverflowMail;
+    use crate::item::{GrantOrMail, check_grant, count, grant, grant_or_mail};
 
     const REASON: ActionReasonType = ActionReasonType::GM;
     const DAY: Duration = Duration::from_secs(86_400);
@@ -308,6 +309,30 @@ mod tests {
             counted(&harness, PERSISTENT_LIMIT, material(MYSTIC_ORE)),
             None
         );
+    }
+
+    #[test]
+    fn grant_or_mail_mails_a_line_past_its_cap_whole_with_the_limit_type_for_the_claim() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let batch = [line(ORE, 201)];
+
+        let outcome = grant_or_mail(
+            &mut harness.world,
+            player,
+            &batch,
+            limited(PERSISTENT_LIMIT),
+        );
+
+        assert_eq!(outcome, GrantOrMail::Mailed);
+        let mailed = SendOverflowMail {
+            uid: UID,
+            items: batch.to_vec(),
+            reason: REASON,
+            item_limit: PERSISTENT_LIMIT,
+        };
+        assert_eq!(harness.mailed(), [mailed]);
+        assert_eq!(counted(&harness, PERSISTENT_LIMIT, material(ORE)), None);
     }
 
     #[test]
