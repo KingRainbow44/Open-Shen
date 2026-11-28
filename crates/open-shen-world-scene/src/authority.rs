@@ -139,6 +139,14 @@ impl Followers {
     fn of(&self, leader: Entity) -> &[Entity] {
         self.0.get(&leader).map(Vec::as_slice).unwrap_or_default()
     }
+
+    /// The leader's followers still in a scene, with their ids.
+    fn placed(&self, world: &World, leader: Entity) -> Vec<(EntityId, Entity)> {
+        self.of(leader)
+            .iter()
+            .filter_map(|follower| Some((world.get::<InScene>(*follower)?.id, *follower)))
+            .collect()
+    }
 }
 
 fn starting_authority(
@@ -187,13 +195,14 @@ pub(crate) fn owner_comes_into_view(world: &mut World, uid: Uid, entering: &[Ent
     }
 
     let players = Players::read(world);
+    let followers = Followers::read(world);
     let mut told: BTreeMap<Uid, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
     for entity in taken {
         let Some(in_scene) = world.get::<InScene>(entity).copied() else {
             continue;
         };
         let mut changed = Vec::new();
-        hand_over(world, entity, in_scene.id, peer, &mut changed);
+        hand_over(world, &followers, entity, in_scene.id, peer, &mut changed);
         // The owner's view lists it already; its own appear carries the new holder.
         for viewer in players.viewers_of(world, entity) {
             if viewer != uid {
@@ -232,6 +241,7 @@ fn scene_owner(world: &World, entity: Entity) -> Option<Uid> {
 /// `entity` and its followers to `peer`, each change added to `changed`.
 fn hand_over(
     world: &mut World,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     peer: PeerId,
@@ -239,7 +249,7 @@ fn hand_over(
 ) {
     world.entity_mut(entity).insert(Authority(peer));
     changed.push((id, entity, peer));
-    for (id, follower) in followers(world, entity) {
+    for (id, follower) in followers.placed(world, entity) {
         world.entity_mut(follower).insert(Authority(peer));
         changed.push((id, follower, peer));
     }
@@ -358,6 +368,7 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
     let held = held_in(world, scene, peer);
     let root_of = sight_group_roots(world, scene);
     let players = Players::read(world);
+    let followers = Followers::read(world);
     let mut groups = BTreeSet::new();
     let mut changed = Vec::new();
     for (entity, id) in held {
@@ -367,7 +378,7 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
         }
         let viewers = players.viewers_of(world, entity);
         if unseen(world, entity, &viewers) {
-            re_hold(world, entity, id, None, &mut changed);
+            re_hold(world, &followers, entity, id, None, &mut changed);
             continue;
         }
         // None only with no connected viewer and no host here: the tick would claim peer 0 back.
@@ -375,11 +386,11 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
             continue;
         };
         if next != peer {
-            re_hold(world, entity, id, Some(next), &mut changed);
+            re_hold(world, &followers, entity, id, Some(next), &mut changed);
         }
     }
     for root in groups {
-        refresh_sight_group(world, &players, &root_of, root, &mut changed);
+        refresh_sight_group(world, &players, &followers, &root_of, root, &mut changed);
     }
 
     announce(world, &players, changed);
@@ -419,6 +430,7 @@ fn sight_group_roots(world: &mut World, scene: Entity) -> BTreeMap<Entity, Entit
 fn refresh_sight_group(
     world: &mut World,
     players: &Players,
+    followers: &Followers,
     root_of: &BTreeMap<Entity, Entity>,
     root: Entity,
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
@@ -444,7 +456,7 @@ fn refresh_sight_group(
             continue;
         };
         if movable && world.get::<Authority>(member).map(|held| held.0) != next {
-            re_hold(world, member, in_scene.id, next, changed);
+            re_hold(world, followers, member, in_scene.id, next, changed);
         }
     }
 }
@@ -452,6 +464,7 @@ fn refresh_sight_group(
 /// A re-pick's move, which drops any forced hold; None leaves it and its followers to nobody.
 fn re_hold(
     world: &mut World,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     peer: Option<PeerId>,
@@ -459,21 +472,22 @@ fn re_hold(
 ) {
     world.entity_mut(entity).remove::<ForcedAuthority>();
     match peer {
-        Some(peer) => hand_over(world, entity, id, peer, changed),
-        None => release(world, entity, id, changed),
+        Some(peer) => hand_over(world, followers, entity, id, peer, changed),
+        None => release(world, followers, entity, id, changed),
     }
 }
 
 /// `entity` and its followers to nobody, each change added to `changed` as peer 0.
 fn release(
     world: &mut World,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
 ) {
     world.entity_mut(entity).remove::<Authority>();
     changed.push((id, entity, PeerId(0)));
-    for (id, follower) in followers(world, entity) {
+    for (id, follower) in followers.placed(world, entity) {
         world.entity_mut(follower).remove::<Authority>();
         changed.push((id, follower, PeerId(0)));
     }
@@ -593,8 +607,9 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool 
     }
 
     world.entity_mut(entity).insert(ForcedAuthority);
+    let followers = Followers::read(world);
     let mut changed = Vec::new();
-    hand_over(world, entity, in_scene.id, peer, &mut changed);
+    hand_over(world, &followers, entity, in_scene.id, peer, &mut changed);
     let players = Players::read(world);
     announce(world, &players, changed);
 
@@ -631,7 +646,7 @@ pub(crate) fn on_refresh_entity_auth(
         return;
     }
 
-    let mut read: Option<(BTreeMap<Entity, Entity>, Players)> = None;
+    let mut read: Option<(BTreeMap<Entity, Entity>, Players, Followers)> = None;
     let mut changed = Vec::new();
     for raw in notify.entity_id_list {
         let id = EntityId::from_raw(raw);
@@ -650,17 +665,17 @@ pub(crate) fn on_refresh_entity_auth(
             continue;
         }
 
-        let (root_of, players) = read.get_or_insert_with(|| {
+        let (root_of, players, followers) = read.get_or_insert_with(|| {
             let root_of = sight_group_roots(world, presence.scene);
-            (root_of, Players::read(world))
+            (root_of, Players::read(world), Followers::read(world))
         });
         // Official `refreshAuthority` leaves a sight group member to its group.
         if !root_of.contains_key(&entity) {
-            re_pick(world, players, entity, id, &mut changed);
+            re_pick(world, players, followers, entity, id, &mut changed);
         }
     }
 
-    if let Some((_, players)) = read {
+    if let Some((_, players, _)) = read {
         announce(world, &players, changed);
     }
 }
@@ -675,6 +690,7 @@ fn movable(world: &World, entity: Entity) -> bool {
 fn re_pick(
     world: &mut World,
     players: &Players,
+    followers: &Followers,
     entity: Entity,
     id: EntityId,
     changed: &mut Vec<(EntityId, Entity, PeerId)>,
@@ -692,16 +708,7 @@ fn re_pick(
         return;
     }
 
-    re_hold(world, entity, id, Some(next), changed);
-}
-
-fn followers(world: &mut World, leader: Entity) -> Vec<(EntityId, Entity)> {
-    let mut ruled = world.query::<(Entity, &AuthorityRule, &InScene)>();
-    ruled
-        .iter(world)
-        .filter(|(_, rule, _)| **rule == AuthorityRule::Follow(leader))
-        .map(|(follower, _, in_scene)| (in_scene.id, follower))
-        .collect()
+    re_hold(world, followers, entity, id, Some(next), changed);
 }
 
 fn wanted_authority(
