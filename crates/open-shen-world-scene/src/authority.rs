@@ -119,7 +119,7 @@ pub(crate) fn claim_on_entering(world: &mut World, entering: &[Entity]) {
     claim_authority(world, &claims);
 }
 
-/// Each leader's `Follow` entities, read once for a batch of claims.
+/// Each leader's `Follow` entities, read once for a batch of claims or moves.
 struct Followers(BTreeMap<Entity, Vec<Entity>>);
 
 impl Followers {
