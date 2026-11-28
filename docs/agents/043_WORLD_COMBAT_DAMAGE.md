@@ -1824,3 +1824,9 @@ None.
   (the attack floats read the modifier owner's global values) and the modifier's
   `elementDurability` in `addModifierOnIndex` (evaluated on the holder). Test
   `a_level_element_or_global_value_ability_attack_keeps_the_client_damage`, seen failing first.
+- [11-28-2026] (10:25:17) Review fixes on the same branch: CMB-165's in-game check also turns on
+  `open_shen_world_ability=debug` and expects the "a level element ability" keep line naming the
+  OverGrow core and bullet abilities, since a reaction attack tag already kept the client number
+  before this change; its text no longer says official keeps the client number (official
+  recomputes on the modifier owner's global values, keeping is the stand-in above). PLT-172 is
+  closed: 7.2 ships no `dungeonAbilities` key and `LevelEntity` reads by alias (018).
