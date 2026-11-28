@@ -539,8 +539,8 @@ Initial tables:
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
 | `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
 | `MaterialDelete` | `id` | the official 3.4 server's 98 rows (hk4e-sources), `source` `Extracted`; the 7.2 client holds no general rows, so newer materials come from recorded play (`079#expiring-material-delete-rows`) or an operator | seeded (pack format 2.13); read (`server/material_delete.rs`) | 055, M4 |
-| `ItemLimit` | `itemLimitType`, `itemType`, `indexValue` | the official 3.4 server's 367 `ItemLimitData` rows (hk4e-sources), `source` `Extracted`: the item output caps, `indexValue` an item id or, for a weapon or an artifact, its rank; items newer than 3.4 have none (`079#item-output-limits`) | seeded (pack format 2.20); read (`server/item_limit.rs`) | 055, M2 |
-| `OutputControlLimit` | `itemLimitType` | the official 3.4 server's 193 `OutputControlLimitData` rows (hk4e-sources), `source` `Extracted`, only `refreshType` kept | seeded (pack format 2.20); read (`server/item_limit.rs`) | 055, M2 |
+| `ItemLimit` | `itemLimitType`, `itemType`, `indexValue` | the official 3.4 server's 367 `ItemLimitData` rows (hk4e-sources): the item output caps, `indexValue` an item id or, for a weapon or an artifact, its rank; items newer than 3.4 have none (`079#item-output-limits`) | seeded (pack format 2.20); read (`server/item_limit.rs`) | 055, M2 |
+| `OutputControlLimit` | `itemLimitType` | the official 3.4 server's 193 `OutputControlLimitData` rows (hk4e-sources), only `refreshType` kept | seeded (pack format 2.20); read (`server/item_limit.rs`) | 055, M2 |
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default; an entry may carry `refreshId` (046's refresh policy), which the seed lacks, so seeded kills never come back | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
@@ -550,7 +550,7 @@ Initial tables:
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
 | `RoleCombatAct` | `scheduleId`, `difficultyId`, `actIndex` and `levelId` together (the server looks a run's act up by the first three, its levels in file order) | none: recorded official acts, `{"scheduleId", "difficultyId", "actIndex", "levelId", "sceneId", "dungeonId", "waves": [{"wave", "monsters": [{"groupId", "configId", "monsterId", "level", "affixIds"}]}], "entries": [{"key", "coin"}]}`, `dungeonId` optional, `waves` and `entries` optional (empty) (`079#imaginarium-theater-acts-and-scenes`) | optional; read (absent: no act dungeon is entered) | 082 |
 | `DailyAttendanceConfig` | none: one object, not rows, an exception to rule 2 (human) | none: hand-authored; the built-in defaults are guesses (`079#encounter-point-amounts`) | optional; an absent file or key keeps its default | 017, 060 |
-| `GroupLinksBundleDefault` | `bundleId` | the official 3.4 bundle table's `isDefaultActivate` for the 209 bundles it shares with 7.2, `source` `Extracted`, `{"bundleId", "isDefaultActivate"}` (153 `true`, 56 `false`); the 355 post-3.4 bundles have none (`079#group-link-bundle-server-fields`) | seeded (pack format 2.21); read (`server/group_link_default.rs`, absent: every bundle starts deactivated) | 017, 069 |
+| `GroupLinksBundleDefault` | `bundleId` | the official 3.4 bundle table's `isDefaultActivate` for the 209 bundles it shares with 7.2, `{"bundleId", "isDefaultActivate"}` (153 `true`, 56 `false`); the 355 post-3.4 bundles have none (`079#group-link-bundle-server-fields`) | seeded (pack format 2.21); read (`server/group_link_default.rs`, absent: every bundle starts deactivated) | 017, 069 |
 | `BattlePassRewardPlan` | `scheduleId` | none: hand-authored (`079#battle-pass-reward-plans`) | optional | 017, 064 |
 | `ConfigDeathZone` | `id` | none: hand-authored in official `death_zone/ConfigDeathZone.json` shape (`079#death-zone-and-regional-play-configs`); keeps the official name | optional | 017, 053, 069 |
 | `HomeworldGroup/` (rule 6 shape, one level) | file name, the furniture row's `jsonName` | none: official `ConfigHomeworldGroup` per group furniture (`079#home-furniture-group-configs`); config, not script-like content, an exception to rule 6 | optional; a piece without a file has no group config | 017, 052 |
@@ -1373,3 +1373,9 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   `false`, entries table above). Pack `7.2.0-wave57` carries both; resources
   `the_real_pack_group_link_bundles_match_the_7_2_data` now expects the 153 and the 56, seen
   failing on `7.2.0-wave56` first (PLT-175, PLT-282).
+- [11-28-2026] (18:55:05) The glider key rename stays in pack format 2.21, against the
+  compatibility rule above, until the human settles whether `names/excel/` renames bump
+  `format`. The pack repository's `SPEC.md` 2.21 row records it: Open Shen reads `flycloakId`
+  from "read the glider id as `flycloakId`, aliasing the 7.2 key" on, and an older server reads
+  no gliders from a 2.21 pack. The entries table's `ItemLimit`, `OutputControlLimit` and
+  `GroupLinksBundleDefault` rows no longer claim a `source` field their rows do not carry.
