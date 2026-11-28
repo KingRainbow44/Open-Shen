@@ -127,6 +127,7 @@ pub use excel::bargain::BargainRow;
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
+pub use excel::chess::{ChessLevelRow, ChessMapRow, ChessScheduleRow, ChessTables};
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
 };

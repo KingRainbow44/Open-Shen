@@ -4,6 +4,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::char_amusement::CharAmusementTables;
+use crate::excel::chess::ChessTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::fleur_fair::{FleurFairDungeonRow, check_fleur_fair_dungeons};
@@ -975,6 +976,7 @@ pub struct ActivityTables {
     pub effigy: EffigyTables,
     pub slab: SlabTables,
     pub char_amusement: CharAmusementTables,
+    pub chess: ChessTables,
     pub fungus: FungusTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
@@ -1043,6 +1045,7 @@ impl ActivityTables {
             effigy: EffigyTables::load(pack, &mut errors),
             slab: SlabTables::load(pack, &mut errors),
             char_amusement: CharAmusementTables::load(pack, &mut errors),
+            chess: ChessTables::load(pack, &mut errors),
             fungus: FungusTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
@@ -1096,6 +1099,7 @@ impl ActivityTables {
         counts.extend(self.effigy.row_counts());
         counts.extend(self.slab.row_counts());
         counts.extend(self.char_amusement.row_counts());
+        counts.extend(self.chess.row_counts());
         counts.extend(self.fungus.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
