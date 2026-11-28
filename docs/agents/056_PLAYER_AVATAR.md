@@ -573,12 +573,9 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `AvatarDataNotify`: one info per owned skin in id order, its wearers in guid order, and every
   owned skin in the record list. Every skin is kept without expiry: the row's use time type
   (`USE_TIME_TYPE_NONE` 0, `USE_TIME_TYPE_LEY_LINE` 1) marks a skin the server may ban for a time,
-  not one that expires, and nothing here bans a skin; `expire_time` is AstaPS's never-expiring
-  value, 253402300799000. The worn skin rides in
-  owned skin in the record list. Skins whose row has a use time type (an obfuscated field, value
-  `USE_TIME_TYPE_LEY_LINE`) are kept without expiry until its meaning is recovered from the 7.2
-  client; `expire_time` is left 0, as official 3.4 leaves an expiry unset on what never expires
-  (the 7.2 client keeps its low 32 bits as seconds, Open questions). The worn skin rides in
+  not one that expires, and nothing here bans a skin; `expire_time` is left 0, as official 3.4
+  leaves an expiry unset on what never expires (the 7.2 client keeps its low 32 bits as seconds,
+  Open questions). The worn skin rides in
   `SceneAvatarInfo.weapon_skin_id` and in `SceneWeaponInfo.weapon_skin_id` (base 10, 7.2 field
   11, named in the maintainer-supplied 7.2 version dump; AstaPS fills the same field), which
   `scene_weapon` sets, so scene entry and `AvatarEquipChangeNotify` carry it. Nothing refreshes
@@ -1483,10 +1480,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   message `AvatarChangeWeaponSkinRsp` shows when it refuses a `USE_TIME_TYPE_LEY_LINE` skin with
   `RET_BAN_WEAPON_SKIN`: the end of a skin ban. Nothing here bans a skin, so it stays unmapped
   and unsent (009's 11-27 14:40 entry).
-- `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
-  pick (AstaPS's). Narrowed (11-28-2026): the 7.2 notify handler keeps only its low 32 bits on the
-  skin's entry, so the client reads it as seconds and our milliseconds land as 3525302296 (2081);
-  no reader of that entry field was found. A `USE_TIME_TYPE_LEY_LINE` skin does not expire (below).
 - The use time type key: recovered (11-28-2026). `OHIOEHOEJMI` holds the two-value enum
   `USE_TIME_TYPE_NONE` 0 and `USE_TIME_TYPE_LEY_LINE` 1 (the 6.7 and 7.0 dumps' names; the 7.2
   change reply handler compares the row's value with 1). Its only 7.2 use is the ban message
