@@ -661,6 +661,23 @@ mod tests {
     }
 
     #[test]
+    fn a_daily_refresh_before_the_first_scene_only_clears_the_read_flag() {
+        let mut harness = Harness::new();
+        harness.call(
+            on_read_daily_notify,
+            InvestigationReadQuestDailyNotify::default(),
+        );
+        harness.sent();
+
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        emit_player(&mut harness.world, harness.player, refresh);
+        harness.settle();
+
+        assert_eq!(daily_notifies(&mut harness), 0);
+        assert!(!records(&harness).daily_notify_read);
+    }
+
+    #[test]
     fn login_opens_the_chapters_whose_conds_hold() {
         let harness = Harness::new();
 
