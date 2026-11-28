@@ -367,7 +367,7 @@ fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
     crate::cond_meet::check(world, player, &quests);
 }
 
-/// Live quests, unless a `Remove` is queued, and queued accepts; 303 overflowed `DRAIN_CAP`.
+/// Live quests, unless a `Remove` is queued, and queued accepts; stops parallel steps requeuing.
 fn live_or_queued(world: &World, player: Entity, quest: QuestId) -> bool {
     let live = world
         .get::<QuestBook>(player)
