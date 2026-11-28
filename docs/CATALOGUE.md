@@ -14187,8 +14187,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - blocked: prerequisite (the 7.2 client lacks `EquipRoguelikeRuneReq` and `TriggerRoguelikeRuneReq` and their replies: only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
 - [ ] **PRO-179** The Fleur Fair requests have 7.2 commands: `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`.
-  - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`)
-  - blocked: client recovery (`FleurFairMusicGameStartReq` cmd id)
+  - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`)
   - [ ] **In-game:** with the Fleur Fair event scheduled, start and finish its music game; the gate trace shows `FleurFairMusicGameStartReq` and `FleurFairMusicGameSettleReq` decoded, never undecodable.
 - [ ] **PRO-180** The coin collect skill choice has a 7.2 command: `CoinCollectChooseSkillReq`.
   - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`)
@@ -14196,6 +14195,8 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [ ] **PRO-181** The one-request activities have 7.2 commands: `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq`, `UpdateSalvageBundleMarkReq` and `ReceivedTrialAvatarActivityRewardReq`; `ReceivedTrialAvatarActivityRewardReq` (20742) and `Rsp` (23468), `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped.
   - blocked: client recovery (`AkaFesRhythmFinishPlayReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq` and `SpiceActivityFinishMakeSpiceReq` cmd ids)
   - blocked: prerequisite (the 7.2 client lacks `BlessingAcceptGivePicReq`, `GravenInnocencePhotoFinishReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no 7.2 command holds their field names, 009 11-27 third pass)
+  - blocked: prerequisite (the 7.2 client lacks `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GearActivityFinishPlayPictureReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: no cmd id in the export, 009 11-27 census)
+  - blocked: client recovery (`ReceivedTrialAvatarActivityRewardReq` cmd id)
   - [ ] **In-game:** with a character trial event scheduled, finish a trial and claim its reward; the gate trace shows `ReceivedTrialAvatarActivityRewardReq` decoded, never undecodable.
 - [ ] **PRO-182** The expedition challenge activity has 7.2 commands and fields: `ExpeditionStartReq`, `ExpeditionChallengeEnterRegionNotify` and `ExpeditionActivityDetailInfo.cur_challenge_id`.
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`)

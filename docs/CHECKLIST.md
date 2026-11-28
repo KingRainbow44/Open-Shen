@@ -408,7 +408,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (which `ChapterStateNotify` nested message is the level, which the begin time): PRO-164
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`): PRO-182
-- [ ] client recovery (`FleurFairMusicGameStartReq` cmd id): PRO-179
 - [ ] client recovery (`FurnitureMakeHelpReq` cmd id): PRO-158
 - [ ] client recovery (`FurnitureMakeHelpReq` command id): HOM-42
 - [ ] client recovery (`GCGArenaSettle`'s win and fail counts, so `GCGSettleNotify.arena_settle`): GCG-102
@@ -427,6 +426,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`PlayerEyePointStateNotify` region config and group ids): WLD-360
 - [ ] client recovery (`PlayerApplyCreateBlueprintNotify` command id): HOM-77
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331
+- [ ] client recovery (`ReceivedTrialAvatarActivityRewardReq` cmd id): PRO-181
 
 - [ ] client recovery (`SceneGalleryLuminanceStoneChallengeInfo` counts and `LuminanceStoneChallengeGallerySettleInfo`): WLD-341
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263
@@ -586,6 +586,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`): PRO-177
 - [ ] prerequisite (the 7.2 client lacks `QuestUpdateQuestTimeVarNotify`): PRO-165
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263
+- [ ] prerequisite (the 7.2 client lacks eight one-request activity requests): PRO-181
 - [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
 - [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
 - [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
@@ -595,7 +596,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338, WLD-344, PRO-184
 - [ ] prerequisite (the 7.2 client lacks the rogue diary start, shikigami and rune requests): FEA-283, PRO-178
 - [ ] prerequisite (the 7.2 client lacks four one-request activity requests): PRO-181
-- [ ] prerequisite (the 7.2 client lacks two Fleur Fair requests): PRO-179
+- [ ] prerequisite (the 7.2 client lacks the three Fleur Fair requests): PRO-179
 - [ ] prerequisite (the 7.2 client lacks the three Sea Lamp requests): PRO-174
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
