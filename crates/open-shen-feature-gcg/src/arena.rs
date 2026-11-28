@@ -554,7 +554,10 @@ mod tests {
             players: 2,
             ..WorldFacts::default()
         };
-        harness.world.entity_mut(harness.player).insert((with_deck(), co_op));
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert((with_deck(), co_op));
         let req = GCGStartArenaChallengeReq {
             schedule_id: ARENA_SCHEDULE,
             ..GCGStartArenaChallengeReq::default()
