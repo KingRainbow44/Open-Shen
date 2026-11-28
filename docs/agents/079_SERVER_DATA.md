@@ -3943,7 +3943,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   type names stand in):
   - `GetActivityInfoRsp` (down, 26746) and `ActivityInfoNotify` (down, 3191) for activity 5269:
     `ActivityInfo` field 90, the mode's detail, with its resident info (13): the popular
-    characters per schedule and the characters each schedule qualified.
+    characters per schedule and the characters each schedule qualified, and its uint32 at 14,
+    which the 7.2 client compares with each difficulty's unlock value (083 open question 5):
+    one recording from a player with a clear only in a past season tells whether it counts that
+    season.
   - The popular-character list notify (down, 8055, `LeyLineChallengePopularAvatarNotify`: the list at 6) at login and on
     opening the page.
   - The team confirm (up, 20391, `LeyLineChallengeConfirmTeamReq`: difficulty at 4, teams at 13) and the dungeon context notify
@@ -3967,5 +3970,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the detail; the claim replies per domain give the drop pool (many claims per domain for the
   weights).
 - **Recoverable:** partial: the fight scripts' logic beyond what the notifies show and the drop
-  weights stay a guess; the spawns, the timing rule and each season's popular list are full.
+  weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
+  value's rule are full.
 - **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.

@@ -176,7 +176,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   but no 26544: the settle event ran after the scene had despawned, so the seam now keeps the
   fight at the despawn (083, 11-28 entry). The five-item dropdown is the client hiding Dire until
   a Fearless clear (read from the table); the check now expects five. Still open: the domain's
-  exit button sends nothing (083 open question 14). Tests: FUT-12.
+  exit button sends nothing. Client side: the 7.2 exit path hands a Stygian Onslaught domain to
+  the mode, which returns at once without the fight context 21710 this server never sends; what
+  its confirm dialog sends once 21710 goes out waits on a live trace (083 open question 14).
+  Tests: FUT-12.
 - [ ] **L25-3** (fixed for rerun on 7.2.0-wave54) Main 24007 finished, then 2400702 was accepted
   again 2 ms later and the main was open again after a relog. Official 3.4 does the same with
   these rows: ending a repeatable parent removes its steps, each removal runs its post quests, and
@@ -471,10 +474,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `Summon` keys for `hasDrop` and `isElite`): WLD-265
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
-- [ ] client recovery (Imaginarium Theater request-reply pairs, the act flow and the run fields left unmapped, 082 open questions): FUT-11
-- [ ] client recovery (Imaginarium Theater extra targets: who counts `TRIGGER_ELEMENT_REACTION` and what its params mean): QST-240
+- [ ] client recovery (Imaginarium Theater extra targets: which message reports a `TRIGGER_ELEMENT_REACTION` target's progress; its params and the server's count are recovered, 082 open question 27): QST-240
+- [ ] client recovery (Imaginarium Theater give-up request, the run state after a cast pick or a won act, whether a lost act ends the run, and what the run fields 1, 2, 8 and 446 mean, 082 open questions 4, 6, 9, 10 and 26): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
-- [ ] client recovery (Stygian Onslaught request-reply pairs, the detail's record fields, the boss's dungeon and difficulty unlock, 083 open questions): FUT-12
+- [ ] client recovery (Stygian Onslaught request-reply pairs, the detail's record fields, the boss's dungeon and difficulty unlock, the fight context 21710 the exit button waits on, 083 open questions): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 - [ ] client recovery (`AvatarFlycloakExcelConfigData` id pair, a runtime read of the client's class layout): PLT-282
 - [ ] client recovery (the draft's round count, pick numbers and candidate rule): GCG-104

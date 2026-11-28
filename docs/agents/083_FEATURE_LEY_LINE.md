@@ -467,7 +467,15 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
    a player value with a number derived from the difficulty row; not read further. In game the
    dropdown lists five difficulties with 4 and 5 locked and no record sent: Dire (6) is the only
    row without `OFCDLGCAOMF` and names 5 at `MFPDMLDFFOC`, read from the table as hidden until a
-   Fearless clear, so the server sends nothing wrong here; the client code was not read.
+   Fearless clear, so the server sends nothing wrong here; the client code was not read. Round 5
+   (static): the check is `BIHFOKBIEMP.PMCADDOOOLP` (0x147E26FC0), which takes the difficulty's
+   row and answers true when the resident info's uint32 at 14 (`CFFHABAFOEO`, instance 0x40,
+   the detail's field 13) is at least the row's `BIHODGKAKBP` (instance 0x28): 3 on difficulty
+   4, 4 on 5, 5 on 6, absent (0) on 1 to 3. A missing resident info returns false outright,
+   before any compare, so with none sent every difficulty that reaches this check is locked;
+   4 and 5 stay locked, as seen, and 1 to 3 being open means they do not reach it. Field 14 reads as the highest difficulty cleared (clearing 3 opens 4); whether it
+   counts this season's clears or every season's is not in the client, so neither is built. A
+   recording of a 5269 detail from a player with a past-season clear only settles it (079).
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty.
 7. Answered (orchestrator assumption, q273): a kind of feature-activity.
 8. The co-op team builder: the order of 29787's operations, the builder's state messages (558,
@@ -498,7 +506,23 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
 14. The domain's exit button (`InLevelMainPage/MapInfo/BtnExitDungeon`) sends nothing and opens
     no dialog. No dungeon row column marks it, so the 7.2 client likely routes it through the
     mode's own quit flow, which may wait on the fight context (21710) this server never sends;
-    the button's enable condition is not read from the client yet.
+    the button's enable condition is not read from the client yet. Answered in part (round 5,
+    static): the in-level page's exit path (`BFIFKIIDFKN.BKDAGPLNFGA`, call at 0x148A40F5A) asks
+    `BIHFOKBIEMP.DDMHIEBEBNG` (0x147E27420, the current dungeon's type) and, in a Stygian
+    Onslaught dungeon, hands the exit to the module's `GBGNGIMADJM` (0x15291EB00) and nothing
+    else. That method returns at once while the module's fight context (instance 0x38, the
+    last 21710 `KKMDHKONBFL`) is null, which it always is here, so the button does nothing: a
+    client-side wait on 21710, not a server bug. With a context, it reads 21710's `owner_uid`
+    (13, 0x68), its player list (11, 0x20; fewer than two is a solo run) and its `stage` (4,
+    0x60): the owner in `BATTLE` (2) gets a confirm dialog, solo or not (a solo run only adds
+    one option before the common one); anyone else, or any other stage, goes through activity 5701's state to a direct request (0x15122CDA0, not
+    `PlayerQuitDungeonReq`) or a dialog. Not built: what the dialog's confirm sends is not
+    read, so sending 21710 would open a dialog whose request this server does not answer. Live
+    trace wanted: inside dungeon 20003 entered by a confirm, trace `CBPJDAJJCJC.GBGNGIMADJM`
+    and `DHABIHPMOAH.DGJAPCHJMLN` (0x15122CDA0) with `stack` 4, press the exit button and read
+    the module's `HJMKDFPEIPP` (the context); then, once 21710 is mapped and sent, trace the
+    dialog's confirm (`DHABIHPMOAH.DEDCMIKCBCJ`, 0x15121ADF0, the client's send) to name the
+    request.
 
 ## Progress
 
@@ -540,3 +564,11 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
   11-28 line), for the next pack build. A teleport out of the domain now sends 26544 with `is_succ`
   false: the seam keeps a running fight's context when its scene despawns. The five-item dropdown is
   the client hiding Dire (open question 5); the inert exit button is open question 14.
+- [11-28-2026] (15:32:38) Round 5 static recovery on `feat/feature-role-combat-recovery`:
+  the inert exit button (L25-2) waits on the fight context 21710, which this server never sends;
+  the exit path and the context fields it reads are in open question 14, with the live trace
+  that names the dialog's request. The difficulty unlock compares the resident info's 14 with
+  each difficulty's `BIHODGKAKBP` (open question 5; its season rule goes to 079). Nothing built.
+- [11-28-2026] (15:56:27) Round 5 review fixes: open question 14 gives the confirm dialog to the
+  run owner in `BATTLE` whether the run is solo or not (solo only adds an option); open question
+  5 says a missing resident info fails the unlock check outright.

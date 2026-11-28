@@ -5,7 +5,9 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify};
-use open_shen_proto::game::{ActionReasonType, RoleCombatSelectAvatarReq};
+use open_shen_proto::game::{
+    ActionReasonType, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
+};
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow, ResourcePack,
@@ -173,21 +175,9 @@ impl Harness {
         self.settle();
     }
 
-    /// Runs the registered 5537 handler as the player sent it, then settles.
-    pub fn select(&mut self, req: RoleCombatSelectAvatarReq) {
-        let ctx = HandlerCtx {
-            uid: UID,
-            player: self.player,
-            client_seq: ClientSeq(1),
-            sent_ms: None,
-        };
-        let registry = self.registry.clone();
-        let Some(Handler::Notify(handler)) = registry.handler(RoleCombatSelectAvatarReq::KIND)
-        else {
-            panic!("no notify handler for the cast pick");
-        };
-        handler(&mut self.world, &ctx, req.into());
-        self.settle();
+    /// Runs the registered 5537 handler as the player sent it, settles, returns its 5533.
+    pub fn select(&mut self, req: RoleCombatSelectAvatarReq) -> RoleCombatSelectAvatarRsp {
+        self.request(req)
     }
 
     /// Runs the registered request handler as the player sent it, settles, decodes the answer.

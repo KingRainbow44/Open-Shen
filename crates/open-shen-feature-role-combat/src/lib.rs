@@ -45,7 +45,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::RUN);
     r.on_player(PlayerPhase::Login, handlers::on_login);
-    r.on_notify(handlers::on_select_avatar);
+    r.on_request(handlers::on_select_avatar);
     r.on_request(handlers::on_set_fight_team);
     r.on_request_fallback(handlers::on_start_fight);
     r.on_request_fallback(handlers::on_quit_stage);
