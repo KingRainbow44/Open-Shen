@@ -100,11 +100,7 @@ fn hit_source(world: &World, scene: Entity, id: &AbilityIdentifier) -> HitSource
 
 fn modifier_applier(world: &World, scene: Entity, id: &AbilityIdentifier) -> Option<EntityId> {
     let owner = resolve(world, scene, id.modifier_owner_id)?;
-    let scope = if id.is_serverbuff_modifier {
-        ModifierScope::ServerBuff
-    } else {
-        ModifierScope::Ability
-    };
+    let scope = ModifierScope::from(id.is_serverbuff_modifier);
     let key = (scope, InstancedModifierId(id.instanced_modifier_id));
     let applied = world.get::<Modifiers>(owner)?.get(key)?;
     match applied.apply_entity_id {
@@ -657,7 +653,7 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
     use std::sync::Arc;
 
-    use open_shen_proto::game::HitCollision;
+    use open_shen_proto::game::{HitCollision, ModifierSource};
     use open_shen_resources::{
         AbilityTables, ActionKind, ActionTarget, AttackProperty, BulletWane, ClampDamageParams,
         ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, DamageWane, ElementReactions,
@@ -930,8 +926,13 @@ mod tests {
 
         let world = &stage.harness.world;
         let raw = Some(EntityId::from_raw(stage.harness.entity_id(avatar)));
-        assert_eq!(hit_source(world, scene, &id(true)).applier, raw);
-        assert_eq!(hit_source(world, scene, &id(false)).applier, None);
+        let appliers = [
+            ModifierSource::NORMAL,
+            ModifierSource::SERVER_BUFF,
+            ModifierSource::SERVER,
+        ]
+        .map(|source| hit_source(world, scene, &id(source)).applier);
+        assert_eq!(appliers, [None, raw, raw]);
     }
 
     fn recompute(stage: &mut Stage, ability: u32) -> Option<f32> {
