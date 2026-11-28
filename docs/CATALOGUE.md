@@ -5967,7 +5967,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     command ids: the multistage dispatcher that takes 8658 and 27576 handles four unmapped
     avatar replies, 3599, 4006, 23009 and 26801, and four unmapped retcode-only replies, 3978,
     7735, 20053 and 27487, the toasts among them alike, 009 11-27 second pass; all eight reach the
-    dispatcher's shared retcode toast, 009 11-28)
+    dispatcher's shared retcode toast, 009 11-28; the 7.0 and 7.1 named replies only toast too, so
+    no client read or live trace tells them apart, 051)
   - blocked: human decision (orchestrator assumptions q207, the pick page's skill ids are the v4
     table's, and q208, the 3.4 info to clients other than 7.2, banked for review)
   - blocked: server data (079 "Hide and seek skill gallery indexes")

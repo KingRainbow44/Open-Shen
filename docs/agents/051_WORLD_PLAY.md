@@ -987,6 +987,13 @@ fn set_ready(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSetReadyReq);
   timer is rewritten to 5 s, `duration` becomes that sum, and the stage info goes out again. A
   repeated ready sends nothing. No stage check, as official. `HideAndSeekSetReadyRsp` has no 7.2
   command id either.
+- The two replies stay unmapped (client recovery, 11-28-2026): the select avatar reply is one of
+  3599, 4006, 23009 and 26801, the ready reply one of 3978, 7735, 20053 and 27487, and all eight
+  only toast a nonzero retcode in the 7.2 multistage dispatcher (0x153A07420). The 7.0 and 7.1
+  clients' named copies only toast as well (7.0 0x1521CAF70 and 0x1521C5970), and those clients'
+  handler order and patch slots do not carry to 7.2, whose dispatcher handles a different set.
+  No client behaviour tells the candidates apart, so a live trace cannot either; only official
+  traffic would.
 - Skill pick: the 7.2 page draws its skills from the player's v4 activity (activity type 4603,
   009) and the v4 skill table, whose ids overlap the 3.4 table's with other skills; built under
   "Hide and seek skill pick, end team and client info" on the v4 table (orchestrator assumption
