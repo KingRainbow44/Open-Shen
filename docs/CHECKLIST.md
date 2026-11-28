@@ -557,7 +557,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (023 open question: add a version to `AccountInfo`, or document sdk as single-instance): PLT-35
 - [ ] human decision (023 open question: keep the fixed 32 in-flight bound or make it configurable): PLT-244
 - [ ] human decision (025 open question 7: keep a failed list for 15 s or clear it at once): PLT-59
-- [ ] human decision (026 open question 1: an unset `advertise_host` defaults to `127.0.0.1` or follows the bound address): PLT-82
 - [ ] human decision (027 open question 1): PLT-99
 - [ ] human decision (027 open question 3: abort a grant node returns after the session closed mid-request, or leave it to node's pending expiry): PLT-261
 - [ ] human decision (028 open question 5: report a lower-epoch re-announcement on the same game as a conflict): PLT-108

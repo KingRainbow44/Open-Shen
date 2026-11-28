@@ -86,7 +86,7 @@ tunnel per game server tagged with the session id.
   `gate.advertise_domain`, `gate.max_sessions` are the ones 025 reads. The port follows the rule
   of 013's `TunnelListener::endpoint()`: an unset `advertise_port` is the bound port and an
   `advertise_port` of 0 is refused at load. A wildcard `advertise_host` is refused too, but an
-  unset one is `127.0.0.1`, not the bound address as for a tunnel (Open questions).
+  unset one is `127.0.0.1`, not the bound address as for a tunnel (human, Open questions 1).
   Dispatch reads the gate from node's list (`GateHeartbeatNotify` is retired, 025#6) and derives
   the same region Ec2b itself (004).
 - 022_SERVER_FACADE: `ConfigDoc`, `ConfigError`, `open_shen_bootstrap::main(ServiceKind::Gate,
@@ -1038,6 +1038,8 @@ under the feature each proves:
    works with no config. Alternative: `advertise_host: Option<IpAddr>`, unset meaning the bound
    address, a wildcard bind with no `advertise_host` refused at load; one rule for every
    advertised address, at the price of a required key whenever the gate binds a wildcard.
+   Answered (human, 11-28-2026): "Keep (recommended)". An unset `advertise_host` stays
+   `127.0.0.1`, as built.
 2. Should a client packet flood close the session by default? 001's standing principle 3 puts
    rate limits of Open Shen's own infrastructure on by default; official only logs a flood and
    keeps the session, so a close is stricter than official, which principle 3 puts off by
