@@ -47,7 +47,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
   with no module row check; `actdungeon
-  effigy|effigy2|slab|amusement|fungus|fungusplot`, with
+  effigy|effigy2|slab|amusement|chess|fungus|fungusplot`, with
   feature-activity, is custom, feature-activity's start
   checks then the seam's `enter_activity_dungeon` with point 0; `fungus capture <fungus_id> | cultivate <cultivate_id> <step>`, with
   feature-activity, is custom, official GM `FUNGUS_FIGHTER` over feature-activity's
