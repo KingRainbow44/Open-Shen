@@ -426,6 +426,16 @@ pub fn stock() -> Vec<CommandSpec> {
             exec: gacha_line,
         },
     });
+    #[cfg(feature = "feature-role-combat")]
+    specs.push(CommandSpec {
+        name: "rolecombat",
+        aliases: &[],
+        usage: ROLECOMBAT_USAGE,
+        summary: "win the Imaginarium Theater act the player stands in",
+        node: Some("command.rolecombat"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(role_combat),
+    });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
         name: "hideandseek",
@@ -1019,6 +1029,25 @@ fn chess_arg(args: &[String]) -> Result<ChessAction, String> {
             level: number(level, "level")?,
         }),
         _ => Err(usage()),
+    }
+}
+
+#[cfg(feature = "feature-role-combat")]
+const ROLECOMBAT_USAGE: &str = "rolecombat win";
+
+/// A test hook while the act scenes have no group scripts: the act settles won through its pass.
+#[cfg(feature = "feature-role-combat")]
+fn role_combat(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    role_combat_arg(args)?;
+    let dungeon = crate::seam::role_combat::win_act_by_gm(world, player)?;
+    Ok(vec![format!("act dungeon {} settled as won", dungeon.0)])
+}
+
+#[cfg(feature = "feature-role-combat")]
+fn role_combat_arg(args: &[String]) -> Result<(), String> {
+    match args {
+        [action] if action.eq_ignore_ascii_case("win") => Ok(()),
+        _ => Err(format!("usage: {ROLECOMBAT_USAGE}")),
     }
 }
 
@@ -2214,6 +2243,19 @@ mod tests {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         assert!(parse("flowerfinish x").is_err());
+    }
+
+    #[cfg(feature = "feature-role-combat")]
+    #[test]
+    fn rolecombat_takes_only_win() {
+        let parse = |line: &str| role_combat_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("win"), Ok(()));
+        assert_eq!(parse("WIN"), Ok(()));
+        let usage = Err(format!("usage: {ROLECOMBAT_USAGE}"));
+        for refused in ["", "lose", "win 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
     }
 
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
