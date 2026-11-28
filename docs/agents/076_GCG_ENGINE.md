@@ -2344,14 +2344,47 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
   emits `Msg::PveIntentionChange { removed: [(card, [skill])] }` (`RM`, the only 7.2 change type)
   before the skill's `UseSkill` (an `Active` use; prepared skills and Techniques do not count). A `CharDie` removes the character's remaining skills with one such change.
 - Public to both sides; the view does not redact them. Multi's snapshot reads `Field::intentions`.
-- Not built (agent): the `Main` regeneration for a character that gains life mid-round (rows are
-  per round), clearing on an attack-blocking modify (the engine has no such modify flag), and
-  the AI following its intentions: the NPC still plays its tree, so an intention it does not use
-  stays shown until the round ends. Rows past the last recorded round give no intention.
+- Newcomers, as official `genOperation(false)`: `Field.round_planned` holds the characters that
+  had their turn at an intention this round, the living ones at the roll. Each time the planned
+  side's `Main` turn opens (`hand_turn`, after the cost notify), every living character outside
+  it joins it and takes its slot's row for the round, if one exists (the recording keeps a
+  revived monster's intention under the same round and slot); when one joined, a `SendMessage`
+  pack carries `PveIntentionInfo` with every current intention of that side, as official sends
+  the whole map again even when the newcomer got nothing.
+- Blocking, as official `onCardModifiedBlockAttackCard` (`GCGModifyZone::onAddCard`): a card
+  tagged `GCG_TAG_FORBIDDEN_ATTACK` (`isCardBlockAttack`, Frozen among them) attached to a
+  character, created as its status, moved onto it or equipped, drops that character's remaining
+  intention as a defeat does. Official checks the tag alone, so `IMMUNE_CONTROL` does not stop
+  it. The character stays in `round_planned`, so it gets no new one until the next roll.
+- Monster seat, as official `GCGMonsterController`: a seat with a plan. Its attacks and switches
+  ignore the operation's dice and pay none (official `setNoNeedCost`, read only by
+  `GCGPhaseMain::attack` and `selectOnstage`); energy is still paid and cards still cost dice.
+  `ai::decide` runs no tree for it (official `onTick`): in `Main`, its active character, when it
+  can attack, uses the first intended skill whose unrevised energy cost it holds
+  (`isAttackOpValid`), as an `Attack` with no dice; failing that, the first backstage character in
+  zone order that can attack and holds such a skill is switched in (`findValidCardGuid`); failing
+  that, the default operation (pass). A forced choice after a defeat takes the same backstage
+  pick, else the default; every other wait plays the default operation (`doDefaultOp`).
+- Agent picks: the monster is the seat with a plan, since official makes every `PVE` game's NPC
+  one but Open Shen has no generator; a game without rows keeps the tree. A round past the last
+  recorded row gives the monster no intention, so it passes, as official with none (open
+  question 5).
+- Not built: official empties the monster's deck when the game starts (`GCGCardZone::reset` in
+  `onGameStart`); one 7.2 `PVE` deck holds cards, and the monster never plays its hand anyway.
+  Official also sends an empty removal when a character whose skills were all used is defeated
+  or blocked; the engine sends none. Official skips a monster's switch cost revision
+  (`getReviseOnStageChangeCost`), so its cost modifiers keep their usages; the engine still
+  spends them.
 - Unit tests: a seat with rows for round 1 sends the info after both rolls with the guids of the
   listed slots; a round with no rows sends nothing; using an intended skill emits the removal of
   that skill before `UseSkill` and leaves the rest; a defeated character's remaining skills are
-  removed; the setup bin round-trips the plan. The client drawing them is an in-game check (GCG-68).
+  removed; the setup bin round-trips the plan. A character revived after the roll gets its row
+  when its side's turn opens, and one living at the roll gets none again; a forbidden-attack
+  status drops the holder's rest, even through `IMMUNE_CONTROL`, and no new one comes that round;
+  a monster attacks and switches without dice and still pays energy; `decide` for a monster
+  uses the first intended skill it has energy for, else switches to a backstage character that
+  can use one, else passes, and picks that character after a defeat. The client drawing them is
+  an in-game check (GCG-68).
 
 ## Persistence
 
@@ -2655,9 +2688,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   them after `NotifyCost`.
 - [x] Stage 5: PvE intentions replayed from `Server/Gcg/PveIntention.json` (see "PvE
   intentions"), tests first; multi fills the AI seat and maps the messages and the snapshot.
-- [ ] Stage 5: PvE intentions for a character that gains life mid-round, clearing on an
-  attack-blocking status, and the AI following its intentions, once the official generator's
-  inputs are recovered (`079#gcg-pve-intentions`).
+- [x] Stage 5: PvE intentions for a character that gains life mid-round, clearing on an
+  attack-blocking status, and the monster seat following its intentions (see "PvE intentions"),
+  tests first.
 - [ ] Stage 5: hand card previews, once `is_need_preview` is recovered
   (`079#gcg-card-preview-flags`) and `GCGChooseExcelConfigData` is loaded.
 - [x] Map the 7.2 numbering of `GCGSkillPreviewNotify`'s lists and the preview info messages
@@ -2718,6 +2751,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
    does Soulwind cut, whose is "this character", and when does the talent's +2 land? Answered
    (human, 11-26-2026): the next Normal Attack of the character that set Soulwind off, on any
    later turn, and the +2 lands on that attack.
+5. A PvE monster follows only its recorded intentions (official `GCGMonsterController`), and a
+   round past its last recorded row gives it none, so it passes every turn of that round, as
+   official would with an empty intention. Should a monster with no row for the round play the AI
+   tree instead (dice still free), or keep passing until more runs are recorded?
 
 ## Progress
 
@@ -3296,3 +3333,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   moving from 5 HP to 4; rule 3's text recovered, still refused (Rule 3 reactions (7.2)).
   `RULES_REVISION` is 23. Tests seen failing first. In-game checks under GCG-54 and GCG-58, not
   run.
+- [11-27-2026] (19:36:42) Stage 5 PvE intentions completed on
+  `feat/gcg-engine-preview-history-intentions` (GCG-68), from official `GCGMonsterController`:
+  newcomers' intentions when the planned side's turn opens, the forbidden-attack drop and the
+  monster seat (no dice on attacks and switches, `decide` following its intentions); design under
+  "PvE intentions (stage 5)". Tests seen failing against `todo!()` first. Hand card previews
+  still wait on `079#gcg-card-preview-flags`. In-game checks under GCG-68, not run.
