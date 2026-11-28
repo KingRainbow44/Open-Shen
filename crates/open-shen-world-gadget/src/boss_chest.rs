@@ -505,7 +505,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_below_the_hosts_world_level_is_not_refused_for_it_in_a_dungeon() {
+    fn a_qualified_guest_below_the_hosts_world_level_claims_in_a_dungeon() {
         let (mut harness, group) = harness();
         in_dungeon(&mut harness, group);
         kill_boss(&mut harness, group);
@@ -516,10 +516,15 @@ mod tests {
         let (owner, guest) = (harness.player(OWNER), harness.player(GUEST));
         harness.world.entity_mut(owner).insert(WorldLevel(5));
         harness.world.entity_mut(guest).insert(WorldLevel(3));
+        edit(&mut harness, gadget, |chest| {
+            chest.qualify.insert(GUEST);
+            chest.remain.insert(GUEST);
+        });
 
-        let refused = try_check(&harness, GUEST, gadget);
+        let claim = try_check(&harness, GUEST, gadget).unwrap();
 
-        assert_eq!(refused, Err(Retcode::BOSS_CHEST_NO_QUALIFICATION));
+        assert_eq!(claim.uid, GUEST);
+        assert_eq!(claim.dungeon, Some(DUNGEON));
     }
 
     #[test]
