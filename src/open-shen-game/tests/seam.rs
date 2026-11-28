@@ -1,29 +1,38 @@
 //! The seam's equip, item use and gadget interact handlers on the 7.2 pack, asserting world state.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::{Equipment, EquippedBy};
-use open_shen_lua::GadgetScript;
+use open_shen_lua::{BlockGroupEntry, BossChestConfig, GadgetScript, GroupScript, InitConfig};
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
+use open_shen_player_core::dungeon_records::dungeon_boss_chest_full;
 use open_shen_player_core::item::{ActionReason, BagLimits, ItemStacks, count, grant};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    ActionReasonType, GadgetBornType, GadgetInteractReq, GadgetInteractRsp, InterOpType,
-    InteractType, Retcode, UseItemReq, UseItemRsp, VisionType, WearEquipReq, WearEquipRsp,
+    ActionReasonType, BossChestInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
+    InterOpType, InteractType, Retcode, SceneEntityAppearNotify, UseItemReq, UseItemRsp,
+    VisionType, WearEquipReq, WearEquipRsp, WeeklyBossResinDiscountInfo, scene_entity_info,
+    scene_gadget_info,
 };
 use open_shen_resources::{
     Area, CountRange, DropEntry, DropRow, DropTables, PackDir, ResourcePack, ResourcesConfig, Table,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ConfigId, DropId, EntityCategory, EntityId, GadgetId, Guid, ItemCount,
-    ItemId, SceneId, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, BlockId, ClientSeq, ConfigId, DropId, DungeonId, EntityCategory, EntityId, GadgetId,
+    GroupId, Guid, ItemCount, ItemId, SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::FightProps;
+use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_gadget::blossom_chest::BlossomChest;
+use open_shen_world_gadget::boss_chest::BossChest;
 use open_shen_world_gadget::{
     Gadget, GadgetSpawn, GadgetState, GadgetType, Interactable, gadget_state, spawn_gadget,
+};
+use open_shen_world_group::group::{
+    FromGroup, Group, GroupKey, GroupLife, GroupOrigin, Handling, MemberKind,
 };
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
@@ -64,6 +73,14 @@ const ORE_DROP: DropId = DropId(9_000_000);
 /// Its only line names neither an item nor a drop row, so its roll fails after the cost check.
 const BROKEN_DROP: DropId = DropId(9_000_001);
 const NOTHING: u32 = 9_999_999;
+
+const CHILDE_DOMAIN: SceneId = SceneId(20034);
+/// Of serial 1003, one take a week, and a trial entry's, so its chest takes the weekly discount.
+const CHILDE_DUNGEON: DungeonId = DungeonId(103);
+const CHILDE_GROUP: GroupId = GroupId(220034001);
+/// Qualified for a boss chest but never logged in, so the owner's claim leaves it standing.
+const ABSENT: Uid = Uid(2);
+const ORIGINAL_RESIN: ItemId = ItemId(106);
 
 fn pack_dir() -> Option<PackDir> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -107,7 +124,7 @@ fn fixture_drops() -> DropTables {
     }
 }
 
-/// The owner in scene 3 with Kaeya on the field and Bennett in reserve.
+/// The owner in a scene with Kaeya on the field and Bennett in reserve.
 struct Field {
     world: World,
     registry: Arc<Registry>,
@@ -118,6 +135,24 @@ struct Field {
 
 impl Field {
     fn new(pack: &PackDir) -> Self {
+        Self::in_scene(pack, BIG_WORLD, SceneKind::BigWorld)
+    }
+
+    /// Childe's domain run, its instance answering world-dungeon's own dungeon id hook.
+    fn in_childes_domain(pack: &PackDir) -> Self {
+        let mut field = Self::in_scene(pack, CHILDE_DOMAIN, SceneKind::Dungeon);
+        let data = field.world.resource::<GameData>();
+        let def = DungeonDef::resolve(data, CHILDE_DUNGEON).unwrap();
+        let scene = field.scene();
+        field
+            .world
+            .entity_mut(scene)
+            .insert(DungeonScene::new(def, OWNER, None));
+
+        field
+    }
+
+    fn in_scene(pack: &PackDir, scene_id: SceneId, kind: SceneKind) -> Self {
         let areas = [
             Area::Ability,
             Area::Avatar,
@@ -126,6 +161,7 @@ impl Field {
             Area::Scene,
             Area::Gadget,
             Area::Monster,
+            Area::Dungeon,
         ];
         let mut data = ResourcePack::load_from(pack, &areas).unwrap();
         data.set_drops(fixture_drops());
@@ -133,6 +169,7 @@ impl Field {
         let mut registrar = Registrar::new();
         registrar.add(open_shen_world_combat::PLUGIN);
         registrar.add(open_shen_world_gadget::PLUGIN);
+        registrar.add(open_shen_world_dungeon::PLUGIN);
         registrar.add(open_shen_game::seam::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
@@ -151,7 +188,7 @@ impl Field {
         };
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
-            world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+            world.insert_resource(SceneLayouts(Arc::new([(scene_id, layout)].into())));
         });
 
         let mut world = parts.world;
@@ -163,7 +200,7 @@ impl Field {
                 WorldRole::Owner,
             )
             .unwrap();
-        let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+        let scene = get_or_spawn_scene_of_kind(&mut world, scene_id, kind).unwrap();
         let root = *world.get::<SceneRoot>(scene).unwrap();
         world.entity_mut(player).insert(ScenePresence {
             scene,
@@ -237,7 +274,40 @@ impl Field {
 
     /// A common chest a step from Kaeya, whose interaction costs one `COST_ITEM`.
     fn spawn_chest(&mut self, drop: DropId) -> Entity {
-        self.spawn(chest_script(NEAR, drop))
+        self.spawn(None, chest_script(NEAR, drop))
+    }
+
+    /// Childe's chest a step from Kaeya, his death past and an absent second player qualified.
+    fn spawn_boss_chest(&mut self) -> Entity {
+        let boss_chest = BossChestConfig {
+            monster_config_id: ConfigId(1009),
+            resin: 60,
+            life_time_s: 1800,
+            take_num: 1,
+        };
+        let script = GadgetScript {
+            boss_chest: Some(boss_chest),
+            interact_id: None,
+            ..chest_script(NEAR, ORE_DROP)
+        };
+        let scene = self.scene();
+        let group = boss_group(&mut self.world, scene, &script);
+        let from = FromGroup {
+            group,
+            group_id: CHILDE_GROUP,
+            config_id: script.config_id,
+            kind: MemberKind::Gadget,
+        };
+        let qualify = BTreeSet::from([OWNER, ABSENT]);
+        let chest = BossChest {
+            remain: qualify.clone(),
+            qualify,
+            dead_time: u32::MAX,
+            dead_level: 1,
+        };
+        let entity = self.world.spawn((from, chest)).id();
+
+        self.spawn(Some(entity), script)
     }
 
     fn spawn_shrine(&mut self) -> Entity {
@@ -247,18 +317,14 @@ impl Field {
             interact_id: Some(SHRINE_INTERACT),
             ..chest_script(NEAR, ORE_DROP)
         };
-        self.spawn(script)
+        self.spawn(None, script)
     }
 
-    fn spawn(&mut self, script: GadgetScript) -> Entity {
-        let scene = self
-            .world
-            .get::<ScenePresence>(self.player())
-            .unwrap()
-            .scene;
+    fn spawn(&mut self, entity: Option<Entity>, script: GadgetScript) -> Entity {
+        let scene = self.scene();
         let pos = script.pos;
         let spawn = GadgetSpawn {
-            entity: None,
+            entity,
             scene,
             gadget_id: script.gadget_id,
             pos,
@@ -293,6 +359,13 @@ impl Field {
 
     fn player(&self) -> Entity {
         self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
+    }
+
+    fn scene(&self) -> Entity {
+        self.world
+            .get::<ScenePresence>(self.player())
+            .unwrap()
+            .scene
     }
 
     fn settle(&mut self) {
@@ -342,6 +415,79 @@ fn stand_on_field(world: &mut World, player: Entity, scene: Entity, avatar: Enti
     };
     world.entity_mut(avatar).insert((field, CurrentAvatar));
     activate_view(world, player, None);
+}
+
+/// A group of Childe's domain holding only `chest`, as world-group would load it.
+fn boss_group(world: &mut World, scene: Entity, chest: &GadgetScript) -> Entity {
+    let script = GroupScript {
+        id: CHILDE_GROUP,
+        monsters: Vec::new(),
+        npcs: Vec::new(),
+        gadgets: vec![chest.clone()],
+        regions: Vec::new(),
+        points: Vec::new(),
+        triggers: Vec::new(),
+        variables: Vec::new(),
+        suites: Vec::new(),
+        suite_disk: BTreeMap::new(),
+        init_config: InitConfig::default(),
+        garbage_gadgets: Vec::new(),
+        monster_pools: Vec::new(),
+    };
+    let entry = BlockGroupEntry {
+        id: CHILDE_GROUP,
+        pos: Vec3::ZERO,
+        area: None,
+        refresh_id: None,
+        dynamic_load: false,
+        replaceable: None,
+        business_type: None,
+        vision_type: None,
+        load_strategy: None,
+        life_cycle: Vec::new(),
+        weathers: Vec::new(),
+        activity_id: None,
+        force_unload_nodelay: false,
+        unload_when_disconnect: false,
+        is_ignore_world_level_revise: false,
+        is_load_by_vision_type: false,
+        register_events: Vec::new(),
+        force_clean_sub_entity: false,
+    };
+    let group = Group {
+        key: GroupKey {
+            scene,
+            group: CHILDE_GROUP,
+        },
+        scene_id: CHILDE_DOMAIN,
+        scene_kind: SceneKind::Dungeon,
+        block: BlockId(0),
+        script: Arc::new(script),
+        entry,
+        life: GroupLife::Active,
+        handling: Handling::Running,
+        origin: GroupOrigin::Dynamic,
+    };
+
+    world.spawn(group).id()
+}
+
+/// The boss chest content of the first appear in the outbox.
+fn appeared_boss_chest(world: &mut World) -> Option<BossChestInfo> {
+    for outbound in world.resource_mut::<Outbox>().take() {
+        let Ok(notify) = SceneEntityAppearNotify::try_from(outbound.packet) else {
+            continue;
+        };
+        for info in notify.entity_list {
+            if let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity
+                && let Some(scene_gadget_info::Content::BossChest(chest)) = gadget.content
+            {
+                return Some(chest);
+            }
+        }
+    }
+
+    None
 }
 
 fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
@@ -519,4 +665,45 @@ fn a_shrine_checks_its_key_on_start_and_spends_it_on_finish() {
         gadget_state(&field.world, shrine),
         Some(GadgetState::GEAR_START)
     );
+}
+
+#[test]
+fn a_weekly_boss_chest_in_its_domain_appears_with_the_owners_discount() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::in_childes_domain(&pack);
+    field.world.resource_mut::<Outbox>().take();
+
+    field.spawn_boss_chest();
+
+    let chest = appeared_boss_chest(&mut field.world).unwrap();
+    let expected = WeeklyBossResinDiscountInfo {
+        discount_num: 0,
+        discount_num_limit: 3,
+        resin_cost: 30,
+        original_resin_cost: 60,
+        ..WeeklyBossResinDiscountInfo::default()
+    };
+    assert_eq!(chest.uid_discount_map.len(), 1);
+    assert_eq!(chest.uid_discount_map.get(&OWNER.0), Some(&expected));
+}
+
+#[test]
+fn a_boss_chest_claim_in_its_domain_pays_the_discount_and_fills_the_domains_serial() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::in_childes_domain(&pack);
+    field.grant(ORIGINAL_RESIN, 60);
+    let chest = field.spawn_boss_chest();
+
+    let opened = field.open(chest);
+
+    assert_eq!(opened.retcode, Retcode::SUCC.0);
+    assert_eq!(opened.interact_type, InteractType::OPEN_CHEST);
+    assert_eq!(field.held(ORIGINAL_RESIN), 30);
+    assert_eq!(field.held(ORE), 1);
+    let player = field.player();
+    assert!(dungeon_boss_chest_full(
+        &field.world,
+        player,
+        CHILDE_DUNGEON
+    ));
 }

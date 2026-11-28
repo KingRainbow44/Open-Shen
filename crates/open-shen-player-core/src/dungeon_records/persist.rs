@@ -4,8 +4,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, UnixMillis};
 
-use super::{BossChestTakes, DungeonRecords, SceneBossChests, WeeklyBoss};
-use crate::proto::{BossChestTakeBin, DungeonRecordsCompBin, SceneBossChestsBin};
+use super::{BossChestTakes, DungeonRecords, SceneBossChests, SerialBossChest, WeeklyBoss};
+use crate::proto::{
+    BossChestTakeBin, DungeonRecordsCompBin, SceneBossChestsBin, SerialBossChestBin,
+};
 
 pub const DUNGEON_RECORDS: PersistEntry = PersistEntry {
     tag: "player-core/dungeon-records",
@@ -36,6 +38,12 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         last_weekly_discount_ms: records.weekly_boss.last_discount.0,
         boss_chests: boss_chests_bin(&records.boss_chests),
         total_boss_chest_takes: records.boss_chests.total,
+        serial_boss_chests: records
+            .boss_chests
+            .serials
+            .iter()
+            .map(|(id, serial)| (*id, serial_bin(*serial)))
+            .collect(),
         ..Default::default()
     }
     .encode(out);
@@ -64,6 +72,21 @@ fn boss_chests_bin(takes: &BossChestTakes) -> BTreeMap<u32, SceneBossChestsBin> 
     }
 
     scenes
+}
+
+fn serial_bin(serial: SerialBossChest) -> SerialBossChestBin {
+    SerialBossChestBin {
+        take_num: serial.takes,
+        take_ms: serial.last_take.0,
+        ..Default::default()
+    }
+}
+
+fn serial_from_bin(bin: SerialBossChestBin) -> SerialBossChest {
+    SerialBossChest {
+        takes: bin.take_num,
+        last_take: UnixMillis(bin.take_ms),
+    }
 }
 
 fn boss_chests_from_bin(scenes: BTreeMap<u32, SceneBossChestsBin>, total: u32) -> BossChestTakes {
@@ -104,7 +127,14 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             discounts_used: bin.weekly_discounts_used,
             last_discount: UnixMillis(bin.last_weekly_discount_ms),
         },
-        boss_chests: boss_chests_from_bin(bin.boss_chests, bin.total_boss_chest_takes),
+        boss_chests: BossChestTakes {
+            serials: bin
+                .serial_boss_chests
+                .into_iter()
+                .map(|(id, serial)| (id, serial_from_bin(serial)))
+                .collect(),
+            ..boss_chests_from_bin(bin.boss_chests, bin.total_boss_chest_takes)
+        },
     };
     let root = cx.root();
     cx.world().entity_mut(root).insert(records);
@@ -159,6 +189,24 @@ mod tests {
     }
 
     #[test]
+    fn serial_boss_chest_takes_encode_to_the_golden_bytes() {
+        let bytes = b"\x3a\x10\x08\xeb\x07\x12\x0b\x08\x01\x11\x10\x27\x00\x00\x00\x00\x00\x00";
+        let bin = DungeonRecordsCompBin::decode(bytes).unwrap();
+
+        let serial = SerialBossChestBin {
+            take_num: 1,
+            take_ms: 10_000,
+            ..Default::default()
+        };
+        let expected = DungeonRecordsCompBin {
+            serial_boss_chests: BTreeMap::from([(1003, serial)]),
+            ..Default::default()
+        };
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
     fn dungeon_records_round_trip() {
         let mut harness = Harness::spawned();
         let records = DungeonRecords {
@@ -177,6 +225,13 @@ mod tests {
                     },
                 )]),
                 total: 5,
+                serials: BTreeMap::from([(
+                    1003,
+                    SerialBossChest {
+                        takes: 1,
+                        last_take: NOW,
+                    },
+                )]),
             },
         };
         harness

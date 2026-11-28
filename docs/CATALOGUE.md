@@ -4140,13 +4140,14 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - [ ] **In-game:** with the material bag at its kind limit (lower `[game.player.bag]`), open a
     chest that drops a material you do not hold; the full-bag notice shows, the chest stays closed,
     and it opens once a material kind is freed.
-- [x] **WLD-230** A world boss chest in a dungeon refuses to open; one outside dungeons claims
-  through its boss chest.
+- [x] **WLD-230** A world boss chest claims through its boss chest, in a dungeon scene too
+  (DUN-44), never as a common chest.
   - unit-tested: world-gadget `boss_and_blossom_chests_refuse_to_open_until_their_kinds_are_built`,
     `a_boss_chest_table_wins_over_the_blossom_flag`
   - see also: DUN-44
-  - [ ] **In-game:** try to open a world boss chest in Mondstadt after the boss falls (gadget
-    70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
+  - [ ] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
+    `boss_chest` table); it opens through the boss chest claim, for its resin with the boss drop,
+    never as a free common chest.
 - [x] **WLD-231** A client-made chest outside any group opens into the drop it was given.
   - unit-tested: world-gadget `a_client_made_chest_outside_any_group_opens_into_its_given_drop`
 - [x] **WLD-232** A chest killed through its HP names no drop.
@@ -7158,10 +7159,11 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
   - [x] **In-game:** clear a 20-resin domain holding Fragile Resin and claim with it, if the dialog offers it; one Fragile Resin is spent and the reward list shows three times the panel's amounts.
 - [x] **DUN-95** The reward tree's Replenish uses Fragile Resin (+60 Original Resin) when the player holds too little Original Resin.
   - [x] **In-game:** clear a domain holding Fragile Resin (107009) and too little Original Resin; the reward tree's Replenish offers it, using it spends one and adds 60 Original Resin, and the claim with Original Resin then goes through.
-- [ ] **DUN-44** Boss chests inside dungeon scenes (weekly bosses) open for their resin with the boss's drop. Outside dungeons this is WLD-230; the weekly discount is ACC-205 and WLD-240.
-  - partial: boss chests outside dungeons open through world-gadget / boss chests in dungeon scenes still refuse
+- [x] **DUN-44** Boss chests inside dungeon scenes (weekly bosses) open for their resin with the boss's drop. Outside dungeons this is WLD-230; the weekly discount is ACC-205 and WLD-240.
+  - unit-tested: world-gadget `a_chest_in_a_dungeon_group_activates_and_its_claim_names_the_dungeon`, `a_qualified_guest_below_the_hosts_world_level_claims_in_a_dungeon`, `a_chest_in_a_dungeon_scene_no_dungeon_runs_in_refuses_with_the_week_limit`; player-core `a_dungeon_take_fills_its_serial_for_each_of_its_dungeons_without_the_world_count`, `a_serial_taken_in_an_earlier_week_starts_over`, `a_dungeon_without_a_row_a_serial_or_its_serial_row_is_full_and_counts_nothing`, `serial_boss_chest_takes_encode_to_the_golden_bytes`, `dungeon_records_round_trip`; game `a_dungeon_boss_chest_claim_pays_the_discount_grants_the_roll_and_fills_its_serial`, `a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing`, `a_weekly_boss_chest_in_its_domain_appears_with_the_owners_discount`, `a_boss_chest_claim_in_its_domain_pays_the_discount_and_fills_the_domains_serial`
+  - partial: the weekly boss domains up to 3.4 claim (Dvalin, Childe, Azhdaha, Signora, Raiden, Scaramouche), and so does scene 20179 (dungeons 139 to 142), whose script names Scaramouche's `「正机之神」` tag and claims with its rows / the newer ones have no drop rows and refuse with `FAIL`
   - blocked: server data (079 "Boss and blossom chests")
-  - [ ] **In-game:** defeat Childe in his weekly boss domain and touch the reward chest; it opens for 30 Original Resin in the week's first three claims (60 after) and grants the boss drop.
+  - [ ] **In-game:** with at least 60 Original Resin, defeat Childe in his weekly boss domain (scene 20034) and touch the reward chest; its dialog shows the weekly discount, the claim takes 30 Original Resin (a week's first three discounted claims, 60 after) and grants Childe's drop, and after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
 - [ ] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
   - partial: an op activity bonus claim priced as original resin, its rolls the highest bonus ratio an open op activity with bonus left today lists for the dungeon at the player's level (the earliest schedule end on a tie; `FAIL` for a dungeon no `SOURCE_TYPE_DUNGEON` or 7.2 `SOURCE_TYPE_RELIQUARY_DUNGEON` row covers, `OP_ACTIVITY_BONUS_NOT_FOUND` with bonus left but none fitting, else `OP_ACTIVITY_NOT_OPEN`), official's daily double limit (past twice the day cap or the activity's bonus value one roll and no spend), the bonus spent after the grant's item notifies with `OpActivityUpdateNotify`; a Reunion privilege `FAIL` before the cost / the Reunion privilege claims
   - unit-tested: world-dungeon `a_reunion_privilege_claim_is_refused_as_no_privilege_is_ever_valid`, `an_op_activity_claim_is_priced_as_original_resin`; feature-activity `a_dungeon_claim_takes_the_highest_ratio_its_level_reaches`, `an_equal_ratio_takes_the_schedule_ending_first`, `a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses_as_official`, `a_double_drop_past_twice_either_daily_cap_is_refused_and_a_single_roll_never`, `spending_a_bonus_counts_its_extra_rolls`; game `an_op_activity_statue_claim_rolls_twice_and_notifies_the_bonus_after_the_items`, `without_feature_activity_a_covered_claim_is_not_open_and_an_uncovered_one_fails`; resources `a_dungeon_bonus_lists_its_dungeons_and_a_blossom_bonus_none`, `a_reliquary_dungeon_bonus_lists_its_dungeons_and_no_blossom`, `a_bonus_reads_its_ratio_and_open_level`

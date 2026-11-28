@@ -15,7 +15,7 @@ the shared `PlayerEvent` and the player-to-world intents.
   `EquipAffixCdBin`, `DepotBin`, `TrialAvatarBin` (trial id, grant and granting sub quest only),
   `ItemCompBin`, `DeleteBatchesBin`, `StackBin`, `WeaponBin`,
   `ReliquaryBin`, `TeamCompBin`, `TeamPresetBin`, `SceneProgressCompBin`, `ScenePointsBin`,
-  `MapMarkBin`, `DungeonRecordsCompBin`;
+  `MapMarkBin`, `DungeonRecordsCompBin` (with `SerialBossChestBin`);
   pinned by `proto/schema.lock`.
 - `src/avatar/`: The `player-core/avatars` part, indexed in `src/avatar/INDEX.md`.
 - `src/basic/`: The `player-core/basic` part, indexed in `src/basic/INDEX.md`.

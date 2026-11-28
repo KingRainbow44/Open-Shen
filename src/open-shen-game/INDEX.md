@@ -150,5 +150,6 @@ The game server: world tasks, login and save, offline operations.
   loading the group), and quest suite refreshes of 133003435 (unloaded) and 133003136 (loaded).
 - `tests/seam.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the seam's equip, item use
   and gadget interact handlers on world state, with fixture drop rows: a weapon swap between two avatars,
-  a refused item use, costed chests refused (a failed roll, a full store) before paying, and a
-  Shrine of Depths whose key `Start` checks and `Finish` spends.
+  a refused item use, costed chests refused (a failed roll, a full store) before paying, a
+  Shrine of Depths whose key `Start` checks and `Finish` spends, and a boss chest in Childe's
+  domain under world-dungeon's own dungeon id hook (its appear's discount, its claim's serial).

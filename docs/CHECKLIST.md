@@ -367,7 +367,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (4 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (3 tests): DUN-36, DUN-37, DUN-38
-- [ ] **DUN 8.11** Reward tree (statue) claims (1 test): DUN-42
+- [ ] **DUN 8.11** Reward tree (statue) claims (2 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (8 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56
@@ -676,7 +676,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Battle pass reward plans"): FEA-51, FEA-53, PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Blossom day offset"): FEA-128
-- [ ] server data (079 "Boss and blossom chests"): WLD-233, WLD-239, DUN-44, FEA-132
+- [ ] server data (079 "Boss and blossom chests"): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132
 - [ ] server data (079 "Card game card count limits"), server data (079 "GCG skill configs"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249

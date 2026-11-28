@@ -1,7 +1,7 @@
 # Index of `dungeon_records/`
 
 The `player-core/dungeon-records` part: the dungeons a player passed, today's successes, the
-weekly boss resin discount and the world boss chest takes.
+weekly boss resin discount and the boss chest takes.
 
 ## Notes
 
@@ -12,11 +12,15 @@ weekly boss resin discount and the world boss chest takes.
 - `boss_chest.rs`: `boss_chest_takes` and `count_boss_chest_take` (official `PlayerSceneComp`'s
   `refreshAndGetBossChestTakeNum` and `addBossChestTakeNum`): an open-world boss chest's takes this
   week, per scene restarted once its last take is in an earlier week, the all-time total and
-  `BossChestTaken`, for the game seam's boss chest claim.
+  `BossChestTaken`; `dungeon_boss_chest_full` and `count_dungeon_boss_chest_take` (official
+  `PlayerDungeonComp`'s): a dungeon's takes per `DungeonSerialConfigData` serial against its
+  `maxTakeNum`, restarted in a new week, full without a serial row; for the game seam's boss chest
+  claim.
 - `entry.rs`: `entry_info` (official `fillDungeonEntryInfo`): each dungeon's id and pass, and on a
   `DUNGEON_BOSS` row with a serial row the weekly refresh time and a weekly boss's discount info,
   for the game seam's `DungeonEntryInfoReq`.
-- `mod.rs`: `DungeonRecords`, `WeeklyBoss`, `BossChestTakes`, `SceneBossChests`, `check_enter` (official `enterDungeon`'s player
+- `mod.rs`: `DungeonRecords`, `WeeklyBoss`, `BossChestTakes`, `SceneBossChests`,
+  `SerialBossChest`, `check_enter` (official `enterDungeon`'s player
   side: the row and `limitLevel`), `can_multi_enter` (official `isCanMulEnter`, the row's
   `involveType`, a dynamic one once passed, for 071's matching), `settle` (official `onDungeonSucceed`: a success counts for
   the day, a single-player first pass grants the row's first pass reward through `grant_or_mail`,

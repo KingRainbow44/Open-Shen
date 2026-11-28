@@ -324,13 +324,15 @@ and info hooks, and the moderation callout.
   Primogems as the statue's), `pick_op_bonus` and `use_op_bonus` for an op activity claim,
   the drop rolled once (three times for a stand-in resin), `FAIL` on an empty roll, `check_loose`,
   then `pay`, `grant` under `OPEN_BLOSSOM_CHEST` and `blossom_chest::apply`; a disabled one answers
-  `GADGET_NOT_INTERACTIVE`. A boss chest outside dungeons takes world-gadget's `boss_chest` path
-  (`OPEN_CHEST`): `reachable`, `boss_chest::check`, the week's takes from player-core at or above
-  the script's `take_num` `BOSS_CHEST_WEEK_NUM_LIMIT`, open state 45, original resin only (the
-  script's `resin`, halved by the weekly boss discount on a listed world boss), `check_cost`
+  `GADGET_NOT_INTERACTIVE`. A boss chest takes world-gadget's `boss_chest` path
+  (`OPEN_CHEST`): `reachable`, `boss_chest::check`, then `take_boss_chest`: the week's takes from
+  player-core at or above the script's `take_num` (in a dungeon, its serial's `maxTakeNum`)
+  `BOSS_CHEST_WEEK_NUM_LIMIT`, open state 45, original resin only (the script's `resin`, halved
+  by the weekly boss discount on a listed world boss or weekly boss dungeon), `check_cost`
   (`RESIN_NOT_ENOUGH`), then the drop at the boss's level, `FAIL` on an empty roll, `check_loose`,
-  the take counted, `pay`, `grant` under `OPEN_WORLD_BOSS_CHEST`, the discount counted and
-  `boss_chest::apply`. Its appear carries each qualified player's weekly discount in the scene. A
+  the take counted (per serial in a dungeon), `pay`, `grant` under `OPEN_WORLD_BOSS_CHEST`, the
+  discount counted and `boss_chest::apply`. Its appear carries each qualified player's weekly
+  discount in the scene. A
   general reward gadget takes world-gadget's `reward` path
   (`GENERAL_REWARD`): `reachable`, `reward::plan`, `check_cost` (any refusal
   `RESIN_NOT_ENOUGH`), then under `TAKE_GENERAL_REWARD` the reward id's items through

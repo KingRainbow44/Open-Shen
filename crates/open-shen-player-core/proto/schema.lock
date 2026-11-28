@@ -76,6 +76,7 @@ message DungeonRecordsCompBin
   field 4 last_weekly_discount_ms fixed64 implicit
   field 5 boss_chests map<uint32,SceneBossChestsBin> repeated
   field 6 total_boss_chest_takes uint32 implicit
+  field 7 serial_boss_chests map<uint32,SerialBossChestBin> repeated
 message EquipAffixCdBin
   field 1 id uint32 implicit
   field 2 cd_ms uint32 implicit
@@ -158,6 +159,9 @@ message SceneProgressCompBin
   field 5 obtained_wood_types uint32 repeated
   field 6 unlocked_map_layers uint32 repeated
   field 7 unlocked_map_layer_groups uint32 repeated
+message SerialBossChestBin
+  field 1 take_num uint32 implicit
+  field 2 take_ms fixed64 implicit
 message SkillCdBin
   field 1 cd_start_ms fixed64 implicit
   field 2 full_cd_time_list uint32 repeated

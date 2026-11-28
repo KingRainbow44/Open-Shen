@@ -518,8 +518,9 @@ pub enum ChestKind { Common, Boss, Blossom }
 
 Official 3.4 `BossChestComp` (`gameserver/src/gadget/boss_chest_comp.cpp`) with
 `Monster::dropDie`'s boss half and `PlayerSceneComp`'s take counts, for chests outside dungeons.
-A boss chest in a dungeon scene keeps refusing as before: its take count is the dungeon serial's
-(`PlayerDungeonComp::refreshAndGetBossChestTakeNum`, `DungeonSerialConfig.max_take_num`), 050's.
+A boss chest in a dungeon scene is the same component; its take count is the dungeon serial's
+(`PlayerDungeonComp::refreshAndGetBossChestTakeNum`, `DungeonSerialConfig.max_take_num`) and a
+guest's world level is not checked there (050 "Boss chests in dungeon scenes").
 
 ```rust
 /// 019's `GadgetScript::boss_chest`: `boss_chest = { monster_config_id, resin, life_time, take_num }`.
@@ -2525,6 +2526,12 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   (`ENTITY_MAX_INDEX` 0x1FFFFF), so a server id could carry it. Agent's pick: (b).
   Human answer (11-20-2026): "PEER NON-ZERO via per-version any-bit mask in 003/008 (7.2:
   0x7E00000), as official". Built as (b) on `feat/proto-client-mark-any-bit`.
+- Open (agent, 11-28-2026): who a boss chest qualifies in co-op. Here it is `MonsterDied.owners`
+  (the hate list, else the killer) and the scene owner; official `Monster::dropDie` passes
+  `Scene::getDropSurroundPlayers(pos)`, every player near the boss. So a guest never on the
+  boss's hate list (a healer standing off, say) gets `BOSS_CHEST_NO_QUALIFICATION` where official
+  lets them claim, in a co-op weekly boss domain too (050, DUN-44). Not changed: the surround
+  range is unrecovered (Death).
 
 ## Progress
 

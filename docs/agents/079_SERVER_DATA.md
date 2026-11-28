@@ -598,8 +598,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   empty drop rows and stay shut), and the `take_num` and `life_time` each group script's
   `boss_chest` sets (group Lua fields, see
   [Server group, block and scene Lua](#server-group-block-and-scene-lua)); the tag is resolved at
-  the boss's dead level. Boss chests outside dungeons open through 048's `boss_chest.rs` with the
-  script's `take_num` and `life_time`; boss chests in dungeon scenes still refuse.
+  the boss's dead level. Boss chests open through 048's `boss_chest.rs` with the script's
+  `take_num` and `life_time`, in dungeon scenes too (050, the take count per dungeon serial). The
+  weekly boss domains newer than 3.4 have no drop rows for their tags (`正机之神` in scene 20199,
+  `仆人` in 20214, `魔女` in 20258, `博士` in 20335 and 20342), so their chests answer `FAIL`;
+  scene 20236 has no `boss_chest` gadget in its scripts at all. Scene 20179 (dungeons 139 to 142)
+  names Scaramouche's `「正机之神」` tag, as 20154 does, so its chest claims with that tag's rows,
+  whatever its official drop was.
   A blossom chest `CreateBlossomChestByGroupId` makes is claimed through world-gadget's
   `blossom_chest.rs` (069), rolling the `BlossomRefresh` row's `dropVec` ids from
   `Server/DropTable`; group blossom chests it did not make still refuse.
@@ -617,7 +622,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   for weights.
 - **Recoverable:** partial, as for [Drop trees](#drop-trees); `resin` full, `life_time` and
   `take_num` partial.
-- **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-24-2026]` world boss chests built (048).
+- **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-24-2026]` world boss chests built (048);
+  `[11-28-2026]` dungeon boss chests built (050).
 
 ### Subfield drops
 
