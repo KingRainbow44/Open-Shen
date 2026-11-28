@@ -747,7 +747,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    mapped as `StopReminderNotify` and keep looking for the real stop notify.
 7. Is `BackMyWorldReq` 6686 or 28289? Settled from the 7.2 client and a gate trace (11-25-2026
    progress entry): 28289 is `BackMyWorldReq`, the realm's own leave, and 6686 is
-   `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both.
+   `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both. Re-checked on the
+   human's q133 note (11-28-2026): "Are you sure that is the proper name? Re-check the name. The
+   7.2 client should send backmyworldreq". The 7.2 client does not: its co-op menu leave sends
+   the `ChangeWorldToSingleModeReq` lineage for a guest too (11-28-2026 progress entry), so the
+   mapping and 033's handler stay as they are.
 8. Is 7.2 `ActivityInfo` field 10 `is_play_open_anim` rather than `is_banner_cleared`? AstaPS gives
    10 as `is_banner_cleared`, but the 7.2 client sets that bool on its own copy when it sends
    `ActivityPlayOpenAnimNotify` (1920), and activity pages read it to decide whether to play the
@@ -5546,3 +5550,20 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`,
     `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`. Generator `--check` clean.
     In-game: PRO-313, not run.
+- [11-28-2026] (16:55:00) q133 re-check, from static analysis of the 7.2 client; changes nothing:
+  - The co-op menu's leave button handler (0x14B8D81E0) calls the mp module's 6686 sender
+    (0x148DD0D00) on both branches: at once when the player is in another player's world, and for
+    the host only past the stored quit time. No path from it reaches the 28289 sender.
+  - 6686's sender returns while the mp module's quit time at 0x394 is in the future. Only the
+    20525 reply handler (0x148DE2A10) writes 0x394, from the reply's uint32, and it special-cases
+    retcode 1230: official 3.4 `onChangeWorldToSingleModeReq` answers 1230 and sets
+    `quit_mp_valid_time`, which official `BackMyWorldRsp` (retcode only, as the dump's 606) lacks.
+  - The 28289 sender (0x148DD0AB0, skipped in the Beyond edit dungeon scenes 47504 and 47507) is
+    called by the `PlayerGetForceQuitBanInfoRsp` handler (0x148DE1730), a reply handler's leave
+    retcodes (0x1507D96A0), a dialog callback choosing it over another mp request (0x151739D50),
+    0x1507EEF40 and the home module; never by the co-op menu.
+  - AstaPS's 6686 `BackMyWorldReq` came from matching the 7.1 sender; it gives
+    `ChangeWorldToSingleModeRsp` no 7.2 id, so it never saw the 20525 pairing.
+  - So 6686 keeps `ChangeWorldToSingleModeReq` and 033 keeps answering a guest's 6686 as its
+    leave (MP-27). The human's expectation is contradicted; nothing was built for q133.
+
