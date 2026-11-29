@@ -518,7 +518,9 @@ and info hooks, and the moderation callout.
   `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
   `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
   detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
-  `ActOutcome`, as `RoleCombatSettleInfo` (a won act only).
+  `ActOutcome`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
+  `ElementReactionTriggered` by a player's avatar to `count_reaction` (`theater_kind` maps the
+  reaction to a Theater target kind).
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`, and with world-gadget co-op's `PlayerJoinedWorld` and `PlayerLeftWorld` to its
