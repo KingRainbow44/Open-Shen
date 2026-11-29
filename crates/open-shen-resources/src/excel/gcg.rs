@@ -818,6 +818,11 @@ impl GcgFestivalMode {
     pub const fn is_built(self) -> bool {
         matches!(self, Self::Paimon)
     }
+
+    /// The modes whose players draft their characters before the duel.
+    pub const fn is_pick(self) -> bool {
+        matches!(self, Self::Pick | Self::RushPick)
+    }
 }
 
 /// `ActivityGCGFestivalExcelConfigData`: the rule set of one Heated Battle Mode schedule.
