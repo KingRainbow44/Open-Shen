@@ -3581,7 +3581,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night), and
     the scene turns to night lighting. Level tags of other series set earlier stay.
-  - [ ] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
+  - [x] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
     `quest accept 7302506 --force` (its begin exec notifies the group) so the stone unlocks
     (state 201). The stone has no use prompt: it answers the lyre (220066) playing music riddle 1
     within 8 m, the song whose push tip 12001 global watcher 9001 starts when quest 7300309
@@ -5110,7 +5110,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
-  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
+  - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
     weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to
     CLIMATE_RAIN` and the butterflies already out fly off (WLD-288). Stand still another minute;
     no new butterfly appears. `weather clear @<uid>` and keep standing; no butterfly in the first
@@ -10365,7 +10365,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** gather the point the hint circle marks; the circle clears.
   - [x] **In-game:** with a Geoculus Resonance Stone hint up, teleport to a waypoint; the gate trace shows `OneoffGatherPointDetectorDataNotify` carrying the hint after the scene entry.
   - [x] **In-game:** use the Geoculus Resonance Stone; a hint circle appears on the map and minimap around the nearest uncollected Geoculus.
-  - [ ] **In-game:** with a Geoculus Resonance Stone hint shown, walk into the circle until the hinted Geoculus loads and its own icon shows on the minimap; the gate trace shows the client's `WidgetReportReq` (5815) for 220002 decoded with `is_clear_hint` and no unknown field, answered with `WidgetReportRsp` retcode 0 and `OneoffGatherPointDetectorDataNotify` carrying 220002 with `is_hint_valid` false, and the circle is gone.
+  - [x] **In-game:** with a Geoculus Resonance Stone hint shown, walk into the circle until the hinted Geoculus loads and its own icon shows on the minimap; the gate trace shows the client's `WidgetReportReq` (5815) for 220002 decoded with `is_clear_hint` and no unknown field, answered with `WidgetReportRsp` retcode 0 and `OneoffGatherPointDetectorDataNotify` carrying 220002 with `is_hint_valid` false, and the circle is gone.
     - FAIL 2026-11-29 L28-4: entering another scene with the hint shown (dungeon 1001, then back to the Liyue statue about 200 m from the hint) sent no 5815; the server resent the hint on 3178 at each arrival. Reworded: the 7.2 client sends `is_clear_hint` only when the hinted point's own gadget map mark is added, never on a scene change, and official 3.4 resends the hint at every scene entry as the server does (072, 11-29 L28-4 entry). Rerun as written.
 - [x] **FEA-197** Client detectors (the Liyue and Sumeru detectors): a use without the client's own detection leaves the group to the script's `SetWidgetClientDetectorCoolDown`, which starts it with the outcome (5 for a widget that is no detector); a 7.2 use carrying it (`client_detector_info`) starts the group as a success when it lists a config, a failure when empty, and answers `client_detector_result`.
   - unit-tested: feature-widget `a_client_detector_use_leaves_its_group_to_the_script`, `a_7_2_client_detection_that_found_configs_starts_the_success_cooldown`, `a_7_2_client_detection_that_found_nothing_starts_the_fail_cooldown`, `a_detector_result_starts_the_detector_group_with_its_outcome`, `a_detector_result_for_a_widget_that_is_no_detector_is_not_found`; script-feature-widget `set_widget_client_detector_cool_down_starts_the_group_and_notifies_the_owner`, `set_widget_client_detector_cool_down_is_5_for_a_widget_that_is_no_detector`, `owner_bindings_fail_without_the_scene_owner`; proto-v72 `v72_quick_use_widget_req_carries_the_client_detection_at_18636_with_its_configs_at_2`, `v72_quick_use_widget_rsp_answers_the_client_detection_at_9577_with_its_success_at_6`
