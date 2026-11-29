@@ -8,9 +8,9 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     LeyLineChallengeAvailableReliquaryNotify, LeyLineChallengeConfirmTeamReq,
-    LeyLineChallengeDetailInfo, LeyLineChallengePopularAvatarNotify, LeyLineChallengeResidentInfo,
-    LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp, LeyLineChallengeSettleNotify,
-    LeyLineChallengeTeam, LeyLineChallengeTeamRecord, ResinCostType,
+    LeyLineChallengeDetailInfo, LeyLineChallengePopularAvatarNotify, LeyLineChallengeRecord,
+    LeyLineChallengeResidentInfo, LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp,
+    LeyLineChallengeSettleNotify, LeyLineChallengeTeam, LeyLineChallengeTeamRecord, ResinCostType,
 };
 use open_shen_resources::{
     LeyLineDropItem, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow, LeyLineTables,
@@ -111,6 +111,42 @@ pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin
             detail.best_clears.push(clear);
             true
         }
+    }
+}
+
+/// The detail's season records: its best clear per difficulty, ascending, and the hardest one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct SeasonRecords {
+    pub(crate) best: Option<LeyLineChallengeRecord>,
+    pub(crate) by_difficulty: Vec<LeyLineChallengeRecord>,
+}
+
+/// The 7.2 client finds a difficulty's record by difficulty alone, so only `schedule_id`'s go.
+pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> SeasonRecords {
+    let mut season: Vec<&LeyLineClearBin> = clears
+        .iter()
+        .filter(|clear| clear.schedule_id == schedule_id)
+        .collect();
+    season.sort_by_key(|clear| clear.difficulty);
+    let by_difficulty: Vec<LeyLineChallengeRecord> = season.into_iter().map(record_of).collect();
+    SeasonRecords {
+        best: by_difficulty.last().cloned(),
+        by_difficulty,
+    }
+}
+
+/// One team record for the whole clear: its time is the only one kept.
+fn record_of(clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
+    let team_record = LeyLineChallengeTeamRecord {
+        is_finished: true,
+        cost_time: clear.cost_time_s,
+        ..LeyLineChallengeTeamRecord::default()
+    };
+    LeyLineChallengeRecord {
+        difficulty: clear.difficulty,
+        schedule_id: clear.schedule_id,
+        team_record_list: vec![team_record],
+        ..LeyLineChallengeRecord::default()
     }
 }
 
@@ -239,10 +275,13 @@ pub(crate) fn dungeon_for(
     })
 }
 
-/// A won fight: its clear kept unless 0 s, then the settle notify with its time.
+/// A won fight: its clear kept unless 0 s, a new record resent in the detail, then 26544.
 pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) {
     // 0 s means the fight's clock never ran, and no later clear could beat it.
     let is_new_record = cost_time_s > 0 && keep_clear(world, player, fight, cost_time_s);
+    if is_new_record {
+        send_info(world, player, fight.activity);
+    }
 
     let team_record = LeyLineChallengeTeamRecord {
         is_finished: true,
@@ -420,7 +459,7 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// The picked domain and the claim switch; which record fields the page reads is not recovered.
+/// The picked domain, the claim switch and the current season's records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
     let resident_info = (saved.reliquary_id != 0).then(|| LeyLineChallengeResidentInfo {
@@ -429,10 +468,20 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     });
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    let schedule = current_schedule(tables.schedules.iter(), zone, now);
+    let records = schedule
+        .map(|schedule| season_records(&saved.best_clears, schedule.schedule_id))
+        .unwrap_or_default();
+
     // The 7.2 client hides the page's whole artifact domain group while this is false.
     let detail = LeyLineChallengeDetailInfo {
         resident_info,
         is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity),
+        best_record: records.best,
+        difficulty_record_list: records.by_difficulty,
         ..LeyLineChallengeDetailInfo::default()
     };
     Some(Detail::LeyLineChallengeDetailInfo(detail))
@@ -581,6 +630,41 @@ mod tests {
         assert!(record_clear(&mut detail, clear(12, 1, 150)));
 
         assert_eq!(best(&detail), [(13, 1, 60), (13, 2, 120), (12, 1, 150)]);
+    }
+
+    fn record(difficulty: u32, cost_time: u32) -> LeyLineChallengeRecord {
+        let team_record = LeyLineChallengeTeamRecord {
+            is_finished: true,
+            cost_time,
+            ..LeyLineChallengeTeamRecord::default()
+        };
+        LeyLineChallengeRecord {
+            difficulty,
+            schedule_id: 13,
+            team_record_list: vec![team_record],
+            ..LeyLineChallengeRecord::default()
+        }
+    }
+
+    #[test]
+    fn the_season_records_list_each_difficulty_and_the_hardest_of_that_season() {
+        let clears = [clear(13, 3, 150), clear(12, 6, 50), clear(13, 1, 90)];
+
+        let records = season_records(&clears, 13);
+
+        let expected = SeasonRecords {
+            best: Some(record(3, 150)),
+            by_difficulty: vec![record(1, 90), record(3, 150)],
+        };
+        assert_eq!(records, expected);
+    }
+
+    #[test]
+    fn a_season_without_a_clear_has_no_record() {
+        assert_eq!(
+            season_records(&[clear(12, 6, 50)], 13),
+            SeasonRecords::default()
+        );
     }
 
     #[test]
@@ -1274,6 +1358,13 @@ mod tests {
         detail(&harness.world, harness.player, ActivityId(LEY_LINE))
     }
 
+    fn detail_info(harness: &Harness) -> LeyLineChallengeDetailInfo {
+        let Some(Detail::LeyLineChallengeDetailInfo(detail)) = sent_detail(harness) else {
+            panic!("the Stygian Onslaught detail");
+        };
+        detail
+    }
+
     #[test]
     fn the_detail_opens_the_artifact_claim_with_or_without_records() {
         let mut harness = Harness::open(LEY_LINE);
@@ -1287,7 +1378,46 @@ mod tests {
         assert_eq!(sent_detail(&harness), open);
         won(&mut harness, 1, 90);
 
-        assert_eq!(sent_detail(&harness), open);
+        assert!(detail_info(&harness).is_reliquary_reward_open);
+    }
+
+    fn times(detail: &LeyLineChallengeDetailInfo) -> Vec<(u32, u32)> {
+        let time = |record: &LeyLineChallengeRecord| {
+            let cost_time = record.team_record_list.iter().map(|team| team.cost_time);
+            (record.difficulty, cost_time.sum())
+        };
+        detail.difficulty_record_list.iter().map(time).collect()
+    }
+
+    fn sent_times(harness: &mut Harness) -> Vec<Vec<(u32, u32)>> {
+        let sent = |notify: ActivityInfoNotify| match notify.activity_info?.detail? {
+            Detail::LeyLineChallengeDetailInfo(detail) => Some(times(&detail)),
+            _ => None,
+        };
+        harness
+            .sent_of::<ActivityInfoNotify>()
+            .into_iter()
+            .filter_map(sent)
+            .collect()
+    }
+
+    #[test]
+    fn a_new_record_is_resent_in_the_detail_and_kept_through_a_relog() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        won(&mut harness, 1, 90);
+        won(&mut harness, 1, 120);
+        won(&mut harness, 6, 150);
+        assert_eq!(
+            sent_times(&mut harness),
+            [vec![(1, 90)], vec![(1, 90), (6, 150)]]
+        );
+        harness.relog();
+
+        let detail = detail_info(&harness);
+        assert_eq!(times(&detail), [(1, 90), (6, 150)]);
+        let best = detail.best_record.unwrap_or_default();
+        assert_eq!((best.schedule_id, best.difficulty), (LEY_LINE_SEASON, 6));
     }
 
     #[test]
