@@ -56,6 +56,7 @@ message MailBody {
   repeated MailAttachment items = 3; // at most 20 from admin or a global mail, 50 from a game
   uint32 expire_days = 4;            // 0: the template's expireDays or mail.default_expire_days
   MailImportance importance = 5;
+  uint32 item_limit_type = 6;        // the ItemLimitType a claim counts against, 0 none
 }
 
 enum MailAttachmentState {
