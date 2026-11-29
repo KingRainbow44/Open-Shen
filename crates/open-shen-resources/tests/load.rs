@@ -2324,18 +2324,23 @@ fn the_columbina_moon_timer_combat_exit_site_matches_the_7_2_client_invoke() {
         .configs
         .get("Avatar_Columbina_ElementalArt")
         .unwrap();
-    let Some(Site::Mixin(combat)) = skill.sites.get(1084) else {
-        panic!("no mixin at 1084");
+    let at = |config, action| LocalId::ModifierMixin {
+        modifier: 7,
+        mixin: 2,
+        config,
+        action,
     };
-    assert_eq!(combat.type_name.0.as_ref(), "AvatarCombatMixin");
-    let Some(LocalId::ModifierMixin { config, action, .. }) = LocalId::decode(4_228_156) else {
-        panic!("4228156 is no modifier mixin id");
+    let type_at = |local_id: LocalId| match skill.sites.get(local_id.encode()) {
+        Some(Site::Action(action)) => action.type_name.0.to_string(),
+        Some(Site::Mixin(mixin)) => mixin.type_name.0.to_string(),
+        other => panic!("{local_id:?}: {other:?}"),
     };
-    assert_eq!((config, action), (1, 2));
-    let Some(Site::Action(exit)) = skill.sites.get(4_228_156) else {
-        panic!("no action at 4228156");
-    };
-    assert_eq!(exit.type_name.0.as_ref(), "SendEffectTrigger");
+
+    assert_eq!(LocalId::decode(1084), Some(at(0, 0)));
+    assert_eq!(LocalId::decode(4_228_156), Some(at(1, 2)));
+    assert_eq!(type_at(at(0, 0)), "AvatarCombatMixin");
+    assert_eq!(type_at(at(0, 1)), "SendEffectTrigger");
+    assert_eq!(type_at(at(1, 2)), "SendEffectTrigger");
 }
 
 #[test]
