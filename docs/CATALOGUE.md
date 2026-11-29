@@ -6969,9 +6969,10 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
   - unit-tested: resources `a_challenge_row_reads_the_exit_sight_settle_flag_under_its_3_4_name`; world-group `a_flagged_child_fails_when_its_last_related_player_leaves`
   - see also: DUN-14, PLT-309
   - [ ] **In-game:** on a pack of format 2.14, in co-op at the temari ball of group 133220185 (`tp -3040 204 -4232 3`), the host starts the hide ball round (child challenge 236) with the guest standing near, then walks out of the group's range while the guest stays; the round fails at once (its banner goes, `DungeonChallengeFinishNotify` 5786 in the trace) though the guest still sees the group.
-- [ ] **DUN-15** Settle which 7.2 row byte is `isSuccessWhenNotSettled` and what the client does with a father ending over a running flagged child, to confirm or replace the best guess.
-  - blocked: client recovery (the row byte for the flag, a runtime read of five loaded rows that 047 names, 11-28-2026)
-  - blocked: client recovery (the row reader's byte for the flag; live trace 11-28: the flag is byte 0x59 and the client holds the pack's values, the father-over-child half not traced, 047)
+- [x] **DUN-15** The 7.2 row byte of `isSuccessWhenNotSettled` is 0x59 (`MOBCJOBPEDF`) and each of the other seven flags has its own byte, with the client holding the pack's values (live trace 11-28-2026, 047), so the server reads the flag under the pack's name; what the client shows when a father ends over a running flagged child decides whether DUN-14's best guess stands.
+  - unit-tested: resources `a_challenge_row_reads_its_type_and_record_type_names`
+  - see also: DUN-14
+  - [ ] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287, z 5241, freshly loaded), pick option 177, stay alive and take fewer than 5 sandworm hits so father 2012004 ends at 30 seconds over the still running dodge child 2012002 (`isSuccessWhenNotSettled`); take a screenshot as the father's banner shows. The child's line under the father should close as a success with no banner of its own (`noSuccessHint`) and leave no timer or progress behind; anything else (a fail mark, a line left running) replaces DUN-14's best guess.
 
 ### 8.4 Challenge records
 Crates: world-group (`challenge/record.rs`). Plans: 047. Milestones: M2.

@@ -239,6 +239,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/gcg-engine-pick-and-pve-recovery`).
 - [11-28-2026] (17:47:10) The home blueprint save to slot entry (075, open question 1's answer
   to verify, `feat/feature-home-answered-decisions`).
+- [11-28-2026] (19:32:36) A dated line under the challenge settle entry: the
+  `isSuccessWhenNotSettled` row byte is settled on the 7.2 client, the server's use is not (047,
+  `feat/world-group-challenge-flag-bytes`).
 
 ## Entries
 
@@ -1379,6 +1382,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   still needed for challenges newer than 3.4: run the child in co-op, walk its related player out
   of the group's sight while another stays, and a `DungeonChallengeFinishNotify` (down, 5786) for
   the child at that moment means the flag is on.
+- `[11-28-2026]` 047 (`feat/world-group-challenge-flag-bytes`): the 7.2 client reads
+  `isSuccessWhenNotSettled` from its own row byte and holds the pack's values, so only the
+  server's use of it is missing; the recording above (a father ending over the sandworm's running
+  2012002) still settles it.
 
 ### Lua key server messages
 

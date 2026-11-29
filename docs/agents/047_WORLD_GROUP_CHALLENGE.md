@@ -727,11 +727,11 @@ each proves:
   `isSuccessWhenNotSettled`, `isTransBackWhenInterrupt`, the four `no*Hint`) are separate bytes at
   0x3C to 0x3F and 0x58 to 0x5B, each behind its own presence bit of the row's mask (0x4000,
   0x40000000, 0x10, 0x20000; 0x2000000, 0x200000, 0x100, 0x1000000), not a packed bit mask as
-  earlier noted. Which byte is `isSuccessWhenNotSettled` is not settled (the names come from the
-  decoded data, not the binary), and the row's users (`AFHGCLFGNOM`, a challenge UI class,
-  `CHGOOIEBJNI`, and the static table behind `DIELFCLGHPF`) were not traced to a byte. Settle with
-  a capture of a father ending over a running flagged child, or by tracing those users.
-  Live trace wanted (11-28-2026, Progress): the byte is a runtime read of five loaded rows.
+  earlier noted. Settled by the live trace of 11-28-2026 (Progress): `isSuccessWhenNotSettled` is
+  byte 0x59 (`MOBCJOBPEDF`), every other flag has its own byte, and the client holds the pack's
+  values, so the pack's keys and the server's reads stand. Still open: what the client shows when
+  a father ends over a running flagged child (DUN-15's in-game check, or a trace of the byte's
+  users `AFHGCLFGNOM` and `CHGOOIEBJNI`), and what the official 7.2 server sends then (079).
 
 ## Progress
 
@@ -1158,3 +1158,13 @@ each proves:
   `isSettleWhenAllRelatedPlayerExitSightAsChild`. Conclusion: the flag is byte 0x59 and the client
   holds the pack's values; what the client shows when a father ends over a running flagged child was
   not traced. Log (session scratch `agents/trace632/`): dun15-rows.txt.
+- [11-28-2026] (19:32:36) DUN-15 on `feat/world-group-challenge-flag-bytes`, from the live trace
+  above. The pack's keys hold the trace: the 7.2 table's keys are plain names (no name map
+  entry), and on the five traced rows every set byte matches the flag the pack names, so the
+  server's reads of `isSuccessWhenNotSettled` and `isTransBackWhenInterrupt` stand and nothing
+  changes in resources or the pack. Official 3.4 has no `isSuccessWhenNotSettled` (no column, no
+  reader), so its rule for a child still running at its father's end (dropped, `STOP` stat log,
+  no notify) is what unflagged children already get, and the flagged child's success stays the
+  human-answered best guess. The ninth flag's server use (official `onGroupExitPlayerView`: a
+  flagged child fails once its last related player looks away) is built (DUN-111). No code
+  changed; DUN-15's row byte half is closed and its client half is an unticked in-game check.
