@@ -674,10 +674,9 @@ Claim flow (`R.multi.mail.claim`), the only path that grants items:
 1. Lock the mailbox, `claim(ids, now, OfflineOpRequestId::random())`; nothing claimed replies
    `{ claimed: [] }`. A mail already `Claiming` keeps its earlier request id.
 2. Save the mailbox with the mails `Claiming`. Failure: reply error, nothing granted.
-3. `offline::append(uid, request, OfflineOp::grant_items { items, reason })`, one per item limit
-   type and reason (the mails' `MailBody.reason_type`, `MAIL_ATTACHMENT` when 0, as official
-   `takeMailAttachment`)
-   through dbgate, getting `seq`. A broker `Timeout` retries the same append with the same
+3. `offline::append(uid, request, OfflineOp::grant_items { items, reason })` through dbgate,
+   getting `seq`: one per item limit type and reason (the mails' `MailBody.reason_type`, read as
+   `GrantReason`, `MAIL_ATTACHMENT` when 0 as official `takeMailAttachment`, or past `i32`). A broker `Timeout` retries the same append with the same
    `request` (agent: three tries, 1 s apart); a duplicate answers the original `seq`.
 4. `APPENDED` or `DUPLICATE`: `confirm(request)` and save. A definite refusal (`NoSuchPlayer`,
    `QueueFull`, `TooLarge`): `unclaim(request)`, save, reply error. Still timing out after the
@@ -2080,3 +2079,8 @@ MP-56 (two partitions).
   `grant_op` grants under the mails' reason, `MAIL_ATTACHMENT` when it is 0, as official
   `takeMailAttachment` (`a_claim_grants_under_the_reason_the_mail_was_sent_with`, written with the
   change and not seen failing first). No in-game check of its own (065's FEA-72).
+- [11-29-2026] (01:39:59) Fixes on the same branch: the reason is a `GrantReason`, read once from
+  the body or the saved bin; 0, or a code past `i32` the game's executor would park (logged),
+  reads as `MAIL_ATTACHMENT`, so `grant_op` passes it through. The reason test now claims each
+  mail alone instead of leaning on claim order. The new mailbox and bin tests were seen failing
+  on a `todo!()` stub first.
