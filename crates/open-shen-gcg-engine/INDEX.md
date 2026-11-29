@@ -29,9 +29,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/tree.rs`: `AiNode`, `AiTree`, `AiTrees` (per-deck trees, `default` fallback),
   `PhaseKind`; include inlining with the official depth limit and a node limit, and the node
   runtime.
-- `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117) and
-  their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) that
-  load for any skill row naming one the pack lacks; a test per reaction from the rule text.
+- `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
+  their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and
+  Omnipotent Guide's `Effect_Fix_Paimon_8`, loaded for any skill row naming one the pack lacks; a
+  test per reaction from the rule text.
 - `src/builtin/`: One script per `skillJson`, in the `Server/Gcg/Skill/` schema.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
@@ -112,7 +113,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `HitScope`, `CostSlot`, `Condition`, `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
-  seat's recorded intentions).
+  seat's recorded intentions), `DuelMode` (a Heated Battle Mode game's starting combat statuses
+  and no reroll).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
   the rule's hand limit and the rest leave play; only a phase draw or a redraw opens its own

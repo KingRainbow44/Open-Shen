@@ -337,6 +337,9 @@ impl Duel {
         }
 
         self.plan_intentions();
+        if self.skip_reroll {
+            return self.enter_main(catalog);
+        }
 
         self.set_clocks(|timers| timers.roll_bonus_ms);
         let left = Controller::ALL.map(|side| self.rerolls(catalog, side, REROLLS));
@@ -756,9 +759,11 @@ mod tests {
     use open_shen_resources::GcgCardType;
 
     use super::*;
-    use crate::dice::{Cost, CostItem, CostKind, Element};
+    use crate::dice::{Cost, CostItem, CostKind, DieFace, Element};
+    use crate::error::SetupError;
     use crate::ids::CardId;
     use crate::script::{Effect, Place, Side, Target};
+    use crate::setup::{DuelMode, DuelSetup};
     use crate::testing::{
         T0, create, give_omni, in_main, msgs, pass_round, run, setup, started, timed, to_main,
         with_card,
@@ -793,6 +798,85 @@ mod tests {
         }
 
         packs
+    }
+
+    /// Omnipotent Guide, the 7.2 combat status of Heated Battle Mode game 21.
+    const GUIDE: u32 = 510_101;
+    const GUIDE_SKILL: u32 = 77;
+
+    fn guide_catalog() -> CardCatalog {
+        CardCatalog::for_tests()
+            .skill(
+                GUIDE_SKILL,
+                "Effect_Fix_Paimon_8",
+                SkillTag::Passive,
+                &[],
+                0,
+            )
+            .card(GUIDE, GcgCardType::OnStage, &[], &[GUIDE_SKILL])
+            .build()
+    }
+
+    fn guide_setup() -> DuelSetup {
+        let mut setup = setup();
+        setup.mode = DuelMode {
+            combat_statuses: vec![CardId(GUIDE)],
+            skip_reroll: true,
+        };
+
+        setup
+    }
+
+    #[test]
+    fn a_mode_s_combat_statuses_are_on_both_sides_from_the_start() {
+        let catalog = guide_catalog();
+
+        let duel = Duel::new(&catalog, guide_setup(), 1).unwrap();
+
+        for controller in Controller::ALL {
+            let ids: Vec<CardId> = duel
+                .field(controller)
+                .combat_statuses
+                .iter()
+                .map(|guid| duel.card(*guid).unwrap().id)
+                .collect();
+            assert_eq!(ids, [CardId(GUIDE)], "{controller:?}");
+        }
+    }
+
+    #[test]
+    fn a_skipped_reroll_goes_from_the_roll_to_the_first_action() {
+        let catalog = guide_catalog();
+        let mut duel = started(&catalog, guide_setup(), 1);
+
+        let packs = to_dice(&catalog, &mut duel);
+
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+        let changes = phase_changes(&packs);
+        assert!(changes.contains(&Phase::Dice), "{changes:?}");
+        assert!(changes.contains(&Phase::Main), "{changes:?}");
+    }
+
+    #[test]
+    fn omnipotent_guide_rolls_eight_omni_dice_for_each_side() {
+        let catalog = guide_catalog();
+        let mut duel = started(&catalog, guide_setup(), 1);
+
+        to_dice(&catalog, &mut duel);
+
+        for controller in Controller::ALL {
+            let faces = duel.field(controller).dice.faces().to_vec();
+            assert_eq!(faces, [DieFace::Omni; 8], "{controller:?}");
+        }
+    }
+
+    #[test]
+    fn a_mode_card_the_catalog_cannot_run_is_refused_at_setup() {
+        let catalog = CardCatalog::for_tests().build();
+
+        let refused = Duel::new(&catalog, guide_setup(), 1).unwrap_err();
+
+        assert_eq!(refused, SetupError::UnplayableMode(vec![CardId(GUIDE)]));
     }
 
     #[test]

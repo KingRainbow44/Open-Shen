@@ -58,6 +58,15 @@ pub struct PhaseTimers {
     pub round_bonus_ms: u64,
 }
 
+/// A game row's Heated Battle Mode rules, the same for both sides.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DuelMode {
+    /// In each side's combat statuses before the first draw.
+    pub combat_statuses: Vec<CardId>,
+    /// The game row's `isIgnoreDicePhase`: the round goes from the roll straight to its actions.
+    pub skip_reroll: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuelSetup {
     pub rule: RuleId,
@@ -66,4 +75,5 @@ pub struct DuelSetup {
     pub seats: [SeatSetup; 2],
     /// Multi's operator override: when set, it replaces the rule row's own timers.
     pub timers: Option<PhaseTimers>,
+    pub mode: DuelMode,
 }

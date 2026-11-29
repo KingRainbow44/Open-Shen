@@ -12,7 +12,9 @@ use crate::preview::Attach;
 use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
-use crate::setup::{DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup};
+use crate::setup::{
+    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+};
 use crate::trigger::ScriptCtx;
 
 /// Official `character_zone_max_size`.
@@ -260,6 +262,8 @@ pub struct Duel {
     pub(crate) discovers: Vec<PendingDiscover>,
     /// Every `react` while a skill preview runs on this copy; `None` on a live duel.
     pub(crate) attaches: Option<Vec<Attach>>,
+    /// The game's `isIgnoreDicePhase`.
+    pub(crate) skip_reroll: bool,
 }
 
 /// A `Discover` effect's offer: the picked card is created at `place` as `ctx` would.
@@ -283,6 +287,7 @@ impl Duel {
         for controller in Controller::ALL {
             check_seat(catalog, controller, &setup.seats[controller.index()])?;
         }
+        check_mode(catalog, &setup.mode)?;
 
         let mut duel = Self {
             timers: setup.timers.or(rule.timers),
@@ -324,6 +329,7 @@ impl Duel {
             chosen_statuses: Vec::new(),
             discovers: Vec::new(),
             attaches: None,
+            skip_reroll: setup.mode.skip_reroll,
         };
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
@@ -334,6 +340,12 @@ impl Duel {
             for id in deck {
                 let guid = duel.add_card(id, controller, Zone::Deck);
                 duel.fields[controller.index()].deck.push(guid);
+            }
+        }
+        for controller in Controller::ALL {
+            for id in &setup.mode.combat_statuses {
+                let guid = duel.add_card(*id, controller, Zone::OnStage);
+                duel.fields[controller.index()].combat_statuses.push(guid);
             }
         }
 
@@ -650,6 +662,22 @@ impl Duel {
         self.change_phase_in_pack(Phase::Fin, Vec::new());
         self.emit(Msg::GameOver { winner, reason });
     }
+}
+
+fn check_mode(catalog: &CardCatalog, mode: &DuelMode) -> Result<(), SetupError> {
+    let mut unplayable: Vec<CardId> = mode
+        .combat_statuses
+        .iter()
+        .copied()
+        .filter(|id| catalog.card(*id).is_none() || !catalog.is_playable(*id))
+        .collect();
+    unplayable.sort_unstable();
+    unplayable.dedup();
+    if !unplayable.is_empty() {
+        return Err(SetupError::UnplayableMode(unplayable));
+    }
+
+    Ok(())
 }
 
 /// Deck rules for one seat: sizes and copies for built decks, known and playable cards for all.
