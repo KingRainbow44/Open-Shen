@@ -5,17 +5,18 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::DungeonStart;
-use open_shen_player_core::avatar::avatar_info;
+use open_shen_player_core::avatar::{self, avatar_info};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, RunMode, roster_dungeons};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::EnterDungeon;
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
-    DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
+    DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp, StrengthenPointData,
 };
 use open_shen_resources::{ItemUse, ItemUseOp};
 use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
@@ -25,8 +26,8 @@ use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, EntryLead, PassInput, RestartReason, check_enter_led, dungeon_of, enter_led,
-    pass_input, relax_time, restart,
+    EnterPlan, EntryLead, PassInput, RestartReason, TowerRun, check_enter_led, dungeon_of,
+    enter_led, pass_input, relax_time, restart,
 };
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use tracing::{debug, warn};
@@ -354,15 +355,8 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
 
     let uids: Vec<Uid> = settled.players.iter().map(|player| player.uid).collect();
     if !uids.is_empty() {
-        #[cfg_attr(
-            not(any(
-                feature = "feature-tower",
-                feature = "feature-activity",
-                feature = "feature-role-combat"
-            )),
-            expect(unused_mut)
-        )]
         let mut notify = settle_notify(settled);
+        notify.strengthen_point_data_map = strengthen_advice(world, settled);
         #[cfg(feature = "feature-tower")]
         {
             notify.detail = super::tower::settle_detail(world, settled);
@@ -425,6 +419,36 @@ fn cond_time_relaxes(item_uses: &[ItemUse], count: u32) -> Vec<(u32, u32)> {
     relaxes
 }
 
+/// Official `getDungeonStrengthenPointData` on a run not won: a tower run's teams, none in co-op.
+fn strengthen_advice(
+    world: &World,
+    settled: &DungeonSettled,
+) -> BTreeMap<u32, StrengthenPointData> {
+    if settled.result.outcome == DungeonOutcome::Success {
+        return BTreeMap::new();
+    }
+    let [lone] = settled.players.as_slice() else {
+        return BTreeMap::new();
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(lone.uid) else {
+        return BTreeMap::new();
+    };
+
+    let avatars: Vec<Entity> = if let Some(run) = world.get::<TowerRun>(settled.scene) {
+        let guids = run.teams.iter().flatten();
+        guids
+            .filter_map(|guid| avatar::by_guid_with_trials(world, player, *guid))
+            .collect()
+    } else if WorldFacts::of(world, player).in_mp() {
+        return BTreeMap::new();
+    } else {
+        let team = world.get::<ActiveTeam>(player);
+        team.map(|team| team.avatars.clone()).unwrap_or_default()
+    };
+
+    avatar::strengthen_point_data(world, settled.dungeon_id, &avatars)
+}
+
 /// Without settle shows or play details, which nothing fills yet.
 fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     let result = &settled.result;
@@ -445,22 +469,25 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use open_shen_player_core::avatar::{AvatarDepots, DepotState};
     use open_shen_player_core::dungeon_records::DungeonRecords;
     use open_shen_player_core::item::{BagLimits, count};
     use open_shen_proto::Command;
     use open_shen_proto::game::ServerCombatEndNotify;
     use open_shen_resources::{
         DropTables, DungeonRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, RewardRow,
-        SceneRow, SceneTables, Table, WeaponTables,
+        SceneRow, SceneTables, StrengthenBasePointRow, StrengthenBaseScore, StrengthenPointRow,
+        StrengthenPointType, Table, WeaponTables,
     };
     use open_shen_types::{
-        ItemCount, ItemId, ItemType, QuestId, RewardId, SceneId, SceneType, UnixMillis,
+        ItemCount, ItemId, ItemType, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
+        UnixMillis,
     };
     use open_shen_world_dungeon::candidate::CandidateMember;
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_dungeon::{
-        DungeonDef, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker, PlayerSettle,
-        PlayerStats, SettleResult,
+        DungeonDef, DungeonPhase, FailReason, PassCond, PassLogic, PassRule, PassTracker,
+        PlayerSettle, PlayerStats, SettleResult,
     };
 
     use super::*;
@@ -504,8 +531,23 @@ mod tests {
             dungeon_type: "DUNGEON_PLOT".to_owned(),
             ..DungeonRow::default()
         };
+        let base = StrengthenBasePointRow {
+            dungeon_id: DUNGEON,
+            base_scores: vec![StrengthenBaseScore {
+                strengthen_point_type: StrengthenPointType::Talent,
+                base_score: 6000,
+            }],
+        };
+        let talent = StrengthenPointRow {
+            strengthen_point_type: StrengthenPointType::Talent,
+            rank_level: 0,
+            level: 6,
+            point: 700,
+        };
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![row, plot]).unwrap(),
+            strengthen_bases: Table::from_rows("bases", vec![base]).unwrap(),
+            strengthen_points: Table::from_rows("points", vec![talent]).unwrap(),
             ..DungeonTables::default()
         });
         let scene = SceneRow {
@@ -616,6 +658,64 @@ mod tests {
             (Recipient::Player(GUEST), settle_end),
         ];
         assert_eq!(ends, expected);
+    }
+
+    /// A one-avatar active team for `OWNER`, its three skills at 6.
+    fn field_owner_team(world: &mut World) {
+        let state = DepotState {
+            skill_levels: [(SkillId(1), 6), (SkillId(2), 6), (SkillId(3), 6)].into(),
+            ..DepotState::default()
+        };
+        let depots = AvatarDepots {
+            current: SkillDepotId(2101),
+            depots: [(SkillDepotId(2101), state)].into(),
+        };
+        let avatar = world.spawn(depots).id();
+        let team = ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        };
+        let owner = player(world, OWNER);
+        world.entity_mut(owner).insert(team);
+    }
+
+    fn sent_advice(world: &mut World) -> Vec<Vec<(u32, u32, u32)>> {
+        let sent = world.resource_mut::<Outbox>().take();
+        let settles = sent
+            .into_iter()
+            .filter_map(|out| DungeonSettleNotify::try_from(out.packet).ok());
+        let advice = settles.map(|notify| {
+            let map = notify.strengthen_point_data_map.into_iter();
+            map.map(|(point_type, point)| (point_type, point.base_point, point.cur_point))
+                .collect()
+        });
+        advice.collect()
+    }
+
+    #[test]
+    fn only_a_failed_settle_carries_the_teams_strengthen_points() {
+        let mut world = world();
+        field_owner_team(&mut world);
+
+        let mut failed = settled(&mut world, false);
+        failed.result.outcome = DungeonOutcome::Fail(FailReason::TimeOut);
+        dungeon_settled(&mut world, &failed);
+        let won = settled(&mut world, false);
+        dungeon_settled(&mut world, &won);
+
+        assert_eq!(sent_advice(&mut world), [vec![(4, 6000, 2100)], vec![]]);
+    }
+
+    #[test]
+    fn a_failed_co_op_settle_carries_no_strengthen_points() {
+        let mut world = world();
+        field_owner_team(&mut world);
+
+        let mut failed = settled(&mut world, true);
+        failed.result.outcome = DungeonOutcome::Fail(FailReason::AllDead);
+        dungeon_settled(&mut world, &failed);
+
+        assert_eq!(sent_advice(&mut world), [Vec::new()]);
     }
 
     #[test]
