@@ -340,6 +340,7 @@ mod tests {
         RoleCombatState,
     };
     use open_shen_proto::{Command, Packet};
+    use open_shen_resources::LocalTime;
     use open_shen_types::Retcode;
 
     use super::*;
@@ -525,7 +526,11 @@ mod tests {
     #[test]
     fn opening_the_page_names_the_current_season_and_its_end() {
         let mut harness = Harness::new();
-        let end = at("2026-12-01 03:59:59");
+        let zone: TimeZone = "Etc/GMT+5".parse().unwrap();
+        harness.world.resource_mut::<DailyRules>().timezone = zone;
+        let end = LocalTime::parse("2026-12-01 03:59:59")
+            .unwrap()
+            .in_zone(zone);
 
         let rsp = request_page(&mut harness);
 
