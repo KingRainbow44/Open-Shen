@@ -195,8 +195,8 @@ impl MailService {
         let claimed = bins(loaded(&guard), &settled.confirmed);
         drop(guard);
         self.push(uid, delivered).await;
-        // Answer what was confirmed even when another claim failed, so the game applies its op.
-        if let Some(failure) = settled.failure.filter(|_| claimed.is_empty()) {
+        // All or nothing, as official; the game's lost-claim path still applies a confirmed op.
+        if let Some(failure) = settled.failure {
             return Err(failure);
         }
 
@@ -771,6 +771,40 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_claim_over_two_item_limit_types_appends_one_grant_per_type() {
+        let fixture = Fixture::new().await;
+        let capped = SendMailReq {
+            mail: Some(MailBody {
+                item_limit_type: 56,
+                ..item_body(202, 1)
+            }),
+            ..send_request(7, 0)
+        };
+        for request in [capped, send_request(7, 0)] {
+            fixture.service.send(request, fixture.game()).await.unwrap();
+        }
+
+        let claimed = fixture
+            .service
+            .claim(claim_request(7, &[1, 2]))
+            .await
+            .unwrap();
+
+        // Claimed in ascending limit type order, so the uncapped mail 2 settles first.
+        let ids: Vec<u32> = claimed.claimed.iter().map(|mail| mail.id).collect();
+        assert_eq!(ids, [2, 1]);
+        let requests = fixture.db().append_requests();
+        assert_eq!(requests.len(), 2);
+        assert_ne!(requests[0], requests[1]);
+        assert_eq!(fixture.db().queued.len(), 2);
+        assert_eq!(claimed.seq, 2);
+        let Some(offline_op::Op::GrantItems(newest)) = claimed.op.unwrap().op else {
+            panic!("a claim grants items");
+        };
+        assert_eq!((newest.item_limit_type, newest.items[0].item), (56, 202));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_send_to_a_uid_with_no_player_is_player_not_exist() {
         let fixture = Fixture::new().await;
         let sent = fixture
@@ -990,7 +1024,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed() {
+    async fn a_claim_that_settles_part_of_its_mails_answers_the_failure() {
         let fixture = Fixture::new().await;
         for _ in 0..2 {
             fixture
@@ -1004,15 +1038,13 @@ mod tests {
         assert!(stuck.is_err());
 
         fixture.db().drop_appends = CLAIM_TRIES;
-        let partial = fixture
-            .service
-            .claim(claim_request(7, &[1, 2]))
-            .await
-            .unwrap();
-        let claimed: Vec<u32> = partial.claimed.iter().map(|mail| mail.id).collect();
-        assert_eq!(claimed, [2]);
-        assert_eq!(partial.seq, 2);
-        assert!(partial.op.is_some());
+        let partial = fixture.service.claim(claim_request(7, &[1, 2])).await;
+
+        assert_eq!(partial.unwrap_err().status, FailStatus::Unavailable);
+        let stored = fixture.stored_mailbox(7);
+        let claimed = open_shen_common::proto::MailAttachmentState::CLAIMED;
+        assert_eq!(stored.mails[1].attachment, claimed);
+        assert_eq!(fixture.db().queued.len(), 2);
         assert_eq!(fixture.service.stuck_uids(), [Uid(7)]);
     }
 
