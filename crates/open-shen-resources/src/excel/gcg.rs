@@ -784,17 +784,17 @@ impl Row for GcgPveChallengeRow {
     }
 }
 
-/// `GCGInitHand`: who takes a duel's first turn; `SELF` on every 7.2 row that has one.
+/// `GCGInitHand`: who takes a duel's first turn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgInitHand {
-    #[default]
-    #[serde(rename = "RANDOM")]
-    Random,
     /// The first seat: the player against the AI.
     #[serde(rename = "SELF")]
     First,
     #[serde(rename = "OPPONENT")]
     Second,
+    #[default]
+    #[serde(rename = "RANDOM", other)]
+    Random,
 }
 
 /// `GCGFestivalModeType`, Heated Battle Mode's rule sets (7.2 only).
@@ -1711,6 +1711,13 @@ mod tests {
             game(r#"{"id": 1, "initHand": "OPPONENT"}"#),
             GcgInitHand::Second
         );
+    }
+
+    #[test]
+    fn an_unknown_init_hand_reads_as_random() {
+        let game: GcgGameRow = serde_json::from_str(r#"{"id": 1, "initHand": "BOTH"}"#).unwrap();
+
+        assert_eq!(game.init_hand, GcgInitHand::Random);
     }
 
     #[test]
