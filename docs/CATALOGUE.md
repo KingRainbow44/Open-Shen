@@ -8338,11 +8338,11 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - [ ] **In-game:** open the co-op story page on a chapter whose unlock conditions do not all hold; it lists each unmet condition's tip, and each chapter row's ending count reads the endings reached over the chapter's total, never the total first.
 - [x] **QST-130** Starting a point (`StartCoopPointReq`): the start point runs its coop from the coop config (default confidence needed) and raises `MAIN_COOP_START`; another point accepts its quest past its conds; a locked chapter's point cannot start; login reloads the start coop.
   - unit-tested: player-quest `the_start_coop_takes_the_config_and_needs_a_default_confidence`, `a_point_start_refuses_in_official_order`, `a_point_of_a_locked_chapter_cannot_start`, `starting_the_start_point_runs_its_coop_and_raises_main_coop_start`, `starting_another_point_accepts_its_quest_past_its_conds`, `login_reloads_the_start_coop_from_the_config`
-  - [ ] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first quest begins and its start point shows as current.
+  - [x] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first quest begins and its start point shows as current.
   - [ ] **In-game:** start a point of a chapter that is still locked (hangouts blocked); the client gets `COOP_POINT_LOCKED` and the hangout page stays usable.
 - [x] **QST-131** Saving at a save point (`SaveMainCoopReq`) replaces the running coop, moves its watchers (`MainCoopSaved`) and the quests waiting on the `MAIN_COOP_ENTER_SAVE_POINT` and `MAIN_COOP_ENTER_ANY_SAVE_POINT` contents and the `MAIN_COOP_ENTER_SAVE_POINT` cond; the save survives a relog.
   - unit-tested: player-quest `a_save_refuses_in_official_order`, `a_save_replaces_the_coop_and_moves_the_watchers_and_quests`, `the_save_point_content_counts_a_save_reached_before_the_quest`, `the_coop_conds_read_the_running_coop`
-  - [ ] **In-game:** in a hangout, pick a dialogue branch that reaches a save point; the save is kept over a relog and the branch's quest continues.
+  - [x] **In-game:** in a hangout, pick a dialogue branch that reaches a save point; the save is kept over a relog and the branch's quest continues.
 - [x] **QST-132** Confirming an ending (`FinishMainCoopReq`) needs an end save point reached from the current point; it finishes the coop, and its reward is taken once (`TakeCoopRewardReq`).
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`, `an_ending_without_an_end_point_finishes_the_coop_alone`, `the_point_and_end_conds_read_the_points`, `a_coop_reward_is_granted_once`
 - [ ] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
@@ -8351,7 +8351,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is counted on the chapter and its reward can be taken.
 - [x] **QST-133** Cancelling a hangout's progress (`CancelCoopTaskReq`) sends the coop `INVALID` and cancels its quest series; `FAIL_MAINCOOP` ends the series coop and tells the client its text (`MainCoopFailNotify`).
   - unit-tested: player-quest `a_cancel_refuses_in_official_order_then_clears_the_progress`, `fail_maincoop_without_a_textmap_param_does_nothing`, `fail_maincoop_ends_the_series_coop_and_tells_the_client`, `fail_maincoop_sends_no_chapter_update_for_a_locked_chapter`
-  - [ ] **In-game:** in Bennett's hangout (chapter 103201) after starting it, cancel its progress from the co-op story page; the hangout's quest leaves the quest log and the chapter can be started again from its start point.
+  - [x] **In-game:** in Bennett's hangout (chapter 103201) after starting it, cancel its progress from the co-op story page; the hangout's quest leaves the quest log and the chapter can be started again from its start point.
 - [ ] **QST-134** Points finish by their end quests and the current point follows a quest start (`endQuestList`, `endMainCoop`, the quest's `coopPointList`).
   - partial: the point finish by `endQuestList` is built / the 7.2 data carries none of the three columns, so no point but the start one finishes
   - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`
@@ -14322,7 +14322,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** link a deduction clue that lists two partners, then relog; the page draws the link to the partner chosen, which needs `InferenceWordInfo.associate_word_id` read at 12.
 - [x] **PRO-88** Hangout requests decode: `UnlockCoopChapterReq` (687, chapter 2), `SetCoopChapterViewedReq` (29066, chapter 13), `CancelCoopTaskReq` (26546, chapter 4), `TakeCoopRewardReq` (2646, reward 9).
   - unit-tested: proto-v72 `v72_hangout_requests_take_their_7_2_cmd_ids_and_numbers`
-  - [ ] **In-game:** in a hangout event, unlock a new chapter and confirm; the gate trace shows `UnlockCoopChapterReq` on 687 with the chapter id at 2, not undecodable.
+  - [x] **In-game:** in a hangout event, unlock a new chapter and confirm; the gate trace shows `UnlockCoopChapterReq` on 687 with the chapter id at 2, not undecodable.
   - [x] **In-game:** open a hangout chapter not viewed before; the gate trace shows `SetCoopChapterViewedReq` on 29066 with the chapter id at 13, not undecodable.
   - [ ] **In-game:** in a hangout chapter with a started act, cancel the act and confirm; the gate trace shows `CancelCoopTaskReq` on 26546 with the chapter id at 4, not undecodable.
   - [ ] **In-game:** take a hangout ending reward; the gate trace shows `TakeCoopRewardReq` on 2646 with the reward config id at 9, not undecodable.
