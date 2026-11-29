@@ -49,7 +49,7 @@ pub(crate) enum UnlockClears {
 /// Unconfirmed: official may count every season's clears, which `EverySeason` would follow.
 const UNLOCK_CLEARS: UnlockClears = UnlockClears::ThisSeason;
 
-/// Runtime only, rebuilt on spawn: the season the page was last sent and the timer at its edge.
+/// Runtime only, rebuilt on spawn: the season at the last check and the timer at its next edge.
 #[derive(Component, Clone, Copy, Debug)]
 struct SeasonWatch {
     season: Option<u32>,
