@@ -185,7 +185,7 @@ pub fn on_mails_updated(world: &mut World, player: Entity, op: MailOp, ctx: Opti
 pub fn on_mails_claimed(world: &mut World, player: Entity, ctx: HandlerCtx,
     result: Result<Claimed, Retcode>);
 pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>); // NewMailNotify
-pub fn on_global_mail(world: &mut World);    // GlobalMailNotify: refetch for every player
+pub fn on_global_mail(world: &mut World);    // GlobalMailNotify: refetch; added mails go out
 pub struct Updated { pub ids: Vec<u32>, pub mails: Vec<CachedMail> }
 pub struct Claimed { pub mails: Vec<CachedMail>, pub items: Vec<MailAttachment> }
 ```
@@ -351,7 +351,7 @@ Executor contract for 036's glue:
 | `SendOverflowMail` (055) | as `SendMail` with items, per `overflow_mails` entry | as above |
 | offline op `SendMail` (015 run, `Handoff`) | `R.multi.mail.send` with `from_offline_op_seq`, to `of_uid(to_uid)` | cursor moves on a reply and the run resumes; parked on a refusal |
 | push `NewMailNotify` | none | `on_new_mail` |
-| push `GlobalMailNotify` | none | `on_global_mail` on each world |
+| push `GlobalMailNotify` | none | `on_global_mail` on each world, then `on_mailbox_fetched` sends the added mails in `MailChangeNotify` |
 
 ## Packets
 
@@ -593,3 +593,17 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   were seen failing first; the game's executor test and multi's two were written with the fix
   and not seen failing, and the game's mixed claim test pins behaviour that already held. No
   in-game check added; FEA-72's stay unticked and unrun.
+- [11-29-2026] (02:30:21) In-game fail L27-3 (`fix/feature-mail-global-online-list`): a global mail
+  reached an online player only as `ClientNewMailNotify`, and the open 7.2 mailbox kept its cached
+  list until a relog. Official 3.4 tells an online player of a mail muip adds through multi's
+  `notifyRedisMailChange`: the game turns its `RedisMailChangeNotify` into one `MailChangeNotify`
+  carrying the new mail, per mailbox, and nothing else (official sends `ClientNewMailNotify` only
+  after the login fetch). Ours delivers a global mail on the mailbox's next list, so
+  `on_mailbox_fetched` now sends the mails a fetch adds to the cache in `MailChangeNotify`, then
+  the badge as `on_new_mail` does; the first fetch since spawn sends none, since the client lists
+  that one itself (`MailboxCache::replace` returns the added mails). Keeping the badge after the
+  change is an agent pick, matching our other mail pushes. `AABECKMMEAC` re-read in the 7.2
+  client: the 1412 handler stores only the bool and, when it changes, redraws red dot node 1023;
+  it never refetches or relists, so the flag stays the red dot, set while a count is nonzero.
+  Tests seen failing on a `todo!()` stub first. FEA-74's check stays unticked, with the fail and
+  the fix nested under it for a rerun.

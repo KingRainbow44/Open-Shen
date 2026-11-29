@@ -217,6 +217,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `PLAYER_IN_BLACKLIST` when any of its players blocks the applicant or is on the applicant
   card's blacklist (033, 11-28 entry). Tests: MP-5 (the in-game rerun), MP-9 (the 1224 unit
   tests and a new in-game check), MP-12 (the host side's unit tests).
+- [ ] **L27-3** (fixed for rerun) A global mail reached an online player only as the badge: the
+  7.2 client lists a mail only once `MailChangeNotify` or a full list carries it, and keeps its
+  cached list on reopening. The refetch a global mail triggers now sends the mails it adds in
+  `MailChangeNotify`, then the badge (065, 11-29 entry). Tests: FEA-74.
 
 ## 2. Unbuilt work
 

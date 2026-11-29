@@ -5996,3 +5996,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   (0x14EBAE600) reads the retcode first; on any non-zero one it shows that retcode's text
   (0x14CD33EA0) and returns, so only a retcode 0 answer adds the id to the taken list and
   refreshes the red points. Echoing the id on a refusal is harmless.
+- [11-29-2026] (02:30:21) `fix/feature-mail-global-online-list` (FEA-74): `ClientNewMailNotify`'s
+  bool at 7 (base `AABECKMMEAC`) re-read. The 1412 handler (0x15008C2E0) stores it and, when it
+  changes, redraws red dot node 1023 (0x152106AD0); it never relists the mailbox, so a new mail
+  reaches the open list only through `MailChangeNotify` (065).
