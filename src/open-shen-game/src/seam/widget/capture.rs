@@ -1,7 +1,7 @@
 //! `WidgetCaptureAnimalReq`, official `PlayerWidgetComp::doCapture` and `onDoCapture`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_widget::capture::{self, CaptureDrop, CaptureLoot};
+use open_shen_feature_widget::capture::{self, CaptureDrop, CaptureLoot, CaptureTrifle};
 use open_shen_feature_widget::config::{ConsumeMode, WidgetConfig};
 use open_shen_feature_widget::slot::WidgetSlots;
 use open_shen_lua::ScriptEvent;
@@ -14,7 +14,7 @@ use open_shen_resources::MaterialType;
 use open_shen_types::{EntityId, ItemCount, ItemId, ItemLimitType, MonsterId, Retcode, Uid, Vec3};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
 use open_shen_world_gadget::monster::Monster;
-use open_shen_world_gadget::trifle::{self, Landed, Landing};
+use open_shen_world_gadget::trifle::{self, DropOrigin, TRIFLE_LIFETIME};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::FromGroup;
@@ -232,7 +232,7 @@ fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> Vec<ItemCou
     items
 }
 
-/// Official `tryCreateTrifleGadget`: an unknown item or a fake absorbate ends the list.
+/// Official `tryCreateTrifleGadget`, per tag's type; an unknown or fake absorbate item ends it.
 fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot) {
     let data = world.resource::<GameData>().0.clone();
     let reason = ActionReasonType::CAPTURE_ANIMAL_SUCC;
@@ -240,20 +240,21 @@ fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot)
         return;
     };
 
-    let mut lines = Vec::new();
-    for &item in &loot.trifles {
+    for (index, &CaptureTrifle { item, item_limit }) in loot.trifles.iter().enumerate() {
         let row = data.item().materials.get(item);
         if row.is_none_or(|row| row.material_type == MaterialType::FakeAbsorbate) {
             warn!("capture trifle {item} is no droppable material, the rest are skipped");
             break;
         }
+
+        let at = DropOrigin {
+            pos: trifle::scatter(world, origin.pos, index),
+            item_limit,
+            ..origin
+        };
         let item = ItemCount { item, count: 1 };
-        lines.push(Landed {
-            item,
-            landing: Landing::Ground,
-        });
+        trifle::spawn_trifle(world, &at, item, false, Some(TRIFLE_LIFETIME));
     }
-    trifle::spawn_world_drops(world, &origin, &lines);
 }
 
 fn raise(world: &mut World, from: Option<FromGroup>, kind: EventType, event: ScriptEvent) {

@@ -304,7 +304,7 @@ fn gadget_of(pack: &ResourcePack, item: ItemId) -> GadgetId {
 }
 
 /// Official `randDropItemPoint`: the ring widens with the line's place in the drop.
-fn scatter(world: &mut World, origin: Vec3, index: usize) -> Vec3 {
+pub fn scatter(world: &mut World, origin: Vec3, index: usize) -> Vec3 {
     let outer = 6.0 - 5.0 / (index as f32 + 1.0);
     let mut rng = world.resource_mut::<WorldRng>();
     let angle = unit(&mut rng) * TAU;
