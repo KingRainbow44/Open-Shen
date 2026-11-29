@@ -2,8 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::item::ActionReason;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{DropId, GroupId, UnixMillis};
+use open_shen_types::{DropId, GroupId, ItemLimitType, UnixMillis};
 
 use crate::daily::grant_drop;
 
@@ -67,6 +68,7 @@ pub fn reward(world: &mut World, player: Entity, drop_id: DropId, cap: u32, paye
         Payee::Host => ActionReasonType::RAND_TASK_HOST,
         Payee::Guest => ActionReasonType::RAND_TASK_GUEST,
     };
+    let reason = ActionReason::limited(reason, ItemLimitType::RAND_TASK_DROP);
     grant_drop(world, player, drop_id, reason);
     record_reward(world, player);
 

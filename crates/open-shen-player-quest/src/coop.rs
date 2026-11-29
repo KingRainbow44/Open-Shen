@@ -11,7 +11,7 @@ use open_shen_resources::{
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
     MainCoopConfig, QuestCond, QuestCondType, QuestContent, QuestExec,
 };
-use open_shen_types::{ItemCount, QuestId, Retcode};
+use open_shen_types::{ItemCount, ItemLimitType, QuestId, Retcode};
 use tracing::debug;
 
 use crate::api::{is_quest_finished, parent_state};
@@ -849,7 +849,10 @@ pub fn take_reward(world: &mut World, player: Entity, reward: u32) -> Result<(),
         .get(row.reward_id)
         .map(|reward| reward.reward_item_list.clone())
         .unwrap_or_default();
-    let reason = ActionReason::new(ActionReasonType::TAKE_COOP_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::TAKE_COOP_REWARD,
+        ItemLimitType::COOP_TASK_REWARD,
+    );
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
     grant(world, player, &items, reason);
