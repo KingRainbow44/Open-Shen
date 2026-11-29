@@ -217,10 +217,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `PLAYER_IN_BLACKLIST` when any of its players blocks the applicant or is on the applicant
   card's blacklist (033, 11-28 entry). Tests: MP-5 (the in-game rerun), MP-9 (the 1224 unit
   tests and a new in-game check), MP-12 (the host side's unit tests).
-- [ ] **L27-2** (fixed for rerun in part, waits on a human decision) Zhongli's attack gadget hits
-  recomputed x1.2802 below the client's under the Pyro resonance. The gadget now takes Zhongli's
-  level instead of 1, as official 3.4 (042, 11-29 entry); the remaining x1.25 is the resonance's
-  ability-layer ATK, which official's unbuffed creator copy leaves out too (042 open question).
+- [ ] **L27-2** (fixed for rerun) Zhongli's attack gadget hits recomputed x1.2802 below the
+  client's under the Pyro resonance. The gadget now takes Zhongli's level instead of 1, as
+  official 3.4, and under `recompute_damage` its copy also takes his ability layer, so the
+  resonance's ATK counts as on the 7.2 client (q336 assumed; 042, both 11-29 entries).
   Tests: CMB-152.
 
 ## 2. Unbuilt work
