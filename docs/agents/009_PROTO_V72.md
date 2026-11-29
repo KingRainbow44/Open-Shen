@@ -5897,3 +5897,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
   value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
   only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
+- [11-28-2026] (23:34:27) `feat/feature-home-craft-help` (HOM-42, PRO-158): `FurnitureMakeHelpReq` is
+  7.2 2237, empty, from the 11-28 20:02 live trace (075): the visitor's Tubby speed up option
+  sends it about 0.1 s after the `NpcTalkReq` 6890112 reply, and its class's cmd id getter
+  (0x1490510B0) returns 2237. Base gets command 1902 (lock blessed), the 7.2 override maps it at
+  2237, and the golden test `v72_furniture_make_help_req_is_the_empty_class_at_2237` was seen
+  failing (`UnknownCmdId`) before the regeneration. Neither 5161 nor 7994 was ever mapped to it.
+  The 7.2 dump lists no class at 2237, so `name_translation.toml` gains no name. Protocol
+  `93522bf`. Generator `--check` clean, bun tests and prettier pass.
