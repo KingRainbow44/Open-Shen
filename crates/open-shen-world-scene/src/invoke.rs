@@ -15,6 +15,7 @@ use crate::enter::ScenePresence;
 use crate::ids::entity_by_id;
 use crate::peer::{Peer, uid_of_peer};
 use crate::scene::players_in_scene;
+use crate::team::current_avatar;
 
 #[derive(Clone, Copy, Debug)]
 pub struct InvokeCtx {
@@ -150,9 +151,10 @@ fn route_entry(
         }
         OfficialForward::Never => {}
         OfficialForward::Authority if about.is_none() => {
-            // An unknown id forwards like official's missing creature; a raw payload has no id.
+            // Official swaps a missing creature for the sender's avatar; a raw payload has no id.
             let raw = payload_entity_id(&entry.combat_data)?;
-            about = entity_by_id(world, ctx.scene, EntityId::from_raw(raw));
+            about = entity_by_id(world, ctx.scene, EntityId::from_raw(raw))
+                .or_else(|| current_avatar(world, ctx.player));
         }
         OfficialForward::Authority => {}
     }
@@ -621,7 +623,23 @@ mod tests {
                 OfficialForward::Authority,
             ),
             (
+                CombatTypeArgument::FIXED_AVATAR_FLASH_MOVE,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::MULTI_OVERRIDE_ANIM,
+                OfficialForward::Authority,
+            ),
+            (
                 CombatTypeArgument::ENTITY_INTERPOLATE_MOVE,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::DIE_ANIMATOR_CHANGE,
+                OfficialForward::Authority,
+            ),
+            (
+                CombatTypeArgument::AVATAR_TRANSFER_BY_SERVER,
                 OfficialForward::Authority,
             ),
             (
@@ -806,13 +824,37 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_entity_id_is_about_the_senders_avatar() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let Peer(peer) = *harness.world.get::<Peer>(player).unwrap();
+        let ctx = InvokeCtx {
+            uid: harness.owner,
+            player,
+            scene,
+            peer,
+        };
+        let (argument, body) = LOGGED[0];
+        let mut entry = logged_entry(argument, body, 0xDEAD);
+
+        let about = route_entry(&mut harness.world, &ctx, &mut entry);
+        assert_eq!(about, Some(Some(avatar)));
+    }
+
+    #[test]
     fn a_logged_forced_position_moves_the_monster_to_its_target() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
         harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
         let id = harness.world.get::<InScene>(monster).unwrap().id.raw();
-        let (argument, body) = LOGGED[1];
+        let force_set_pos = CombatTypeArgument::FORCE_SET_POS_INFO.0 as u8;
+        let (argument, body) = *LOGGED
+            .iter()
+            .find(|(arg, _)| *arg == force_set_pos)
+            .unwrap();
 
         let msg = CombatInvocationsNotify {
             invoke_list: vec![logged_entry(argument, body, id)],
