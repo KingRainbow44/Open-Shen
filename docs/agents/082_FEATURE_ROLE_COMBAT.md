@@ -764,6 +764,46 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestReq);
 ```
 
+- **Round 7: reaction targets (QST-240, open question 27).** The 7.2 client reports every
+  reaction it resolves through the ability meta `AbilityMetaTriggerElementReaction` (its one
+  sender, 0x14D63DA10, called from the generic reaction path 0x14D6461A0 after the local reaction
+  and an authority check, with no level or Theater gate), its reaction type at 11 in the client's
+  `ElementReactionType`. 043 already decodes it into `ElementReactionTriggered` (target, trigger,
+  reaction, the trigger's player, whether its top owner is an avatar), the event official 3.4's
+  `metaHandleUpdateElementReaction` feeds challenge conditions from. No Theater message reports
+  a reaction or a target's count (rounds 5 and 6), so the server counts. 017 loads
+  `RoleCombatLevel` (`id` and its three target id lists, the scrambled `PBGOACNMCHD`,
+  `KFCPHNCBOJD` and `BLAFCNLKNJI`; which list the client shows where is not recovered, so all
+  three count) and `RoleCombatExtraLevelTarget` (`id`, `type`, `descParamList`). On arriving in
+  the act (and on a restart's rejoin, agent pick: a retry is a fresh attempt) the run's unsaved
+  targets are reset to the `TRIGGER_ELEMENT_REACTION` targets of the act row's level, each with
+  its reaction kinds (param 0, `{1,3,10}`) and count (param 1); a row whose params do not parse
+  is skipped with a warning. The game's seam takes each `ElementReactionTriggered` whose trigger
+  belongs to a player through an avatar, maps its reaction to a Theater kind and calls
+  `count_reaction`, which adds 1 to every target listing the kind while the fight is under way.
+  A won act's 677 lists each reaction target at 5: its id, `is_finish` once its count is
+  reached, and the coin of the act row's entry with the target's id as key (0 without one; the
+  act's pay is unchanged). The kinds are the 7.2 text map's names, mapped to the client's
+  `ElementReactionType`: Swirl 17 to 20, Crystallize 27 to 30, Overloaded 1, Vaporize 2, Melt 7,
+  Burning 3, Electro-Charged 12, Superconduct 16, Catalyze 33 to 35 (Quicken, Aggravate,
+  Spread), Frozen 8, Bloom, Burgeon and Hyperbloom 6, 36 and 37. The 7.2 Moon and Star codes (40
+  to 48) count toward nothing (open question 33). The current act's list at 13 of 312 stays
+  unset: its tag is not read.
+
+```rust
+/// A Theater target's reaction kind: the codes of its braced first param.
+pub enum ReactionKind { Swirl = 1, Crystallize, Overloaded, Vaporize, Melt, Burning,
+    ElectroCharged, Superconduct, Catalyze, Frozen, Bloom }
+/// A `TRIGGER_ELEMENT_REACTION` row: any of `kinds`, `count` times.
+pub(crate) struct ReactionTarget { id: u32, kinds: Vec<ReactionKind>, count: u32 }
+/// `None` for another type or params that do not parse.
+pub(crate) fn reaction_target(row: &RoleCombatExtraLevelTargetRow) -> Option<ReactionTarget>;
+/// Unsaved on `Run`: the act's reaction targets and the reactions counted toward each.
+pub(crate) struct TargetProgress { target: ReactionTarget, reached: u32 }
+/// For the game's seam: one reaction by the player's team; nothing outside a fight.
+pub fn count_reaction(world: &mut World, player: Entity, kind: ReactionKind);
+```
+
 - **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
@@ -838,6 +878,17 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestRe
 - Unit, round 5: a valid cast pick is answered `SUCC`; a refused one with its refusal (a closed
   open state, an ended season, an unowned avatar, a run already going). Golden: 5533 with the
   retcode at 1.
+- Unit, round 7: `reaction_target` reads the braced kinds and the count and refuses another
+  type, a code outside 1 to 11, unbraced or empty kinds and a count of 0 or not a number;
+  `act_targets` keeps the level's reaction targets once each in list order and none for a level
+  without a row; `settled_targets` finishes a target at its count and takes its entry's coin;
+  through the harness, reactions of a target's kinds finish it, a target short of its count is
+  unfinished, a reaction after the fight ended counts nothing and a rejoin starts the count
+  over; the won act's 677 lists the act's targets. The game's seam: `theater_kind` for every
+  mapped code and none for 0, Burned, Shatter and the Moon and Star codes; through the registry,
+  two Swirls by the player's avatars finish a Swirl target of count 2, and a Melt, another
+  player's Swirl, a non-avatar Swirl and one without a player do not count. 017: the level and
+  target fixture rows.
 - Unit, round 6 (the game's seam, through the registry): 29278 after a won act entered from the
   lounge heads back into the lounge and keeps the run on the next act; in the lounge mid-season it
   moves nothing; in the lounge after the season ends, entered directly or come back from an act,
@@ -933,6 +984,9 @@ entry gets no check yet: it needs 163 (open question 30). From the lounge's back
 assumed): a 29278 sent by trace while standing in the lounge after the season ends (time shift)
 lands the player at the Theater's entrance; the client's own season end cannot send it without
 163.
+
+From round 7 (QST-240, recorded there): in an act whose level has a reaction target, trigger the
+target's reaction its count of times and win the act; the act end page shows the target done.
 
 ## Open questions
 
@@ -1104,8 +1158,13 @@ lands the player at the Theater's entrance; the client's own season end cannot s
     shown beside it and a bool at 7 that swaps the coin for a fixed text. The current act's list
     at 13 has the same entries. Only completion reaches the client, never the count, so the
     server counts the reactions and sets `is_finish`; which client event lets it count one is
-    the open part (061's `ELEMENT_REACTION`). Mapped as `RoleCombatSettleInfo.target_list`;
-    nothing fills it yet.
+    the open part (061's `ELEMENT_REACTION`). Mapped as `RoleCombatSettleInfo.target_list`.
+    Answered (round 7, static): the client's ability meta `AbilityMetaTriggerElementReaction`
+    (one sender, 0x14D63DA10, behind the generic reaction path 0x14D6461A0 with no Theater gate)
+    carries every reaction's `ElementReactionType` at 11, which 043 already decodes into
+    `ElementReactionTriggered`; the server counts those of the player's avatars during the act
+    and fills 677's list (see "Round 7: reaction targets"). The Moon and Star codes are open
+    question 33.
 28. Open (round 6 review): where a 29278 from the lounge takes the player. The season end
     (0x149D81A80, notify 1808) sends it from the lounge after a dialog or a timer and the client
     then expects to be moved, but official 3.4 has no Theater, so there is no lounge quit to
@@ -1136,6 +1195,16 @@ lands the player at the Theater's entrance; the client's own season end cannot s
 32. Agent pick (entry path): 26752 is refused with `OPEN_STATE_NOT_OPEN` while 4700 is closed and
     `ROLE_COMBAT_SCHEDULE_NOT_MEET` without a current season, as the cast pick; official's checks
     are not recovered. Built in the enter page round; a refusal carries no run.
+33. Open (round 7, QST-240): whether the 7.2 Moon reactions (`MOON_SHOCK` 40, `MOON_OVERGROW` 41,
+    `MOON_CRYSTALLIZE_WATER` 42) count toward the Electro-Charged, Bloom and Crystallize targets,
+    and the Star ones (44, 45, 47, 48) toward Superconduct and Swirl. The target text names only
+    the 3.4 reactions and no client code reads the codes, so they count toward none. A recording
+    of an act whose reaction target finished, with the 7.2 reaction metas of the act, settles it.
+34. Agent pick (round 7, QST-240): a reaction target's count starts over on every arrival in the
+    act, a restart's rejoin included, as a retry is a fresh attempt; 677's target list carries
+    only the reaction targets the server counts, so the client shows its row's own value for the
+    others; a target's coin at 4 is the act row's entry keyed by the target's id, since
+    `Server/RoleCombatAct.json`'s entries are recorded from the same settle list.
 
 ## Follow-ups
 
@@ -1308,3 +1377,12 @@ lands the player at the Theater's entrance; the client's own season end cannot s
   `RoleCombatSchedule` row (its `scheduleId` and end time in unix seconds); a refusal carries
   none. Tests first, seen failing. Performance Prep, Season Rules and the close still untraced.
   FUT-11's enter page and login checks are fixed for rerun.
+- [11-29-2026] (15:29:00) Round 7 on `feat/feature-role-combat-reaction-targets` (QST-240, open
+  question 27 answered): static recovery on the 7.2 client found the reaction report, the ability
+  meta `AbilityMetaTriggerElementReaction` (see "Round 7: reaction targets"), which 043 already
+  decodes. 017 loads `RoleCombatLevel` and `RoleCombatExtraLevelTarget`; an act's
+  `TRIGGER_ELEMENT_REACTION` targets are counted from the player's avatar reactions while its
+  fight is under way, from 0 on each arrival, and a won act's 677 lists them at 5 with
+  `is_finish` and their entry coin. Tests first, seen failing. Open: the Moon and Star reactions
+  (33); agent picks in 34. Not built: the current act's list at 13 (tag not read). In-game check
+  under QST-240, not run.
