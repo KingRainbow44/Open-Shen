@@ -2059,15 +2059,15 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
   - unit-tested: world-gadget
     `a_guest_held_summoners_summon_appears_held_by_the_guest_unannounced`,
     `a_guest_created_gadget_appears_held_by_the_guest_unannounced`
-  - [ ] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
+  - [x] **In-game:** in co-op with the gate trace on, walk the host away from a hilichurl camp the
     guest cannot see until the camp leaves the host's view, then walk the guest in; the guest's
     `SceneEntityAppearNotify` for each hilichurl already carries the guest's peer as
     `authority_peer_id`, and no `EntityAuthorityChangeNotify` for them follows on either client.
-  - [ ] **In-game:** in co-op with the gate trace on, let the guest's client hold a Cicin Mage (the
+  - [x] **In-game:** in co-op with the gate trace on, let the guest's client hold a Cicin Mage (the
     trace's appear or authority notify names the guest's peer for it) until it summons Cicins;
     each Cicin's `SceneEntityAppearNotify` carries the guest's peer as `authority_peer_id`, and
     no `EntityAuthorityChangeNotify` for a Cicin follows.
-  - [ ] **In-game:** in co-op with the gate trace on, stand the host nearer a hilichurl camp than
+  - [x] **In-game:** in co-op with the gate trace on, stand the host nearer a hilichurl camp than
     the guest and let the guest's client hold a monster that summons outside its sight group (the
     trace names the guest's peer for the summoner); the summon's `SceneEntityAppearNotify` on both
     clients carries the guest's peer as `authority_peer_id`, and no `EntityAuthorityChangeNotify`
