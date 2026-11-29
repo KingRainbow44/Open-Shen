@@ -95,6 +95,40 @@ pub fn restore_mp_team(world: &mut World, player: Entity, team: Option<MpTeam>) 
     write_active(world, player);
 }
 
+/// The selected preset's own avatars: official tops a co-op share up from these, trials skipped.
+pub fn selected_avatars(world: &World, player: Entity) -> Vec<Entity> {
+    let Some(preset) = current_preset(world, player) else {
+        return Vec::new();
+    };
+
+    preset
+        .avatars
+        .iter()
+        .filter_map(|guid| avatar::by_guid(world, player, *guid))
+        .collect()
+}
+
+/// Official `setSceneTeamAndAddToScene` after a co-op leave: the grown field is the share now.
+pub fn share_grown_field(world: &mut World, player: Entity, field: &[Entity]) {
+    if !WorldFacts::of(world, player).in_mp() {
+        return;
+    }
+    let guid = |avatar: &Entity| world.get::<ObjectGuid>(*avatar).map(|guid| guid.0);
+    let avatars: Vec<Guid> = field.iter().filter_map(guid).collect();
+    let current = world
+        .get::<ActiveTeam>(player)
+        .and_then(|team| guid(&team.current));
+    let Some(lead) = current
+        .filter(|lead| avatars.contains(lead))
+        .or_else(|| avatars.first().copied())
+    else {
+        return;
+    };
+
+    world.entity_mut(player).insert(MpTeam { avatars, lead });
+    write_active(world, player);
+}
+
 /// React schedule, `Phase::Player`: co-op starts on the selected team and leaving drops it.
 pub(crate) fn follow_world_facts(
     world: &mut World,
