@@ -2131,9 +2131,18 @@ are emptied, as official `toClient` fills them only for their own controller; ev
 table is public. A played card opens its placement with a `CardUpdate` from the hand marked
 `revealed` (official `SHOW_STATE_SHOW_BOTH` in `GCGActionPlayCard`), which `render` never hides,
 so the opponent learns its id before the `RemoveCards` or `MoveCard` takes it from the hand.
+A `Discover` offer's cards, created outside every zone (`Zone::Removed`), show only to their
+owner in the same way, so the opponent learns neither the offer nor the pick (official 3.4 has no
+`Discover`; its `getCardShowStateByZoneType` hides a card outside the hand and table zones, and a
+new card starts `SHOW_STATE_HIDDEN`). Whether the 7.2 client draws the opponent's offer at all is
+not recovered. `TokenChange` goes to both sides unredacted, hand cards included, as official
+`GCGMsgTokenChange::toClient` fills it the same for every viewer.
 
 `DuelView` carries what `GCGDuel` needs: visible cards, both fields with zones, the viewer's dice
 and the opponent's dice count, phase, round, current controller, timers, the controller ids.
+Visible cards are every card outside the decks and `Zone::Removed`, plus the pending `Discover`
+offer (redacted as above), so a picker back mid-`Discover` gets the offered cards the history's
+`PhaseChange` names; official `fillDuelInfo` sends every card through `toClient`.
 
 ### AI (stage 4)
 
@@ -3383,3 +3392,25 @@ proves; 037 (duel play) and 074 (player side) have their own:
   card now renders as a card back with no skills. Test
   `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, seen failing first. In-game check
   under GCG-57, not run.
+- [11-29-2026] (13:45:57) Review follow-up on `fix/gcg-engine-hidden-offer-redaction` (GCG-57): a
+  `Discover` offer's cards, created in `Zone::Removed` and sent as `NewCard`, reached the
+  opponent with their ids, so the opponent saw what the picker chose from. `redact` now hides
+  the opponent's unrevealed cards outside every zone as it hides hand and deck cards (official
+  3.4 has no `Discover`; a card outside the hand and table zones, and a new card, is
+  `SHOW_STATE_HIDDEN`). `TokenChange` on a hand card stays public, as official 3.4 sends it to
+  every viewer unchanged. Sweep of the other messages: `MoveCard`, `RemoveCards`, `AddCards`,
+  `SelectOnStage` and the PvE intentions carry guids only, a burned overflow draw shows only to
+  its owner, `CostRevise` is empty for the opponent, history renders through `render` and the
+  rejoin view leaves removed cards out. Test
+  `a_discover_offer_and_its_pick_show_only_to_the_picker`, seen failing first. In-game check
+  under GCG-57, not run.
+- [11-29-2026] (14:08:29) Review follow-up on `fix/gcg-engine-hidden-offer-redaction` (GCG-57):
+  `Duel::view` left out `Zone::Removed`, so a seat back mid-`Discover` got the offer's guids in
+  the history's `PhaseChange` but no card for them in `GCGDuel.card_list`. The view now keeps the
+  pending `Discover` offer and no other removed card, real ids for the picker and card backs for
+  the opponent; the rejoin path (`Room::ask`, `duel_snapshot`) builds `card_list` from the view
+  unchanged, and the pick goes through as a plain `OpDiscover`. Tests
+  `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent` (gcg-engine) and
+  `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick` (multi), seen failing
+  first. GCG-57's two-client check now names the condition card 332040's `Discover` needs. New
+  in-game check under GCG-57, not run.
