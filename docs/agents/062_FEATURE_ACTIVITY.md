@@ -1848,7 +1848,11 @@ pub struct MistTrialSettle { .., pub strongest_blow: u32,
     owner (or itself) is not an avatar counts nothing; else every reaction counts in
     `reaction_counts`, and a related one counts a type num stat once per reaction per player and a
     count stat every time. The server's own hit and freeze modifier reactions (`WatchedReaction`)
-    feed only the watchers, so no reaction counts twice.
+    feed only the watchers; that no reaction counts from both is CMB-85's in-game check.
+    The 6.5, 6.6 and 7.0 clients leave the type unmapped, so their reactions count nothing
+    (accepted: official relies on the reported type too, and 7.2 is the target client).
+    An avatar trigger with no player counts nothing, where official still counts the stat by
+    `Avatar::getUid`; left as is, unreachable in practice.
   - An owned avatar's HP rising (world-combat `write_hp`): recover HP by the truncated rise.
   - A gadget going to `GEAR_STOP` (202): its disable gear stats for every player in the scene.
   - A won challenge: its finish challenge stats for every player in the scene.
@@ -1880,8 +1884,9 @@ pub struct MistTrialSettle { .., pub strongest_blow: u32,
 - Tests: world-combat `mist_trial.rs` (init keys and drops, avatar hurt, strongest blow, monster
   death, reaction kinds and counts, a reported reaction by an avatar's trigger only, burst, hits
   and a kill through the hit pipeline, settled gating, gear, challenge and heal), world-ability
-  `reaction_source.rs` (a reported freeze counts once, the modifier's own not), feature-activity `mist_trial.rs` (each ordering, the two
-  watcher steps, try counts, the strongest blow record), 017's stat row and real-pack asserts.
+  `reaction_source.rs` (a reported freeze reaches the stats through world-combat's registration),
+  feature-activity `mist_trial.rs` (each ordering, the two watcher steps, try counts, the
+  strongest blow record), 017's stat row and real-pack asserts.
   The seam wiring is in-game only.
 
 ### Lantern Rite, vintage presents and luminance stone stages
@@ -5377,6 +5382,12 @@ most need an operator calendar entry, set through admin:
   `DungeonScene::onMonsterTriggerElementReaction`; `tryTriggerElementReactionByHurt` feeds only
   the player watcher. The stats now count world-combat's `ElementReactionTriggered` (the client's
   report, its type mapped in 7.2), registered by world-combat itself, for the trigger's avatar's
-  player, and no longer `WatchedReaction`, so a reaction is never counted from both. The seam's
+  player, and no longer `WatchedReaction`; never counting from both is checked in-game. The seam's
   forwarder and its stale "no type" comment are gone. Tests seen failing on a `todo!()` stub,
   then passing. In-game check under CMB-85, not run.
+- [11-29-2026] (16:22:14) Review fixes on `fix/game-mist-trial-reported-reactions`: the
+  world-ability test no longer records the freeze modifier (that harness never loads the seam, so
+  it proved nothing) and is renamed `a_reported_freeze_reaches_the_mist_trial_stats`; the
+  never-from-both claim now rests on CMB-85's in-game check, which uses a lone monster. Noted the
+  6.5/6.6/7.0 gap and the playerless avatar edge above; `ElementReactionTriggered`'s doc names its
+  real consumer. In-game check under CMB-85, not run.
