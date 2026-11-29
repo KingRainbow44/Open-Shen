@@ -201,7 +201,7 @@ fn season_popular(tables: &LeyLineTables, schedule: &LeyLineScheduleRow) -> Vec<
     row.map(|row| row.avatar_ids.clone()).unwrap_or_default()
 }
 
-/// An empty list passes: the client may read it from the unsent resident info (083).
+/// An empty list passes: the client may read it from the resident info, sent without one (083).
 pub(crate) fn popular_is_stale(sent: &[u32], current: &[AvatarId]) -> bool {
     let sent: BTreeSet<AvatarId> = sent.iter().copied().map(AvatarId).collect();
     let current: BTreeSet<AvatarId> = current.iter().copied().collect();
