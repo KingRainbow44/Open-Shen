@@ -432,10 +432,9 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `on_start` and `on_daily_refresh` send it too, so a record opening mid-session (level up,
   daily refresh, calendar change) and a new day both get the current list. Records review fix:
   `on_daily_refresh` resends the detail after 8055, so the page does not keep last season's
-  records. `ActivityKind` has no season hook: a season handing over at 10:00 inside one open
-  record reaches the page at the next daily refresh or login, and the page keeps last season's
-  records until then. The resident info (13), where the client also reads the list, carries
-  none: its other fields are not mapped.
+  records. `ActivityKind` has no season hook; unlock round: a per-player wall timer (see "Season
+  handover") resends 8055 and the detail at the 10:00 handover itself. The resident info (13),
+  where the client also reads the list, carries none: its other fields are not mapped.
 - **Team confirm (20391).** In this order: `IN_LEY_LINE_CHALLENGE` (14271) when the player stands
   in a Stygian Onslaught dungeon; `LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER` (14283) when the
   world holds more than one player (both from the seam, which sees the scene and the world);
@@ -447,7 +446,8 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   list passes, since whether the client fills it from 8055 or from the detail's resident info
   (13), which this server sends only with a picked domain and never with the list, is
   unconfirmed, open question 15); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
-  that difficulty (the unlock rule is open question 5, so no other lock is checked);
+  that difficulty, or (unlock round) when the player's unlock value is below the difficulty
+  row's threshold (see "Difficulty unlock");
   `validate_teams`, after dropping every slot whose `avatar_id` is 0 (an empty slot):
   `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
   `DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED` (14256) for more than four avatars,
@@ -463,6 +463,42 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   the scene. The reply is 28510 with the retcode. Which dungeon each boss runs in is not
   recovered (the confirm names no boss), so the first is an agent pick; the confirmed teams are
   kept for the record, not fielded. No team count limit is checked (open question 10).
+- **Difficulty unlock (unlock round, open question 5).** The resident info's 14 is the unlock
+  value: the hardest difficulty the player cleared, counting this season's kept clears only
+  (agent pick, q344 banked; `UNLOCK_CLEARS` in `ley_line.rs` flips it to every season's). The
+  7.2 client opens a difficulty while it is at least the row's `BIHODGKAKBP`
+  (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so clearing 3 opens 4. The detail
+  carries the resident info whenever a domain is picked or the value is not 0 (agent pick: a
+  resident info with no pick lets the 5027 handler auto-pick the lowest domain, which 7624
+  accepts); with neither it carries none, which the client reads as every gated difficulty
+  locked, as a value of 0 does. A confirm below the threshold is refused with
+  `_DIFFICULTY_NOT_OPEN` (14273), the retcode a missing level draws (agent pick); a first clear
+  of a difficulty is a new record, so the detail resend after it carries the raised value.
+
+  ```rust
+  /// Which seasons' kept clears the unlock value counts.
+  pub(crate) enum UnlockClears { ThisSeason, EverySeason }
+  pub(crate) const UNLOCK_CLEARS: UnlockClears = UnlockClears::ThisSeason;
+  pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>, counted: UnlockClears) -> u32;
+  ```
+
+- **Season handover (unlock round).** `ActivityKind` has no season hook, so `ley_line.rs` keeps a
+  runtime-only `SeasonTimer` on each player: a wall timer at the next season edge (a begin, or
+  the listed last second where the end-exclusive window closes), armed on spawn. When it fires,
+  and on `WallClockShifted` (the admin offset moved either way), the season now current is
+  compared with the one it was armed in; a change resends 8055 and the detail, so the page drops
+  last season's records and the confirm's popular list follows, then the timer is re-armed from
+  the new clock. A forward shift past 10:00 resends at once, before the stale timer would fire;
+  a rewind across a handover resends the older season's records.
+
+  ```rust
+  pub(crate) fn next_season_edge<'a>(
+      rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
+      zone: TimeZone,
+      now: UnixMillis,
+  ) -> Option<UnixMillis>;
+  ```
+
 - **Overlay round: what stays unread.** The fight rows' `monsters`, `challenges` and
   `galleryIds` are loaded and not spawned or started: the fight runs from its scenes' group
   scripts (`079#server-group-block-and-scene-lua`), and which boss a confirm fights is not
@@ -656,6 +692,15 @@ pub(crate) fn on_set_reliquary(
   `a_zero_second_clear_resends_no_detail`,
   `the_daily_refresh_after_a_season_handover_resends_the_detail_without_its_records`; golden
   proto-v72 `v72_ley_line_challenge_detail_carries_the_best_record_at_2_and_each_difficulty_at_12`.
+- Unit (unlock round): feature-activity `unlock_value` (this season's hardest, another season's
+  ignored, every season's under `EverySeason`, none), the detail's resident info carrying the
+  value without a pick and none without a clear, a confirm at a gated difficulty refused until
+  this season's clears reach its threshold and not opened by a past season's clear,
+  `next_season_edge` (a begin, an end's last second, none after the last), the detail and 8055
+  resent at the handover and not before, a forward clock shift past the handover resending at
+  once, a rewind across it resending the older season's records and a shift inside one season
+  resending nothing; resources `a_difficulty_row_reads_its_obfuscated_dungeon_or_none` with the
+  threshold; golden proto-v72 `v72_ley_line_challenge_resident_info_carries_the_unlock_value_at_14`.
 - In-game: below, recorded under FUT-12.
 
 ## Protocol mapping
@@ -711,8 +756,9 @@ the records round ("Record fields").
 
 The bosses each level spawns (the three scenes' groups in the pack hold positions only), the
 popular-character list, the artifact claim's own drops, which artifact domains are open (5027's
-list, 11-29 line), when the detail's artifact claim switch (4) is off on an open activity, and
-how the clear time is measured are only on the official server:
+list, 11-29 line), when the detail's artifact claim switch (4) is off on an open activity, how
+the clear time is measured and whether the unlock value counts past seasons' clears are only on
+the official server:
 `079#stygian-onslaught-bosses-and-rewards`. Without its own drops the claim pays the domain's
 statue drop: the drop id is a client column, the tree it rolls is server data (`079#drop-trees`).
 Activity 5269's cond group (526901) is the official server's too; its row is inferred for now:
@@ -741,7 +787,9 @@ domain group on every difficulty, and a pick from it then works as the domain pi
 From the records round: after a clear (a later round, once a fight can finish), the difficulty
 list shows that difficulty's time and the activity entry its medal and time, still after a
 relog. From the records review: the daily refresh resends the detail with only the current
-season's records.
+season's records. From the unlock round: a gated difficulty shows locked until this season's
+clears reach its threshold, and the detail resends at the season handover with the clock shifted
+past 10:00 on handover day.
 
 ## Open questions
 
@@ -790,7 +838,10 @@ season's records.
    recording of a 5269 detail from a player with a past-season clear only settles it (079).
    Records round: the resident info's parser (0x15293E460) confirms 14 at instance 0x40 (tag
    112); the difficulty rows' limit texts (`NPKIMCBNCBL`) are text keys the pack holds no text
-   for, so the season rule is still not on the client. Not built.
+   for, so the season rule is still not on the client. Not built. Unlock round: built as the
+   hardest difficulty cleared this season (agent pick, q344 banked, one constant to flip), the
+   server refusing a confirm below the threshold with 14273 ("Difficulty unlock"); a recording
+   settles the season rule (`079#stygian-onslaught-bosses-and-rewards`).
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -1018,3 +1069,13 @@ season's records.
   them); one `current_season` helper serves the confirm, 8055 and the detail. Tests pin the
   resend before 26544 and none on a 0-second clear; the handover test seen failing first. Field
   10's note names 0x147E29BA0 as the one caller not read. In-game check under FUT-12, not run.
+- [11-29-2026] (16:40:31) Unlock round on `feat/feature-activity-stygian-unlock`: the resident
+  info's 14 mapped as `unlock_value` (protocol 3d12077, golden, `names.toml`) and
+  `LeyLineDifficultyRow.unlock_threshold` read from `BIHODGKAKBP`; the detail sends the hardest
+  difficulty cleared this season at 14 (agent pick, q344 banked, `UNLOCK_CLEARS` flips it), with a
+  resident info whenever a domain is picked or the value is not 0, and a confirm below the
+  threshold is refused with 14273 ("Difficulty unlock"). A per-player season timer (`SeasonWatch`)
+  resends 8055 and the detail at each season edge and on a clock shift that changed the season
+  ("Season handover"), so the page drops last season's records at 10:00. Also: the duplicate tail
+  of the `ley_line.rs` index entry and the blank line before `detail`'s result. Tests seen
+  failing on `todo!()` and the unmapped field first. In-game checks under FUT-12, not run.
