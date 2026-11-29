@@ -481,7 +481,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (13 tests): GCG-22, GCG-102, GCG-103
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
-- [ ] **GCG 12.10** Duel rules engine (4 tests): GCG-92, GCG-57
+- [ ] **GCG 12.10** Duel rules engine (5 tests): GCG-92, GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
 - [ ] **MP 13.2** Applying, accepting and joining a world (5 tests): MP-14, MP-18, MP-59
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (2 tests): MP-32, MP-33

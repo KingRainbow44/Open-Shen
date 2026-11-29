@@ -2140,6 +2140,9 @@ not recovered. `TokenChange` goes to both sides unredacted, hand cards included,
 
 `DuelView` carries what `GCGDuel` needs: visible cards, both fields with zones, the viewer's dice
 and the opponent's dice count, phase, round, current controller, timers, the controller ids.
+Visible cards are every card outside the decks and `Zone::Removed`, plus the pending `Discover`
+offer (redacted as above), so a picker back mid-`Discover` gets the offered cards the history's
+`PhaseChange` names; official `fillDuelInfo` sends every card through `toClient`.
 
 ### AI (stage 4)
 
@@ -3401,3 +3404,13 @@ proves; 037 (duel play) and 074 (player side) have their own:
   rejoin view leaves removed cards out. Test
   `a_discover_offer_and_its_pick_show_only_to_the_picker`, seen failing first. In-game check
   under GCG-57, not run.
+- [11-29-2026] (14:08:29) Review follow-up on `fix/gcg-engine-hidden-offer-redaction` (GCG-57):
+  `Duel::view` left out `Zone::Removed`, so a seat back mid-`Discover` got the offer's guids in
+  the history's `PhaseChange` but no card for them in `GCGDuel.card_list`. The view now keeps the
+  pending `Discover` offer and no other removed card, real ids for the picker and card backs for
+  the opponent; the rejoin path (`Room::ask`, `duel_snapshot`) builds `card_list` from the view
+  unchanged, and the pick goes through as a plain `OpDiscover`. Tests
+  `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent` (gcg-engine) and
+  `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick` (multi), seen failing
+  first. GCG-57's two-client check now names the condition card 332040's `Discover` needs. New
+  in-game check under GCG-57, not run.
