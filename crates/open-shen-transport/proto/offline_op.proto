@@ -14,6 +14,8 @@ message OfflineOp {
     SendMail send_mail = 4;
     AuditResult audit_result = 5;
     ChargeBack charge_back = 6;
+    AvatarRenameAuditResult avatar_rename_audit_result = 7;
+    ResetAvatarRename reset_avatar_rename = 8;
   }
 }
 
@@ -86,6 +88,26 @@ message ChargeBack {
   uint32 amount = 2;
   // `ActionReasonType`.
   uint32 reason = 3;
+}
+
+// A moderation verdict on an item rename waiting for one.
+message AvatarRenameAuditResult {
+  uint32 rename_id = 1;
+  // The name the verdict is about.
+  string name = 2;
+  bool pass = 3;
+}
+
+enum ResetAvatarRenameReason {
+  RESET_AVATAR_RENAME_REASON_NONE = 0;
+  RESET_AVATAR_RENAME_REASON_IP_BLACK_LIST = 1;
+  RESET_AVATAR_RENAME_REASON_QUEST_AUDIT = 2;
+  RESET_AVATAR_RENAME_REASON_ACTIVE = 3;
+}
+
+message ResetAvatarRename {
+  uint32 avatar_id = 1;
+  ResetAvatarRenameReason reason = 2;
 }
 
 // Multi to the game a player is online on, after it queued an op for them.

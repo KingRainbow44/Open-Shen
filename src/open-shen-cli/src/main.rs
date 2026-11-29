@@ -413,6 +413,30 @@ async fn player(
             };
             (*uid, Op::AuditResult(verdict))
         }
+        PlayerCommand::RenameAuditResult {
+            uid,
+            rename_id,
+            name,
+            verdict,
+        } => {
+            let verdict = v1::AvatarRenameAuditResult {
+                rename_id: *rename_id,
+                name: name.clone(),
+                pass: *verdict == Verdict::Pass,
+            };
+            (*uid, Op::AvatarRenameAuditResult(verdict))
+        }
+        PlayerCommand::RenameReset {
+            uid,
+            avatar_id,
+            reason,
+        } => {
+            let reset = v1::ResetAvatarRename {
+                avatar_id: *avatar_id,
+                reason: rename_reset_reason(*reason) as i32,
+            };
+            (*uid, Op::ResetAvatarRename(reset))
+        }
         PlayerCommand::ChargeBack {
             uid,
             currency,
@@ -864,9 +888,38 @@ impl From<Status> for Failure {
     }
 }
 
+fn rename_reset_reason(reason: args::RenameResetReason) -> v1::reset_avatar_rename::Reason {
+    match reason {
+        args::RenameResetReason::IpBlackList => v1::reset_avatar_rename::Reason::IpBlackList,
+        args::RenameResetReason::QuestAudit => v1::reset_avatar_rename::Reason::QuestAudit,
+        args::RenameResetReason::Active => v1::reset_avatar_rename::Reason::Active,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_rename_reset_reason_maps_to_its_v1_reason() {
+        let reasons = [
+            (
+                args::RenameResetReason::IpBlackList,
+                v1::reset_avatar_rename::Reason::IpBlackList,
+            ),
+            (
+                args::RenameResetReason::QuestAudit,
+                v1::reset_avatar_rename::Reason::QuestAudit,
+            ),
+            (
+                args::RenameResetReason::Active,
+                v1::reset_avatar_rename::Reason::Active,
+            ),
+        ];
+        for (reason, v1_reason) in reasons {
+            assert_eq!(rename_reset_reason(reason), v1_reason);
+        }
+    }
 
     #[test]
     fn enable_banner_ends_where_a_permanent_banner_does() {

@@ -58,6 +58,7 @@ mod quest_entity;
 mod quest_exec;
 mod quest_transmit;
 mod rand_task;
+pub(crate) mod rename_audit;
 mod revive;
 #[cfg(feature = "feature-role-combat")]
 pub(crate) mod role_combat;

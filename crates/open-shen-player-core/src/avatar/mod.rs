@@ -13,6 +13,7 @@ mod persist;
 pub mod props;
 mod recommend;
 pub mod rename;
+pub mod rename_audit;
 mod skill;
 mod skin;
 pub mod trial;
@@ -159,6 +160,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
     registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
+    registrar.on_player(PlayerPhase::Login, rename_audit::on_login);
     registrar.on_event::<crate::event::PlayerEvent>(fetter::on_player_event);
     registrar.on_event::<WallClockRewound>(expedition::on_clock_rewound);
     registrar.login_notify(BURST_RANK, notify_all);

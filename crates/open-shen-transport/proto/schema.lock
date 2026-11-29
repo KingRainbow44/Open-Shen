@@ -71,6 +71,8 @@ message AdminOp
   field 16 audit_result AuditResult implicit oneof op
   field 17 charge_back ChargeBack implicit oneof op
   field 18 clock ClockOp implicit oneof op
+  field 19 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
+  field 20 reset_avatar_rename ResetAvatarRename implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -114,6 +116,10 @@ message AuditEntry
 message AuditResult
   field 1 kind AuditKind implicit
   field 2 content string implicit
+  field 3 pass bool implicit
+message AvatarRenameAuditResult
+  field 1 rename_id uint32 implicit
+  field 2 name string implicit
   field 3 pass bool implicit
 message BanAccountReq
   field 1 account_id uint32 implicit
@@ -759,6 +765,8 @@ message OfflineOp
   field 4 send_mail SendMail implicit oneof op
   field 5 audit_result AuditResult implicit oneof op
   field 6 charge_back ChargeBack implicit oneof op
+  field 7 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
+  field 8 reset_avatar_rename ResetAvatarRename implicit oneof op
 message OfflineOpData
   field 1 seq uint64 implicit
   field 2 kind uint32 implicit
@@ -942,6 +950,9 @@ message ReplacePermissionsReq
 message ReplacePermissionsRsp
   field 1 retcode int32 implicit
   field 2 changed uint32 implicit
+message ResetAvatarRename
+  field 1 avatar_id uint32 implicit
+  field 2 reason ResetAvatarRenameReason implicit
 message RevokeGlobalMailReq
   field 1 id uint32 implicit
 message RevokeGlobalMailRsp
@@ -1326,6 +1337,11 @@ enum ReplyStatus
   value 1 REPLY_STATUS_BAD_REQUEST
   value 2 REPLY_STATUS_INTERNAL
   value 3 REPLY_STATUS_UNAVAILABLE
+enum ResetAvatarRenameReason
+  value 0 RESET_AVATAR_RENAME_REASON_NONE
+  value 1 RESET_AVATAR_RENAME_REASON_IP_BLACK_LIST
+  value 2 RESET_AVATAR_RENAME_REASON_QUEST_AUDIT
+  value 3 RESET_AVATAR_RENAME_REASON_ACTIVE
 enum SaveResult
   value 0 SAVE_RESULT_NONE
   value 1 SAVE_RESULT_WRITTEN

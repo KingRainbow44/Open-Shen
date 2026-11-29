@@ -119,7 +119,15 @@ impl GameBuilder {
                 OfflineOpKind::AuditResult,
                 crate::seam::audit::on_audit_result,
             )
-            .offline_op(OfflineOpKind::ChargeBack, offline::charge_back);
+            .offline_op(OfflineOpKind::ChargeBack, offline::charge_back)
+            .offline_op(
+                OfflineOpKind::AvatarRenameAuditResult,
+                crate::seam::rename_audit::on_rename_audit_result,
+            )
+            .offline_op(
+                OfflineOpKind::ResetAvatarRename,
+                crate::seam::rename_audit::on_reset_avatar_rename,
+            );
         #[cfg(all(feature = "world-home", feature = "feature-home"))]
         let builder = builder.offline_op(
             OfflineOpKind::FurnitureMakeHelp,
@@ -333,12 +341,14 @@ mod tests {
     }
 
     #[test]
-    fn the_stock_builder_handles_grants_audit_verdicts_and_charge_backs() {
+    fn the_stock_builder_handles_grants_audit_verdicts_charge_backs_and_renames() {
         let table = GameBuilder::stock().assemble().unwrap().offline_ops;
         let kinds = [
             OfflineOpKind::GrantItems,
             OfflineOpKind::AuditResult,
             OfflineOpKind::ChargeBack,
+            OfflineOpKind::AvatarRenameAuditResult,
+            OfflineOpKind::ResetAvatarRename,
         ];
         for kind in kinds {
             assert!(table.contains_key(&kind), "{kind:?}");

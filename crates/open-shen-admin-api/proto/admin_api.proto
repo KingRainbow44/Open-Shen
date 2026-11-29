@@ -187,6 +187,8 @@ message RunOpRequest {
     QuestReport quest_report = 23;
     AuditResult audit_result = 24;
     ChargeBack charge_back = 25;
+    AvatarRenameAuditResult avatar_rename_audit_result = 26;
+    ResetAvatarRename reset_avatar_rename = 27;
   }
 }
 
@@ -283,6 +285,25 @@ message AuditResult {
   Kind kind = 1;
   string content = 2;
   bool pass = 3;
+}
+
+// A moderation verdict on the item rename `rename_id` names, waiting as `name`.
+message AvatarRenameAuditResult {
+  uint32 rename_id = 1;
+  string name = 2;
+  bool pass = 3;
+}
+
+// Clears the avatar's set name; the reason picks the mail.
+message ResetAvatarRename {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    IP_BLACK_LIST = 1;
+    QUEST_AUDIT = 2;
+    ACTIVE = 3;
+  }
+  uint32 avatar_id = 1;
+  Reason reason = 2;
 }
 
 // currency: its item id; the balance may go below zero

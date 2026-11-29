@@ -136,6 +136,8 @@ message AdminOp {
     AuditResult audit_result = 16;   // appended as an offline op
     ChargeBack charge_back = 17;     // appended as an offline op
     ClockOp clock = 18;              // sdk's clock/<region> setting
+    AvatarRenameAuditResult avatar_rename_audit_result = 19;  // appended as an offline op
+    ResetAvatarRename reset_avatar_rename = 20;               // appended as an offline op
   }
 }
 
