@@ -718,7 +718,7 @@ pub struct MatchDuel {
     pub brief: Option<GCGGameBriefData>,
 }
 
-/// As `on_created` with no request to answer: a `Match` duel of the default PvP game.
+/// As `on_created` with no request to answer: a `Match` duel of its brief's game.
 pub fn on_match_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("dropped the match duel {} for {uid}, gone", duel.duel_id);
@@ -743,13 +743,18 @@ pub fn on_invite_formed(world: &mut World, uid: Uid, duel: MatchDuel) {
     begin_pvp(world, player, uid, BusinessType::Pvp, duel);
 }
 
-/// A duel of the default PvP game, then the duel table.
+/// A duel of the brief's game (else the default PvP game), then the duel table.
 fn begin_pvp(world: &mut World, player: Entity, uid: Uid, business: BusinessType, duel: MatchDuel) {
+    let briefed = duel.brief.as_ref().map_or(0, |brief| brief.game_id);
+    let game_id = match briefed {
+        0 => default_pvp_game(world),
+        id => GameId(id),
+    };
     let active = GcgActiveDuel {
         duel_id: duel.duel_id,
         verify_code: duel.verify_code,
         business,
-        game_id: default_pvp_game(world),
+        game_id,
         custom_params: Vec::new(),
     };
     begin_duel(world, player, uid, active, duel.brief);
@@ -1840,6 +1845,27 @@ pub(crate) mod tests {
         let briefs = harness.sent_of::<GCGGameBriefDataNotify>();
         assert_eq!(briefs.len(), 1);
         assert!(briefs[0].is_new_game);
+    }
+
+    #[test]
+    fn a_formed_festival_match_duel_is_active_on_the_game_its_brief_names() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let brief = GCGGameBriefData {
+            game_id: 21,
+            ..GCGGameBriefData::default()
+        };
+        let duel = MatchDuel {
+            retcode: Retcode::SUCC,
+            duel_id: 5,
+            verify_code: 7,
+            brief: Some(brief),
+        };
+
+        on_match_formed(&mut harness.world, UID, duel);
+
+        let active = harness.world.get::<GcgActiveDuel>(player).unwrap();
+        assert_eq!(active.game_id, GameId(21));
     }
 
     #[test]

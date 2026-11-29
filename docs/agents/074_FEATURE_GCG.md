@@ -1217,8 +1217,12 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
 - `GCGGetArenaScheduleInfoReq`: rolls over, then answers the open schedule's detail
   (`schedule_id`, the deck, `is_in_challenge`, the counts, `best_win_count`), or
   `GCG_ARENA_SCHEDULE_INACTIVE` with none open. `challenge_finish_info` and `look_back_info`
-  stay empty, and so do the detail's `character_card_list` (7.2 2) and its three unplaced
-  counts: what fills them is not recovered.
+  stay empty, and so do the detail's `character_card_list` (7.2 2) and its two unplaced
+  counts: what fills them is not recovered. The detail's `schedule_end_time` is the schedule
+  row's `endTime` in unix seconds. Official 3.4 has no card game arena, so sending the end time
+  as the row writes it is an agent pick; the 7.2 arena page counts down to it and reads 0 as
+  "This event has finished" (client recovery under the 11-29 L29-7 entry). The start and cancel
+  replies carry the same detail.
 - Login: after the roll over, `GCGArenaScheduleBriefInfoNotify` with `cur_schedule_id` (0 with
   none open) and `is_in_challenge`; `end_schedule_id` stays 0, not recovered.
 - History: `GCGGetArenaHistoryInfoReq` lists `history` oldest first, each with its schedule,
@@ -1541,6 +1545,106 @@ many cards that select must carry.
   matched players (both seats human needs a draft room in multi); the AI seat's picks in the
   duel (`DuelPlan` carries the player's deck only, so the AI plays the game's own deck); the
   stage's four unnamed card lists as a candidate source; the replies.
+
+### Heated Battle Mode (7.2 `GCG_FESTIVAL`, GCG-106 to GCG-111)
+
+A recurring Cat's Tail event: card game matches under a rule set that rotates with the activity
+schedule. Official 3.4 has none (no `GCG_FESTIVAL` activity, no festival match, no mode game), so
+the design follows the 7.2 client and its tables.
+
+Data (7.2 pack): `ActivityGCGFestivalExcelConfigData` (34 rows keyed by schedule id: activity
+5119's 5119001 to 5119026 and 5230's 5230001 to 5230009; `matchId`, `modeType`, `openDay`,
+`closeDay`), `ActivityGCGFestivalTextExcelConfigData` (one text row per mode),
+`GCGGameExcelConfigData` games 21 to 25 (one per mode through `modeType`, rule 1; 21 and 25 with
+`isIgnoreDicePhase`, 24 and 25 with `initHand` `SELF`) and game 26 (`PVE_ABC`, rule 3), the
+mode cards of `GCGCardExcelConfigData` (below), and `GCGMatchExcelConfigData` rows 101 and 102
+with only their id. The modes, by `GCGFestivalModeType`:
+
+| Mode | Name | Match ids | Game | Rule text |
+|---|---|---|---|---|
+| `PAIMON` (1) | Omnipotent Guide | 101, 105 | 21 | no reroll, 8 Omni dice each Roll Phase |
+| `COST_REDUCTION` (2) | The Profound Purpose of Practice | 102, 106 | 22 | the first card each round costs 2 less; each character's first skill or talent each round costs 1 less |
+| `FAST` (3) | Reinforcements | 103, 107 | 23 | switching is a Fast Action; defeating an opposing character with a Combat Action keeps the turn |
+| `PICK` (4) | Tactical Formation | 104, 108 to 124 (even) | 24 | characters picked on the spot, random action cards |
+| `RUSH_PICK` (5) | Sprinting Stratagems | 109 to 125 (odd) | 25 | the pick, 4 Omni and 4 different random dice each Roll Phase, the first card each round costs 2 less, switching is a Fast Action |
+| `ABC` (6) | Automatic Artistry | 116 | 26 | `PVE_ABC`: lineups, both sides act on their own left to right (GCG-65) |
+
+Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat status, skill 77
+`Effect_Fix_Paimon_8`), 510201 (combat status, 5102011: a card costs 2 less, once per round),
+510202 (character status, 5102021: a talent or a skill costs 1 less, once per round), 510203
+(hidden, 5102031), 510301 Reinforcements (combat status, 5103011 and 5103012), 510302 (hidden,
+5103021), 510401 Sprinting Stratagems (hidden, 5104011, 5103011, 76 `Effect_Fix_Paimon_4` and 78
+`Effect_Fix_Random_4`).
+
+- Client recovery (static, 11-29-2026; the client's festival helper class `LNEKOJGFLGM`):
+  - The mode is the `GCG_FESTIVAL` activity's. The helper finds the first activity of its type
+    list in the activity module (0x1478F74B0) and reads its `ActivityInfo.schedule_id` (the
+    message's uint at 0xA8, written by its serialiser with tag 0x10, field 2). The festival row
+    is looked up by that schedule id (0x1478F7C80), so the rule set rotates with the calendar
+    entry's schedule, not with a field the server sends.
+  - "Is the mode open" (0x1478F75A0) is the activity detail's bool: `GCGFestivalDetailInfo`
+    (oneof 1632) `is_gcg_festival_mode_open`, or for the unmapped oneof 1700 (activity 5230's
+    detail) its bool at 0x38. While it is false the page shows the open date it computes as
+    `begin_time + 86400 * openDay - 86400` and hides the match buttons (0x14CB553C0).
+  - The card game page router (0x150F2A730) opens the festival page by the row's mode: `PICK` and
+    `RUSH_PICK` one page (0x150930E50, class `INIDLOPHEHJ`), `ABC` another (0x150F2AF60,
+    `OICGEPMPIEJ`), the plain modes `IELOFBOADDK` (built from the schedule id, a
+    `MonoGcgSpecialMatchEntryPage`). Without the activity it opens a dialog instead.
+  - The plain page sets its match id to the row's `matchId` and its mode to `modeType`
+    (0x14CB55F20). Its start button (the match page base, 0x151FFEAF0) needs open state 3302
+    (`OPEN_STATE_GCG_MATCH`), checks the deck, then sends `PlayerStartMatchReq` (20106) with
+    `match_type` `MATCH_TYPE_GCG` and that `match_id` through the card game match module
+    (0x148DE8AA0 into the start sender 0x148DE8C30), as the plain random match does. No festival
+    request of its own exists; the rest is the shared match flow (071).
+  - Match id to mode (0x1478F7000): 0 is none, 1 the plain match, any other the festival row
+    whose `matchId` it is.
+  - Not recovered: what the pick and `ABC` pages send, and `closeDay`'s use; the bool at 0xA3 of
+    `ActivityInfo` the plain page also reads is not placed.
+- Design (agent, from the client recovery):
+  - `GCG_FESTIVAL` (3404, 062's kind): `GCGFestivalDetailInfo.is_gcg_festival_mode_open` is
+    true while the opening record's schedule names a festival row and the schedule's day index
+    (`schedule_day_index`, reset days from 1) has reached its `openDay` (agent; the 7.2 page's
+    date counts whole days from the begin). `closeDay` is not read (every 7.2 row opens on day
+    1; whether official closes the mode before the record ends is not recovered). The flag is
+    also false while the schedule's mode is not built (`GcgFestivalMode::is_built`; agent pick:
+    official would open it, but its match button would only answer 12151 here).
+  - A card game match whose id a festival row names (`festival::match_game`, run by
+    `check_can_match` after the match row and punishment checks): the open schedule's row must
+    name that id, and its mode must be built (`GcgFestivalMode::is_built`, the one list multi's
+    `duel_mode` is pinned to by a test) and be played by a game, else
+    `GCG_FESTIVAL_MODE_NOT_OPEN` (12151, base `retcode.proto`; agent). The seat carries that
+    game, the one game whose `modeType` is the row's, and multi creates the formed team's
+    `MATCH` duel on it (`GcgMatchDeck.game_id`) instead of the default PvP game. Every other
+    match keeps game 0.
+  - Multi's `duel_mode` turns any game row into the engine's `DuelMode`: the mode's combat
+    statuses for both sides from the start, and `isIgnoreDicePhase` as no reroll (7.2 also sets
+    it on journey AI games 50311 to 50322 and puzzle game 61231, none startable yet); a game of a
+    mode with no rules built, or one a later pack adds (`Unknown`), is refused with
+    `GCG_GAME_ID_INVALID`. Which cards official puts in
+    play for a mode, and what the hidden ones do, is server data
+    (`079#gcg-heated-battle-mode-rules`); Open Shen places the card whose text states the rule.
+  - The match row stays required as official `getMatchData`, so only 101 can queue on the 7.2
+    pack (102 has a row but answers 12151 until Practice is built); the rows for 103 to 125 are
+    server data (same 079 entry).
+  - With no reroll the change to `Dice` allows no seat, as the 7.2 client sets up a reroll only
+    for an allowed seat (agent; official 3.4 has no such game). Omnipotent Guide's fixed faces
+    come before any other card's (an elemental artifact's `Effect_Fix_<El>_2`), as its text
+    replaces the whole roll (agent).
+- Built (11-29-2026): the kind and its open flag, the festival check and game choice, the game
+  through multi's match, and Omnipotent Guide end to end (GCG-107): game 21 starts both sides
+  with 510101, whose skill 77 runs the built-in `Effect_Fix_Paimon_8` (eight `FixRerollDice`
+  Omni, from the card text), and skips the reroll.
+- Not built:
+  - The Profound Purpose of Practice (GCG-108) and Reinforcements (GCG-109): their cards' scripts
+    (`Card_Rule_5102011`, `5102021`, `5102031`, `5103011`, `5103012`, `5103021`) are server data;
+    Practice's per-character status and Reinforcements' extra turn after a defeat need engine
+    work beyond the card text.
+  - Sprinting Stratagems (GCG-110) and Tactical Formation (GCG-111): the pick draft (GCG-104) and
+    what their pages send; `Effect_Fix_Random_4` ("4 different random Elemental Dice").
+  - Automatic Artistry: GCG-65.
+  - `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (activity 5119's three watchers, "Complete N Heated Battle
+    Mode matches") is not reported; an invite with `festival_mode_type`
+    (`GCGInviteGuestBattleReq`) is not built.
 
 ### Stages
 
@@ -1935,6 +2039,12 @@ proves:
 - [ ] Pick duels, rest: what opens a draft on the 7.2 client, a draft of two matched players in
   multi, the AI seat's picks in the duel. Blocked: the overlay's data
   (`079#gcg-pick-draft-rules`) and open question 5 (GCG-104).
+- [x] Heated Battle Mode: the `GCG_FESTIVAL` open flag, the festival match check and its game
+  through multi, and Omnipotent Guide (see "Heated Battle Mode"; GCG-106, GCG-107).
+- [ ] Heated Battle Mode's other rule sets: Practice and Reinforcements wait on their cards'
+  scripts (`079#gcg-heated-battle-mode-rules`), Sprinting Stratagems and Tactical Formation on
+  the pick draft and their page's requests. Blocked: server data and client recovery (GCG-108 to
+  GCG-111).
 
 ## Open questions
 
@@ -2768,3 +2878,38 @@ proves:
     trace handed to the in-game lead. The hook-up to Heated Battle Mode's entry is listed under
     "Pick duels"; nothing on this branch calls `open` yet. In-game: GCG-104 gained a Sprinting
     Stratagems check, not run.
+- [11-29-2026] (13:06:51) `fix/gcg-turn-timer`, H29-2 (no turn countdown, reported by the human):
+  - Every duel on the reporting account was against an NPC (weekly guests, tavern, world and
+    level challenges), and every NPC game row (`AI` and `PVE`) uses rule 2. Official 3.4's rule 2
+    has all operation times at 0, `GCGGameMode::init` copies the row's times without regard to
+    game type, and `GCGOperationTimer::tryStart` sends no `GCGMsgOpTimer` at a total of 0, so an
+    NPC duel shows no countdown as official.
+  - Client recovery: the 7.2 client's rule 2 row carries none of the timer or countdown display
+    keys (`clientShowCountDownTimes`, the progress bar keys), only rule 1 does, so nothing on the
+    client times an NPC turn. The countdown runs from `GCGMsgOpTimer` (op 1412) and
+    `GCGDuel.op_timer_list` (789), which the server fills; the UI reader was not traced, the 7.2
+    database having no symbols for it.
+  - Rule 1 (the default PvP game 10 an invite starts, and the festival modes) is timed by its row
+    since GCG-54; the only player duels in the logs ran on builds before that. No server change.
+    In-game: GCG-54 gained the Action Phase countdown check, not run.
+- [11-29-2026] (16:30:00) L29-7 on `fix/feature-activity-finished-label`: the arena page still
+  said "This event has finished" with 27786 answered. Client recovery (static, 7.2): the arena
+  page context `ADEPCJPOBHG` copies the detail (`JANLPEDJDNE`) into its model on the 27786
+  notify (0x14A4FEAB0: the uint32 at class offset 0x28, field 12 by the class's writer
+  0x148446290, tag 96, into model 0x20), and its refresh (0x14A501300) formats the page's `time`
+  text with the remaining-time formatter (0x14E675C60), which returns "This event has finished"
+  once server time reaches that value. Field 12 is `schedule_end_time` (base 8); the server
+  never set it, so it went out as 0. Built: `arena::detail` fills `schedule_end_time` from the
+  schedule row (`schedule_end_time`, 0 for an unknown schedule). Tests first, seen failing.
+  In-game: GCG-102's page check reworded, not run.
+- [11-29-2026] (17:30:00) Same branch: v72 maps `schedule_end_time` at 12 (protocol 7c80135, 009
+  entry), so the arena schedule's end reaches the 7.2 page. GCG-102's page check is fixed for
+  rerun.
+- [11-29-2026] (13:24:31) Heated Battle Mode: 7.2 client recovery recorded, the open flag, the
+  festival match check, the game through multi's match (`begin_pvp` now keeps the brief's game)
+  and Omnipotent Guide built, tests watched failing first. GCG-108 to GCG-111 are blocked on
+  `079#gcg-heated-battle-mode-rules` and the pick draft. In-game: GCG-106, GCG-107, not run.
+- [11-29-2026] Heated Battle Mode after review: the skipped reroll's `Dice` change allows no
+  seat, Omnipotent Guide's Omni win over equipped fixed dice, an unknown `modeType` loads as
+  `Unknown`, `GcgFestivalMode::is_built` is the one built list, the open flag is off for a mode
+  not built (agent pick), and the festival ids are newtypes. In-game: GCG-106, GCG-107, not run.

@@ -44,6 +44,7 @@ const ARENA_VALUE_EXCEL: &str = "ExcelBinOutput/GCGArenaValueExcelConfigData.jso
 const PVE_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEExcelConfigData.json";
 const PVE_AFFIX_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEAffixExcelConfigData.json";
 const PICK_GROUP_EXCEL: &str = "ExcelBinOutput/GCGPickGroupExcelConfigData.json";
+const FESTIVAL_EXCEL: &str = "ExcelBinOutput/ActivityGCGFestivalExcelConfigData.json";
 const WEEK_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWeekLevelExcelConfigData.json";
 const WEEK_REFRESH_EXCEL: &str = "ExcelBinOutput/GCGWeekRefreshExcelConfigData.json";
 const SCENE_DISTRIBUTION_EXCEL: &str = "ExcelBinOutput/GCGSceneDistributionExcelConfigData.json";
@@ -386,6 +387,10 @@ pub struct GcgGameRow {
     pub game_type: String,
     /// `SELF` on every 7.2 row that has one.
     pub init_hand: String,
+    /// The Heated Battle Mode rule set a festival match plays (7.2 only).
+    pub mode_type: GcgFestivalMode,
+    /// No reroll after the roll: 7.2 sets it on festival, journey AI and puzzle games.
+    pub is_ignore_dice_phase: bool,
 }
 
 impl Row for GcgGameRow {
@@ -779,6 +784,63 @@ impl Row for GcgPveChallengeRow {
     }
 }
 
+/// `GCGFestivalModeType`, Heated Battle Mode's rule sets (7.2 only).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgFestivalMode {
+    #[default]
+    #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_NONE")]
+    None,
+    /// Omnipotent Guide.
+    #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_PAIMON")]
+    Paimon,
+    /// The Profound Purpose of Practice.
+    #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_COST_REDUCTION")]
+    CostReduction,
+    /// Reinforcements.
+    #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_FAST")]
+    Fast,
+    /// Tactical Formation.
+    #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_PICK")]
+    Pick,
+    /// Sprinting Stratagems.
+    #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_RUSH_PICK")]
+    RushPick,
+    /// Automatic Artistry.
+    #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_ABC")]
+    Abc,
+    #[serde(other)]
+    Unknown,
+}
+
+impl GcgFestivalMode {
+    /// The rule sets Open Shen runs; multi refuses a game of any other, matching its match.
+    pub const fn is_built(self) -> bool {
+        matches!(self, Self::Paimon)
+    }
+}
+
+/// `ActivityGCGFestivalExcelConfigData`: the rule set of one Heated Battle Mode schedule.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgFestivalRow {
+    /// The activity schedule id the 7.2 client looks the row up by.
+    pub id: u32,
+    /// What the 7.2 festival page sends as `PlayerStartMatchReq.match_id`.
+    pub match_id: u32,
+    pub mode_type: GcgFestivalMode,
+    /// The schedule's day, counted from 1, the mode opens on.
+    pub open_day: u32,
+    pub close_day: u32,
+}
+
+impl Row for GcgFestivalRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// A PvE challenge's level; `id` is a game id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1040,6 +1102,8 @@ pub struct GcgTables {
     pub pve_challenges: Table<GcgPveChallengeRow>,
     pub pve_affixes: Table<GcgPveAffixRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
+    /// Keyed by activity schedule id.
+    pub festivals: Table<GcgFestivalRow>,
     pub week_levels: Table<GcgWeekLevelRow>,
     /// Keyed by the lowest Invokation level each applies from.
     pub week_refreshes: Table<GcgWeekRefreshRow>,
@@ -1094,6 +1158,7 @@ impl GcgTables {
             pve_challenges: load.optional_table(PVE_CHALLENGE_EXCEL),
             pve_affixes: load.optional_table(PVE_AFFIX_EXCEL),
             pick_groups: load.optional_table(PICK_GROUP_EXCEL),
+            festivals: load.optional_table(FESTIVAL_EXCEL),
             week_levels: load.table(WEEK_LEVEL_EXCEL),
             week_refreshes: load.table(WEEK_REFRESH_EXCEL),
             scene_distributions: load.table(SCENE_DISTRIBUTION_EXCEL),
@@ -1144,6 +1209,7 @@ impl GcgTables {
             self.pve_challenges.len(),
             self.pve_affixes.len(),
             self.pick_groups.len(),
+            self.festivals.len(),
             self.week_levels.len(),
             self.week_refreshes.len(),
             self.scene_distributions.len(),
@@ -1342,6 +1408,44 @@ mod tests {
             row.affix_lists,
             [vec![101, 102, 103], vec![100_121, 100_122, 100_123]]
         );
+    }
+
+    #[test]
+    fn a_festival_row_reads_its_match_mode_and_open_day() {
+        let json = r#"{"closeDay": 10, "descTextMapHash": 1164777999, "id": 5119001,
+            "matchId": 101, "modeType": "GCG_FESTIVAL_MODE_TYPE_PAIMON",
+            "nameTextMapHash": 3904265874, "openDay": 1}"#;
+
+        let row: GcgFestivalRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.match_id), (5_119_001, 101));
+        assert_eq!(row.mode_type, GcgFestivalMode::Paimon);
+        assert_eq!((row.open_day, row.close_day), (1, 10));
+    }
+
+    #[test]
+    fn a_festival_game_row_reads_its_mode_and_whether_it_skips_the_reroll() {
+        let json = r#"{"id": 21, "isIgnoreDicePhase": true, "loadingSituationConfigId": 44,
+            "modeType": "GCG_FESTIVAL_MODE_TYPE_PAIMON", "oppoPlayerNameTextMapHash": 1914266557,
+            "ruleId": 1}"#;
+        let plain = r#"{"id": 9, "oppoPlayerNameTextMapHash": 255702933, "ruleId": 2}"#;
+
+        let festival: GcgGameRow = serde_json::from_str(json).unwrap();
+        let plain: GcgGameRow = serde_json::from_str(plain).unwrap();
+
+        assert_eq!(festival.mode_type, GcgFestivalMode::Paimon);
+        assert!(festival.is_ignore_dice_phase);
+        assert_eq!(plain.mode_type, GcgFestivalMode::None);
+        assert!(!plain.is_ignore_dice_phase);
+    }
+
+    #[test]
+    fn a_festival_mode_a_later_pack_adds_reads_as_unknown() {
+        let json = r#"{"id": 27, "modeType": "GCG_FESTIVAL_MODE_TYPE_NEXT", "ruleId": 1}"#;
+
+        let row: GcgGameRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.mode_type, GcgFestivalMode::Unknown);
     }
 
     #[test]
@@ -1740,6 +1844,33 @@ mod tests {
                 .iter()
                 .all(|row| tables.games.contains(row.level_id))
         );
+    }
+
+    #[test]
+    fn each_7_2_festival_mode_but_automatic_artistry_is_played_by_exactly_one_game() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        assert!(tables.festivals.len() > 30);
+        let played = tables
+            .festivals
+            .iter()
+            .filter(|row| row.mode_type != GcgFestivalMode::Abc);
+        for festival in played {
+            let games: Vec<u32> = tables
+                .games
+                .iter()
+                .filter(|game| game.mode_type == festival.mode_type)
+                .map(|game| game.id)
+                .collect();
+            assert_eq!(games.len(), 1, "{:?}: {games:?}", festival.mode_type);
+        }
+        let guide = tables.games.get(21).unwrap();
+        assert_eq!(guide.mode_type, GcgFestivalMode::Paimon);
+        assert!(guide.is_ignore_dice_phase);
     }
 
     #[test]

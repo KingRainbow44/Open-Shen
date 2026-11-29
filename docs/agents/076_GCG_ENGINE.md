@@ -1950,7 +1950,11 @@ pub struct DuelSetup {
     pub first: FirstHand,
     pub seats: [SeatSetup; 2],                 // index = Controller::index()
     pub timers: Option<PhaseTimers>,           // multi's operator override, default None
+    pub mode: DuelMode,                        // the game row's mode cards and no reroll, 074
 }
+/// Cards both sides hold in their combat statuses from the start, and the game row's
+/// `isIgnoreDicePhase`, after which a round goes from the roll straight to its actions.
+pub struct DuelMode { pub combat_statuses: Vec<CardId>, pub skip_reroll: bool }
 pub enum FirstHand { Random, Fixed(Controller) }
 pub struct SeatSetup {
     pub kind: SeatKind,
@@ -1977,6 +1981,7 @@ pub enum SetupError {
     TooManyCopies(Controller, CardId, usize, usize),
     #[error("seat {0:?}: unknown card {1:?}")] UnknownCard(Controller, CardId),
     #[error("seat {0:?}: cards not playable yet: {1:?}")] Unplayable(Controller, Vec<CardId>),
+    #[error("mode cards not playable yet: {0:?}")] UnplayableMode(Vec<CardId>),
     #[error("unknown rule {0:?}")] UnknownRule(RuleId),
     #[error("rule {0:?}: reaction skills not playable yet: {1:?}")]
     UnrunnableReactions(RuleId, Vec<SkillId>),
@@ -2036,6 +2041,15 @@ and `CONST_VALUE_GCG_CARD_LIMIT` (2), read by the catalog, for `SeatKind::Built`
 (game 5's has one character, the four games from 30101 to 30105 two, and those four, 26 and
 61231 hold 0 to 14 cards), and official multiserver checks only `character_zone` 1 to 4 and
 `card_group` 0 to 100 at that point.
+
+A `DuelMode` card is placed in each side's combat statuses before the first draw, the deck
+shuffle's guids first; one the catalog cannot run refuses the setup (`UnplayableMode`). It is
+stored with the setup (`DuelSetupBin` 5 and 6) so a replay places it again. The built-in
+`Effect_Fix_Paimon_8` (eight `FixRerollDice` Omni) is Omnipotent Guide's skill 77, read from card
+510101's text (074 "Heated Battle Mode"); the other mode cards' scripts are server data
+(`079#gcg-heated-battle-mode-rules`). A mode card's `FixRerollDice` faces come before every other
+card's, so the Guide's eight Omni replace the roll whatever the active character wears. With
+`skip_reroll` the change to `Dice` allows no seat and the roll goes straight to `PreMain`.
 
 ### Output
 
@@ -2131,9 +2145,18 @@ are emptied, as official `toClient` fills them only for their own controller; ev
 table is public. A played card opens its placement with a `CardUpdate` from the hand marked
 `revealed` (official `SHOW_STATE_SHOW_BOTH` in `GCGActionPlayCard`), which `render` never hides,
 so the opponent learns its id before the `RemoveCards` or `MoveCard` takes it from the hand.
+A `Discover` offer's cards, created outside every zone (`Zone::Removed`), show only to their
+owner in the same way, so the opponent learns neither the offer nor the pick (official 3.4 has no
+`Discover`; its `getCardShowStateByZoneType` hides a card outside the hand and table zones, and a
+new card starts `SHOW_STATE_HIDDEN`). Whether the 7.2 client draws the opponent's offer at all is
+not recovered. `TokenChange` goes to both sides unredacted, hand cards included, as official
+`GCGMsgTokenChange::toClient` fills it the same for every viewer.
 
 `DuelView` carries what `GCGDuel` needs: visible cards, both fields with zones, the viewer's dice
 and the opponent's dice count, phase, round, current controller, timers, the controller ids.
+Visible cards are every card outside the decks and `Zone::Removed`, plus the pending `Discover`
+offer (redacted as above), so a picker back mid-`Discover` gets the offered cards the history's
+`PhaseChange` names; official `fillDuelInfo` sends every card through `toClient`.
 
 ### AI (stage 4)
 
@@ -3376,3 +3399,32 @@ proves; 037 (duel play) and 074 (player side) have their own:
   placeholders resolved (declared values from `Gcg_DeclaredValueSet` included), and the wiki's
   effect text where the 7.2 text leaves a gap. The remaining cards (GCG-81) can be authored from
   it.
+- [11-29-2026] (12:59:44) H29-1 on `fix/gcg-engine-redact-hidden-henshin` (GCG-57): a Chasca
+  guest's drawn Shadowhunt Shell showed a blank card face in her hand. `render_msg` redacted the
+  opponent's hidden cards in `NewCard` and `CardUpdate` only, so the shell's `CardHenshin` to
+  its element card went out with its id, skills and `is_show`. A henshin of a hidden hand or deck
+  card now renders as a card back with no skills. Test
+  `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, seen failing first. In-game check
+  under GCG-57, not run.
+- [11-29-2026] (13:45:57) Review follow-up on `fix/gcg-engine-hidden-offer-redaction` (GCG-57): a
+  `Discover` offer's cards, created in `Zone::Removed` and sent as `NewCard`, reached the
+  opponent with their ids, so the opponent saw what the picker chose from. `redact` now hides
+  the opponent's unrevealed cards outside every zone as it hides hand and deck cards (official
+  3.4 has no `Discover`; a card outside the hand and table zones, and a new card, is
+  `SHOW_STATE_HIDDEN`). `TokenChange` on a hand card stays public, as official 3.4 sends it to
+  every viewer unchanged. Sweep of the other messages: `MoveCard`, `RemoveCards`, `AddCards`,
+  `SelectOnStage` and the PvE intentions carry guids only, a burned overflow draw shows only to
+  its owner, `CostRevise` is empty for the opponent, history renders through `render` and the
+  rejoin view leaves removed cards out. Test
+  `a_discover_offer_and_its_pick_show_only_to_the_picker`, seen failing first. In-game check
+  under GCG-57, not run.
+- [11-29-2026] (14:08:29) Review follow-up on `fix/gcg-engine-hidden-offer-redaction` (GCG-57):
+  `Duel::view` left out `Zone::Removed`, so a seat back mid-`Discover` got the offer's guids in
+  the history's `PhaseChange` but no card for them in `GCGDuel.card_list`. The view now keeps the
+  pending `Discover` offer and no other removed card, real ids for the picker and card backs for
+  the opponent; the rejoin path (`Room::ask`, `duel_snapshot`) builds `card_list` from the view
+  unchanged, and the pick goes through as a plain `OpDiscover`. Tests
+  `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent` (gcg-engine) and
+  `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick` (multi), seen failing
+  first. GCG-57's two-client check now names the condition card 332040's `Discover` needs. New
+  in-game check under GCG-57, not run.

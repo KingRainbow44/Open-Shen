@@ -12,7 +12,7 @@ use crate::ops::Operation;
 use crate::output::{Pack, Reason};
 use crate::phase::Awaiting;
 use crate::script::{CardMark, DeckSpot, Effect, Place, Side, Target};
-use crate::setup::{DeckList, DuelSetup, FirstHand, SeatKind, SeatSetup};
+use crate::setup::{DeckList, DuelMode, DuelSetup, FirstHand, SeatKind, SeatSetup};
 use crate::state::{Duel, Life, Zone};
 use crate::testing::{T0, create, give_omni, pass_round, run, set_hp, to_main};
 
@@ -71,6 +71,7 @@ fn table(catalog: &CardCatalog, ours: [u32; 3], theirs: [u32; 3]) -> Duel {
         first: FirstHand::Fixed(A),
         seats: [seat(ours), seat(theirs)],
         timers: None,
+        mode: DuelMode::default(),
     };
     let mut duel = Duel::new(catalog, setup, 1).unwrap();
     duel.start(catalog, T0);

@@ -2043,3 +2043,11 @@ each proves:
     uses 320002. The list now names the catalogue features.
   - DONE, the in-game items are recorded in `docs/CATALOGUE.md`; "run the full gate" is STALE
     and dropped: every branch runs it before it merges.
+- [11-29-2026] (12:41:30) On `feat/game-console-daily-refresh`: `daily::force_refresh`, the
+  console's `daily refresh` (034), runs `refresh`'s roll over with `boundaries` 1 and saves now's
+  boundary over a later one, then sends what `on_boundary` sends and runs the audit auto pass.
+  The later clock rule is unchanged: a login or the boundary timer still holds a later saved
+  boundary; only an operator's command clears it. `on_boundary` shares the new `roll_over` and
+  `announce_refresh` with it. Test
+  `a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once`, seen failing first.
+  In-game check under ACC-294, not run.

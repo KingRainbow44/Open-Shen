@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use open_shen_gcg_engine::ai::{self, AiTree};
 use open_shen_gcg_engine::{
-    CardCatalog, CardGuid, CardId, Controller, DeckId, DeckList, Duel, DuelSetup, DuelTime,
-    FirstHand, Operation, RuleId, SeatKind, SeatSetup,
+    CardCatalog, CardGuid, CardId, Controller, DeckId, DeckList, Duel, DuelMode, DuelSetup,
+    DuelTime, FirstHand, Operation, RuleId, SeatKind, SeatSetup,
 };
 use open_shen_resources::{GcgTables, PackDir, ResourcesConfig};
 
@@ -226,6 +226,7 @@ fn against(catalog: &CardCatalog, tables: &GcgTables, game: u32) -> DuelSetup {
             seat(SeatKind::Fixed, enemy),
         ],
         timers: None,
+        mode: DuelMode::default(),
     }
 }
 
@@ -383,6 +384,7 @@ fn the_starter_deck_mirror_runs_a_few_rounds() {
             seat(SeatKind::Built, starter()),
         ],
         timers: None,
+        mode: DuelMode::default(),
     };
 
     for seed in SEEDS {

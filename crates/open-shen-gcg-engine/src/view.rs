@@ -30,7 +30,7 @@ pub struct TimerView {
     pub deadline: DuelTime,
 }
 
-/// What `GCGDuel` needs for one viewer: every card outside the decks, both fields, the waits.
+/// What `GCGDuel` needs for one viewer: cards in hand, in play or on offer, both fields, waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuelView {
     pub viewer: Controller,
@@ -46,10 +46,18 @@ pub struct DuelView {
 
 impl Duel {
     pub fn view(&self, viewer: Controller) -> DuelView {
+        let offered = match &self.awaiting {
+            Awaiting::Discover { offered, .. } => offered.as_slice(),
+            _ => &[],
+        };
         let cards = self
             .cards
             .values()
-            .filter(|card| card.zone != Zone::Deck && card.zone != Zone::Removed)
+            .filter(|card| match card.zone {
+                Zone::Deck => false,
+                Zone::Removed => offered.contains(&card.guid),
+                _ => true,
+            })
             .map(|card| redact(self.snapshot(card.guid), viewer))
             .collect();
         let timers = Controller::ALL
@@ -127,6 +135,12 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
         Msg::CardUpdate { card } => Msg::CardUpdate {
             card: redact(card, viewer),
         },
+        Msg::CardHenshin { card, skills } => {
+            let card = redact(card, viewer);
+            let skills = if card.show { skills } else { Vec::new() };
+
+            Msg::CardHenshin { card, skills }
+        }
         Msg::DiceRoll {
             controller, count, ..
         } if controller != viewer => Msg::DiceRoll {
@@ -155,10 +169,11 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
     }
 }
 
-/// A card in the opponent's hand or deck shows as a card back unless it was revealed.
+/// The opponent's unrevealed card in hand, deck or outside every zone shows as a back.
 fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
-    let hidden =
-        card.controller != viewer && !card.revealed && matches!(card.zone, Zone::Hand | Zone::Deck);
+    let hidden = card.controller != viewer
+        && !card.revealed
+        && matches!(card.zone, Zone::Hand | Zone::Deck | Zone::Removed);
     if !hidden {
         return card;
     }
@@ -174,12 +189,15 @@ fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
     use crate::catalog::CardCatalog;
     use crate::dice::{Dice, Element};
+    use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::output::ActionKind;
-    use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started};
+    use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started, with_card};
 
     #[test]
     fn opponent_hand_cards_render_with_id_zero() {
@@ -222,6 +240,134 @@ mod tests {
             .count();
         assert_eq!(hidden, 5);
         assert_eq!(view.fields[1].hand.len(), 5);
+    }
+
+    #[test]
+    fn a_henshin_in_the_opponents_hand_renders_as_a_card_back() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let card = CardSnapshot {
+            guid: duel.field(Controller::B).hand[0],
+            id: TestCatalog::SUPPORT,
+            controller: Controller::B,
+            zone: Zone::Hand,
+            face: 0,
+            tokens: Vec::new(),
+            show: true,
+            revealed: false,
+        };
+        let skills = vec![SkillId(1)];
+        let henshin = Pack {
+            action: ActionKind::PlayCard,
+            controller: Some(Controller::B),
+            msgs: vec![Msg::CardHenshin {
+                card: card.clone(),
+                skills: skills.clone(),
+            }],
+        };
+
+        let seen_by_a = duel.render(&henshin, Controller::A);
+
+        let hidden = CardSnapshot {
+            id: CardId(0),
+            show: false,
+            ..card
+        };
+        let back = Msg::CardHenshin {
+            card: hidden,
+            skills: Vec::new(),
+        };
+        assert_eq!(seen_by_a.msgs, [back]);
+        assert_eq!(duel.render(&henshin, Controller::B), henshin);
+    }
+
+    /// A's two-card `Discover` event played and waiting on the pick, with the packs so far.
+    fn pending_discover() -> (CardCatalog, Duel, Vec<Pack>, Vec<CardGuid>) {
+        let (event, offers) = (900_020, [900_021, 900_022]);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021, 900022],
+            "offer": 2, "place": {"type": "Hand"}}]"#;
+        let catalog = offers
+            .into_iter()
+            .fold(CardCatalog::for_tests(), |catalog, offer| {
+                catalog.card(offer, GcgCardType::Event, &[], &[])
+            });
+        let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = duel.add_card(CardId(event), Controller::A, Zone::Hand);
+        duel.fields[0].hand.push(card);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        let packs = duel.apply(&catalog, Controller::A, play, T0).unwrap();
+
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+
+        (catalog, duel, packs, offered)
+    }
+
+    #[test]
+    fn a_discover_offer_and_its_pick_show_only_to_the_picker() {
+        let (catalog, mut duel, mut packs, offered) = pending_discover();
+        let pick = Operation::Discover { card: offered[0] };
+        packs.extend(duel.apply(&catalog, Controller::A, pick, T0).unwrap());
+
+        let new_cards = |viewer| -> Vec<CardSnapshot> {
+            packs
+                .iter()
+                .flat_map(|pack| duel.render(pack, viewer).msgs)
+                .filter_map(|msg| match msg {
+                    Msg::NewCard { card } => Some(card),
+                    _ => None,
+                })
+                .collect()
+        };
+        let seen_by_b = new_cards(Controller::B);
+        let seen_by_a = new_cards(Controller::A);
+
+        assert_eq!(seen_by_b.len(), 3);
+        assert!(
+            seen_by_b
+                .iter()
+                .all(|card| card.id == CardId(0) && !card.show)
+        );
+        assert_eq!(seen_by_a.len(), 3);
+        assert!(
+            seen_by_a
+                .iter()
+                .all(|card| card.id != CardId(0) && card.show)
+        );
+    }
+
+    #[test]
+    fn a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent() {
+        let (_, duel, _, offered) = pending_discover();
+
+        let removed = |view: &DuelView| -> Vec<CardSnapshot> {
+            view.cards
+                .iter()
+                .filter(|card| card.zone == Zone::Removed)
+                .cloned()
+                .collect()
+        };
+        let picker = removed(&duel.view(Controller::A));
+        let opponent = removed(&duel.view(Controller::B));
+
+        let guids = |cards: &[CardSnapshot]| cards.iter().map(|card| card.guid).collect::<Vec<_>>();
+        assert_eq!(guids(&picker), offered);
+        assert_eq!(guids(&opponent), offered);
+        assert!(picker.iter().all(|card| card.id != CardId(0) && card.show));
+        assert!(
+            opponent
+                .iter()
+                .all(|card| card.id == CardId(0) && !card.show)
+        );
     }
 
     #[test]

@@ -1,12 +1,13 @@
-//! Contents on another quest's state, the parent's quest vars and the global vars.
+//! Contents on another quest's or main's state, the parent's quest vars and the global vars.
 
 use std::cmp::Ordering;
 
 use open_shen_resources::QuestContent;
-use open_shen_types::QuestId;
+use open_shen_types::{MainQuestId, QuestId};
 
 use super::{ContentCx, ContentEvent, Step, first_is};
-use crate::api::state;
+use crate::api::{parent_state, state};
+use crate::state::ParentQuestState;
 use crate::vars::{parent_var, quest_global_var};
 
 /// `params[0]` names a quest, `params[1]` a state code.
@@ -54,6 +55,34 @@ pub(super) fn quest_state_not_equal(
 
 pub(super) fn quest_state_not_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     state_holds(cx, content, false)
+}
+
+/// `params[0]` names a main, `params[1]` a parent state code.
+fn named_main(content: &QuestContent) -> Option<(MainQuestId, i64)> {
+    let [main, want, ..] = content.params[..] else {
+        return None;
+    };
+    Some((MainQuestId(u32::try_from(main).ok()?), want))
+}
+
+/// Recovered: `QUEST_STATE_EQUAL` on a main's state instead of a quest's.
+pub(super) fn parent_quest_state_equal(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::ParentQuestState { main, state } = *event else {
+        return None;
+    };
+    let (named, want) = named_main(content)?;
+    (named == main && i64::from(state.code()) == want).then_some(Step::Set(1))
+}
+
+/// A main with no record reads `None`, as official `getQuestState` reads a quest without one.
+pub(super) fn parent_quest_state_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (main, want) = named_main(content)?;
+    let state = parent_state(cx.world, cx.player, main).unwrap_or(ParentQuestState::None);
+    (i64::from(state.code()) == want).then_some(1)
 }
 
 pub(super) fn add_quest_progress(
@@ -205,8 +234,6 @@ fn global_differs(cx: &ContentCx, content: &QuestContent) -> Option<bool> {
 mod tests {
     use open_shen_resources::QuestContentType;
 
-    use open_shen_types::MainQuestId;
-
     use super::*;
     use crate::api::state;
     use crate::gate::Gate;
@@ -354,5 +381,65 @@ mod tests {
             Some(Step::Set(1))
         );
         assert_eq!(quest_state_not_equal(&cx, &not_done, &finished), None);
+    }
+
+    #[test]
+    fn parent_quest_state_equal_moves_on_its_main_reaching_the_state() {
+        let harness = Harness::new();
+        let finished = content(
+            QuestContentType::ParentQuestStateEqual,
+            &[i64::from(MAIN.0), 1],
+        );
+        let changed = |main, state| ContentEvent::ParentQuestState { main, state };
+        let other = MainQuestId(MAIN.0 + 1);
+
+        assert_eq!(
+            parent_quest_state_equal(
+                &cx(&harness),
+                &finished,
+                &changed(MAIN, ParentQuestState::Finished)
+            ),
+            Some(Step::Set(1))
+        );
+        assert_eq!(
+            parent_quest_state_equal(
+                &cx(&harness),
+                &finished,
+                &changed(MAIN, ParentQuestState::Failed)
+            ),
+            None
+        );
+        assert_eq!(
+            parent_quest_state_equal(
+                &cx(&harness),
+                &finished,
+                &changed(other, ParentQuestState::Finished)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn parent_quest_state_equal_reads_an_absent_main_as_state_0() {
+        let running = content(
+            QuestContentType::ParentQuestStateEqual,
+            &[i64::from(MAIN.0), 0],
+        );
+        let finished = content(
+            QuestContentType::ParentQuestStateEqual,
+            &[i64::from(MAIN.0), 1],
+        );
+
+        let fresh = Harness::new();
+        assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &running), Some(1));
+        assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &finished), None);
+
+        let live = Harness::with_live_quest();
+        assert_eq!(parent_quest_state_equal_now(&cx(&live), &running), Some(1));
+        assert_eq!(parent_quest_state_equal_now(&cx(&live), &finished), None);
+
+        let done = Harness::with_finished_parent();
+        assert_eq!(parent_quest_state_equal_now(&cx(&done), &running), None);
+        assert_eq!(parent_quest_state_equal_now(&cx(&done), &finished), Some(1));
     }
 }

@@ -99,6 +99,7 @@ impl MatchService {
         unit.gcg = request.gcg.map(|deck| GcgUnit {
             deck: deck.deck,
             ai_deck: Some(deck.ai_deck_id).filter(|&id| id != 0),
+            game_id: deck.game_id,
             ai_after: None,
         });
         let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
@@ -299,6 +300,7 @@ impl MatchService {
         let Some(first) = members.first() else {
             return failed(Retcode::FAIL);
         };
+        let game_id = self.gcg_decks.get(first).map_or(0, |unit| unit.game_id);
         let ai_deck = match members {
             [alone] => self.gcg_decks.get(alone).and_then(|unit| unit.ai_deck),
             _ => None,
@@ -307,6 +309,7 @@ impl MatchService {
         let request = CreateGcgDuelReq {
             business_type: u32::try_from(GCGGameBusinessType::MATCH.0)
                 .expect("business types are positive"),
+            game_id,
             players,
             ai_deck: ai_deck.unwrap_or(0),
             ..CreateGcgDuelReq::default()

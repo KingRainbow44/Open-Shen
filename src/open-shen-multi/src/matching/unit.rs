@@ -67,6 +67,8 @@ pub(crate) struct Slot {
 pub(crate) struct GcgUnit {
     pub(crate) deck: Vec<u8>,
     pub(crate) ai_deck: Option<u32>,
+    /// The game its match plays; 0 is the default PvP game.
+    pub(crate) game_id: u32,
     pub(crate) ai_after: Option<Duration>,
 }
 

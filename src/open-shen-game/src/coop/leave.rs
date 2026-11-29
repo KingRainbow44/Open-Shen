@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::{
     Entity, HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind,
     emit, send,
 };
+use open_shen_player_core::team::{selected_avatars, share_grown_field};
 use open_shen_proto::game::player_quit_from_mp_notify::QuitReason;
 use open_shen_proto::game::{
     BackMyWorldReq, BackMyWorldRsp, ChangeWorldToSingleModeReq, ChangeWorldToSingleModeRsp,
@@ -228,7 +229,10 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
     let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     players.sort_unstable();
     for (_, player) in players {
-        grow_field(world, player);
+        let team = selected_avatars(world, player);
+        if let Some(grown) = grow_field(world, player, &team) {
+            share_grown_field(world, player, &grown);
+        }
     }
     finish_quit(world, key.owner);
 }
@@ -260,13 +264,14 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField, on_field};
     use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
 
-    use open_shen_ecs::prelude::{ActiveTeam, PlayerCard, WallClock, spawn_object};
+    use open_shen_ecs::prelude::{ActiveTeam, GameData, ObjectGuid, PlayerCard, WallClock};
     use open_shen_player_core::team::facts::WorldFacts;
+    use open_shen_player_core::team::{TeamId, TeamPreset, Teams};
     use open_shen_proto::game::PlayerPreEnterMpNotify;
     use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
     use open_shen_proto::game::player_pre_enter_mp_notify::State;
     use open_shen_proto::game::{EnterSceneReadyReq, PlayerLogoutReq, SceneInitFinishReq};
-    use open_shen_types::{EntityCategory, EntityId, Guid, UnixMillis};
+    use open_shen_types::{EntityCategory, EntityId, UnixMillis};
 
     use std::sync::Arc;
     use std::time::Duration;
@@ -280,6 +285,7 @@ mod tests {
     use crate::coop::judge::{Judgement, agree_slots, host_judges};
     use crate::coop::testing::{self, Coop, GUEST, HOST, NOW};
     use crate::runtime::testing::Sent;
+    use crate::seam::facts::tests::{ELECTRO, HYDRO, PYRO, PYRO_TWO, obtained, resonance_pack};
 
     const KEY: WorldKey = WorldKey {
         kind: WorldKind::Big,
@@ -423,10 +429,22 @@ mod tests {
 
     /// `HOST` with a four-avatar team, only the first two on the field and the first current.
     fn cut_host_field(world: &mut World) -> (Entity, Vec<Entity>) {
+        world.insert_resource(GameData(resonance_pack()));
         let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
-        let team: Vec<Entity> = (1..=4)
-            .map(|seq| spawn_object(world, host, Guid::new(HOST, seq)).unwrap())
-            .collect();
+        let team = obtained(world, host, &[PYRO, PYRO_TWO, HYDRO, ELECTRO]);
+        let preset = TeamPreset {
+            avatars: team
+                .iter()
+                .map(|avatar| world.get::<ObjectGuid>(*avatar).unwrap().0)
+                .collect(),
+            ..TeamPreset::default()
+        };
+        let teams = Teams {
+            presets: [(TeamId::FIRST, preset)].into(),
+            current: TeamId::FIRST,
+            ..Teams::default()
+        };
+        world.entity_mut(host).insert(teams);
         for (slot, avatar) in (0..).zip(&team[..2]) {
             let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(slot) + 1).unwrap();
             world

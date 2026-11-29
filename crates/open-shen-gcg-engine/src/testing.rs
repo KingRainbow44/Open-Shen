@@ -413,7 +413,7 @@ mod duels {
     use crate::output::{Msg, Pack};
     use crate::resolve::Action;
     use crate::script::{Effect, Place};
-    use crate::setup::{DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
+    use crate::setup::{DuelMode, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
     use crate::state::{Duel, Life};
     use crate::trigger::ScriptCtx;
 
@@ -491,6 +491,7 @@ mod duels {
             first: FirstHand::Fixed(Controller::A),
             seats: [seat.clone(), seat],
             timers: None,
+            mode: DuelMode::default(),
         }
     }
 

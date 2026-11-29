@@ -78,6 +78,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::expedition::KIND,
     crate::find_hilichurl::KIND,
     crate::fungus_fighter::KIND,
+    crate::gcg_festival::KIND,
     crate::gcg_pve::KIND,
     crate::hide_and_seek::KIND,
     crate::irodori::KIND,
@@ -184,7 +185,12 @@ mod tests {
     #[test]
     fn a_post_3_4_type_carries_the_code_the_7_2_client_recovery_gives() {
         let codes = open_shen_proto::client_codes(CLIENT_VERSION);
-        for later in [NewActivityType::LeyLineChallenge, NewActivityType::GcgPve] {
+        let later_types = [
+            NewActivityType::LeyLineChallenge,
+            NewActivityType::GcgPve,
+            NewActivityType::GcgFestival,
+        ];
+        for later in later_types {
             let name = TypeName::Unknown(later.excel_name().into());
 
             assert_eq!(client_code(&name, codes), Some(later.code()), "{later:?}");

@@ -1197,6 +1197,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] plan 080 (human answer 2026-11-28): a row rebuilt from a recording is now
   `source: Captured`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
   read `Captured`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
+- [11-29-2026] plan 059 (L29 note): 400809 (main 4008) finishes on `FINISH_PLOT` 400809,
+  `TEAM_DEAD` and `LEAVE_SCENE_RANGE` with no `finishCondComb` in the 7.2 data or the seed, and
+  official 3.4 has no row for it, so it reads AND and a team wipe alone moves only its counter.
+  Recoverable per step as for B7: one counter's `QuestProgressUpdateNotify` (down, 4955) with a
+  `QuestListUpdateNotify` (down, 24303) finishing 400809 in the same burst means `LOGIC_OR`.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -4258,3 +4263,39 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `region_config_id`, the one equal to the group id `region_group_id`; one recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-29-2026]` plan 009, `docs/proto-v72-recovery-batch-11-29`.
+
+### GCG Heated Battle Mode rules
+
+- **Plans:** `074_FEATURE_GCG.md` ("Heated Battle Mode"; `open-shen-feature-gcg` `festival.rs`),
+  `076_GCG_ENGINE.md` (`DuelMode`), `037_MULTI_MATCH_MP.md` (multi's `gcg/create.rs`
+  `duel_mode`).
+- **Missing:**
+  - `GCGMatchExcelConfigData`'s server columns for the festival match ids 101 to 125 (3.4 names
+    `game_id`, `ai_game_id`, `punish_time_list`, the score columns): the 7.2 table holds 101 and
+    102 with only their id and lacks 103 to 125, so `check_can_match` refuses those with `FAIL`,
+    and Open Shen picks the game as the one whose `modeType` is the festival row's.
+  - Which mode cards official puts in play at a festival duel's start, for whom, and what their
+    skills do: `Card_Rule_5102011`, `5102021`, `5102031` (Practice), `5103011`, `5103012`,
+    `5103021` (Reinforcements), `5104011`, and `Effect_Fix_Paimon_4`, `Effect_Fix_Paimon_8`,
+    `Effect_Fix_Random_4`. Only Omnipotent Guide is built, placing 510101 on both sides with
+    `Effect_Fix_Paimon_8` read from its card text.
+- **Why server-side:** the client's match table carries only ids, and card scripts are the
+  server's (`079#gcg-skill-configs`); the client shows whatever cards the duel snapshot holds.
+- **Packets:**
+  - `PlayerStartMatchReq` (up, 20106) and `PlayerStartMatchRsp` (down, 21663): queueing from the
+    festival page, with the schedule's `match_id`; `PlayerMatchSuccNotify` (down, 20579) and
+    `PlayerGCGMatchConfirmNotify` (down, 37) for the formed team.
+  - `GCGGameBriefDataNotify` (down, 8691): the formed duel's game id and business type.
+  - `GCGAskDuelRsp` (down, 27205): the duel snapshot, with each side's combat statuses and
+    character statuses at the start (the mode cards, hidden ones included).
+  - `GCGMessagePackNotify` (down, 24089): each round's rolls, cost revisions (`CostRevise`) and
+    card plays under the mode, and the turn after a defeat in Reinforcements.
+  - `PlayerGCGMatchDismissNotify` (down, 23926): a refused festival match, for its punish times.
+- **Derivation:** the brief's game id per match id gives the match row's game; the snapshot names
+  the cards each mode places and on whom; the packs around each mode's rule (the roll's faces,
+  the revised costs once per round, the second action after a defeat) give the scripts' triggers
+  and effects. One recording per mode, a few duels each; the dismiss after refusals gives the
+  punish times as `079#gcg-match-punish-times` does.
+- **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
+  scripts only through their effects.
+- **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
