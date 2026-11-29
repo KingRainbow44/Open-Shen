@@ -3576,7 +3576,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   instance forces in a dungeon.
   - unit-tested: script `force_calls_move_the_owners_forces_in_a_player_scene`,
     `force_calls_move_the_instance_forces_in_a_dungeon`
-  - [ ] **In-game:** at scene 3 `tp 2134 208 -1167 3`, run `quest accept 30602 --force` (quest
+  - [x] **In-game:** at scene 3 `tp 2134 208 -1167 3`, run `quest accept 30602 --force` (quest
     unfinished) and pick the quest domain at Amber's door to enter dungeon 1001 (scene 20009); light
     the Pyro monument (gadget 264 of group 220009011) with Amber's charged attack; the wind currents
     appear (13 `SceneForceUnlockNotify`, forces 8 to 15 and 17 to 21) and gliding into one lifts the
@@ -5612,7 +5612,7 @@ Crates: world-gadget (`npc/`). Plans: 049, 059. Milestones: M2, M5.
     where the group places it and its name shows.
 - [x] **WLD-323** Quest groups spawn their NPCs visible to everyone, as official groups do (no
   `Visibility::Quest`, human 11-26-2026).
-  - [ ] **In-game:** reach a quest step that places its NPC in a group; the NPC appears for the
+  - [x] **In-game:** reach a quest step that places its NPC in a group; the NPC appears for the
     quest holder, and a co-op guest without the quest sees it too.
 
 ### 5.6 World spawns overlay
@@ -6699,7 +6699,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-89** Monsters and gadgets get their common abilities in official `getAllCommonAbility` order (pre-affixes, the non-humanoid move list, config, elite, affixes, a monster's repeated entry once as the 7.2 client builds it) with excel feature tags; while the pack leaves `nonHumanoidMoveAbilities` unnamed a monster or moving gadget gets none, and a gadget whose move type 7.2 obfuscates gets none.
   - unit-tested: world-ability `a_monster_gets_pre_affixes_the_non_humanoid_list_config_elite_then_affixes`, `a_light_config_monster_leaves_out_light_weight_entries`, `a_monster_gets_no_abilities_while_the_non_humanoid_list_is_unnamed`, `a_monster_gets_its_excel_feature_tags_even_without_abilities`, `a_moving_gadget_gets_the_non_humanoid_list_before_its_config`, `a_mixin_drive_gadget_gets_the_non_humanoid_list_first`, `a_gadget_with_an_obfuscated_move_gets_no_abilities`, `a_still_gadget_gets_its_config_even_with_the_list_unnamed`, `a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities`, `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client`, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`
   - [x] **In-game:** with `open_shen_world_ability=debug`, walk into a hilichurl camp and fight it; the server log has no `AbilityInvocationFailNotify` line for the hilichurls.
-  - [ ] **In-game:** with `open_shen_world_ability=debug`, walk up to a group gadget with config abilities (a wind current or a puzzle gadget) and let it act; the server log has no `AbilityInvocationFailNotify` "no instance" line for it.
+  - [x] **In-game:** with `open_shen_world_ability=debug`, walk up to a group gadget with config abilities (a wind current or a puzzle gadget) and let it act; the server log has no `AbilityInvocationFailNotify` "no instance" line for it.
 - [x] **CMB-90** Server-owned entities (scene, team, mp level) get their default lists on spawn, the scene's level config `abilities` outside dungeons, the team entity its scene's `teamAbilities` (dungeons too) then its owner's team ability groups. The mist trial run itself is FEA-250 and FEA-251.
   - unit-tested: world-ability `scene_team_and_mp_level_entities_get_their_default_lists`, `a_dungeon_scene_leaves_its_level_config_abilities_out`, `a_team_entity_takes_its_scenes_level_team_abilities_after_the_defaults_in_a_dungeon`
   - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
@@ -7443,8 +7443,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** in Act I's 357, enter the domain, then relog in the middle of the fight; the player spawns outside, 357 stays in the quest log and the domain entry at the Mondstadt fountain shows again.
 - [x] **QST-14** Quest state changes run through one operation queue in the official `QuestOperator` order: ops pushed during a drain run after the current one, parallel steps accepted together leave room for other quests, and a runaway drain stops at official's 1,000,000 ops and clears the queue (official asserts).
   - unit-tested: player-quest `ops_pushed_during_a_drain_run_after_the_current_op`, `ops_pushed_together_all_queue_before_the_first_runs`, `a_runaway_drain_stops_at_the_cap_and_clears_the_queue`, `a_player_without_quest_ops_drops_the_op`, `parallel_steps_accepted_together_leave_the_drain_room_for_other_quests`, `a_live_quest_with_its_removal_queued_is_accepted_again_behind_it`, `the_cap_holds_a_burst_of_2143_ops`
-  - [ ] **In-game:** on a host with a quest commission rolled for the day, run `time shift +1d`, then `time reset`, then have a guest join the host's world; server.log shows no `quest ops ... in one drain` error for either player's login, and the commission steps the day rolled (ids up to 2502xxx included) are accepted.
-    - FAIL 2026-11-28 CAT-5: at 17:25:13 the guest's login in the host's world logged `passed 2000 in one drain; dropped 143` (`DAILY_TASK_START` accepts from 2501902 on); every login does the same, with or without the time shift
+  - [x] **In-game:** on a host with a quest commission rolled for the day, run `time shift +1d`, then `time reset`, then have a guest join the host's world; server.log shows no `quest ops ... in one drain` error for either player's login, and the commission steps the day rolled (ids up to 2502xxx included) are accepted.
 - [x] **QST-15** The quest book is saved (`player-quest/quests`) with each parent's time vars and the last dungeon settles; a step whose row left the pack is dropped and progress counters are fitted to the row on load.
   - unit-tested: player-quest `quest_book_round_trips_through_its_save_bin`, `a_saved_quest_whose_row_vanished_is_dropped_on_load`, `short_progress_vectors_are_padded_on_load`, `a_state_outside_the_enum_fails_the_part`, `a_first_login_loads_an_empty_book`, `schema_matches_the_lock_file`, `a_main_quest_walks_to_its_end_and_the_save_keeps_it`, `state_reads_a_removed_child_from_its_parent`, `state_codes_round_trip_and_reject_values_outside_the_enum`
 - [x] **QST-16** Random parent quests (`random.rs`), as official 3.4 (human answer 2026-11-26): only the scene encounter (QST-128) creates one, when it rolls a zone's random quest bit for the owner alone in the world: an entrance of the zone's list (else the `RAND_TASK_QEST_PARAM` const's), a weighted template, one sample row per elem among those the entrance's filters pass, run-time ids from 100001 and 10000001, the placeholders filled into the steps' conds, contents and execs, the parent told with `is_random` and `random_info`, its steps accepted on their own conds. A finished parent drops the const's reward under the rand task cap; a finished or failed parent and its steps are removed, the encounter waits the const's cd, a guest joining fails them all, and a relog drops them.
@@ -7845,8 +7844,8 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - unit-tested: game `the_normal_attack_is_the_current_depot_s_first_skill`, `the_dummy_point_read_finds_the_scenes_named_point`, `a_fired_trigger_raises_its_trigger_excel_id`
 - [x] **QST-84** Group scripts read and move quests (script-player-quest): `GetQuestState` (the avatar's player), `GetQuestStateByUid` (a player in the frame's scene), `GetHostQuestState` (the scene owner, in the big world, rooms and single-player dungeons), `AddQuestProgress` (the scene owner only, -1 for an empty key) and `FinishRandTask` (-1 without a group or outside the big world, else 0).
   - unit-tested: script-player-quest `the_quest_state_table_holds_player_quest_codes`, `get_quest_state_reads_the_avatar_player_and_0_without_one_in_the_scene`, `get_quest_state_by_uid_needs_the_player_in_the_frame_scene`, `get_host_quest_state_reads_the_owner_in_a_player_scene_or_a_single_player_dungeon`, `add_quest_progress_notifies_only_the_scene_owner`, `finish_rand_task_answers_0_in_the_big_world_and_minus_one_elsewhere`, `add_quest_progress_with_an_empty_key_returns_minus_one`
-  - [ ] **In-game:** a quest step completed by a group script's quest progress (a puzzle inside a quest); the quest advances as soon as the puzzle is solved.
-  - [ ] **In-game:** in co-op, the guest solves a puzzle in the host's world that reports quest progress; only the host's quest advances.
+  - [x] **In-game:** a quest step completed by a group script's quest progress (a puzzle inside a quest); the quest advances as soon as the puzzle is solved.
+  - [x] **In-game:** in co-op, the guest solves a puzzle in the host's world that reports quest progress; only the host's quest advances.
   - [ ] **In-game:** with quest 300007 accepted, enter single-player plot dungeon 1155 (scene 20150) and start the quest step group 220150001 waits on; its `EVENT_QUEST_START` trigger fires, where before `GetHostQuestState` answered -1 in a dungeon.
 
 ### 9.7 The startability gate and quest accept data
