@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
 use open_shen_proto::game::{RoleCombatCurLevel, RoleCombatLevel};
-use open_shen_resources::{MultiTable, RoleCombatActRow};
+use open_shen_resources::{MultiTable, RoleCombatActRollRow, RoleCombatActRow, Table};
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
 use crate::cast::CastSource;
@@ -135,14 +135,52 @@ fn cast_slot(
     })
 }
 
-/// The first row of the run's season, difficulty and `act_index` that names a dungeon.
+/// The row of the act's rolled level when it names a dungeon, else the first row that does.
 pub(crate) fn act_row<'a>(
     acts: &'a MultiTable<RoleCombatActRow>,
     run: &Run,
     act_index: u32,
 ) -> Option<&'a RoleCombatActRow> {
     let key = (run.schedule.0, run.difficulty.0, act_index);
-    acts.get(key).iter().find(|act| act.dungeon_id.is_some())
+    let mut enterable = acts.get(key).iter().filter(|act| act.dungeon_id.is_some());
+    let first = enterable.clone().next();
+    let rolled = run
+        .rolled_level(act_index)
+        .and_then(|level| enterable.find(|act| act.level_id == level));
+
+    rolled.or(first)
+}
+
+/// Each act with a row rolls, by weight, one of its roll row's levels whose row names a dungeon.
+pub(crate) fn roll_levels(
+    acts: &MultiTable<RoleCombatActRow>,
+    rolls: &Table<RoleCombatActRollRow>,
+    run: &Run,
+    rng: &mut WorldRng,
+) -> Vec<u32> {
+    let mut levels = Vec::new();
+    for act_index in 1.. {
+        let key = (run.schedule.0, run.difficulty.0, act_index);
+        let rows = acts.get(key);
+        if !rows.iter().any(|act| act.dungeon_id.is_some()) {
+            break;
+        }
+
+        let enterable = |level_id| {
+            rows.iter()
+                .any(|act| act.level_id == level_id && act.dungeon_id.is_some())
+        };
+        let weighted: Vec<(u32, u32)> = rolls
+            .get(key)
+            .into_iter()
+            .flat_map(|roll| &roll.levels)
+            .filter(|level| enterable(level.level_id))
+            .map(|level| (level.level_id, level.weight))
+            .collect();
+        levels.push(rng.pick_weighted(&weighted).copied().unwrap_or(0));
+    }
+
+    levels
 }
 
 fn dungeon_of_act(
@@ -191,9 +229,12 @@ pub(crate) fn cur_level(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_proto::game::RoleCombatAvatarPick;
     use open_shen_proto::game::RoleCombatSelectAvatarReq;
     use open_shen_proto::game::role_combat_avatar_pick::Detail;
+    use open_shen_resources::RoleCombatRollLevel;
     use open_shen_types::SceneId;
 
     use super::*;
@@ -330,6 +371,95 @@ mod tests {
 
         assert_eq!(act_coin(&paying), 150);
         assert_eq!(act_coin(&act(31, 1, Some(149))), 0);
+    }
+
+    fn rolled_acts() -> MultiTable<RoleCombatActRow> {
+        let level = |act_index, level_id, dungeon_id| RoleCombatActRow {
+            level_id,
+            ..act(31, act_index, dungeon_id)
+        };
+        acts(vec![
+            level(1, 901, Some(149)),
+            level(1, 911, Some(150)),
+            level(1, 921, None),
+            level(2, 902, Some(151)),
+        ])
+    }
+
+    fn roll(act_index: u32, levels: &[(u32, u32)]) -> RoleCombatActRollRow {
+        let level = |&(level_id, weight)| RoleCombatRollLevel { level_id, weight };
+        RoleCombatActRollRow {
+            schedule_id: 31,
+            difficulty_id: 127,
+            act_index,
+            levels: levels.iter().map(level).collect(),
+        }
+    }
+
+    fn rolls(rows: Vec<RoleCombatActRollRow>) -> Table<RoleCombatActRollRow> {
+        Table::from_rows("rolls", rows).unwrap()
+    }
+
+    #[test]
+    fn an_act_rolls_only_a_weighted_level_whose_row_names_a_dungeon() {
+        let weights = [(901, 0), (911, 4), (921, 9), (999, 9)];
+        let rolls = rolls(vec![roll(1, &weights)]);
+
+        for seed in 0..32 {
+            let mut rng = WorldRng::from_seed(seed);
+
+            let levels = roll_levels(&rolled_acts(), &rolls, &run(), &mut rng);
+
+            assert_eq!(levels, [911, 0], "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn an_act_rolls_each_of_its_weighted_levels() {
+        let rolls = rolls(vec![roll(1, &[(901, 1), (911, 1)]), roll(2, &[(902, 1)])]);
+
+        let mut seen = BTreeSet::new();
+        for seed in 0..64 {
+            let mut rng = WorldRng::from_seed(seed);
+            seen.insert(roll_levels(&rolled_acts(), &rolls, &run(), &mut rng));
+        }
+
+        assert_eq!(seen, BTreeSet::from([vec![901, 902], vec![911, 902]]));
+    }
+
+    #[test]
+    fn without_roll_rows_or_another_run_s_rolls_nothing_is_rolled() {
+        let other = RoleCombatActRollRow {
+            difficulty_id: 126,
+            ..roll(1, &[(911, 1)])
+        };
+        let mut rng = WorldRng::from_seed(1);
+
+        let none = roll_levels(&rolled_acts(), &rolls(Vec::new()), &run(), &mut rng);
+        let others = roll_levels(&rolled_acts(), &rolls(vec![other]), &run(), &mut rng);
+        let no_acts = roll_levels(&acts(Vec::new()), &rolls(Vec::new()), &run(), &mut rng);
+
+        assert_eq!((none, others), (vec![0, 0], vec![0, 0]));
+        assert!(no_acts.is_empty());
+    }
+
+    #[test]
+    fn the_rolled_level_s_row_is_the_act_s_and_an_unknown_one_falls_back_to_the_first() {
+        let acts = rolled_acts();
+        let mut rolled = run();
+        rolled.levels = vec![911, 999];
+        let mut gone = run();
+        gone.levels = vec![921];
+
+        let level = |run: &Run, act_index| act_row(&acts, run, act_index).map(|row| row.level_id);
+
+        assert_eq!(
+            (level(&rolled, 1), level(&rolled, 2)),
+            (Some(911), Some(902))
+        );
+        assert_eq!((level(&gone, 1), level(&run(), 1)), (Some(901), Some(901)));
+        assert_eq!(dungeon_of_act(&acts, &rolled, 1), Some(DungeonId(150)));
+        assert_eq!(cur_level(&acts, &rolled), cur(911));
     }
 
     fn level(level_id: u32, is_finish: bool) -> RoleCombatLevel {

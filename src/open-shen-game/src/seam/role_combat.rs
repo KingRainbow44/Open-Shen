@@ -312,6 +312,7 @@ mod tests {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
             acts: MultiTable::from_rows("acts", acts),
+            act_rolls: Table::default(),
         });
 
         let dungeon = |id, scene_id, dungeon_type: &str| DungeonRow {
