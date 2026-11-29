@@ -304,6 +304,7 @@ message OfflineOp {
 message GrantItems {
   repeated open_shen.common.ItemCount items = 1;
   uint32 reason = 2;              // the ActionReason the grant is logged under
+  uint32 item_limit_type = 3;     // the ItemLimitType the grant counts against, 0 none (055)
 }
 message SendMailOp { MailBody mail = 1; }   // 036's MailBody, items included
 message AuditResult {

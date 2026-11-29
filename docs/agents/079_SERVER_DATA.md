@@ -1606,6 +1606,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and on the other six adds client-only conds the official row leaves out. The packets above
   still settle it: a cond of the range that never shows in a recorded activity's
   `meet_cond_list` or `ActivityCondStateChangeNotify` while its items hold is not in the group.
+- `[11-28-2026]` 062: score rewards read `NewActivityItemLimitData`'s reward column from the
+  optional `Server/NewActivityItemLimit` (018), not yet seeded. Seeded from the official 3.4
+  rows it covers 3.4's activity types only; newer types stay uncapped.
 
 ### Sign-in, bonus and op activity schedules
 
