@@ -26,6 +26,7 @@ use crate::server::activity_cond_server::{
     ActivityCondDefaultState, ActivityCondExec, apply_cond_server_rows,
 };
 use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
+use crate::server::activity_item_limit::{ActivityItemLimits, activity_item_limits};
 use crate::server::activity_schedule::ActivityScheduleRow;
 use crate::table::{MultiTable, Row, Table};
 
@@ -74,6 +75,7 @@ const DAY_EXEC_OVERLAY: &str = "Server/NewActivityExec.json";
 const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.json";
 const COND_SERVER_OVERLAY: &str = "Server/NewActivityCondExcelConfigData.json";
 const SCHEDULE_OVERLAY: &str = "Server/ActivitySchedule.json";
+const ITEM_LIMIT_OVERLAY: &str = "Server/NewActivityItemLimit.json";
 
 macro_rules! new_activity_enum {
     (
@@ -1007,6 +1009,8 @@ pub struct ActivityTables {
     pub day_execs: MultiTable<ActivityDayExec>,
     /// Empty when the pack has no `Server/ActivitySchedule.json`; read by multi's calendar.
     pub schedules: Table<ActivityScheduleRow>,
+    /// Empty when the pack has no `Server/NewActivityItemLimit.json`.
+    pub item_limits: ActivityItemLimits,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub sales: Table<ActivitySaleRow>,
@@ -1049,6 +1053,12 @@ impl ActivityTables {
                 errors.push(error);
                 Table::default()
             });
+        let item_limits = read_rows(pack, ITEM_LIMIT_OVERLAY, Presence::Optional)
+            .and_then(|rows| activity_item_limits(ITEM_LIMIT_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                ActivityItemLimits::default()
+            });
 
         let tables = Self {
             activities,
@@ -1081,6 +1091,7 @@ impl ActivityTables {
             op_activity_bonuses: table(pack, OP_ACTIVITY_BONUS_EXCEL, &mut errors),
             day_execs,
             schedules: table(pack, SCHEDULE_OVERLAY, &mut errors),
+            item_limits,
             fleur_fair_dungeons,
             irodori_flower_themes: table(pack, IRODORI_FLOWER_THEME_EXCEL, &mut errors),
             sales,
