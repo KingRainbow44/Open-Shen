@@ -7,9 +7,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     GCGPickConfirmReq, GCGPickDetailNotify, GCGPickDetailReq, GCGPickFinishNotify,
     GCGPickGiveUpReq, GCGPickInfoNotify, GCGPickPlayerInfo, GCGPickRoundInfo,
-    GCGPickRoundInfoUpdateNotify, GCGPickSelectNotify, GCGPickSelectReq,
+    GCGPickRoundInfoUpdateNotify, GCGPickSelectNotify, GCGPickSelectReq, OnlinePlayerInfo,
 };
-use open_shen_resources::{GcgPickDraftRow, GcgPickRoundRow, GcgPickSource, GcgPicker, GcgTables};
+use open_shen_resources::{
+    GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
+    GcgTables,
+};
 use open_shen_types::{PointId, Retcode, Uid};
 use tracing::{debug, warn};
 
@@ -22,12 +25,15 @@ pub const AI_SEAT: Uid = Uid(0);
 const BOTH_PICK: Uid = Uid(0);
 const FIRST: usize = 0;
 const SECOND: usize = 1;
+const EDITION_BLOCK: u32 = 1000;
+/// Blocks 501 and 502 hold ten card decks of no Heated Battle Mode edition.
+const LAST_EDITION_BLOCK: u32 = 499;
 
 /// How a draft's rules are found in `Server/GCGPickDraft.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DraftKey {
-    /// A matched Heated Battle Mode draft.
-    Match(u32),
+    /// A matched Heated Battle Mode draft and the festival game it plays.
+    Match { match_id: u32, game_id: u32 },
     /// A journey stage's level game, with no match.
     Game(u32),
 }
@@ -80,12 +86,17 @@ pub struct Candidate {
     pub weight: u32,
 }
 
-/// The draft's rules for `key`, refused as a closed feature when they cannot run.
-pub fn find_rule(tables: &GcgTables, key: DraftKey) -> Result<&GcgPickDraftRow, PickError> {
+/// The overlay's rules for `key`, else the wiki draft for a match; closed when they cannot run.
+pub fn find_rule(tables: &GcgTables, key: DraftKey) -> Result<GcgPickDraftRow, PickError> {
     let mut rows = tables.pick_drafts.iter();
     let row = match key {
-        DraftKey::Match(match_id) => rows.find(|row| row.match_id == match_id),
-        DraftKey::Game(game_id) => rows.find(|row| row.match_id == 0 && row.game_id == game_id),
+        DraftKey::Match { match_id, game_id } => rows
+            .find(|row| row.match_id == match_id)
+            .cloned()
+            .or_else(|| wiki_draft(tables, match_id, game_id)),
+        DraftKey::Game(game_id) => rows
+            .find(|row| row.match_id == 0 && row.game_id == game_id)
+            .cloned(),
     };
     let row = row.ok_or(PickError::NoRule(key))?;
 
@@ -95,11 +106,7 @@ pub fn find_rule(tables: &GcgTables, key: DraftKey) -> Result<&GcgPickDraftRow, 
     if BusinessType::from_wire(row.business_type).is_none() {
         return Err(PickError::NoDuelKind(row.business_type));
     }
-    let pool = tables
-        .pick_groups
-        .iter()
-        .filter(|group| group.weight > 0)
-        .count();
+    let pool = draw_pool(tables, &row.candidates).len();
     if pool < size(row.candidates.count) {
         let count = row.candidates.count;
         return Err(PickError::PoolTooSmall { pool, count });
@@ -108,19 +115,88 @@ pub fn find_rule(tables: &GcgTables, key: DraftKey) -> Result<&GcgPickDraftRow, 
     Ok(row)
 }
 
-/// `count` pick groups, no repeats, each by its own weight.
-pub fn draw_candidates(tables: &GcgTables, count: u32, rng: &mut WorldRng) -> Vec<Candidate> {
-    let mut pool: Vec<Candidate> = tables
+/// Heated Battle Mode's draft as the Fandom wiki gives it, over the newest edition's groups.
+pub fn wiki_draft(tables: &GcgTables, match_id: u32, game_id: u32) -> Option<GcgPickDraftRow> {
+    let newest = tables
         .pick_groups
         .iter()
+        .map(|group| edition_block(group.id))
+        .filter(|&block| is_character_block(block) && block <= LAST_EDITION_BLOCK)
+        .max()?;
+    let seen: Vec<GcgPickSeen> = tables
+        .pick_groups
+        .iter()
+        .filter(|group| (newest..=newest + 1).contains(&edition_block(group.id)))
+        .map(|group| GcgPickSeen {
+            id: group.id,
+            drafts: 0,
+        })
+        .collect();
+
+    let round = |round, picker, pick_num| GcgPickRoundRow {
+        round,
+        picker,
+        pick_num,
+        duration_s: None,
+    };
+    let rounds = vec![
+        round(1, GcgPicker::First, 1),
+        round(2, GcgPicker::Second, 2),
+        round(3, GcgPicker::First, 2),
+        round(4, GcgPicker::Second, 1),
+    ];
+    let candidates = GcgPickCandidates {
+        source: GcgPickSource::PickGroup,
+        count: u32::try_from(seen.len()).unwrap_or(u32::MAX),
+        seen,
+    };
+
+    Some(GcgPickDraftRow {
+        business_type: u32::try_from(BusinessType::Match.wire().0).unwrap_or_default(),
+        game_id,
+        match_id,
+        rounds,
+        candidates,
+        drafts: 0,
+    })
+}
+
+/// Pick group ids count editions in thousands: 171101 is edition block 171.
+fn edition_block(id: u32) -> u32 {
+    id / EDITION_BLOCK
+}
+
+/// An edition's characters sit in a block ending in 1, its monsters in the next block.
+fn is_character_block(block: u32) -> bool {
+    block % 10 == 1
+}
+
+/// The pick groups a draft draws from: its `seen` ids when it lists any, else every group.
+fn draw_pool(tables: &GcgTables, candidates: &GcgPickCandidates) -> Vec<Candidate> {
+    let listed =
+        |id: u32| candidates.seen.is_empty() || candidates.seen.iter().any(|seen| seen.id == id);
+
+    tables
+        .pick_groups
+        .iter()
+        .filter(|group| group.weight > 0 && listed(group.id))
         .map(|group| Candidate {
             id: group.id,
             weight: group.weight,
         })
-        .collect();
+        .collect()
+}
+
+/// `count` candidates of the draft's pool, no repeats, each by its own weight.
+pub fn draw_candidates(
+    tables: &GcgTables,
+    candidates: &GcgPickCandidates,
+    rng: &mut WorldRng,
+) -> Vec<Candidate> {
+    let mut pool = draw_pool(tables, candidates);
 
     let mut drawn = Vec::new();
-    while drawn.len() < size(count) {
+    while drawn.len() < size(candidates.count) {
         let Some(candidate) = take_weighted(&mut pool, rng) else {
             break;
         };
@@ -421,6 +497,8 @@ struct PickRoom {
     business: BusinessType,
     game_id: GameId,
     match_id: u32,
+    /// The human seats' cards; the 7.2 client tells its own from the other's by uid.
+    players: Vec<OnlinePlayerInfo>,
     timer: Option<TimerId>,
 }
 
@@ -438,9 +516,10 @@ pub fn open(world: &mut World, player: Entity, uid: Uid, key: DraftKey) -> Resul
 
     let business = BusinessType::from_wire(rule.business_type);
     let business = business.ok_or(PickError::NoDuelKind(rule.business_type))?;
+    let card = world.get::<PlayerCard>(player).map(|card| card.0.clone());
     let now_s = now_s(world);
     let mut rng = world.resource_mut::<WorldRng>();
-    let candidates = draw_candidates(data.gcg(), rule.candidates.count, &mut rng);
+    let candidates = draw_candidates(data.gcg(), &rule.candidates, &mut rng);
     let draft = PickDraft::new(
         rule.rounds.clone(),
         candidates,
@@ -453,6 +532,7 @@ pub fn open(world: &mut World, player: Entity, uid: Uid, key: DraftKey) -> Resul
         business,
         game_id: GameId(rule.game_id),
         match_id: rule.match_id,
+        players: card.into_iter().collect(),
         timer: None,
     };
 
@@ -689,6 +769,7 @@ fn detail_notify(room: &PickRoom) -> GCGPickDetailNotify {
         match_id: room.match_id,
         first_hand_uid: room.draft.seats()[FIRST].0,
         business_type: room.business.wire(),
+        player_info_list: room.players.clone(),
         ..GCGPickDetailNotify::default()
     }
 }
@@ -702,7 +783,7 @@ mod tests {
         GCGPickRoundInfoUpdateNotify,
     };
     use open_shen_resources::{
-        GcgPickCandidates, GcgPickGroupRow, GcgPickSource, GcgPicker, Table,
+        GcgPickCandidates, GcgPickGroupRow, GcgPickSeen, GcgPickSource, GcgPicker, Table,
     };
     use open_shen_types::UnixMillis;
 
@@ -911,7 +992,13 @@ mod tests {
         let groups = vec![group(1, 100), group(2, 100), group(3, 0), group(4, 1500)];
         tables.pick_groups = Table::from_rows("groups", groups).unwrap();
 
-        let drawn = draw_candidates(&tables, 3, &mut rng());
+        let candidates = GcgPickCandidates {
+            source: GcgPickSource::PickGroup,
+            count: 3,
+            seen: Vec::new(),
+        };
+
+        let drawn = draw_candidates(&tables, &candidates, &mut rng());
 
         let mut ids: Vec<u32> = drawn.iter().map(|candidate| candidate.id).collect();
         ids.sort_unstable();
@@ -957,7 +1044,11 @@ mod tests {
     fn a_match_draft_is_found_by_match_id_and_a_journey_one_by_game_id() {
         let tables = tables_with(vec![rule(2, 7001, 41, 6), rule(13, 8101, 0, 6)], 6);
 
-        let matched = find_rule(&tables, DraftKey::Match(41)).unwrap();
+        let key = DraftKey::Match {
+            match_id: 41,
+            game_id: 7001,
+        };
+        let matched = find_rule(&tables, key).unwrap();
         let journey = find_rule(&tables, DraftKey::Game(8101)).unwrap();
 
         assert_eq!(matched.game_id, 7001);
@@ -976,13 +1067,20 @@ mod tests {
         let big = rule(2, 1, 43, 7);
         let tables = tables_with(vec![unknown, gm, big], 6);
 
-        let errors =
-            [40, 41, 42, 43].map(|id| find_rule(&tables, DraftKey::Match(id)).unwrap_err());
+        let key = |match_id| DraftKey::Match {
+            match_id,
+            game_id: 1,
+        };
+        let mut errors: Vec<PickError> = [41, 42, 43]
+            .into_iter()
+            .map(|id| find_rule(&tables, key(id)).unwrap_err())
+            .collect();
+        errors.insert(0, find_rule(&tables, DraftKey::Game(40)).unwrap_err());
 
         assert_eq!(
             errors,
             [
-                PickError::NoRule(DraftKey::Match(40)),
+                PickError::NoRule(DraftKey::Game(40)),
                 PickError::UnknownSource,
                 PickError::NoDuelKind(1),
                 PickError::PoolTooSmall { pool: 6, count: 7 },
@@ -1199,5 +1297,107 @@ mod tests {
         assert_eq!(in_duel.unwrap_err().retcode(), Retcode::GCG_ALREADY_IN_DUEL);
         harness.settle();
         assert!(harness.sent_of::<GCGPickDetailNotify>().is_empty());
+    }
+
+    fn edition_group(id: u32, weight: u32) -> GcgPickGroupRow {
+        GcgPickGroupRow {
+            id,
+            character_id: id % 10_000,
+            cards: vec![311_101],
+            weight,
+        }
+    }
+
+    /// Editions 161 and 171 with their monster blocks, and a 501 block of ten card decks.
+    fn edition_tables() -> GcgTables {
+        let mut tables = gcg_tables();
+        let ids = [161_101, 162_101, 171_101, 171_102, 172_101, 501_101];
+        let groups = ids.map(|id| edition_group(id, 100)).to_vec();
+        tables.pick_groups = Table::from_rows("groups", groups).unwrap();
+        tables
+    }
+
+    #[test]
+    fn a_heated_battle_match_without_an_overlay_row_takes_the_wiki_draft() {
+        let tables = edition_tables();
+        let key = DraftKey::Match {
+            match_id: 109,
+            game_id: 25,
+        };
+
+        let draft = find_rule(&tables, key).unwrap();
+
+        let rounds = [
+            round(1, GcgPicker::First, 1, None),
+            round(2, GcgPicker::Second, 2, None),
+            round(3, GcgPicker::First, 2, None),
+            round(4, GcgPicker::Second, 1, None),
+        ];
+        assert_eq!(draft.rounds, rounds);
+        assert_eq!(
+            (draft.business_type, draft.game_id, draft.match_id),
+            (2, 25, 109)
+        );
+        let seen: Vec<u32> = draft.candidates.seen.iter().map(|seen| seen.id).collect();
+        assert_eq!(seen, [171_101, 171_102, 172_101]);
+        assert_eq!(draft.candidates.count, 3);
+        assert_eq!(draft.candidates.source, GcgPickSource::PickGroup);
+        assert_eq!(
+            find_rule(&GcgTables::default(), key),
+            Err(PickError::NoRule(key))
+        );
+    }
+
+    #[test]
+    fn an_overlay_row_overrides_the_wiki_draft_and_a_journey_has_no_wiki_draft() {
+        let mut tables = edition_tables();
+        tables.pick_drafts = Table::from_rows("drafts", vec![rule(2, 25, 109, 1)]).unwrap();
+        let key = DraftKey::Match {
+            match_id: 109,
+            game_id: 25,
+        };
+
+        let draft = find_rule(&tables, key).unwrap();
+
+        assert_eq!(draft.rounds, three_rounds());
+        assert_eq!(
+            find_rule(&tables, DraftKey::Game(25)),
+            Err(PickError::NoRule(DraftKey::Game(25)))
+        );
+    }
+
+    #[test]
+    fn a_draft_listing_seen_ids_draws_only_those_groups() {
+        let tables = edition_tables();
+        let seen = |id| GcgPickSeen { id, drafts: 1 };
+        let candidates = GcgPickCandidates {
+            source: GcgPickSource::PickGroup,
+            count: 5,
+            seen: vec![seen(161_101), seen(501_101), seen(999_999)],
+        };
+
+        let drawn = draw_candidates(&tables, &candidates, &mut rng());
+
+        let mut ids: Vec<u32> = drawn.iter().map(|candidate| candidate.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, [161_101, 501_101]);
+    }
+
+    #[test]
+    fn the_detail_lists_the_player_s_card() {
+        let mut harness = harness_with(vec![rule(13, 1, 0, 6)]);
+        let player = harness.player;
+        let card = OnlinePlayerInfo {
+            uid: UID.0,
+            nickname: "Traveler".into(),
+            ..OnlinePlayerInfo::default()
+        };
+        harness.world.entity_mut(player).insert(PlayerCard(card));
+
+        open(&mut harness.world, player, UID, DraftKey::Game(1)).unwrap();
+
+        let detail = harness.sent_of::<GCGPickDetailNotify>();
+        assert_eq!(detail[0].player_info_list.len(), 1);
+        assert_eq!(detail[0].player_info_list[0].nickname, "Traveler");
     }
 }
