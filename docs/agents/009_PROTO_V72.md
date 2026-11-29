@@ -6548,6 +6548,95 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     1/1 path, which no swap of progress and max would change),
     `PlayerCookRsp`, `GetBattlePassProductRsp`, `ShopGoods`, `HomeLimitedShopGoods`, and last the
     social, login and region groups.
+- [11-29-2026] (13:22:15) `docs/proto-v72-field-audit-30`, PRO-148's batch 30: the groups batch 29
+  left, combat and play first, read by static analysis of the 7.2 client, by the obfuscated names
+  the dump shares across messages and, for client-sent fields, by the server's logged 7.2 bodies
+  (`CombatInvocationsNotify` from the 7.2 client). Instance offsets come from the single-file
+  export. Nothing was wrong, so no override, v72 line or golden test changes.
+  - `AttackResult`, settled by the logged hits: `attack_count` 905 and `critical_rand` 1564. Of
+    4557 client-sent hits, 1373 carry 905, always 1 to 9 and rarer the higher (468 ones, 22
+    nines), a per-target hit count. 1564 is in every hit, 0 to 9999, and `is_crit` follows it:
+    96 of the 250 hits under 500 crit, 16 of the 4307 above, the shape of a roll against the
+    attacker's crit rate in ten thousandths (5% base). Swapped, crits would follow the count.
+    No native reader of the hit's 0x238 was found: no getter, setter or increment of it outside
+    the from-proto copy, and the byte stores at 0x1E9 around 0x14D63D5E0 to 0x14D64C250 were not
+    tied to the hit.
+  - `AbilityIdentifier`, settled by the same bodies: `ability_caster_id` 14 and
+    `modifier_owner_id` 3. 14 is in every client-sent identifier (4617) and equals the hit's
+    `attacker_id` whenever 3 is absent; 3 appears only beside `instanced_modifier_id` (2570) and
+    never without it, as an owner of a modifier would.
+  - `EvtSetAttackTargetInfo`, settled by its logged bodies: `attack_target_id` 4 holds avatar
+    entity ids while `entity_id` holds the monster, and `select_point_index` 1 is 9999 in 619 of
+    1786. `SceneMonsterInfo.attack_target_id` 17 carries 4's obfuscated name, so it is settled too.
+  - `ClientGadgetInfo`, settled by name: `camp_id` 1, `camp_type` 2 and `is_peer_id_from_player`
+    7 share their obfuscated names with `EvtCreateGadgetNotify`'s 14, 5 and 914, all pinned by the
+    7.2 client's logged creates (the camp id, a 2 in every packet, a true in every packet), so 6
+    is `async_load`, the bool left. `SceneGadgetInfo.prop_owner_entity_id` 22 shares the create's
+    3 (client-pinned), settled.
+  - `SceneAvatarInfo`, settled by name: `anim_hash` 22 shares `AvatarChangeAnimHashReq` 4 and
+    `AvatarChangeAnimHashRsp` 6 (each the only uint32 beside the guid and retcode; 3.4's
+    `anim_hash`), `trace_effect_id` 23 shares `AvatarChangeTraceEffectRsp` 14 and
+    `AvatarChangeTraceEffectReq` 6 (their only uint32s), `weapon_skin_id` 24 shares
+    `AvatarChangeWeaponSkinRsp` 4 (its only uint32), and `voice_id` 26 is the uint32 left. 25 is a
+    message.
+  - `Quest`, settled by name: `quest_config_id` 7. `ChildQuest` has three uint32s, sharing
+    `Quest`'s names at 1, 2 and 7, and 3.4's two messages share `quest_id`, `state` and
+    `quest_config_id`; 8 is `start_game_time`, the uint32 left.
+  - Dungeon entries, settled by name: the obfuscated name at `DailyDungeonEntryInfo` 14,
+    `DungeonEntryToBeExploreNotify` 15 and `GetDungeonEntryExploreConditionReq` 4 is the only one
+    3.4's three messages share, `dungeon_entry_config_id`; the notify's 6 and the request's 5
+    share the other name those two have in 3.4 (`scene_id` is the name 91 fields share), so 6 is
+    `dungeon_entry_scene_point_id`, and the daily info's 15 is `dungeon_entry_id`, as v72 maps
+    them all.
+  - Activity details, settled by name: `FindHilichurlDetailInfo` 6, `FlightActivityDetailInfo` 3
+    and `TreasureMapActivityDetailInfo` 5 share the one name 3.4's three have in common,
+    `min_open_player_level`; flight 2 and treasure 4 share `preview_reward_id`, the other name
+    those two share. Find hilichurl 1 (`day_index`) and 5 (`content_close_time`) share their names
+    with the 3.4 messages of those names, so 2 is `player_day_index`; treasure 3
+    (`treasure_close_time`) is the open uint32 left. `LuminanceStoneChallengeActivityDetailInfo`
+    `best_score` 4 shares 3.4's `best_score` in 28 fields, so 2 is `current_stage_id`.
+    `CharAmusementInfo` 1 shares `InBattleFleurFairInfo` 3, whose only name in common with it in
+    3.4 is `preview_stage_index`; with `level_id` 3 and `stage_id` 5 shared widely, 2 is
+    `total_cost_time`. `FungusDetail` `fungus_id` 1 shares `FungusFighterMonsterDetail` 1 and
+    `name_id` 2 `EvtAnimatorParameterInfo` 2; `FungusTrainingProgressDetail` `cur_round` 2 shares
+    `RogueDiaryProgress` 5, so 6 is `total_used_time`.
+  - Settles, settled by name: `CrystalLinkDungeonSettleInfo.final_score` 3. Its unmapped 5 and
+    mapped 6 share the sumo gallery's 2 and 3, and 3.4's two messages share only the kill counts,
+    so 3 is the score; `PacmanSettleInfo` 3 carries the same name, so its 2 is
+    `killed_monster_num`. Which of 5 and 6 is the elite count is not settled (the server fills
+    6 as elite).
+  - `SalvageChallengeInfo`, settled by the dump's oneof: `boss_challenge_id` 12 is the oneof's only
+    uint32 (beside the bundle and score messages), as in 3.4, so 1 is `challenge_type`.
+  - Gacha, settled by the handlers and FEA-23: the `GachaWishRsp` 25996 handler (0x148994B60, case
+    of 0x14899FCC0) passes 13, 10, 15, 1 and 6 to the banner setter (0x147BC7A10), which finds the
+    banner by the first and stores 15 at 0x9C, 1 at 0x84 and 6 at 0x94 of its record. The
+    `DoGachaRsp` 6373 handler (0x14899E350) checks the path only when 13 (0x44) is 302 or 500, the
+    weapon and chronicled types, so 13 is `gacha_type`, finds the banner record by it, and
+    compares the record's 0x9C, 0x84 and 0x94 with 8, 1 and 2. FEA-23's ticked check saw the path
+    show 0/1 after the wish item came: the server sends 1 as max every time, so the dialog's
+    count is the slot the server's progress lands in. So `wish_item_id` (15, 8), `wish_progress`
+    (1, 1) and `wish_max_progress` (6, 2) hold in both replies, and `GachaInfo`'s 34, 1018 and 636
+    carry those three obfuscated names.
+  - Not settled, no reader reached within the budget: `SceneMonsterInfo` 9, 11, 19, 20, 21 and
+    the bools 7 and 22 (the 11-22 pass saw the appear copy take 7, 14 and 19 into the monster
+    record; 0x15116FBD0, the monster's config apply, reads none of them), `SceneGadgetInfo` 7, 11
+    and 26, and 21 against `SceneMonsterInfo` 14 (each carries the other's name, nothing pins
+    either), `SceneEntityInfo` 17 against 18 (no shared name; of the two code sites loading 0x8C and
+    0x98 close together, 0x14F0811E0 is another class and 0x1490E82B0 was not read),
+    `AbilityMixinRecoverInfo` 1 against 2 (its parser,
+    0x150152930, keeps the source in one boxed slot at 0x20 with its case at 0x60, 1 or 2; the
+    applier was not found, and every logged body is server-built), `VehicleLocationInfo` 5
+    against 9 (the `ScenePlayerLocationNotify` 20584 handler, 0x148DD7EC0, keeps each vehicle
+    entry whole and reads no float of it), `TowerLevelStarCondData` 2 against 15 (the 27584
+    handler, 0x149BA9830, stores the list at 0x58 of the tower module and raises UI event 626;
+    the HUD listener was not reached) and `SceneFishInfo` 2, 4 and 5 (no shared names).
+  - Batch 31 resumes at the gacha groups left (`GachaItem` 14 against 15, `GachaInfo`'s strings,
+    `GetGachaInfoRsp`, `DoGachaRsp`'s counts and costs, for which the record setter 0x147BC8980
+    takes the reply's uint32s in one call), then `PlayerCookRsp`, `GetBattlePassProductRsp`,
+    `ShopGoods`, `HomeLimitedShopGoods`, the social, login and region groups, and last the
+    unsettled scene groups above (`SceneEntityInfo` 17 against 18 through the
+    `SceneEntityMoveNotify` handler's sequence compare, which should read the slot the appear
+    path fills from 18).
 - [11-29-2026] (17:30:00) L29-3 and L29-7 (protocol 7c80135): `GCGArenaScheduleDetailInfo`'s
   `schedule_end_time` at 12 (writer 0x148446290, tag 96; the arena page counts down to it), and
   the Theater's season detail, base `RoleCombatScheduleDetail` (`schedule_id`, `end_time`) on
