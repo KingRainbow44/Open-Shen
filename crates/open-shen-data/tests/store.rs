@@ -112,18 +112,50 @@ fn mongodb_url(base: &str, database: &str) -> String {
 /// WiredTiger aborts mongod when it runs out of files, so every later test fails on an EOF.
 #[cfg(feature = "mongodb")]
 async fn assert_mongodb_open_files(base: &str) {
+    static CHECKED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+
+    CHECKED.get_or_init(|| check_mongodb_open_files(base)).await;
+}
+
+#[cfg(feature = "mongodb")]
+async fn check_mongodb_open_files(base: &str) {
+    use ::mongodb::bson::Bson;
+    use ::mongodb::error::{CommandError, ErrorKind};
+
+    const UNAUTHORIZED: i32 = 13;
+
     let client = ::mongodb::Client::with_uri_str(base).await.unwrap();
     let admin = client.database("admin");
-    let host = admin.run_command(doc! { "hostInfo": 1 }).await.unwrap();
+
+    // mongos answers for itself, never for the shards' mongod.
+    let hello = admin.run_command(doc! { "hello": 1 }).await.unwrap();
+    if hello.get_str("msg").is_ok_and(|msg| msg == "isdbgrid") {
+        return;
+    }
+
+    let host = match admin.run_command(doc! { "hostInfo": 1 }).await {
+        Ok(host) => host,
+        Err(error) => match &*error.kind {
+            // hostInfo needs clusterMonitor; a user without it runs unchecked.
+            ErrorKind::Command(CommandError {
+                code: UNAUTHORIZED, ..
+            }) => return,
+            _ => panic!("hostInfo failed: {error}"),
+        },
+    };
 
     // Only Linux reports the limit.
-    let Ok(limit) = host.get_document("extra").unwrap().get_i32("maxOpenFiles") else {
-        return;
+    let extra = host.get_document("extra").ok();
+    let limit = match extra.and_then(|extra| extra.get("maxOpenFiles")) {
+        None => return,
+        Some(Bson::Int32(limit)) => *limit,
+        Some(other) => panic!("hostInfo reports maxOpenFiles as {other:?}, not an int32"),
     };
     assert!(
         limit >= MONGODB_MIN_OPEN_FILES,
-        "mongod may open {limit} files, the suite needs {MONGODB_MIN_OPEN_FILES}: \
-         raise its limit, with `--ulimit nofile=64000:64000` on `docker run`"
+        "mongod may open {limit} files, the suite needs {MONGODB_MIN_OPEN_FILES}: raise its \
+         limit, with `--ulimit nofile={MONGODB_MIN_OPEN_FILES}:{MONGODB_MIN_OPEN_FILES}` on \
+         `docker run`"
     );
 }
 
