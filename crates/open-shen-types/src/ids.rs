@@ -139,6 +139,7 @@ impl ItemLimitType {
     pub const ACTIVITY_VINTAGE: Self = Self(3102);
     pub const AVATAR_RENAME: Self = Self(3301);
     pub const GCG_LEVEL_REWARD: Self = Self(3302);
+    pub const COMPOUND_DROP: Self = Self(3402);
 }
 
 impl AbilityHash {
