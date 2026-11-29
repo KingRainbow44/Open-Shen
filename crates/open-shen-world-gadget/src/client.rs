@@ -789,6 +789,7 @@ mod tests {
         let mut field = field();
         let mut aimed = field.arrow(ARROW);
         aimed.target_lock_point_index_list = vec![1, 3];
+
         field.harness.notify(OWNER, aimed);
         field.harness.add_guest();
         field.harness.sent_kinds();
