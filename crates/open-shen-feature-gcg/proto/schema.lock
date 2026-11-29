@@ -74,6 +74,18 @@ message GcgProgressCompBin
   field 4 matches GcgMatchRecordBin repeated
   field 5 ban_match_until_ms uint64 implicit
   field 6 ban_invite_until_ms uint64 implicit
+message GcgPveCompBin
+  field 1 levels GcgPveLevelBin repeated
+  field 2 running GcgPveRunBin implicit
+message GcgPveLevelBin
+  field 1 level_id uint32 implicit
+  field 2 max_score uint32 implicit
+  field 3 game_id uint32 implicit
+  field 4 affixes uint32 repeated
+message GcgPveRunBin
+  field 1 duel_id uint32 implicit
+  field 2 level_id uint32 implicit
+  field 3 affixes uint32 repeated
 message GcgTavernCharacterBin
   field 1 character_id uint32 implicit
   field 2 unlocked_levels uint32 repeated

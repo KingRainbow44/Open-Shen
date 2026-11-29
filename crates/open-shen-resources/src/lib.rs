@@ -204,7 +204,7 @@ pub use excel::gcg::{
     GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
     GcgElement, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgLevelCond, GcgLevelLockRow,
     GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPointMotionType,
-    GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveChallengeRow, GcgPveLevel,
+    GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel,
     GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
     GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
     GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
