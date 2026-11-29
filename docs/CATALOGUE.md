@@ -4335,12 +4335,13 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     message, charging nothing.
   - [ ] **In-game:** claim the open-world weekly boss reward three times in one week; the first
     three claims cost the discounted resin (30), the fourth the full cost.
-- [ ] **WLD-241** Boss chests take the 7.2 stand-in resins (condensed and the others) as blossom
-  chests do.
-  - blocked: client recovery (whether the 7.2 boss chest dialog offers Condensed Resin)
-  - [ ] **In-game:** with Condensed Resin and under 40 Original Resin, defeat the Electro Hypostasis
-    (scene 3, group 133001313) and touch its chest; the dialog offers Condensed Resin and claiming
-    with it grants the rewards.
+- [ ] **WLD-241** Boss chests outside dungeons take Original Resin only: the 7.2 client's boss
+  chest dialog offers no Condensed Resin or other stand-in, as human answer 11-24 has it.
+  - [ ] **In-game:** with 60 Original Resin and Condensed Resin held, defeat the Electro Hypostasis
+    (scene 3, group 133001313) and touch its chest; the start answers retcode 0 and the dialog
+    offers only 'Use Original Resin' (40), with no Condensed Resin row; claiming with it takes 40
+    Original Resin and grants the rewards. With 30 Original Resin and Condensed Resin held the
+    dialog shows only '40 Original Resin required' and Replenish.
 - [x] **WLD-242** General reward gadgets (a camp's reward, an event's reward point) show their
   qualified players, are taken once per player for their reward or drop with the resin cost, and in
   co-op stay for their destroy cooldown (`GadgetGeneralRewardInfoNotify`).

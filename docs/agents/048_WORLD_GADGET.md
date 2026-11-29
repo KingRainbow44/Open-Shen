@@ -2477,6 +2477,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   Resin only unless the client offers Condensed Resin. Boss chests outside dungeons open as
   official 3.4 ("World boss chests"); those in dungeon scenes and blossom chests
   `blossom_chest::create` did not make still refuse.
+  - Seen in game (11-29, WLD-241): the 7.2 boss chest dialog offers only 'Use Original Resin', so
+    the answer stands and no Condensed Resin path is built.
 - Answered (human, 11-19-2026): 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag`
   (most Radiant Spincrystals and a third of search points, see the 23:08:54 progress line) refuse
   with `FAIL`, as official; community fixes go to `Server/ChestDropFix.json` (below).
