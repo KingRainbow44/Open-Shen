@@ -296,7 +296,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   without them failing the load), the optional PvE activity challenge rows
   (`GcgPveChallengeRow`, `ActivityGCGPVEExcelConfigData`: schedule, level game ids with their
   base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
-  `ActivityGCGPVEAffixExcelConfigData`), padding
+  `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
+  `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
+  `is_ignore_dice_phase`), padding
   dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
   guest, week refresh (`week_refresh`, official `getWeekRefreshExcelConfig`), tavern seating,
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
