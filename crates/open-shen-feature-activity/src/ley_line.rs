@@ -55,6 +55,14 @@ pub(crate) fn current_schedule<'a>(
         .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
 }
 
+/// The pack's season whose window holds the wall clock, in the daily reset's zone.
+fn current_season(world: &World) -> Option<&LeyLineScheduleRow> {
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    current_schedule(tables.schedules.iter(), zone, now)
+}
+
 /// The season's level of `difficulty`, by the level row's difficulty column.
 pub(crate) fn level_for<'a>(
     schedule: &LeyLineScheduleRow,
@@ -204,9 +212,7 @@ pub fn start_ley_line(
     let (activity, _) =
         opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_open)?;
     let tables = &world.resource::<GameData>().0.activity().ley_line;
-    let zone = world.resource::<DailyRules>().timezone;
-    let now = world.resource::<WallClock>().now();
-    let schedule = current_schedule(tables.schedules.iter(), zone, now).ok_or(not_open)?;
+    let schedule = current_season(world).ok_or(not_open)?;
 
     if popular_is_stale(&req.popular_avatar_list, &season_popular(tables, schedule)) {
         return Err(Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
@@ -447,10 +453,7 @@ fn send_available_reliquaries(world: &mut World, player: Entity) {
 /// The current season's list from the pack; empty without one, as this server pools no clears.
 fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
-    let zone = world.resource::<DailyRules>().timezone;
-    let now = world.resource::<WallClock>().now();
-    let schedule = current_schedule(tables.schedules.iter(), zone, now);
-    let popular = schedule.map(|schedule| season_popular(tables, schedule));
+    let popular = current_season(world).map(|schedule| season_popular(tables, schedule));
 
     let notify = LeyLineChallengePopularAvatarNotify {
         popular_avatar_list: popular.into_iter().flatten().map(|id| id.0).collect(),
@@ -468,11 +471,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     });
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
-    let tables = &world.resource::<GameData>().0.activity().ley_line;
-    let zone = world.resource::<DailyRules>().timezone;
-    let now = world.resource::<WallClock>().now();
-    let schedule = current_schedule(tables.schedules.iter(), zone, now);
-    let records = schedule
+    let records = current_season(world)
         .map(|schedule| season_records(&saved.best_clears, schedule.schedule_id))
         .unwrap_or_default();
 
