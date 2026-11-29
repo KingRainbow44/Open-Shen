@@ -665,8 +665,12 @@ impl Duel {
 
     /// One fixed face per `FixRerollDice` of `side`, for its Dice phase roll.
     pub(crate) fn fixed_faces(&self, catalog: &CardCatalog, side: Controller) -> Vec<DieFace> {
+        let mut held = self.held(catalog, side);
+        // Mode cards first: Omnipotent Guide's text replaces the whole roll, artifacts included.
+        held.sort_by_key(|held| !self.mode_cards.contains(&held.card));
+
         let mut faces = Vec::new();
-        for held in self.held(catalog, side) {
+        for held in held {
             let Modifier::FixRerollDice { face, when } = &held.modifier else {
                 continue;
             };

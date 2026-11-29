@@ -320,6 +320,7 @@ pub(crate) const NO_TRIAL_AMUSEMENT_STAGE: u32 = 7;
 pub(crate) const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
 /// `AMUSEMENT`'s finish stage watcher on `AMUSEMENT_STAGE`.
 pub(crate) const AMUSEMENT_WATCHER: u32 = 1_509_901;
+pub(crate) const GCG_FESTIVAL: u32 = 5119;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const LEY_LINE: u32 = 5269;
 /// Its window holds `NOW`; levels for difficulties 1 and 6 only.
@@ -1089,6 +1090,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![AMUSEMENT_WATCHER],
         ),
         kind(EXPEDITION, NewActivityType::Expedition),
+        kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_PVE, NewActivityType::GcgPve),
         kind(LEY_LINE, NewActivityType::LeyLineChallenge),
         kind(LANTERN, NewActivityType::SeaLamp24),

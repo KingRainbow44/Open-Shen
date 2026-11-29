@@ -1570,6 +1570,7 @@ mod tests {
         unit.gcg = Some(GcgUnit {
             deck: vec![1, 2],
             ai_deck: Some(9),
+            game_id: 0,
             ai_after: Some(Duration::from_secs(20)),
         });
         pool.add(unit, now).unwrap();

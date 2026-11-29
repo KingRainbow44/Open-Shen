@@ -18,6 +18,7 @@ pub mod expedition;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
+pub mod gcg_festival;
 pub mod gcg_pve;
 pub mod group_bundle;
 mod handlers;

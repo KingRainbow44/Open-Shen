@@ -746,7 +746,8 @@ pub(crate) fn seat_characters(setup: &DuelSetup) -> [Vec<u32>; 2] {
 #[cfg(test)]
 pub(crate) mod tests {
     use open_shen_gcg_engine::{
-        Awaiting, CostKind, DeckList, FirstHand, Phase, SeatKind, SeatSetup, SkillTag, TestCatalog,
+        Awaiting, CostKind, DeckList, DuelMode, FirstHand, Phase, SeatKind, SeatSetup, SkillTag,
+        TestCatalog,
     };
     use open_shen_proto::game::{
         GCGCard, GCGDiceSideType, GCGMessagePack, GCGOperationDiscover, GCGOperationOnStageSelect,
@@ -821,6 +822,7 @@ pub(crate) mod tests {
                 first: FirstHand::Fixed(Controller::A),
                 seats: [seat_setup(SeatKind::Built), seat_setup(second)],
                 timers: None,
+                mode: DuelMode::default(),
             },
             seats,
             seed: 1,

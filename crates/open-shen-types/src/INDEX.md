@@ -14,8 +14,8 @@ retcodes, session values and permission sets.
 - `enums.rs`: `ElementType`, `WeaponType`, `ItemType`, `EquipType`, `SceneType`, `LifeState`,
   `PlayerDieType`: client codes and 7.2 excel strings.
 - `fight_prop.rs`: `FightProp`, every Grasscutter fight property plus the HP debt props.
-- `ids.rs`: Id newtypes (`Uid`, `Guid`, excel and scene ids), `Guid` packing, `AbilityHash::of`,
-  `ItemLimitType` and the official codes the server sets.
+- `ids.rs`: Id newtypes (`Uid`, `Guid`, excel, scene and schedule ids), `Guid` packing,
+  `AbilityHash::of`, `ItemLimitType` and the official codes the server sets.
 - `item.rs`: `ItemCount`, an item id with a count.
 - `lib.rs`: Re-exports only; every module is private.
 - `macros.rs`: Crate-private `id!` (shared id derives) and `code_enum!` (variant, code and excel

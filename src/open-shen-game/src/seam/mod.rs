@@ -32,6 +32,8 @@ mod fungus_fighter;
 pub(crate) mod gacha;
 mod game_time_lock;
 #[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
+mod gcg_festival;
+#[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
 mod gcg_pve;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) mod hide_and_seek;
@@ -243,6 +245,7 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
     if r.has(open_shen_feature_activity::PLUGIN.name) && r.has(open_shen_feature_gcg::PLUGIN.name) {
+        gcg_festival::register(r);
         gcg_pve::register(r);
     }
     #[cfg(all(feature = "world-home", feature = "feature-home"))]

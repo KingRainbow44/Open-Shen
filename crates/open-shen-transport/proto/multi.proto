@@ -282,7 +282,7 @@ message MatchPlayerInfo {
   uint32 head_avatar_id = 8;
   uint32 head_costume_id = 9;
 }
-message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; }   // deck: a GcgPlayerData, encoded
+message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game
 message AddMatchUnitReq {
   MatchKindBin kind = 1;
   uint32 target_id = 2;

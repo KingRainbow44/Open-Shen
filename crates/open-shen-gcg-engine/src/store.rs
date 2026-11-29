@@ -3,7 +3,7 @@ use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
 use crate::ops::Operation;
 use crate::proto::{self, operation_bin::Op};
 use crate::setup::{
-    DeckList, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
 };
 
 impl DuelSetup {
@@ -25,6 +25,8 @@ impl DuelSetup {
             first,
             seats: self.seats.iter().map(seat_bin).collect(),
             timers,
+            mode_combat_statuses: self.mode.combat_statuses.iter().map(|id| id.0).collect(),
+            mode_skip_reroll: self.mode.skip_reroll,
             ..Default::default()
         }
     }
@@ -55,6 +57,10 @@ impl DuelSetup {
             first,
             seats: seats.map(seat_setup),
             timers,
+            mode: DuelMode {
+                combat_statuses: bin.mode_combat_statuses.into_iter().map(CardId).collect(),
+                skip_reroll: bin.mode_skip_reroll,
+            },
         })
     }
 }
@@ -230,7 +236,9 @@ mod tests {
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
     use crate::output::Pack;
-    use crate::setup::{DeckList, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup};
+    use crate::setup::{
+        DeckList, DuelMode, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+    };
     use crate::state::Duel;
     use crate::testing::{T0, timed};
     use crate::view::DuelView;
@@ -275,6 +283,7 @@ mod tests {
                 roll_bonus_ms: 300,
                 round_bonus_ms: 0,
             }),
+            mode: DuelMode::default(),
         }
     }
 
@@ -299,6 +308,20 @@ mod tests {
                 skills: vec![SkillId(33031)],
             },
         ];
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
+
+    #[test]
+    fn a_heated_battle_mode_round_trips_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.mode = DuelMode {
+            combat_statuses: vec![CardId(510_101)],
+            skip_reroll: true,
+        };
 
         let bytes = setup.to_bin().encode_to_vec();
 
