@@ -512,8 +512,11 @@ created later never receive the mail (036's official filter).
 `AuditResult` is the endpoint the operator's moderation service calls with its verdict on a
 nickname or signature (054: the outbound audit callout only acknowledges, and the verdict comes
 back as this offline op, so an offline or moved player still gets it). The service holds a token
-with `admin.player.audit` and calls `RunOp` with `audit_result`. `ChargeBack` takes a currency's
-item id and an amount and leaves `reason` 0; 055's handler takes it even past zero into debt.
+with `admin.player.audit` and calls `RunOp` with `audit_result`, or with
+`avatar_rename_audit_result` for an item rename (056); `reset_avatar_rename` clears a set
+avatar name under `admin.player.rename`, both appended as offline ops. `ChargeBack` takes a
+currency's item id and an amount and leaves `reason` 0; 055's handler takes it even past zero
+into debt.
 
 Calendar entries: `set_calendar_entries` sends one `SetCalendarEntriesReq` to partition 0;
 multi sets each entry's `origin` to operator and replaces an entry with the same kind and id.
@@ -635,6 +638,8 @@ pub fn check_grant(held: &PermissionSet, granted: &PermissionSet, current: &Perm
 | quest report | `command.questreport` (058, the console's `quest-report --live` node) |
 | clock | `command.time` (034's `time`) |
 | moderation verdict (`audit-result`) | `admin.player.audit` |
+| item rename verdict (`rename-audit-result`) | `admin.player.audit` |
+| rename reset (`rename-reset`) | `admin.player.rename` |
 | charge-back | `admin.player.chargeback` |
 | dead-letter list, show | `admin.offline_op.read` |
 | dead-letter replay | `admin.offline_op.replay` |
