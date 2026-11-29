@@ -188,6 +188,12 @@ fn begin_parent(world: &mut World, player: Entity, main: MainQuestId, now: u32) 
         notify::send_parent_update(world, player, main);
     }
     if created {
+        let begun = ContentEvent::ParentQuestState {
+            main,
+            state: ParentQuestState::None,
+        };
+        update(world, player, begun);
+
         Parent::Created
     } else {
         Parent::Open
@@ -484,6 +490,13 @@ fn remove_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
         .remove(&main)
         .ok_or(QuestError::ParentNotLive(main))?;
     random::forget(world, player, main);
+
+    // Official raises no event here, but `PARENT_QUEST_STATE_EQUAL` now reads the main as 0.
+    let dropped = ContentEvent::ParentQuestState {
+        main,
+        state: ParentQuestState::None,
+    };
+    update(world, player, dropped);
     Ok(())
 }
 
