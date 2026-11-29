@@ -13,7 +13,7 @@ use open_shen_proto::game::{
     ActionReasonType, ItemParam, LeyLineChallengeConfirmTeamReq, LeyLineChallengeConfirmTeamRsp,
     LeyLineChallengeTakeReliquaryRewardReq, LeyLineChallengeTakeReliquaryRewardRsp, ResinCostType,
 };
-use open_shen_types::{DungeonId, ItemCount, ItemLimitType, PointId, Retcode};
+use open_shen_types::{DropId, DungeonId, ItemCount, ItemLimitType, PointId, Retcode};
 use open_shen_world_dungeon::def::StatueDef;
 use open_shen_world_dungeon::{
     DungeonDef, DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, dungeon_of,
@@ -118,7 +118,8 @@ fn claim_reliquary(
     cost_type: ResinCostType,
 ) -> Result<Vec<ItemCount>, Retcode> {
     let claim = reliquary_claim(world, player, cost_type)?;
-    let cost = claim_cost(world, claim.dungeon_id, cost_type)?;
+    let statue = domain_statue(world, claim.dungeon_id)?;
+    let cost = claim_cost(world, statue, cost_type)?;
     let payment =
         check_claim_cost(world, player, cost, CLAIM_REASON).map_err(|code| Retcode(code.0))?;
 
@@ -127,7 +128,7 @@ fn claim_reliquary(
             let mut rng = world.resource_mut::<WorldRng>();
             roll_reliquary_items(drops, |bound| rng.below(bound))
         }
-        None => roll_statue_drop(world, player, claim.dungeon_id, cost_type)?,
+        None => roll_statue_drop(world, player, statue.drop, cost_type)?,
     };
     if items.is_empty() {
         return Err(Retcode::FAIL);
@@ -145,10 +146,9 @@ fn claim_reliquary(
 /// The domain's statue cost in original resin, or the stand-in its cost type replaces it with.
 fn claim_cost(
     world: &World,
-    dungeon_id: DungeonId,
+    statue: StatueDef,
     cost_type: ResinCostType,
 ) -> Result<ClaimCost, Retcode> {
-    let statue = domain_statue(world, dungeon_id)?;
     let original = ItemCount {
         item: statue.cost_item,
         count: statue.cost_count,
@@ -167,21 +167,19 @@ fn claim_cost(
 fn roll_statue_drop(
     world: &mut World,
     player: Entity,
-    dungeon_id: DungeonId,
+    drop: DropId,
     cost_type: ResinCostType,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    let statue = domain_statue(world, dungeon_id)?;
     let count = if cost_type == ResinCostType::NORMAL {
         1
     } else {
         CONDENSED_ROLLS
     };
     let roll = InteractReward::Drop {
-        drop: statue.drop,
+        drop,
         count,
         owner_items: ItemLimit::None,
     };
-
     reward_items(world, player, &roll).map_err(|code| Retcode(code.0))
 }
 
@@ -627,7 +625,8 @@ mod tests {
     #[test]
     fn a_claim_cost_is_the_statue_resin_or_its_stand_in_and_refuses_the_rest() {
         let fixture = fixture();
-        let cost = |cost_type| claim_cost(&fixture.world, DOMAIN, cost_type);
+        let statue = domain_statue(&fixture.world, DOMAIN).unwrap();
+        let cost = |cost_type| claim_cost(&fixture.world, statue, cost_type);
 
         let resin = ItemCount {
             item: RESIN,
@@ -638,7 +637,7 @@ mod tests {
         assert_eq!(cost(ResinCostType::MATERIAL), refused);
         assert_eq!(cost(ResinCostType::OP_ACTIVITY), refused);
         assert_eq!(
-            claim_cost(&fixture.world, DUNGEON, ResinCostType::NORMAL),
+            domain_statue(&fixture.world, DUNGEON),
             Err(Retcode::NOT_FOUND_CONFIG)
         );
     }
