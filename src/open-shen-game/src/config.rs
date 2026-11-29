@@ -1326,7 +1326,7 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn the_coop_section_defaults_to_the_official_windows() {
+    fn the_coop_section_defaults_to_the_official_windows_with_the_run_out_refusal_on() {
         let coop = load("").unwrap().game.coop;
         assert_eq!(coop.applying_window_ms, 10_000);
         assert_eq!(coop.apply_ttl_ms, 15_000);
