@@ -107,7 +107,11 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
         .cloned()
         .unwrap_or_default();
     for mail in overflow_mails(&settings, &intent.items, intent.reason) {
-        queue(world, intent.uid, send_mail_op(mail_body(&mail)), None);
+        let body = MailBody {
+            item_limit_type: intent.item_limit.0,
+            ..mail_body(&mail)
+        };
+        queue(world, intent.uid, send_mail_op(body), None);
     }
 }
 
@@ -657,6 +661,30 @@ mod tests {
         }
         sizes.sort_unstable();
         assert_eq!(sizes, [10, 50]);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_overflow_mail_keeps_the_item_limit_type_of_its_grant() {
+        let (mut harness, _multi) = logged_in(&[]).await;
+        let overflow = SendOverflowMail {
+            uid: Uid(UID),
+            items: vec![ItemCount {
+                item: ItemId(104_001),
+                count: 1,
+            }],
+            reason: ActionReasonType::GM,
+            item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+        };
+
+        push(&harness, overflow).await;
+
+        let append = harness.dbgate.next_append().await.message;
+        let op = OfflineOp::decode(&append.payload).unwrap();
+        let Some(offline_op::Op::SendMail(send)) = op.op else {
+            panic!("a SendMail op expected, got {op:?}");
+        };
+        assert_eq!(send.mail.unwrap().item_limit_type, 56);
         harness.shutdown().await;
     }
 
