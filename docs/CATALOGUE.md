@@ -2344,13 +2344,13 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     "Weather forecast count")
   - see also: ACC-231
   - plan: 039
-  - [ ] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, or
+  - [x] **In-game:** on an account with its weather unlocked (Act I's step 36005 finished, or
     quest 35722 finished for the clock and `prop IS_WEATHER_LOCKED 0 @<uid>` first),
     `tp -358 202 -695 3 @<uid>` (weather area 2000, `Weather_Standard`) and use the in-game clock to
     skip ahead 8 hours, five times; at one skip or more the sky turns (cloud, rain or storm, or back
     to sun) with a `SceneAreaWeatherNotify` for area 2000 in the gate trace, and no reload. Relog in
     place; the sky keeps the climate it had.
-  - [ ] **In-game:** on an account whose clock runs (quest 35722 finished),
+  - [x] **In-game:** on an account whose clock runs (quest 35722 finished),
     `prop IS_WEATHER_LOCKED 1 @<uid>`, `tp -358 202 -695 3 @<uid>` (weather area 2000),
     `weather clear @<uid>`, then skip ahead 8 hours five times; the sky keeps the climate it had,
     with no `SceneAreaWeatherNotify` for area 2000. `prop IS_WEATHER_LOCKED 0 @<uid>` with no relog,
@@ -12468,9 +12468,9 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 287 @<uid>` (alone, it unlocks at once), challenge weekly guest 287 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 290 @<uid>` (alone, it unlocks at once), challenge weekly guest 290 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 291 @<uid>` (alone, it unlocks at once), challenge weekly guest 291 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 292 @<uid>` (alone, it unlocks at once), challenge weekly guest 292 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 292 @<uid>` (alone, it unlocks at once), challenge weekly guest 292 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 293 @<uid>` (alone, it unlocks at once), challenge weekly guest 293 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 295 @<uid>` (alone, it unlocks at once), challenge weekly guest 295 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 295 @<uid>` (alone, it unlocks at once), challenge weekly guest 295 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 280 @<uid>` (alone, it unlocks at once), challenge weekly guest 280 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 282 @<uid>` (alone, it unlocks at once), challenge weekly guest 282 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 285 @<uid>` (alone, it unlocks at once), challenge weekly guest 285 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
@@ -13931,7 +13931,7 @@ Crates: proto, gate, game (login, save), player-core. Plans: 009, 026, 031, 077.
 - [x] **PRO-19** `PingReq` and `PingRsp` keep the session alive.
   - unit-tested: proto-v72 `v72_ping_req_decodes_hand_built_bytes`
   - [x] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and `PingRsp`.
-  - [ ] **In-game:** stand idle for ten minutes with the game window focused and no console `relog`, kick or restart; the client's `LocalLog.log` shows no `EnetPingTimeout` (a window focus regain logs a delayed one, answered by its own `PingReq`, as 7.2 client behaviour).
+  - [x] **In-game:** stand idle for ten minutes with the game window focused and no console `relog`, kick or restart; the client's `LocalLog.log` shows no `EnetPingTimeout` (a window focus regain logs a delayed one, answered by its own `PingReq`, as 7.2 client behaviour).
 - [x] **PRO-20** The login burst decodes on 7.2: `PlayerDataNotify`, `OpenStateUpdateNotify`, `StoreWeightLimitNotify` (every count limit), `PlayerStoreNotify`, `AvatarDataNotify` and `PlayerEnterSceneNotify`.
   - unit-tested: proto-v72 `v72_store_weight_limit_notify_carries_every_count_limit`
   - [x] **In-game:** log in, pick up a material and open the bag; the capacity reads the configured material limit (2600 from the 7.2 const table) instead of `/0`, and the bag closes.
