@@ -6027,3 +6027,54 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   nonzero affixes looks up affix 0, which 0x1517A08D0 answers null, and the callback returns
   with that row unlabelled; the `score_list[i]` read is checked against the settle's list. No
   protocol change. Recorded in 074 "Activity duels from the 7.2 client".
+- [11-29-2026] (04:19:20) `docs/proto-v72-field-audit-24`, PRO-148's batch 24: the same-typed
+  field groups the server fills that the sixth and seventh batches left on the dump's labels, read
+  by static analysis of the 7.2 client by the sixth batch's method. A repeated field's instance
+  offset comes from the parser case that loads its codec, whose static slot the single-file export
+  prints beside the field. Nothing was wrong, so no override, v72 line or golden test changes.
+  - `ActivityInfo`, uint32s. `activity_type` 8 (0xB8): the
+    module's lookup by activity type (0x14ED90B60) returns the first info whose 0xB8 equals the
+    type asked for, and the info notify handler (0x14ED5ED30) branches on it against activity type
+    numbers. `first_day_start_time` 249 (0x8C): the day start getter (0x14ED15480) returns
+    `86400 * day + [0x8C] - 86400`, official `getActivityDayStartTime`. `cur_score` 684 (0x84),
+    `score_limit` 1349 (0xB0) and `taken_reward_list` 341 (0x20, tag 0xAAA): the score reward
+    claim check (0x14ED431C0) refuses a taken reward (0x14ED64880 finds the id in the list at
+    0x20), a locked one (0x14ED19080: 0xB0 below the row's score) and otherwise allows it once
+    0x84 reaches the row's score, official `cur_score` against `score_limit`.
+    `selected_avatar_reward_id` 1031 (0xA4): the `ActivitySelectAvatarCardRsp` handler
+    (0x14ED14BD0) writes the reply's `reward_id` 10 (0x20) there on success. `schedule_id` 2,
+    `begin_time` 6 and `end_time` 15 (0xA8, 0x9C, 0xB4) are copied by 0x14ED5FFF0 into the
+    module's schedule record at the slots `ActivityScheduleInfo`'s `schedule_id` 10, `begin_time` 4
+    and `end_time` 11 fill (0x20, 0x28, 0x1C); no native reader of the record's two times was
+    reached, so begin against end still rests on the dump's names in both classes. 1324 (0x98) is
+    never read by the module and stays unmapped.
+  - `ActivityInfo`, the rest: `activity_coin_map` 1208 (0x50, tag 0x25C2) is the map the
+    `ActivityCoinInfoNotify` 2175 handler (0x14ED517C0) refreshes from the notify's only map for
+    the info its `activity_id` 9 finds; `wish_gift_num_map` 1060 is not filled by the server. The
+    bools the server fills (`is_finished` 4, `is_play_open_anim` 10) were already client-pinned;
+    2035 (0xA3) is the type 5004 flag (0x14ED18AC0) and `is_quick_open` 1771 and `is_hidden` 1033
+    are not filled. `meet_cond_list` 3 and `expire_cond_list` 12 were already client-pinned and
+    `quick_open_pre_quest_list` 805 is not filled.
+  - `GCGDSCardData` lists: `unlock_face_type_list` 14 is at 0x18 (the parser 0x14AA9F1E0 reads
+    tag 0x72 there with the export's codec for 14) and `proficiency_reward_taken_idx_list` 10 at
+    0x20. The card record builder (0x14F923900) copies 0x18 into the record's first list, which
+    the `GCGDSCardFaceUnlockNotify` 25533 handler (0x1505C8740) appends the notify's face type to
+    for the card its `card_id` finds, then raises UI event 1448; 10 is the other list.
+  - `GCGDSDeckData` 3 and 12: 3 carries the obfuscated name of `GCGDSChangeCardBackRsp`'s 11 and
+    12 that of `GCGDSChangeFieldRsp`'s 10. The 22760 handler (0x1505C8BD0) finds the deck by the
+    reply's `deck_id` 9 and writes 11 into the deck record on success (UI event 1437), so 3 is
+    `card_back_id` and 12 `field_id`.
+  - `PropValue` `val` 4 against `ival` 2 (both int64): every server fill writes the same value to
+    both (`prop_value`, `avatar_prop`), so a swap would not change what the client reads. Not read.
+  - `Item`: no same-typed pair besides the oneof, which batch 18 read by its case enum.
+  - Not settled, a copy and no reader reached: `ContentAuditInfo` (the 7718 handler 0x1507EB150
+    copies `is_open` 0x28, the content 0x18, `submit_count` 0x2C, `audit_state` 0x24 and
+    `submit_limit` 0x20 into the player module, so the two uint32s rest on the dump's names) and
+    `ForgeQueueData` 3, 11, 14 and 15 (the `ForgeDataNotify` apply 0x153CC8450 stores a field for
+    field clone, 0x14A6E02E0, keyed by `queue_id` 7).
+  - Not reached (batch 25 resumes here, in this order): `OnlinePlayerInfo`'s uint32 group (`uid` 1,
+    `player_level` 3, `avatar_id` 4, `cur_player_num_in_world` 6, `world_level` 7, `name_card_id`
+    9) and strings, `MapMarkPoint`'s uint32s (`scene_id` 1, `monster_id` 5, `quest_id` 7), the
+    readers of `ContentAuditInfo`'s module copy and of `ForgeQueueData`'s clone, then the seventh
+    batch's inference word bools, compound queue, home mark positions, limited shop times and the
+    social detail and friend brief groups.
