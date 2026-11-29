@@ -223,10 +223,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 client lists a mail only once `MailChangeNotify` or a full list carries it, and keeps its
   cached list on reopening. The refetch a global mail triggers now sends the mails it adds in
   `MailChangeNotify`, then the badge (065, 11-29 entry). Tests: FEA-74.
-- [ ] **L27-2** (fixed for rerun in part, waits on a human decision) Zhongli's attack gadget hits
-  recomputed x1.2802 below the client's under the Pyro resonance. The gadget now takes Zhongli's
-  level instead of 1, as official 3.4 (042, 11-29 entry); the remaining x1.25 is the resonance's
-  ability-layer ATK, which official's unbuffed creator copy leaves out too (042 open question).
+- [ ] **L27-2** (fixed for rerun) Zhongli's attack gadget hits recomputed x1.2802 below the
+  client's under the Pyro resonance. The gadget now takes Zhongli's level instead of 1, as
+  official 3.4, and under `recompute_damage` its copy also takes his ability layer, so the
+  resonance's ATK counts as on the 7.2 client (q336 assumed; 042, both 11-29 entries).
   Tests: CMB-152.
 
 ## 2. Unbuilt work
@@ -237,7 +237,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official; the kinds left wait on the mp play settles, 073's custom dungeons, FEA-195, the miracle ring widget, an activity score source and the 062 plays of 51 battle pass kinds)
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (`GCGPVEDetailInfo`, the activity block 062 does not send)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: nothing carries a client packet across games, so that friend's create is refused as with copies off)
 - [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
@@ -256,7 +256,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (163 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-327, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315
+- [ ] **Batch 1** Co-op / second client (166 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-327, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315
 - [ ] **Batch 2** Fresh account (18 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17
 - [ ] **Batch 3** Needs a pack edit (47 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175
 - [ ] **Batch 4** Needs time shift / reset (39 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175
@@ -421,7 +421,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.16** Gadgets (widgets) (3 tests): FEA-191, FEA-196, FEA-205
 - [ ] **FEA 10.17** Matching and drafts (4 tests): FEA-218
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
-- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (7 tests): FEA-250, FEA-254, FEA-367
+- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317
 - [ ] **FEA 10.22** Open-world activities (20 tests): FEA-257, FEA-265, FEA-273, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
@@ -429,7 +429,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.13** Blueprints (two accounts) (2 tests): HOM-76
 - [ ] **HOM 11.15** Home galleries and group records (7 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
-- [ ] **GCG 12.4** Starting a duel (12 tests): GCG-22, GCG-102, GCG-103
+- [ ] **GCG 12.4** Starting a duel (13 tests): GCG-22, GCG-102, GCG-103
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
 - [ ] **GCG 12.10** Duel rules engine (1 test): GCG-92, GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
@@ -494,8 +494,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`): PRO-182
-- [ ] client recovery (`FurnitureMakeHelpReq` cmd id; live trace 11-28 20:02: it is 2237, empty, sent by the visitor's Tubby option; mapping not yet in the protocol): PRO-158
-- [ ] client recovery (`FurnitureMakeHelpReq` command id; live trace 11-28: the visitor is offered no help page; official 3.4 sends a visitor no owner craft state, and the help is a request answered by a toast; live trace 11-28 20:02: the Tubby option sends an empty 2237, which is the request, mapping not yet in the protocol): HOM-42
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
@@ -656,7 +654,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7
-- [ ] pack seed (finishChallengeId, wave59): FEA-368, PRO-317
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256
 - [ ] server data (079 "Activity schedules and conditions"): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127

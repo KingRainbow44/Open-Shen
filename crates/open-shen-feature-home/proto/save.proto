@@ -29,6 +29,13 @@ message HomeCompBin {
   uint32 unlocked_make_slots = 21;
   bool allow_friend_copy = 22;
   bool need_owner_confirm = 23;
+  // Owner uid to helps this player gave that owner today, official `player_help_map_`.
+  map<uint32, uint32> helps_given = 24;
+}
+
+// The `feature-home/make-copy` part on the home root, after official `HomeFurnitureMakeComp`.
+message HomeMakeCopyBin {
+  repeated MakeSlotBin slots = 1;
 }
 
 // One wood's count this week, after official `HomeWorldWoodExchangeDataBin`.

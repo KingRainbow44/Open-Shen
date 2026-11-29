@@ -74,6 +74,7 @@ pub enum PropSource {
     Extra,   // player-core
     Team,    // player-core: resonance
     Ability, // world-ability
+    Creator, // world-combat: a creator-property gadget's copy of its creator's ability layer
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
