@@ -351,7 +351,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window and
   dungeon list), `LeyLineLevelRow` (the obfuscated difficulty, `reviseLevel`), `LeyLineDungeonRow`,
-  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3).
+  `LeyLineDifficultyRow` (the obfuscated dungeon of difficulties 1 to 3), and the three
+  `Server/LeyLine*` overlays of `server/ley_line.rs`.
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
   their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
@@ -589,6 +590,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isForbidOutput`) and `Server/OutputControlLimit.json` (`itemLimitType`, `refreshType`)
   overlays, read into `ItemTables::item_limits`; a key capped twice under one type, or a type
   given two refresh rows, fails the load.
+- `server/ley_line.rs`: Stygian Onslaught's optional overlays: `LeyLineFightRow` (with
+  `LeyLineFightMonster` and `LeyLineFightChallenge`) of `Server/LeyLineFight.json`, one boss of a
+  season and difficulty; `LeyLinePopularAvatarRow` of `Server/LeyLinePopularAvatar.json`, a
+  season's popular characters; `LeyLineReliquaryDropRow` (with `LeyLineDropItem`) of
+  `Server/LeyLineReliquaryDrop.json`, an artifact claim's items per domain and resin cost type.
 - `server/material_delete.rs`: `MaterialDeleteRow`, `ExpireRule` and `RoundType`, the optional
   `Server/MaterialDelete.json` overlay of expiring materials (official 3.4
   `MaterialDeleteExcelConfig`: `id`, `expireType`, `expireTimeParam`, `returnItemMap`,
@@ -613,7 +619,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/role_combat_act.rs`: `RoleCombatActRow` (with `RoleCombatActWave`, `RoleCombatActMonster`
   and `RoleCombatActEntry`), a row of the optional `Server/RoleCombatAct.json`: one Imaginarium
   Theater act of a season and difficulty, its scene, optional dungeon, and optional monster waves
-  and coin.
+  and coin. `RoleCombatActRollRow` (with `RoleCombatRollLevel`), a row of the optional
+  `Server/RoleCombatActRoll.json`: the levels one act rolls from, weighted.
 - `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
   `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official

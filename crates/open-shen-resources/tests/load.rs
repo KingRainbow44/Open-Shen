@@ -1457,6 +1457,9 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(acts[0].dungeon_id, None);
     assert_eq!(acts[1].dungeon_id, Some(DungeonId(149)));
     assert_eq!(acts[1].waves[0].monsters[0].monster_id, MonsterId(21010101));
+    let roll = role_combat.act_rolls.get((1, 1, 1)).unwrap();
+    let levels: Vec<_> = roll.levels.iter().map(|l| (l.level_id, l.weight)).collect();
+    assert_eq!(levels, [(901, 3), (902, 1)]);
 }
 
 #[test]
@@ -1466,6 +1469,156 @@ fn the_role_combat_act_table_is_optional() {
     let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
 
     assert!(resources.role_combat().acts.is_empty());
+}
+
+#[test]
+fn the_role_combat_act_roll_table_is_optional() {
+    let changes = [("Server/RoleCombatActRoll.json", None)];
+    let pack = TempPack::new("no-role-combat-act-roll", &changes);
+
+    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
+
+    assert!(resources.role_combat().act_rolls.is_empty());
+}
+
+#[test]
+fn a_role_combat_act_roll_listed_twice_fails_the_load() {
+    let roll = r#"{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levels": []}"#;
+    let overlay = format!("[{roll}, {roll}]");
+    let changes = [("Server/RoleCombatActRoll.json", Some(overlay.as_str()))];
+    let pack = TempPack::new("role-combat-act-roll-twice", &changes);
+
+    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(&errors[0], PackError::DuplicateKey { path, .. }
+            if path == "Server/RoleCombatActRoll.json"),
+        "{:?}",
+        errors[0]
+    );
+}
+
+#[test]
+fn a_role_combat_act_level_listed_twice_fails_the_load() {
+    let act = r#"{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levelId": 901,
+        "sceneId": 48001}"#;
+    let overlay = format!("[{act}, {act}]");
+    let changes = [("Server/RoleCombatAct.json", Some(overlay.as_str()))];
+    let pack = TempPack::new("role-combat-act-twice", &changes);
+
+    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(&errors[0], PackError::DuplicateKey { path, row: 1, .. }
+            if path == "Server/RoleCombatAct.json"),
+        "{:?}",
+        errors[0]
+    );
+}
+
+#[test]
+fn all_zero_key_role_combat_acts_are_dropped_not_refused_as_repeats() {
+    let act = r#"{"scheduleId": 0, "difficultyId": 0, "actIndex": 0, "levelId": 0,
+        "sceneId": 0}"#;
+    let overlay = format!("[{act}, {act}]");
+    let changes = [("Server/RoleCombatAct.json", Some(overlay.as_str()))];
+    let pack = TempPack::new("role-combat-act-zero-keys", &changes);
+
+    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
+
+    assert!(resources.role_combat().acts.is_empty());
+}
+
+#[test]
+fn a_role_combat_act_roll_with_an_unknown_field_fails_the_load() {
+    let overlay = r#"[{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levels": [],
+        "weight": 1}]"#;
+    let changes = [("Server/RoleCombatActRoll.json", Some(overlay))];
+    let pack = TempPack::new("role-combat-act-roll-typo", &changes);
+
+    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(&errors[0], PackError::Json { path, .. }
+            if path == "Server/RoleCombatActRoll.json"),
+        "{:?}",
+        errors[0]
+    );
+}
+
+#[test]
+fn the_fixture_ley_line_overlays_load() {
+    let resources = TempPack::new("ley-line-overlays", &[])
+        .load_areas(&[Area::Activity])
+        .unwrap();
+
+    let ley_line = &resources.activity().ley_line;
+    let fights: Vec<_> = ley_line
+        .fights
+        .iter()
+        .map(|fight| fight.level_config_id)
+        .collect();
+    assert_eq!(fights, [1, 2]);
+    let fight = ley_line.fights.get((1, 1, 1)).unwrap();
+    assert_eq!(fight.dungeon_id, Some(DungeonId(20001)));
+    assert_eq!(fight.monsters[0].monster_id, MonsterId(21010101));
+    assert_eq!(fight.challenges[0].challenge_id, 2010);
+    assert_eq!((fight.monsters[0].round, fight.challenges[0].round), (1, 2));
+    assert_eq!(ley_line.fights.get((1, 1, 2)).unwrap().dungeon_id, None);
+    let popular = &ley_line.popular_avatars.get(1).unwrap().avatar_ids;
+    assert_eq!(popular, &[AvatarId(10000089), AvatarId(10000096)]);
+    let drop = ley_line.reliquary_drops.get((1, 1)).unwrap();
+    assert_eq!((drop.dungeon_id, drop.claims), (DungeonId(5205), 2));
+    assert_eq!(drop.items[0].item_id, ItemId(81653));
+}
+
+#[test]
+fn the_ley_line_overlays_are_optional() {
+    let changes = [
+        ("Server/LeyLineFight.json", None),
+        ("Server/LeyLinePopularAvatar.json", None),
+        ("Server/LeyLineReliquaryDrop.json", None),
+    ];
+    let pack = TempPack::new("no-ley-line-overlays", &changes);
+
+    let resources = pack.load_areas(&[Area::Activity]).unwrap();
+
+    let ley_line = &resources.activity().ley_line;
+    assert!(ley_line.fights.is_empty());
+    assert!(ley_line.popular_avatars.is_empty() && ley_line.reliquary_drops.is_empty());
+}
+
+#[test]
+fn a_ley_line_overlay_with_a_repeated_key_or_an_unknown_field_fails_the_load() {
+    let popular = r#"{"scheduleId": 1, "avatarIds": []}"#;
+    let popular = format!("[{popular}, {popular}]");
+    let drop = r#"[{"reliquaryId": 1, "dungeonId": 5205, "costType": 1, "claims": 2,
+        "items": [], "rank": 5}]"#;
+    let changes = [
+        ("Server/LeyLinePopularAvatar.json", Some(popular.as_str())),
+        ("Server/LeyLineReliquaryDrop.json", Some(drop)),
+    ];
+    let pack = TempPack::new("ley-line-overlay-errors", &changes);
+
+    let errors = pack.load_areas(&[Area::Activity]).unwrap_err();
+
+    let failed: Vec<_> = errors.iter().map(failed_file).collect();
+    let expected = [
+        ("duplicate", "Server/LeyLinePopularAvatar.json"),
+        ("json", "Server/LeyLineReliquaryDrop.json"),
+    ];
+    assert_eq!(failed, expected, "{errors:?}");
+}
+
+fn failed_file(error: &PackError) -> (&'static str, &str) {
+    match error {
+        PackError::DuplicateKey { path, .. } => ("duplicate", path),
+        PackError::Json { path, .. } => ("json", path),
+        _ => ("other", ""),
+    }
 }
 
 #[test]

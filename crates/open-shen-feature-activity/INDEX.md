@@ -197,11 +197,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
   galleries are not built.
 - `src/ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
-  `current_schedule`, `level_for`, `validate_teams`, `dungeon_for` and `start_ley_line` (20391's
-  checks, then the difficulty's dungeon, else the season's first, at the level's revise level,
-  `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best clear, then 26544) and
-  `fight_lost` (26544 unsuccessful); an empty detail at 90 and an empty popular list (8055) at
-  login.
+  `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
+  `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
+  `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
+  level's revise level, `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best
+  clear, then 26544) and `fight_lost` (26544 unsuccessful); an empty detail at 90 and the
+  season's popular list from `Server/LeyLinePopularAvatar.json` (8055) at login, on opening and at
+  the daily refresh.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against

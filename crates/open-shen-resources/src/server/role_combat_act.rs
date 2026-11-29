@@ -55,6 +55,31 @@ impl Row for RoleCombatActRow {
     }
 }
 
+/// The levels one act of a season and difficulty rolls from, weighted.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoleCombatActRollRow {
+    pub schedule_id: u32,
+    pub difficulty_id: u32,
+    pub act_index: u32,
+    pub levels: Vec<RoleCombatRollLevel>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoleCombatRollLevel {
+    pub level_id: u32,
+    pub weight: u32,
+}
+
+impl Row for RoleCombatActRollRow {
+    type Key = (u32, u32, u32);
+
+    fn key(&self) -> (u32, u32, u32) {
+        (self.schedule_id, self.difficulty_id, self.act_index)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,5 +118,25 @@ mod tests {
             "sceneId": 48002, "dungeonID": 150, "waves": [], "entries": []}"#;
 
         assert!(serde_json::from_str::<RoleCombatActRow>(typo).is_err());
+    }
+
+    #[test]
+    fn a_roll_row_reads_its_weighted_levels() {
+        let json = r#"{"scheduleId": 31, "difficultyId": 127, "actIndex": 2,
+            "levels": [{"levelId": 902, "weight": 3}, {"levelId": 905, "weight": 1}]}"#;
+
+        let row: RoleCombatActRollRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.key(), (31, 127, 2));
+        let levels: Vec<_> = row.levels.iter().map(|l| (l.level_id, l.weight)).collect();
+        assert_eq!(levels, [(902, 3), (905, 1)]);
+    }
+
+    #[test]
+    fn a_roll_row_with_an_unknown_field_is_refused() {
+        let typo = r#"{"scheduleId": 31, "difficultyId": 127, "actIndex": 2,
+            "levels": [{"levelID": 902, "weight": 3}]}"#;
+
+        assert!(serde_json::from_str::<RoleCombatActRollRow>(typo).is_err());
     }
 }
