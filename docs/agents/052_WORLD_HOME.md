@@ -2503,3 +2503,6 @@ None.
   (6) and `trigger_entity_id` (8) and the seek info's `cur_tide_duration_time` (3) from the 7.2
   client; the two tide counts stay open. The stale open `galleries.rs` item and HOM-81's stale
   partial line in `docs/CATALOGUE.md` are gone. In-game: one new check, none run.
+- [11-29-2026] (07:54:34) L28-2 on `fix/feature-home-blueprint-refusal-reply`: the create seam's
+  `CreateHome` no longer reads the owner's nickname off the home root, since a refused friend
+  blueprint copy now answers with a create retcode instead of a named 1537 (075, same entry).
