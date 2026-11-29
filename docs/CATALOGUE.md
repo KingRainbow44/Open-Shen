@@ -7958,7 +7958,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** `QUEST_CONTENT_ITEM_NUM_GREATER`: `quest accept 7006109 --force @<uid>` (main 70061, Forest Boar Pauses for the Bloom) and pick up item 101271 until three are held; 7006109 finishes at the third.
   - [ ] **In-game:** `QUEST_CONTENT_LEAVE_FEATURE_TAG_VEHICLE`: `quest accept 7508305 --force @<uid>` (main 75083) and get off a saurian of feature tag 30011; 7508305 finishes.
   - [x] **In-game:** `QUEST_CONTENT_LEAVE_SCENE`: inside room 1061, `quest accept 1203510 --force @<uid>` (main 12035, The Wind Settles) and walk out of the room; 1203510 finishes as the next scene loads.
-  - [ ] **In-game:** `QUEST_CONTENT_LEAVE_SCENE_RANGE`: `quest accept 1011401 --force @<uid>` (main 10114) beside dummy point `Q1011303Wendy` and walk more than 100 m away; 1011401 finishes as the avatar crosses the edge.
+  - [x] **In-game:** `QUEST_CONTENT_LEAVE_SCENE_RANGE`: `quest accept 1011401 --force @<uid>` (main 10114) beside dummy point `Q1011303Wendy` and walk more than 100 m away; 1011401 finishes as the avatar crosses the edge.
   - [ ] **In-game:** `QUEST_CONTENT_LEAVE_VEHICLE`: on a vehicle of gadget 45003011, `quest accept 7508307 --force @<uid>` (main 75083) and get off; the client sends `VehicleInteractReq` and 7508307 finishes, not fails.
   - [ ] **In-game:** `QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT`: start hangout 103601 (main 19021, Hard to Track) and play to any save point; the client sends `SaveMainCoopReq` and 1902101 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT`: in hangout 101401 (main 19001, Sister Victoria's Vexation) with 1900107 live, reach save point 10401; the client sends `SaveMainCoopReq` with point 10401 and 1900107 finishes.
@@ -7981,7 +7981,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_TEAM_DEAD`: `quest accept 400809 --force @<uid>` (main 4008, The Truth Shrouded in Shadow) and let the whole team fall; the client sends `AvatarDieAnimationEndReq` and 400809 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_TIME_VAR_PASS_REFRESH_POLICY`: `quest accept 7604603 --force @<uid>` (main 76046) and wait out refresh policy 990210; 7604603 finishes.
     - blocked: prerequisite (no handler: its policy ids are in no 7.2 refresh table, 059 Progress 11-27)
-  - [ ] **In-game:** `QUEST_CONTENT_TRIGGER_FIRE`: `quest accept 45101 --force @<uid>` (main 451, Wolves' Territory) and walk into the trigger region the marker points at; trigger 1051 fires and 45101 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_TRIGGER_FIRE`: `quest accept 45101 --force @<uid>` (main 451, Wolves' Territory) and walk into the trigger region the marker points at; trigger 1051 fires and 45101 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_UNLOCKED_RECIPE`: `quest accept 4001503 --force @<uid>` (main 40015, Three to Get Ready, and Here We Go) and learn recipes 3107, 2105 and 2102 by using their recipe items; the client sends `UseItemReq` and 4001503 finishes at the third, not failing on the first two.
   - [ ] **In-game:** `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT`: `quest accept 7509701 --force @<uid>` (main 75097) and unlock one of the listed waypoints; 7509701 finishes.
     - blocked: prerequisite (no handler: the count the 7.2 export dropped decides it, 059 Progress 11-27)
@@ -12439,7 +12439,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** in a week whose roll holds weekly guest 271, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 274, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** in a week whose roll holds weekly guest 277, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 273 @<uid>` (alone, it unlocks at once), challenge weekly guest 273 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 273 @<uid>` (alone, it unlocks at once), challenge weekly guest 273 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 278 @<uid>` (alone, it unlocks at once), challenge weekly guest 278 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 281 @<uid>` (alone, it unlocks at once), challenge weekly guest 281 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 284 @<uid>` (alone, it unlocks at once), challenge weekly guest 284 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
