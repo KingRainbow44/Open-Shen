@@ -506,7 +506,9 @@ own avatars, trials skipped (player-core `selected_avatars`), to the new `allowe
 (official's own bound of 4 included), then `SceneTeamUpdateNotify` goes to the world. It never
 shrinks a field. The grown field becomes the player's co-op share (player-core
 `share_grown_field`, official `setSceneTeamAndAddToScene`), so later entries and switches keep
-it. The cut on an arrival does not
+it. A player in a dungeon or mid-transfer when the guest leaves is skipped, as official does, so
+it comes back to the world on its cut field until it returns to single-player; that is official
+behaviour, not L29-1. The cut on an arrival does not
 depend on the host's jump in place: each guest's scene entry cuts every field already in that
 scene to the new count (041's `resize_fields`, official `SceneTeam::resizeAvatarTeam`), so a guest
 joining a world that stayed multiplayer, or a third or fourth player, still shrinks the fields
