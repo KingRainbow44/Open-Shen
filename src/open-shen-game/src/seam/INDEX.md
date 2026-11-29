@@ -180,7 +180,7 @@ and info hooks, and the moderation callout.
   sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
-  (`finishes_clue`). `DropBundleReward` lands a reward the bag refused as official
+  (`finishes_clue`). `DropBundleReward` lands a reward the bag refused, under its reason, as official
   `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
   feature-activity, the `GroupBundleReads`, the `RegisterGroupBundle` executor and
   `GroupBundleFinished` to the activity kinds and conds.
@@ -702,7 +702,7 @@ and info hooks, and the moderation callout.
   `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`
   rolled (each drop under its tag's limit type, the batch granted under the last one's, as
   official reuses one reason) and bag checked (`WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT`); then pay, drops to the bag,
-  trifles at the monster, quest's `CaptureSucc`, the Archive entry with feature-achievement when
+  trifles at the monster (each under its tag's limit type), quest's `CaptureSucc`, the Archive entry with feature-achievement when
   the widget's `enters_codex` is set, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
 - `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's

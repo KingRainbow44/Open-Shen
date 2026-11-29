@@ -885,6 +885,8 @@ const LINK_REWARD: u32 = 200719;
 const LINK_DROP: DropId = DropId(21600002);
 pub(crate) const GROUP_LINK_ACTIVITY: u32 = 2016;
 pub(crate) const GROUP_LINK_SCHEDULE: u32 = 2016001;
+pub(crate) const LANTERN_RITE_ACTIVITY: u32 = 2004;
+pub(crate) const LANTERN_RITE_SCHEDULE: u32 = 2004001;
 /// `GROUP_LINK_ACTIVITY`'s type drops under it, which forbids `GEM` past twice its cap of 20.
 pub(crate) const GROUP_LINK_DROP_LIMIT: ItemLimitType = ItemLimitType(2204);
 
@@ -922,8 +924,14 @@ fn group_link_activities() -> ActivityTables {
         activity_type: activity_type.clone(),
         ..NewActivityRow::default()
     };
+    let lantern_rite = NewActivityRow {
+        activity_id: LANTERN_RITE_ACTIVITY,
+        activity_type: TypeName::Known(NewActivityType::SeaLamp24),
+        ..NewActivityRow::default()
+    };
+    let activities = vec![activity, lantern_rite];
     ActivityTables {
-        activities: Table::from_rows("activities", vec![activity]).unwrap(),
+        activities: Table::from_rows("activities", activities).unwrap(),
         item_limits: ActivityItemLimits {
             drops: [(activity_type, GROUP_LINK_DROP_LIMIT)].into(),
             ..ActivityItemLimits::default()

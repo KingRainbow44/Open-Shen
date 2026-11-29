@@ -80,13 +80,20 @@ pub fn can_capture(data: &ResourcePack, material: ItemId, monster: MonsterId) ->
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CaptureLoot {
     pub drops: Vec<CaptureDrop>,
-    pub trifles: Vec<ItemId>,
+    pub trifles: Vec<CaptureTrifle>,
 }
 
 /// A capture drop and its tag's `CaptureTagsRow::item_limit_type`, which it rolls under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaptureDrop {
     pub drop: DropId,
+    pub item_limit: ItemLimitType,
+}
+
+/// A capture trifle item and its tag's `CaptureTagsRow::item_limit_type`, which it drops under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaptureTrifle {
+    pub item: ItemId,
     pub item_limit: ItemLimitType,
 }
 
@@ -118,7 +125,10 @@ pub fn loot(
             });
         }
         if entry.item_id.0 != 0 {
-            loot.trifles.push(entry.item_id);
+            loot.trifles.push(CaptureTrifle {
+                item: entry.item_id,
+                item_limit: config.item_limit_type,
+            });
         }
     }
 
@@ -168,8 +178,12 @@ mod tests {
             drop: FINCH_DROP,
             item_limit: ItemLimitType::CAPTURE_REWARD,
         };
+        let trifle = CaptureTrifle {
+            item: FINCH_TRIFLE,
+            item_limit: ItemLimitType::CAPTURE_NONE_DROP,
+        };
         assert_eq!(finch.drops, [drop]);
-        assert_eq!(finch.trifles, [FINCH_TRIFLE]);
+        assert_eq!(finch.trifles, [trifle]);
         let unknown = loot(&data, CAPTURE_NET, MonsterId(21010101));
         assert_eq!(unknown, Err(Retcode::NOT_FOUND_CONFIG));
     }

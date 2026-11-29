@@ -1139,9 +1139,9 @@ pub struct DropBundleReward { pub uid: Uid, pub items: Vec<ItemCount>, pub hint_
 - `finish` (official `finishGroupBundle`) is `unregister` without force, then the activity's
   finished set records the bundle (its schedule replaced, official logs a mismatch), then the
   reward: a `FINISH` row's `rewardId` names a `GroupLinksBundleReward` row whose `dropID` is
-  rolled (`DropUtils::dropItems`) and granted under `GROUP_LINK_BUNDLE_FINISH`. A reward the bag
-  refuses goes to the seam as `DropBundleReward` with the rolled items and the bundle's
-  `hintGroup`; the seam lands it as official `Scene::dropItems` (each line by 048's landing: a
+  rolled (`DropUtils::dropItems`) and granted under `GROUP_LINK_BUNDLE_FINISH`, or a Lantern
+  Rite's `LANTERN_RITE_GROUP_REWARD` (055). A reward the bag refuses goes to the seam as
+  `DropBundleReward` with the rolled items, that reason and the bundle's `hintGroup`; the seam lands it as official `Scene::dropItems` (each line by 048's landing: a
   direct-add line granted up to its stack room, as official `addItemBatchWithStackLimit`, the
   rest as trifles, with no bag check) at the owner's current avatar when it is in a scene, else
   at the hint group's place in its scene, else it is lost (logged). 7.2 carries `dropID` on 6 of

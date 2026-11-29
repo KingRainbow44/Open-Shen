@@ -12,7 +12,8 @@ use open_shen_proto::game::{
     GroupLinkDeleteNotify, GroupLinkMarkUpdateNotify, Vector,
 };
 use open_shen_resources::{
-    ExplorationTables, GroupLinkRewardType, GroupLinksBundleRow, ResourcePack,
+    ExplorationTables, GroupLinkRewardType, GroupLinksBundleRow, NewActivityType, ResourcePack,
+    TypeName,
 };
 use open_shen_types::{GroupId, ItemLimitType, SceneId, Uid, Vec3};
 use tracing::{debug, warn};
@@ -240,10 +241,7 @@ fn pay_reward(
     }
 
     let level = basic::level(world, owner);
-    let reason = ActionReason::limited(
-        ActionReasonType::GROUP_LINK_BUNDLE_FINISH,
-        drop_item_limit(data, activity_id),
-    );
+    let reason = bundle_reason(world, owner, data, activity_id);
     let rolled = item::roll_drop(world, owner, reward.drop_id, 1, level, reason.item_limit);
     let items = match rolled {
         Ok(items) => items,
@@ -265,12 +263,32 @@ fn pay_reward(
                     uid,
                     items,
                     hint_group,
+                    reason,
                 },
             );
         }
         return;
     }
     item::grant(world, owner, &items, reason);
+}
+
+/// Official `getActivityBundleReason` of the open activity: Lantern Rite's own, else the default.
+fn bundle_reason(
+    world: &World,
+    owner: Entity,
+    data: &ResourcePack,
+    activity_id: u32,
+) -> ActionReason {
+    let open = (reads(world).open_schedule)(world, owner, activity_id).is_some();
+    let lantern_rite = TypeName::Known(NewActivityType::SeaLamp24);
+    let row = data.activity().activities.get(activity_id);
+    let reason_type = if open && row.is_some_and(|row| row.activity_type == lantern_rite) {
+        ActionReasonType::LANTERN_RITE_GROUP_REWARD
+    } else {
+        ActionReasonType::GROUP_LINK_BUNDLE_FINISH
+    };
+
+    ActionReason::limited(reason_type, drop_item_limit(data, activity_id))
 }
 
 /// Official `getDropItemLimitTypeByActivityId`.
@@ -473,9 +491,9 @@ mod tests {
     use super::*;
     use crate::groups::GroupRequest;
     use crate::testing::{
-        GEM, GROUP_LINK_ACTIVITY, GROUP_LINK_DROP_LIMIT, GROUP_LINK_SCHEDULE, Harness, LINK_BUNDLE,
-        LINK_BUNDLE_GEMS, LINK_GROUP, LINK_GROUP_PLACE, LINK_OTHER_GROUP, UID, UNPAID_BUNDLE,
-        UNPAID_GROUP,
+        GEM, GROUP_LINK_ACTIVITY, GROUP_LINK_DROP_LIMIT, GROUP_LINK_SCHEDULE, Harness,
+        LANTERN_RITE_ACTIVITY, LANTERN_RITE_SCHEDULE, LINK_BUNDLE, LINK_BUNDLE_GEMS, LINK_GROUP,
+        LINK_GROUP_PLACE, LINK_OTHER_GROUP, UID, UNPAID_BUNDLE, UNPAID_GROUP,
     };
 
     fn held(harness: &Harness) -> GroupLinks {
@@ -660,6 +678,10 @@ mod tests {
                 count: LINK_BUNDLE_GEMS,
             }],
             hint_group: LINK_GROUP,
+            reason: ActionReason::limited(
+                ActionReasonType::GROUP_LINK_BUNDLE_FINISH,
+                GROUP_LINK_DROP_LIMIT,
+            ),
         };
         assert_eq!(harness.intents_of::<DropBundleReward>(), [dropped]);
         assert_eq!(harness.events_of::<GroupBundleFinished>().len(), 1);
@@ -682,6 +704,26 @@ mod tests {
 
         assert_eq!(harness.count(GEM), before);
         assert!(harness.intents_of::<DropBundleReward>().is_empty());
+    }
+
+    #[test]
+    fn an_open_lantern_rite_pays_under_its_own_reason_and_any_other_activity_the_default() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let data = data(&harness.world);
+        let reason_type = |harness: &Harness, activity_id| {
+            bundle_reason(&harness.world, player, &data, activity_id).reason_type
+        };
+
+        let closed = reason_type(&harness, LANTERN_RITE_ACTIVITY);
+        harness.open_activity(LANTERN_RITE_ACTIVITY, LANTERN_RITE_SCHEDULE);
+        harness.open_activity(GROUP_LINK_ACTIVITY, GROUP_LINK_SCHEDULE);
+        let open = reason_type(&harness, LANTERN_RITE_ACTIVITY);
+        let other = reason_type(&harness, GROUP_LINK_ACTIVITY);
+
+        assert_eq!(closed, ActionReasonType::GROUP_LINK_BUNDLE_FINISH);
+        assert_eq!(open, ActionReasonType::LANTERN_RITE_GROUP_REWARD);
+        assert_eq!(other, ActionReasonType::GROUP_LINK_BUNDLE_FINISH);
     }
 
     #[test]
