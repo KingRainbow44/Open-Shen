@@ -161,7 +161,7 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
     }
 }
 
-/// The opponent's unrevealed card in hand, deck or no zone (a `Discover` offer) shows as a back.
+/// The opponent's unrevealed card in hand, deck or outside every zone shows as a back.
 fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
     let hidden = card.controller != viewer
         && !card.revealed
