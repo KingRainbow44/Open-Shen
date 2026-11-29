@@ -198,6 +198,19 @@ pub enum PlayerCommand {
         content: String,
         verdict: Verdict,
     },
+    /// A moderation verdict on the item rename `rename_id` names, waiting as `name`.
+    RenameAuditResult {
+        uid: u32,
+        rename_id: u32,
+        name: String,
+        verdict: Verdict,
+    },
+    /// Clears the avatar's set name; the reason picks the mail.
+    RenameReset {
+        uid: u32,
+        avatar_id: u32,
+        reason: RenameResetReason,
+    },
     /// `currency` is its item id; the balance may go below zero.
     ChargeBack {
         uid: u32,
@@ -499,6 +512,13 @@ pub enum AuditKind {
 pub enum Verdict {
     Pass,
     Fail,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum RenameResetReason {
+    IpBlackList,
+    QuestAudit,
+    Active,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -983,6 +1003,48 @@ mod tests {
             (100_000_001, AuditKind::Nickname, Verdict::Pass)
         );
         assert_eq!(content, "Traveler");
+    }
+
+    #[test]
+    fn rename_audit_result_and_rename_reset_parse_their_arguments() {
+        let verdict = [
+            "player",
+            "rename-audit-result",
+            "100000001",
+            "1",
+            "Scara",
+            "fail",
+        ];
+        let reset = [
+            "player",
+            "rename-reset",
+            "100000001",
+            "10000075",
+            "ip-black-list",
+        ];
+
+        let Command::Player(PlayerCommand::RenameAuditResult {
+            uid,
+            rename_id,
+            name,
+            verdict,
+        }) = parse(&verdict).command
+        else {
+            panic!("not a rename audit result");
+        };
+        let Command::Player(PlayerCommand::RenameReset {
+            avatar_id, reason, ..
+        }) = parse(&reset).command
+        else {
+            panic!("not a rename reset");
+        };
+
+        assert_eq!((uid, rename_id, verdict), (100_000_001, 1, Verdict::Fail));
+        assert_eq!(name, "Scara");
+        assert_eq!(
+            (avatar_id, reason),
+            (10_000_075, RenameResetReason::IpBlackList)
+        );
     }
 
     #[test]

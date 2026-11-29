@@ -44,7 +44,7 @@ pub use grant::{
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{Exceeded, auto_pick_drop_info, flush_item_notifies, item_proto, notify_all};
-pub use output_limit::{ItemLimitRecord, ItemLimitRecords};
+pub use output_limit::{ItemLimitRecord, ItemLimitRecords, count_output};
 pub use pay::{Cost, CostToken, check_cost, check_equipment_cost, pay};
 pub use persist::ITEMS;
 pub use relic_upgrade::{

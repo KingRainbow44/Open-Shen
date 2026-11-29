@@ -571,20 +571,28 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   official counts every key, which nothing reads).
 - `grant_or_mail` mails the whole batch on any `check_grant` refusal, 649 included, as official
   `grantRewardsOrSendMail`; `SendOverflowMail` carries the reason's `item_limit`, as official
-  `addMailById` stores it on the mail. Not built: official `takeMailAttachment` checks and counts
-  a claim under the mail's limit type, which needs the type carried through multi's mail and the
-  claim's `GrantItems` op; until then a capped overflow mail is claimed uncapped. No caller passes
-  a limit type to `grant_or_mail` yet.
+  `addMailById` stores it on the mail (`MailBody.item_limit_type`), a mail the cap itself
+  refused included: official stamps it too, so such a mail is refused under the same cap until
+  the type refreshes (never, for a persistent type, so it waits out its expiry). Its claim is
+  checked and counted under that type, as official `takeMailAttachment`: 065's `check_claim`
+  checks each type's items, summed by item id, strictly under it, then the whole claim under
+  `UNLIMITED`, and multi's claim carries the type on its `GrantItems` op, whose executor checks
+  the bag alone, then counts the items under the type with `count_output` (every capped line
+  counted, none forbidden) and grants them whole, so nothing that passed the claim's check is
+  lost (065, 036). No caller passes a limit type to `grant_or_mail` yet.
 - Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
   off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the drop
   time filter (`checkOutputLimitAndModifyItemParamsOnDrop`), the alerts and their white lists, and
   official's per-source output control counts (`OutputControlLimitData`'s count columns).
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
-  `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`) and the Realm Currency
-  collect (`ITEM_LIMIT_HOME_RESOURCE`). Common chests (the `ChestDrop` row's
+  `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`), the Realm Currency
+  collect (`ITEM_LIMIT_HOME_RESOURCE`) and activity score rewards (the activity type's reward
+  limit type, official `getRewardItemLimitType`, from the pack's `Server/NewActivityItemLimit`,
+  not yet seeded, so none; 062). Common chests (the `ChestDrop` row's
   `sourceType`, else the scene type and one-off fallback of official `getGadgetItemLimitType`),
-  monster drops, boss chests, statues, investigations and activities still pass none.
+  monster drops, boss chests, statues, investigations and the other activity grants still pass
+  none.
 
 ### Store notifies and their order (`notify.rs`)
 
@@ -2005,3 +2013,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-28-2026] ACC-101: the item output caps (`output_limit.rs`, section above): `ActionReason`
   carries `item_limit`, `check_grant` answers 649 and `grant` cuts forbidden lines, the counts
   save in `ItemCompBin.item_limits`; the caps are official 3.4 rows in the pack.
+- [11-28-2026] ACC-101 follow-ups (`feat/feature-mail-item-limit-types`): mail claims check and
+  count the mail's item limit type (065's `check_claim`, multi's per-type `GrantItems`, the
+  game's executor counting and granting it whole through the new `count_output`, seen failing
+  on a `todo!()` stub first), and activity score rewards pass their activity type's reward limit
+  type (062), both as official 3.4. In-game checks under FEA-72 and FEA-234, not run.

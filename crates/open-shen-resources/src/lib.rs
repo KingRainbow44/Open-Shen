@@ -330,6 +330,7 @@ pub use quest::QuestTables;
 pub use server::activity_cond_group::ActivityCondGroupRow;
 pub use server::activity_cond_server::{ActivityCondDefaultState, ActivityCondExec};
 pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
+pub use server::activity_item_limit::ActivityItemLimits;
 pub use server::activity_schedule::ActivityScheduleRow;
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};

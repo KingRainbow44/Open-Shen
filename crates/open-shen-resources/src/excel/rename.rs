@@ -20,6 +20,13 @@ pub struct AvatarRenameRow {
     /// The quest that must be finished before the item renames.
     #[serde(rename = "renamePreQuestID")]
     pub rename_pre_quest_id: QuestId,
+    /// The server-only mail columns, under the 3.4 names the pack seeds; 0 when unseeded.
+    #[serde(rename = "auditFailMailId")]
+    pub audit_fail_mail_id: u32,
+    #[serde(rename = "resetMailId")]
+    pub reset_mail_id: u32,
+    #[serde(rename = "ipResetMailId")]
+    pub ip_reset_mail_id: u32,
 }
 
 impl Row for AvatarRenameRow {
@@ -74,6 +81,22 @@ mod tests {
         let row: AvatarRenameRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.rename_quest_id, QuestId(0));
+        assert_eq!(row.audit_fail_mail_id, 0);
+    }
+
+    #[test]
+    fn a_seeded_rename_row_reads_its_three_mails() {
+        let json = r#"{"JLOMDPAMHIB": 1, "auditFailMailId": 90, "ipResetMailId": 99,
+            "relatedAvatarID": 10000075, "resetMailId": 89}"#;
+
+        let row: AvatarRenameRow = serde_json::from_str(json).unwrap();
+
+        let mails = (
+            row.audit_fail_mail_id,
+            row.reset_mail_id,
+            row.ip_reset_mail_id,
+        );
+        assert_eq!(mails, (90, 89, 99));
     }
 
     #[test]

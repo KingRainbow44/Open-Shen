@@ -1,9 +1,8 @@
 //! Multi's pushes: `push.mail`, `push.social`, `match.result` here, `mail.global`, the calendar.
 
 use open_shen_ecs::prelude::{PlayerIndex, World};
-use open_shen_feature_mail::cache::MailboxCache;
+use open_shen_feature_mail::cache::{CachedMail, MailboxCache};
 use open_shen_feature_mail::reply;
-use open_shen_proto::game::MailData;
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{ActivityChangedNotify, NewMailNotify, SocialPushNotify};
 use open_shen_transport::{BrokerError, Delivery};
@@ -13,7 +12,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
-use super::mailbox::mail_data;
+use super::mailbox::cached_mail;
 use super::matching::forward_results;
 use crate::runtime::{RuntimeEnv, WorldHandle};
 
@@ -64,10 +63,10 @@ fn on_new_mail(env: &RuntimeEnv, notify: NewMailNotify) {
         return debug!("new mail for {uid}, who is not here, skipped");
     };
 
-    let mails: Vec<MailData> = notify
+    let mails: Vec<CachedMail> = notify
         .mails
         .into_iter()
-        .map(|bin| mail_data(&env.data, bin))
+        .map(|bin| cached_mail(&env.data, bin))
         .collect();
     env.login.spawn(async move {
         let ran = world
@@ -198,7 +197,7 @@ fn on_social_push(_: &RuntimeEnv, notify: SocialPushNotify) {
 }
 
 /// Without a cache the player's spawn fetch is still to come, or the mail plugin is not loaded.
-fn deliver_mail(world: &mut World, uid: Uid, mails: Vec<MailData>) {
+fn deliver_mail(world: &mut World, uid: Uid, mails: Vec<CachedMail>) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("new mail for {uid}, who left, skipped");
     };

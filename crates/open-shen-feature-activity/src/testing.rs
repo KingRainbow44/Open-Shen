@@ -2071,7 +2071,7 @@ fn trial_avatars() -> Vec<TrialAvatarRow> {
     ]
 }
 
-pub(crate) fn test_pack() -> ResourcePack {
+pub(crate) fn item_tables() -> ItemTables {
     let gem = MaterialRow {
         id: GEM,
         item_type: ItemType::Material,
@@ -2084,6 +2084,19 @@ pub(crate) fn test_pack() -> ResourcePack {
         stack_limit: 99_999,
         ..MaterialRow::default()
     };
+    let duration = ConstValueRow {
+        name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
+        value: vec![EXPEDITION_DAYS.to_string()],
+    };
+
+    ItemTables {
+        materials: Table::from_rows("materials", vec![gem, quest_item]).unwrap(),
+        const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
+        ..ItemTables::default()
+    }
+}
+
+pub(crate) fn test_pack() -> ResourcePack {
     let reward = |reward_id, count| RewardRow {
         reward_id,
         reward_item_list: vec![ItemCount { item: GEM, count }],
@@ -2102,10 +2115,6 @@ pub(crate) fn test_pack() -> ResourcePack {
         ],
     };
     let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5), mixed];
-    let duration = ConstValueRow {
-        name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
-        value: vec![EXPEDITION_DAYS.to_string()],
-    };
 
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables {
@@ -2114,11 +2123,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     });
     pack.set_weapon(WeaponTables::default());
     pack.set_quest(QuestTables::default());
-    pack.set_item(ItemTables {
-        materials: Table::from_rows("materials", vec![gem, quest_item]).unwrap(),
-        const_values: ConstValues::from_rows("const", vec![duration]).unwrap(),
-        ..ItemTables::default()
-    });
+    pack.set_item(item_tables());
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
         ..DropTables::default()
@@ -2314,7 +2319,12 @@ impl Harness {
 
     /// `activity` open for a month from `BEGIN` as schedule 1, everything sent so far dropped.
     pub(crate) fn open(activity: u32) -> Self {
-        let mut harness = Self::new();
+        Self::open_in(activity, test_pack())
+    }
+
+    /// `open`, on `pack`.
+    pub(crate) fn open_in(activity: u32, pack: ResourcePack) -> Self {
+        let mut harness = Self::restored_in(&SaveEnvelope::default(), pack);
         harness.apply_next(vec![month(1, activity)]);
         harness.sent();
         harness
