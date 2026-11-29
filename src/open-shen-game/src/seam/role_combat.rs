@@ -94,7 +94,7 @@ fn quit_stage(
     }
 }
 
-/// 29278: the act end page's back to rest, or its countdown running out; no reply is awaited.
+/// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestReq) {
     leave_act_dungeon(world, ctx);
 }
