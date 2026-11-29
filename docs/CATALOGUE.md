@@ -529,7 +529,7 @@ Crates: player-core (`item/notify.rs`, `item/pay.rs`). Plans: 055. Milestones: M
   - unit-tested: player-core `one_settle_round_sends_one_store_change_with_every_item`, `currency_props_precede_the_store_change_and_the_hint`, `each_grant_sends_its_own_hint`, `an_overflow_transform_is_hinted_apart_and_merged_into_the_item_list`, `auto_recover_grants_send_no_hint`, `paying_a_material_sends_its_count_then_deletes_an_emptied_stack`
   - [ ] **In-game:** give costume item 340000 and book 100178; the client shows no add hint for either (official sends none for a used-on-gain item), yet the costume unlocks and the book's codex entry opens.
   - [x] **In-game:** send the server contact `mail Card Test 210001:1` and claim the mail (a console `give` hint, reason 38, is never drawn by the 7.2 client); the claim's add hint shows the name card (its row sets `isForceGetHint`) and the name card unlocks.
-  - [ ] **In-game:** send the server contact `mail Bag Test 104001:1 104002:1 104003:1` and claim the mail; the claim lists all three and each material tab entry shows its new count without a relog.
+  - [x] **In-game:** send the server contact `mail Bag Test 104001:1 104002:1 104003:1` and claim the mail; the claim lists all three and each material tab entry shows its new count without a relog.
 - [x] **ACC-104** An item pickup's popup list (`GadgetAutoPickDropInfoNotify`) names equipment and stacks by guid and sums the rest per id.
   - unit-tested: player-core `an_auto_pick_list_carries_equipment_and_stacks_by_guid_and_sums_the_rest_per_id`
   - [ ] **In-game:** open a chest that drops Mora and a material; Mora rises, the material appears, and the pickup popup lists both in that order.
@@ -588,7 +588,7 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - [x] **In-game:** level a weapon with enhancement ores past its cap; the cost the upgrade screen previewed is what is spent, and the overflow returns as enhancement ores in the result popup.
 - [x] **ACC-260** The upgrade preview (`CalcWeaponUpgradeReturnItemsReq`) lists the ores an upgrade past the cap would return.
   - unit-tested: player-core `leftover_exp_returns_the_largest_ores_first`
-  - [ ] **In-game:** in a weapon's upgrade screen, pick enough ores to pass its level cap; before confirming, the screen lists the enhancement ores that will be returned.
+  - [x] **In-game:** in a weapon's upgrade screen, pick enough ores to pass its level cap; before confirming, the screen lists the enhancement ores that will be returned.
 - [x] **ACC-261** Weapon upgrade, preview, ascension and refinement and artifact upgrade answer `AVATAR_NOT_ON_SCENE` while the player's current avatar is not on the scene.
   - [x] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both level up, so the on-scene check lets a player on the field through.
 - [x] **ACC-117** A weapon can be fed with another weapon (base plus four fifths of its exp), but not a locked one, itself, a stranger's or one with an enhance rule.
@@ -602,7 +602,7 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
   - unit-tested: player-core `two_copies_refine_twice_and_pay_both_steps`, `each_step_pays_the_cost_of_the_rank_it_starts_at`, `refinement_never_passes_rank_five`, `a_locked_copy_is_equip_is_locked`, `a_material_weapon_refines_with_its_material_count`, `the_awaken_handler_answers_the_affix_maps_and_the_wearer`
   - [x] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2, the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows its rank 2 values.
   - [x] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both duplicates and both steps' Mora are spent.
-  - [ ] **In-game:** refine a weapon whose refinement takes a material (such as one with `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material count drops by one.
+  - [x] **In-game:** refine a weapon whose refinement takes a material (such as one with `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material count drops by one.
 - [x] **ACC-120** Locking and unlocking a weapon or artifact (`SetEquipLockStateReq`); a weapon whose row says so starts locked, a lock-state-2 weapon only while the player prop `IsAutoUnlockSpecificEquip` (10044) is off.
   - unit-tested: player-core `locking_a_weapon_sends_it_locked_and_locking_it_again_sends_nothing`, `a_weapon_whose_row_says_so_starts_locked`, `a_lock_state_two_weapon_starts_locked_unless_the_player_auto_unlocks`
   - [x] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows `ReliquaryPendingDataNotify` on 229 in the login burst and a `SetEquipLockStateReq` with `is_locked` false on the unlock click, the lock icon shows and clears on the tile and the detail pane, and after a relog the weapon keeps the last state.
@@ -751,7 +751,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - [x] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the traveler's level 1 base HP, ATK and DEF.
   - [x] **In-game:** finish the born screen and open the traveler's attributes page; the ATK shown includes the Dull Blade's 23 base ATK.
   - [x] **In-game:** equip two artifacts of one set; the set's two-piece bonus shows as active and its prop is on the attributes page.
-  - [ ] **In-game:** equip four artifacts of one set; both set bonuses show as active and their props are on the attributes page.
+  - [x] **In-game:** equip four artifacts of one set; both set bonuses show as active and their props are on the attributes page.
   - [x] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats match the new level and the worn equipment.
   - [x] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins, which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed value, as official.
 - [x] **ACC-143** Talents, passives and each skill's proud skill feed the talent source in official `foreachMyTalent` order: `addProps`, ability hashes and open configs with params; the current depot's ability group feeds the skill depot source.
@@ -9295,7 +9295,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
     its red dot, and it clears once every mail is read and claimed.
 - [x] **FEA-69** Reading a mail (`ReadMailNotify`) marks it read in multi and moves the badge; ids the cache lacks are dropped.
   - unit-tested: feature-mail `read_marks_drop_ids_the_cache_lacks_and_the_reply_moves_the_badge`
-  - [ ] **In-game:** with two unread mails, open one; it shows as read and the mailbox badge count drops by one.
+  - [x] **In-game:** with two unread mails, open one; it shows as read and the mailbox badge count drops by one.
 - [x] **FEA-70** Starring a mail (`ChangeMailStarNotify`) keeps it starred across a relog and moves it to the collection tab.
   - [x] **In-game:** star a mail, relog, open the mailbox; the star is still there.
 - [x] **FEA-71** Deleting mails (`DelMailReq`, batch delete included) answers only the ids multi deleted, so starred mails and mails with unclaimed items stay.
@@ -9305,11 +9305,11 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
 - [x] **FEA-72** Claiming attachments (`GetMailItemReq`): an expired mail answers `MAIL_EXPIRED`, a mail already in flight is refused, a claim that does not fit the bag claims nothing (`CheckAddItemExceedLimitNotify`, then `ITEM_EXCEED_LIMIT`), an empty claim answers `MAIL_ITEM_NOT_GET`; a claim sends the mail change, the badge, then the response. As official `takeMailAttachment`, the claim's items are summed by item id per item limit type and checked under each type (ACC-101), then the whole claim under `UNLIMITED`, and the first refusal's retcode passes through as official's (`ITEM_EXCEED_OUTPUT_LIMIT` past a cap, a currency's own exceed code, `FAIL` for an unknown item; the claim used to answer `ITEM_EXCEED_LIMIT` for every refusal). Not official, since the grant lands after multi answers: a claim still in flight counts as granted in the next claim's check, and each limit type's `GrantItems` op counts under its type and arrives whole, never cut; a claim multi settles only in part answers `SVR_ERROR`, its confirmed part still granted.
   - unit-tested: feature-mail `claiming_an_expired_mail_fails_with_mail_expired`, `claiming_a_mail_already_in_flight_is_refused`, `a_claim_that_does_not_fit_the_bag_claims_nothing`, `a_claim_checks_each_limit_type_then_the_whole_claim_unlimited`, `the_first_refused_check_answers_its_retcode`, `an_attachment_past_its_output_cap_is_refused_and_an_uncapped_one_claimed`, `two_capped_mails_claimed_together_are_checked_as_their_sum`, `a_claim_counts_the_items_of_a_claim_still_in_flight`, `a_claim_reply_sends_change_then_badge_then_response`, `an_empty_claim_reply_answers_mail_item_not_get_and_frees_the_mail`; multi `a_claim_takes_one_request_per_item_limit_type`, `a_claim_grants_under_the_item_limit_type_the_mail_was_sent_with`, `a_claim_over_two_item_limit_types_appends_one_grant_per_type`, `a_claim_that_settles_part_of_its_mails_answers_the_failure`, `a_mailbox_round_trips_through_its_bin`; game `an_overflow_mail_keeps_the_item_limit_type_of_its_grant`, `a_cached_mail_keeps_the_item_limit_type_multi_stored`, `a_claim_over_two_limit_types_applies_both_grants_before_the_reply`, `a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted`; player-core `count_output_counts_a_line_past_twice_its_cap_and_adds_nothing`, `grant_or_mail_mails_a_line_past_its_cap_whole_with_the_limit_type_for_the_claim`
   - see also: MP-46, ACC-101
-  - [ ] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
+  - [x] **In-game:** open a mail with items and press claim; the items fly into the bag, the mail
     shows as claimed, and the badge count drops.
-  - [ ] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
+  - [x] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
   - [ ] **In-game:** send a mail with items and a short expiry through admin, wait past it, then claim it; the client shows the mail expired and nothing arrives.
-  - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
+  - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
   - [ ] **In-game:** claim a mail attachment past its cap: a mail carrying limit type 7 (its 3.4 row caps Realm Currency 204 at 100 and forbids past 200, never refreshing) with 300 Realm Currency; the claim is refused with no item added and the mail keeps its attachment, and the same claim with 150 arrives whole.
     - blocked: prerequisite (a mail carrying an item limit type: no `grant_or_mail` caller passes one and admin's mail sends none)
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
