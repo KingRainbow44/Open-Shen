@@ -4057,8 +4057,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   one row per season: `{"scheduleId", "avatarIds"}`. `Server/LeyLineReliquaryDrop.json`, one row
   per artifact domain and resin cost type: `{"reliquaryId", "dungeonId", "costType", "claims",
   "items": [{"itemId", "count", "weight"}]}`, `costType` the 7.2 wire value, `weight` the claims
-  that gave the item; its domain key is not trusted until the domain pick request is mapped, so
-  nothing reads it yet.
+  that gave the item; its `reliquaryId` is the `LeyLineReliquary` id the domain pick (7624)
+  carries, and nothing reads it until the claim is built.
 - `[11-29-2026]` 083 (`feat/feature-activity-ley-line-domain-pick`): which artifact domains are
   open for the claim. Packets: the open domain list (down, 5027, `KCGMPOCIJEA`: retcode at 4, the
   `LeyLineReliquary` ids at 9) and the request sent right before it, from a player who has

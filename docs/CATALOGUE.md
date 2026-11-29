@@ -15166,7 +15166,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** open the Stygian Onslaught artifact domain page and pick a domain; the client sends `LeyLineChallengeSetReliquaryReq` (7624) with its `LeyLineReliquary` id at 9, an `ActivityInfoNotify` for 5269 carries that id in the detail's resident info (13, then 9), 2624 comes back with retcode 0 and the page shows the domain as picked. Relog and reopen the page: the same domain is still picked.
     - blocked: client recovery (5027, the open domain list, is not sent: its request is unpaired, and the page sends 7624 only for a domain in that list; 083 open question 2)
   - [ ] **In-game:** with a domain picked, claim the artifact reward; the items come from the picked domain's `Server/LeyLineReliquaryDrop.json` rows.
-    - blocked: prerequisite (the artifact claim 22026 is not built and the drop overlay has no loader on main; 083 open question 16)
+    - blocked: prerequisite (the artifact claim 22026 is not built; 083 open question 16)
 - [ ] **FUT-13** Stellar Reunion as 7.2 has it: eligibility, sign-in, missions and their watchers, privileges such as the resin discount.
   - blocked: client recovery (the 7.2 Stellar Reunion messages and client logic)
   - see also: DUN-96

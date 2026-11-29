@@ -66,7 +66,7 @@ within one version; unnamed fields show only number and type. "Raises" names the
 | 4533 | `GFBGHJOGPCM` | 12 [] {1 `uid`, 2 retcode}, 15 retcode | raises `TeamOperateFailed`, tests 14257: the team operation reply |
 | 4773 | `DJBCFALLCHF` | 15 uint32 | notify |
 | 4791 | `KMIGMCBBBEE` | 1 [] {2 friend brief, 10 {12 `uid`, 6 bool, 7 [] {9 `difficulty`, 6, 8 uint32, 5, 13 bool}}}, 2 retcode | raises `FriendDataUpdate`: the friends' records reply |
-| 5027 | `KCGMPOCIJEA` | 4 retcode, 9 []uint32 | raises `AvailableReliquaryUpdate`: the domains open for the artifact claim; with a resident info naming no domain, sends 7624 with the first |
+| 5027 | `KCGMPOCIJEA` | 4 retcode, 9 []uint32 | raises `AvailableReliquaryUpdate`: the domains open for the artifact claim; with a resident info naming no domain, sends 7624 with the lowest |
 | 8055 | `PAGCJIDKCJO` | 6 []uint32 | raises `PopularOutdate`: the popular-character list notify |
 | 8502 | `COJMKIFDKLE` | 9 retcode | reply; tests 14293 |
 | 9644 | `LLKAANBCDLN` | 3 {3 bool, 5, 8, 9, 10 uint32, 11 uint64} | notify; the module stores the inner message |
@@ -234,7 +234,8 @@ Read statically from the 7.2 client for the domain pick round:
   that id is in the module's open domain list (0x147E27530 walks the list at 0x28 of the module);
   and the 5027 handler (0x15291C9A0), which replaces that list with 5027's 9, raises
   `AvailableReliquaryUpdate` and, when the list is not empty, the module holds a resident info
-  (0x60) and that resident info's uint32 at 0x44 is 0, sends 7624 with the list's first id.
+  (0x60) and that resident info's uint32 at 0x44 is 0, sends 7624 with the list's lowest id (the
+  handler sorts the list first).
 - **The reply (2624, `PIGNPEMAMLB`).** Cmd id getter 0x152886280; parser 0x152886120 reads tag 104
   (13) into the int32 at 0x18. The handler (0x15291BF10) shows a non-zero retcode's text, then
   raises `SetReliquary` either way; it does not touch the resident info. Paired with 7624 by that
@@ -243,9 +244,9 @@ Read statically from the 7.2 client for the domain pick round:
   72 (9). The detail's writer (0x14C659250) writes the resident info (class handle 0x1458B8630,
   instance 0x28) as tag 106 (13). The module's setter (0x1529197B0) copies a resident info into
   its own (0x60) and raises `ResidentInfoUpdate`; it is called by the 28464 and 21538 handlers
-  and by 0x15291E810, which takes activity 5701's detail 13 whenever the client's activity info
-  events (716, 720) name the activity. So an `ActivityInfoNotify` carrying the detail refreshes
-  the pick.
+  and by 0x15291E810, which takes detail 13 of the 5701-type activity (5269) whenever the
+  client's activity info events (716, 720) name the activity. So an `ActivityInfoNotify`
+  carrying the detail refreshes the pick.
 - **What is not sent.** 5027's request is not paired (open question 2), so the module's open list
   stays empty and the page sends 7624 for no domain; which domains official lists is server-side
   (079).
@@ -296,8 +297,8 @@ the load; `079#stygian-onslaught-bosses-and-rewards`):
   popular characters (`avatarIds`).
 - `reliquary_drops`, `Server/LeyLineReliquaryDrop.json`, keyed by (`reliquaryId`, `costType`):
   an artifact claim's items (`itemId`, `count`, `weight`) per domain and resin cost type, with
-  the domain's `dungeonId` and the `claims` counted. Loaded only: the claim is not built, and its
-  domain key is not trusted until the domain pick request is mapped, so nothing reads it.
+  the domain's `dungeonId` and the `claims` counted. Loaded only: the claim is not built, so
+  nothing reads it; its `reliquaryId` is the `LeyLineReliquary` id the domain pick (7624) carries.
 
 The team confirm's handler and the dungeon settle live in the game seam (`seam/ley_line.rs`),
 since feature-activity does not reach 050.
@@ -366,17 +367,17 @@ pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight);
 fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>) -> Duration;
 ```
 
-- **Login and refresh.** The kind's `detail` is always an empty `LeyLineChallengeDetailInfo`
-  (field 90 present, nothing inside): which of its fields carry the records is open question 4,
-  so round 1 sets none of fields 2 to 14. The kind's `on_login` sends the popular-character list
+- **Login and refresh.** The kind's `detail` is a `LeyLineChallengeDetailInfo` at field 90:
+  which of its fields carry the records is open question 4, so round 1 sets none of fields 2 to
+  14. From the domain pick round a saved pick sets the resident info (13) with only the domain at
+  9; with no pick the detail stays empty. The kind's `on_login` sends the popular-character list
   notify (8055) empty. Overlay round: 8055 carries the current season's `avatarIds` from
   `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it, and the kind's
   `on_start` and `on_daily_refresh` send it too, so a record opening mid-session (level up,
   daily refresh, calendar change) and a new day both get the current list. `ActivityKind` has no
   season hook: a season handing over inside one open record is not resent until the next daily
-  refresh or login. The detail's resident info (13), where the client also reads the list, stays
-  unsent: its fields are not mapped. Domain pick round: a saved pick sends the resident info (13) with only the
-  domain at 9; with no pick the detail stays empty.
+  refresh or login. The resident info (13), where the client also reads the list, carries none:
+  its other fields are not mapped.
 - **Team confirm (20391).** In this order: `IN_LEY_LINE_CHALLENGE` (14271) when the player stands
   in a Stygian Onslaught dungeon; `LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER` (14283) when the
   world holds more than one player (both from the seam, which sees the scene and the world);
@@ -386,7 +387,8 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   list this server sends is empty (overlay round: when the request carries a non-empty list that
   differs from the season's list from the pack as a set, order ignored, agent pick; an empty
   list passes, since whether the client fills it from 8055 or from the detail's resident info
-  (13), which this server never sends, is unconfirmed, open question 15); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
+  (13), which this server sends only with a picked domain and never with the list, is
+  unconfirmed, open question 15); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
   that difficulty (the unlock rule is open question 5, so no other lock is checked);
   `validate_teams`, after dropping every slot whose `avatar_id` is 0 (an empty slot):
   `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
@@ -449,9 +451,9 @@ pub(crate) fn on_set_reliquary(
   feature-social's `brief` alone, as its home and co-op parts are, so it carries none; the 7.2
   own profile reads its own data, not that detail.
 - Not built in the domain pick round: the artifact claim (22026, 9785) and its drops from the
-  picked domain. The claim is unbuilt and `Server/LeyLineReliquaryDrop.json` has no loader on
-  main yet (the overlay round's branch adds one), so there is no claim to point at the pick;
-  5027 and its request (open question 2); the resident info's other fields.
+  picked domain. The claim is unbuilt, so nothing reads the pick, though
+  `Server/LeyLineReliquaryDrop.json` is loaded and keyed by the same id; 5027 and its request
+  (open question 2); the resident info's other fields.
 - Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`, the
   `SocialDetail` fields 37 to 39, co-op (the team builder, 21181), friend records, the artifact
   claim and the other requests. Their replies are not paired (open question 2), so no plain
@@ -649,7 +651,8 @@ still picked after a relog (blocked until 5027 is sent: the page sends 7624 only
     dialog's confirm (`DHABIHPMOAH.DEDCMIKCBCJ`, 0x15121ADF0, the client's send) to name the
     request.
 15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
-    resident info (13), which this server never sends; official fills both. Until an in-game
+    resident info (13), which this server sends only once a domain is picked, without the list;
+    official fills both. Until an in-game
     check settles it, an empty list in a confirm is not refused as stale (agent pick).
     request. Answered in part (round 6, static, the 7.2 client's metadata usages naming each
     dialog option's callback): `GBGNGIMADJM` (0x15291EB00) reads the owner as 21710's `owner_uid` at
@@ -679,8 +682,8 @@ still picked after a relog (blocked until 5027 is sent: the page sends 7624 only
     player list (`HJMKDFPEIPP`) before the press. The handler that fires after each option
     pairs it, and the scene loaded next says what the option does.
 16. The artifact claim (22026, answered by 9785) and the pick: the claim is not built, so nothing
-    reads `reliquary_id` yet. Once it is, and `Server/LeyLineReliquaryDrop.json` is loaded on main,
-    the claim pays from the picked domain's rows, keyed by the same `LeyLineReliquary` id 7624
+    reads `reliquary_id` yet. Once it is, the claim pays from the picked domain's rows of the
+    loaded `Server/LeyLineReliquaryDrop.json`, keyed by the same `LeyLineReliquary` id 7624
     carries; with no rows it keeps whatever the claim does without them.
 
 ## Progress
