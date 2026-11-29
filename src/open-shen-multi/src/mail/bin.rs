@@ -10,8 +10,8 @@ use open_shen_types::{ItemLimitType, UnixMillis};
 
 use super::global::{GlobalMail, GlobalMailId};
 use super::mailbox::{
-    Attachment, CollectState, Importance, Mail, MailError, MailId, MailItem, MailSource, Mailbox,
-    NewMail, ReadState,
+    Attachment, CollectState, GrantReason, Importance, Mail, MailError, MailId, MailItem,
+    MailSource, Mailbox, NewMail, ReadState,
 };
 use crate::proto::{GlobalMailBin, MailboxBin};
 
@@ -75,7 +75,7 @@ impl Mail {
             items: self.items.iter().map(MailAttachment::from).collect(),
             importance,
             item_limit_type: self.item_limit.0,
-            reason_type: self.reason,
+            reason_type: self.reason.0,
             ..MailBody::default()
         };
         let (attachment, claim_request) = match self.attachment {
@@ -155,7 +155,7 @@ impl Mail {
             collect,
             source,
             item_limit: ItemLimitType(body.item_limit_type),
-            reason: body.reason_type,
+            reason: GrantReason::of_body(body.reason_type),
         })
     }
 }
@@ -279,6 +279,32 @@ mod tests {
         assert_eq!(mail.collect, CollectState::Uncollected);
         assert_eq!(mail.expire_at, UnixMillis(20));
         assert_eq!(mailbox.mails().count(), 1);
+    }
+
+    #[test]
+    fn a_stored_mail_with_no_reason_or_one_past_i32_reads_as_a_mail_attachment() {
+        let stored = |id, reason_type| MailBin {
+            id,
+            body: Some(MailBody {
+                reason_type,
+                ..MailBody::default()
+            }),
+            ..MailBin::default()
+        };
+        let mailbox = Mailbox::from_bin(MailboxBin {
+            mails: vec![stored(1, 0), stored(2, u32::MAX), stored(3, 55)],
+            ..MailboxBin::default()
+        });
+
+        let reasons: Vec<GrantReason> = mailbox.mails().map(|mail| mail.reason).collect();
+        assert_eq!(
+            reasons,
+            [
+                GrantReason::MAIL_ATTACHMENT,
+                GrantReason::MAIL_ATTACHMENT,
+                GrantReason(55),
+            ]
+        );
     }
 
     #[test]
