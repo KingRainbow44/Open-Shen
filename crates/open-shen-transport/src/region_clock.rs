@@ -7,11 +7,13 @@ use std::time::Duration;
 use open_shen_types::{Retcode, UnixMillis};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::catalogue::sdk;
-use crate::proto::{ListSettingsReq, ListSettingsRsp, SettingChangedNotify};
-use crate::{Broker, BrokerError, ClockSetting, Context, Scope, Subscription, clock_key};
+use crate::proto::{ListSettingsReq, ListSettingsRsp, Setting, SettingChangedNotify};
+use crate::{
+    Broker, BrokerError, ClockSetting, Context, Scope, SettingStamp, Subscription, clock_key,
+};
 
 const RELOAD_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -61,6 +63,7 @@ pub async fn follow_clock(
 
     let mut reload = tokio::time::interval(RELOAD_INTERVAL);
     reload.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut held = SettingStamp::default();
     let mut feed = true;
     loop {
         tokio::select! {
@@ -70,15 +73,15 @@ pub async fn follow_clock(
                     () = stop.cancelled() => return,
                     listed = broker.request(&route, &request, &context) => listed,
                 };
-                if let Some(value_json) = listed_value(&key, listed) {
-                    apply(&offset, &value_json);
+                if let Some(setting) = listed_setting(&key, listed) {
+                    apply_listed(&offset, &mut held, &setting);
                 }
             }
             change = changes.next(), if feed => match change {
                 Some(change) => {
                     let setting = change.message.setting.filter(|setting| setting.key == key);
                     if let Some(setting) = setting {
-                        apply(&offset, &setting.value_json);
+                        apply_change(&offset, &mut held, &setting);
                     }
                 }
                 None => {
@@ -90,8 +93,8 @@ pub async fn follow_clock(
     }
 }
 
-/// The stored value, empty when none is; `None` when sdk did not answer, so the offset stays.
-fn listed_value(key: &str, listed: Result<ListSettingsRsp, BrokerError>) -> Option<String> {
+/// The stored setting, an empty one when none is; `None` when sdk did not answer, so no change.
+fn listed_setting(key: &str, listed: Result<ListSettingsRsp, BrokerError>) -> Option<Setting> {
     let reply = match listed {
         Ok(reply) if Retcode(reply.retcode) == Retcode::SUCC => reply,
         Ok(reply) => {
@@ -108,7 +111,22 @@ fn listed_value(key: &str, listed: Result<ListSettingsRsp, BrokerError>) -> Opti
         .settings
         .into_iter()
         .find(|setting| setting.key == key);
-    Some(stored.map(|setting| setting.value_json).unwrap_or_default())
+    Some(stored.unwrap_or_default())
+}
+
+/// Applied whatever its stamp: the list heals a lost or misordered notify.
+fn apply_listed(offset: &ClockOffset, held: &mut SettingStamp, setting: &Setting) {
+    held.advance(setting.updated_at_ms);
+    apply(offset, &setting.value_json);
+}
+
+/// A notify older than the one last applied is dropped; an unstamped (0) one applies.
+fn apply_change(offset: &ClockOffset, held: &mut SettingStamp, setting: &Setting) {
+    if !held.advance(setting.updated_at_ms) {
+        debug!("a clock change older than the one applied is dropped");
+        return;
+    }
+    apply(offset, &setting.value_json);
 }
 
 /// A change to a non-zero offset logs at `warn!`; an unreadable value keeps the offset.
@@ -150,6 +168,41 @@ mod tests {
         assert_eq!(back, UnixMillis(600));
         assert_eq!(reader.shift(UnixMillis(1_000)), UnixMillis(0));
         assert_eq!(reader.get(), i64::MIN);
+    }
+
+    fn clock(value_json: &str, updated_at_ms: u64) -> Setting {
+        Setting {
+            key: "clock/dev".into(),
+            value_json: value_json.into(),
+            updated_at_ms,
+            ..Setting::default()
+        }
+    }
+
+    #[test]
+    fn a_clock_change_older_than_the_one_applied_is_dropped_and_an_unstamped_one_applies() {
+        let (offset, mut held) = (ClockOffset::default(), SettingStamp::default());
+
+        apply_change(&offset, &mut held, &clock(r#"{"offset_ms":2000}"#, 20));
+        apply_change(&offset, &mut held, &clock(r#"{"offset_ms":1000}"#, 10));
+        let kept = offset.get();
+        apply_change(&offset, &mut held, &clock("", 0));
+
+        assert_eq!(kept, 2000);
+        assert_eq!(offset.get(), 0);
+    }
+
+    #[test]
+    fn a_listed_clock_older_than_the_one_applied_still_applies() {
+        let (offset, mut held) = (ClockOffset::default(), SettingStamp::default());
+
+        apply_change(&offset, &mut held, &clock(r#"{"offset_ms":2000}"#, 20));
+        apply_listed(&offset, &mut held, &clock(r#"{"offset_ms":1000}"#, 10));
+        let listed = offset.get();
+        apply_change(&offset, &mut held, &clock(r#"{"offset_ms":3000}"#, 15));
+
+        assert_eq!(listed, 1000);
+        assert_eq!(offset.get(), 1000);
     }
 
     #[test]

@@ -50,7 +50,7 @@ impl Settings {
         self.store.list_settings(prefix).await
     }
 
-    /// `value` must parse as JSON and be at most 16 KiB.
+    /// `value` must parse as JSON and be at most 16 KiB; the row comes back with its stored stamp.
     pub async fn put(
         &self,
         key: &SettingKey,
@@ -59,19 +59,24 @@ impl Settings {
         now: UnixMillis,
     ) -> Result<SettingRow, SettingError> {
         check_value(value)?;
-        let row = SettingRow {
+        let mut row = SettingRow {
             key: key.as_str().to_owned(),
             value: value.to_owned(),
             updated_at: now,
             updated_by: by.to_owned(),
         };
-        self.store.put_setting(&row).await?;
+        row.updated_at = self.store.put_setting(&row).await?;
         Ok(row)
     }
 
-    /// `false` when no such setting was stored.
-    pub async fn delete(&self, key: &SettingKey) -> Result<bool, DataError> {
-        self.store.delete_setting(key.as_str()).await
+    /// The stored stamp, never below the row's last; `None` when no such setting was stored.
+    pub async fn delete(
+        &self,
+        key: &SettingKey,
+        by: &str,
+        now: UnixMillis,
+    ) -> Result<Option<UnixMillis>, DataError> {
+        self.store.delete_setting(key.as_str(), by, now).await
     }
 }
 

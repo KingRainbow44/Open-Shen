@@ -475,8 +475,9 @@ needs a region scope (`BadArgument("the clock belongs to a region")` otherwise),
 `clock/<region>` setting (transport's `ClockSetting { offset_ms }`; absent is 0), computes the new
 offset against its own real clock (`admin::clock::next_offset`), refuses one whose clock would
 read before 1970 or past `u32::MAX` seconds (the client keeps times in `u32` seconds), and puts
-it, an offset of 0 as the empty value that deletes the setting, so real time leaves nothing
-stored. It answers `region <r> clock reads <RFC 3339>, offset <+-n>s`, plus, when the offset went
+it, an offset of 0 as the empty value that deletes the setting, so real time leaves only 023's
+empty-value row, which no list returns. It answers `region <r> clock reads <RFC 3339>, offset
+<+-n>s`, plus, when the offset went
 down, `times saved at the later clock, such as cooldowns, wait out the difference` and
 `connected 7.2 clients keep forward-dated state, such as the resin dialog throttle, until
 restarted` (human, 11-24-2026: "ADD a warning line to the clock/time console reply on a backward

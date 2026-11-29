@@ -573,10 +573,13 @@ impl Store {
         -> Result<Vec<AccountRow>, DataError>;
 
     // runtime settings and admin audit (sdk, 023)
-    /// Keys starting with `prefix`, in key order; `""` lists every setting.
+    /// Keys starting with `prefix`, in key order, deleted ones left out; `""` lists every setting.
     pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError>;
-    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError>;
-    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError>;
+    /// Returns the stored `updated_at`, `GREATEST(updated_at + 1, row.updated_at)`.
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<UnixMillis, DataError>;
+    /// Empties the value and stamps the row like a put; `None` when none was listed.
+    pub async fn delete_setting(&self, key: &str, by: &str, now: UnixMillis)
+        -> Result<Option<UnixMillis>, DataError>;
     /// Ignores `row.id` and returns the assigned one.
     pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError>;
     /// Newest first, by `at` then `id`.
@@ -648,9 +651,17 @@ The settings and audit methods are 023's semantics on 023's `0007` tables, both 
 database (the runtime settings 025 reads, the audit rows 035 writes):
 `replace_account_permissions` is one `UPDATE account SET permissions = $to, updated_at =
 GREATEST(updated_at + 1, $now) WHERE permissions = $from RETURNING *` (SQLite and Postgres share a
-`CASE` for it, as neither has the other's two-argument form; MongoDB uses `$max`) (rule 1: one statement, no transaction; the MySQL backend
+`CASE` for it, as neither has the other's two-argument form; MongoDB runs a pipeline update whose
+`$max` takes `$updated_at + 1` and `$now`, every value under `$literal`) (rule 1: one statement,
+no transaction; the MySQL backend
 selects the matching ids, then updates each guarded by `permissions = $from`). `put_setting` is
-an upsert on `key`. `list_audit` and `delete_audit_before` use `admin_audit_at`. Like every table,
+an upsert on `key` that stores `GREATEST(updated_at + 1, $now)` like the account writes (MongoDB
+the same pipeline, whose `$add` on an insert's missing `updated_at` gives null, so `$max` takes
+`$now`), so a setting's stamp never moves back whatever clock wrote it (023). `delete_setting`
+keeps the row with an empty `value` and a stamp taken the same way, so a put after a delete still
+stamps past it; `list_settings` leaves those rows out. MySQL has no `RETURNING`, so it reads the
+stamp back inside the write's transaction, while the row is still locked. `list_audit` and
+`delete_audit_before` use `admin_audit_at`. Like every table,
 `setting` and `admin_audit` exist in dbgate's databases too and stay empty there.
 
 Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/player delete"):
@@ -924,6 +935,7 @@ after it picks its seq.
 - `deleting_blocks_removes_only_the_listed_ids_and_counts_them`
 - `replacing_permissions_changes_only_accounts_with_the_exact_string`
 - `a_put_setting_overwrites_and_is_listed_by_prefix`
+- `a_setting_write_stamped_behind_the_row_never_moves_updated_at_back`
 - `audit_rows_list_newest_first_within_the_filter`
 - `deleting_audit_before_keeps_newer_rows`
 - `parking_an_offline_op_twice_keeps_one_dead_row`
@@ -1043,6 +1055,8 @@ In-game checks live in `docs/CATALOGUE.md` (14.10 and 14.11) under the feature e
   `tests/store.rs` instantiated for each.
 - [x] dbgate, sdk and the all-in-one binary forward the `mysql` and `mongodb` features, so a
   deployment can pick them.
+- [x] Setting stamps (023's settings follow-up): `put_setting` and `delete_setting` never move a
+  row's `updated_at` back and return it, a delete keeps an empty-value row; store test first.
 
 ## Open questions
 

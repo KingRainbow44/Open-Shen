@@ -41,7 +41,7 @@ pub use payload::GamePayloadError;
 pub use presence::{Load, LoadReport, Presence, PresenceEvent, ServerState};
 pub use region_clock::{ClockOffset, follow_clock};
 pub use settings::{
-    ClockSetting, MAINTENANCE_PREFIX, StopServerWindow, clock_key, maintenance_key,
+    ClockSetting, MAINTENANCE_PREFIX, SettingStamp, StopServerWindow, clock_key, maintenance_key,
 };
 pub use subject::{Delivery, QueueGroup, Subject, SubjectError, SubjectParts};
 pub use ticket::{GateTicket, TicketError};
