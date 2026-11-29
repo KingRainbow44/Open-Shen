@@ -231,7 +231,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
-- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180, PLT-282 (merging the glider pair's `names/excel/` entry from the resources repository's `feat/resources-glider-names-and-link-defaults`)
+- [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
 
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285

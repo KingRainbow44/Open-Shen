@@ -1078,7 +1078,7 @@ achievements) under the feature each proves:
   `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` leaves (Progress, 11-26 16:25).
   Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
   their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10). Blocked on those
-  producers (QST-146); none landed by 11-28 (Progress, 11-28 08:20 and 15:14).
+  producers (QST-146); none landed by 11-29 (Progress, 11-28 08:20 and 15:14, 11-29 00:58).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -2703,3 +2703,21 @@ achievements) under the feature each proves:
   - The 51 battle pass activity kinds: feature-activity's commits since 15:14 add only the score
     reward claims and the card game PvE type, neither of which raises one, so all 51 still wait as
     11-28 00:02 lists them. QST-181 now names only what waits and on what.
+- [11-29-2026] (00:58:43) QST-146 sweep 5 (`chore/unbuilt-sweep-plt282-pro148-qst146`), with
+  QST-181, as sweep 4 (11-28 15:14): every trigger type on a 7.2 achievement, battle pass,
+  investigation, global or world watcher row of the live pack (392 types) against `HANDLERS`
+  and main. No route is built, as none is missing:
+  - Each of the 66 events a `Server` entry hears has a producer outside the watcher crate or in
+    its player event translation, and each of the 112 `Leaf` entries a reporter outside tests.
+  - 191 types have no entry, as at 15:14: the 132 post-3.4 types (recovery, QST-145) and 59 3.4
+    types. None has its official event's source on main; the commits since 15:14 (item output
+    caps, mail limit types, score reward claims, the card game PvE start, the mp play owner
+    check and invite answers, the rename audit) add none.
+  - The 59 and their owners: `CAPTURE_ANIMAL` (FEA-195, 072 question 1), `GCG_OBTAIN_COIN` (3.4
+    never raises it), `MIRACLE_RING_DELIVER_ITEM` and `MIRACLE_RING_TAKE_REWARD` (the widget is
+    stub-only), `MP_PLAY_BATTLE_WIN` and `REACH_MP_PLAY_SCORE` (no scene play battle settle),
+    `FINISH_CUSTOM_DUNGEON_OFFICIAL` (073 has no custom dungeon play),
+    `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` (3.4 never raises it, so it needs no
+    entry) and QST-181's 51 battle pass activity kinds, each on its 062 play as 11-28 00:02
+    lists them.
+  - `ACTIVITY_SCORE_EXCEED_VALUE` is built, but `add_score` still has no caller outside tests.
