@@ -520,7 +520,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the remaining contents' meaning, by the recovery rule of 059: whether a never accepted parent reads as state 0, which entity holds a vehicle's feature tag, the refresh ids of `TIME_VAR_PASS_REFRESH_POLICY`, cooking at a quest pot): QST-59
 - [ ] client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; `KKFCNNHEPEL` -1 means "use the area level", 045): CMB-109
 
-- [ ] client recovery (the unused `TribalReputation` fields; the total reward claim is recovered and unbuilt): FEA-315
+- [ ] client recovery (the unused `TribalReputation` fields; the total reward claim is built): FEA-315
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)

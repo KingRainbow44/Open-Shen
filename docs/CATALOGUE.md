@@ -10004,8 +10004,8 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
     shows as open and leads to the Natlan bounty board.
 - [ ] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields.
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
-  - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`
-  - partial: the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144), the city info it reads (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level) are recovered and mapped (009 11-29) / nothing answers them yet
+  - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
+  - partial: the city info (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144) are answered by the recovered rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level), the reward paid once and the taken id saved; the refusal retcodes 7207 and 7208 are agent picks (069) / the unused `TribalReputation` fields
   - blocked: client recovery (the unused `TribalReputation` fields; 069's live trace 11-29)
   - [ ] **In-game:** with the gate trace on and at least one Natlan tribe at its max level, open a
     tribe's reputation page; 5191 for city 6 is answered by 28423. Claim the total reward row

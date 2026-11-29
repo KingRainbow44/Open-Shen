@@ -3663,6 +3663,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   26462, `Rsp` 4144) with the city info it reads (`GetCityTribalReputationInfoReq` 5191, `Rsp`
   28423). Which retcodes official answers a claim not yet reached or already taken is a server
   rule too: record 4144 after a claim of each kind beside 28423's taken list.
+- `[11-29-2026]` Until that recording, Open Shen answers a claim not reached with 7208, an
+  already taken one with 7207 and an unknown row with -1 (plan 069,
+  `feat/feature-exploration-city-total-reward`).
 
 ### Distance check const slot order
 
