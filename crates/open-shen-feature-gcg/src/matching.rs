@@ -10,6 +10,7 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::duel::{DuelProfile, enter_deck};
+use crate::festival::match_game;
 use crate::model::{GcgDeck, GcgProgress};
 
 /// Official `OPEN_STATE_GCG_MATCH`.
@@ -26,6 +27,8 @@ pub struct MatchRules {
 pub struct MatchSeat {
     pub deck: GcgDeck,
     pub player: DuelProfile,
+    /// The game the match plays; 0 is the default PvP game.
+    pub game_id: u32,
 }
 
 impl MatchSeat {
@@ -34,11 +37,12 @@ impl MatchSeat {
         Self {
             deck,
             player: profile.unwrap_or_default(),
+            game_id: 0,
         }
     }
 }
 
-/// Official `checkCanMatch`, then `checkCanEnterGame` without a level: the valid current deck.
+/// Official `checkCanMatch` and a festival's own check, then `checkCanEnterGame` without a level.
 pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<MatchSeat, Retcode> {
     if !is_open(world, player, MATCH_OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -60,10 +64,14 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
     if punished.is_some_and(|record| now < record.punish_end) {
         return Err(Retcode::GCG_MATCH_IN_PUNISH);
     }
+    let game_id = match_game(world, player, match_id)?;
 
     let deck = enter_deck(world, player, None).map_err(|error| error.retcode())?;
 
-    Ok(MatchSeat::of(world, player, deck.deck))
+    Ok(MatchSeat {
+        game_id,
+        ..MatchSeat::of(world, player, deck.deck)
+    })
 }
 
 /// The ban or punishment end official `checkCanMatch` writes into the start answer with `retcode`.
@@ -120,13 +128,18 @@ pub fn refuse_match(world: &mut World, uid: Uid, match_id: u32) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgMatchRow, GcgTables, Table};
+    use open_shen_resources::{
+        GcgFestivalMode, GcgFestivalRow, GcgGameRow, GcgMatchRow, GcgTables, Table,
+    };
 
     use super::*;
+    use crate::festival::GcgFestivalReads;
     use crate::model::{Deck, DeckSlot, GcgActiveDuel, GcgCardId, GcgDeckSystem};
     use crate::testing::{Harness, NOW, UID, gcg_tables, test_pack};
 
     const MATCH: u32 = 101;
+    const GUIDE_SCHEDULE: u32 = 5_119_001;
+    const GUIDE_GAME: u32 = 21;
     const LATER: UnixMillis = UnixMillis(NOW.0 + 60_000);
 
     fn match_harness() -> Harness {
@@ -186,6 +199,44 @@ mod tests {
         assert_eq!(check(&harness, MATCH), Err(Retcode::GCG_MATCH_IN_PUNISH));
         edit_progress(&mut harness, |progress| progress.matches.clear());
         assert!(check(&harness, MATCH).is_ok());
+    }
+
+    #[test]
+    fn a_festival_match_seats_its_mode_s_game_only_while_its_schedule_is_open() {
+        let mut harness = match_harness();
+        with_valid_deck(&mut harness);
+        harness.open(MATCH_OPEN_STATE);
+        let mut pack = test_pack();
+        let festival = GcgFestivalRow {
+            id: GUIDE_SCHEDULE,
+            match_id: MATCH,
+            mode_type: GcgFestivalMode::Paimon,
+            open_day: 1,
+            close_day: 10,
+        };
+        let game = GcgGameRow {
+            id: GUIDE_GAME,
+            mode_type: GcgFestivalMode::Paimon,
+            ..GcgGameRow::default()
+        };
+        pack.set_gcg(GcgTables {
+            matches: Table::from_rows("matches", vec![GcgMatchRow { id: MATCH }]).unwrap(),
+            festivals: Table::from_rows("festivals", vec![festival]).unwrap(),
+            games: Table::from_rows("games", vec![game]).unwrap(),
+            ..gcg_tables()
+        });
+        harness
+            .world
+            .insert_resource(GameData(std::sync::Arc::new(pack)));
+
+        let closed = check(&harness, MATCH);
+        harness.world.insert_resource(GcgFestivalReads {
+            open_schedule: |_, _| Some(GUIDE_SCHEDULE),
+        });
+        let open = check(&harness, MATCH);
+
+        assert_eq!(closed, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
+        assert_eq!(open.map(|seat| seat.game_id), Ok(GUIDE_GAME));
     }
 
     #[test]

@@ -453,10 +453,15 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
         .resource::<PlayerIndex>()
         .get(uid)
         .ok_or(Retcode::FAIL)?;
-    let MatchSeat { deck, player } = check_can_match(world, player, match_id)?;
+    let MatchSeat {
+        deck,
+        player,
+        game_id,
+    } = check_can_match(world, player, match_id)?;
 
     Ok(GcgMatchDeck {
         deck: seat(uid, &deck, false, &player).encode_to_vec(),
+        game_id,
         ..GcgMatchDeck::default()
     })
 }
@@ -708,6 +713,7 @@ mod tests {
                 nickname: nickname.into(),
                 ..DuelProfile::default()
             },
+            game_id: 0,
         };
         let intent = CreateInviteDuel {
             host: Uid(100),

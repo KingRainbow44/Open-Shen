@@ -4,6 +4,7 @@ mod arena;
 pub mod challenge;
 pub mod deck;
 pub mod duel;
+pub mod festival;
 pub mod intent;
 pub mod invite;
 pub mod items;
