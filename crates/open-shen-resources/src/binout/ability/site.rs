@@ -1,8 +1,8 @@
 //! Invoke sites: every action and mixin of an ability config by the local id the client sends.
 
 use std::collections::{BTreeMap, HashMap};
+use std::slice;
 use std::sync::Arc;
-use std::{iter, slice};
 
 use serde_json::{Map, Value};
 
@@ -75,21 +75,18 @@ impl Member {
             List(key) | Lists(key) | One(key) | States(key) | Batches(key) | Dict(key) => key,
         }
     }
-
-    /// The 3.4 key, then the obfuscated one the 7.2 pack may still spell it with.
-    fn keys(self) -> impl Iterator<Item = &'static str> {
-        let key = self.key();
-        let obfuscated = OBFUSCATED_MEMBERS
-            .iter()
-            .find(|(member, _)| *member == key)
-            .map(|(_, obfuscated)| *obfuscated);
-
-        iter::once(key).chain(obfuscated)
-    }
 }
 
-/// 3.4 member keys the 7.2 pack still spells obfuscated, each traced from a client invoke.
-const OBFUSCATED_MEMBERS: &[(&str, &str)] = &[("onExitCombat", "DALABPIBIAE")];
+/// A class's 3.4 members its 7.2 configs still spell obfuscated, each traced from an invoke.
+const OBFUSCATED_MEMBERS: &[(&str, &str, &str)] =
+    &[("AvatarCombatMixin", "onExitCombat", "DALABPIBIAE")];
+
+fn obfuscated_key(class: &str, member: Member) -> Option<&'static str> {
+    OBFUSCATED_MEMBERS
+        .iter()
+        .find(|(owner, key, _)| *owner == class && *key == member.key())
+        .map(|(_, _, obfuscated)| *obfuscated)
+}
 
 /// The 3.4 `foreachMember` order of every action and mixin class holding actions, parents first.
 const ACTION_NESTING: &[(&str, &[Member])] = &[
@@ -637,19 +634,20 @@ impl Numbering<'_> {
             |value: &Value| owner == Owner::Mixin && value.as_object().is_some_and(is_action);
 
         let mut lists = Vec::new();
+        let mut aliases = Vec::new();
         for member in known {
-            let value = member.keys().find_map(|key| object.get(key));
-            push_member(value, *member, &mut lists);
+            // Beside its 3.4 spelling an obfuscated key is a 7.2 list, so neither list is lost.
+            let alias = obfuscated_key(type_name, *member)
+                .filter(|alias| object.contains_key(*alias) && !object.contains_key(member.key()));
+            let key = alias.unwrap_or(member.key());
+            aliases.extend(alias);
+            push_member(object.get(key), *member, &mut lists);
         }
+        let is_alias = |key: &str| aliases.iter().any(|alias| *alias == key);
 
         let present: Vec<(&String, Shape)> = object
             .iter()
-            .filter(|(key, _)| {
-                !known
-                    .iter()
-                    .flat_map(|member| member.keys())
-                    .any(|member_key| member_key == *key)
-            })
+            .filter(|(key, _)| !known.iter().any(|member| member.key() == *key) && !is_alias(key))
             .filter(|(key, value)| is_action_lists(key, value) || is_one_action(value))
             .map(|(key, value)| (key, Shape::of(value)))
             .collect();
@@ -665,7 +663,7 @@ impl Numbering<'_> {
             return lists;
         };
         for (key, shape) in keys {
-            match (object.get(key), shape) {
+            match (object.get(key).filter(|_| !is_alias(key)), shape) {
                 (Some(value), _) if is_action_lists(key, value) => push_lists(value, &mut lists),
                 (Some(value), _) if is_one_action(value) => lists.push(vec![value]),
                 (value, Shape::Lists) => push_inner_lists(value, &mut lists),
@@ -1077,6 +1075,46 @@ mod tests {
         assert_eq!(obfuscated, renamed);
         assert_eq!(type_at(&obfuscated, mixin(1, 2)), "X");
         assert_eq!(obfuscated.len(), 3);
+    }
+
+    #[test]
+    fn an_obfuscated_member_key_belongs_to_its_own_class_only() {
+        let exit = List("onExitCombat");
+
+        assert_eq!(
+            obfuscated_key("AvatarCombatMixin", exit),
+            Some("DALABPIBIAE")
+        );
+        assert_eq!(obfuscated_key("NewMixin", exit), None);
+        assert_eq!(
+            obfuscated_key("AvatarCombatMixin", List("onEnterCombat")),
+            None
+        );
+    }
+
+    #[test]
+    fn a_config_holding_both_spellings_numbers_the_obfuscated_list_after_the_members() {
+        let mut names = TypeNames::default();
+        let mut extra_lists = ExtraLists::default();
+        let mut number = |lists: &str| {
+            let json =
+                format!(r#"{{ "abilityMixins": [{{ "$type": "AvatarCombatMixin", {lists} }}] }}"#);
+            let ability: Map<String, Value> = serde_json::from_str(&json).unwrap();
+            number_sites(&ability, [], &mut names, &mut extra_lists)
+        };
+
+        let (both, numbered) = number(
+            r#""DALABPIBIAE": [{ "$type": "D" }], "onEnterCombat": [{ "$type": "E" }],
+               "onExitCombat": [{ "$type": "X" }]"#,
+        );
+        let (obfuscated, _) = number(r#""DALABPIBIAE": [{ "$type": "D" }]"#);
+
+        assert_eq!(numbered, Numbered::Provisional);
+        assert_eq!(type_at(&both, mixin(1, 2)), "X");
+        assert_eq!(type_at(&both, mixin(2, 3)), "D");
+        assert_eq!(both.len(), 4);
+        assert_eq!(type_at(&obfuscated, mixin(1, 1)), "D");
+        assert_eq!(obfuscated.len(), 2);
     }
 
     #[test]
