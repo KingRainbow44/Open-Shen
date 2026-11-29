@@ -44,8 +44,8 @@ and info hooks, and the moderation callout.
   centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group);
   the player's arena gallery stopped on its level's `ChallengeFinished`, the arena's settle and an
   opening arena's login.
-- `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
-  redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
+- `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
+  `http_client` (no redirects), the JSON audit body, `post`, `submit`, `born_action`, `PostFailure`, the
   `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`
   offline op handler.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
@@ -289,8 +289,8 @@ and info hooks, and the moderation callout.
   `hunting::on_guest_entered`, `GroupMonstersCleared` and `GroupsReplaced` to the world owner's
   chase, `LeftScene` to `hunting::on_left_scene` and the owner's `EnteredScene` into their own
   main scene to `hunting::on_entered_main_scene`.
-- `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
-  `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
+- `intents.rs`: Intent executors: `SubmitAudit` and `SubmitRenameAudit` (deferred `POST`s off
+  the world task, tracked by `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
   `heal`, `add_energy`, `revive`, `add_server_buff` and `del_avatar_buff` for `HealAvatar`,
   `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff` and `DelServerBuff`; player-core's
@@ -465,6 +465,9 @@ and info hooks, and the moderation callout.
   `last_zone_level`; the random quest half, official `SceneEncounterRandQuest`: `RandQuestRules`,
   the owner meeting one random parent per slot (player-quest `random`, a template held back while
   a pattern it spawns has no script), its reward and removal, and the clear when a guest joins.
+- `rename_audit.rs`: The item rename callout (`RenameAuditRequest`, official
+  `AvatarRenameAuditData` as JSON, `submit`) and the `AvatarRenameAuditResult` and
+  `ResetAvatarRename` offline op handlers over player-core's `on_audit_result` and `reset`.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team

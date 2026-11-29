@@ -6,7 +6,7 @@ use open_shen_player_core::basic::audit::{AuditKind, AuditState, ContentAudits};
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::intent::{
     AddAvatarEnergy, AddServerBuff, DelServerBuff, HealAmount, HealAvatar, ReviveAvatar,
-    SubmitAudit, TransferPlayer,
+    SubmitAudit, SubmitRenameAudit, TransferPlayer,
 };
 use open_shen_player_core::item::{self, Cost, check_cost, pay};
 use open_shen_proto::game::{ActionReasonType, PropChangeReason};
@@ -20,12 +20,14 @@ use open_shen_world_scene::enter::begin_transfer;
 use tracing::{debug, warn};
 
 use super::audit::{self, AuditCallout, AuditRequest, Queue};
+use super::rename_audit::{self, RenameAuditRequest};
 use super::scene::{map_dest, map_reason};
 use crate::runtime::defer;
 use crate::save::cadence::request_save;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(submit_audit);
+    r.on_intent(submit_rename_audit);
     r.on_intent(request_save);
     r.on_intent(transfer_player);
     r.on_intent(heal_avatar);
@@ -156,6 +158,37 @@ fn submit_audit(world: &mut World, intent: SubmitAudit) {
     });
 }
 
+/// Off the world task like `submit_audit`; the verdict is the `AvatarRenameAuditResult` op.
+fn submit_rename_audit(world: &mut World, intent: SubmitRenameAudit) {
+    let callout = world
+        .get_resource::<AuditCallout>()
+        .cloned()
+        .unwrap_or_default();
+    let uid = intent.uid;
+    let mut request = RenameAuditRequest {
+        uid,
+        account: AccountId::default(),
+        region: String::new(),
+        rename_id: intent.rename_id,
+        avatar: intent.avatar,
+        name: intent.name,
+        auto_fail_at: intent.auto_fail_at,
+    };
+
+    defer(world, move |cx| {
+        let env = cx.env();
+        let Some(online) = env.login.locator.get(uid) else {
+            debug!("rename audit for {uid}, who went offline, dropped");
+            return;
+        };
+        request.account = online.account;
+        request.region = env.broker.scope().as_str().to_owned();
+        let http = env.http.clone();
+        env.audits
+            .spawn(async move { rename_audit::submit(&http, &callout, &request).await });
+    });
+}
+
 /// Everything the request needs from the world; the account and region come from the process.
 fn audit_request(
     world: &World,
@@ -233,6 +266,7 @@ mod tests {
             url: Some("http://audit".into()),
             timeout: Duration::from_secs(5),
             language: "en".into(),
+            rename_queue_key: "".into(),
         }
     }
 
@@ -355,6 +389,7 @@ mod tests {
             without_one_executor::<core::DelServerBuff>,
             without_one_executor::<core::RequestSave>,
             without_one_executor::<core::SubmitAudit>,
+            without_one_executor::<core::SubmitRenameAudit>,
             without_one_executor::<core::SendMail>,
             without_one_executor::<core::SendOverflowMail>,
             without_one_executor::<core::EnterDungeon>,

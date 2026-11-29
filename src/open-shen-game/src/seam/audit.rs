@@ -24,6 +24,8 @@ pub struct AuditCallout {
     pub url: Option<Arc<str>>,
     pub timeout: Duration,
     pub language: Arc<str>,
+    /// Official `item_queue_key` of the avatar rename audit config.
+    pub rename_queue_key: Arc<str>,
 }
 
 impl AuditCallout {
@@ -32,6 +34,7 @@ impl AuditCallout {
             url: section.url.as_deref().map(Arc::from),
             timeout: Duration::from_millis(section.timeout_ms),
             language: Arc::from(section.language.as_str()),
+            rename_queue_key: Arc::from(section.rename_queue_key.as_str()),
         }
     }
 }
@@ -194,7 +197,16 @@ pub(crate) async fn submit(http: &Client, callout: &AuditCallout, request: &Audi
         debug!("audit for {} with the audit off, not sent", request.uid);
         return;
     };
-    let _ = post(http, url, callout.timeout, request).await;
+    let label = format!("{:?}", request.queue);
+    let _ = post(
+        http,
+        url,
+        callout.timeout,
+        &label,
+        request.uid,
+        &body(request),
+    )
+    .await;
 }
 
 /// The born nickname's word filter action; `None` on any failure, which passes as unchecked.
@@ -218,7 +230,17 @@ pub async fn born_action(
         signature: String::new(),
         other_pending: String::new(),
     };
-    let response = post(http, url, callout.timeout, &request).await.ok()?;
+    let label = format!("{:?}", request.queue);
+    let response = post(
+        http,
+        url,
+        callout.timeout,
+        &label,
+        request.uid,
+        &body(&request),
+    )
+    .await
+    .ok()?;
     match response.json::<BornReply>().await {
         Ok(reply) => reply.action,
         Err(error) => {
@@ -233,18 +255,15 @@ pub async fn born_action(
 }
 
 /// Logs and counts each failure, never with the text: it is what the service is there to judge.
-async fn post(
+pub(super) async fn post(
     http: &Client,
     url: &str,
     timeout: Duration,
-    request: &AuditRequest,
+    label: &str,
+    uid: Uid,
+    body: &impl Serialize,
 ) -> Result<reqwest::Response, PostFailure> {
-    let sent = http
-        .post(url)
-        .timeout(timeout)
-        .json(&body(request))
-        .send()
-        .await;
+    let sent = http.post(url).timeout(timeout).json(body).send().await;
     let (failure, cause) = match sent {
         Ok(response) if response.status().is_success() => return Ok(response),
         Ok(response) => (
@@ -254,10 +273,7 @@ async fn post(
         Err(error) if error.is_timeout() => (PostFailure::Timeout, String::new()),
         Err(error) => (PostFailure::Transport, reason(error)),
     };
-    warn!(
-        "{:?} audit callout for {} failed: {failure:?}{cause}",
-        request.queue, request.uid
-    );
+    warn!("{label} audit callout for {uid} failed: {failure:?}{cause}");
     counter!("open_shen_game_audit_submit_failures_total", "reason" => failure.label())
         .increment(1);
     Err(failure)
@@ -370,6 +386,7 @@ mod tests {
             url: Some(url.into()),
             timeout: Duration::from_millis(timeout_ms),
             language: "en".into(),
+            rename_queue_key: "".into(),
         }
     }
 
@@ -407,7 +424,16 @@ mod tests {
 
     async fn posted(url: &str) -> Result<reqwest::Response, PostFailure> {
         let timeout = Duration::from_secs(5);
-        post(&Client::new(), url, timeout, &request(Queue::Nickname)).await
+        let request = request(Queue::Nickname);
+        post(
+            &Client::new(),
+            url,
+            timeout,
+            "Nickname",
+            request.uid,
+            &body(&request),
+        )
+        .await
     }
 
     async fn born_from(url: &str) -> Option<u32> {
@@ -488,11 +514,15 @@ mod tests {
                      content-length: 0\r\nconnection: close\r\n\r\n";
         let url = stub(Some(reply.to_owned())).await;
         let timeout = Duration::from_secs(5);
+        let request = request(Queue::Nickname);
+        let http = http_client().unwrap();
         let posted = post(
-            &http_client().unwrap(),
+            &http,
             &url,
             timeout,
-            &request(Queue::Nickname),
+            "Nickname",
+            request.uid,
+            &body(&request),
         )
         .await;
         assert_eq!(posted.err(), Some(PostFailure::Status(307)));
