@@ -1119,7 +1119,7 @@ Crates: game (`console/`), admin, feature-social (server contact). Plans: 034, 0
 
 - [x] **ACC-208** The stdin console reads lines on the game server's terminal (`@uid` targets a player command, a server-wide command needs none, `target <uid>` is remembered for the process until `target off`) and ends quietly when run in the background; `[game.console] stdin = false` skips it.
   - unit-tested: game `a_stdin_line_without_a_target_for_a_player_command_is_refused`, `an_at_uid_anywhere_sets_the_target`, `server_wide_commands_route_without_a_target_or_the_others_node`
-  - [ ] **In-game:** type `give 202 1` on stdin without `@uid`; the reply asks for a target and nothing is granted.
+  - [x] **In-game:** type `give 202 1` on stdin without `@uid`; the reply asks for a target and nothing is granted.
 - [x] **ACC-209** The chat console (the contact itself is FEA-95): lines sent to the Server contact run as commands, answered in order on one worker per player and login (a line from an ended login is dropped), the remembered target kept until `target off`, long replies split into 500-character messages (at most 10).
   - unit-tested: game `a_players_lines_are_answered_in_order_in_their_world`, `a_target_is_remembered_until_target_off`, `long_output_is_split_into_500_character_messages`, `output_past_ten_messages_is_truncated`, `a_worker_from_an_earlier_login_neither_runs_nor_answers`, `a_rebound_login_gets_a_worker_of_its_own`, `a_full_line_queue_answers_busy`
   - [x] **In-game:** Chat console target: send the server contact `target <your uid>`, then `give 202 1`; the first reply says the target is set and the second grants to you, in that order.
@@ -1181,7 +1181,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - [x] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and the avatar stands at that spot in Teyvat.
 - [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds; `spawn monster <id> <count> <level> <affix_id...>` adds affixes as official GM `-X` does (in-game under WLD-264 and CMB-113).
   - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`, `spawn_monster_takes_every_word_after_the_level_as_an_affix`, `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`
-  - [ ] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
+  - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
 - [x] **ACC-224** `killall [group|all] [force]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group id that group's), sparing partners and other scenes; a monster in limbo stops at its floor unless `force` is given.
   - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`
   - [x] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
@@ -5060,7 +5060,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `the_ring_point_is_the_radius_away_on_the_plane_at_the_avatars_height`,
     `exclude_weathers_read_the_chinese_and_climate_names`
   - blocked: server data (079 "Scene environment zones")
-  - [ ] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
+  - [x] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
     sunny weather area 2000) and stand still for a minute; up to five butterflies appear 5 to 40 m
     away.
   - [ ] **In-game:** `tp -358 202 -695 3` and stand still; once the first butterflies fly off at the
@@ -7937,7 +7937,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EVENTS_ITEM_STATUS`: `quest accept 400207 --force @<uid>` (main 4002, When All Return to the Waters) and collect the event items its param lists; 400207 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EXHIBITION_ACCUMULATE_GT_EQ`: `quest accept 7402526 --force @<uid>` (main 74025, Game of the Rich) and reach exhibition 13502001's count; 7402526 finishes.
-  - [ ] **In-game:** `QUEST_CONTENT_FAIL_DUNGEON`: `quest accept 30611 --force @<uid>` (main 306, Winds of the Past) and quit domain 1001 before its goal; 30611 finishes on the failed settle.
+  - [x] **In-game:** `QUEST_CONTENT_FAIL_DUNGEON`: `quest accept 30611 --force @<uid>` (main 306, Winds of the Past) and quit domain 1001 before its goal; 30611 finishes on the failed settle.
   - [ ] **In-game:** `QUEST_CONTENT_FINISH_ANY_FOOD_COOK`: `quest accept 7603301 --force @<uid>` (main 76033, The Chef's Tale) and cook at pot 30001 of group 133601030; 7603301 finishes.
     - blocked: prerequisite (no handler: cooking at a quest pot is not modelled, 059 Progress 11-27)
   - [ ] **In-game:** `QUEST_CONTENT_FINISH_DUNGEON`: at adventure rank 25, `quest accept 2500102 --force @<uid>` (main 25001, Adventure Rank Ascension 1) and clear domain 2008; 2500102 finishes on the settle.
