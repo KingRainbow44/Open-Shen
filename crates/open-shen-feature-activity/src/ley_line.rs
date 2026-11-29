@@ -35,6 +35,18 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
 };
 
+/// Which seasons' kept clears count toward the unlock value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnlockClears {
+    ThisSeason,
+    // Only `UNLOCK_CLEARS` picks it, once a recording shows official counts past seasons.
+    #[allow(dead_code)]
+    EverySeason,
+}
+
+/// Unconfirmed: official may count every season's clears, which `EverySeason` would follow.
+const UNLOCK_CLEARS: UnlockClears = UnlockClears::ThisSeason;
+
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeyLineFight {
@@ -158,6 +170,20 @@ fn record_of(clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
     }
 }
 
+/// Resident info 14: the hardest difficulty cleared in the counted seasons, 0 with none.
+pub(crate) fn unlock_value(
+    clears: &[LeyLineClearBin],
+    season: Option<u32>,
+    counted: UnlockClears,
+) -> u32 {
+    let counts = |clear: &&LeyLineClearBin| match counted {
+        UnlockClears::ThisSeason => season == Some(clear.schedule_id),
+        UnlockClears::EverySeason => true,
+    };
+    let counted = clears.iter().filter(counts);
+    counted.map(|clear| clear.difficulty).max().unwrap_or(0)
+}
+
 /// What a friend's profile shows of the player's Stygian Onslaught (`SocialDetail` 37 to 39).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LeyLineProfile {
@@ -217,8 +243,13 @@ pub fn start_ley_line(
     if popular_is_stale(&req.popular_avatar_list, &season_popular(tables, schedule)) {
         return Err(Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
     }
-    let level = level_for(schedule, &tables.levels, req.difficulty)
-        .ok_or(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN)?;
+    let locked = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN;
+    let level = level_for(schedule, &tables.levels, req.difficulty).ok_or(locked)?;
+    let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    let clears = saved.best_clears;
+    if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
+        return Err(locked);
+    }
 
     let teams = teams_of(req);
     let owned: BTreeSet<AvatarId> = avatar::ids(world, player).into_iter().collect();
@@ -237,6 +268,18 @@ pub fn start_ley_line(
         context: ActivityDungeon::LeyLine(fight),
         revise_level: Some(level.revise_level),
     })
+}
+
+/// Below the difficulty row's threshold, as the 7.2 client locks it; a row without one is open.
+fn is_locked(
+    tables: &LeyLineTables,
+    clears: &[LeyLineClearBin],
+    schedule_id: u32,
+    difficulty: u32,
+) -> bool {
+    let row = tables.difficulties.get(difficulty);
+    let threshold = row.map_or(0, |row| row.unlock_threshold);
+    unlock_value(clears, Some(schedule_id), UNLOCK_CLEARS) < threshold
 }
 
 /// The season's popular characters from the pack, empty without its row.
@@ -471,14 +514,18 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
 /// The picked domain, the claim switch and the current season's records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
-    let resident_info = (saved.reliquary_id != 0).then(|| LeyLineChallengeResidentInfo {
-        reliquary_id: saved.reliquary_id,
-        ..LeyLineChallengeResidentInfo::default()
-    });
+    let season = current_season(world).map(|schedule| schedule.schedule_id);
+    let unlocked = unlock_value(&saved.best_clears, season, UNLOCK_CLEARS);
+    let resident_info =
+        (saved.reliquary_id != 0 || unlocked != 0).then(|| LeyLineChallengeResidentInfo {
+            reliquary_id: saved.reliquary_id,
+            unlock_value: unlocked,
+            ..LeyLineChallengeResidentInfo::default()
+        });
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
-    let records = current_season(world)
-        .map(|schedule| season_records(&saved.best_clears, schedule.schedule_id))
+    let records = season
+        .map(|season| season_records(&saved.best_clears, season))
         .unwrap_or_default();
 
     // The 7.2 client hides the page's whole artifact domain group while this is false.
@@ -674,6 +721,18 @@ mod tests {
     }
 
     #[test]
+    fn the_unlock_value_is_the_hardest_difficulty_cleared_in_the_counted_seasons() {
+        let clears = [clear(13, 2, 90), clear(12, 5, 60), clear(13, 3, 150)];
+        let this_season = |season| unlock_value(&clears, season, UnlockClears::ThisSeason);
+
+        assert_eq!(this_season(Some(13)), 3);
+        assert_eq!(this_season(Some(14)), 0);
+        assert_eq!(this_season(None), 0);
+        assert_eq!(unlock_value(&clears, None, UnlockClears::EverySeason), 5);
+        assert_eq!(unlock_value(&[], Some(13), UnlockClears::EverySeason), 0);
+    }
+
+    #[test]
     fn the_profile_shows_the_latest_season_hardest_clear_with_its_time() {
         let clears = [
             clear(12, 6, 70),
@@ -862,6 +921,16 @@ mod tests {
         harness.settle();
     }
 
+    fn won_in(harness: &mut Harness, schedule_id: u32, difficulty: u32, cost_time_s: u32) {
+        let player = harness.player;
+        let fight = LeyLineFight {
+            schedule_id,
+            ..fight(difficulty)
+        };
+        fight_won(&mut harness.world, player, &fight, cost_time_s);
+        harness.settle();
+    }
+
     fn lost(harness: &mut Harness, difficulty: u32) {
         let player = harness.player;
         fight_lost(&mut harness.world, player, &fight(difficulty));
@@ -883,6 +952,25 @@ mod tests {
             .iter()
             .map(row)
             .collect()
+    }
+
+    #[test]
+    fn a_confirm_at_a_locked_difficulty_is_refused_until_this_season_clears_reach_its_threshold() {
+        let mut harness = Harness::open(LEY_LINE);
+        let fourth =
+            |harness: &Harness| start(harness, &confirm(4, &[], &[])).map(|start| start.dungeon_id);
+        let locked = Err(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN);
+
+        assert_eq!(fourth(&harness), locked);
+        won_in(&mut harness, LEY_LINE_SEASON - 1, 6, 60);
+        assert_eq!(fourth(&harness), locked);
+        won(&mut harness, 2, 90);
+        assert_eq!(fourth(&harness), locked);
+        let unowned = start(&harness, &confirm(4, &[&[10_000_099]], &[]));
+        assert_eq!(unowned.map(|start| start.dungeon_id), locked);
+        won(&mut harness, 3, 90);
+
+        assert_eq!(fourth(&harness), Ok(LEY_LINE_DUNGEON));
     }
 
     #[test]
@@ -1467,6 +1555,29 @@ mod tests {
         harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
 
         assert_eq!(sent_times(harness.sent()), [Vec::new()]);
+    }
+
+    #[test]
+    fn the_detail_carries_this_season_unlock_value_in_a_resident_info_with_or_without_a_pick() {
+        let mut harness = Harness::open(LEY_LINE);
+        let resident = |harness: &Harness| detail_info(harness).resident_info;
+        won_in(&mut harness, LEY_LINE_SEASON - 1, 6, 60);
+        assert_eq!(resident(&harness), None);
+
+        won(&mut harness, 3, 90);
+        won(&mut harness, 1, 90);
+        let unlocked = LeyLineChallengeResidentInfo {
+            unlock_value: 3,
+            ..LeyLineChallengeResidentInfo::default()
+        };
+        assert_eq!(resident(&harness), Some(unlocked.clone()));
+        pick(&mut harness, 1);
+
+        let picked = LeyLineChallengeResidentInfo {
+            reliquary_id: 1,
+            ..unlocked
+        };
+        assert_eq!(resident(&harness), Some(picked));
     }
 
     #[test]

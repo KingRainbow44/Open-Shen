@@ -323,7 +323,7 @@ pub(crate) const AMUSEMENT_WATCHER: u32 = 1_509_901;
 pub(crate) const GCG_FESTIVAL: u32 = 5119;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const LEY_LINE: u32 = 5269;
-/// Its window holds `NOW`; levels for difficulties 1 and 6 only.
+/// Its window holds `NOW`; levels for difficulties 1, 4 and 6 only, 4 opening at 3.
 pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
 pub(crate) const LEY_LINE_DUNGEON: DungeonId = DungeonId(20_000);
 /// Difficulty 1's own dungeon; difficulty 6 names none.
@@ -1673,7 +1673,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         schedule_id: LEY_LINE_SEASON,
         begin_time: LocalTime::parse("2026-11-11 10:00:00").unwrap(),
         end_time: LocalTime::parse("2026-12-23 09:59:59").unwrap(),
-        level_id_list: vec![101_301, 101_306],
+        level_id_list: vec![101_301, 101_304, 101_306],
         dungeon_list: vec![1, 2],
     };
     let level = |id, difficulty, revise_level| LeyLineLevelRow {
@@ -1682,13 +1682,21 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         revise_level,
     };
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
-    let difficulty = |id, dungeon_id| LeyLineDifficultyRow { id, dungeon_id };
+    let difficulty = |id, dungeon_id, unlock_threshold| LeyLineDifficultyRow {
+        id,
+        dungeon_id,
+        unlock_threshold,
+    };
     let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
     LeyLineTables {
         schedules: Table::from_rows("ley line schedules", vec![schedule]).unwrap(),
         levels: Table::from_rows(
             "ley line levels",
-            vec![level(101_301, 1, 39), level(101_306, 6, 109)],
+            vec![
+                level(101_301, 1, 39),
+                level(101_304, 4, 99),
+                level(101_306, 6, 109),
+            ],
         )
         .unwrap(),
         dungeons: Table::from_rows(
@@ -1699,8 +1707,9 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         difficulties: Table::from_rows(
             "ley line difficulties",
             vec![
-                difficulty(1, Some(LEY_LINE_DIFFICULTY_DUNGEON)),
-                difficulty(6, None),
+                difficulty(1, Some(LEY_LINE_DIFFICULTY_DUNGEON), 0),
+                difficulty(4, None, 3),
+                difficulty(6, None, 0),
             ],
         )
         .unwrap(),

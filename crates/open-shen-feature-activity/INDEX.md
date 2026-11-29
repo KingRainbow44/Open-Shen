@@ -213,6 +213,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `Server/LeyLineReliquaryDrop.json`; without one the seam rolls the domain statue's drop); the
   detail at 90 with the picked domain in its resident info and `season_records` (the current
   season's best clear per difficulty at 12, the hardest at 2; resent at the daily refresh);
+  `unlock_value` (resident info 14, this season's clears under `UNLOCK_CLEARS`) and the confirm's
+  lock below a difficulty's threshold;
   the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) in the login burst
   (`notify_page_lists`), on opening, on a calendar landing after the login and at the daily
   refresh, and every domain as open (5027) the same but for the daily refresh.
