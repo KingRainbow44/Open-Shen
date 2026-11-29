@@ -8770,7 +8770,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - [x] **In-game:** with that entry and a `battle-pass` calendar entry on schedule 3200, in chat `fungus capture 8` and `fungus cultivate 10 1`; battle pass mission 76805 (cultivate row 10, any step) completes.
 - [ ] **QST-240** `ELEMENT_REACTION` (29 7.2 rows, all Imaginarium Theater targets of `RoleCombatExtraLevelTargetExcelConfigData`): no 3.4 type and no watcher row, so those targets never move.
   - plan: 061 (task "`ELEMENT_REACTION`")
-  - blocked: client recovery (which client event lets the server count a reaction; the reporting is recovered: 677's target list at 5 and the current act's list at 13 carry each target's id and `is_finish`, never its count, so the count is the server's; 082 open question 27, 061 "`ELEMENT_REACTION`")
+  - partial: the reporting is recovered (677's target list at 5 and the current act's list at 13 carry each target's id and `is_finish`, never its count, so the count is the server's; 082 open question 27), and the 7.2 client's own reaction report on a monster reaches the server as world-combat's `ElementReactionTriggered` (the mist trial counts it, 11-29) / counting the act's targets from it, and the map from a row's reaction kinds (1 Swirl to 11 Bloom) to the client's reaction types, are not built
   - see also: FUT-11
 
 ### 9.26 Achievements

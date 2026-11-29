@@ -1427,3 +1427,9 @@ after either.
   `rent_count: 0` and the stale empty list comment are gone, and the `avatar_info_list` evidence
   in `names.toml` says the name is the dump's shared one (protocol 7bd2b3c). Tests first, seen
   failing. FUT-11's enter page and cast pick checks reworded for the guest list.
+- [11-29-2026] (17:03:14) Sweep on `docs/blocked-sweep-20261129`: open question 27's open part,
+  which client event lets the server count a reaction, has an answer on main. The 7.2 client's
+  reaction report on a monster now reaches world-combat as `ElementReactionTriggered` (the mist
+  trial counts it, `fix/game-mist-trial-reported-reactions`), so QST-240 is unbuilt work, not a
+  client recovery: count each act target's reactions from it and set `is_finish`. The map from a
+  row's reaction kinds (1 Swirl to 11 Bloom) to the client's reaction types is an agent pick.
