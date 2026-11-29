@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, Outbox, PlayerCard, PlayerIndex, PlayerUid, Recipient,
+    Component, Entity, Fired, HandlerCtx, Outbox, PlayerCard, PlayerIndex, PlayerUid, Recipient,
     Registrar, Resource, WallClock, World, WorldKind, WorldOwner, send,
 };
 use open_shen_feature_home::EnterTarget;
@@ -27,7 +27,7 @@ use open_shen_world_home::visitors::admission;
 use tracing::{debug, warn};
 
 use super::admit::AllowedGuests;
-use super::apply::{APPLY_TIMEOUT, locate, nickname, publish_later, times};
+use super::apply::{APPLY_TIMEOUT, after, locate, nickname, publish_later, times};
 use super::home_entry::{
     Entry, HomeArrivals, answer, home_key, is_friend, remember_return, visitor_refusal,
 };
@@ -123,6 +123,42 @@ impl ApplyingHome {
     fn awaits(self, owner: Uid, now: UnixMillis) -> bool {
         self.owner == owner && now < self.until
     }
+}
+
+/// Beyond official, which sends nothing and leaves the 7.2 visitor on "Pending Approval".
+pub(super) fn refuse_when_run_out(world: &mut World, player: Entity, until: UnixMillis) {
+    if times(world).refuse_home_apply_run_out {
+        after(world, player, HOME_APPLY_WINDOW, until.0, run_out);
+    }
+}
+
+/// Matched by its end, not by the clock: an admin offset set back fires the timer before `until`.
+fn run_out(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    let applying = world.get::<ApplyingHome>(player).copied();
+    let Some(applying) = applying.filter(|applying| applying.until.0 == fired.payload) else {
+        return;
+    };
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    world.entity_mut(player).remove::<ApplyingHome>();
+
+    // `PLAYER_JUDGE` would toast the owner's nickname, which this game does not know.
+    let reason = Reason::SYSTEM_JUDGE;
+    let notify = PlayerApplyEnterHomeResultNotify {
+        target_uid: applying.owner.0,
+        is_agreed: false,
+        reason,
+        ..PlayerApplyEnterHomeResultNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+
+    let refusal = MpRefusal {
+        retcode: refusal_retcode(reason),
+        params: Vec::new(),
+    };
+    answer(world, uid, applying.owner, Err(refusal));
 }
 
 /// What the owner's game makes of an apply.
@@ -264,6 +300,13 @@ async fn request_owner(
         warn!("home apply of {uid} to {owner} on game {game:?} failed: {error}");
         Retcode::FAIL
     })
+}
+
+/// A dropped home lets nobody in, so a visitor reaching it before the stop falls back home.
+pub(super) fn turn_away_visitors(world: &mut World) {
+    world.remove_resource::<AllowedGuests>();
+    world.remove_resource::<HomeArrivals>();
+    world.remove_resource::<PendingVisits>();
 }
 
 fn expect_answer(world: &mut World, uid: Uid, target: EnterTarget, visitor_game: ServerId) {

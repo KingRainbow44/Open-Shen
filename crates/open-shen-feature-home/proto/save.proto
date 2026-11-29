@@ -48,6 +48,8 @@ message BlueprintSlotBin {
   fixed32 created_secs = 6;
   // Absent is official's default, copies allowed.
   bool deny_copy = 7;
+  // The author's code saved from a search; 3.4 has no such slot.
+  bool saved_from_other = 8;
 }
 
 // A scene of the owner's home entered, after official `PlayerHomeSceneBin`.

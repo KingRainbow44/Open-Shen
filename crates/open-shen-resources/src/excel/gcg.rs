@@ -764,7 +764,7 @@ pub struct GcgPveChallengeRow {
     pub schedule_id: u32,
     pub level_list: Vec<GcgPveLevel>,
     /// The challenge affixes, then the skill affixes; the start picks one of each or 0.
-    #[serde(rename = "DBHGLFOFDIE", default)]
+    #[serde(rename = "DBHGLFOFDIE")]
     pub affix_lists: Vec<Vec<u32>>,
 }
 
@@ -1282,6 +1282,16 @@ mod tests {
             row.affix_lists,
             [vec![101, 102, 103], vec![100_121, 100_122, 100_123]]
         );
+    }
+
+    #[test]
+    fn a_pve_challenge_row_without_its_affix_key_fails_to_load() {
+        let renamed = r#"{"AAAAAAAAAAA": [[101], [100121]], "id": 1001,
+            "levelList": [{"id": 60111}], "scheduleId": 5143001}"#;
+
+        let row = serde_json::from_str::<GcgPveChallengeRow>(renamed);
+
+        assert!(row.is_err(), "{row:?}");
     }
 
     #[test]

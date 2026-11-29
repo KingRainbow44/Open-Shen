@@ -6,6 +6,7 @@ pub(crate) mod predicate;
 pub(crate) mod site;
 
 use std::collections::{BTreeMap, HashMap};
+use std::mem;
 use std::sync::Arc;
 
 use open_shen_types::AbilityHash;
@@ -14,7 +15,7 @@ use serde_json::{Map, Value};
 use tracing::debug;
 
 use crate::binout::ability::dynamic::DynamicFloat;
-use crate::binout::ability::site::{Sites, TypeNames, number_sites};
+use crate::binout::ability::site::{ExtraLists, Numbered, Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{
     DefaultAbilities, ElementReactions, EliteShieldTable, GLOBAL_COMBAT, GlobalCombatFile,
@@ -486,19 +487,18 @@ impl AbilityConfigs {
             .map_err(|error| vec![error])?;
         names.sort();
 
-        let mut configs = Vec::new();
+        let mut loaded = Loaded::default();
         let mut errors = Vec::new();
-        let mut type_names = TypeNames::default();
         for name in names {
             match read_json::<AbilityFile>(pack, &join(ABILITY_DIR, &name)) {
-                Ok(file) => configs.extend(configs_of(file, &mut type_names)),
+                Ok(file) => loaded.add(file),
                 Err(error) => errors.push(error),
             }
         }
         if !errors.is_empty() {
             return Err(errors);
         }
-        Self::from_configs(ABILITY_DIR, plain_first(configs)).map_err(|error| vec![error])
+        Self::from_configs(ABILITY_DIR, plain_first(loaded.finish())).map_err(|error| vec![error])
     }
 }
 
@@ -556,57 +556,105 @@ struct RawModifier {
 
 const HP_THRESHOLD_RATIO: &str = "Actor_HpThresholdRatio";
 
-fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<(Dump, ConfigAbility)> {
-    let mut configs = Vec::with_capacity(file.len());
-    for mut entry in file {
-        let Some(raw) = entry.remove(DEFAULT_OVERRIDE) else {
-            continue;
-        };
-        let dump = if raw.lists.contains_key("$type") {
-            Dump::Typed
-        } else {
-            Dump::Plain
-        };
-        let sites = number_sites(
-            &raw.lists,
-            raw.modifiers.values().map(|modifier| &modifier.lists),
-            names,
-        );
-        let specials = raw
-            .ability_specials
-            .iter()
-            .filter_map(|(name, value)| Some((key_hash(name), value.as_f64()? as f32)))
-            .collect();
-        let modifiers = raw
-            .modifiers
-            .into_iter()
-            .map(|(name, modifier)| ConfigModifier {
-                name,
-                state: modifier.state.as_deref().map(AbilityState::from_name),
-                hp_threshold_ratio: modifier.properties.get(HP_THRESHOLD_RATIO).cloned(),
-                duration: modifier.duration,
-                properties: modifier.properties.into_iter().collect(),
-                is_limited_properties: modifier.is_limited_properties,
-                element: modifier
-                    .element_type
-                    .filter(|element| element != "None")
-                    .map(|element| ModifierElement {
-                        element: AbilityHash::of(&element),
-                        durability: modifier.element_durability,
-                    }),
-            })
-            .collect();
-        let config = ConfigAbility {
-            hash: AbilityHash::of(&raw.ability_name),
-            name: raw.ability_name,
-            is_dynamic: raw.is_dynamic_ability,
-            modifiers,
-            specials,
-            sites,
-        };
-        configs.push((dump, config));
+type Lists = Map<String, Value>;
+
+/// Configs in path order; one holding a 7.2 list key is numbered again at the end.
+#[derive(Default)]
+struct Loaded {
+    configs: Vec<(Dump, ConfigAbility)>,
+    provisional: Vec<Provisional>,
+    type_names: TypeNames,
+    extra_lists: ExtraLists,
+}
+
+/// The lists of `configs[index]`, kept until every file has named its 7.2 list keys.
+struct Provisional {
+    index: usize,
+    lists: Lists,
+    modifiers: Vec<Lists>,
+}
+
+impl Loaded {
+    fn add(&mut self, file: AbilityFile) {
+        for mut entry in file {
+            let Some(mut raw) = entry.remove(DEFAULT_OVERRIDE) else {
+                continue;
+            };
+
+            let dump = if raw.lists.contains_key("$type") {
+                Dump::Typed
+            } else {
+                Dump::Plain
+            };
+            let (sites, numbered) = number_sites(
+                &raw.lists,
+                raw.modifiers.values().map(|modifier| &modifier.lists),
+                &mut self.type_names,
+                &mut self.extra_lists,
+            );
+            if numbered == Numbered::Provisional {
+                let modifiers = raw.modifiers.values_mut();
+                let modifiers = modifiers.map(|modifier| mem::take(&mut modifier.lists));
+                self.provisional.push(Provisional {
+                    index: self.configs.len(),
+                    lists: mem::take(&mut raw.lists),
+                    modifiers: modifiers.collect(),
+                });
+            }
+
+            self.configs.push((dump, config_of(raw, sites)));
+        }
     }
-    configs
+
+    fn finish(mut self) -> Vec<(Dump, ConfigAbility)> {
+        for config in &self.provisional {
+            let (sites, _) = number_sites(
+                &config.lists,
+                &config.modifiers,
+                &mut self.type_names,
+                &mut self.extra_lists,
+            );
+            self.configs[config.index].1.sites = sites;
+        }
+
+        self.configs
+    }
+}
+
+fn config_of(raw: RawAbility, sites: Sites) -> ConfigAbility {
+    let specials = raw
+        .ability_specials
+        .iter()
+        .filter_map(|(name, value)| Some((key_hash(name), value.as_f64()? as f32)))
+        .collect();
+    let modifiers = raw
+        .modifiers
+        .into_iter()
+        .map(|(name, modifier)| ConfigModifier {
+            name,
+            state: modifier.state.as_deref().map(AbilityState::from_name),
+            hp_threshold_ratio: modifier.properties.get(HP_THRESHOLD_RATIO).cloned(),
+            duration: modifier.duration,
+            properties: modifier.properties.into_iter().collect(),
+            is_limited_properties: modifier.is_limited_properties,
+            element: modifier
+                .element_type
+                .filter(|element| element != "None")
+                .map(|element| ModifierElement {
+                    element: AbilityHash::of(&element),
+                    durability: modifier.element_durability,
+                }),
+        })
+        .collect();
+
+    ConfigAbility {
+        hash: AbilityHash::of(&raw.ability_name),
+        name: raw.ability_name,
+        is_dynamic: raw.is_dynamic_ability,
+        modifiers,
+        specials,
+        sites,
+    }
 }
 
 #[cfg(test)]
@@ -627,10 +675,9 @@ mod tests {
     }
 
     fn parse(json: &str) -> Vec<ConfigAbility> {
-        let configs = configs_of(
-            serde_json::from_str(json).unwrap(),
-            &mut TypeNames::default(),
-        );
+        let mut loaded = Loaded::default();
+        loaded.add(serde_json::from_str(json).unwrap());
+        let configs = loaded.finish();
         configs.into_iter().map(|(_, config)| config).collect()
     }
 
@@ -765,6 +812,35 @@ mod tests {
     }
 
     #[test]
+    fn a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "Arlecchino",
+                    "abilityMixins": [{ "$type": "HPDebtsMixin",
+                      "PCHKKPAMFJL": [{ "$type": "SetOverrideMapValue" }] }] } },
+                { "Default": { "abilityName": "Sigewinne",
+                    "abilityMixins": [{ "$type": "HPDebtsMixin",
+                      "IIHEAEEODAI": [{ "$type": "A" }], "JIJNCMIHHEB": [{ "$type": "B" }],
+                      "LFFPKMPAFGA": [{ "$type": "C" }] }] } }]"#,
+        );
+        let type_at = |ability: &ConfigAbility, config, action| {
+            let local_id = LocalId::AbilityMixin {
+                mixin: 0,
+                config,
+                action,
+            };
+            match ability.sites.get(local_id.encode()) {
+                Some(Site::Action(action)) => action.type_name.0.to_string(),
+                other => panic!("{local_id:?}: {other:?}"),
+            }
+        };
+
+        assert_eq!(type_at(&configs[0], 3, 1), "SetOverrideMapValue");
+        assert_eq!(type_at(&configs[1], 0, 1), "A");
+        assert_eq!(type_at(&configs[1], 1, 2), "B");
+        assert_eq!(type_at(&configs[1], 2, 3), "C");
+    }
+
+    #[test]
     fn a_hash_collision_fails_the_load() {
         let colliding = ConfigAbility {
             hash: AbilityHash::of("A"),
@@ -793,19 +869,23 @@ mod tests {
 
     #[test]
     fn a_name_in_both_7_2_dumps_keeps_the_plain_copy() {
-        let mut names = TypeNames::default();
-        let mut dumps = |json: &str| configs_of(serde_json::from_str(json).unwrap(), &mut names);
-        let typed = dumps(
-            r#"[{ "Default": { "$type": "ECIJFKLDIPB", "abilityName": "Heal",
+        let mut loaded = Loaded::default();
+        loaded.add(
+            serde_json::from_str(
+                r#"[{ "Default": { "$type": "ECIJFKLDIPB", "abilityName": "Heal",
                 "modifiers": { "M": { "onAdded": [{ "$type": "BHKHMEDGJGH" }] } } } }]"#,
+            )
+            .unwrap(),
         );
-        let plain = dumps(
-            r#"[{ "Default": { "abilityName": "Heal",
+        loaded.add(
+            serde_json::from_str(
+                r#"[{ "Default": { "abilityName": "Heal",
                 "modifiers": { "M": { "onAdded": [{ "$type": "HealHP" }] } } } }]"#,
+            )
+            .unwrap(),
         );
 
-        let in_path_order = typed.into_iter().chain(plain).collect();
-        let configs = AbilityConfigs::from_configs("x", plain_first(in_path_order)).unwrap();
+        let configs = AbilityConfigs::from_configs("x", plain_first(loaded.finish())).unwrap();
         let heal = LocalId::ModifierAction {
             modifier: 0,
             config: 0,

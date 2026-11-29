@@ -20,7 +20,7 @@ use tracing::{debug, error, warn};
 use super::{Return, Target, send_now};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
 use crate::save::queue::{AfterAck, AggregateKey, SaveEvent, SaveJob};
-use crate::save::{LeaveReason, leave_world};
+use crate::save::{LeaveReason, leave_stopping_world, leave_world};
 
 /// The game's claim on the home its world hosts; not node's `HomeClaim` outcome.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +95,15 @@ fn back_to_own_world(
 
 /// Official `quitHome`: the quit notify straight onto the session, then the own world.
 pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid, reason: TransferReason) {
+    quit_home(cx, uid, reason, leave_world);
+}
+
+fn quit_home(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    reason: TransferReason,
+    leave: fn(&mut WorldCx<'_>, Uid, LeaveReason),
+) {
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return;
     }
@@ -104,7 +113,7 @@ pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid, reason: TransferReason)
     };
     send_now(cx, uid, quit.into());
     let back = own_return(cx.key(), uid, reason);
-    leave_world(cx, uid, LeaveReason::Transfer(back));
+    leave(cx, uid, LeaveReason::Transfer(back));
 }
 
 /// Official `jumpToScene` reads `cur_world_owner_uid_`: only the player's own home is a jump.
@@ -251,20 +260,51 @@ pub(crate) fn on_conflicting_homes(env: &RuntimeEnv, owners: &[u32]) {
     }
 }
 
+/// No save and no release: node now vouches for the winning game's copy.
 async fn drop_home(env: &RuntimeEnv, owner: Uid, epoch: Option<u64>) {
-    let claim = match hosted(env, owner) {
-        Some(world) => world
-            .run(|cx| cx.world.get_resource::<HomeClaim>().copied())
-            .await
-            .ok()
-            .flatten(),
-        None => None,
+    let _last = env.homes.lock(owner).await;
+    let Some(home) = hosted(env, owner) else {
+        return debug!("home drop for {owner} at epoch {epoch:?} ignored: not hosted here");
     };
-    if !drops(claim, owner, epoch) {
-        debug!("home drop for {owner} at epoch {epoch:?} ignored");
-        return;
+
+    match home.run(move |cx| unload_dropped(cx, owner, epoch)).await {
+        Ok(Some(claim)) => {
+            env.homes.released(owner, claim.epoch);
+            home.shutdown().await;
+            warn!("node gave the home of {owner} to another game, unloaded without a save");
+        }
+        Ok(None) => debug!("home drop for {owner} at epoch {epoch:?} ignored"),
+        Err(error) => debug!("home drop for {owner} not run: {error}"),
     }
-    unload_blocked(owner);
+}
+
+/// On the home: a matching claim is taken away and everyone inside goes back to its own world.
+pub(super) fn unload_dropped(
+    cx: &mut WorldCx<'_>,
+    owner: Uid,
+    epoch: Option<u64>,
+) -> Option<HomeClaim> {
+    let claim = cx.world.get_resource::<HomeClaim>().copied();
+    if !drops(claim, owner, epoch) {
+        return None;
+    }
+    // Without its claim neither the stop nor an owner's leave saves the home.
+    cx.world.remove_resource::<HomeClaim>();
+    #[cfg(all(feature = "world-home", feature = "feature-home"))]
+    super::home_apply::turn_away_visitors(cx.world);
+
+    let present: Vec<Uid> = cx
+        .world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    // The home stops next: a leave whose snapshot fails goes unsaved instead of being kicked.
+    for uid in present {
+        quit_home(cx, uid, TransferReason::TeamBack, leave_stopping_world);
+    }
+
+    claim
 }
 
 pub(super) fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::WorldHandle> {
@@ -279,11 +319,6 @@ pub(super) fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::Wor
 fn drops(claim: Option<HomeClaim>, owner: Uid, epoch: Option<u64>) -> bool {
     claim
         .is_some_and(|claim| claim.owner == owner && epoch.is_none_or(|epoch| claim.epoch == epoch))
-}
-
-/// Whether the loser saves and where its visitors go is undecided, so nothing unloads.
-fn unload_blocked(owner: Uid) {
-    warn!("node gave the home of {owner} to another game; its unload is not built, it stays");
 }
 
 #[cfg(test)]

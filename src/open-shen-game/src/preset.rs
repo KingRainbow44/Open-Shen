@@ -57,6 +57,8 @@ pub struct WorldPreset {
     refresh_zone: RefreshZone,
     #[cfg(feature = "world-home")]
     home_week: open_shen_world_home::HomeWeekClock,
+    #[cfg(feature = "world-home")]
+    home_scenes: open_shen_world_home::scenes::HomeSceneConfig,
     callout: AuditCallout,
     groups: GroupLoadConfig,
     gather: GatherConfig,
@@ -139,6 +141,10 @@ impl WorldPreset {
             #[cfg(feature = "world-home")]
             home_week: open_shen_world_home::HomeWeekClock {
                 timezone: game.daily.timezone,
+            },
+            #[cfg(feature = "world-home")]
+            home_scenes: open_shen_world_home::scenes::HomeSceneConfig {
+                leave_room_at_main_house: game.home.leave_room_at_main_house,
             },
             callout: AuditCallout::from_section(&game.audit),
             groups: group_load_config(&game.groups),
@@ -271,6 +277,8 @@ impl WorldPreset {
         world.insert_resource(self.refresh_zone);
         #[cfg(feature = "world-home")]
         world.insert_resource(self.home_week);
+        #[cfg(feature = "world-home")]
+        world.insert_resource(self.home_scenes);
         world.insert_resource(self.callout.clone());
         world.insert_resource(self.groups);
         world.insert_resource(self.gather);

@@ -261,30 +261,39 @@ pub(crate) fn redirty(env: &RuntimeEnv, owner: Uid) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use open_shen_ecs::persist::{SchemaVersion, StoredBlob};
-    use open_shen_ecs::prelude::{Registrar, Registry, spawn_player};
-    use open_shen_transport::proto::ReleaseHomeNotify;
-    use open_shen_types::{ItemId, SceneId, Vec3};
+    use open_shen_ecs::prelude::{Registrar, Registry, WallClock, spawn_player};
+    use open_shen_proto::Packet;
+    use open_shen_transport::proto::{DropHomeNotify, ReleaseHomeNotify};
+    use open_shen_transport::tunnel::TunnelEvent;
+    use open_shen_types::{AccountId, ItemId, PermissionSet, SceneId, UnixMillis, Vec3};
     use open_shen_world_home::arrangement::{BlockArrangement, Furniture, Pose, SceneArrangement};
     use open_shen_world_home::module::{HomeModules, ModuleState};
     use open_shen_world_home::root::{HomeLevel, home_root};
+    use open_shen_world_scene::enter::{ArrivalFrom, TransferReason};
     use tokio::sync::mpsc;
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::coop::home_entry::{home_key, start_home};
-    use crate::runtime::RuntimeConfig;
+    use crate::coop::admit::AllowedGuests;
+    use crate::coop::home::{on_conflicting_homes, on_drop, unload_dropped};
+    use crate::coop::home_entry::{home_admits, home_key, start_home};
+    use crate::coop::{Return, Target};
+    use crate::login::{LoginEpoch, OnlineEntry};
     use crate::runtime::testing::{
-        HOME_EPOCH, Homes, LEVEL, env_on, fixture_pack, game_broker, until, within,
+        Gate, HOME_EPOCH, Homes, LEVEL, Link, env_on, fixture_pack, game_broker, spawn_reader,
+        until, within,
     };
+    use crate::runtime::{Route, RuntimeConfig};
     use crate::save::envelope::{open_home, seal_home};
     use crate::save::queue::SaveEvent;
     use crate::seam::home_world::OwnerFacts;
 
     const OWNER: Uid = Uid(10001);
     const VISITOR: Uid = Uid(10002);
+    const STRANGER: Uid = Uid(10003);
 
     fn registry() -> Registry {
         let mut registrar = Registrar::new();
@@ -632,6 +641,204 @@ mod tests {
 
         assert_eq!(homes.next_release().await, release());
         assert!(env.homes.claims_held().is_empty());
+    }
+
+    fn dropped() -> DropHomeNotify {
+        DropHomeNotify {
+            owner_uid: OWNER.0,
+            home_epoch: HOME_EPOCH,
+            ..DropHomeNotify::default()
+        }
+    }
+
+    /// A furnished home with a visitor inside, so a stop would have saved it.
+    async fn visited_home(env: &RuntimeEnv) -> WorldHandle {
+        let home = start_home(env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        edit(&home, furnished(), HomeLevel { level: 4, exp: 9 }).await;
+        let visited = home.run(|cx| spawn_player(cx.world, VISITOR).map(|_| ()));
+        visited.await.unwrap().unwrap();
+        home
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dropped_home_with_this_epoch_is_unloaded_without_a_save_or_a_release() {
+        let (env, mut homes) = hosting().await;
+        let home = visited_home(&env).await;
+
+        on_drop(&env, dropped()).await;
+        within(home.finished()).await;
+
+        assert!(
+            homes.no_release().await,
+            "a dropped home released node's claim"
+        );
+        assert_eq!(row_version(&homes), None);
+        assert!(env.homes.claims_held().is_empty());
+        assert!(env.directory.get(home_key(OWNER)).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_lost_in_the_reannounce_reply_is_unloaded_without_a_save() {
+        let (env, mut homes) = hosting().await;
+        let home = visited_home(&env).await;
+
+        on_conflicting_homes(&env, &[OWNER.0]);
+        within(home.finished()).await;
+
+        assert!(
+            homes.no_release().await,
+            "a lost home released node's claim"
+        );
+        assert_eq!(row_version(&homes), None);
+        assert!(env.homes.claims_held().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_home_drop_naming_another_epoch_leaves_the_home_running() {
+        let (env, _homes) = hosting().await;
+        let home = visited_home(&env).await;
+        let stale = DropHomeNotify {
+            home_epoch: HOME_EPOCH + 1,
+            ..dropped()
+        };
+
+        on_drop(&env, stale).await;
+
+        assert!(claim_of(&home).await.is_some());
+        assert_eq!(env.homes.claims_held(), [(OWNER, HOME_EPOCH)]);
+    }
+
+    /// `uid` in `home` on `session`, routed there and online, as an arrival leaves it.
+    async fn inside(env: &RuntimeEnv, home: &WorldHandle, gate: &Gate, session: u32, uid: Uid) {
+        gate.open(session);
+        let key = gate.key(session);
+        until(|| env.sessions.route(key).is_some()).await;
+        let tunnel = env.sessions.session(key).unwrap();
+        let attached = tunnel.clone();
+        let entered = home.run(move |cx| {
+            spawn_player(cx.world, uid).unwrap();
+            cx.attach(uid, attached);
+        });
+        entered.await.unwrap();
+
+        let route = Route::InWorld {
+            uid,
+            world: home.clone(),
+        };
+        assert!(env.sessions.set_route(&tunnel, route));
+        let online = OnlineEntry {
+            world: home.clone(),
+            session: Some(tunnel),
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: AccountId(uid.0),
+            permissions: PermissionSet::empty(),
+            created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
+        };
+        env.login.locator.insert(uid, online);
+    }
+
+    /// Each player got the quit notify and went home with its session: still saving, or moved.
+    async fn sent_home(env: &RuntimeEnv, gate: &mut Gate, players: &[(u32, Uid, ArrivalFrom)]) {
+        let (mut quit, mut moved) = (BTreeSet::new(), BTreeMap::new());
+        while quit.len() < players.len() {
+            next_event(gate, &mut quit, &mut moved).await;
+        }
+
+        for &(session, uid, from) in players {
+            let back = Target::Own(Return {
+                uid,
+                reason: TransferReason::TeamBack,
+                from,
+            });
+            if let Some(pending) = env.login.take_transfer(uid) {
+                let route = env.sessions.route(gate.key(session));
+                assert!(matches!(route, Some(Route::Transferring { .. })));
+                assert_eq!(pending.target, back);
+                continue;
+            }
+            while !moved.contains_key(&session) {
+                next_event(gate, &mut quit, &mut moved).await;
+            }
+            assert_eq!(moved[&session], back);
+        }
+    }
+
+    /// Notes a quit notify or a transfer the gate got; a closed session fails the test.
+    async fn next_event(
+        gate: &mut Gate,
+        quit: &mut BTreeSet<u32>,
+        moved: &mut BTreeMap<u32, Target>,
+    ) {
+        match gate.next().await {
+            TunnelEvent::Frame {
+                session,
+                kind,
+                body,
+                ..
+            } => {
+                let packet = Packet::decode_base(kind, &body);
+                if matches!(packet, Ok(Packet::PlayerQuitFromHomeNotify(_))) {
+                    quit.insert(session.get());
+                }
+            }
+            TunnelEvent::Transfer { session, transfer } => {
+                let target = transfer.target.as_ref().and_then(Target::from_proto);
+                moved.insert(session.get(), target.expect("a transfer names its target"));
+            }
+            TunnelEvent::Closed { session, reason } => {
+                panic!("session {} closed: {reason:?}", session.get())
+            }
+            _ => {}
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn everyone_in_a_dropped_home_goes_back_to_its_own_world_even_when_dropped_twice() {
+        let (env, mut homes) = hosting().await;
+        let mut link = Link::new().await;
+        let (mut gate, game_end) = link.gate(2).await;
+        let reader = spawn_reader(game_end, &env);
+        let home = start_home(&env, OWNER, Some(OwnerFacts::default()))
+            .await
+            .unwrap();
+        edit(&home, furnished(), HomeLevel { level: 4, exp: 9 }).await;
+        inside(&env, &home, &gate, 7, OWNER).await;
+        inside(&env, &home, &gate, 8, VISITOR).await;
+
+        tokio::join!(on_drop(&env, dropped()), on_drop(&env, dropped()));
+        within(home.finished()).await;
+
+        let inside = [
+            (7, OWNER, ArrivalFrom::OwnHome),
+            (8, VISITOR, ArrivalFrom::Elsewhere),
+        ];
+        sent_home(&env, &mut gate, &inside).await;
+        assert!(env.login.locator.is_empty());
+        assert!(homes.no_release().await, "a dropped home released");
+        assert_eq!(row_version(&homes), None);
+        assert!(env.homes.claims_held().is_empty());
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_visitor_allowed_into_a_home_as_it_is_dropped_is_turned_back() {
+        let (env, _homes) = hosting().await;
+        let home = visited_home(&env).await;
+
+        let admitted = home.run(|cx| {
+            let now = cx.world.resource::<WallClock>().now();
+            let until = now.saturating_add(Duration::from_secs(60));
+            let mut allowed = cx.world.get_resource_or_init::<AllowedGuests>();
+            allowed.allow(STRANGER, until);
+            unload_dropped(cx, OWNER, Some(HOME_EPOCH));
+            home_admits(cx.world, STRANGER).map(|_| ())
+        });
+
+        assert_eq!(admitted.await.unwrap(), Err(Retcode::FAIL));
     }
 
     #[tokio::test(start_paused = true)]

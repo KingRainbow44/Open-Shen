@@ -5874,3 +5874,26 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     writes the masked zeros.
   - PRO-81's in-game check waits on an activity that opens an mp play. 25607 and 26588 are
     recorded under question 5 as live traces wanted.
+- [11-28-2026] (19:27:24) Correction on `feat/feature-home-answered-decisions` (PRO-316, HOM-76,
+  review): `HomeBlueprintSlotInfo` field 4 is `is_copy_need_approval`, not base's
+  `is_save_from_other`. The 7.0 tree of Starlight-Protocol names field 4 so in its schema and its
+  name translation, the 3.8 message has the same eight fields with that bool beside
+  `is_allow_copy`, and a 6.7 name translation carries `_is_copy_need_approval`; 6.5 and 6.6 hold
+  `is_save_from_other` at 13 and 9 beside a field 7.x lacks. The server no longer sets field 4
+  on a saved slot. Still to do in the protocol repository: rename the v72 field and its
+  override, and the golden test `v72_home_blueprint_slot_info_takes_is_save_from_other_at_4`.
+- [11-28-2026] (19:36:25) `feat/feature-home-craft-state-for-visitors`, `FurnitureMakeHelpReq`
+  (HOM-42, PRO-158), static, 7.2 client: still open. Official 3.4 sends a visitor no owner craft
+  state, and 2044's handler only toasts, so no reply opens or fills a help page (075). Talk
+  6890112's dialog runs `actionAfter` `UI/open_homeworld_build_page_visitor`, whose handler is
+  resolved by name and is not reachable statically. The next live trace hooks that UI action and
+  records every unmapped command the visitor sends after `NpcTalkReq` 6890112.
+- [11-28-2026] (20:07:25) `fix/proto-v72-blueprint-copy-approval-flag` (PRO-316): base's
+  `HomeBlueprintSlotInfo` field 7 is renamed `is_copy_need_approval` (lock blessed), with v65's 13,
+  v66's 9 and the port's fix table, so v70's field 4 now correlates and v72's override, generated
+  field 4, name translation (`MLDFAKBNNEJ`) and golden test
+  `v72_home_blueprint_slot_info_takes_is_copy_need_approval_at_4` follow; the test was seen
+  failing before the regeneration. Protocol `0420f7b`. The 6.5 and 6.6 messages carry the same
+  eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
+  value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
+  only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.

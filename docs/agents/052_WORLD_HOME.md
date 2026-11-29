@@ -235,8 +235,13 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
   module does not reuse: at once when nobody is in one, else when its last player leaves it
   (039's `LeftScene`), since the owner still stands in the old exterior until the transfer ends.
   Whether the module is unlocked is 075's fact, read from `HomeUnlocks`.
-- `HomeSceneJumpReq { is_enter_room_scene }`: transfer the player between exterior and room
-  (to the main house door or the room born point). `HomeTransferReq { guid, .. }`: transfer to a
+- `HomeSceneJumpReq { is_enter_room_scene }`: transfer the player between exterior and room.
+  Into the room: its scene script born point. Out of it, official `jumpToSceneBornPosition` lands
+  at the exterior's born point (the arrangement born pose), some 15 m from the door facing away;
+  beyond official and on by default (human, 11-28-2026: "Land at the door", "On by default";
+  `[game.home] leave_room_at_main_house`, world-home's `HomeSceneConfig`), at the main house's
+  stored pose, the spot the map's main house teleport lands on, or the born point for an exterior
+  with no main house. `HomeTransferReq { guid, .. }`: transfer to a
   teleport point by guid in either live scene of the module (official `getTransferScenePoint`
   searches every scene of the module and moves the player to the scene it is found in) or, with
   the post-3.4 `is_transfer_to_main_house` flag, to the main house's stored pose (3.4 has no such
@@ -1826,6 +1831,8 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
 - [x] Both merchant spot rolls on official's uid, module and week seed, and a new week's refresh
   dropping the stored spots; test
   `the_home_and_the_menu_outside_it_roll_the_same_merchant_spot`.
+- [x] Leaving the room lands at the main house (human, `HomeSceneConfig`, on by default); tests
+  first.
 
 ## Open questions
 
@@ -2469,3 +2476,12 @@ None.
   7.2 balloon score notify maps no `add_score` or `trigger_entity_id` and the seek info only
   `player_score_map`, so the rest is built and dropped by the codec. In-game: seven HOM-81 checks
   in `docs/CATALOGUE.md`, none run.
+- [11-28-2026] (18:01:18) On `feat/feature-home-answered-decisions` (HOM-19, HOM-87), backlog
+  q123 answered (human): "Land at the door", note "On by default". `scenes::jump` out of the room
+  now lands at the main house's stored pose, the spot `HomeTransferReq`'s main house teleport
+  uses, behind `HomeSceneConfig.leave_room_at_main_house` (`[game.home]`, on by default, inserted
+  by the game's preset); off, or with no main house, it lands at the exterior's born point as
+  official `jumpToSceneBornPosition`. The coop arrival and the module change keep the born
+  point. Tests `leaving_the_room_lands_at_the_main_house_by_default_and_at_the_born_point_when_off`
+  and `leaving_a_room_with_no_main_house_lands_at_the_born_point`, seen failing on a `todo!()`
+  stub first. HOM-19's leave check is reworded and unticked; not run.

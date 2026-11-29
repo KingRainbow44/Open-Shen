@@ -8,8 +8,9 @@ use open_shen_proto::game::{
     HomeBlueprintInfoNotify, HomeBlueprintSearchInfo, HomeBlueprintSlotInfo,
     HomeCreateBlueprintReq, HomeCreateBlueprintRsp, HomeDeleteBlueprintReq, HomeDeleteBlueprintRsp,
     HomeGetBlueprintSlotInfoReq, HomeGetBlueprintSlotInfoRsp, HomePreviewBlueprintReq,
-    HomePreviewBlueprintRsp, HomeSceneArrangementInfo, HomeSearchBlueprintReq,
-    HomeSearchBlueprintRsp, HomeSetBlueprintFriendOptionReq, HomeSetBlueprintFriendOptionRsp,
+    HomePreviewBlueprintRsp, HomeSaveBlueprintToSlotReq, HomeSaveBlueprintToSlotRsp,
+    HomeSceneArrangementInfo, HomeSearchBlueprintReq, HomeSearchBlueprintRsp,
+    HomeSetBlueprintFriendOptionReq, HomeSetBlueprintFriendOptionRsp,
     HomeSetBlueprintSlotOptionReq, HomeSetBlueprintSlotOptionRsp,
     PlayerApplyCreateBlueprintResultReq, PlayerApplyCreateBlueprintResultRsp, Retcode,
 };
@@ -48,6 +49,25 @@ pub struct BlueprintSlot {
     pub placement: Placement,
     pub created_secs: u32,
     pub copy: CopyOption,
+    pub origin: SlotOrigin,
+}
+
+/// A saved slot keeps the author's code, so only the author's own deletes reach multi.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SlotOrigin {
+    #[default]
+    Published,
+    SavedFromOther,
+}
+
+impl SlotOrigin {
+    pub fn from_saved(saved: bool) -> Self {
+        if saved {
+            Self::SavedFromOther
+        } else {
+            Self::Published
+        }
+    }
 }
 
 /// Where a layout goes: the realm, its scene, and the exterior block, 0 for a room.
@@ -113,6 +133,7 @@ pub enum BlueprintRequest {
 pub enum LookupPurpose {
     Search,
     Preview,
+    Save { slot: BlueprintSlotId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,6 +163,10 @@ pub struct PreviewHome {
     pub exterior_unlocked: BTreeSet<u32>,
 }
 
+/// Runtime only: slots a create or a save waits on multi for, which nothing else may take.
+#[derive(Component, Default)]
+struct HeldSlots(BTreeSet<BlueprintSlotId>);
+
 /// Runtime only: the last code a search found, which a preview may then name.
 #[derive(Component)]
 struct LastSearch {
@@ -155,6 +180,28 @@ pub fn blueprints(world: &World, player: Entity) -> Blueprints {
 
 fn blueprints_mut(world: &mut World, player: Entity) -> Mut<'_, Blueprints> {
     crate::part_mut(world, player)
+}
+
+fn is_held(world: &World, player: Entity, slot: BlueprintSlotId) -> bool {
+    world
+        .get::<HeldSlots>(player)
+        .is_some_and(|held| held.0.contains(&slot))
+}
+
+fn hold(world: &mut World, player: Entity, slot: BlueprintSlotId) {
+    if let Some(mut held) = world.get_mut::<HeldSlots>(player) {
+        held.0.insert(slot);
+        return;
+    }
+    world
+        .entity_mut(player)
+        .insert(HeldSlots(BTreeSet::from([slot])));
+}
+
+fn release(world: &mut World, player: Entity, slot: BlueprintSlotId) {
+    if let Some(mut held) = world.get_mut::<HeldSlots>(player) {
+        held.0.remove(&slot);
+    }
 }
 
 /// Official `getCurHomeWorldAndHome`: any home world, a friend's included.
@@ -247,6 +294,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, req: HomeCreateBlue
     let layout = req.scene_arrangement_info.unwrap_or_default();
     match check_create(world, ctx, slot, &layout) {
         Ok(placement) => {
+            hold(world, ctx.player, slot);
             let arrangement = layout.encode_to_vec();
             let publish = BlueprintRequest::Publish {
                 slot,
@@ -282,7 +330,7 @@ fn check_create(
     if !in_slot_table(world, slot) {
         return Err(Retcode::FAIL);
     }
-    if blueprints(world, ctx.player).slots.contains_key(&slot) {
+    if blueprints(world, ctx.player).slots.contains_key(&slot) || is_held(world, ctx.player, slot) {
         return Err(Retcode::HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE);
     }
 
@@ -380,9 +428,18 @@ fn option_answer(
     }
 }
 
+/// A saved slot holds the author's code, so only the slot goes; multi keeps the author's record.
 pub(crate) fn on_delete(world: &mut World, ctx: &HandlerCtx, req: HomeDeleteBlueprintReq) {
     let slot = BlueprintSlotId(req.slot_id);
+    let saved = world
+        .get::<Blueprints>(ctx.player)
+        .and_then(|saved| saved.slots.get(&slot))
+        .map(|filled| filled.origin);
     match filled_code(world, ctx.player, slot) {
+        Ok(_) if saved == Some(SlotOrigin::SavedFromOther) => {
+            blueprints_mut(world, ctx.player).slots.remove(&slot);
+            respond(world, ctx, delete_answer(slot, Retcode::SUCC));
+        }
         Ok(share_code) => ask(world, ctx, BlueprintRequest::Delete { slot, share_code }),
         Err(retcode) => respond(world, ctx, delete_answer(slot, retcode)),
     }
@@ -416,13 +473,28 @@ fn check_search(world: &World, ctx: &HandlerCtx, share_code: &str) -> Result<(),
         return Err(Retcode::HOME_BLUEPRINT_SHARE_CODE_INVALID);
     }
 
-    let saved = blueprints(world, ctx.player);
-    let mut codes = saved.slots.values().map(|slot| slot.share_code.as_str());
-    if codes.any(|code| code == share_code) {
-        return Err(Retcode::HOME_BLUEPRINT_SEARCH_SELF);
+    match slot_origin_of(world, ctx.player, share_code) {
+        Some(SlotOrigin::Published) => Err(Retcode::HOME_BLUEPRINT_SEARCH_SELF),
+        _ => Ok(()),
     }
+}
 
-    Ok(())
+fn slot_origin_of(world: &World, player: Entity, share_code: &str) -> Option<SlotOrigin> {
+    let saved = world.get::<Blueprints>(player)?;
+    let mut slots = saved.slots.values();
+
+    slots
+        .find(|slot| slot.share_code == share_code)
+        .map(|slot| slot.origin)
+}
+
+/// A save's refusal for a code a slot already holds: the player's own, or saved before.
+fn already_held(world: &World, player: Entity, share_code: &str) -> Result<(), Retcode> {
+    match slot_origin_of(world, player, share_code) {
+        Some(SlotOrigin::Published) => Err(Retcode::HOME_BLUEPRINT_SEARCH_SELF),
+        Some(SlotOrigin::SavedFromOther) => Err(Retcode::HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE),
+        None => Ok(()),
+    }
 }
 
 fn search_answer(result: Result<HomeBlueprintSearchInfo, Retcode>) -> HomeSearchBlueprintRsp {
@@ -434,6 +506,57 @@ fn search_answer(result: Result<HomeBlueprintSearchInfo, Retcode>) -> HomeSearch
         Err(retcode) => HomeSearchBlueprintRsp {
             retcode: retcode.0,
             ..HomeSearchBlueprintRsp::default()
+        },
+    }
+}
+
+/// `HomeSaveBlueprintToSlotReq`, 7.2 only; the code is looked up again, as a preview's is.
+pub(crate) fn on_save(world: &mut World, ctx: &HandlerCtx, req: HomeSaveBlueprintToSlotReq) {
+    match check_save(world, ctx, &req.share_code) {
+        Ok(slot) => {
+            hold(world, ctx.player, slot);
+            let lookup = BlueprintRequest::Lookup {
+                share_code: req.share_code,
+                purpose: LookupPurpose::Save { slot },
+            };
+            ask(world, ctx, lookup);
+        }
+        Err(retcode) => respond(world, ctx, save_answer(Err(retcode))),
+    }
+}
+
+/// A search's refusals, then the 7.2 client's own slot full check; the slot to hold.
+fn check_save(
+    world: &World,
+    ctx: &HandlerCtx,
+    share_code: &str,
+) -> Result<BlueprintSlotId, Retcode> {
+    check_search(world, ctx, share_code)?;
+    already_held(world, ctx.player, share_code)?;
+
+    first_empty_slot(world, ctx.player).ok_or(Retcode::HOME_BLUEPRINT_SLOT_FULL)
+}
+
+fn first_empty_slot(world: &World, player: Entity) -> Option<BlueprintSlotId> {
+    let data = world.resource::<GameData>().0.clone();
+    let saved = blueprints(world, player);
+    let table = data.home().blueprint_slots.iter();
+    let slots = table.map(|row| BlueprintSlotId(row.slot_id));
+
+    slots
+        .filter(|slot| !saved.slots.contains_key(slot) && !is_held(world, player, *slot))
+        .min()
+}
+
+fn save_answer(result: Result<HomeBlueprintSlotInfo, Retcode>) -> HomeSaveBlueprintToSlotRsp {
+    match result {
+        Ok(info) => HomeSaveBlueprintToSlotRsp {
+            slot_info: Some(info),
+            ..HomeSaveBlueprintToSlotRsp::default()
+        },
+        Err(retcode) => HomeSaveBlueprintToSlotRsp {
+            retcode: retcode.0,
+            ..HomeSaveBlueprintToSlotRsp::default()
         },
     }
 }
@@ -523,6 +646,7 @@ pub fn on_blueprint_reply(
         BlueprintRequest::Publish {
             slot, placement, ..
         } => {
+            release(world, player, slot);
             let rsp = published(world, player, slot, placement, reply);
             respond(world, &ctx, rsp);
         }
@@ -539,6 +663,16 @@ pub fn on_blueprint_reply(
             share_code,
             purpose: LookupPurpose::Preview,
         } => respond(world, &ctx, previewed(share_code, found(reply))),
+        BlueprintRequest::Lookup {
+            share_code,
+            purpose: LookupPurpose::Save { slot },
+        } => {
+            release(world, player, slot);
+            let result = found(reply)
+                .map_err(search_refusal)
+                .and_then(|found| saved(world, player, slot, share_code, found));
+            respond(world, &ctx, save_answer(result));
+        }
         BlueprintRequest::SetCopy {
             slot,
             share_code,
@@ -607,6 +741,7 @@ fn published(
         placement,
         created_secs: now_secs(world),
         copy: CopyOption::Allowed,
+        origin: SlotOrigin::Published,
     };
     let info = slot_info(slot, Some(&filled));
     blueprints_mut(world, player).slots.insert(slot, filled);
@@ -647,6 +782,35 @@ fn searched(
         placement: found.placement,
     };
     world.entity_mut(player).insert(searched);
+
+    Ok(info)
+}
+
+/// The held slot takes the searched code itself, marked as another player's.
+fn saved(
+    world: &mut World,
+    player: Entity,
+    slot: BlueprintSlotId,
+    share_code: String,
+    found: Found,
+) -> Result<HomeBlueprintSlotInfo, Retcode> {
+    already_held(world, player, &share_code)?;
+    if !found.copy.allowed() {
+        return Err(Retcode::HOME_BLUEPRINT_SHARE_CODE_INVALID);
+    }
+    if blueprints(world, player).slots.contains_key(&slot) {
+        return Err(Retcode::HOME_BLUEPRINT_SLOT_FULL);
+    }
+
+    let filled = BlueprintSlot {
+        share_code,
+        placement: found.placement,
+        created_secs: now_secs(world),
+        copy: CopyOption::Allowed,
+        origin: SlotOrigin::SavedFromOther,
+    };
+    let info = slot_info(slot, Some(&filled));
+    blueprints_mut(world, player).slots.insert(slot, filled);
 
     Ok(info)
 }
@@ -820,11 +984,16 @@ mod tests {
     }
 
     fn fill(harness: &mut Harness, slot: u32, code: &str) {
+        fill_as(harness, slot, code, SlotOrigin::Published);
+    }
+
+    fn fill_as(harness: &mut Harness, slot: u32, code: &str, origin: SlotOrigin) {
         let filled = BlueprintSlot {
             share_code: code.to_owned(),
             placement: placement(2),
             created_secs: 1_795_000_000,
             copy: CopyOption::Allowed,
+            origin,
         };
         let mut blueprints = blueprints(&harness.world, harness.player);
         blueprints.slots.insert(BlueprintSlotId(slot), filled);
@@ -1270,6 +1439,20 @@ mod tests {
     }
 
     #[test]
+    fn searching_a_code_saved_from_another_player_looks_it_up() {
+        let mut harness = at_home();
+        fill_as(&mut harness, 2, OTHER_CODE, SlotOrigin::SavedFromOther);
+
+        let searched = search(&mut harness, OTHER_CODE);
+
+        assert_eq!(searched, None);
+        assert_eq!(
+            calls(&mut harness),
+            vec![lookup(OTHER_CODE, LookupPurpose::Search)]
+        );
+    }
+
+    #[test]
     fn a_lookup_of_an_unknown_or_uncopyable_code_answers_share_code_invalid() {
         let mut harness = at_home();
         let searched = lookup(OTHER_CODE, LookupPurpose::Search);
@@ -1402,6 +1585,217 @@ mod tests {
         let rsp = harness.sent_of::<HomePreviewBlueprintRsp>().pop().unwrap();
         assert_eq!(rsp.retcode, Retcode::HOME_BLUEPRINT_NOT_EXIST.0);
         assert_eq!(rsp.scene_arrangement_info, None);
+    }
+
+    fn save(harness: &mut Harness, code: &str) -> Option<HomeSaveBlueprintToSlotRsp> {
+        let ctx = ctx(harness);
+        let req = HomeSaveBlueprintToSlotReq {
+            share_code: code.to_owned(),
+            ..HomeSaveBlueprintToSlotReq::default()
+        };
+        on_save(&mut harness.world, &ctx, req);
+        harness.sent_of::<HomeSaveBlueprintToSlotRsp>().pop()
+    }
+
+    fn fill_every_slot(harness: &mut Harness) {
+        let data = harness.world.resource::<GameData>().0.clone();
+        for row in data.home().blueprint_slots.iter() {
+            fill(harness, row.slot_id, &format!("{:010}", row.slot_id));
+        }
+    }
+
+    #[test]
+    fn saving_needs_the_own_home_a_well_formed_new_code_and_an_empty_slot() {
+        let mut away = realm(Harness::in_home_of(FRIEND));
+        let mut harness = at_home();
+        fill(&mut harness, 3, CODE);
+        let mut full = at_home();
+        fill_every_slot(&mut full);
+
+        let visiting = save(&mut away, OTHER_CODE).unwrap().retcode;
+        let malformed = save(&mut harness, "42").unwrap().retcode;
+        let own = save(&mut harness, CODE).unwrap().retcode;
+        let no_room = save(&mut full, OTHER_CODE).unwrap().retcode;
+        let asked = save(&mut harness, OTHER_CODE);
+
+        assert_eq!(visiting, Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD.0);
+        assert_eq!(malformed, Retcode::HOME_BLUEPRINT_SHARE_CODE_INVALID.0);
+        assert_eq!(own, Retcode::HOME_BLUEPRINT_SEARCH_SELF.0);
+        assert_eq!(no_room, Retcode::HOME_BLUEPRINT_SLOT_FULL.0);
+        assert_eq!(asked, None);
+        assert!(calls(&mut away).is_empty());
+        assert!(calls(&mut full).is_empty());
+        let first_empty = LookupPurpose::Save {
+            slot: BlueprintSlotId(1),
+        };
+        assert_eq!(calls(&mut harness), vec![lookup(OTHER_CODE, first_empty)]);
+    }
+
+    #[test]
+    fn a_saved_code_fills_the_first_empty_slot_as_another_players() {
+        let mut harness = at_home();
+        fill(&mut harness, 1, CODE);
+        fill(&mut harness, 3, "0000000043");
+        let found = found(FRIEND, CopyOption::Allowed);
+
+        let saving = lookup(OTHER_CODE, saving_into(2));
+        reply(&mut harness, saving, Ok(BlueprintReply::Found(found)));
+
+        let rsp = harness
+            .sent_of::<HomeSaveBlueprintToSlotRsp>()
+            .pop()
+            .unwrap();
+        assert_eq!(rsp.retcode, 0);
+        let info = rsp.slot_info.unwrap();
+        assert_eq!((info.slot_id, info.share_code.as_str()), (2, OTHER_CODE));
+        assert_eq!((info.scene_id, info.block_id), (EXTERIOR.0, 2));
+        assert!(!info.is_copy_need_approval, "field 4 is the approval flag");
+        let slot = &blueprints(&harness.world, harness.player).slots[&BlueprintSlotId(2)];
+        assert_eq!(slot.origin, SlotOrigin::SavedFromOther);
+        assert_eq!(slot.placement, placement(2));
+    }
+
+    #[test]
+    fn a_save_of_an_unknown_or_uncopyable_code_or_into_a_full_set_is_refused() {
+        let mut harness = at_home();
+        let saving = lookup(OTHER_CODE, saving_into(1));
+        let mut full = at_home();
+        fill_every_slot(&mut full);
+        let allowed = found(FRIEND, CopyOption::Allowed);
+        let denied = found(FRIEND, CopyOption::Denied);
+
+        let unknown = Err(Retcode::HOME_BLUEPRINT_NOT_EXIST);
+        reply(&mut harness, saving.clone(), unknown);
+        reply(
+            &mut harness,
+            saving.clone(),
+            Ok(BlueprintReply::Found(denied)),
+        );
+        reply(&mut full, saving, Ok(BlueprintReply::Found(allowed)));
+
+        let answers = harness.sent_of::<HomeSaveBlueprintToSlotRsp>();
+        let codes: Vec<i32> = answers.iter().map(|rsp| rsp.retcode).collect();
+        let invalid = Retcode::HOME_BLUEPRINT_SHARE_CODE_INVALID.0;
+        assert_eq!(codes, vec![invalid, invalid]);
+        assert!(blueprints(&harness.world, harness.player).slots.is_empty());
+        let no_room = full.sent_of::<HomeSaveBlueprintToSlotRsp>().pop().unwrap();
+        assert_eq!(no_room.retcode, Retcode::HOME_BLUEPRINT_SLOT_FULL.0);
+    }
+
+    fn saving_into(slot: u32) -> LookupPurpose {
+        LookupPurpose::Save {
+            slot: BlueprintSlotId(slot),
+        }
+    }
+
+    #[test]
+    fn saving_a_code_already_saved_is_refused_as_a_filled_slot() {
+        let mut harness = at_home();
+        fill_as(&mut harness, 2, OTHER_CODE, SlotOrigin::SavedFromOther);
+
+        let again = save(&mut harness, OTHER_CODE).unwrap();
+
+        assert_eq!(
+            again.retcode,
+            Retcode::HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE.0
+        );
+        assert!(calls(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn two_saves_of_one_code_in_flight_fill_one_slot() {
+        let mut harness = at_home();
+        assert_eq!(save(&mut harness, OTHER_CODE), None);
+        assert_eq!(save(&mut harness, OTHER_CODE), None);
+        let allowed = || Ok(BlueprintReply::Found(found(FRIEND, CopyOption::Allowed)));
+
+        for saving in calls(&mut harness) {
+            reply(&mut harness, saving, allowed());
+        }
+
+        let answers = harness.sent_of::<HomeSaveBlueprintToSlotRsp>();
+        let codes: Vec<i32> = answers.iter().map(|rsp| rsp.retcode).collect();
+        let filled = Retcode::HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE.0;
+        assert_eq!(codes, vec![0, filled]);
+        let slots = blueprints(&harness.world, harness.player).slots;
+        assert_eq!(
+            slots.keys().copied().collect::<Vec<_>>(),
+            [BlueprintSlotId(1)]
+        );
+    }
+
+    #[test]
+    fn a_pending_save_and_a_pending_create_each_keep_their_slot_from_the_other() {
+        let mut harness = at_home();
+        fill(&mut harness, 1, CODE);
+        let exterior = layout(EXTERIOR, vec![block(2, &[TABLE.0])]);
+
+        let saving = save(&mut harness, OTHER_CODE);
+        let into_saved = create(&mut harness, 2, exterior.clone());
+        let created = create(&mut harness, 3, exterior);
+        let no_room = save(&mut harness, "0000000043").unwrap().retcode;
+        let pending = calls(&mut harness);
+        for call in pending.clone() {
+            let answer = match call {
+                BlueprintRequest::Publish { .. } => BlueprintReply::Published {
+                    share_code: "0000000044".to_owned(),
+                },
+                _ => BlueprintReply::Found(found(FRIEND, CopyOption::Allowed)),
+            };
+            reply(&mut harness, call, Ok(answer));
+        }
+
+        assert_eq!(saving, None);
+        assert_eq!(
+            into_saved,
+            Retcode::HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE.0
+        );
+        assert_eq!(created, 0);
+        assert_eq!(no_room, Retcode::HOME_BLUEPRINT_SLOT_FULL.0);
+        assert_eq!(pending[0], lookup(OTHER_CODE, saving_into(2)));
+        let slots = blueprints(&harness.world, harness.player).slots;
+        assert_eq!(slots[&BlueprintSlotId(2)].share_code, OTHER_CODE);
+        assert_eq!(slots[&BlueprintSlotId(3)].share_code, "0000000044");
+    }
+
+    #[test]
+    fn a_refused_save_gives_its_slot_back() {
+        let mut harness = at_home();
+        save(&mut harness, OTHER_CODE);
+        for call in calls(&mut harness) {
+            reply(&mut harness, call, Err(Retcode::HOME_BLUEPRINT_NOT_EXIST));
+        }
+
+        let created = create(
+            &mut harness,
+            1,
+            layout(EXTERIOR, vec![block(2, &[TABLE.0])]),
+        );
+
+        assert_eq!(created, 0);
+        assert_eq!(calls(&mut harness).len(), 1);
+    }
+
+    #[test]
+    fn deleting_a_saved_slot_clears_it_without_touching_the_authors_code() {
+        let mut harness = at_home();
+        fill(&mut harness, 2, OTHER_CODE);
+        let mut saved = blueprints(&harness.world, harness.player);
+        let slot = saved.slots.get_mut(&BlueprintSlotId(2)).unwrap();
+        slot.origin = SlotOrigin::SavedFromOther;
+        harness.world.entity_mut(harness.player).insert(saved);
+        let ctx = ctx(&harness);
+        let req = HomeDeleteBlueprintReq {
+            slot_id: 2,
+            ..HomeDeleteBlueprintReq::default()
+        };
+
+        on_delete(&mut harness.world, &ctx, req);
+
+        let rsp = harness.sent_of::<HomeDeleteBlueprintRsp>().pop().unwrap();
+        assert_eq!((rsp.retcode, rsp.slot_id), (0, 2));
+        assert!(calls(&mut harness).is_empty());
+        assert!(blueprints(&harness.world, harness.player).slots.is_empty());
     }
 
     fn set_friend_option(

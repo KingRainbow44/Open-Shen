@@ -106,7 +106,8 @@ The game server: world tasks, login and save, offline operations.
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
   player-core's `TeamLimits`, with `feature-gacha` `[game.gacha]` as feature-gacha's
   `GachaRules`, with `feature-activity` `[game.activity]` as feature-activity's
-  `ActivityRules`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`,
+  `ActivityRules`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`, with
+  `world-home` `[game.home] leave_room_at_main_house` as world-home's `HomeSceneConfig`,
   and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
