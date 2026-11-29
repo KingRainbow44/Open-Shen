@@ -158,8 +158,11 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
             continue;
         }
 
-        if let Some(mut held) = world.get_mut::<Gallery>(gallery) {
+        if let Some(mut held) = world.get_mut::<Gallery>(gallery)
+            && held.players.contains(&left.uid)
+        {
             held.players.retain(|uid| *uid != left.uid);
+            held.player_count = held.player_count.saturating_sub(1);
         }
         let notify = GalleryStopNotify {
             gallery_id: id.0,
@@ -707,6 +710,29 @@ mod tests {
         assert_eq!(entry.to, Recipient::Player(GUEST));
         let notify = GalleryStopNotify::try_from(entry.packet.clone()).unwrap();
         assert_eq!(notify.gallery_id, BALLOON_GALLERY.0);
+    }
+
+    #[test]
+    fn a_listed_guest_leaving_lowers_the_player_count_the_gallery_reports() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, SEEK_GALLERY, &[OWNER, GUEST]);
+
+        leave(&mut world, GUEST);
+
+        assert_eq!(world.get::<Gallery>(gallery).unwrap().player_count, 1);
+    }
+
+    #[test]
+    fn a_leaver_outside_the_gallery_keeps_its_count_but_is_still_told_it_stopped() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, SEEK_GALLERY, &[OWNER]);
+        world.resource_mut::<Outbox>().take();
+
+        leave(&mut world, GUEST);
+
+        assert_eq!(world.get::<Gallery>(gallery).unwrap().player_count, 1);
+        let sent = sent::<GalleryStopNotify>(&mut world);
+        assert_eq!(sent.len(), 1);
     }
 
     #[test]
