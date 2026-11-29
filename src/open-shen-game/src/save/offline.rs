@@ -11,7 +11,7 @@ use open_shen_ecs::prelude::{
     schedule,
 };
 use open_shen_player_core::item::{
-    self, ActionReason, ChargeBackError, Currency, check_grant, grant,
+    self, ActionReason, ChargeBackError, Currency, check_grant, count_output, grant,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -685,22 +685,21 @@ pub(crate) fn grant_items(
     // No exceed notify: the player never asked for this grant, and the op parks instead.
     let reason = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
-        ..ActionReason::limited(
-            ActionReasonType(reason),
-            ItemLimitType(grant_op.item_limit_type),
-        )
+        ..ActionReason::new(ActionReasonType(reason))
     };
-    // The claim already checked the caps; official `addItemBatch` only cuts lines past them.
-    let bag_only = ActionReason {
-        item_limit: ItemLimitType::NONE,
-        ..reason
-    };
-    if let Err(retcode) = check_grant(world, player, &items, bag_only) {
+    if let Err(retcode) = check_grant(world, player, &items, reason) {
         return Err(OfflineOpRejected(format!(
             "bag check refused with retcode {}",
             retcode.0
         )));
     }
+    // The claim checked the caps; one filled since must not cut what already left the mail.
+    count_output(
+        world,
+        player,
+        &items,
+        ItemLimitType(grant_op.item_limit_type),
+    );
     grant(world, player, &items, reason);
     Ok(())
 }
@@ -757,7 +756,7 @@ pub(crate) mod tests {
     use open_shen_ecs::prelude::{
         GameData, PlayerIndex, Registrar, WorldInit, WorldKind, WorldRole, spawn_player,
     };
-    use open_shen_player_core::item::{CurrencyDebt, count};
+    use open_shen_player_core::item::{CurrencyDebt, ItemLimitRecords, count};
     use open_shen_resources::{
         ItemLimitKey, ItemLimits, ItemTables, MaterialRow, OutputLimit, ResourcePack, Table,
     };
@@ -1068,7 +1067,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_grant_past_its_output_cap_cuts_the_line_and_is_not_parked() {
+    fn a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted() {
         let ore = ItemId(104_001);
         let mut registrar = Registrar::new();
         registrar.add(open_shen_player_core::PLUGIN);
@@ -1098,11 +1097,19 @@ pub(crate) mod tests {
             op
         };
 
-        grant_items(&mut world, player, &limited(3)).unwrap();
-        assert_eq!(count(&world, player, ore), 0);
-
         grant_items(&mut world, player, &limited(2)).unwrap();
-        assert_eq!(count(&world, player, ore), 2);
+        grant_items(&mut world, player, &limited(3)).unwrap();
+
+        assert_eq!(count(&world, player, ore), 5);
+        let records = world.get::<ItemLimitRecords>(player).unwrap();
+        let key = ItemLimitKey {
+            item_type: ItemType::Material,
+            index: ore.0,
+        };
+        assert_eq!(
+            records.0[&ItemLimitType::BLOSSOM_CHEST_DROP].counts[&key],
+            5
+        );
     }
 
     fn charge_back_of(currency: u32, amount: u32) -> OfflineOp {
