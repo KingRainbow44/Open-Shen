@@ -353,7 +353,7 @@ Setup batches first, then the rest by sub-area.
 
 - [ ] **ACC 1.41** World and combat commands (2 tests): ACC-223, ACC-230
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
-- [ ] **ACC 1.43** Session, server and clock commands (3 tests): ACC-236, ACC-275, ACC-239
+- [ ] **ACC 1.43** Session, server and clock commands (4 tests): ACC-236, ACC-275, ACC-239, ACC-294
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21

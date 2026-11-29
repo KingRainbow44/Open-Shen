@@ -1251,7 +1251,7 @@ Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
   - [x] **In-game:** send the server contact `quest-report --live`; the reply lists the main, startable and blocked counts. `quest-report --live --main 357` lists only 357's reasons.
 
 ### 1.43 Session, server and clock commands
-Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
+Crates: game (`console/`), admin, sdk, player-core. Plans: 034, 035. Milestones: M2, M6.
 
 - [x] **ACC-236** `kick` drops the target to the login screen.
   - unit-tested: game `unlockmap_kick_and_list_take_no_arguments`
@@ -1273,6 +1273,10 @@ Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
   - [x] **In-game:** with Original Resin below its cap, type `time shift +16m` on stdin; the reply names the new time and, without a relog, the resin count rises by two.
   - [x] **In-game:** type `time set` with one minute past the coming Monday's reset (4 am in `[game.daily] timezone`, as RFC 3339), log out from the in-game menu and log in; the weekly boss reward count is full again. Then `time reset`; the reply warns that times saved at the later clock can wait longer and that connected clients keep forward-dated state until restarted, and after a relog the clock reads real time again.
   - [x] **In-game:** type `time shift +1d` on stdin; the server log warns that the region clock runs +86400s, and after logging out for 30 s and back in the Spiral Abyss menu's reset countdown is a day shorter.
+- [x] **ACC-294** `daily refresh` runs the target's daily reset now (one `DailyRefresh`, the resin buy count cleared, the monthly audit roll when the month moved on, the audit auto pass, `ServerTimeNotify`), even while a saved reset on a later day (left by `time shift` then `time reset`) holds every refresh; the saved reset becomes today's, so the next 4 am resets again. The monthly audit roll never moves back, and feature stamps the shift pushed forward (forge's `last_point_refresh`) still hold. No official twin; online targets only.
+  - unit-tested: player-core `a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once`; game `daily_takes_only_refresh`
+  - see also: ACC-86, FEA-151
+  - [ ] **In-game:** on an account whose server log shows `daily reset of ... was at ... ms, after now; held` at login, type `daily refresh @<uid>` on stdin; the reply names that later reset, and at the next scene entry (`tp` to a waypoint) the gate trace shows `InvestigationQuestDailyNotify` (20737) again.
 
 ### 1.44 Feature commands
 Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, feature-home, feature-activity, world-play. Plans: 034, 069, 072, 074, 075, 062, 051. Milestone: M8.
