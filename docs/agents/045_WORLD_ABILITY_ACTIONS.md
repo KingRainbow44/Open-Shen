@@ -1678,8 +1678,9 @@ side) under the feature each proves:
   additions. Which are renamed 3.4 members waits for 018's name map. Evidence (044's 11-28
   19:40 entry): a 7.2 client invoke on Columbina's skill numbers `AvatarCombatMixin`'s
   `DALABPIBIAE` as config 1, the place of `onExitCombat`. Answered for `DALABPIBIAE` (live
-  trace, 11-28-2026 20:15:38): it is `onExitCombat`, and `site.rs` reads it under that member
-  (Progress, 11-28-2026 20:45:00). The other candidates stay open (same entry).
+  trace, 11-28-2026 20:15:38): the trace proves its config id, 1, and its payload (`IsInBattle`
+  with no value) names it `onExitCombat`; `site.rs` reads it under that member (Progress,
+  11-28-2026 20:45:00). The other candidates stay open (same entry).
 - Do 7.2-only mixins number a base class's lists first, as official `foreachMember` does? Key
   order says no, and only Arlecchino's `HPDebtsMixin` is confirmed (044's 11-28 19:40 entry).
   Two families hint at a base class: `GrapplingHookMoveMixin` numbers `onArrived` then its 7.2
@@ -3005,22 +3006,20 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
       them; beside `onNegedge`, `onPoseedge` never present): push the ball past its `maxSpeed`.
     - `InputActionHoldChargeMixin` `NDAAKHHFBPJ` (4 uses, `ConfigAbility_Animal_Electrohercules`
       among them; `onBeginSecondCharged` never present): hold the charge past `secondChargeTime`.
-    - `DoActionByEventMixin` `ABDEOINCMAJ` (11 uses, `ConfigAbility_Scene_Environment_*Material`
-      and `ConfigAbility_Scene_Event`; a state struct list beside `onAbilityStateAdded`,
-      `onAbilityStateRemoved` never present): set the state (`ElementBurning` on the grass
-      material) and let it end. A struct list outside the 3.4 table is not numbered at all, so
-      this one has no site either way until it is named.
+    - `DoActionByEventMixin` `ABDEOINCMAJ` (11 uses: `ConfigAbility_Scene_Environment_*Material`,
+      `ConfigAbility_Scene_Event`, `ConfigAbility_Scene_Quest`, `ConfigAbility_Scene_Test_WhiteBox`,
+      `ConfigAbility_Monster_Effigy_Grass` and `ConfigAbility_Avatar_Quest`; a state struct list,
+      beside `onAbilityStateAdded` in 9 of them, `onAbilityStateRemoved` never present): set the
+      state (`ElementBurning` on the grass material) and let it end. A struct list outside the
+      3.4 table is not numbered at all, so this one has no site either way until it is named.
     - `AttachToWidgetStateMixin` `DHKHIFJGOCA` (5 uses, `ConfigAbility_Activity_CatchAnimal`
       among them; beside `onActive`, `onDisable` and `onRemoved` never present): use the widget,
       then put it away.
-    - `ElementShieldMixin` `APMCCEAIGHC` (5 uses, `ConfigAbility_Monster_Chimera_Manticore` among
-      them; `onShieldSuccess` and `onShieldFailed` never present): hit its shield with the right
-      and the wrong element.
-    - `TumbleweedMoveMixin` `OLGLINPGCAD` (2 uses, `ConfigAbility_Scene_Desert`; beside
-      `onStartMove`, `onDirectionChanged` and `onStopMove` never present): let a tumbleweed turn
-      and stop.
-    - `ModifyDamageCountMixin` `NEHFOLEBPGM` (22 uses) and `LPMJOPLDCKM` (9, `Avatar_Lauma`
-      among them; `maxCountActions` never present): use up the count, `maxModifyCount` hits.
+    - `TumbleweedMoveMixin` `OLGLINPGCAD` (2 uses, `ConfigAbility_Scene_Desert` and
+      `ConfigAbility_Scene_V7_0`; beside `onStartMove`, `onDirectionChanged` and `onStopMove`
+      never present): let a tumbleweed turn and stop.
+    - `ModifyDamageCountMixin` `NEHFOLEBPGM` (22 uses; `maxCountActions` never present): use up
+      the count, `maxModifyCount` hits.
     - `DoActionByEnergyChangeMixin` `FAFLEGNHBPD` (1 use, `Avatar_Flins`, no 3.4 member
       present): gain energy until full, then by a particle.
     - `OnAvatarUseSkillMixin` `DKCLDLLGDMK` and `KCJFDINOJLA` (1 use,
@@ -3031,7 +3030,19 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
       7.2 key of `GrapplingHookMoveMixin` beside its only 3.4 member, so if one source name is one
       identifier it is a 7.2 addition there and likely here.
     - `AttachModifierToGlobalValueMixin` `MKKFKDOEBCN` and `PCDJBKIAAGB` (9 uses each, never
-      beside `actionQueues`): step the global value across `valueSteps`.
-    - Not candidates: `AttackChainReceiverMixin` `GGIJMEJCCLI` and `GrapplingHookMoveMixin`
-      `KLJAPKGLLNK` sit beside every 3.4 member of their class, so they are 7.2 additions.
+      beside `actionQueues`): step the global value across `valueSteps`. Both are flat action
+      lists where `actionQueues` is a list of lists, so they are likely 7.2 additions.
+    - Not candidates: `GrapplingHookMoveMixin` `KLJAPKGLLNK` sits beside every 3.4 member of its
+      class, so it is a 7.2 addition. `AttackChainReceiverMixin` `GGIJMEJCCLI`, `ElementShieldMixin`
+      `APMCCEAIGHC` and `ModifyDamageCountMixin` `LPMJOPLDCKM` are predicate lists, never numbered.
   - In-game check: CMB-166 (Columbina's combat exit). Not run.
+- [11-29-2026] (00:15:07) Review fixes on `fix/resources-combat-mixin-exit-key`.
+  `OBFUSCATED_MEMBERS` is keyed by class and member, so an alias reads only in the class it was
+  traced in (`an_obfuscated_member_key_belongs_to_its_own_class_only`). A config holding both
+  spellings counts both, as `site.rs` counts every other unexpected key rather than failing the
+  load: the 3.4 key is the member, the obfuscated one a 7.2 list after the members, and a config
+  reading the alias as its member leaves that 7.2 list empty
+  (`a_config_holding_both_spellings_numbers_the_obfuscated_list_after_the_members`; the pack has
+  none). The Columbina pack test pins modifier 7, mixin 2 and the enter action at config 0; both
+  actions load as a `SendEffectTrigger` with no parsed params, so telling enter from exit rests
+  on the unit test's member order. The candidate list drops three predicate lists.
