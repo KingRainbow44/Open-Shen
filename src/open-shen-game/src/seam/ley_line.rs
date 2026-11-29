@@ -303,11 +303,12 @@ mod tests {
         LeyLineChallengeSettleNotify,
     };
     use open_shen_resources::{
-        ActivityTables, CountRange, DropEntry, DropRow, DropTables, DungeonRow, DungeonTables,
-        LeyLineDropItem, LeyLineReliquaryDropRow, LeyLineReliquaryRow, LeyLineTables,
-        NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
+        ActivityTables, ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables,
+        DungeonRow, DungeonTables, ItemTables, LeyLineDropItem, LeyLineReliquaryDropRow,
+        LeyLineReliquaryRow, LeyLineTables, MaterialRow, NewActivityRow, NewActivityType,
+        ResourcePack, Table, TypeName,
     };
-    use open_shen_types::{ClientSeq, DropId, ItemId, Uid, UnixMillis};
+    use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, Uid, UnixMillis};
     use open_shen_world_dungeon::{
         DungeonDef, FailReason, PlayerSettle, PlayerStats, SettleResult,
     };
@@ -328,7 +329,12 @@ mod tests {
     const RELIQUARY: u32 = 3;
     /// `DOMAIN` again, with no drop rows.
     const RELIQUARY_WITHOUT_ROWS: u32 = 4;
+    /// A domain with no drop rows whose statue drop the drop table lacks.
+    const RELIQUARY_WITHOUT_TREE: u32 = 12;
+    const DOMAIN_WITHOUT_TREE: DungeonId = DungeonId(5_063);
     const RESIN: ItemId = ItemId(106);
+    /// Replaces the statue's 20 original resin.
+    const CONDENSED_RESIN: ItemId = ItemId(220_007);
     const ORE: ItemId = ItemId(900_001);
     /// Always five ore.
     const STATUE_DROP: DropId = DropId(9_000_000);
@@ -359,17 +365,23 @@ mod tests {
             id: DUNGEON,
             ..DungeonRow::default()
         };
-        let domain = DungeonRow {
-            id: DOMAIN,
+        let domain = |id, statue_drop| DungeonRow {
+            id,
             statue_cost_id: RESIN,
             statue_cost_count: 20,
-            statue_drop: STATUE_DROP,
+            statue_drop,
             ..DungeonRow::default()
         };
+        let dungeons = vec![
+            dungeon,
+            domain(DOMAIN, STATUE_DROP),
+            domain(DOMAIN_WITHOUT_TREE, DropId(9_000_001)),
+        ];
         pack.set_dungeon(DungeonTables {
-            dungeons: Table::from_rows("dungeons", vec![dungeon, domain]).unwrap(),
+            dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
             ..DungeonTables::default()
         });
+        pack.set_item(item_tables());
         let ore = DropEntry {
             id: ORE.0,
             count: CountRange::Fixed(5),
@@ -388,13 +400,34 @@ mod tests {
         pack
     }
 
+    fn item_tables() -> ItemTables {
+        let material = |id, stack_limit| MaterialRow {
+            id,
+            item_type: ItemType::Material,
+            stack_limit,
+            ..MaterialRow::default()
+        };
+        let materials = vec![material(ORE, 9_999), material(CONDENSED_RESIN, 5)];
+        let condense = ConstValueRow {
+            name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".into(),
+            value: ["220007", "20", "", "", "", ""].map(String::from).to_vec(),
+        };
+
+        ItemTables {
+            materials: Table::from_rows("materials", materials).unwrap(),
+            const_values: ConstValues::from_rows("consts", vec![condense]).unwrap(),
+            ..ItemTables::default()
+        }
+    }
+
     /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore.
     fn ley_line_tables() -> LeyLineTables {
-        let reliquary = |id| LeyLineReliquaryRow {
-            id,
-            dungeon_id: DOMAIN,
-        };
-        let reliquaries = vec![reliquary(RELIQUARY), reliquary(RELIQUARY_WITHOUT_ROWS)];
+        let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
+        let reliquaries = vec![
+            reliquary(RELIQUARY, DOMAIN),
+            reliquary(RELIQUARY_WITHOUT_ROWS, DOMAIN),
+            reliquary(RELIQUARY_WITHOUT_TREE, DOMAIN_WITHOUT_TREE),
+        ];
         let ore = LeyLineDropItem {
             item_id: ORE,
             count: 12,
@@ -600,6 +633,35 @@ mod tests {
         assert_eq!((rsp.retcode, rsp.item_list), (0, vec![ore(5)]));
         assert_eq!(held(&fixture, RESIN), 10);
         assert_eq!(held(&fixture, ORE), 5);
+    }
+
+    #[test]
+    fn a_stand_in_claim_without_drop_rows_grants_three_statue_rolls() {
+        let mut fixture = with_resin(30);
+        let condensed = ItemCount {
+            item: CONDENSED_RESIN,
+            count: 1,
+        };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        grant(&mut fixture.world, fixture.owner, &[condensed], reason);
+        pick(&mut fixture, RELIQUARY_WITHOUT_ROWS);
+
+        let rsp = take(&mut fixture, ResinCostType::CONDENSE);
+
+        assert_eq!((rsp.retcode, rsp.item_list), (0, vec![ore(15)]));
+        assert_eq!(held(&fixture, CONDENSED_RESIN), 0);
+        assert_eq!(held(&fixture, RESIN), 30);
+    }
+
+    #[test]
+    fn a_claim_whose_statue_drop_the_drop_table_lacks_fails_and_charges_nothing() {
+        let mut fixture = with_resin(30);
+        pick(&mut fixture, RELIQUARY_WITHOUT_TREE);
+
+        let rsp = take(&mut fixture, ResinCostType::NORMAL);
+
+        assert_eq!((rsp.retcode, rsp.item_list), (Retcode::FAIL.0, Vec::new()));
+        assert_eq!(held(&fixture, RESIN), 30);
     }
 
     #[test]
