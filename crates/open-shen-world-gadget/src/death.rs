@@ -29,10 +29,8 @@ pub struct GadgetDied {
     pub config_id: ConfigId,
     /// The killer, else the world owner; the world owner alone when the script bans guests.
     pub owners: Vec<Uid>,
-    /// The script's `drop_id`, rolled once.
-    pub drop: Option<DropId>,
-    /// `DieDrop::item_limit`; none without a drop.
-    pub item_limit: ItemLimitType,
+    /// The script's `drop_id`, rolled once under its limit type.
+    pub drop: Option<DieDrop>,
     /// The killing change's ability name, for official `triggerKillGadgetsBySpecificSkill`.
     pub ability: Option<String>,
 }
@@ -72,7 +70,6 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         GuestBanDrop::GADGET_DIE_LUA,
         vec![owner],
     );
-    let die_drop = world.get::<DieDrop>(died.entity).copied();
     let event = GadgetDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
@@ -84,8 +81,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         owners,
-        drop: die_drop.map(|drop| drop.drop),
-        item_limit: die_drop.map_or(ItemLimitType::NONE, |drop| drop.item_limit),
+        drop: world.get::<DieDrop>(died.entity).copied(),
         ability: died.ability.as_ref().map(|ability| ability.name.clone()),
     };
     emit(world, event);
@@ -227,9 +223,10 @@ mod tests {
         let died = harness.events::<GadgetDied>();
         assert_eq!(died.len(), 1);
         assert_eq!(
-            (died[0].killer, died[0].owners.as_slice(), died[0].drop),
-            (Some(OWNER), &[OWNER][..], Some(DropId(1000200)))
+            (died[0].killer, died[0].owners.as_slice()),
+            (Some(OWNER), &[OWNER][..])
         );
+        assert_eq!(died[0].drop.map(|drop| drop.drop), Some(DropId(1000200)));
         assert_eq!(
             (died[0].gadget_id, died[0].group_id, died[0].config_id),
             (CRATE, GroupId(7), ConfigId(1))

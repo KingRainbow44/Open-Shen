@@ -10,7 +10,7 @@ use open_shen_types::{DropId, ItemCount, ItemLimitType, Uid};
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
-use open_shen_world_gadget::{GadgetDied, MonsterDied, MonsterHpDropped, SubfieldDropped};
+use open_shen_world_gadget::{DieDrop, GadgetDied, MonsterDied, MonsterHpDropped, SubfieldDropped};
 use tracing::warn;
 
 use super::interact::bag_checked;
@@ -95,7 +95,7 @@ fn script_drop(
 
 /// Rolled once per owner at that owner's level, as official `Gadget::dropDie`.
 fn on_gadget_died(world: &mut World, died: &GadgetDied) {
-    let Some(drop) = died.drop else {
+    let Some(DieDrop { drop, item_limit }) = died.drop else {
         return;
     };
     for owner in &died.owners {
@@ -107,7 +107,7 @@ fn on_gadget_died(world: &mut World, died: &GadgetDied) {
             born: GadgetBornType::GADGET,
             owner: *owner,
             reason: ActionReasonType::GADGET_DIE,
-            item_limit: died.item_limit,
+            item_limit,
             room: died.room,
         };
         let level = player_level(world, *owner);
@@ -371,8 +371,10 @@ mod tests {
             group_id: GroupId(0),
             config_id: ConfigId(0),
             owners: vec![OWNER],
-            drop: Some(SCRIPT_DROP),
-            item_limit: ItemLimitType::SMALL_MONSTER_DIE,
+            drop: Some(DieDrop {
+                drop: SCRIPT_DROP,
+                item_limit: ItemLimitType::SMALL_MONSTER_DIE,
+            }),
             ability: None,
         };
 
