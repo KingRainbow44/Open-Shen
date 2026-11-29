@@ -64,6 +64,7 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
     if punished.is_some_and(|record| now < record.punish_end) {
         return Err(Retcode::GCG_MATCH_IN_PUNISH);
     }
+
     let game_id = match_game(world, player, match_id)?;
 
     let deck = enter_deck(world, player, None).map_err(|error| error.retcode())?;
