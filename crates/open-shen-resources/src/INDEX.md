@@ -410,7 +410,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
-  difficulty ids, cast config) and `RoleCombatAvatarConfigRow` (the guests' trial ids).
+  difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
+  `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and
+  `RoleCombatExtraLevelTargetRow` (a target's type and text params).
 - `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
   `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
 - `excel/salvage.rs`: 062's `SalvageTables`: Lantern Rite salvage stage rows (the scrambled

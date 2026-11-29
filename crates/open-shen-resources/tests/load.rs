@@ -1469,6 +1469,15 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     let roll = role_combat.act_rolls.get((1, 1, 1)).unwrap();
     let levels: Vec<_> = roll.levels.iter().map(|l| (l.level_id, l.weight)).collect();
     assert_eq!(levels, [(901, 3), (902, 1)]);
+
+    let level = role_combat.levels.get(901).unwrap();
+    assert_eq!(level.main_target_ids, [108]);
+    assert_eq!(level.extra_target_ids, [12, 13]);
+    assert_eq!(level.bonus_target_ids, [50]);
+    assert_eq!(level.target_ids().collect::<Vec<_>>(), [108, 12, 13, 50]);
+    let target = role_combat.targets.get(50).unwrap();
+    assert_eq!(target.kind, "TRIGGER_ELEMENT_REACTION");
+    assert_eq!(target.params, ["{1,3,10}", "20", "", ""]);
 }
 
 #[test]

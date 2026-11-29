@@ -42,3 +42,55 @@ impl Row for RoleCombatAvatarConfigRow {
         self.avatar_config_id
     }
 }
+
+/// A Theater act's level; 7.2 keeps its three target id lists obfuscated.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RoleCombatLevelRow {
+    pub id: u32,
+    /// The `TIME` and main objective targets in most rows.
+    #[serde(rename = "PBGOACNMCHD")]
+    pub main_target_ids: Vec<u32>,
+    #[serde(rename = "KFCPHNCBOJD")]
+    pub extra_target_ids: Vec<u32>,
+    #[serde(rename = "BLAFCNLKNJI")]
+    pub bonus_target_ids: Vec<u32>,
+}
+
+impl RoleCombatLevelRow {
+    /// Every list in order; which one the client shows where is not recovered.
+    pub fn target_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.main_target_ids
+            .iter()
+            .chain(&self.extra_target_ids)
+            .chain(&self.bonus_target_ids)
+            .copied()
+    }
+}
+
+impl Row for RoleCombatLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// One act target: `type` names it, `descParamList` holds its params as text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RoleCombatExtraLevelTargetRow {
+    pub id: u32,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(rename = "descParamList")]
+    pub params: Vec<String>,
+}
+
+impl Row for RoleCombatExtraLevelTargetRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
