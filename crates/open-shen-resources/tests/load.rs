@@ -1553,6 +1553,7 @@ fn the_fixture_ley_line_overlays_load() {
     assert_eq!(fight.dungeon_id, Some(DungeonId(20001)));
     assert_eq!(fight.monsters[0].monster_id, MonsterId(21010101));
     assert_eq!(fight.challenges[0].challenge_id, 2010);
+    assert_eq!((fight.monsters[0].round, fight.challenges[0].round), (1, 2));
     assert_eq!(ley_line.fights.get((1, 1, 2)).unwrap().dungeon_id, None);
     let popular = &ley_line.popular_avatars.get(1).unwrap().avatar_ids;
     assert_eq!(popular, &[AvatarId(10000089), AvatarId(10000096)]);

@@ -27,6 +27,9 @@ pub struct LeyLineFightRow {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeyLineFightMonster {
+    /// The team that met it, 1 for the first; 0 on a row from before teams were told apart.
+    #[serde(default)]
+    pub round: u32,
     pub wave: u32,
     pub group_id: GroupId,
     pub config_id: ConfigId,
@@ -38,6 +41,9 @@ pub struct LeyLineFightMonster {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeyLineFightChallenge {
+    /// The team it was set for, as `LeyLineFightMonster::round`.
+    #[serde(default)]
+    pub round: u32,
     pub challenge_id: u32,
     pub group_id: GroupId,
     pub param_ids: Vec<u32>,
@@ -102,10 +108,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fight_row_reads_its_dungeon_monsters_challenges_and_galleries() {
+    fn a_fight_row_reads_its_dungeon_rounds_monsters_challenges_and_galleries() {
         let json = r#"{"scheduleId": 5269013, "difficultyId": 4, "levelId": 101304,
             "levelConfigId": 87, "sceneId": 30002, "dungeonId": 20000,
-            "monsters": [{"wave": 1, "groupId": 230002001, "configId": 1001,
+            "monsters": [{"round": 2, "wave": 1, "groupId": 230002001, "configId": 1001,
                 "monsterId": 26090101, "level": 99, "affixIds": [1012]}],
             "challenges": [{"challengeId": 2010, "groupId": 230002001, "paramIds": [180]}],
             "galleryIds": [178001, 179001]}"#;
@@ -115,6 +121,7 @@ mod tests {
         assert_eq!(row.key(), (5_269_013, 4, 87));
         assert_eq!(row.dungeon_id, Some(DungeonId(20_000)));
         assert_eq!(row.monsters[0].monster_id, MonsterId(26_090_101));
+        assert_eq!((row.monsters[0].round, row.challenges[0].round), (2, 0));
         assert_eq!(row.challenges[0].param_ids, [180]);
         assert_eq!(row.gallery_ids, [178_001, 179_001]);
     }
