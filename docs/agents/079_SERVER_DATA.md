@@ -393,6 +393,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GalleryFallCatchNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify`,
   `GalleryBrokenFloorFallNotify`, 7.2 ids unmapped), and `GalleryStopNotify` (down, 20042). Each
   score notify is one `UpdatePlayerGalleryScore`; its added score names the balloon or ball.
+- [11-29-2026] Sweep: the live pack fills 187 of the 189 stubs with official 3.4 bodies, so only
+  `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` stay absent. The Stage A galleries' modules are in; their groups
+  (133003788, 133001591) still wait on [Activity group loading execs](#activity-group-loading-execs).
 
 ### Scene environment zones
 
@@ -2826,6 +2829,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   count only the active region's chests: the earliest open region not yet done, open read off
   the same `openDay` stand-in, so a missing `OPEN_TREASURE_SEELIE_REGION` day also decides which
   region's chests finish it. The same `region_data_list` `is_open` per day recovers it.
+- [11-29-2026] Sweep: Fleur Fair 2003's Stage A gallery groups, 133003788 (balloon 1001) and
+  133001591 (fall 2001), are `dynamic_load` and no cond or day exec row of the live pack loads
+  them, so the galleries cannot start though their common modules are in. A recording of the
+  activity's `SceneEntityAppearNotify` sightings of those groups names the exec that loads them.
 
 ### Hunting bounty finish type and associated group
 

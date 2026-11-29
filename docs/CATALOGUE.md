@@ -2883,7 +2883,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     memory or instruction budget error appears and every camp and puzzle near the path reacts.
 - [ ] **WLD-122** Groups that require a stubbed common Lua module load with every trigger the client
   expects.
-  - blocked: server data (079 "Common Lua module bodies")
+  - partial: the live pack carries every `Scripts/Common/` module body but `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` (079 "Common Lua module bodies", 11-29) / no in-game check of a group that requires one of the filled modules yet
   - see also: DUN-92
 - [x] **WLD-123** `EVENT_GROUP_LOAD` triggers and the official sandbox constant tables (`EventType`,
   `GadgetState`, `QuestState` and others) are installed for every group script.
@@ -5704,9 +5704,9 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
     `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.
   - [ ] **In-game:** waits on a timed gallery a 7.2 script starts (none does outside the mist trial
-    rooms; balloon gallery 1001 once `FleurFair_BalloonShoot` exists): start it; the countdown and
+    rooms; balloon gallery 1001 once its group 133003788 loads): start it; the countdown and
     score UI appear, scoring updates the counter, and when time runs out the result shows.
-    - blocked: server data (079 "Common Lua module bodies")
+    - blocked: server data (079 "Activity group loading execs": no 3.4 or 7.2 exec row loads the `dynamic_load` group 133003788; its `FleurFair_BalloonShoot` module is in the live pack)
 - [x] **WLD-326** A gallery stops on its duration (time up), by script (`StopGallery`,
   `StopGalleryByReason` with the caller's interrupt flag), when the owner leaves the scene, or when
   the host quits co-op; each player still in the world gets one settle.
@@ -5719,10 +5719,10 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `stop_gallery_passes_is_fail_as_the_interrupt_flag`,
     `stop_gallery_by_reason_refuses_a_code_past_the_enum`,
     `every_gallery_call_on_a_missing_gallery_answers_its_failure`
-  - [ ] **In-game:** waits on a timed gallery a 7.2 script starts (balloon gallery 1001 once
-    `FleurFair_BalloonShoot` exists): start balloon gallery 1001 and leave for another scene; the
+  - [ ] **In-game:** waits on a timed gallery a 7.2 script starts (balloon gallery 1001 once its
+    group 133003788 loads): start balloon gallery 1001 and leave for another scene; the
     minigame ends with no result.
-    - blocked: server data (079 "Common Lua module bodies")
+    - blocked: server data (079 "Activity group loading execs": no exec row loads group 133003788)
   - [ ] **In-game:** waits on a reachable world gallery (the Stage A task): with a second player in
     the owner's world, the owner starts a world-quest timed minigame and the guest goes back to
     their own world; the owner then picks "Return to Single-Player"; after the client's reconnect
@@ -5765,11 +5765,11 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `a_started_gallery_with_a_revive_point_sets_an_after_last_valid_override`,
     `a_preparing_gallery_already_sets_its_revive_point`, `stop_removes_the_revive_override`;
     script-world-play `set_gallery_revive_point_needs_a_point_of_the_loaded_group`
-  - [ ] **In-game:** waits on a timed gallery a 7.2 script starts (balloon gallery 1001 once
-    `FleurFair_BalloonShoot` exists): in balloon gallery 1001, whose revive point is point 795002 of
+  - [ ] **In-game:** waits on a timed gallery a 7.2 script starts (balloon gallery 1001 once its
+    group 133003788 loads): in balloon gallery 1001, whose revive point is point 795002 of
     group 133003795, let the whole party fall; the party revives at that point, not at a teleport
     waypoint.
-    - blocked: server data (079 "Common Lua module bodies")
+    - blocked: server data (079 "Activity group loading execs": no exec row loads group 133003788)
 - [x] **WLD-330** `BackRebornGalleryReq` (7.2 2858) sends the player back to the running gallery's
   revive point (`GALLERY_BACK`, 83) and raises `EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT` on its
   control group; mid-transfer or with no revive point it does nothing (official
@@ -5845,9 +5845,8 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `a_shot_by_a_stranger_or_at_an_unknown_balloon_is_refused`,
     `the_settle_scores_every_player_for_the_owner`
   - blocked: prerequisite (the 7.2 client lacks the balloon notifies)
-  - blocked: server data (079 "Common Lua module bodies")
-  - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body, activity-loaded
-    dynamic groups and the notifies' 7.2 command ids: with balloon gallery 1001 of group 133003788
+  - blocked: server data (079 "Activity group loading execs": no exec row loads group 133003788; the `FleurFair_BalloonShoot` module is in the live pack)
+  - [ ] **In-game:** waits on activity-loaded dynamic groups and the notifies' 7.2 command ids: with balloon gallery 1001 of group 133003788
     running (scene 3, `tp 2887 260 -1841 3`), shoot the balloons; each raises the score by its own
     value, a second hit within three seconds shows a combo of 2 and 1.2 times the score, and a minus
     balloon takes 50 off and clears the combo.
@@ -6939,7 +6938,7 @@ Crates: script-world-ability. Plans: 053, 044. Milestones: M3, M8.
   - [ ] **In-game:** in group 133108199 (scene 3, near x -505, y 200, z -876), choose option 68 on gadget 199008 with its quest running, then ride a waverider; it shows the first box count effect, the `Eff_Count_1` modifier `SGV_Box_Count` 1 attaches through the team entity, and `SetTeamEntityGlobalFloatValue`'s `GV_Mark_Skiff` starts the skiff's effect controller. Waits on 058's quest progress.
 - [x] **CMB-162** The getters `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue`, `GetTeamAbilityFloatValue`, `GetTeamAbilityUIntValue` and `GetTeamServerGlobalValue` read the held values (0 on a miss, the uint getters cast).
   - unit-tested: script-world-ability `get_team_reads_the_held_value_back_and_0_on_any_miss`, `ability_float_getters_read_a_gadget_or_monster_of_the_named_group_and_0_on_a_miss`, `get_team_ability_float_value_reads_the_team_entity_as_the_server_value_getter`, `uint_getters_cast_the_held_float_and_0_on_a_miss`
-  - blocked: server data (079 "Common Lua module bodies"), server data (079 "Gadget and monster controllers")
+  - blocked: server data (079 "Gadget and monster controllers")
 
 ## 8. Dungeons, Spiral Abyss and challenges
 Crates: world-group (`challenge/`), world-dungeon, script-world-dungeon, feature-tower, game seam (`dungeon.rs`, `dungeon_entry.rs`, `interact.rs` statue path, `tower.rs`). Plans: 047, 050, 070, 032 (seam), 053 (bindings). Milestones: M2 (challenge lifecycle), M3 (combat-fed challenge conditions), M7 (dungeons and the Abyss, exit FUT-8), M8. Imaginarium Theater and Stygian Onslaught are FUT-11 and FUT-12.
@@ -7185,7 +7184,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
 - [ ] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
-  - blocked: server data (079 "Common Lua module bodies")
+  - partial: the live pack carries every `Scripts/Common/` module body but two (WLD-122) / no in-game check of such a dungeon yet
 
 ### 8.9 Death, revive and way points in dungeons
 Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
@@ -11162,12 +11161,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-272** Find hilichurl (5024): `FinishFindHilichurlLevel` finishes the next day's level from its group, its conds and `FINISH_FIND_HILICHURL_LEVEL` watcher move, with `CommonPlayerTipsNotify`.
   - unit-tested: feature-activity `a_finished_level_moves_the_watchers_of_its_day_and_of_any_day`, `a_level_finishes_from_its_group_and_updates_the_conds`, `a_settled_find_hilichurl_refuses_its_levels`; script-feature-activity `a_level_finishes_only_from_its_own_group_in_day_order`, `a_level_is_minus_one_without_the_activity_or_the_frames_group`
   - partial: assignments and the detail are FEA-344
-  - blocked: server data (079 "Common Lua module bodies")
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5024001 5024
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; Events Overview lists the event, and
     after a relog the server log has no `unreadable detail` warning for activity 5024.
-  - [ ] **In-game:** waits on the `V1_5/HilichurlLevel` common module body
-    (`079#common-lua-module-bodies`), which calls `FinishFindHilichurlLevel`: with the same entry,
+  - [ ] **In-game:** with the `V1_5/HilichurlLevel` common module body the live pack carries, which
+    calls `FinishFindHilichurlLevel`, and the same entry,
     `tp 1894 200 -1312 3` and clear day 1's level of group 133001603; the gate trace shows
     `ActivityUpdateWatcherNotify` with watcher 1502401 finished without a relog (the 7.2 client has
     no events page for 5024, R12-1).
@@ -11268,15 +11266,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [ ] **FEA-279** The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate, the `fleur_fair_info` detail and its minigames.
   - blocked: server data (079 "Fleur fair dungeon params and section execs")
 - [ ] **FEA-280** Fleur fair play watchers: the balloon and fall galleries' score reach reports move their watchers alone, not in co-op. The watcher kinds are QST-174; this waits on the galleries running.
-  - partial: the reports are built / the galleries' common module bodies and activity-loaded groups are missing
-  - blocked: server data (079 "Common Lua module bodies")
+  - partial: the reports are built, and the live pack carries both galleries' common module bodies / no exec row loads their `dynamic_load` groups (133003788, 133001591)
+  - blocked: server data (079 "Activity group loading execs")
   - see also: QST-174
-  - [ ] **In-game:** waits on the `FleurFair_BalloonShoot` common module body and activity-loaded
-    dynamic groups (051's Stage A kinds): with activity 2003 scheduled and alone in the world, start
+  - [ ] **In-game:** waits on activity-loaded dynamic groups (051's Stage A kinds): with activity
+    2003 scheduled and alone in the world, start
     balloon gallery 1001 of group 133003788 (scene 3, `tp 2887 260 -1841 3`) and score at least 1000
     before it ends; watcher 1200311 shows finished on the event page, and a co-op run scores nothing
     toward it.
-  - [ ] **In-game:** waits on the `FleurFair_Parachute` common module body, as above: with activity
+  - [ ] **In-game:** waits on the fall gallery's group loading, as above: with activity
     2003 scheduled, glide through fall gallery 2001 of group 133001591 (scene 3, `tp 1813 200 -1549
     3`) and land with at least 1000; watcher 1200323 shows finished.
 - [ ] **FEA-281** Activity play watchers of activities no 7.2 activity lists (bounce conjuring gallery 7006 and the rest), each counted from its play or settle; the watcher kinds are QST-174.
@@ -13574,8 +13572,8 @@ Crates: lua. Plans: 019, 046, 053, 079. Milestone: M2.
 - [x] **PLT-163** Idle compiled groups are evicted from the cache and re-extracted on next use.
   - unit-tested: lua `evict_idle_drops_only_entries_unused_for_the_idle_time`, `evict_idle_keeps_a_group_a_live_vm_still_holds`, `a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept`
 - [ ] **PLT-164** The pack carries every 7.2 group, block and scene script and every `Common/` module body.
-  - partial: the 7.1-era script set loads / blocks and groups new in 7.2 are missing and many `Common/` modules are stubs
-  - blocked: server data (079 "Server group, block and scene Lua"), server data (079 "Common Lua module bodies")
+  - partial: the 7.1-era script set loads, and every `Common/` module body but `BlackBoxPlay/LightSquareV2.lua` and `V2_2/SelfLoopSeeli.lua` / blocks and groups new in 7.2 are missing
+  - blocked: server data (079 "Server group, block and scene Lua")
 
 ### 14.16 The resource pack
 Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 018, 079. Milestones: M1, M2, then each consuming plan's milestone.
