@@ -80,7 +80,7 @@ fn confirm_team(
     }
 }
 
-/// 22026: the picked domain's row of the claim's cost type, priced as that domain's statue.
+/// 22026: the picked domain's drop row, else its statue's drop, priced as that statue.
 fn take_reliquary_reward(
     world: &mut World,
     ctx: &HandlerCtx,
