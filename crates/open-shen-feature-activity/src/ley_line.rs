@@ -489,6 +489,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         difficulty_record_list: records.by_difficulty,
         ..LeyLineChallengeDetailInfo::default()
     };
+
     Some(Detail::LeyLineChallengeDetailInfo(detail))
 }
 
