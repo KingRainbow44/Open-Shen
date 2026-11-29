@@ -219,6 +219,7 @@ fn subfields() -> SubfieldDrops {
         id: DropSubfieldId(101),
         max_level: 1000,
         drop_id: DropId(21000400),
+        source_type: 0,
     };
     let plain = EntitySubfieldRow {
         entity_type: SubfieldEntityType::Gadget,

@@ -64,7 +64,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
     }
 
     let reason = ActionReasonType::SUBFIELD_DROP;
-    let origin =
+    let mut origin =
         drop_origin(world, entity, owners[0], reason).ok_or(SubfieldError::NotInScene(entity))?;
     let subfield = row
         .subfield(name)
@@ -75,14 +75,17 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         .get::<CreatureLevel>(entity)
         .map_or(1, |level| level.0);
     match subfields.drop_id(subfield, level) {
-        Some(drop) => emit(
-            world,
-            SubfieldDropped {
-                origin,
-                drop,
-                owners,
-            },
-        ),
+        Some((drop, item_limit)) => {
+            origin.item_limit = item_limit;
+            emit(
+                world,
+                SubfieldDropped {
+                    origin,
+                    drop,
+                    owners,
+                },
+            );
+        }
         None => debug!("subfield {name} of {kind:?} {id} has no drop at level {level}"),
     }
     world
@@ -123,7 +126,7 @@ mod tests {
         ActionKind, ActionTarget, ConfigTypeName, DropSubfieldRow, DropTables, EntitySubfieldRow,
         ResourcePack, SubfieldDrops, SubfieldEntityType, SubfieldParams,
     };
-    use open_shen_types::Vec3;
+    use open_shen_types::{ItemLimitType, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::CreatureLevel;
     use open_shen_world_scene::enter::ScenePresence;
@@ -140,7 +143,7 @@ mod tests {
 
     fn subfields() -> SubfieldDrops {
         let drops: Vec<DropSubfieldRow> = serde_json::from_str(
-            r#"[{"id": 101, "maxLevel": 40, "dropId": 21000400},
+            r#"[{"id": 101, "maxLevel": 40, "dropId": 21000400, "sourceType": 25},
                 {"id": 101, "maxLevel": 1000, "dropId": 21000401},
                 {"id": 140, "maxLevel": 1000, "dropId": 21000000}]"#,
         )
@@ -237,6 +240,7 @@ mod tests {
             )
         );
         assert_eq!(origin.pos, AT);
+        assert_eq!(origin.item_limit, ItemLimitType(25));
         assert_eq!(
             harness.world.get::<SubfieldDropCount>(ore),
             Some(&SubfieldDropCount(2))

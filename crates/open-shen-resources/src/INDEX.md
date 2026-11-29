@@ -624,7 +624,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/sign_in_schedule.rs`: `SignInScheduleRow`, a row of the optional
   `Server/SignInSchedule.json` (official sign-in windows in UTC), read by the game.
 - `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
-  `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
+  `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level, with its
+  `sourceType` item limit type) and
   `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by
   `SubfieldEntityType` and id, `subfield` by name); an entity listed twice fails the load.
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional

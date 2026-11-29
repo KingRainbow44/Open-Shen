@@ -601,8 +601,15 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         .unwrap();
     assert_eq!(ore.max_count, 1);
     let ore_dig = ore.subfield("Ore_Dig").unwrap();
-    assert_eq!(subfields.drop_id(ore_dig, 40), Some(DropId(9000000)));
-    assert_eq!(subfields.drop_id(ore_dig, 41), Some(DropId(9000100)));
+    let untyped = ItemLimitType::NONE;
+    assert_eq!(
+        subfields.drop_id(ore_dig, 40),
+        Some((DropId(9000000), untyped))
+    );
+    assert_eq!(
+        subfields.drop_id(ore_dig, 41),
+        Some((DropId(9000100), untyped))
+    );
 }
 
 fn assert_fixture_fetter_and_expedition_rows(resources: &ResourcePack) {
