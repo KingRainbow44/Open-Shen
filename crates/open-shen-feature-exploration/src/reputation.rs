@@ -7,6 +7,7 @@ use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::open_state;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::ActionReason;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
     ActionReasonType, CityReputationDataNotify, CityReputationExploreInfo, CityReputationHuntInfo,
@@ -19,7 +20,7 @@ use open_shen_proto::game::{
     TakeCityReputationParentQuestRsp,
 };
 use open_shen_resources::{EntranceCondType, ExplorationTables, ReputationEntrance, ResourcePack};
-use open_shen_types::{ItemCount, ItemId, MainQuestId, QuestId, Retcode};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, MainQuestId, QuestId, Retcode};
 
 use crate::request::{self, RequestSlot};
 use crate::reward::{self, RewardPlan};
@@ -508,7 +509,10 @@ fn take_level_reward(
         .reputation_levels
         .get((city.0, level))
         .ok_or(Retcode::FAIL)?;
-    let reason = ActionReasonType::CITY_REPUTATION_LEVEL;
+    let reason = ActionReason::limited(
+        ActionReasonType::CITY_REPUTATION_LEVEL,
+        ItemLimitType::CITY_REPUTATION_LEVEL,
+    );
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     record.level_rewards.insert(level);
@@ -566,7 +570,10 @@ fn take_explore_reward(
     if explore::city_explore_percent(world, player, city) < row.explore_progress {
         return Err(Retcode::CITY_REPUTATION_EXPLORE_NOT_REACH);
     }
-    let reason = ActionReasonType::CITY_REPUTATION_EXPLORE;
+    let reason = ActionReason::limited(
+        ActionReasonType::CITY_REPUTATION_EXPLORE,
+        ItemLimitType::CITY_REPUTATION_EXPLORE,
+    );
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     record.explore_rewards.insert(explore_id);
@@ -621,7 +628,10 @@ fn take_parent_quest_reward(
         .get(main)
         .filter(|row| row.city_id == city.0)
         .ok_or(Retcode::FAIL)?;
-    let reason = ActionReasonType::CITY_REPUTATION_QUEST;
+    let reason = ActionReason::limited(
+        ActionReasonType::CITY_REPUTATION_QUEST,
+        ItemLimitType::CITY_REPUTATION_QUEST,
+    );
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     record.parent_quest_rewards.insert(main);

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::item::ActionReason;
 use open_shen_player_quest::AcceptSource;
 use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_quest::state::ParentQuestState;
@@ -13,7 +14,7 @@ use open_shen_proto::game::{
     city_reputation_request_info::RequestInfo,
 };
 use open_shen_resources::{ConstValues, LocalTime, ReputationEntrance, ResourcePack};
-use open_shen_types::{QuestId, Retcode, TimeZone, UnixMillis};
+use open_shen_types::{ItemLimitType, QuestId, Retcode, TimeZone, UnixMillis};
 use tracing::warn;
 
 use crate::events::ReputationRequestFinished;
@@ -399,7 +400,10 @@ pub(crate) fn on_parent_quest_state_changed(world: &mut World, event: &ParentQue
         let Some(row) = data.exploration().reputation_requests.get(request_id) else {
             continue;
         };
-        let reason = ActionReasonType::CITY_REPUTATION_REQUEST;
+        let reason = ActionReason::limited(
+            ActionReasonType::CITY_REPUTATION_REQUEST,
+            ItemLimitType::CITY_REPUTATION_REQUEST,
+        );
         reward::grant(world, player, row.reward_id, reason);
 
         let finished = ReputationRequestFinished {
