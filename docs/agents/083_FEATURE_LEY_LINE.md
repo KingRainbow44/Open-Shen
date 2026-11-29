@@ -159,7 +159,8 @@ A record (`AOABOCNBNBH`): 15 `difficulty`, 11 `schedule_id`, 6 `timestamp` (fixe
 `player_info_list` (uid, nickname, profile picture, online id), 10 [] team record, 14 bool. A team
 record (`GLKEKOKJLJP`): 1 `is_finished`, 3 `cost_time`, 9 `team_info_list` (uid and the
 characters shown), 13 `equip_guid_list`, 4 a nested message of four numbers, 15 uint32. Which of
-fields 2, 10 and 12 is the best, the last and the history is open question 4.
+fields 2, 10 and 12 is the best, the last and the history is open question 4 (records round:
+2 and 12 settled, see "Record fields").
 
 The resident info (`CFFHABAFOEO`, raised as `ResidentInfoUpdate`): 3 and 13 [] record, 4
 {4 `schedule_id`, 12 the popular characters as show-avatar lists}, 15 [] {13 `schedule_id`, 1 []
@@ -169,6 +170,37 @@ domain pick").
 
 Whether an empty detail opens the page or leaves it blank was not read statically; it is the
 first in-game check below.
+
+### Record fields
+
+Read statically from the 7.2 client for the records round. The detail's parser (0x14C658800)
+puts 2 at instance 0x20, 3 at 0x38, 4 at 0x5D, 5 at 0x58, 6 at 0x48, 7 at 0x50, 9 at 0x5C, 10 at
+0x18, 12 at 0x40, 13 at 0x28 and 14 at 0x30. The record's parser (`AOABOCNBNBH`, 0x14C9B1650):
+6 at 0x30, 7 at 0x18, 10 (the team records) at 0x20, 11 `schedule_id` at 0x2C, 14 at 0x38 and 15
+`difficulty` at 0x28. The team record keeps `is_finished` (1) at 0x38 and `cost_time` (3) at
+0x34.
+
+- **12, one record per difficulty.** `BIHFOKBIEMP.DNFOBIDFGEC` (0x147E28DE0) returns the first
+  entry whose difficulty matches, without looking at its season; `BLINFEEMNLM` (0x147E28F70) sums
+  its team records' `cost_time`, clearing its "finished" flag when any team record is not
+  finished, and the difficulty list item (0x149C52000) shows that sum with one of two formats by
+  the flag. 0x14C6B9D20 shows the entry of the highest difficulty whose difficulty row has its
+  bool at 62. Since no season is checked, the server sends only the current
+  season's entries.
+- **2, the season's record.** `KIBFIKGAKCC` (0x147E278D0) reads it only while its `schedule_id`
+  is not 0, and returns its difficulty, its team records' summed `cost_time` and its bool at 14;
+  the activity entry (0x14F055490) shows them as a medal (0x147E25C60) and a time, as a friend's
+  profile shows `SocialDetail` 37 and 38. No season is checked here either.
+- **10.** No reader found: none of the 32 callers of the detail getter (0x147E26D50), nor the
+  two other casts outside the class's own codec (0x147E278D0, 0x15291E810), reads 0x18. Left
+  unmapped.
+- **5, 6, 7, 9, 3 and 14.** 5 (0x58) and 6 (0x48) feed the reward views (0x151746D20,
+  0x151747700, 0x14B730BE0), 7 (0x50) a view opener (0x147BF14B0); not read further, not mapped.
+- **The resident info** (`CFFHABAFOEO`, parser 0x15293E460): 2 []uint32 at 0x38, 3 [] record at
+  0x18, 4 the popular info at 0x28, 6 bool at 0x48, 7 at 0x50, 9 the picked domain at 0x44, 10
+  uint64 at 0x58, 12 at 0x4C, 13 [] record at 0x30, 14 (the unlock value) at 0x40, 15 at 0x20.
+  `DIJBPCEGHFP` (0x147E26050) finds a team record in 13 by season (the current one when none is
+  given), difficulty and the team record's uint32 at 0x30, so 13 is the per-season history.
 
 ### Start, fight and settle
 
@@ -371,6 +403,9 @@ pub(crate) fn dungeon_for(
 /// Keeps the faster clear of its season and difficulty; true when `clear` is a new record.
 pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin) -> bool;
 
+/// Records round: `schedule_id`'s best clear per difficulty, ascending (12), and the hardest (2).
+pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> SeasonRecords;
+
 pub fn start_ley_line(world: &World, player: Entity, req: &LeyLineChallengeConfirmTeamReq)
     -> Result<DungeonStart, Retcode>;
 pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32);
@@ -383,7 +418,13 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 
 - **Login and refresh.** The kind's `detail` is a `LeyLineChallengeDetailInfo` at field 90:
   which of its fields carry the records is open question 4, so round 1 sets none of fields 2 to
-  14. From the domain pick round a saved pick sets the resident info (13) with only the domain at
+  14. Records round ("Record fields"): `season_records` fills 12 with the kept best clear of each
+  difficulty of the current season, ascending, and 2 with the hardest of them; another season's
+  clears and no current season send neither, since the client checks no season on either. Each
+  record carries `difficulty`, `schedule_id` and one team record (`is_finished`, `cost_time` the
+  whole clear, the only time kept; agent pick), and leaves 6, 7 and 14 unset. A won fight that
+  keeps a new record resends the detail (`ActivityInfoNotify`) before 26544, so the page shows it
+  without a relog (agent pick, as the domain pick resends). From the domain pick round a saved pick sets the resident info (13) with only the domain at
   9; with no pick the detail stays empty. The login burst sends the popular-character list
   notify (8055) empty (L28-3 fix: from feature-activity's burst rank 2300, after the schedule). Overlay round: 8055 carries the current season's `avatarIds` from
   `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it, and the kind's
@@ -605,6 +646,11 @@ pub(crate) fn on_set_reliquary(
   `v72_ley_line_challenge_confirm_team_reply_takes_28510_with_the_retcode_at_4`,
   `v72_ley_line_challenge_settle_takes_26544_with_the_cleared_team_record_at_9`,
   `v72_ley_line_challenge_popular_avatars_take_8055_with_the_list_at_6`.
+- Unit (records round): feature-activity
+  `the_season_records_list_each_difficulty_and_the_hardest_of_that_season`,
+  `a_season_without_a_clear_has_no_record`,
+  `a_new_record_is_resent_in_the_detail_and_kept_through_a_relog`; golden proto-v72
+  `v72_ley_line_challenge_detail_carries_the_best_record_at_2_and_each_difficulty_at_12`.
 - In-game: below, recorded under FUT-12.
 
 ## Protocol mapping
@@ -636,10 +682,13 @@ list and the claim.
 | `LeyLineChallengeAvailableReliquaryNotify` | 5027 `KCGMPOCIJEA` | `retcode` 4, `reliquary_id_list` 9 | cmd id getter 0x14A910E00, parser 0x14A910D10 |
 | `LeyLineChallengeTakeReliquaryRewardReq` | 22026 `OJIHGNOBEJC` | `resin_cost_type` 1 | cmd id getter 0x14AD96620, writer 0x14AD96730 |
 | `LeyLineChallengeTakeReliquaryRewardRsp` | 9785 `IOOBGELKNKL` | `retcode` 10, `item_list` 13 | cmd id getter 0x15093B190, parser 0x15093AFF0 |
+| `LeyLineChallengeDetailInfo.best_record`, `.difficulty_record_list` | `PBODLBEGGNO` | 2, 12 | parser 0x14C658800 (tags 18 and 98), readers 0x147E278D0 and 0x147E28DE0 |
+| `LeyLineChallengeRecord` | `AOABOCNBNBH` | `difficulty` 15, `schedule_id` 11, `team_record_list` 10 | parser 0x14C9B1650 |
 
 Left unmapped, since nothing round 1 sends or reads needs them: 20391's bool at 5 (set beside the
 popular list when the difficulty row allows), the slot's bool at 5, 26544's fields 1, 2, 4, 6, 7,
-8, 11 and 15, the team record's 4, 9, 13 and 15, and every field of the detail but 13 and 4.
+8, 11 and 15, the team record's 4, 9, 13 and 15, and every field of the detail but 13, 12, 4 and
+2, with the record's 6, 7 and 14 (records round).
 
 28510 is paired with 20391 on its handler alone: it raises the module's team created notify on 0
 and tests 14274, a refusal only a team request draws (guessed in `names.toml`; open question 2).
@@ -650,7 +699,8 @@ recovered: 1516 (`EKIONIHBGKA`, empty) is sent from two pages' `SetupView` (0x14
 
 The detail's field 12 is the record list the client searches by difficulty (0x147E28DE0 walks
 the `AOABOCNBNBH` list at instance offset 0x40 for a matching difficulty), the likely per
-difficulty best; round 1 leaves it unset as instructed, for open question 4.
+difficulty best; round 1 left it unset as instructed, for open question 4. Mapped and sent from
+the records round ("Record fields").
 
 ## Server-only data
 
@@ -683,6 +733,9 @@ drop (q337 assumed; domain 3, whose statue drop the pack carries), and on a pack
 `Server/LeyLineReliquaryDrop.json` a claim paid from its rows instead (blocked: server data,
 `079#stygian-onslaught-bosses-and-rewards`). From the L28-6 fix: the page shows the artifact
 domain group on every difficulty, and a pick from it then works as the domain pick check says.
+From the records round: after a clear (a later round, once a fight can finish), the difficulty
+list shows that difficulty's time and the activity entry its medal and time, still after a
+relog.
 
 ## Open questions
 
@@ -701,13 +754,20 @@ domain group on every difficulty, and a pick from it then works as the domain pi
    are the empty requests nearest to it (1680's sender 0x152918A10, read this round), not
    evidence. Answered for sending (q334 assumed): its handler keeps no request state, so the
    server sends it unasked at login and on the record's opening. Claim round: 22026 and 9785 are
-   paired by shape alone (a resin cost type up, items down).
+   paired by shape alone (a resin cost type up, items down). Records round: 8502's handler
+   (0x1529193A0) shows any non-zero retcode but 14293, which it drops silently, so 8502 answers a
+   request that carries the popular list; with 20391 answered by 28510, 6042 and 1404 (both a
+   uint32 list at 9 and a bool) are its candidates. Not paired.
 3. Whether the page opens on an empty `LeyLineChallengeDetailInfo`, and which of its fields the
    page reads first. Round 1 sends it empty; the first in-game check answers it.
 4. Fields 2, 10 and 12 of the detail (best, last and history records are the candidates; 12 is
    searched by difficulty, see above), and fields 4 to 9. Field 4 answered in part (L28-6 fix):
    the artifact claim's switch, sent true while the activity is opening; whether official ever
-   clears it on an open activity is server-side (079).
+   clears it on an open activity is server-side (079). Records round ("Record fields"): 12 is
+   one record per difficulty and 2 the season's record shown as the medal and time, both read
+   without a season check; both built from the kept clears of the current season. 10 has no
+   reader in the client code read so far (all callers of the detail getter but 0x147E29BA0, a
+   7 KB method not read), and 5, 6, 7 and 9 feed views not read further; none is mapped.
 5. How a difficulty unlocks: `difficulty_info_list`'s two lists, the difficulty rows' flags and
    the open state guides (5712 to 5718) all bear on it. The client's check (0x147E26FC0) compares
    a player value with a number derived from the difficulty row; not read further. In game the
@@ -722,6 +782,9 @@ domain group on every difficulty, and a pick from it then works as the domain pi
    4 and 5 stay locked, as seen, and 1 to 3 being open means they do not reach it. Field 14 reads as the highest difficulty cleared (clearing 3 opens 4); whether it
    counts this season's clears or every season's is not in the client, so neither is built. A
    recording of a 5269 detail from a player with a past-season clear only settles it (079).
+   Records round: the resident info's parser (0x15293E460) confirms 14 at instance 0x40 (tag
+   112); the difficulty rows' limit texts (`NPKIMCBNCBL`) are text keys the pack holds no text
+   for, so the season rule is still not on the client. Not built.
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -781,11 +844,18 @@ domain group on every difficulty, and a pick from it then works as the domain pi
     has its bool at 61 does it carry the module's uint32 set at 0x10 at 9, and true at 12 only
     when a further check (0x14A430FF0) passes: with the message's int at 0x10 at 2 or more that
     check shows message 4011 instead and leaves 12 unset; without the bool at 61 it goes empty).
-    Which field sits at 0x20 is not proven: the dump names 15 `player_list` (11 is the player
-    state list), but the free slots of `KKMDHKONBFL` (0x20, 0x28, 0x30, 0x40, 0x48) taken in
-    declaration order of its repeated fields (7, 6, 15, 10, 11), the rule `RoleCombatSettleInfo`
-    follows (its list at 5 sits at 0x18), put field 7 (`[]uint32`) there. Reading 21710's parser
-    settles it. For anyone else, or another stage:
+    Which field sits at 0x20 was not proven in round 6. Records round, settled by 21710's parser
+    (`KKMDHKONBFL`, 0x153CCDD20): it is 15, the dump's `player_list` (tag 122, a message list),
+    not 7. The parser's full map: 1 `transaction` at 0x38, 2 fixed64 at 0x50, 4 `stage` at 0x60,
+    5 bool at 0x64, 6 []uint32 at 0x28, 7 []uint32 at 0x40, 9 gallery info at 0x18, 10 team
+    records at 0x30, 11 player states at 0x48, 12 `difficulty` at 0x58, 13 `owner_uid` at 0x68,
+    14 uint32 at 0x5C, 15 `player_list` at 0x20. A solo run is one entry in 15. The module's set
+    at 0x10 that 6042 carries at 9 is the popular character set: the confirm's sender
+    (0x152919BB0) copies the same set into 20391's 2 under the same row bool (61), and sets
+    20391's bool at 5 where 6042's dialog sets its 12. So 6042 restates the confirm's popular
+    part with no teams or difficulty, the shape of a retry of the running fight; the dialog's
+    option texts are runtime string literals this dump does not carry, so the reading stays
+    unproven. For anyone else, or another stage:
     with activity 5701 missing or flagged at 162, `DGJAPCHJMLN` (0x15122CDA0) sends
     `DungeonDieOptionReq` (2504) with `die_option` 2 and `is_quit_immediately` true, the quit
     Open Shen already answers; otherwise a text dialog (`JDLIAOJFCEG`) with the season level's
@@ -925,3 +995,14 @@ domain group on every difficulty, and a pick from it then works as the domain pi
   `is_reliquary_reward_open` (base 2, golden, `names.toml`); sent true while activity 5269 is
   opening, so the page shows the artifact domain group ("Artifact claim switch"). Tests seen
   failing on `todo!()` and the unmapped field first. In-game check under FUT-12, not run.
+- [11-29-2026] (14:41:52) Records round on `feat/feature-activity-stygian-records`: static
+  recovery of the detail (parser 0x14C658800), the record (0x14C9B1650), the resident info
+  (0x15293E460) and 21710 (0x153CCDD20) ("Record fields", open questions 2, 4, 5 and 14). The
+  detail's 2 and 12 and the record's 15, 11 and 10 mapped (protocol 6a78e8b, golden, `names.toml`);
+  `season_records` sends the current season's kept clears at 12 and the hardest at 2, and a new
+  record resends the detail. 21710's 15 is its `player_list` (the exit dialog's solo count), and
+  6042 carries the popular set the confirm sends. Not built: the unlock value (14 of the resident
+  info; its season rule is server-side), sending 21710 and answering 158 and 6042 (their meaning
+  and replies need the live trace in open question 14), detail 10 and the record's 6, 7 and 14.
+  Tests seen failing on `todo!()` and the unmapped fields first. In-game check under FUT-12, not
+  run.

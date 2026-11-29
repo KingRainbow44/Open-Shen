@@ -6861,3 +6861,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     worth one pass over `GachaItem` (the result page's readers of 0x30 and 0x31, from the wish
     result UI rather than the module) and `ShopGoods`' levels (the goods wrapper 0x14C6AC670 and
     the buy button's level check), then the audit can close on its in-game checks.
+- [11-29-2026] (14:41:52) `feat/feature-activity-stygian-records` (plan 083, FUT-12), static, 7.2
+  client: the Stygian Onslaught records, each mapping seen failing as a golden test before the
+  v72 numbers went in (protocol 6a78e8b). `LeyLineChallengeDetailInfo.best_record` is 2 and
+  `.difficulty_record_list` 12 (parser 0x14C658800, tags 18 and 98, instance 0x20 and 0x40), both
+  of the new `LeyLineChallengeRecord` (`AOABOCNBNBH`), whose `difficulty` is 15, `schedule_id` 11
+  and `team_record_list` 10 (parser 0x14C9B1650, tags 120, 88 and 82); readers 0x147E278D0 (2)
+  and 0x147E28DE0 (12). Golden test
+  `v72_ley_line_challenge_detail_carries_the_best_record_at_2_and_each_difficulty_at_12`. Read and
+  not mapped: the detail's full layout, the resident info's (0x15293E460) and 21710's
+  (`KKMDHKONBFL`, 0x153CCDD20: `player_list` 15 at 0x20), in 083 "Record fields" and open
+  question 14.
