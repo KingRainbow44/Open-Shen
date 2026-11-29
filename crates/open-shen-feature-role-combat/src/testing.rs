@@ -10,12 +10,14 @@ use open_shen_proto::game::{
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow, ResourcePack,
-    RoleCombatActEntry, RoleCombatActRollRow, RoleCombatActRow, RoleCombatAvatarConfigRow,
-    RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow, WeaponRow,
-    WeaponTables,
+    AvatarRow, AvatarSkillDepotRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow,
+    ResourcePack, RoleCombatActEntry, RoleCombatActRollRow, RoleCombatActRow,
+    RoleCombatAvatarConfigRow, RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table,
+    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow, WeaponTables,
 };
-use open_shen_types::{AvatarId, ClientSeq, DungeonId, ItemId, SceneId, TimeZone, Uid, UnixMillis};
+use open_shen_types::{
+    AvatarId, ClientSeq, DungeonId, ItemId, SceneId, SkillDepotId, TimeZone, Uid, UnixMillis,
+};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, inside `SCHEDULE`.
@@ -39,6 +41,7 @@ pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
 pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
 
 const BLADE: ItemId = ItemId(11901);
+const DEPOT: SkillDepotId = SkillDepotId(8901);
 
 pub(crate) fn at(text: &str) -> UnixMillis {
     LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
@@ -91,16 +94,28 @@ fn avatar_tables() -> AvatarTables {
     let avatar = |id| AvatarRow {
         id,
         initial_weapon: BLADE,
+        skill_depot_id: DEPOT,
         ..AvatarRow::default()
+    };
+    let avatars = vec![avatar(FURINA), avatar(BENNETT), avatar(GUEST_AVATAR)];
+    let depot = AvatarSkillDepotRow {
+        id: DEPOT,
+        ..AvatarSkillDepotRow::default()
     };
     let guest = TrialAvatarRow {
         trial_avatar_id: GUEST,
         trial_avatar_param_list: vec![GUEST_AVATAR.0, GUEST_LEVEL],
         ..TrialAvatarRow::default()
     };
+    let template = TrialAvatarTemplateRow {
+        trial_avatar_level: 1,
+        ..TrialAvatarTemplateRow::default()
+    };
     AvatarTables {
-        avatars: Table::from_rows("avatars", vec![avatar(FURINA), avatar(BENNETT)]).unwrap(),
+        avatars: Table::from_rows("avatars", avatars).unwrap(),
+        skill_depots: Table::from_rows("depots", vec![depot]).unwrap(),
         trials: Table::from_rows("trials", vec![guest]).unwrap(),
+        trial_templates: Table::from_rows("trial templates", vec![template]).unwrap(),
         ..AvatarTables::default()
     }
 }

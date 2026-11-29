@@ -1,19 +1,21 @@
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::{self, AvatarCore};
+use open_shen_player_core::avatar::trial::{self, TrialGrant};
+use open_shen_player_core::avatar::{self, AvatarCore, TrialId};
 use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_notify};
 use open_shen_proto::game::{
-    RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify, RoleCombatCoinChangeReason,
-    RoleCombatData, RoleCombatDataNotify, RoleCombatGetRentCountReq, RoleCombatGetRentCountRsp,
-    RoleCombatOpenPageReq, RoleCombatOpenPageRsp, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
-    RoleCombatScheduleDetail, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
-    RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatStartFightReq,
-    RoleCombatStartFightRsp, RoleCombatTrialAvatarPreviewReq, RoleCombatTrialAvatarPreviewRsp,
+    AvatarInfo, RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify,
+    RoleCombatCoinChangeReason, RoleCombatData, RoleCombatDataNotify, RoleCombatGetRentCountReq,
+    RoleCombatGetRentCountRsp, RoleCombatOpenPageReq, RoleCombatOpenPageRsp,
+    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatScheduleDetail,
+    RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq,
+    RoleCombatSetFightTeamRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
+    RoleCombatTrialAvatarPreviewReq, RoleCombatTrialAvatarPreviewRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode, TimeZone};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::cast::{CastSource, validate_cast};
 use crate::fight::{check_fight_team, cur_level, level_list, roll_levels};
@@ -85,14 +87,36 @@ fn page_season(world: &World, player: Entity) -> Result<RoleCombatScheduleRow, R
     current_row(world).ok_or(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET)
 }
 
-fn page_retcode(world: &World, ctx: &HandlerCtx, button: &str) -> Retcode {
-    match page_season(world, ctx.player) {
-        Ok(_) => Retcode::SUCC,
-        Err(retcode) => {
-            debug!("{} cannot use the Theater's {button}: {retcode:?}", ctx.uid);
-            retcode
+fn button_season(
+    world: &World,
+    ctx: &HandlerCtx,
+    button: &str,
+) -> Result<RoleCombatScheduleRow, Retcode> {
+    page_season(world, ctx.player).inspect_err(|retcode| {
+        debug!("{} cannot use the Theater's {button}: {retcode:?}", ctx.uid);
+    })
+}
+
+/// The season's guests in config order, each as an act would lend it now, none of them lent.
+fn season_guests(
+    world: &mut World,
+    player: Entity,
+    row: &RoleCombatScheduleRow,
+) -> Result<Vec<AvatarInfo>, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(config) = data.role_combat().avatar_configs.get(row.avatar_config_id) else {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    };
+
+    let mut guests = Vec::with_capacity(config.trial_ids.len());
+    for trial_id in &config.trial_ids {
+        match trial::preview(world, player, TrialId(*trial_id), TrialGrant::RoleCombat) {
+            Some(info) => guests.push(info),
+            None => warn!("the Theater's guest trial {trial_id} cannot be previewed"),
         }
     }
+
+    Ok(guests)
 }
 
 /// The enter page counts down to `end_time` and reads 0 as "This event has finished".
@@ -111,10 +135,19 @@ pub(crate) fn on_trial_avatar_preview(
     ctx: &HandlerCtx,
     _req: RoleCombatTrialAvatarPreviewReq,
 ) -> RoleCombatTrialAvatarPreviewRsp {
-    // Which avatars the client wants listed is not recovered; it reads an empty list.
-    RoleCombatTrialAvatarPreviewRsp {
-        retcode: page_retcode(world, ctx, "Performance Prep").0,
-        ..RoleCombatTrialAvatarPreviewRsp::default()
+    let guests = button_season(world, ctx, "Performance Prep")
+        .and_then(|row| season_guests(world, ctx.player, &row));
+
+    match guests {
+        Ok(avatar_info_list) => RoleCombatTrialAvatarPreviewRsp {
+            retcode: Retcode::SUCC.0,
+            avatar_info_list,
+            ..RoleCombatTrialAvatarPreviewRsp::default()
+        },
+        Err(retcode) => RoleCombatTrialAvatarPreviewRsp {
+            retcode: retcode.0,
+            ..RoleCombatTrialAvatarPreviewRsp::default()
+        },
     }
 }
 
@@ -124,9 +157,13 @@ pub(crate) fn on_get_rent_count(
     ctx: &HandlerCtx,
     _req: RoleCombatGetRentCountReq,
 ) -> RoleCombatGetRentCountRsp {
+    let retcode = match button_season(world, ctx, "Supporting Cast") {
+        Ok(_) => Retcode::SUCC,
+        Err(retcode) => retcode,
+    };
+
     RoleCombatGetRentCountRsp {
-        retcode: page_retcode(world, ctx, "Supporting Cast").0,
-        rent_count: 0,
+        retcode: retcode.0,
         ..RoleCombatGetRentCountRsp::default()
     }
 }
@@ -594,14 +631,23 @@ mod tests {
     }
 
     #[test]
-    fn performance_prep_is_answered_succ_with_no_trial_avatars_and_no_312() {
+    fn performance_prep_lists_the_season_s_guests_without_lending_them_or_a_312() {
         let mut harness = Harness::new();
 
         let rsp = request_trial_preview(&mut harness);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
-        assert!(rsp.avatar_info_list.is_empty());
-        assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+        let guests: Vec<(u32, Option<u32>)> = rsp
+            .avatar_info_list
+            .iter()
+            .map(|info| {
+                let trial = info.trial_avatar_info.as_ref();
+                (info.avatar_id, trial.map(|trial| trial.trial_avatar_id))
+            })
+            .collect();
+        assert_eq!(guests, [(GUEST_AVATAR.0, Some(GUEST))]);
+        assert!(trial::trial_avatars(&harness.world, harness.player).is_empty());
+        assert!(harness.sent().is_empty());
     }
 
     #[test]
