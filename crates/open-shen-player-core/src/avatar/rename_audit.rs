@@ -3,37 +3,47 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{AvatarRenameRow, ConstValues};
-use open_shen_types::{AvatarId, ItemId, UnixMillis};
+use open_shen_types::{AvatarId, ItemCount, ItemId, UnixMillis};
 use tracing::{debug, warn};
 
 use super::rename::{AvatarRenames, RenameAudit, notify_renames};
 use crate::basic::audit::{AuditOutcome, AuditRules};
 use crate::intent::{
-    MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail, SubmitRenameAudit,
+    MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail, SendMail,
+    SubmitRenameAudit,
 };
+use crate::item::{ActionReason, grant_or_mail};
 
 const AUTO_FAIL_HOUR: &str = "CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR";
 const COOL_DOWN: &str = "CONST_VALUE_AVATAR_RENAME_COOL_DOWM";
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// Player entity: official `avatar_rename_during_last_time_count_`,
-/// `avatar_rename_next_limit_time_` and `next_avatar_rename_time_`.
+/// Player entity: official `avatar_rename_during_last_time_count_` and its two times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RenameCooldown {
-    pub count: u32,
-    pub window_end: UnixMillis,
-    pub next_rename: UnixMillis,
+pub(crate) struct RenameCooldown {
+    pub(crate) count: u32,
+    pub(crate) window_end: UnixMillis,
+    pub(crate) next_rename: UnixMillis,
 }
 
 /// Official `ResetAvatarRenameReason`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResetReason {
-    None = 0,
-    IpBlackList = 1,
-    QuestAudit = 2,
-    Active = 3,
+    None,
+    IpBlackList,
+    QuestAudit,
+    Active,
+}
+
+/// What `reset` did; anything but `Cleared` sent nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResetOutcome {
+    Cleared,
+    NoName,
+    UnknownAvatar,
 }
 
 /// `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`; the slot order is an agent pick.
@@ -79,10 +89,11 @@ fn row_of_avatar(world: &World, avatar: AvatarId) -> Option<&AvatarRenameRow> {
         .find(|row| row.related_avatar_id == avatar)
 }
 
-fn auto_fail_after(world: &World) -> Option<Duration> {
+/// Official `submit + 3600 * hours`, so a missing or 0 const fails at the next login.
+fn auto_fail_after(world: &World) -> Duration {
     let consts = &world.resource::<GameData>().0.item().const_values;
-    let hours = consts.u32(AUTO_FAIL_HOUR).filter(|hours| *hours > 0)?;
-    Some(HOUR.saturating_mul(hours))
+    let hours = consts.u32(AUTO_FAIL_HOUR).unwrap_or(0);
+    HOUR.saturating_mul(hours)
 }
 
 /// Official `isItemAvatarRenameAuditClosed`, open only for a row with its fail mail seeded.
@@ -117,7 +128,7 @@ pub(super) fn park(
         .into_mut();
     renames.0.entry(avatar).or_default().audit = Some(audit);
 
-    let auto_fail_at = auto_fail_after(world).map(|wait| now.saturating_add(wait));
+    let auto_fail_at = now.saturating_add(auto_fail_after(world));
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let callout = SubmitRenameAudit {
             uid,
@@ -176,43 +187,63 @@ pub fn on_audit_result(
         row.audit_fail_mail_id,
     );
 
-    let outcome = settle_audit(world, player, avatar, name, pass);
-    match outcome {
-        AuditOutcome::Applied => notify_renames(world, player),
-        AuditOutcome::Rejected => mail(world, player, fail_mail, Some(item)),
-        AuditOutcome::NotWaiting | AuditOutcome::Mismatch => {}
+    let audit = match settle_audit(world, player, avatar, name, pass) {
+        Ok(audit) => audit,
+        Err(outcome) => return Some(outcome),
+    };
+    if pass {
+        notify_renames(world, player);
+        return Some(AuditOutcome::Applied);
     }
 
-    Some(outcome)
+    if fail_mail == 0 {
+        warn!("rename {rename_id} failed with no fail mail id (server data), item to the bag");
+        let line = ItemCount { item, count: 1 };
+        let reason = ActionReason::new(ActionReasonType::AVATAR_RENAME_AUDIT_FAILED);
+        grant_or_mail(world, player, &[line], reason);
+    } else if let Some(to) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let mail = SendKeyedMail {
+            to,
+            mail: template_mail(fail_mail, Some(item)),
+            key: fail_mail_key(rename_id, audit.submitted),
+        };
+        request(world, mail);
+    }
+
+    Some(AuditOutcome::Rejected)
 }
 
-/// A fail keeps the shown name; a pass makes the audited name the shown one.
+/// Takes the waiting audit; a pass makes its name the shown one, a fail keeps the old one.
 fn settle_audit(
     world: &mut World,
     player: Entity,
     avatar: AvatarId,
     name: &str,
     pass: bool,
-) -> AuditOutcome {
+) -> Result<RenameAudit, AuditOutcome> {
     let Some(mut renames) = world.get_mut::<AvatarRenames>(player) else {
-        return AuditOutcome::NotWaiting;
+        return Err(AuditOutcome::NotWaiting);
     };
     let Some(rename) = renames.0.get_mut(&avatar) else {
-        return AuditOutcome::NotWaiting;
+        return Err(AuditOutcome::NotWaiting);
     };
     let Some(audit) = rename.audit.take_if(|audit| audit.name == name) else {
-        return match rename.audit {
+        return Err(match rename.audit {
             Some(_) => AuditOutcome::Mismatch,
             None => AuditOutcome::NotWaiting,
-        };
+        });
     };
 
-    if !pass {
-        return AuditOutcome::Rejected;
+    if pass {
+        rename.name.clone_from(&audit.name);
     }
-    rename.name = audit.name;
 
-    AuditOutcome::Applied
+    Ok(audit)
+}
+
+/// One per parked audit: a verdict replayed on the restored audit after a crash mails once.
+fn fail_mail_key(rename_id: u32, submitted: UnixMillis) -> u64 {
+    (u64::from(rename_id) << 48 ^ submitted.0).max(1)
 }
 
 /// Official `onLoginOfflineMsgDone`'s auto fail, then its inappropriate name resets.
@@ -222,14 +253,9 @@ pub(super) fn on_login(world: &mut World, player: Entity) {
     reset_inappropriate(world, player);
 }
 
-/// Official `checkAndAutoFailAvatarRenameAudit`, on the item switch here.
+/// Official `checkAndAutoFailAvatarRenameAudit`, switch or not, so no parked rename is stuck.
 fn auto_fail(world: &mut World, player: Entity, now: UnixMillis) {
-    if !world.resource::<AuditRules>().enabled {
-        return;
-    }
-    let Some(wait) = auto_fail_after(world) else {
-        return;
-    };
+    let wait = auto_fail_after(world);
     let Some(renames) = world.get::<AvatarRenames>(player) else {
         return;
     };
@@ -252,7 +278,7 @@ fn auto_fail(world: &mut World, player: Entity, now: UnixMillis) {
     }
 }
 
-/// Official `checkAndAutoResetAllIPBlackListAvatarName`, audit switch or not.
+/// Official `checkAndAutoResetAllIPBlackListAvatarName`, skipping a row that can't mail the item.
 fn reset_inappropriate(world: &mut World, player: Entity) {
     let Some(renames) = world.get::<AvatarRenames>(player) else {
         return;
@@ -264,25 +290,34 @@ fn reset_inappropriate(world: &mut World, player: Entity) {
         let Some(row) = row_of_avatar(world, *avatar) else {
             continue;
         };
+        if row.ip_reset_mail_id == 0 {
+            continue;
+        }
         if !rename.name.is_empty() && tables.is_inappropriate_name(row.id, &rename.name) {
             listed.push(*avatar);
         }
     }
     for avatar in listed {
-        reset(world, player, avatar, ResetReason::IpBlackList);
+        let outcome = reset(world, player, avatar, ResetReason::IpBlackList);
+        debug!("inappropriate name of {avatar:?} reset: {outcome:?}");
     }
 }
 
 /// Official `resetAvatarRename`: clears a set name and notifies, then the reason's mail.
-pub fn reset(world: &mut World, player: Entity, avatar: AvatarId, reason: ResetReason) {
+pub fn reset(
+    world: &mut World,
+    player: Entity,
+    avatar: AvatarId,
+    reason: ResetReason,
+) -> ResetOutcome {
     let Some(row) = row_of_avatar(world, avatar) else {
         debug!("rename reset of {avatar:?}, which no rename row names, ignored");
-        return;
+        return ResetOutcome::UnknownAvatar;
     };
     let (item, reset_mail, ip_reset_mail) =
         (row.rename_item_id, row.reset_mail_id, row.ip_reset_mail_id);
     if !clear_name(world, player, avatar) {
-        return;
+        return ResetOutcome::NoName;
     }
 
     notify_renames(world, player);
@@ -291,6 +326,8 @@ pub fn reset(world: &mut World, player: Entity, avatar: AvatarId, reason: ResetR
         ResetReason::QuestAudit | ResetReason::Active => mail(world, player, reset_mail, None),
         ResetReason::None => {}
     }
+
+    ResetOutcome::Cleared
 }
 
 /// False when there is no set name to clear; the quest mark and any audit stay.
@@ -319,6 +356,11 @@ fn mail(world: &mut World, player: Entity, config_id: u32, item: Option<ItemId>)
         return;
     }
 
+    let mail = template_mail(config_id, item);
+    request(world, SendMail { to: uid, mail });
+}
+
+fn template_mail(config_id: u32, item: Option<ItemId>) -> OutgoingMail {
     let items = item
         .into_iter()
         .map(|item| MailAttachment {
@@ -332,17 +374,20 @@ fn mail(world: &mut World, player: Entity, config_id: u32, item: Option<ItemId>)
         config_id,
         arguments: Vec::new(),
     };
-    let mail = OutgoingMail {
+
+    OutgoingMail {
         content,
         items,
         expire_days: None,
         importance: MailImportance::Normal,
-    };
-    request(world, SendMail { to: uid, mail });
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
         ActionReasonType, ItemRenameAvatarReq, ItemRenameAvatarRsp, Retcode,
@@ -355,12 +400,10 @@ mod tests {
     use crate::basic::testing::{
         AUDIT_FAIL_MAIL, Harness, INAPPROPRIATE_NAME, IP_RESET_MAIL, ITEM_RENAME, NOW, ORE,
         OTHER_AVATAR, RENAME_PRE_QUEST, RESET_MAIL, UID, UNARMED_AVATAR, UNSEEDED_RENAME,
+        const_values_without, test_pack_with,
     };
-    use crate::intent::{MailAttachment, MailContent, SendMail, SubmitRenameAudit};
+    use crate::intent::{MailAttachment, MailContent, SendKeyedMail, SendMail, SubmitRenameAudit};
     use crate::item::{ActionReason, count, grant};
-
-    const MINUTE: Duration = Duration::from_secs(60);
-    const HOUR: Duration = Duration::from_secs(3600);
 
     const RULE: CooldownRule = CooldownRule {
         interval: MINUTE,
@@ -422,6 +465,14 @@ mod tests {
         }
     }
 
+    fn fail_mail(submitted: UnixMillis) -> SendKeyedMail {
+        SendKeyedMail {
+            to: UID,
+            mail: mail(AUDIT_FAIL_MAIL, one_ore()).mail,
+            key: fail_mail_key(ITEM_RENAME, submitted),
+        }
+    }
+
     fn one_ore() -> Vec<MailAttachment> {
         vec![MailAttachment {
             item: ORE,
@@ -468,7 +519,7 @@ mod tests {
             rename_id: ITEM_RENAME,
             avatar: OTHER_AVATAR,
             name: "Scara".to_owned(),
-            auto_fail_at: Some(NOW.saturating_add(24 * HOUR)),
+            auto_fail_at: NOW.saturating_add(24 * HOUR),
         };
         assert_eq!(harness.renames_submitted(), [callout]);
     }
@@ -589,7 +640,59 @@ mod tests {
 
         assert_eq!(outcome, Some(AuditOutcome::Rejected));
         assert_eq!(rename(&harness, OTHER_AVATAR), AvatarRename::default());
-        assert_eq!(harness.posted(), [mail(AUDIT_FAIL_MAIL, one_ore())]);
+        assert_eq!(harness.keyed_posted(), [fail_mail(NOW)]);
+        assert!(harness.posted().is_empty());
+    }
+
+    #[test]
+    fn a_fail_replayed_on_the_restored_audit_mails_under_the_same_key() {
+        let mut harness = audited();
+        parked(&mut harness);
+        let envelope = harness.snapshot();
+        let player = harness.player;
+        on_audit_result(&mut harness.world, player, ITEM_RENAME, "Scara", false);
+        let first = harness.keyed_posted();
+
+        let mut restored = Harness::restored(&envelope, NOW, false);
+        let player = restored.player;
+        on_audit_result(&mut restored.world, player, ITEM_RENAME, "Scara", false);
+
+        assert_eq!(first, [fail_mail(NOW)]);
+        assert_eq!(restored.keyed_posted(), first);
+    }
+
+    #[test]
+    fn fail_mail_keys_differ_per_rename_and_submit_time() {
+        let key = fail_mail_key(ITEM_RENAME, NOW);
+
+        assert_ne!(key, 0);
+        assert_ne!(key, fail_mail_key(UNSEEDED_RENAME, NOW));
+        assert_ne!(key, fail_mail_key(ITEM_RENAME, NOW.saturating_add(MINUTE)));
+    }
+
+    #[test]
+    fn a_fail_whose_mail_id_is_gone_grants_the_rename_item_back() {
+        let mut harness = audited();
+        let player = harness.player;
+        let audit = RenameAudit {
+            name: "Scara".to_owned(),
+            submitted: NOW,
+        };
+        let parked = AvatarRename {
+            audit: Some(audit),
+            ..AvatarRename::default()
+        };
+        let renames = AvatarRenames(BTreeMap::from([(UNARMED_AVATAR, parked)]));
+        harness.world.entity_mut(player).insert(renames);
+
+        let world = &mut harness.world;
+        let outcome = on_audit_result(world, player, UNSEEDED_RENAME, "Scara", false);
+
+        assert_eq!(outcome, Some(AuditOutcome::Rejected));
+        assert_eq!(rename(&harness, UNARMED_AVATAR), AvatarRename::default());
+        assert_eq!(count(&harness.world, player, ORE), 1);
+        assert!(harness.keyed_posted().is_empty());
+        assert!(harness.posted().is_empty());
     }
 
     #[test]
@@ -608,7 +711,7 @@ mod tests {
         assert_eq!(mismatch, Some(AuditOutcome::Mismatch));
         assert_eq!(unknown, None);
         assert!(rename(&harness, OTHER_AVATAR).audit.is_some());
-        assert!(harness.posted().is_empty());
+        assert!(harness.keyed_posted().is_empty());
     }
 
     #[test]
@@ -624,11 +727,56 @@ mod tests {
 
         assert!(early);
         assert_eq!(rename(&harness, OTHER_AVATAR).audit, None);
-        assert_eq!(harness.posted(), [mail(AUDIT_FAIL_MAIL, one_ore())]);
+        assert_eq!(harness.keyed_posted(), [fail_mail(NOW)]);
     }
 
     #[test]
-    fn the_login_resets_a_name_on_its_inappropriate_list() {
+    fn the_login_auto_fails_a_parked_audit_with_the_audit_switched_off() {
+        let mut harness = audited();
+        parked(&mut harness);
+        harness.world.resource_mut::<AuditRules>().enabled = false;
+
+        harness.set_now(NOW.saturating_add(24 * HOUR));
+        harness.login();
+
+        assert_eq!(rename(&harness, OTHER_AVATAR).audit, None);
+        assert_eq!(harness.keyed_posted(), [fail_mail(NOW)]);
+    }
+
+    #[test]
+    fn without_the_auto_fail_const_the_callout_and_the_next_login_fail_at_submit_time() {
+        let mut harness = audited();
+        let pack = test_pack_with(const_values_without(AUTO_FAIL_HOUR));
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+
+        let rsp = item_rename(&mut harness, ITEM_RENAME, "Scara");
+        let callouts = harness.renames_submitted();
+        harness.login();
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let auto_fail_at: Vec<_> = callouts
+            .iter()
+            .map(|callout| callout.auto_fail_at)
+            .collect();
+        assert_eq!(auto_fail_at, [NOW]);
+        assert_eq!(rename(&harness, OTHER_AVATAR).audit, None);
+        assert_eq!(harness.keyed_posted(), [fail_mail(NOW)]);
+    }
+
+    #[test]
+    fn a_quest_rename_keeps_a_pending_audit() {
+        let mut harness = audited();
+        parked(&mut harness);
+
+        rename_by_quest(&mut harness.world, harness.player, OTHER_AVATAR, " Kuni ");
+
+        let kept = rename(&harness, OTHER_AVATAR);
+        assert_eq!((kept.name.as_str(), kept.by_quest), ("Kuni", true));
+        assert_eq!(kept.audit.map(|audit| audit.name), Some("Scara".to_owned()));
+    }
+
+    #[test]
+    fn the_login_resets_an_inappropriate_name_unless_its_ip_reset_mail_is_0() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         rename_by_quest(&mut harness.world, player, OTHER_AVATAR, INAPPROPRIATE_NAME);
@@ -664,8 +812,9 @@ mod tests {
             rename_by_quest(&mut harness.world, player, OTHER_AVATAR, "Kuni");
             harness.sent();
 
-            reset(&mut harness.world, player, OTHER_AVATAR, reason);
+            let outcome = reset(&mut harness.world, player, OTHER_AVATAR, reason);
 
+            assert_eq!(outcome, ResetOutcome::Cleared, "{reason:?}");
             assert_eq!(rename(&harness, OTHER_AVATAR).name, "", "{reason:?}");
             assert!(renames_notified(&mut harness), "{reason:?}");
             assert_eq!(harness.posted(), Vec::from_iter(expected), "{reason:?}");
@@ -673,17 +822,16 @@ mod tests {
     }
 
     #[test]
-    fn a_reset_of_an_unset_name_sends_nothing() {
+    fn a_reset_of_an_unset_name_or_an_unknown_avatar_sends_nothing() {
         let mut harness = Harness::spawned();
         let player = harness.player;
+        let world = &mut harness.world;
 
-        reset(
-            &mut harness.world,
-            player,
-            OTHER_AVATAR,
-            ResetReason::Active,
-        );
+        let unset = reset(world, player, OTHER_AVATAR, ResetReason::Active);
+        let unknown = reset(world, player, AvatarId(1), ResetReason::Active);
 
+        assert_eq!(unset, ResetOutcome::NoName);
+        assert_eq!(unknown, ResetOutcome::UnknownAvatar);
         assert!(!renames_notified(&mut harness));
         assert!(harness.posted().is_empty());
     }

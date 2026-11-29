@@ -391,6 +391,7 @@ mod tests {
             without_one_executor::<core::SubmitAudit>,
             without_one_executor::<core::SubmitRenameAudit>,
             without_one_executor::<core::SendMail>,
+            without_one_executor::<core::SendKeyedMail>,
             without_one_executor::<core::SendOverflowMail>,
             without_one_executor::<core::EnterDungeon>,
             without_one_executor::<quest::RegisterQuestSceneRange>,

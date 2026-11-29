@@ -11,7 +11,8 @@ use open_shen_ecs::prelude::{Component, GameData, PlayerIndex, Registrar, World}
 use open_shen_feature_mail::cache::MailboxCache;
 use open_shen_feature_mail::system::{MailSettings, overflow_mails};
 use open_shen_player_core::intent::{
-    MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail, SendOverflowMail,
+    MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail, SendMail,
+    SendOverflowMail,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -50,6 +51,7 @@ pub(crate) enum Relayed {
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(send_mail);
+    r.on_intent(send_keyed_mail);
     r.on_intent(send_overflow_mail);
     super::mailbox::register(r);
 }
@@ -78,6 +80,17 @@ fn send_mail(world: &mut World, mut intent: SendMail) {
         let (env, calls) = (cx.env().clone(), calls(cx.world));
         cx.env().login.spawn(send_now(env, calls, intent.to, mail));
     });
+}
+
+fn send_keyed_mail(world: &mut World, mut intent: SendKeyedMail) {
+    let data = world.resource::<GameData>().0.clone();
+    template_expiry_and_star(&data, &mut intent.mail);
+    if let Err(error) = attach_template_reward(&data, &mut intent.mail) {
+        return warn!("keyed mail to {} dropped: {error}", intent.to);
+    }
+
+    let op = send_mail_op(mail_body(&intent.mail));
+    queue(world, intent.to, op, Some(intent.key));
 }
 
 /// A first login before the first save repeats its mails, so dbgate sees the same request ids.
@@ -561,6 +574,24 @@ mod tests {
         assert_eq!((body.items.len(), body.expire_days), (2, 7));
         assert_eq!(title(&body), "Welcome");
         multi.no_send().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_keyed_mail_is_appended_under_its_key_also_in_an_unsaved_session() {
+        let (mut harness, _multi) = logged_in(&[]).await;
+        let mail = SendKeyedMail {
+            to: Uid(UID),
+            mail: outgoing(&[]),
+            key: 42,
+        };
+
+        push(&harness, mail).await;
+
+        let append = harness.dbgate.next_append().await.message;
+        assert_eq!((append.uid, append.request_id), (UID, 42));
+        let op = OfflineOp::decode(&append.payload).unwrap();
+        assert!(matches!(op.op, Some(offline_op::Op::SendMail(_))));
         harness.shutdown().await;
     }
 

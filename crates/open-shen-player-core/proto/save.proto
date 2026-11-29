@@ -90,8 +90,7 @@ message AvatarRenameAuditBin {
   fixed64 submit_time_ms = 2;
 }
 
-// Official `avatar_rename_during_last_time_count`, `avatar_rename_next_limit_time` and
-// `next_avatar_rename_time`.
+// Official `avatar_rename_during_last_time_count` and its two times.
 message RenameCooldownBin {
   uint32 count = 1;
   fixed64 window_end_ms = 2;

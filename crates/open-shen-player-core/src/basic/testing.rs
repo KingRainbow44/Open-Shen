@@ -35,7 +35,7 @@ use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::avatar::{CostumeId, FlycloakId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
-use crate::intent::{SendMail, SendOverflowMail, SubmitAudit, SubmitRenameAudit};
+use crate::intent::{SendKeyedMail, SendMail, SendOverflowMail, SubmitAudit, SubmitRenameAudit};
 use crate::item::Currency;
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -270,7 +270,7 @@ pub(crate) const ITEM_RENAME: u32 = 1;
 /// Made up: a rename row with no rename item, as a quest-only row would be.
 pub(crate) const QUEST_ONLY_RENAME: u32 = 2;
 pub(crate) const RENAME_PRE_QUEST: u32 = 990_501;
-/// Refused for `ITEM_RENAME`.
+/// Refused for `ITEM_RENAME` and `UNSEEDED_RENAME`.
 pub(crate) const INAPPROPRIATE_NAME: &str = "Jester";
 /// Made up: renames `UNARMED_AVATAR` for one `ORE`, on a row the pack seeded no mails for.
 pub(crate) const UNSEEDED_RENAME: u32 = 3;
@@ -319,6 +319,9 @@ struct Mailed(Vec<SendOverflowMail>);
 struct Posted(Vec<SendMail>);
 
 #[derive(Resource, Default)]
+struct KeyedPosted(Vec<SendKeyedMail>);
+
+#[derive(Resource, Default)]
 struct RenamesSubmitted(Vec<SubmitRenameAudit>);
 
 const EVENT_LOG: Plugin = Plugin {
@@ -341,6 +344,9 @@ const EVENT_LOG: Plugin = Plugin {
         registrar.on_intent::<SendMail>(|world, intent| {
             world.get_resource_or_init::<Posted>().0.push(intent);
         });
+        registrar.on_intent::<SendKeyedMail>(|world, intent| {
+            world.get_resource_or_init::<KeyedPosted>().0.push(intent);
+        });
         registrar.on_intent::<SubmitRenameAudit>(|world, intent| {
             world
                 .get_resource_or_init::<RenamesSubmitted>()
@@ -351,9 +357,13 @@ const EVENT_LOG: Plugin = Plugin {
 };
 
 /// The two travelers the born screen offers, plus two avatars that are not travelers.
+pub(crate) fn test_pack() -> ResourcePack {
+    test_pack_with(const_values())
+}
+
 // Not needless: the hero row has one field today and gains more on other branches.
 #[allow(clippy::needless_update)]
-pub(crate) fn test_pack() -> ResourcePack {
+pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
     let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
         avatar_id,
         ..Default::default()
@@ -444,7 +454,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         special_furniture_type: SpecialFurnitureType::Virtual,
     };
     pack.set_item(ItemTables {
-        const_values: const_values(),
+        const_values,
         materials: Table::from_rows("materials", material_rows()).unwrap(),
         reliquaries: Table::from_rows("reliquaries", reliquary_rows()).unwrap(),
         furniture: Table::from_rows("furniture", vec![chair, virtual_chair]).unwrap(),
@@ -1102,7 +1112,7 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
 fn inappropriate_name_rows() -> Vec<AvatarInappropriateNameRow> {
     vec![AvatarInappropriateNameRow {
         id: 1,
-        rename_ids: vec![ITEM_RENAME],
+        rename_ids: vec![ITEM_RENAME, UNSEEDED_RENAME],
         names: vec![INAPPROPRIATE_NAME.to_owned()],
     }]
 }
@@ -1717,6 +1727,10 @@ fn exp_overflow_row() -> OverflowTransformRow {
 
 /// The 7.2 store limits, avatar upgrade Mora ratios and the rest of the rows below.
 fn const_values() -> ConstValues {
+    const_values_without("")
+}
+
+pub(crate) fn const_values_without(skipped: &str) -> ConstValues {
     let row = |name: &str, values: &[&str]| ConstValueRow {
         name: name.to_owned(),
         value: values.iter().map(|value| (*value).to_owned()).collect(),
@@ -1774,6 +1788,7 @@ fn const_values() -> ConstValues {
             &["1", "1440", "3", "10080", "", ""],
         ),
     ];
+    let rows = rows.into_iter().filter(|row| row.name != skipped).collect();
     ConstValues::from_rows("consts", rows).unwrap()
 }
 
@@ -1912,6 +1927,15 @@ impl Harness {
         self.settle();
         self.world
             .get_resource_mut::<Posted>()
+            .map(|mut log| std::mem::take(&mut log.0))
+            .unwrap_or_default()
+    }
+
+    /// Settles, then takes every `SendKeyedMail` executed so far.
+    pub fn keyed_posted(&mut self) -> Vec<SendKeyedMail> {
+        self.settle();
+        self.world
+            .get_resource_mut::<KeyedPosted>()
             .map(|mut log| std::mem::take(&mut log.0))
             .unwrap_or_default()
     }

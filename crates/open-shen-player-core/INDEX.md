@@ -35,7 +35,7 @@ the shared `PlayerEvent` and the player-to-world intents.
   `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
   `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`,
-  `SubmitRenameAudit`, `SendMail`,
+  `SubmitRenameAudit`, `SendMail`, `SendKeyedMail` (appended under a caller's dedup key),
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.
 - `src/item/`: The `player-core/items` part, indexed in `src/item/INDEX.md`.
 - `src/lib.rs`: `PLUGIN`.
