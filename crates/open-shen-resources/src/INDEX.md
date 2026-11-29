@@ -298,7 +298,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
   `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
-  `is_ignore_dice_phase`), the optional pick groups (`GcgPickGroupRow`,
+  `is_ignore_dice_phase` and `GcgInitHand`, the first turn), the optional pick groups (`GcgPickGroupRow`,
   `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
   keys) and journey pick stages (`GcgPickStageRow`,
   `ActivityJourneyGCGPickStageExcelConfigData`: levels and the eight-group list through its

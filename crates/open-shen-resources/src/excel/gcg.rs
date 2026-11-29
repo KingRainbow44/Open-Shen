@@ -386,8 +386,7 @@ pub struct GcgGameRow {
     pub enemy_card_group_id: u32,
     /// `AI`, `PVE` or `PVE_ABC`; empty on player against player games.
     pub game_type: String,
-    /// `SELF` on every 7.2 row that has one.
-    pub init_hand: String,
+    pub init_hand: GcgInitHand,
     /// The Heated Battle Mode rule set a festival match plays (7.2 only).
     pub mode_type: GcgFestivalMode,
     /// No reroll after the roll: 7.2 sets it on festival, journey AI and puzzle games.
@@ -783,6 +782,19 @@ impl Row for GcgPveChallengeRow {
     fn key(&self) -> u32 {
         self.id
     }
+}
+
+/// `GCGInitHand`: who takes a duel's first turn; `SELF` on every 7.2 row that has one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GcgInitHand {
+    #[default]
+    #[serde(rename = "RANDOM")]
+    Random,
+    /// The first seat: the player against the AI.
+    #[serde(rename = "SELF")]
+    First,
+    #[serde(rename = "OPPONENT")]
+    Second,
 }
 
 /// `GCGFestivalModeType`, Heated Battle Mode's rule sets (7.2 only).
@@ -1687,6 +1699,18 @@ mod tests {
         assert_eq!((game.rule_id, game.enemy_card_group_id), (2, 12305));
         assert_eq!(game.card_group_id, 0);
         assert_eq!(game.game_type, "AI");
+        assert_eq!(game.init_hand, GcgInitHand::First);
+    }
+
+    #[test]
+    fn a_game_without_init_hand_is_random_and_opponent_is_the_second_seat() {
+        let game = |json| serde_json::from_str::<GcgGameRow>(json).unwrap().init_hand;
+
+        assert_eq!(game(r#"{"id": 1}"#), GcgInitHand::Random);
+        assert_eq!(
+            game(r#"{"id": 1, "initHand": "OPPONENT"}"#),
+            GcgInitHand::Second
+        );
     }
 
     #[test]
