@@ -891,7 +891,12 @@ mod tests {
     fn omnipotent_guide_s_omni_win_over_the_active_character_s_fixed_dice_next_round() {
         let pyro = r#"{"type": "FixRerollDice", "face": {"Of": "Pyro"}}"#;
         let body = format!(r#""modifiers": [{pyro}, {pyro}]"#);
-        let artifact = with_card(CardCatalog::for_tests(), ARTIFACT, GcgCardType::Modify, &body);
+        let artifact = with_card(
+            CardCatalog::for_tests(),
+            ARTIFACT,
+            GcgCardType::Modify,
+            &body,
+        );
         let catalog = with_guide(artifact).build();
         let mut duel = started(&catalog, guide_setup(), 1);
         to_dice(&catalog, &mut duel);
