@@ -44,6 +44,7 @@ const ARENA_VALUE_EXCEL: &str = "ExcelBinOutput/GCGArenaValueExcelConfigData.jso
 const PVE_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEExcelConfigData.json";
 const PVE_AFFIX_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEAffixExcelConfigData.json";
 const PICK_GROUP_EXCEL: &str = "ExcelBinOutput/GCGPickGroupExcelConfigData.json";
+const PICK_STAGE_EXCEL: &str = "ExcelBinOutput/ActivityJourneyGCGPickStageExcelConfigData.json";
 const FESTIVAL_EXCEL: &str = "ExcelBinOutput/ActivityGCGFestivalExcelConfigData.json";
 const WEEK_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWeekLevelExcelConfigData.json";
 const WEEK_REFRESH_EXCEL: &str = "ExcelBinOutput/GCGWeekRefreshExcelConfigData.json";
@@ -892,6 +893,26 @@ impl Row for GcgPickGroupRow {
     }
 }
 
+/// `ActivityJourneyGCGPickStageExcelConfigData`: a journey pick stage's levels (7.2 only).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPickStageRow {
+    pub id: u32,
+    pub normal_level_id: u32,
+    pub hard_level_id: u32,
+    /// The stage's eight pick group ids; its three other lists are not read.
+    #[serde(rename = "DKJKEBIACBM")]
+    pub candidates: Vec<u32>,
+}
+
+impl Row for GcgPickStageRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// Anything but a character guest is official's normal guest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgWeekNpcType {
@@ -1102,6 +1123,7 @@ pub struct GcgTables {
     pub pve_challenges: Table<GcgPveChallengeRow>,
     pub pve_affixes: Table<GcgPveAffixRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
+    pub pick_stages: Table<GcgPickStageRow>,
     /// Keyed by activity schedule id.
     pub festivals: Table<GcgFestivalRow>,
     pub week_levels: Table<GcgWeekLevelRow>,
@@ -1158,6 +1180,7 @@ impl GcgTables {
             pve_challenges: load.optional_table(PVE_CHALLENGE_EXCEL),
             pve_affixes: load.optional_table(PVE_AFFIX_EXCEL),
             pick_groups: load.optional_table(PICK_GROUP_EXCEL),
+            pick_stages: load.optional_table(PICK_STAGE_EXCEL),
             festivals: load.optional_table(FESTIVAL_EXCEL),
             week_levels: load.table(WEEK_LEVEL_EXCEL),
             week_refreshes: load.table(WEEK_REFRESH_EXCEL),
@@ -1209,6 +1232,7 @@ impl GcgTables {
             self.pve_challenges.len(),
             self.pve_affixes.len(),
             self.pick_groups.len(),
+            self.pick_stages.len(),
             self.festivals.len(),
             self.week_levels.len(),
             self.week_refreshes.len(),
@@ -1485,6 +1509,20 @@ mod tests {
 
         assert_eq!((row.id, row.character_id, row.weight), (101_101, 1101, 100));
         assert_eq!(row.cards, [211_011, 211_011, 312_011, 311_204]);
+    }
+
+    #[test]
+    fn a_pick_stage_row_reads_its_levels_and_candidates_through_their_7_2_names() {
+        let json = r#"{"DKJKEBIACBM": [111503, 111504], "GFNDGBDMBHP": [101304],
+            "hardLevelId": 50312, "id": 1001, "normalLevelId": 50311}"#;
+
+        let row: GcgPickStageRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.normal_level_id, row.hard_level_id),
+            (1001, 50311, 50312)
+        );
+        assert_eq!(row.candidates, [111_503, 111_504]);
     }
 
     #[test]
@@ -1977,6 +2015,23 @@ mod tests {
             assert!(matches!(group.cards.len(), 4 | 10), "{}", group.id);
             assert!(group.weight >= 100, "{}", group.id);
             assert!(group.cards.iter().all(|card| tables.cards.contains(*card)));
+        }
+    }
+
+    #[test]
+    fn every_7_2_journey_pick_stage_offers_eight_known_pick_groups() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        assert_eq!(tables.pick_stages.len(), 4);
+        for stage in tables.pick_stages.iter() {
+            assert_eq!(stage.candidates.len(), 8, "{}", stage.id);
+            let known = |id: &u32| tables.pick_groups.contains(*id);
+            assert!(stage.candidates.iter().all(known), "{}", stage.id);
+            assert!(tables.games.contains(stage.normal_level_id), "{}", stage.id);
         }
     }
 }

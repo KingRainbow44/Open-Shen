@@ -300,7 +300,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
   `is_ignore_dice_phase`), the optional pick groups (`GcgPickGroupRow`,
   `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
-  keys), padding
+  keys) and journey pick stages (`GcgPickStageRow`,
+  `ActivityJourneyGCGPickStageExcelConfigData`: levels and the eight-group list through its
+  scrambled 7.2 key), padding
   dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
   guest, week refresh (`week_refresh`, official `getWeekRefreshExcelConfig`), tavern seating,
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
