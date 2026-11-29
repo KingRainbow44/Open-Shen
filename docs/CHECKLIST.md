@@ -223,6 +223,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 client lists a mail only once `MailChangeNotify` or a full list carries it, and keeps its
   cached list on reopening. The refetch a global mail triggers now sends the mails it adds in
   `MailChangeNotify`, then the badge (065, 11-29 entry). Tests: FEA-74.
+- [ ] **L27-2** (fixed for rerun in part, waits on a human decision) Zhongli's attack gadget hits
+  recomputed x1.2802 below the client's under the Pyro resonance. The gadget now takes Zhongli's
+  level instead of 1, as official 3.4 (042, 11-29 entry); the remaining x1.25 is the resonance's
+  ability-layer ATK, which official's unbuffed creator copy leaves out too (042 open question).
+  Tests: CMB-152.
 
 ## 2. Unbuilt work
 

@@ -90,7 +90,7 @@ pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
 pub use reaction::{ReactionSite, ShockSource, WatchedReaction, reaction_by_attack_tag};
 pub use recompute::{
     AttackConfig, DAMAGE_PROPS, DamageClamp, DamageHooks, DamageProps, HitCalc, MixinHook,
-    Recomputed, server_damage,
+    Recomputed, creature_level, server_damage,
 };
 pub use revive::{
     AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
