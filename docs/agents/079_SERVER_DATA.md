@@ -245,6 +245,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (01:50:58) Dated lines under the Imaginarium Theater and Stygian Onslaught
   entries: the overlay shapes the pack carries, and the Theater's rewards moved to the client
   tables (082, 083, `feat/resources-theater-stygian-overlays`).
+- [11-29-2026] (02:40:20) A dated line under the Stygian Onslaught entry: the open artifact
+  domain list (5027) and the pick (083, `feat/feature-activity-ley-line-domain-pick`).
+- [11-29-2026] (03:55:38) A dated line under the Stygian Onslaught entry: the artifact claim
+  (22026, 9785) and its drop rows (083, `feat/feature-activity-ley-line-domain-pick`).
 
 ## Entries
 
@@ -4060,8 +4064,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   one row per season: `{"scheduleId", "avatarIds"}`. `Server/LeyLineReliquaryDrop.json`, one row
   per artifact domain and resin cost type: `{"reliquaryId", "dungeonId", "costType", "claims",
   "items": [{"itemId", "count", "weight"}]}`, `costType` the 7.2 wire value, `weight` the claims
-  that gave the item; its domain key is not trusted until the domain pick request is mapped, so
-  nothing reads it yet.
+  that gave the item; its `reliquaryId` is the `LeyLineReliquary` id the domain pick (7624)
+  carries.
+- `[11-29-2026]` 083 (`feat/feature-activity-ley-line-domain-pick`): which artifact domains are
+  open for the claim. Packets: the open domain list (down, 5027, `KCGMPOCIJEA`: retcode at 4, the
+  `LeyLineReliquary` ids at 9) and the request sent right before it, from a player who has
+  unlocked some domains and not others; the pick (up, 7624, `LeyLineChallengeSetReliquaryReq`:
+  the id at 9) and its reply (down, 2624: retcode at 13), with an id outside the list. The list
+  against the player's unlocked dungeons gives the open rule, and the refusal gives its retcode;
+  until then every `LeyLineReliquary` row counts as open.
+- `[11-29-2026]` 083 (`feat/feature-activity-ley-line-domain-pick`, claim round): the artifact
+  claim reads `Server/LeyLineReliquaryDrop.json` by (`reliquaryId`, `costType`) and refuses with
+  `NOT_FOUND_CONFIG` when the pack has no row for the picked domain and the request's cost type,
+  so no claim pays on a pack without one. Packets: the claim (up, 22026: the resin cost type at
+  1, a uint32 at 4) and its reply (down, 9785: retcode at 10, the `ItemParam` items at 13, two
+  uint32s at 1 and 12), per picked domain and cost type; one reply is one claim, `claims` counts
+  the replies and `weight` the replies that gave an item. The uint32 at 4 against the items gives
+  whether one request pays several claims, and the refusals (14286 to 14288, 14290) give the
+  claim's own rules.
 - **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`. `[11-29-2026]`
   round 6: 21710's owner and player list and the exit dialog's requests.
 

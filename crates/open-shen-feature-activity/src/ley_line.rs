@@ -7,25 +7,28 @@ use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
-    LeyLineChallengeConfirmTeamReq, LeyLineChallengeDetailInfo,
-    LeyLineChallengePopularAvatarNotify, LeyLineChallengeSettleNotify, LeyLineChallengeTeam,
-    LeyLineChallengeTeamRecord,
+    LeyLineChallengeAvailableReliquaryNotify, LeyLineChallengeConfirmTeamReq,
+    LeyLineChallengeDetailInfo, LeyLineChallengePopularAvatarNotify, LeyLineChallengeResidentInfo,
+    LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp, LeyLineChallengeSettleNotify,
+    LeyLineChallengeTeam, LeyLineChallengeTeamRecord, ResinCostType,
 };
 use open_shen_resources::{
-    LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables, NewActivityType, Table, TypeName,
+    LeyLineDropItem, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow, LeyLineTables,
+    NewActivityType, Table, TypeName,
 };
-use open_shen_types::{AvatarId, DungeonId, Retcode, TimeZone, UnixMillis};
+use open_shen_types::{AvatarId, DungeonId, ItemCount, Retcode, TimeZone, UnixMillis};
 
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
+use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{LeyLineClearBin, LeyLineDetailBin, LeyLineTeamBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
-    on_start: send_popular_avatars,
-    on_login: send_popular_avatars,
+    on_start: send_page_lists,
+    on_login: send_page_lists,
     on_daily_refresh: send_popular_avatars,
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
@@ -199,7 +202,7 @@ fn season_popular(tables: &LeyLineTables, schedule: &LeyLineScheduleRow) -> Vec<
     row.map(|row| row.avatar_ids.clone()).unwrap_or_default()
 }
 
-/// An empty list passes: the client may read it from the unsent resident info (083).
+/// An empty list passes: the client may read it from the resident info, sent without one (083).
 pub(crate) fn popular_is_stale(sent: &[u32], current: &[AvatarId]) -> bool {
     let sent: BTreeSet<AvatarId> = sent.iter().copied().map(AvatarId).collect();
     let current: BTreeSet<AvatarId> = current.iter().copied().collect();
@@ -290,6 +293,110 @@ pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
     send_to(world, player, notify);
 }
 
+/// 7624: the artifact domain the claim pays from, kept on the record and resent in the detail.
+pub(crate) fn on_set_reliquary(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: LeyLineChallengeSetReliquaryReq,
+) -> LeyLineChallengeSetReliquaryRsp {
+    let retcode = match set_reliquary(world, ctx.player, req.reliquary_id) {
+        Ok(()) => Retcode::SUCC,
+        Err(retcode) => retcode,
+    };
+
+    LeyLineChallengeSetReliquaryRsp {
+        retcode: retcode.0,
+        ..LeyLineChallengeSetReliquaryRsp::default()
+    }
+}
+
+/// Every `LeyLineReliquary` row counts as open: the 7.2 client gets the open list from 5027.
+fn set_reliquary(world: &mut World, player: Entity, reliquary_id: u32) -> Result<(), Retcode> {
+    let not_open = Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN;
+    let (activity, _) =
+        opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_open)?;
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    if tables.reliquaries.get(reliquary_id).is_none() {
+        return Err(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR);
+    }
+
+    let mut detail = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    detail.reliquary_id = reliquary_id;
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
+
+    Ok(())
+}
+
+/// What a 22026 claim pays from: the picked domain's dungeon and its row of the claim's cost type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReliquaryClaim {
+    pub dungeon_id: DungeonId,
+    pub drops: LeyLineReliquaryDropRow,
+}
+
+/// The claim's checks before its resin: the activity, the pick, then the pack's row for the pair.
+pub fn reliquary_claim(
+    world: &World,
+    player: Entity,
+    cost_type: ResinCostType,
+) -> Result<ReliquaryClaim, Retcode> {
+    let not_active = Retcode::LEY_LINE_CHALLENGE_LEY_LINE_NOT_ACTIVE;
+    let (activity, _) =
+        opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_active)?;
+    let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+
+    // 0 has no row, so no pick and a pick the pack has since dropped refuse alike.
+    let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
+    let reliquary = tables.reliquaries.get(saved.reliquary_id).ok_or(no_pick)?;
+    let cost_key =
+        u32::try_from(cost_type.0).map_err(|_| Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR)?;
+    let drops = tables.reliquary_drops.get((saved.reliquary_id, cost_key));
+    let drops = drops.ok_or(Retcode::NOT_FOUND_CONFIG)?;
+
+    Ok(ReliquaryClaim {
+        dungeon_id: reliquary.dungeon_id,
+        drops: drops.clone(),
+    })
+}
+
+/// Each item lands with `weight` in `claims` odds; `below(n)` is uniform in `0..n`.
+pub fn roll_reliquary_items(
+    drops: &LeyLineReliquaryDropRow,
+    mut below: impl FnMut(u32) -> u32,
+) -> Vec<ItemCount> {
+    if drops.claims == 0 {
+        return Vec::new();
+    }
+    let landed = drops
+        .items
+        .iter()
+        .filter(|item| below(drops.claims) < item.weight);
+    let line = |item: &LeyLineDropItem| ItemCount {
+        item: item.item_id,
+        count: item.count,
+    };
+
+    landed.map(line).collect()
+}
+
+/// 5027 keeps no request state on the 7.2 client, so the open list goes out unasked with 8055.
+fn send_page_lists(world: &mut World, player: Entity, activity: ActivityId) {
+    send_popular_avatars(world, player, activity);
+    send_available_reliquaries(world, player);
+}
+
+/// Every `LeyLineReliquary` row, the set 7624 accepts; the 7.2 client sorts the list itself.
+fn send_available_reliquaries(world: &mut World, player: Entity) {
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    let notify = LeyLineChallengeAvailableReliquaryNotify {
+        reliquary_id_list: tables.reliquaries.iter().map(|row| row.id).collect(),
+        ..LeyLineChallengeAvailableReliquaryNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
 /// The current season's list from the pack; empty without one, as this server pools no clears.
 fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
@@ -305,16 +412,26 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// Empty: which of the detail's record fields the page reads is not recovered (083).
-fn detail(_: &World, _: Entity, _: ActivityId) -> Option<Detail> {
-    let empty = LeyLineChallengeDetailInfo::default();
-    Some(Detail::LeyLineChallengeDetailInfo(empty))
+/// Only the picked domain: which of the detail's record fields the page reads is not recovered.
+fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    let resident_info = (saved.reliquary_id != 0).then(|| LeyLineChallengeResidentInfo {
+        reliquary_id: saved.reliquary_id,
+        ..LeyLineChallengeResidentInfo::default()
+    });
+
+    let detail = LeyLineChallengeDetailInfo {
+        resident_info,
+        ..LeyLineChallengeDetailInfo::default()
+    };
+    Some(Detail::LeyLineChallengeDetailInfo(detail))
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::LeyLineChallengeTeamSlot;
+    use open_shen_proto::game::{ActivityInfoNotify, LeyLineChallengeTeamSlot};
     use open_shen_resources::{LeyLineFightRow, LeyLinePopularAvatarRow, LocalTime};
+    use open_shen_types::ItemId;
 
     use super::*;
     use crate::testing::*;
@@ -874,6 +991,189 @@ mod tests {
 
         let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
         assert_eq!(sent, [LeyLineChallengePopularAvatarNotify::default()]);
+    }
+
+    fn pick(harness: &mut Harness, reliquary_id: u32) -> Retcode {
+        let req = LeyLineChallengeSetReliquaryReq {
+            reliquary_id,
+            ..LeyLineChallengeSetReliquaryReq::default()
+        };
+        let rsp: LeyLineChallengeSetReliquaryRsp = harness.request(req.into());
+        Retcode(rsp.retcode)
+    }
+
+    fn picked(harness: &Harness) -> Option<u32> {
+        let detail = detail(&harness.world, harness.player, ActivityId(LEY_LINE));
+        let Some(Detail::LeyLineChallengeDetailInfo(detail)) = detail else {
+            panic!("the Stygian Onslaught detail");
+        };
+        detail.resident_info.map(|info| info.reliquary_id)
+    }
+
+    fn sent_picks(harness: &mut Harness) -> Vec<Option<u32>> {
+        let pick = |notify: ActivityInfoNotify| {
+            let info = notify.activity_info.unwrap_or_default();
+            let Some(Detail::LeyLineChallengeDetailInfo(detail)) = info.detail else {
+                return None;
+            };
+            detail.resident_info.map(|resident| resident.reliquary_id)
+        };
+        harness
+            .sent_of::<ActivityInfoNotify>()
+            .into_iter()
+            .map(pick)
+            .collect()
+    }
+
+    #[test]
+    fn a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        assert_eq!(pick(&mut harness, 3), Retcode::SUCC);
+        assert_eq!(sent_picks(&mut harness), [Some(3)]);
+        assert_eq!(pick(&mut harness, 1), Retcode::SUCC);
+        harness.relog();
+
+        assert_eq!(picked(&harness), Some(1));
+    }
+
+    #[test]
+    fn a_domain_outside_the_table_is_refused_and_the_pick_kept() {
+        let mut harness = Harness::open(LEY_LINE);
+        pick(&mut harness, 3);
+        harness.sent();
+
+        let refused = Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR;
+        assert_eq!(pick(&mut harness, 2), refused);
+        assert_eq!(pick(&mut harness, 0), refused);
+
+        assert!(sent_picks(&mut harness).is_empty());
+        assert_eq!(picked(&harness), Some(3));
+    }
+
+    #[test]
+    fn a_pick_is_refused_while_the_activity_is_closed() {
+        let mut closed = Harness::open(BANNER);
+
+        let refused = pick(&mut closed, 3);
+
+        assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
+    }
+
+    fn available(ids: &[u32]) -> LeyLineChallengeAvailableReliquaryNotify {
+        LeyLineChallengeAvailableReliquaryNotify {
+            reliquary_id_list: ids.to_vec(),
+            ..LeyLineChallengeAvailableReliquaryNotify::default()
+        }
+    }
+
+    #[test]
+    fn the_login_lists_every_reliquary_as_open() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        harness.login();
+
+        let sent = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
+        assert_eq!(sent, [available(&[1, 3])]);
+    }
+
+    #[test]
+    fn an_activity_opening_mid_session_lists_every_reliquary_and_a_closed_one_none() {
+        let mut harness = Harness::with_ley_line(ley_line_tables());
+        harness.apply_next(vec![month(1, BANNER)]);
+        let closed = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
+
+        harness.apply_next(vec![month(1, BANNER), month(2, LEY_LINE)]);
+
+        let opened = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
+        assert!(closed.is_empty());
+        assert_eq!(opened, [available(&[1, 3])]);
+    }
+
+    const ARTIFACT: ItemId = ItemId(81_544);
+    const MORA: ItemId = ItemId(202);
+
+    fn drop_row(reliquary_id: u32, cost_type: ResinCostType) -> LeyLineReliquaryDropRow {
+        let item = |item_id, count, weight| LeyLineDropItem {
+            item_id,
+            count,
+            weight,
+        };
+        LeyLineReliquaryDropRow {
+            reliquary_id,
+            dungeon_id: DungeonId(5123),
+            cost_type: u32::try_from(cost_type.0).unwrap(),
+            claims: 4,
+            items: vec![item(ARTIFACT, 1, 4), item(MORA, 1_225, 1)],
+        }
+    }
+
+    fn with_drops(rows: Vec<LeyLineReliquaryDropRow>) -> Harness {
+        let mut tables = ley_line_tables();
+        tables.reliquary_drops = Table::from_rows("ley line drops", rows).unwrap();
+        opened_with(tables)
+    }
+
+    fn claim(harness: &Harness, cost_type: ResinCostType) -> Result<ReliquaryClaim, Retcode> {
+        reliquary_claim(&harness.world, harness.player, cost_type)
+    }
+
+    #[test]
+    fn a_claim_pays_from_the_picked_domain_row_of_its_cost_type() {
+        let normal = drop_row(3, ResinCostType::NORMAL);
+        let condensed = drop_row(3, ResinCostType::CONDENSE);
+        let mut harness = with_drops(vec![
+            normal.clone(),
+            condensed.clone(),
+            drop_row(1, ResinCostType::NORMAL),
+        ]);
+        pick(&mut harness, 3);
+
+        let by_normal = claim(&harness, ResinCostType::NORMAL);
+        let by_condensed = claim(&harness, ResinCostType::CONDENSE);
+
+        let expected = |drops| ReliquaryClaim {
+            dungeon_id: DungeonId(5123),
+            drops,
+        };
+        assert_eq!(by_normal, Ok(expected(normal)));
+        assert_eq!(by_condensed, Ok(expected(condensed)));
+    }
+
+    #[test]
+    fn a_claim_without_a_pick_a_row_or_the_open_activity_is_refused() {
+        let mut harness = with_drops(vec![drop_row(3, ResinCostType::NORMAL)]);
+        let unpicked = claim(&harness, ResinCostType::NORMAL);
+        pick(&mut harness, 3);
+        let no_row = claim(&harness, ResinCostType::FRAGILE);
+        let closed = Harness::open(BANNER);
+
+        let not_active = claim(&closed, ResinCostType::NORMAL);
+
+        let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
+        assert_eq!(unpicked, Err(no_pick));
+        assert_eq!(no_row, Err(Retcode::NOT_FOUND_CONFIG));
+        assert_eq!(
+            not_active,
+            Err(Retcode::LEY_LINE_CHALLENGE_LEY_LINE_NOT_ACTIVE)
+        );
+    }
+
+    #[test]
+    fn each_claim_item_lands_with_its_weight_in_the_claims_odds() {
+        let drops = drop_row(3, ResinCostType::NORMAL);
+        let line = |item, count| ItemCount { item, count };
+
+        let lucky = roll_reliquary_items(&drops, |_| 0);
+        let unlucky = roll_reliquary_items(&drops, |bound| bound - 1);
+        let unclaimed = LeyLineReliquaryDropRow {
+            claims: 0,
+            ..drops.clone()
+        };
+
+        assert_eq!(lucky, [line(ARTIFACT, 1), line(MORA, 1_225)]);
+        assert_eq!(unlucky, [line(ARTIFACT, 1)]);
+        assert!(roll_reliquary_items(&unclaimed, |_| 0).is_empty());
     }
 
     #[test]

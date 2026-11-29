@@ -1241,7 +1241,7 @@ fn continue_level(world: &World, ctx: &HandlerCtx) -> Retcode {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use open_shen_proto::game::GCGPVEActivitySettle;
+    use open_shen_proto::game::{ActivityInfoNotify, GCGPVEActivitySettle};
     use open_shen_resources::{
         GcgGameRewardRow, GcgGameRow, GcgLevelCond, GcgQuestLevelRow, GcgSceneConstNpcRow,
         GcgWorldLevelRow, Table,
@@ -1252,6 +1252,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
     use crate::model::{DeckSlot, GcgPve};
+    use crate::pve::GcgPveHooks;
     use crate::testing::{Harness, PVE_CHALLENGE, PVE_SCHEDULE, UID};
 
     #[test]
@@ -2316,6 +2317,49 @@ pub(crate) mod tests {
         assert_eq!(first, [scored(true)]);
         assert_eq!(again, [scored(false)]);
         assert_eq!(best_score(&harness), Some(1500));
+    }
+
+    /// Stands in for the seam's resend, so its place among the settle's packets shows.
+    fn send_detail(world: &mut World, _: Entity) {
+        send(world, Recipient::Player(UID), ActivityInfoNotify::default());
+    }
+
+    fn with_detail_hook(harness: &mut Harness) {
+        let hooks = GcgPveHooks {
+            best_kept: send_detail,
+        };
+        harness.world.insert_resource(hooks);
+    }
+
+    #[test]
+    fn only_a_win_that_keeps_a_new_best_resends_the_detail() {
+        let mut harness = Harness::new();
+        with_detail_hook(&mut harness);
+
+        let mut resent = Vec::new();
+        for is_win in [true, true, false] {
+            running_pve_duel(&mut harness);
+            apply_settle(&mut harness.world, UID, &pve_settle(is_win));
+            resent.push(harness.sent_of::<ActivityInfoNotify>().len());
+        }
+
+        assert_eq!(resent, [1, 0, 0]);
+    }
+
+    #[test]
+    fn a_new_record_s_detail_reaches_the_client_before_its_settle() {
+        let mut harness = Harness::new();
+        with_detail_hook(&mut harness);
+        running_pve_duel(&mut harness);
+
+        apply_settle(&mut harness.world, UID, &pve_settle(true));
+        let sent = harness.sent();
+
+        let is_detail = |packet: &Packet| ActivityInfoNotify::try_from(packet.clone()).is_ok();
+        let is_settle = |packet: &Packet| GCGSettleNotify::try_from(packet.clone()).is_ok();
+        let detail_at = sent.iter().position(is_detail);
+        assert!(detail_at.is_some());
+        assert!(detail_at < sent.iter().position(is_settle));
     }
 
     #[test]

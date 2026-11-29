@@ -224,7 +224,9 @@ and info hooks, and the moderation callout.
   `resources.path` and checked by `check_reload`, then `reload_banners` in every listed world,
   one reload at a time), and the world init that swaps in the tables last reloaded.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
-  opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`.
+  opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`;
+  062's `GcgPveReads` answered from feature-gcg's `GcgPve` bests, and feature-gcg's
+  `GcgPveHooks` filled to resend the opening record's info before the settle.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
   `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with 062's
@@ -241,7 +243,8 @@ and info hooks, and the moderation callout.
   unlocks and friend option (`set_enter_option`) into the loaded home world or
   `RuntimeEnv::home_pending` (the latest per `HomeFact`) for `apply_pending` after a restore,
   the `AddHomeExp` executor (dropped with no home loaded), the `FurnitureMakeHelp` offline op
-  handler (the help's own time), and
+  handler (the help's own time) and 075's `SendFurnitureHelp` sent as that op through multi as
+  the visitor, multi's answer handed to 075's `make::help_sent`, and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home 075's kept
   `HomeMarkPointNotify`, `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
@@ -278,6 +281,9 @@ and info hooks, and the moderation callout.
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
   `self_home_entered`, and each entry into any home's room, a friend's included, its
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  `FurnitureMakeHelpReq` calls 075's `make::help_owner` with the home root; 075's
+  `MakeSlotsChanged` and the owner's first home scene store the owner's slots as `HomeMakeCopy`
+  on the root through 075's `make::store_copy`.
   As the owner leaves its home (`PlayerPhase::Leaving`), 052's `current_mark_points` goes to
   075's `on_owner_left`, kept for the realm map outside and sent.
   Player-core's `CostumeChanged` of an avatar in 075's `HomeSnapshot::deployed`, in a home world
@@ -363,7 +369,9 @@ and info hooks, and the moderation callout.
   from inside the fight and 14283 from a co-op world, then feature-activity's `start_ley_line`
   and `dungeon.rs`'s `enter_activity_dungeon` at point 0, answered by 28510; the fight's first
   `ChallengeStarted` on the scene, and a `DungeonSettled` holding `LeyLineFight` for its creator
-  only: `fight_won` timed from that start (`clear_time`), else `fight_lost`.
+  only: `fight_won` timed from that start (`clear_time`), else `fight_lost`; the artifact claim
+  (22026): feature-activity's `reliquary_claim` and `roll_reliquary_items`, priced as the domain's
+  statue (`claim_cost`, `interact.rs`'s `check_claim_cost` and `pay_claim`), answered by 9785.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).

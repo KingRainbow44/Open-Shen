@@ -1,4 +1,4 @@
-//! The `feature-home/home` save part.
+//! The `feature-home/home` save part and the home root's `feature-home/make-copy`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,11 +11,11 @@ use crate::blueprint::{
     BlueprintSlot, BlueprintSlotId, Blueprints, CopyOption, FriendCopyOption, Placement, SlotOrigin,
 };
 use crate::companion::{Companions, RewardEvent};
-use crate::make::{FurnitureMaking, HelpRecord, MakeSlot};
+use crate::make::{FurnitureMaking, HelpRecord, HomeMakeCopy, MakeSlot};
 use crate::proto::{
     AccrualBin, BlueprintSlotBin, CompanionBin, DjinnSpotBin, HelpRecordBin, HomeCompBin,
-    HomeSnapshotBin, LimitedShopInfoBin, MakeSlotBin, PlayerHomeSceneBin, RewardEventBin,
-    SceneSuitesBin, SuiteBin, WoodExchangeBin,
+    HomeMakeCopyBin, HomeSnapshotBin, LimitedShopInfoBin, MakeSlotBin, PlayerHomeSceneBin,
+    RewardEventBin, SceneSuitesBin, SuiteBin, WoodExchangeBin,
 };
 use crate::resource::{Accrual, RealmResources};
 use crate::shop::{DjinnSpot, LimitedShopInfo};
@@ -42,6 +42,16 @@ pub const HOME: PersistEntry = PersistEntry {
     },
     save,
     load,
+};
+
+pub const MAKE_COPY: PersistEntry = PersistEntry {
+    tag: "feature-home/make-copy",
+    scope: PersistScope::Home,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<HomeMakeCopy>(cx),
+    save: save_copy,
+    load: load_copy,
 };
 
 /// Every component of the part, in one value for the conversions.
@@ -92,6 +102,48 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+fn save_copy(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let copy = cx.root().get::<HomeMakeCopy>().cloned().unwrap_or_default();
+    let bin = HomeMakeCopyBin {
+        slots: copy.slots.iter().map(slot_bin).collect(),
+        ..HomeMakeCopyBin::default()
+    };
+    bin.encode(out);
+    Ok(())
+}
+
+fn load_copy(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let bin = HomeMakeCopyBin::decode(bytes)?;
+    let copy = HomeMakeCopy {
+        slots: bin.slots.into_iter().map(make_slot).collect(),
+    };
+    cx.world().entity_mut(root).insert(copy);
+
+    Ok(())
+}
+
+fn slot_bin(slot: &MakeSlot) -> MakeSlotBin {
+    MakeSlotBin {
+        make_id: slot.make_id,
+        avatar_id: slot.avatar_id.0,
+        begin_secs: slot.begin_secs,
+        duration_secs: slot.duration_secs,
+        accelerated_secs: slot.accelerated_secs,
+        ..MakeSlotBin::default()
+    }
+}
+
+fn make_slot(bin: MakeSlotBin) -> MakeSlot {
+    MakeSlot {
+        make_id: bin.make_id,
+        avatar_id: AvatarId(bin.avatar_id),
+        begin_secs: bin.begin_secs,
+        duration_secs: bin.duration_secs,
+        accelerated_secs: bin.accelerated_secs,
+    }
+}
+
 fn ids(modules: &BTreeSet<HomeModuleId>) -> Vec<u32> {
     modules.iter().map(|module| module.0).collect()
 }
@@ -130,14 +182,6 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         blueprints,
         woods,
     } = parts;
-    let make_slots = making.slots.iter().map(|slot| MakeSlotBin {
-        make_id: slot.make_id,
-        avatar_id: slot.avatar_id.0,
-        begin_secs: slot.begin_secs,
-        duration_secs: slot.duration_secs,
-        accelerated_secs: slot.accelerated_secs,
-        ..MakeSlotBin::default()
-    });
     let helped_by = making.helped_by.iter().map(|help| HelpRecordBin {
         uid: help.uid.0,
         name: help.name.clone(),
@@ -230,7 +274,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         level_rewards_taken: rewards.taken.iter().copied().collect(),
         coin: accrual_bin(resources.coin),
         fetter: accrual_bin(resources.fetter),
-        make_slots: make_slots.collect(),
+        make_slots: making.slots.iter().map(slot_bin).collect(),
         make_times: making
             .make_times
             .iter()
@@ -238,6 +282,11 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             .collect(),
         helped_by: helped_by.collect(),
         unlocked_make_slots: making.unlocked_slots,
+        helps_given: making
+            .helps_given
+            .iter()
+            .map(|(owner, &n)| (owner.0, n))
+            .collect(),
         shop: Some(LimitedShopInfoBin {
             last_refresh_ms: shop.last_refresh.0,
             djinn: djinn.collect(),
@@ -330,13 +379,6 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         friend_option: FriendEnterHomeOption(bin.friend_option),
         scenes: bin.entered_scenes.into_iter().map(scene_entry).collect(),
     };
-    let slots = bin.make_slots.into_iter().map(|slot| MakeSlot {
-        make_id: slot.make_id,
-        avatar_id: AvatarId(slot.avatar_id),
-        begin_secs: slot.begin_secs,
-        duration_secs: slot.duration_secs,
-        accelerated_secs: slot.accelerated_secs,
-    });
     let helped_by = bin.helped_by.into_iter().map(|help| HelpRecord {
         uid: Uid(help.uid),
         name: help.name,
@@ -344,7 +386,7 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         time_secs: help.time_secs,
     });
     let making = FurnitureMaking {
-        slots: slots.collect(),
+        slots: bin.make_slots.into_iter().map(make_slot).collect(),
         make_times: bin
             .make_times
             .into_iter()
@@ -352,6 +394,11 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
             .collect(),
         helped_by: helped_by.collect(),
         unlocked_slots: bin.unlocked_make_slots,
+        helps_given: bin
+            .helps_given
+            .into_iter()
+            .map(|(owner, n)| (Uid(owner), n))
+            .collect(),
     };
     let shop_bin = bin.shop.unwrap_or_default();
     let djinn = shop_bin.djinn.into_iter().map(|spot| DjinnSpot {
@@ -441,7 +488,10 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::persist::{mark_dirty, restore_into, snapshot};
+
     use super::*;
+    use crate::testing::Harness;
 
     fn filled() -> HomeParts {
         let modules = BTreeSet::from([HomeModuleId(1), HomeModuleId(4)]);
@@ -523,6 +573,7 @@ mod tests {
                 make_times: BTreeMap::from([(ItemId(360101), 2)]),
                 helped_by: vec![help],
                 unlocked_slots: 3,
+                helps_given: BTreeMap::from([(Uid(10009), 1)]),
             },
             shop: LimitedShopInfo {
                 last_refresh: UnixMillis(1_795_003_200_000),
@@ -567,6 +618,48 @@ mod tests {
         let loaded = from_bin(HomeCompBin::decode(&bytes[..]).unwrap());
 
         assert_eq!(loaded, parts);
+    }
+
+    /// A bare home root of `harness`'s world, restored from `envelope` so it has a save cursor.
+    fn home_root(harness: &mut Harness, envelope: &SaveEnvelope) -> Entity {
+        let root = harness.world.spawn_empty().id();
+        let registry = harness.registry.clone();
+        let home = PersistScope::Home;
+        restore_into(&mut harness.world, registry.persist(), root, home, envelope).unwrap();
+
+        root
+    }
+
+    #[test]
+    fn the_home_craft_copy_round_trips() {
+        let mut harness = Harness::in_home_of(Uid(10009));
+        let root = home_root(&mut harness, &SaveEnvelope::default());
+        let slot = MakeSlot {
+            make_id: 38,
+            avatar_id: AvatarId(10000003),
+            begin_secs: 1_795_000_000,
+            duration_secs: 50400,
+            accelerated_secs: 600,
+        };
+        let copy = HomeMakeCopy {
+            slots: vec![
+                slot,
+                MakeSlot {
+                    make_id: 39,
+                    ..slot
+                },
+            ],
+        };
+        harness.world.entity_mut(root).insert(copy.clone());
+
+        mark_dirty(&mut harness.world, root);
+        let registry = harness.registry.clone();
+        let saved = snapshot(&mut harness.world, registry.persist(), root).unwrap();
+        let mut loaded = Harness::in_home_of(Uid(10009));
+        let loaded_root = home_root(&mut loaded, &saved.envelope);
+
+        assert!(saved.envelope.components.contains_key(MAKE_COPY.tag));
+        assert_eq!(loaded.world.get::<HomeMakeCopy>(loaded_root), Some(&copy));
     }
 
     #[test]

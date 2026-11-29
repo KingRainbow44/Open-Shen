@@ -13,6 +13,7 @@ const SCHEDULE_EXCEL: &str = "ExcelBinOutput/LeyLineChallengeExcelConfigData.jso
 const LEVEL_EXCEL: &str = "ExcelBinOutput/LeyLineLevelExcelConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/LeyLineDungeonExcelConfigData.json";
 const DIFFICULTY_EXCEL: &str = "ExcelBinOutput/LeyLineDifficultyExcelConfigData.json";
+const RELIQUARY_EXCEL: &str = "ExcelBinOutput/LeyLineReliquaryExcelConfigData.json";
 const FIGHT_OVERLAY: &str = "Server/LeyLineFight.json";
 const POPULAR_AVATAR_OVERLAY: &str = "Server/LeyLinePopularAvatar.json";
 const RELIQUARY_DROP_OVERLAY: &str = "Server/LeyLineReliquaryDrop.json";
@@ -92,12 +93,29 @@ impl Row for LeyLineDifficultyRow {
     }
 }
 
+/// `LeyLineReliquaryExcelConfigData`, an artifact domain the pick (7624) may name by its `id`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LeyLineReliquaryRow {
+    pub id: u32,
+    pub dungeon_id: DungeonId,
+}
+
+impl Row for LeyLineReliquaryRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct LeyLineTables {
     pub schedules: Table<LeyLineScheduleRow>,
     pub levels: Table<LeyLineLevelRow>,
     pub dungeons: Table<LeyLineDungeonRow>,
     pub difficulties: Table<LeyLineDifficultyRow>,
+    pub reliquaries: Table<LeyLineReliquaryRow>,
     /// Empty when the pack has no `Server/LeyLineFight.json`.
     pub fights: Table<LeyLineFightRow>,
     /// Empty when the pack has no `Server/LeyLinePopularAvatar.json`.
@@ -113,18 +131,20 @@ impl LeyLineTables {
             levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             dungeons: super::activity::table(pack, DUNGEON_EXCEL, errors),
             difficulties: super::activity::table(pack, DIFFICULTY_EXCEL, errors),
+            reliquaries: super::activity::table(pack, RELIQUARY_EXCEL, errors),
             fights: super::activity::table(pack, FIGHT_OVERLAY, errors),
             popular_avatars: super::activity::table(pack, POPULAR_AVATAR_OVERLAY, errors),
             reliquary_drops: super::activity::table(pack, RELIQUARY_DROP_OVERLAY, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 7] {
+    pub(crate) fn row_counts(&self) -> [usize; 8] {
         [
             self.schedules.len(),
             self.levels.len(),
             self.dungeons.len(),
             self.difficulties.len(),
+            self.reliquaries.len(),
             self.fights.len(),
             self.popular_avatars.len(),
             self.reliquary_drops.len(),
@@ -192,5 +212,15 @@ mod tests {
 
         assert_eq!((first.id, first.dungeon_id), (1, Some(DungeonId(20003))));
         assert_eq!((fourth.id, fourth.dungeon_id), (4, None));
+    }
+
+    #[test]
+    fn a_reliquary_row_reads_its_id_and_domain() {
+        let json = r#"{"AOCJHDDLALO": 5, "OLMJNCMJGJH": true, "dungeonId": 5123,
+            "iconHash": [15075311727752402843, 17252423111337900232], "id": 3}"#;
+
+        let row: LeyLineReliquaryRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.dungeon_id), (3, DungeonId(5123)));
     }
 }

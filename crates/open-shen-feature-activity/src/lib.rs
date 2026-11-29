@@ -18,6 +18,7 @@ pub mod expedition;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
+pub mod gcg_pve;
 pub mod group_bundle;
 mod handlers;
 pub mod hide_and_seek;
@@ -140,6 +141,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_take_all_score_reward);
     r.on_request(handlers::on_banner_clear);
     r.on_request(handlers::on_select_avatar_card);
+    r.on_request(ley_line::on_set_reliquary);
     r.on_notify(handlers::on_play_open_anim);
     op::register(r);
     sign_in::register(r);

@@ -687,13 +687,13 @@ fn spend_op_bonus(_: &mut World, _: Entity, rolls: Rolls) {
 }
 
 /// A checked claim cost; a primogem claim also spends today's resin purchase.
-struct ClaimPayment {
+pub(super) struct ClaimPayment {
     token: CostToken,
     purchase: bool,
 }
 
 /// Primogems cost today's resin purchase price, refused once the day's purchases are spent.
-fn check_claim_cost(
+pub(super) fn check_claim_cost(
     world: &World,
     player: Entity,
     cost: ClaimCost,
@@ -707,7 +707,7 @@ fn check_claim_cost(
     Ok(ClaimPayment { token, purchase })
 }
 
-fn pay_claim(world: &mut World, player: Entity, payment: ClaimPayment) {
+pub(super) fn pay_claim(world: &mut World, player: Entity, payment: ClaimPayment) {
     pay(world, payment.token);
     if payment.purchase {
         resin::count_purchase(world, player);
