@@ -1219,9 +1219,10 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
   `GCG_ARENA_SCHEDULE_INACTIVE` with none open. `challenge_finish_info` and `look_back_info`
   stay empty, and so do the detail's `character_card_list` (7.2 2) and its two unplaced
   counts: what fills them is not recovered. The detail's `schedule_end_time` is the schedule
-  row's `endTime` in unix seconds, as official 3.4 sends a schedule's configured end time; the
-  7.2 arena page counts down to it and reads 0 as "This event has finished" (client recovery
-  under the 11-29 L29-7 entry). The start and cancel replies carry the same detail.
+  row's `endTime` in unix seconds. Official 3.4 has no card game arena, so sending the end time
+  as the row writes it is an agent pick; the 7.2 arena page counts down to it and reads 0 as
+  "This event has finished" (client recovery under the 11-29 L29-7 entry). The start and cancel
+  replies carry the same detail.
 - Login: after the roll over, `GCGArenaScheduleBriefInfoNotify` with `cur_schedule_id` (0 with
   none open) and `is_in_challenge`; `end_schedule_id` stays 0, not recovered.
 - History: `GCGGetArenaHistoryInfoReq` lists `history` oldest first, each with its schedule,
