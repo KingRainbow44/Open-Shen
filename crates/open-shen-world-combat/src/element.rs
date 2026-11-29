@@ -76,6 +76,7 @@ impl ReactionType {
     pub const CRYSTALLIZE_ELECTRIC: Self = Self(29);
     pub const CRYSTALLIZE_ICE: Self = Self(30);
     pub const FROZEN_BROKEN: Self = Self(31);
+    pub const OVERDOSE: Self = Self(33);
     pub const OVERDOSE_ELECTRIC: Self = Self(34);
     pub const OVERDOSE_GRASS: Self = Self(35);
     pub const OVERGROW_MUSHROOM_FIRE: Self = Self(36);
