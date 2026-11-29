@@ -132,11 +132,19 @@ the avatar save part and the avatar login notifies.
   echoing the avatar id and element type; the Training Guide's
   `BatchGetGameplayRecommendationReq`, answered `SUCC` with the request echoed and each entry
   refused `AVATAR_ID_ERROR` (official 3.4 with no recommendation config).
-- `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not),
-  `renamed_by_quest`, `rename_by_quest` (the trimmed name), `notify_renames`
-  (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the `ItemRenameAvatarReq`
-  handler with `check_item_rename` and `rename_with_item` (official order, one rename item paid,
-  the item rename audit closed); no audit, cooldown or reset.
+- `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not, with its
+  pending `RenameAudit`), `renamed_by_quest`, `rename_by_quest` (the trimmed name),
+  `notify_renames` (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the
+  `ItemRenameAvatarReq` handler (a running cooldown answers `AVATAR_RENAME_IN_CD` with `cd_time`)
+  with `check_item_rename` (official order, `AVATAR_RENAME_IN_AUDIT` while one waits) and
+  `rename_with_item` (one rename item paid, then parked for a verdict or set at once).
+- `rename_audit.rs`: The item rename audit: `RenameCooldown` (official `updateAvatarRenameCoolDown`
+  over `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`), the switch (`[game.audit]` on and the row's audit
+  fail mail), the parked audit with `SubmitRenameAudit`, `on_audit_result` (the verdict, a fail
+  mailing the rename item back as a `SendKeyedMail` keyed by the audit, or granting it without
+  the mail id), the login auto fail after `CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR` whatever the
+  switch and the inappropriate name reset, `ResetReason`, `ResetOutcome` and `reset` (official
+  `resetAvatarRename` and its mails).
 - `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
   `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
   `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)

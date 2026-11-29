@@ -299,11 +299,14 @@ message OfflineOp {
     SendMailOp send_mail = 4;                    // 065: item-carrying system mail
     AuditResult audit_result = 5;                // 054
     ChargeBack charge_back = 6;                  // 055
+    AvatarRenameAuditResult avatar_rename_audit_result = 7;  // 056
+    ResetAvatarRename reset_avatar_rename = 8;               // 056
   }
 }
 message GrantItems {
   repeated open_shen.common.ItemCount items = 1;
   uint32 reason = 2;              // the ActionReason the grant is logged under
+  uint32 item_limit_type = 3;     // the ItemLimitType the grant counts against, 0 none (055)
 }
 message SendMailOp { MailBody mail = 1; }   // 036's MailBody, items included
 message AuditResult {
@@ -317,6 +320,14 @@ message ChargeBack {
   uint32 amount = 2;
   uint32 reason = 3;              // ActionReason
 }
+message AvatarRenameAuditResult {
+  uint32 rename_id = 1;
+  string name = 2;                // the name the verdict is about
+  bool pass = 3;
+}
+message ResetAvatarRename { uint32 avatar_id = 1; ResetAvatarRenameReason reason = 2; }
+// Official `ResetAvatarRenameReason`, each prefixed RESET_AVATAR_RENAME_REASON_.
+enum ResetAvatarRenameReason { NONE = 0; IP_BLACK_LIST = 1; QUEST_AUDIT = 2; ACTIVE = 3; }
 ```
 
 `offline_op.proto` is a persisted message, so 010's lock file covers it as it covers `save.proto`:
@@ -331,7 +342,7 @@ depends on `open-shen-common` (010) for the import.
 #[repr(u32)]
 pub enum OfflineOpKind {
     GrantItems = 1, GcgSettle = 2, FurnitureMakeHelp = 3, SendMail = 4, AuditResult = 5,
-    ChargeBack = 6,
+    ChargeBack = 6, AvatarRenameAuditResult = 7, ResetAvatarRename = 8,
 }
 
 impl OfflineOpKind {
@@ -381,9 +392,10 @@ the matching `OfflineOpKind` variant, in the same change (agent). Numbers are ne
 `SendMail` (4) carries the system mails that hold items (first-login and overflow mails), so they
 survive a multi outage; its body is 065's and the mailbox insert 036's. `AuditResult` (5) carries
 a moderation verdict on a nickname or signature (054's `on_result`), and `ChargeBack` (6) a
-currency debt (055's `charge_back`); 035's admin API appends both. Handlers live in the game
+currency debt (055's `charge_back`); 035's admin API appends both, and the item rename verdict
+(7) and the rename reset (8) of 056's `rename_audit.rs`. Handlers live in the game
 binary, which calls the owning crate's plain function (074's settle, 075's help, 054's audit
-result, 055's charge back), and are registered through
+result, 055's charge back, 056's rename verdict and reset), and are registered through
 `GameBuilder::offline_op(OfflineOpKind, OfflineOpHandler)` (022); a kind registered twice fails
 the build. `SendMail` is a handoff kind (`OfflineOpKind::is_handoff`) and registers no handler,
 since a handler is synchronous and cannot wait on multi: the game's apply closure answers it

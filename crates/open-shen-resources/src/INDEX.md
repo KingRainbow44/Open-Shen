@@ -59,11 +59,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/ability/predicate.rs`: `ConfigPredicate` with `PredicateKind` and `PredicateParams`
   (the 16 Stage 1 `By*` predicates, the four hit ones and 7.2's heal tag check, nested ones parsed), `ActionTarget`, `RelationalOperator`,
   `RelationType` and `HasShieldType`.
-- `binout/ability/site.rs`: `Site`, `Sites` (with each ability and modifier's mixin list) and
-  the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
-  action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
-  order for types and fields 3.4 lacks, and `AttackReviveEnergyMixin`'s `fireEffectActions` map
-  as one list in key order (the 7.2 client numbers it, 3.4's server did not).
+- `binout/ability/site.rs`: `Sites` by local id, 3.4 member order (`OBFUSCATED_MEMBERS` renames),
+  then 7.2 keys; `AttackReviveEnergyMixin`'s `fireEffectActions` map is one list in key order.
 - `binout/ability_group.rs`: `AbilityGroupTable`, every `BinOutput/AbilityGroup/**` group by
   name (a name in two files keeps the first in path order), `AbilityGroup` (target type and
   `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
@@ -182,7 +179,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `IrodoriFlowerThemeRow` (keyed by `themeId`), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp` and `ley_line`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, the `irodori_flower_themes`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -399,7 +396,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `genRandTaskIdByContentType` (`task_of_content`).
 - `excel/region_search.rs`: 069's `RegionSearchRow` and `RegionSearchCondRow`, both files
   optional.
-- `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest) and
+- `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
+  server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
@@ -516,6 +514,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   day 0 or a repeated row fails the load, and an action no reader runs keeps its name; the
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail,
   score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
+- `server/activity_item_limit.rs`: `ActivityItemLimits`, official `NewActivityItemLimitExcelConfig`'s
+  reward limit type by activity type (`reward`, official `getRewardItemLimitType`, `NONE` for a
+  type without a row) from the optional `Server/NewActivityItemLimit.json` (`activityType`,
+  `rewardItemLimitType`, the unread `dropItemLimitType` and `avatarLimitType`); a type listed
+  twice fails the load.
 - `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries; also the

@@ -265,6 +265,8 @@ message AdminOp {
     AuditResult audit_result = 16;      // appended as an offline op
     ChargeBack charge_back = 17;        // appended as an offline op
     ClockOp clock = 18;                 // the region's sdk setting
+    AvatarRenameAuditResult avatar_rename_audit_result = 19;  // appended as an offline op
+    ResetAvatarRename reset_avatar_rename = 20;               // appended as an offline op
   }
 }
 
@@ -513,8 +515,11 @@ created later never receive the mail (036's official filter).
 `AuditResult` is the endpoint the operator's moderation service calls with its verdict on a
 nickname or signature (054: the outbound audit callout only acknowledges, and the verdict comes
 back as this offline op, so an offline or moved player still gets it). The service holds a token
-with `admin.player.audit` and calls `RunOp` with `audit_result`. `ChargeBack` takes a currency's
-item id and an amount and leaves `reason` 0; 055's handler takes it even past zero into debt.
+with `admin.player.audit` and calls `RunOp` with `audit_result`, or with
+`avatar_rename_audit_result` for an item rename (056); `reset_avatar_rename` clears a set
+avatar name under `admin.player.rename`, both appended as offline ops. `ChargeBack` takes a
+currency's item id and an amount and leaves `reason` 0; 055's handler takes it even past zero
+into debt.
 
 Calendar entries: `set_calendar_entries` sends one `SetCalendarEntriesReq` to partition 0;
 multi sets each entry's `origin` to operator and replaces an entry with the same kind and id.
@@ -636,6 +641,8 @@ pub fn check_grant(held: &PermissionSet, granted: &PermissionSet, current: &Perm
 | quest report | `command.questreport` (058, the console's `quest-report --live` node) |
 | clock | `command.time` (034's `time`) |
 | moderation verdict (`audit-result`) | `admin.player.audit` |
+| item rename verdict (`rename-audit-result`) | `admin.player.audit` |
+| rename reset (`rename-reset`) | `admin.player.rename` |
 | charge-back | `admin.player.chargeback` |
 | dead-letter list, show | `admin.offline_op.read` |
 | dead-letter replay | `admin.offline_op.replay` |
@@ -810,11 +817,16 @@ message RunOpRequest {
     Announce announce = 18; SendMail send_mail = 19; GrantProduct grant_product = 20;
     UnlockMap unlock_map = 21; Godmode godmode = 22; QuestReport quest_report = 23;
     AuditResult audit_result = 24; ChargeBack charge_back = 25;
+    AvatarRenameAuditResult avatar_rename_audit_result = 26;
+    ResetAvatarRename reset_avatar_rename = 27;
   }
 }
 message QuestReport { bool json = 1; uint32 main_id = 2; }
 message AuditResult { enum Kind { KIND_UNSPECIFIED = 0; NICKNAME = 1; SIGNATURE = 2; }
   Kind kind = 1; string content = 2; bool pass = 3; }
+message AvatarRenameAuditResult { uint32 rename_id = 1; string name = 2; bool pass = 3; }
+message ResetAvatarRename { enum Reason { REASON_UNSPECIFIED = 0; IP_BLACK_LIST = 1;
+  QUEST_AUDIT = 2; ACTIVE = 3; } uint32 avatar_id = 1; Reason reason = 2; }
 message ChargeBack { uint32 currency = 1; uint32 amount = 2; }   // currency: its item id
 message UnlockMap {}
 message Godmode { bool on = 1; }
@@ -1009,6 +1021,8 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
   player unlockmap <uid>
   player godmode <uid> (on|off)
   player audit-result <uid> (nickname|signature) <content> (pass|fail)
+  player rename-audit-result <uid> <rename_id> <name> (pass|fail)
+  player rename-reset <uid> <avatar_id> (ip-black-list|quest-audit|active)
   player charge-back <uid> <currency> <amount>                     currency: its item id
   player ban <uid> [--until RFC3339] [--reason R]
   player unban <uid>
@@ -1106,7 +1120,7 @@ Unit tests:
   `the_guard_refuses_a_node_the_caller_does_not_hold`,
   `the_guard_refuses_a_subtree_the_caller_holds_only_partly`,
   `the_guard_lets_any_caller_add_denials`, `a_forced_quest_also_needs_the_force_node`,
-  `audit_result_and_charge_back_need_their_admin_nodes_without_others`,
+  `offline_ops_need_their_admin_nodes_without_others`,
   `each_dead_letter_command_needs_its_own_node`, `proto_remap_and_schema_load_need_separate_nodes`,
   `a_star_minus_admin_set_refuses_every_admin_op`.
 - `transport/admin/clock.rs`: `set_shift_and_reset_give_the_new_offset`,

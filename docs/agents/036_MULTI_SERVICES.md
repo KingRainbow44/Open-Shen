@@ -503,6 +503,7 @@ pub struct Mail {
     pub attachment: Attachment,
     pub collect: CollectState,
     pub source: MailSource,
+    pub item_limit: ItemLimitType,         // MailBody.item_limit_type, NONE for most mails
 }
 pub struct MailItem { pub item_id: ItemId, pub count: u32, pub level: u32, pub promote_level: u32 }
 pub enum Importance { Normal, Starred }
@@ -535,10 +536,10 @@ impl Mailbox {
     pub fn insert_from_op(&mut self, seq: u64, mail: NewMail, now: UnixMillis, caps: &MailCaps)
         -> Result<Option<MailId>, MailError>;
     pub fn update(&mut self, op: MailUpdate, ids: &[MailId]) -> Vec<MailId>;   // ids changed
-    /// Marks unclaimed, unexpired mails `Claiming(request)` and returns their items, merged by
-    /// item id; mails already `Claiming` are returned again with their own request id.
-    pub fn claim(&mut self, ids: &[MailId], now: UnixMillis, request: OfflineOpRequestId)
-        -> Claim;
+    /// Marks unclaimed, unexpired mails `Claiming`, one claim (and one request id drawn from
+    /// `next_request`) per item limit type, ascending; items merged by item id.
+    pub fn claim(&mut self, ids: &[MailId], now: UnixMillis,
+        next_request: impl FnMut() -> OfflineOpRequestId) -> Vec<Claim>;
     /// `Claiming` to `Claimed` once the append is confirmed.
     pub fn confirm(&mut self, request: OfflineOpRequestId);
     /// `Claiming` back to `Unclaimed` after a definite refusal.
@@ -547,7 +548,7 @@ impl Mailbox {
 
 pub enum MailUpdate { MarkRead, Star, Unstar, Delete }
 pub struct Claim { pub claimed: Vec<MailId>, pub items: Vec<MailItem>,
-                   pub request: OfflineOpRequestId }
+                   pub item_limit: ItemLimitType, pub request: OfflineOpRequestId }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum MailError {
@@ -583,6 +584,10 @@ Rules (agent unless cited):
 - `Delete` skips mails whose attachment is `Unclaimed` and starred mails; skipped ids are absent
   from the reply.
 - Claiming a collectible mail sets `Collected`, as `takeMailAttachment` does.
+- A claim splits by the mails' item limit type, as `takeMailAttachment` checks and grants each
+  mail under its own type: one `Claim`, request id and `GrantItems` op (its `item_limit_type`
+  set) per type. `pending_claims` regroups by request id, so a claim left `Claiming` keeps its
+  type. The cap checks are the game's (065 `check_claim`).
 - A confirmed claim marks the mail read unless it is starred, as `takeMailAttachment` does. A
   claim that makes a mail `Collected` then leaves it unread with no expiry (`expire_time`
   `u32::MAX`), as `takeMailAttachment` does; built with collectible mails, in `confirm` after the
@@ -621,6 +626,7 @@ message MailBody {
   repeated MailAttachment items = 3;   // at most 20 from admin, 50 from a game
   uint32 expire_days = 4;              // 0: the template's expireDays or mail.default_expire_days
   MailImportance importance = 5;
+  uint32 item_limit_type = 6;          // the ItemLimitType a claim counts against, 0 none (055)
 }
 // multi.proto (package open_shen.transport) from here on
 message SendMailReq {
@@ -763,9 +769,10 @@ Mail slice shapes and picks (agent, from slice B):
   014's `offline_op_trimmed_request` (0010) until the player purge, so a claim resent by the
   retry task or after a restart answers `DUPLICATE` with the original seq. No multi-only fix is
   sound: multi cannot tell its own trimmed op from another op the game trimmed after it.
-- A claim that confirmed some of its mails while another of its appends was refused or left
-  unsettled answers `{ claimed, seq, op }` for what it confirmed; it fails only when it
-  confirmed nothing.
+- A claim any of whose appends was refused or left unsettled fails, even when another append
+  confirmed its mails, as official answers a claim one of whose checks fails (065). The game's
+  lost-claim path then refetches the mailbox and lists the offline ops, so a confirmed grant
+  still applies (agent; until 11-28 it answered `{ claimed, seq, op }` for what it confirmed).
 - A grant the retry task settles is pushed as `OfflineOpNotify { uid, seq }` on
   `game::PUSH_OFFLINE_OP` (015 step 2), next to the `NewMailNotify`.
 - A global send whose save reply was lost (a broker failure) still drops the cached list and
@@ -1591,7 +1598,8 @@ and the offline op subjects (time paused):
 - `a_publish_keeps_the_layouts_block`, `an_update_by_its_owner_sets_the_copy_flag`,
   `an_update_of_an_unknown_or_unowned_code_is_refused`
 - `a_mailbox_loaded_with_a_claiming_mail_joins_the_retry_set`
-- `a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed`
+- `a_claim_over_two_item_limit_types_appends_one_grant_per_type`
+- `a_claim_that_settles_part_of_its_mails_answers_the_failure`
 - `a_mail_over_a_limit_is_answered_with_its_retcode_so_the_op_parks`
 - `a_revoked_global_mail_id_is_never_handed_out_again_after_a_restart`
 - `a_global_mail_whose_save_reply_is_lost_is_still_announced`
@@ -2053,3 +2061,15 @@ MP-56 (two partitions).
     holds under MP-45, MP-47, MP-50 and MP-52 to MP-56, where their state lives (MP-52's
     cross-server friend request is ticked there; none was run in this task). The list now names
     the catalogue features.
+- [11-28-2026] (20:26:34) `feat/feature-mail-item-limit-types`: `MailBody.item_limit_type` (6),
+  stored on `Mail` and `NewMail` and round-tripped through `MailBin`; `Mailbox::claim` makes one
+  claim per item limit type (`a_claim_takes_one_request_per_item_limit_type`), and `grant_op`
+  sets `GrantItems.item_limit_type` (`a_claim_grants_under_the_item_limit_type_the_mail_was_sent_with`),
+  as official `takeMailAttachment` grants each mail under its type (065). Said seen failing on a
+  `todo!()` stub first, but the branch's commits hold no stub, so the history shows only the
+  finished tests. No in-game check of its own (065's FEA-72).
+- [11-28-2026] (20:48:04) Review fixes, same branch: a claim any of whose appends fails now fails
+  whole (rules above; `a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed` becomes
+  `a_claim_that_settles_part_of_its_mails_answers_the_failure`), and
+  `a_claim_over_two_item_limit_types_appends_one_grant_per_type` pins a mixed claim's two appends.
+  Neither was seen failing first. No in-game check of its own (065's FEA-72).

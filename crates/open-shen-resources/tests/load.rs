@@ -2312,6 +2312,38 @@ fn the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes() {
 }
 
 #[test]
+fn the_columbina_moon_timer_combat_exit_site_matches_the_7_2_client_invoke() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let skill = resources
+        .ability()
+        .configs
+        .get("Avatar_Columbina_ElementalArt")
+        .unwrap();
+    let at = |config, action| LocalId::ModifierMixin {
+        modifier: 7,
+        mixin: 2,
+        config,
+        action,
+    };
+    let type_at = |local_id: LocalId| match skill.sites.get(local_id.encode()) {
+        Some(Site::Action(action)) => action.type_name.0.to_string(),
+        Some(Site::Mixin(mixin)) => mixin.type_name.0.to_string(),
+        other => panic!("{local_id:?}: {other:?}"),
+    };
+
+    assert_eq!(LocalId::decode(1084), Some(at(0, 0)));
+    assert_eq!(LocalId::decode(4_228_156), Some(at(1, 2)));
+    assert_eq!(type_at(at(0, 0)), "AvatarCombatMixin");
+    assert_eq!(type_at(at(0, 1)), "SendEffectTrigger");
+    assert_eq!(type_at(at(1, 2)), "SendEffectTrigger");
+}
+
+#[test]
 fn the_hookwalker_hold_charge_lists_take_the_3_4_member_order() {
     let Some(config) = real_pack() else {
         return;

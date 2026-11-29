@@ -12,6 +12,7 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_core`.
 - `proto/save.proto`: Save messages `BasicCompBin`, `ProfileBin`, `ContentAuditBin`,
   `ResinRecordBin`, `AvatarCompBin`, `AvatarBin` (its weapon and artifact guids), `SkillCdBin`,
+  `AvatarRenameBin` with `AvatarRenameAuditBin`, `RenameCooldownBin`,
   `EquipAffixCdBin`, `DepotBin`, `TrialAvatarBin` (trial id, grant and granting sub quest only),
   `ItemCompBin`, `DeleteBatchesBin`, `ItemLimitRecordBin`, `ItemLimitCountBin`, `StackBin`,
   `WeaponBin`,
@@ -33,7 +34,8 @@ the shared `PlayerEvent` and the player-to-world intents.
   `GadgetChainLevelChanged`, `DungeonFinished` and `LoggedIn`),
   `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
-  `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`, `SendMail`,
+  `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`,
+  `SubmitRenameAudit`, `SendMail`, `SendKeyedMail` (appended under a caller's dedup key),
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.
 - `src/item/`: The `player-core/items` part, indexed in `src/item/INDEX.md`.
 - `src/lib.rs`: `PLUGIN`.

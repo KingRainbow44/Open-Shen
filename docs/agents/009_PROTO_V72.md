@@ -252,10 +252,11 @@ entity ids, moves 22 top-level `define.proto` messages to the new base file
 - Carrying an entity id: `AbilityGadgetInfo`, `ClientGadgetInfo`, `CurVehicleInfo`,
   `EntityMoveInfo`, `PlayTeamEntityInfo`, `SceneEntityInfo`, `SceneFishInfo`, `SceneWeaponInfo`,
   `ScreenInfo`, `ServantInfo`, and their 18 entity id fields take `(open_shen.entity_id) = true`.
-  Two more ids the name patterns miss are marked through the port's hand list:
-  `SceneMonsterInfo.attack_target_id` and the keys of `SceneEntityAiInfo.ai_threat_map`, with
-  their client-side sources `EvtSetAttackTargetInfo.attack_target_id` and
-  `AiThreatInfo.ai_threat_map`, each read as an entity id by hk4e-sources.
+  Two more ids the name patterns miss are marked by hand in `define_base.proto`:
+  `SceneMonsterInfo.attack_target_id` and the keys of `SceneEntityAiInfo.ai_threat_map`. Their
+  client-side sources `EvtSetAttackTargetInfo.attack_target_id` and `AiThreatInfo.ai_threat_map`
+  are marked through the port's hand list, which also lists the two `define_base.proto` fields
+  but only checks them. hk4e-sources reads each as an entity id.
 - Shared types referring to a moved one, since a shared file cannot import a base file:
   `AbilityAppliedAbility`, `AbilitySyncStateInfo`, `EntityAuthorityInfo`, `SceneAvatarInfo`.
 
@@ -909,10 +910,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     "Only renames remain" held only for the compared messages.
   - Overrides: `SceneAvatarInfo.cand_skill_depot_id_list` 30 is gone (open question 3), so v72
     leaves it out; the `CurVehicleInfo` pair names AstaPS as its source.
-  - Base: `SceneMonsterInfo.attack_target_id`, `EvtSetAttackTargetInfo.attack_target_id` and the
-    `ai_threat_map` keys of `SceneEntityAiInfo` and `AiThreatInfo` are marked through the hand
-    list; the lock does not change. The shift-21 test moved into the v70 crate, so the default
-    `cargo test --workspace` runs it.
+  - Base: `EvtSetAttackTargetInfo.attack_target_id` and the `ai_threat_map` keys of
+    `AiThreatInfo` are marked through the hand list; `SceneMonsterInfo.attack_target_id` and the
+    keys of `SceneEntityAiInfo.ai_threat_map` are marked by hand in `define_base.proto`, which the
+    port only checks. The lock does not change. The shift-21 test moved into the v70 crate, so
+    the default `cargo test --workspace` runs it.
   - Gap summary: 1202 base fields absent (the dropped override), other counts unchanged. The
     compiler counts 1141 absent fields and 602 missing commands for v72.
   - Not taken: the port's masked `PlayerEnterSceneNotify` drops for v65, v66 and v70 and the v72

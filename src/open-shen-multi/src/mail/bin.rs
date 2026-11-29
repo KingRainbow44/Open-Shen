@@ -6,7 +6,7 @@ use open_shen_common::proto::{
 };
 use open_shen_data::OfflineOpRequestId;
 use open_shen_protobuf::Message;
-use open_shen_types::UnixMillis;
+use open_shen_types::{ItemLimitType, UnixMillis};
 
 use super::global::{GlobalMail, GlobalMailId};
 use super::mailbox::{
@@ -74,6 +74,7 @@ impl Mail {
             content: self.content.clone(),
             items: self.items.iter().map(MailAttachment::from).collect(),
             importance,
+            item_limit_type: self.item_limit.0,
             ..MailBody::default()
         };
         let (attachment, claim_request) = match self.attachment {
@@ -152,6 +153,7 @@ impl Mail {
             attachment,
             collect,
             source,
+            item_limit: ItemLimitType(body.item_limit_type),
         })
     }
 }
@@ -227,6 +229,7 @@ mod tests {
             let mail = NewMail {
                 content: text("hi"),
                 source,
+                item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
                 ..new_mail(vec![MailItem {
                     level: 3,
                     ..item(201, 2)
@@ -240,8 +243,8 @@ mod tests {
             .unwrap();
         mailbox.update(MailUpdate::Star, &[id(1)]);
         mailbox.update(MailUpdate::MarkRead, &[id(2)]);
-        mailbox.claim(&[id(2)], NOW, request(99));
-        mailbox.claim(&[id(3)], NOW, request(98));
+        mailbox.claim(&[id(2)], NOW, || request(99));
+        mailbox.claim(&[id(3)], NOW, || request(98));
         mailbox.confirm(request(98));
         mailbox.global_cursor = 70;
         mailbox.globals_above_cursor.insert(77);
