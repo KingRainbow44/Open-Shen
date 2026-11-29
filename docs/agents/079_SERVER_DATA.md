@@ -4048,7 +4048,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the fight scripts' logic beyond what the notifies show and the drop
   weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
   value's rule are full.
-- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
+- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`. `[11-29-2026]`
+  round 6: 21710's owner and player list and the exit dialog's requests.
 - `[11-29-2026]` 083 (`feat/resources-theater-stygian-overlays`): three server resources, each
   absent meaning empty. `Server/LeyLineFight.json`, one row per boss of a season and difficulty,
   keyed by (`scheduleId`, `difficultyId`, `levelConfigId`): `{"scheduleId", "difficultyId",
@@ -4077,8 +4078,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the replies and `weight` the replies that gave an item. The uint32 at 4 against the items gives
   whether one request pays several claims, and the refusals (14286 to 14288, 14290) give the
   claim's own rules.
-- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`. `[11-29-2026]`
-  round 6: 21710's owner and player list and the exit dialog's requests.
 
 ### Hide and seek reply command ids
 

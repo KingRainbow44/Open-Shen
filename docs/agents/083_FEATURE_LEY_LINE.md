@@ -726,11 +726,6 @@ server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
     and `DHABIHPMOAH.DGJAPCHJMLN` (0x15122CDA0) with `stack` 4, press the exit button and read
     the module's `HJMKDFPEIPP` (the context); then, once 21710 is mapped and sent, trace the
     dialog's confirm (`DHABIHPMOAH.DEDCMIKCBCJ`, 0x15121ADF0, the client's send) to name the
-    request.
-15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
-    resident info (13), which this server sends only once a domain is picked, without the list;
-    official fills both. Until an in-game
-    check settles it, an empty list in a confirm is not refused as stale (agent pick).
     request. Answered in part (round 6, static, the 7.2 client's metadata usages naming each
     dialog option's callback): `GBGNGIMADJM` (0x15291EB00) reads the owner as 21710's `owner_uid` at
     0x68 against the player's uid and the stage at 0x60. For the owner in `BATTLE` the dialog
@@ -758,6 +753,10 @@ server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
     `GGALLPHJMBL` (1139) and `LAKJFOKFHHC` (8502) with `stack` 2; log 21710's stage, owner and
     player list (`HJMKDFPEIPP`) before the press. The handler that fires after each option
     pairs it, and the scene loaded next says what the option does.
+15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
+    resident info (13), which this server sends only once a domain is picked, without the list;
+    official fills both. Until an in-game
+    check settles it, an empty list in a confirm is not refused as stale (agent pick).
 16. The artifact claim (22026, answered by 9785). Answered in part (claim round): it pays from
     the picked domain's rows of `Server/LeyLineReliquaryDrop.json`, keyed by the same
     `LeyLineReliquary` id 7624 carries, priced as the domain's statue, and refuses with no rows
