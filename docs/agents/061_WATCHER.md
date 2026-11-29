@@ -1101,8 +1101,8 @@ achievements) under the feature each proves:
   reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
   `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
   `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); the other 51 wait on
-  their plays (Progress, 11-26 17:00, 11-27 20:41 and 11-28 00:02). Blocked on those plays, most
-  on their requests' 7.2 command ids or server data (062).
+  their plays (Progress, 11-26 17:00, 11-27 20:41, 11-28 00:02 and 20:17). Blocked on those
+  plays, most on their requests' 7.2 command ids or server data (062).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -2677,3 +2677,29 @@ achievements) under the feature each proves:
     world-home the home galleries and world-group `GroupEventHooks`; mechanicus still refuses
     its build and kill stages, so `MECHANICUS_KILL_MONSTER` and `MECHANICUS_DIFFICULT_EQ` stay.
   - `ACTIVITY_SCORE_EXCEED_VALUE`: `add_score` still has no caller (062 Progress 11-27 22:13).
+- [11-28-2026] (20:17:08) QST-181 on `feat/player-watcher-owner-kinds`: each kind whose owner is
+  built, read against its official watcher class and every official call raising its event, then
+  against its reporter on main. All seven already report as official, so no code changed:
+  - `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363): `addScoreWithLimit` raises the amount actually added
+    below the limit, `addProgress` of 0 does nothing, and the refreshable watcher takes the held
+    score only at 0 progress, as `add_score` and its refresh do. Its producers, the hide and seek
+    and lan V3 boat settles (official's only two `addScoreWithLimit` callers), are still not on
+    main (062 Progress 11-27 22:13), so it waits on them.
+  - `CHESS_REACH_LEVEL` (FEA-366): `addExp`, from `addVirtualItem` alone, raises one
+    `ChessLevelUpEvent` with the new level per add that changed it, as `add_exp` does.
+  - `TREASURE_SEELIE_DONE_REGION` (FEA-365): `onChestOpenEvent` raises it once the active
+    region's last listed chest opens, then rechecks the conds; its only other caller is GM
+    `finishRegionByGm`, not built. `closeContent` at settle raises nothing.
+  - `HOME_DO_PLANT` (HOM-108): once per paid `HomePlantSeedReq`; its only other caller is the
+    test GM `TEST_TRIGGER_WATCHER`, not built.
+  - `KILL_MONSTERS_WITHOUT_VEHICLE` (QST-263): `Monster::onDie` raises it to each hate list player
+    with no current vehicle after its weekly boss event; p0 the monsters, p1 the groups (row
+    1200522 fills only p1).
+  - `RAND_TASK` (QST-269): `finishRandTask` raises `RandTaskFinishEvent` to each player paid under
+    the cap, after the drop and the reward count.
+  - `UNLOCK_SPECIFIC_FORGE_OR` (FEA-100): `unlockForgeByFormula` and `unlockForgeByQuest` raise it;
+    the refreshable watcher recounts its listed forges. No 7.2 forge row unlocks by quest (43
+    `FORGE_UNLOCK_FORMULA`, 18 `FORGE_UNLOCK_NONE`).
+  - The 51 battle pass activity kinds: feature-activity's commits since 15:14 add only the score
+    reward claims and the card game PvE type, neither of which raises one, so all 51 still wait as
+    11-28 00:02 lists them. QST-181 now names only what waits and on what.
