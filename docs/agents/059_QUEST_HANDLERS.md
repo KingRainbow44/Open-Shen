@@ -3014,3 +3014,32 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   (`PLAYER_HAVE_AVATAR` to `PLAYER_TEAM_NOT_CONTAINS_AVATAR`, in `0x1485F5340`, 10 KiB) were not
   decompiled in this batch. Static trace wanted: those five cases, and which table the lookup
   under param 1 walks. Nothing built.
+- [11-29-2026] (12:35:00) QST-286 test run L29 on `fix/player-quest-content-conds-l29`, design.
+  - L29-4: `PARENT_QUEST_STATE_EQUAL` (`content/quest.rs`, `Recovered`) is built from its
+    `QUEST_STATE_EQUAL` sibling with `params[0]` a main and `params[1]` a `ParentQuestState` code
+    (0 none, 1 finished, 2 failed, 3 canceled): `Set(1)` on the new
+    `ContentEvent::ParentQuestState { main, state }`, which `emit_parent_state` queues as a main
+    finishes, fails or is canceled (only steps naming that main are tried, as for quest states),
+    and a refresh to 1 while the main's record holds the state. The 11-20 question stays open for
+    one case only: a main with no record (never accepted, or failed and dropped) reads as no state,
+    so `[main, 0]` against it never moves (60214 and 7700003, client recovery); a live record
+    reads 0 and a finished one 1, which settles all 17 `[main, 1]` uses. The gate no longer
+    blocks on the type, so 602 can start and stall at 60214 while 70102 was never accepted.
+  - L29-5 needs no change: official 3.4's `refreshProgress` sets `NOT_UNLOCKED_RECIPE` to 1 while
+    no listed recipe is learned, its `isParamMatch` never matches, and 3.4's 4001503 row (as the
+    pack's `failCondComb`) is `LOGIC_OR`, so a player missing any of the three recipes fails
+    4001503 at its start into 4001520, and 4001530 waits on the recipes. The check was wrong.
+  - L29-8 needs no content change: `scene::enter_my_home_world` is right, but the teapot entry
+    logs the player into the home world, whose login rollback (058) accepts the rewind step
+    7165401 again unforced; with 7165404 unfinished after a forced accept the step left the book
+    before the entry (the realm's `QuestListNotify` lacked it). Official 3.4 resets a target with
+    no begin exec in place (3.4's 7165401 has none), so this is 058's kept begin exec deviation,
+    not a content bug. The check now finishes 7165404 first.
+  - Lead note, 400809 `TEAM_DEAD`: official `CommonMiscs::evaluateLogicComb` reads `LOGIC_NONE`
+    as AND (its `default:`), as the 11-21 human answer has it, and 3.4 to 4.0 hold no row for
+    400809, so its three contents stay ANDed. The comb is 079 "Quest accept data" (11-29 line).
+  - Tests, against `todo!()` stubs: `parent_quest_state_equal_moves_on_its_main_reaching_the_state`,
+    `parent_quest_state_equal_reads_a_live_or_finished_parent_and_never_an_absent_one`
+    (`content/quest.rs`), `a_main_finishing_finishes_a_step_waiting_on_its_parent_state` and
+    `a_step_on_an_already_finished_parent_finishes_as_it_starts` (`content.rs`, harness main 976
+    in 76045's shape). In-game: QST-286's reworded checks for the three contents and `TEAM_DEAD`.

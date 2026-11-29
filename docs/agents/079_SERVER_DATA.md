@@ -1195,6 +1195,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] plan 080 (human answer 2026-11-28): a row rebuilt from a recording is now
   `source: Captured`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
   read `Captured`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
+- [11-29-2026] plan 059 (L29 note): 400809 (main 4008) finishes on `FINISH_PLOT` 400809,
+  `TEAM_DEAD` and `LEAVE_SCENE_RANGE` with no `finishCondComb` in the 7.2 data or the seed, and
+  official 3.4 has no row for it, so it reads AND and a team wipe alone moves only its counter.
+  Recoverable per step as for B7: one counter's `QuestProgressUpdateNotify` (down, 4955) with a
+  `QuestListUpdateNotify` (down, 24303) finishing 400809 in the same burst means `LOGIC_OR`.
 
 ### Post-3.4 quest, talk and watcher server types
 

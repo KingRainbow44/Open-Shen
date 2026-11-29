@@ -248,6 +248,18 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   schedule request is 28600, not 26854 (the replay list request), so the server never decoded it
   and no 27786 reply filled the page. v72 now maps `GCGGetArenaScheduleInfoReq` to 28600 (009,
   074, 11-29 L28-5 entries). Tests: GCG-102.
+- [ ] **L29-4** (fixed for rerun) 7604502 never finished as main 76098 did:
+  `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` had no handler. It is recovered from its
+  `QUEST_STATE_EQUAL` sibling, moved by a main's state change and read at the start; a main never
+  accepted stays unread (059, 11-29 entry). Tests: QST-286.
+- [ ] **L29-5** (fixed for rerun) 4001503 failed at its accept. The check was wrong: official 3.4
+  reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
+  `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
+  waits on them. The check now follows that branch. Tests: QST-286.
+- [ ] **L29-8** (fixed for rerun) A forced 7165401 got no progress on entering the realm. The check
+  was wrong: the realm entry is a home world login, whose rollback accepts the rewind step 7165401
+  again unforced and drops it while 7165404 is unfinished. The check now finishes 7165404 first.
+  Tests: QST-286.
 
 ## 2. Unbuilt work
 
@@ -621,7 +633,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
-- [ ] prerequisite (a handler for the 18 post-3.4 contents 059 leaves unbuilt, or QST-260's roguelike activity): QST-286 (test)
+- [ ] prerequisite (a handler for the 17 post-3.4 contents 059 leaves unbuilt, or QST-260's roguelike activity): QST-286 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
 - [ ] prerequisite (a kind that raises an activity score, and pack 2.xx+ carrying `Server/NewActivityItemLimit`): FEA-234 (test)
 - [ ] prerequisite (a mail carrying limit type 7: investigation rewards never mail, and admin's mail sends no type): FEA-72 (test)
