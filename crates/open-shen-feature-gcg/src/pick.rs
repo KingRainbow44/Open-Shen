@@ -1726,15 +1726,15 @@ mod tests {
         let ctx = harness.ctx(2);
 
         let chosen = on_select(&mut harness.world, &ctx, select(vec![pick]));
-        let repeated = on_select(&mut harness.world, &ctx, select(vec![pick, pick]));
+        let oversized = on_select(&mut harness.world, &ctx, select(vec![pick, pick]));
 
         assert_eq!(Retcode(chosen.retcode), Retcode::SUCC);
         assert_eq!(chosen.cur_pick_list, [pick]);
         assert_eq!(
-            Retcode(repeated.retcode),
+            Retcode(oversized.retcode),
             Retcode::GCG_PICK_SELECT_PARAM_ERROR
         );
-        assert_eq!(repeated.cur_pick_list, [pick]);
+        assert_eq!(oversized.cur_pick_list, [pick]);
     }
 
     #[test]
