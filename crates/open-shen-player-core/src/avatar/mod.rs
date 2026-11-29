@@ -16,6 +16,7 @@ pub mod rename;
 pub mod rename_audit;
 mod skill;
 mod skin;
+mod strengthen;
 pub mod trial;
 
 use std::collections::BTreeMap;
@@ -56,6 +57,7 @@ pub use skin::{
     AvatarFashion, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId, check_trace,
     check_wear_skin, set_trace, unlock_trace_effect, unlock_weapon_skins, wear_skin,
 };
+pub use strengthen::{strengthen_point, strengthen_point_data};
 pub use trial::{DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId};
 
 /// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
