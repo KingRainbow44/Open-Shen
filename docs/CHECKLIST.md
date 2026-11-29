@@ -228,6 +228,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official 3.4, and under `recompute_damage` its copy also takes his ability layer, so the
   resonance's ATK counts as on the 7.2 client (q336 assumed; 042, both 11-29 entries).
   Tests: CMB-152.
+- [ ] **L28-3** (fixed for rerun) The Stygian Onslaught page lists (8055 and 5027) never reached
+  the client at login: activity 5269's login hook sent them, a fresh login drops every login
+  hook's sends, and a relog sent them before `PlayerDataNotify`, where the 7.2 client drops them.
+  The login burst now sends both at rank 2300 after the schedule and the activity login hook sends
+  nothing; the trial dungeon index notify moved to the burst the same way (083 and 062, 11-29
+  entries). Tests: FUT-12, PRO-308.
 
 ## 2. Unbuilt work
 

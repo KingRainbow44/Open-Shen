@@ -3358,7 +3358,9 @@ message TrialAvatarDetailBin { repeated uint32 passed = 1; repeated uint32 recei
   index on the dungeon (official `dungeon_to_trial_map`), not on the context's index: the 7.2
   rows give each index its own dungeon, so both agree.
 - `TrialAvatarInDungeonIndexNotify` (7.2 27918), official `PlayerTrialAvatarComp::onLogin`: a
-  login hook of the game seam (`seam/trial_avatar.rs`) sends it to a player whose current scene
+  login burst hook of the game seam (`seam/trial_avatar.rs`, rank 3200, the component's
+  construction index; L28-3: a login hook's send lands before `PlayerDataNotify` on a relog and
+  is dropped on a fresh login) sends it to a player whose current scene
   still holds the `TrialAvatar` context, with that context's index. Only a relogin to a held
   player can stand in such a scene (a fresh login has no scene yet); the entry that follows
   resumes outside the dungeon, as 041's `Resume` does. Official sends it nowhere else, so a plain
@@ -5344,3 +5346,9 @@ most need an operator calendar entry, set through admin:
   the client before `GCGSettleNotify` (official sends state notifies first); `GcgPveBestKept` is
   gone. `is_gcg_pve_mode_open` is sent true, the client's value before the block was sent.
   Tests seen failing first. GCG-103's settle check now expects the first win's rows; not run.
+- [11-29-2026] (06:13:28) L28-3 on `fix/feature-activity-ley-line-login-burst`: a send from the
+  activity login hook (any kind's `on_login`, or an `on_start` or `on_settle` it runs) is dropped
+  by `send_to`, as a fresh login drops it anyway and a relog would send it before
+  `PlayerDataNotify`; winter camp's info resend at a login race start goes out with
+  `GetActivityInfoRsp` instead. `TrialAvatarInDungeonIndexNotify` moved from a login hook to the
+  burst at rank 3200 ("Trial avatar activity"). In-game check under PRO-308, not run.

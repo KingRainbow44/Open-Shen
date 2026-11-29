@@ -383,8 +383,8 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 - **Login and refresh.** The kind's `detail` is a `LeyLineChallengeDetailInfo` at field 90:
   which of its fields carry the records is open question 4, so round 1 sets none of fields 2 to
   14. From the domain pick round a saved pick sets the resident info (13) with only the domain at
-  9; with no pick the detail stays empty. The kind's `on_login` sends the popular-character list
-  notify (8055) empty. Overlay round: 8055 carries the current season's `avatarIds` from
+  9; with no pick the detail stays empty. The login burst sends the popular-character list
+  notify (8055) empty (L28-3 fix: from feature-activity's burst rank 2300, after the schedule). Overlay round: 8055 carries the current season's `avatarIds` from
   `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it, and the kind's
   `on_start` and `on_daily_refresh` send it too, so a record opening mid-session (level up,
   daily refresh, calendar change) and a new day both get the current list. `ActivityKind` has no
@@ -432,9 +432,17 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   as open: which domains official lists in 5027 is server-side (079), and the flag every row sets
   is not read. No season is needed, and the pick outlives the season, as the detail it rides
   does.
-- **Open list (5027, q334 assumed).** The kind's `on_login` and `on_start` send
+- **Open list (5027, q334 assumed).** The login burst and the kind's `on_start` send
   `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
-  id at 9, the same set 7624 accepts; `on_daily_refresh` does not. The resident info still goes
+  id at 9, the same set 7624 accepts; `on_daily_refresh` does not.
+- **Page lists at login (L28-3 fix).** A send from a `Login` hook never reaches the 7.2 client: a
+  fresh login drops every login hook's sends, and on a relog they land before `PlayerDataNotify`,
+  where the client drops them. So feature-activity's `send_to` drops what its login hook sends
+  (an `on_start` of a record opening at login included), the kind has no `on_login`, and the
+  burst hook `notify_page_lists` sends 8055 then 5027 at rank 2300, after the schedule, for an
+  opening record of type 5701. A record opening mid-session still sends both from `on_start`.
+  Tests: the login hook sends neither and the burst both, on a login, a relog and a login that
+  opens the record; with no opening record the burst sends neither. The resident info still goes
   out only once a pick is saved, so the client's auto-pick (a resident info with no domain) never
   fires and the player picks on the page: an always-present empty resident info would put the
   popular list's other source in play (open question 15). The login send also lands before the
@@ -858,3 +866,8 @@ server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
   priced as the domain's statue and paid from `Server/LeyLineReliquaryDrop.json` (open question
   16). Not built: 22026's field 4, 9785's fields 1 and 12, and the claim's level, trial, repeat
   and difficulty refusals.
+- [11-29-2026] (06:13:28) L28-3 fix on `fix/feature-activity-ley-line-login-burst`: 8055 and 5027
+  go out from the login burst (`notify_page_lists`, rank 2300 after the schedule) instead of the
+  kind's `on_login`, which is gone; feature-activity's `send_to` drops what its login hook sends,
+  so an `on_start` at login sends nothing either ("Page lists at login"). Tests seen failing on
+  `todo!()` first. In-game check under FUT-12, not run.
