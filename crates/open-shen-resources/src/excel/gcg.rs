@@ -810,6 +810,13 @@ pub enum GcgFestivalMode {
     Unknown,
 }
 
+impl GcgFestivalMode {
+    /// The rule sets Open Shen runs; multi refuses a game of any other, matching its match.
+    pub const fn is_built(self) -> bool {
+        matches!(self, Self::Paimon)
+    }
+}
+
 /// `ActivityGCGFestivalExcelConfigData`: the rule set of one Heated Battle Mode schedule.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

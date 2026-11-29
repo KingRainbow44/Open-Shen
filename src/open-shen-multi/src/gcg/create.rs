@@ -431,6 +431,30 @@ mod tests {
     }
 
     #[test]
+    fn duel_mode_runs_exactly_the_festival_modes_resources_call_built() {
+        let modes = [
+            GcgFestivalMode::None,
+            GcgFestivalMode::Paimon,
+            GcgFestivalMode::CostReduction,
+            GcgFestivalMode::Fast,
+            GcgFestivalMode::Pick,
+            GcgFestivalMode::RushPick,
+            GcgFestivalMode::Abc,
+            GcgFestivalMode::Unknown,
+        ];
+
+        for mode_type in modes {
+            let game = GcgGameRow {
+                mode_type,
+                ..GcgGameRow::default()
+            };
+            let runs = duel_mode(&game).is_ok();
+            let built = mode_type == GcgFestivalMode::None || mode_type.is_built();
+            assert_eq!(runs, built, "{mode_type:?}");
+        }
+    }
+
+    #[test]
     fn init_waits_for_the_rules_init_timeout() {
         let tables = tables();
         let catalog = CardCatalog::load(&tables).unwrap();

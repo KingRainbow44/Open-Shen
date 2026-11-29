@@ -1,11 +1,8 @@
 //! Heated Battle Mode (7.2 `GCG_FESTIVAL`): which game a festival match plays.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{GcgFestivalMode, GcgTables};
+use open_shen_resources::GcgTables;
 use open_shen_types::Retcode;
-
-/// Keep in sync with multi's `duel_mode`, which refuses a game of any other rule set.
-const BUILT_MODES: [GcgFestivalMode; 1] = [GcgFestivalMode::Paimon];
 
 /// Filled by the game seam; until then no Heated Battle Mode is open.
 #[derive(Resource, Clone, Copy)]
@@ -43,7 +40,7 @@ fn festival_game(tables: &GcgTables, open: Option<u32>, match_id: u32) -> Result
 
     let open_row = open.and_then(|schedule| tables.festivals.get(schedule));
     let mode = open_row
-        .filter(|row| row.match_id == match_id && BUILT_MODES.contains(&row.mode_type))
+        .filter(|row| row.match_id == match_id && row.mode_type.is_built())
         .map(|row| row.mode_type);
     let game = mode.and_then(|mode| tables.games.iter().find(|game| game.mode_type == mode));
 
@@ -53,7 +50,7 @@ fn festival_game(tables: &GcgTables, open: Option<u32>, match_id: u32) -> Result
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgFestivalRow, GcgGameRow, Table};
+    use open_shen_resources::{GcgFestivalMode, GcgFestivalRow, GcgGameRow, Table};
 
     use super::*;
 
