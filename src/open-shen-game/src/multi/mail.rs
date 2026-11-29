@@ -23,7 +23,7 @@ use open_shen_transport::proto::{
     AppendOfflineOpReq, AppendResult, OfflineOp, SendMail as SendMailOp, SendMailReq, offline_op,
 };
 use open_shen_transport::{BrokerError, Context, FailStatus};
-use open_shen_types::{ItemCount, ItemId, Retcode, RewardId, Uid};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, RewardId, Uid};
 use tracing::{debug, error, warn};
 
 use super::{ServerCalls, calls};
@@ -119,12 +119,9 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
         .get_resource::<MailSettings>()
         .cloned()
         .unwrap_or_default();
-    for mail in overflow_mails(&settings, &intent.items, intent.reason) {
-        let body = MailBody {
-            item_limit_type: intent.item_limit.0,
-            ..mail_body(&mail)
-        };
-        queue(world, intent.uid, send_mail_op(body), None);
+    let mails = overflow_mails(&settings, &intent.items, intent.reason, intent.item_limit);
+    for mail in mails {
+        queue(world, intent.uid, send_mail_op(mail_body(&mail)), None);
     }
 }
 
@@ -359,6 +356,8 @@ fn first_login_mail(mail: &FirstLoginMail) -> OutgoingMail {
         items,
         expire_days: mail.expire_days,
         importance: MailImportance::Normal,
+        reason: ActionReasonType::NONE,
+        item_limit: ItemLimitType::NONE,
     }
 }
 
@@ -409,6 +408,8 @@ fn mail_body(mail: &OutgoingMail) -> MailBody {
         items: mail.items.iter().map(attachment).collect(),
         expire_days: mail.expire_days.unwrap_or_default(),
         importance,
+        item_limit_type: mail.item_limit.0,
+        reason_type: mail.reason.0 as u32,
         ..MailBody::default()
     }
 }
@@ -510,7 +511,23 @@ mod tests {
                 .collect(),
             expire_days: Some(7),
             importance: MailImportance::Normal,
+            reason: ActionReasonType::NONE,
+            item_limit: ItemLimitType::NONE,
         }
+    }
+
+    #[test]
+    fn a_mail_body_carries_the_reason_and_item_limit_its_claim_grants_under() {
+        let mail = OutgoingMail {
+            reason: ActionReasonType::ACTIVITY_COND,
+            item_limit: ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD,
+            ..outgoing(&[(104_001, 3)])
+        };
+
+        let body = mail_body(&mail);
+
+        assert_eq!(body.reason_type, ActionReasonType::ACTIVITY_COND.0 as u32);
+        assert_eq!(body.item_limit_type, 1509);
     }
 
     fn queued_mail_op() -> OfflineOp {
@@ -696,7 +713,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_overflow_mail_keeps_the_item_limit_type_of_its_grant() {
+    async fn an_overflow_mail_keeps_the_item_limit_type_and_reason_of_its_grant() {
         let (mut harness, _multi) = logged_in(&[]).await;
         let overflow = SendOverflowMail {
             uid: Uid(UID),
@@ -715,7 +732,9 @@ mod tests {
         let Some(offline_op::Op::SendMail(send)) = op.op else {
             panic!("a SendMail op expected, got {op:?}");
         };
-        assert_eq!(send.mail.unwrap().item_limit_type, 56);
+        let mail = send.mail.unwrap();
+        assert_eq!(mail.item_limit_type, 56);
+        assert_eq!(mail.reason_type, ActionReasonType::GM.0 as u32);
         harness.shutdown().await;
     }
 

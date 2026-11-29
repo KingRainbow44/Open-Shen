@@ -14,6 +14,7 @@ use super::init::CreatureLevel;
 use super::recalc::refresh;
 use crate::guard::{HpGuards, PileSlot};
 use crate::life::Life;
+use crate::recompute::creature_level;
 
 /// Official `Gadget::init` sets `LIFE_ALIVE` only from this much HP.
 const MIN_ALIVE_HP: f32 = 0.01;
@@ -137,9 +138,7 @@ pub fn init_gadget_props(
 
 /// The creator's props without its ability layer (official unbuffed `getFightPropValueMap`).
 fn creator_bases(world: &World, creator: Entity, level: u32) -> (Vec<(FightProp, f32)>, u32) {
-    let level = world
-        .get::<CreatureLevel>(creator)
-        .map_or(level, |creator_level| creator_level.0);
+    let level = creature_level(world, creator).unwrap_or(level);
     let Some(props) = world.get::<FightProps>(creator) else {
         return (Vec::new(), level);
     };
@@ -162,7 +161,8 @@ mod tests {
 
     use super::*;
     use crate::props::Layer;
-    use crate::props::testing::sources;
+    use crate::props::testing::{sources, with_base};
+    use crate::recompute::DamageHooks;
     use crate::testing::Scene;
 
     const LEAVES: GadgetId = GadgetId(70220001);
@@ -405,6 +405,28 @@ mod tests {
         );
         let guards = scene.world.get::<HpGuards>(gadget).unwrap();
         assert!(guards.lock_hp.is_set());
+    }
+
+    #[test]
+    fn a_creator_property_gadget_takes_an_avatar_creators_level() {
+        let attack = GadgetCombatProperty {
+            use_creator_property: true,
+            ..ore_property()
+        };
+        let mut scene = scene(&[("Attack", attack)]);
+        let base: &[(FightProp, f32)] =
+            &[(FightProp::BaseHp, 900.0), (FightProp::BaseAttack, 19.5)];
+        let avatar = scene.avatar(with_base(base));
+        scene.world.resource_mut::<DamageHooks>().avatar_level = Some(|_, _| Some(6));
+        let gadget = scene.world.spawn_empty().id();
+        let attack_row = row(PLAIN, "Attack");
+
+        init_gadget_props(&mut scene.world, gadget, &attack_row, 1, Some(avatar));
+
+        assert_eq!(
+            scene.world.get::<CreatureLevel>(gadget),
+            Some(&CreatureLevel(6))
+        );
     }
 
     #[test]

@@ -566,13 +566,14 @@ fn effigy_tables() -> EffigyTables {
         challenge_id: EFFIGY_CHALLENGE,
         difficulty: ChallengeDifficulty::Hard,
         monster_level: 69,
+        ..EffigyDifficultyRow::default()
     };
     let condition = |id, condition_type, condition_param1, pools: &[u32]| EffigyConditionRow {
         id,
         condition_type,
         condition_param1,
         condition_param2: pools.to_vec(),
-        exclusive_id: 0,
+        ..EffigyConditionRow::default()
     };
     let conditions = vec![
         condition(TIME_PICK, EffigyConditionType::TimeLimit, 300, &[]),
@@ -613,6 +614,7 @@ fn slab_tables() -> SlabTables {
         condition_type: SlabConditionType::Limit,
         condition_param1: 600,
         exclusive_id: 1,
+        ..SlabConditionRow::default()
     };
     let camp = SlabCampRow {
         id: 33,

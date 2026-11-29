@@ -9,7 +9,7 @@ use open_shen_resources::{
     GivingGroupRow, GivingMethod, GivingRow, GivingType, QuestCond, QuestCondType, QuestContent,
     QuestExec, Table,
 };
-use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, Uid};
 use tracing::debug;
 
 use crate::cond::CondCx;
@@ -335,7 +335,10 @@ fn take_back(world: &mut World, player: Entity, giving: u32) -> Result<(), Retco
         .into_iter()
         .map(|(item, count)| ItemCount { item, count })
         .collect();
-    let reason = ActionReason::new(ActionReasonType::GIVING_TAKE_BACK);
+    let reason = ActionReason::limited(
+        ActionReasonType::GIVING_TAKE_BACK,
+        ItemLimitType::GIVING_TAKE_BACK,
+    );
     grant_with_stack_limit(world, player, &items, reason);
     Ok(())
 }

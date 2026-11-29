@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use open_shen_types::{
     ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId, SceneType,
@@ -73,7 +73,8 @@ use crate::excel::mail::MailRow;
 use crate::excel::matching::{DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, EnvAnimalGatherRow, EnvAnimalWeightRow, MonsterAffixRow,
-    MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow,
+    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRow,
+    MonsterSpecialNameRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -112,7 +113,7 @@ use crate::server::group_link_default::set_default_activate;
 use crate::server::item_limit::{ItemLimits, item_limits};
 use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
-use crate::server::role_combat_act::RoleCombatActRow;
+use crate::server::role_combat_act::{RoleCombatActRollRow, RoleCombatActRow};
 use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
 use crate::server::viewpoint_oneoff::ViewpointOneoffs;
@@ -312,6 +313,7 @@ const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
+const MONSTER_RELATIONSHIP_EXCEL: &str = "ExcelBinOutput/MonsterRelationshipExcelConfigData.json";
 const MONSTER_SPECIAL_NAME_EXCEL: &str = "ExcelBinOutput/MonsterSpecialNameExcelConfigData.json";
 const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
@@ -393,6 +395,7 @@ const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
+const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
 const ITEM_LIMIT_OVERLAY: &str = "Server/ItemLimit.json";
 const OUTPUT_CONTROL_LIMIT_OVERLAY: &str = "Server/OutputControlLimit.json";
@@ -543,6 +546,7 @@ pub struct MonsterTables {
     /// File order; official keeps the first row of an `envType`.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
     pub captures: Table<CaptureRow>,
+    pub drop_tag_limits: MonsterDropTagLimits,
 }
 
 #[derive(Debug, Default)]
@@ -648,6 +652,8 @@ pub struct RoleCombatTables {
     pub avatar_configs: Table<RoleCombatAvatarConfigRow>,
     /// The optional `Server/RoleCombatAct.json`, keyed by season, difficulty and act index.
     pub acts: MultiTable<RoleCombatActRow>,
+    /// The optional `Server/RoleCombatActRoll.json`, keyed by season, difficulty and act index.
+    pub act_rolls: Table<RoleCombatActRollRow>,
 }
 
 /// Statues, offerings, explore points, city reputation and the handbook (plan 069).
@@ -1262,6 +1268,13 @@ impl MonsterTables {
         let mut load = AreaLoad::new(pack);
         let monsters: Vec<MonsterRow> = load.rows(MONSTER_EXCEL);
         warn_unknown(MONSTER_EXCEL, &monsters, MONSTER_UNKNOWN);
+        let relationships = load.rows(MONSTER_RELATIONSHIP_EXCEL);
+        let drop_tag_limits =
+            MonsterDropTagLimits::from_rows(MONSTER_RELATIONSHIP_EXCEL, relationships)
+                .unwrap_or_else(|error| {
+                    load.errors.push(error);
+                    MonsterDropTagLimits::default()
+                });
         let tables = Self {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
@@ -1276,6 +1289,7 @@ impl MonsterTables {
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
             env_animal_weights: load.rows(ENV_ANIMAL_WEIGHT_EXCEL),
             captures: load.read_table(CAPTURE_EXCEL),
+            drop_tag_limits,
         };
         load.finish(tables)
     }
@@ -1504,14 +1518,19 @@ impl TowerTables {
 impl RoleCombatTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let acts = load.optional_rows(ROLE_COMBAT_ACT_OVERLAY);
+        let acts = unique_act_levels(ROLE_COMBAT_ACT_OVERLAY, acts).unwrap_or_else(|error| {
+            load.errors.push(error);
+            Vec::new()
+        });
+
         let tables = Self {
             schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
             avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
-            acts: MultiTable::from_rows(
-                ROLE_COMBAT_ACT_OVERLAY,
-                load.optional_rows(ROLE_COMBAT_ACT_OVERLAY),
-            ),
+            acts: MultiTable::from_rows(ROLE_COMBAT_ACT_OVERLAY, acts),
+            act_rolls: load.optional_table(ROLE_COMBAT_ACT_ROLL_OVERLAY),
         };
+
         load.finish(tables)
     }
 
@@ -1520,8 +1539,33 @@ impl RoleCombatTables {
             self.schedules.len(),
             self.avatar_configs.len(),
             self.acts.len(),
+            self.act_rolls.len(),
         ]
     }
+}
+
+/// The overlay's key is the act's with its `levelId`; a level listed twice for one act is refused.
+fn unique_act_levels(
+    path: &str,
+    rows: Vec<RoleCombatActRow>,
+) -> Result<Vec<RoleCombatActRow>, PackError> {
+    let mut seen = HashSet::new();
+    for (index, row) in rows.iter().enumerate() {
+        // `MultiTable` drops these with a warning, so they are no act's repeat.
+        if row.key() == Default::default() {
+            continue;
+        }
+        let key = (row.key(), row.level_id);
+        if !seen.insert(key) {
+            return Err(PackError::DuplicateKey {
+                path: path.to_owned(),
+                row: index,
+                key: format!("{key:?}"),
+            });
+        }
+    }
+
+    Ok(rows)
 }
 
 impl ExplorationTables {

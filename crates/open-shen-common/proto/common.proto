@@ -57,6 +57,7 @@ message MailBody {
   uint32 expire_days = 4;            // 0: the template's expireDays or mail.default_expire_days
   MailImportance importance = 5;
   uint32 item_limit_type = 6;        // the ItemLimitType a claim counts against, 0 none
+  uint32 reason_type = 7;            // the ActionReasonType a claim grants under, 0 mail attachment
 }
 
 enum MailAttachmentState {

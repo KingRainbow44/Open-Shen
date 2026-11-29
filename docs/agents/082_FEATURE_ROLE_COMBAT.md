@@ -42,7 +42,10 @@ and the coin prop. Round 2 adds the act team, the start fight and stage quit req
 changes with 7853 and the act settle's field 677. Round 3 loads the act table
 `Server/RoleCombatAct.json` and enters an act's dungeon from it (see "Progress"). Round 4 moves the run past
 act 1, pays each won act's coin from the act table, fields the act team and refuses the
-Theater's dungeons in co-op. Rewards, rentals, cards and settings are later rounds.
+Theater's dungeons in co-op. The overlay round rolls each act's level at the cast pick from
+`Server/RoleCombatActRoll.json`. Rewards, rentals, cards and settings are later rounds.
+Theater's dungeons in co-op. Round 6 handles the client's back to rest request (29278) and maps the
+act settle's extra targets (677's field 5). Rewards, rentals, cards and settings are later rounds.
 
 ## The client module
 
@@ -222,16 +225,48 @@ support character): every Theater character is a mirror of a source, like the to
   Nothing on that path, nor anywhere in the module, builds `PlayerQuitDungeonReq` or
   `PlayerEnterDungeonReq`, so the client does not leave the act on its own after 21673. 20120 sets
   the surrender page's pending flag (shown on event 474) and carries the run-end summary; the
-  request that asks for it was not found.
-- **Act end page buttons.** Again 4559, leave 4666, reset 25643, refresh cast 614, check end
-  20463, back trace 27539 (after a confirm dialog), next act or back to rest 666 or 29278; on
-  the enter page, review 7683, support 21938, perform 29957 or 2740. None is built yet.
+  request that asks for it was not found. Round 6: event 474 is `LevelLoadFinish` (the 7.2 notify
+  enum names its members). The run-end summary page (`DHEJKKMDIGJ`, view
+  `MonoRoleCombatSurrenderPage`: medal, difficulty, round reached, stars, rewards) is built in one
+  place only, the module's `OnNotify` (0x149D70290, call at 0x149D7063B), on a level load into
+  the lounge (dungeon type 84, `DUNGEON_ROLE_COMBAT_REST`) while 20120's flag is set; the same
+  level load clears the flag wherever it lands. So the summary shows only when the server sends
+  20120 and then moves the player into the lounge; a 20120 followed by a move to the big world
+  drops it silently. The 7.2 layout gives 20120 a retcode at 13, which fits it being a reply.
+- **Act end page buttons.** Round 6 (static): the act end page (`ANAIFNODCHN`, view
+  `MonoRoleCombatStageEndPage`) binds each button its view names (`get_btnCheckEnd` and the
+  others) in `BindViewCallbacks` (0x14BD784B0), and the 7.2 client's metadata usages name each
+  callback: `btnCheckEnd` sends 20463 (`LFOBIEPNOGG`), `btnAgain` 4559 (`DEHCFLEGGIL`),
+  `btnResetStage` 25643 (`EJEEAFOGEPE`), `btnRefreshAvatar` 614 (`IODBFDONLAK`), `btnBackTrace`
+  27539 (`JCPMHHLKHNH`, through a table helper's confirm), `btnAwayStage` 4666 while the run's
+  bool at 555 is set and 29278 otherwise (`BDBJOKIDEBL`; the apply stores 555 at the module's
+  0x1FB, 0x149D8045A). `btnNextStage` and `btnBackToRest` share `BEIBAFNCCPE` (0x14BD75D80):
+  with a next act picked on the page (0x284) both send 666 with it at 12; without one, next opens
+  a dialog and back to rest sends 29278. The page also counts down to a deadline (0x278) and,
+  when it runs out, sends 29278 once by itself (`UpdateView`, 0x14BD77520). The page is not the
+  only sender: the Theater module's 29278 sender (0x149D828D0) has 18 call sites, so 29278 is the
+  client's general way out of an act. Among them: the generic dungeon exit dialog (0x148B9ACE0)
+  sends 29278 instead of its own close path while the player stands in a `DUNGEON_ROLE_COMBAT`
+  dungeon (type 83), another page sends it once when its own deadline runs out (0x147520060), and
+  the season end (0x149D81A80) sends it. That one runs when an applied schedule replaces a
+  nonzero one: it posts notify 1808 (`RoleCombatScheduleEnd`), then inside an act sends 29278 at
+  once, and in the lounge (type 84) opens a dialog whose confirm (0x149D83740) and timer
+  (0x149D82890) both send it, so the client then expects to be moved out of the lounge. No
+  sender waits on a reply. On the enter page, review 7683, support 21938, perform 29957 or 2740.
+  Only 29278 is built (round 6).
 - **Act settle.** An act's fight ends in `DungeonSettleNotify` with field 677: the settle info
   (2 the act result `DNEGNBJNIHA`, 5 [] {10, 4 coin, 7 bool, 15 is_finish}, 3 []uint32,
   11 `avatar_guid_list`, 13 []uint64, 6 `difficulty_id`, 7 the coin, 9 an enum, 12 `use_time`,
   4 a bool, 14 a bool that skips the act end page, 15 uint32). The act result's own field 7 is
   its `difficulty_id`. 25787 carries the same act result on its own at 4 and only posts event
-  1817; no listener of 1817 was found in the Theater's pages, so 25787 is not sent yet.
+  1817; no listener of 1817 was found in the Theater's pages, so 25787 is not sent yet. Round 6:
+  1817 is `RoleCombatAllFinish` in the 7.2 notify enum, so 25787 is the run's all-finish notify.
+  The settle info's list at 5 is the act's extra targets (`MJKCKLKJGOD`, mapped as
+  `RoleCombatLevelTarget`): the act end page's target row (0x14BD76370) looks each
+  `RoleCombatExtraLevelTarget` id of the act up in that list by its 10, ticks the row by its 15
+  (`is_finish`) and shows its 4 (the coin's token) beside it, or a fixed text instead when its
+  bool at 7 is set; a target with no entry falls back to the row's own flag and value. The
+  current act's list at 13 has the same entry type. A target's count is not on the wire.
 - **Coin.** 7853 carries the coin with a reason: `INIT`, `LEVEL_REWARD`, `CARD_COST`,
   `CHANCE_EFFECT`, `GM`, `BONUS_REBATE`, `TAROT_LEVEL_REWARD`. `RoleCombatCoin` (player prop
   10053) is a separate player prop; how it relates to the in-run coin is open question 5.
@@ -291,6 +326,26 @@ entered); `waves` are the monsters the act spawned and `entries` a won act's set
 (the current act's field 13: key at 10, coin at 4) with the coin each paid, both optional and
 empty when absent. From round 4 a won act pays the sum of its row's `entries` coin; `waves`
 are loaded but not read yet.
+
+The overlay round adds `RoleCombatTables::act_rolls`, a `Table<RoleCombatActRollRow>` over the
+optional server resource `Server/RoleCombatActRoll.json` (absent: empty; `deny_unknown_fields`,
+a repeated key fails the load), one row per act of a season and difficulty with the levels it
+rolls from, weighted (`079#imaginarium-theater-acts-and-scenes`):
+
+```json
+[{"scheduleId": 31, "difficultyId": 127, "actIndex": 1,
+  "levels": [{"levelId": 901, "weight": 3}, {"levelId": 911, "weight": 1}]}]
+```
+
+A `Server/RoleCombatAct.json` level listed twice for one act now fails the load too. A row of
+either file whose `scheduleId` is 0 holds a difficulty two seasons share: both lookups take the
+run's season's rows first, then season 0's (q331 assumed).
+
+The Theater's rewards are the 7.2 client's own tables, not server-only: `RoleCombatReward`,
+`RoleCombatMedalReward` and `RoleCombatOneoffReward` point at `RewardExcelConfigData` rows, keyed
+by the season's reward group plus the round or medal count, not by difficulty. Nothing grants
+them yet: the request that takes a reward is not paired (open question 2), so no reward table
+is loaded.
 
 Round 4 reads the 7.2 dungeon excel's scrambled `NLDNHHFINMF` column as
 `DungeonRow::forbid_mp_type` (`DUNGEON_FORBID_MP_PLOT`, `DUNGEON_FORBID_MP_ACTIVITY` or absent),
@@ -360,7 +415,9 @@ team: Vec<AvatarId>,
 in_act: bool,
 ```
 
-and makes `CastSource` public for the game's seam. The round 4 review replaces `in_act` with
+and makes `CastSource` public for the game's seam. The overlay round adds the saved
+`levels: Vec<u32>`, the level the cast pick rolled for each act (act 1 first, 0 where nothing
+was rolled; empty in an older save). The round 4 review replaces `in_act` with
 the unsaved `fight: Fight`:
 
 ```rust
@@ -421,9 +478,15 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool;
 /// and (round 4 review) when one avatar has no cast slot, so the own team fights.
 pub fn act_team(world: &World, player: Entity) -> Vec<CastSource>;
 
-/// Round 4: the first row of the key naming a dungeon, the one entered and paid.
+/// Round 4: the first row of the key naming a dungeon, the one entered and paid. Overlay
+/// round: the row of the act's rolled level when it names a dungeon comes first.
 pub(crate) fn act_row<'a>(acts: &'a MultiTable<RoleCombatActRow>, run: &Run, act_index: u32)
     -> Option<&'a RoleCombatActRow>;
+
+/// Overlay round: one level per act with a row naming a dungeon, by weight, among the roll
+/// row's levels that have such a row; 0 for an act with none.
+pub(crate) fn roll_levels(acts: &MultiTable<RoleCombatActRow>,
+    rolls: &Table<RoleCombatActRollRow>, run: &Run, rng: &mut WorldRng) -> Vec<u32>;
 
 /// Round 4: the sum of the row's `entries` coin.
 pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64;
@@ -468,6 +531,17 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   the 312 that carries the new run, or with the refusal's retcode and nothing else. The difficulty
   open states 5017 and 6021 and a cast size per difficulty are not checked yet: the size column is
   unconfirmed.
+- **Overlay round: the act roll.** A cast pick that starts a run rolls a level for each act with
+  a row naming a dungeon (`roll_levels`, `WorldRng::pick_weighted`), act 1 up to the first act
+  without one, as the 7.2 run's level list arrives right after the pick
+  (`079#imaginarium-theater-acts-and-scenes`). An act rolls among its roll row's levels whose
+  `Server/RoleCombatAct.json` row names a dungeon (agent pick: a level that cannot be entered is
+  never rolled); weight 0 is never picked. The rolled levels are saved on the run, and
+  `act_row` takes the rolled level's row, so the entered dungeon, the paid coin, 312's act list
+  and its current act all follow the roll. An act with no roll row, no enterable rolled level, or
+  a rolled level whose row has since left the pack falls back to its first row naming a dungeon,
+  which is the behaviour before the roll: a pack without `Server/RoleCombatActRoll.json` keeps
+  it exactly, and so does a run from an older save.
 - **Act team.** 24372 answers 1375: `SUCC` for a team `check_fight_team` accepts, `FAIL` outside
   a run or for an empty, repeated or fifth slot, `CAN_NOT_FIND_AVATAR` for an avatar outside the
   cast. Round 4 keeps an accepted team on the run (saved; a refused one keeps the last), and no
@@ -572,6 +646,20 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   return point, the lounge when the act started there. Elsewhere nothing moves. The run is kept,
   as nothing says a quit ends it; feature-role-combat keeps its answer-only handler as the
   fallback for a build without world-dungeon.
+- **Back to rest (round 6).** 29278 (`RoleCombatBackToRestReq`, empty) is a notify to the server:
+  none of its senders (see "Act end page buttons") waits on a reply, and which Theater reply
+  official sends back, if any, is not paired. The game's seam handles it as 23111 does, without the
+  answer: in a `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit` as a client
+  quit, which takes them back into the lounge when the act started there; elsewhere nothing moves,
+  the lounge included, so a season end's 29278 from the lounge leaves the player there (open
+  question 28). The run is kept. 666 (the next act) and the page's other requests stay unanswered;
+  4666 is never sent while Open Shen leaves 555 unset.
+
+```rust
+/// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
+fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestReq);
+```
+
 - **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
@@ -635,9 +723,20 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 - Unit, follow-up: `level_list` and `cur_level` for a new run, a run on act 3, a finished run (one
   whose act still has a row too) and rows of another season or difficulty or missing an act; a won act's 312 carries act 1 finished and act 2
   current. Golden: 312 with the act list at 10 and the current act at 14.
+- Unit, overlay round: `roll_levels` picks only a weighted level whose row names a dungeon (weight
+  0 never, a level without an enterable row never), rolls each weighted level over many seeds,
+  and rolls nothing without roll rows or with another run's; `act_row` takes the rolled level's
+  row and falls back to the first for an unrolled or vanished level; `Run::rolled_level` by act
+  index; the save keeps the rolled levels and an older save has none. Through the registry: a cast
+  pick on a pack whose act 1 always rolls its second level saves it, 312 lists it as act 1 and
+  the current act, and `act_dungeon` names its dungeon. 017: the roll table's fixture row, its
+  absence, a repeated key and an unknown field; a repeated act level.
 - Unit, round 5: a valid cast pick is answered `SUCC`; a refused one with its refusal (a closed
   open state, an ended season, an unowned avatar, a run already going). Golden: 5533 with the
   retcode at 1.
+- Unit, round 6 (the game's seam, through the registry): 29278 after a won act entered from the
+  lounge heads back into the lounge and keeps the run on the next act; outside an act it moves
+  nothing. Golden: 29278 empty; 677 with one target at 5 (10, 4 and 15).
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -647,7 +746,7 @@ The 7.2 dump names only `RoleCombatSettleInfo` (and three of its fields: `avatar
 `use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677; every other Theater message is
 unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with the client
 reading that backs it. Every field number is read from the 7.2 client's own parser or writer, not
-from the obfuscated layouts (009). Base commands 1880 to 1888 and 1898; v72 goldens in
+from the obfuscated layouts (009). Base commands 1880 to 1888, 1898 and 1907; v72 goldens in
 `v72/tests/golden.rs`.
 
 | Base | 7.2 | Fields mapped (7.2 number) | Read from |
@@ -669,11 +768,16 @@ from the obfuscated layouts (009). Base commands 1880 to 1888 and 1898; v72 gold
 | `RoleCombatSettleInfo` | `LNHPNLGHINM` (`DungeonSettleNotify` 677) | `act_result` 2, `difficulty_id` 6, `coin_num` 7, `use_time` 12 | parser 0x14B6AB530 |
 | `RoleCombatActResult` | `DNEGNBJNIHA` | `difficulty_id` 7 | parser 0x148C370F0 (tag 56) |
 | `RoleCombatState`, `RoleCombatAvatarType` | `EJADLDCFKHO`, `JOCFDGNABEJ` | values 0 to 5, 0 to 3 | the 7.2 enums |
+| `RoleCombatBackToRestReq` (round 6) | 29278 `IAPLLHEHEDD` | empty | cmd id getter 0x15219EB90, sender 0x149D828D0 |
+| `RoleCombatSettleInfo` (round 6) | `LNHPNLGHINM` | `target_list` 5 | parser 0x14B6AB530 (tag 42) |
+| `RoleCombatLevelTarget` (round 6) | `MJKCKLKJGOD` | `coin` 4, `target_id` 10, `is_finish` 15 | writer 0x15252E0E0 (tags 32, 80, 120) |
 
 Left unmapped, since nothing built sends them: the run's fields 1, 6 to 9, 11 to 13, 15, 446 and
-555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13, the cast entry's uint32 at
-9, the pick's bool at 4, 7853's field 11, the settle info's 3, 4, 5, 9, 11, 13, 14 and 15, and the
-rest of the act result. The parser of `DEOJOFKEACJ` confirms every field number of the layout table
+555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13 (the same
+`RoleCombatLevelTarget`, read through a static codec whose tag was not read), the target's bool
+at 7, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's 3,
+4, 9, 11, 13, 14 and 15, and the rest of the act result. The parser of `DEOJOFKEACJ` confirms
+every field number of the layout table
 above.
 
 The run's field 1 is not the season: the apply checks a larger value with a lookup (0x152163B70)
@@ -685,7 +789,9 @@ that asks whether it is one of the current schedule's difficulty ids, so field 1
 The Theater's act scenes and their scripts, the dungeon each act enters, the monster roll per act,
 the opening coin, each act's coin and the rewards actually paid are only on the official server:
 `079#imaginarium-theater-acts-and-scenes`. The dungeon, scene, waves and coin entries per act land
-in `Server/RoleCombatAct.json`; a pack without it enters no act.
+in `Server/RoleCombatAct.json`; a pack without it enters no act. The levels each act rolls from
+land in `Server/RoleCombatActRoll.json`; without it each act enters its first row. The rewards
+are the client's tables, not server-only (see "Crate and data").
 
 ## In-game checks
 
@@ -704,7 +810,12 @@ finishing the run and a new cast pick starting at act 1, `rolecombat reset`, a r
 act leaving no copy in the character list, and a die retry keeping the copies. From the
 follow-up: the Theater page showing act 2 as the current act after winning act 1. From round 5:
 the cast pick check expects 5533 `SUCC` after 312 and the team confirm page moving on, and a
-refused pick's popup.
+refused pick's popup. From the overlay round (blocked: server data,
+`079#imaginarium-theater-acts-and-scenes`): on a pack carrying `Server/RoleCombatActRoll.json`
+rows for the season, the page shows each act's rolled level after the cast pick and the act
+entered is that level's.
+refused pick's popup. From round 6: the act end page's back to rest (and its countdown) taking the
+player from a won act back into the lounge.
 
 ## Open questions
 
@@ -715,6 +826,10 @@ refused pick's popup.
    send: 24372 and 1375, 29804 and 3556, 23111 and 21673. Answered (round 5): 5537 is answered
    by 5533, read from the team confirm page's notify (see "The client module"). The page's
    request lock is no evidence on its own: one lock type is cleared by 11 Theater replies.
+   Round 6: the act end page's requests are named by its buttons (see "Act end page buttons");
+   29278 needs no reply (its senders set no lock), and the replies to 20463, 4559, 4666, 25643,
+   614, 666 and 27539 are still unpaired. 7303's notify is `RoleCombatBackTrackPreview` (1796),
+   which makes it the likely answer to 27539, and 20120 the likely answer to 20463 (question 10).
 3. Assumed (q264): at login and on every run change. Whether official also sends it on opening
    the page is still open.
 4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 is a difficulty id of
@@ -731,7 +846,10 @@ refused pick's popup.
    does not name what they count. Live trace wanted: with a run going, trace those four getters
    (`KNHOHKIKNEC.IMMOCMJPAPK`, `CAPNMGCJLJC`, `KMNLNFEKIHA`, `KPCJPPEEEGM`, `stack` 8) and
    open the Theater page, the team page and the act end page; each call's stack names a script
-   that reads the field (the inlined reads above never call them).
+   that reads the field (the inlined reads above never call them). Round 6: 555 is stored at the
+   module's 0x1FB (0x149D8045A) and switches the act end page's away-stage button from 29278 to
+   4666; what sets it on official is not on the client. The apply also skips its "new" compares
+   while the module's byte at 0x39 is set, the byte 4666's sender sets (0x149D81910).
 5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
@@ -742,7 +860,13 @@ refused pick's popup.
    settle handler (0x149D704E5) and against 1 on the page that shows field 8 (0x14BD741A0). No
    read found in the module's or the Theater pages' code tests 2, so the state after a pick is
    not settled statically; a recording of an official run's 312 after a pick and after a won
-   act settles 6 and 9.
+   act settles 6 and 9. Round 6: the read against 3 at 0x149D704E5 is in the module's
+   `OnNotify` (0x149D70290) on `LevelLoadFinish`, not a settle handler: when the module's check
+   of the loaded scene's id (0x149D70F90) fails, a state other than `READY_ENTER_FIGHT` sets the
+   module's byte at 0x1FA, read nowhere this round. Static reads leave 6 where it was. Live trace
+   wanted: with a run going, hook `KNHOHKIKNEC.BGJDLDDMKOK` (the apply, 0x149D7F5A0) with `stack` 2 and log its argument's
+   field 5 (`DEOJOFKEACJ` instance offset 0x6C) on an official server's 312 after a cast pick,
+   after a won act, after a lost act and after the last act; the four values settle 6 and 9.
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -755,7 +879,10 @@ refused pick's popup.
    last act. Assumed (orchestrator, round 4 review): winning the last act with a row finishes the
    run (`AllFinish`, saved), 29804 then answers `FAIL` (official's answer for a finished run is
    not recovered), and a cast pick in the same season starts a fresh run on act 1. The state
-   after an ordinary won act is still open.
+   after an ordinary won act is still open. Round 6: 25787's notify is `RoleCombatAllFinish`
+   (1817), so official tells the client a run is over with 25787; nothing in the module listens
+   to 1817, and whether a lost act sends it is not on the client. Which of the act end page's
+   buttons show after a loss is decided in page code not read here.
 10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
     Round 2 builds no give-up; the stage quit (23111) is the only way out of an act, and from
     round 3 the server takes the player out on it. Round 5: matched by the pool handle each
@@ -768,7 +895,14 @@ refused pick's popup.
     request for it, but a shared lock pairs nothing. Live trace wanted: hook
     `KNHOHKIKNEC.IFLDAKKOCDG` (0x149D83C20) and `ANAIFNODCHN.LFOBIEPNOGG` (0x14BD73CF0) with
     `stack` 4 and press the act end page's give-up button; the hook that fires names the
-    request.
+    request. Round 6: 20463 is `btnCheckEnd`'s, the act end page's "check end" button (the view's
+    getter names it), and the summary 20120 carries opens only on a level load into the lounge
+    after it (see "Stage quit"), which fits 20463 ending the run, 20120 answering it and the
+    server then moving the player into the lounge, not to the big world, where the summary would
+    never show. That is still a reading: a shared lock pairs nothing, and whether official sends
+    20120 for any other end of a run is not on the client. The trace above stays wanted, now with
+    `KNHOHKIKNEC.HKNFLAGFAPN` (20120's handler, 0x149D78030) hooked too: press check end on an
+    official server and see whether 20120 follows 20463 and whether the lounge loads next.
 11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
     `Server/RoleCombatAct.json` when present. 7853's field 11: the 7.2 handler (0x149D787A0)
     never reads it, so the client holds nothing to recover; it stays unset (round 5).
@@ -847,7 +981,21 @@ refused pick's popup.
     value. Where that list comes from is not traced, and no 7.2 message carries the target type
     enum (`MKKPIGMAKGA`). How a target's progress reaches the client is not recovered: no
     Theater message names a target. The act's `[]uint32` at 6 is the likely carrier and
-    unproven. Not built.
+    unproven. Not built. Answered (round 6, static): the page's list at 0x250 is the act settle
+    info (`LNHPNLGHINM`, the page's field at 0x250), and the entries it walks are that info's
+    list at 5 (`MJKCKLKJGOD`): a target is reported by its id at 10, finished at 15, a coin at 4
+    shown beside it and a bool at 7 that swaps the coin for a fixed text. The current act's list
+    at 13 has the same entries. Only completion reaches the client, never the count, so the
+    server counts the reactions and sets `is_finish`; which client event lets it count one is
+    the open part (061's `ELEMENT_REACTION`). Mapped as `RoleCombatSettleInfo.target_list`;
+    nothing fills it yet.
+28. Open (round 6 review): where a 29278 from the lounge takes the player. The season end
+    (0x149D81A80, notify 1808) sends it from the lounge after a dialog or a timer and the client
+    then expects to be moved, but official 3.4 has no Theater, so there is no lounge quit to
+    copy. Leaving the lounge through 050's `quit` would return the player to the Theater's
+    entrance in scene 1004, where they entered it; whether official does that, or keeps the
+    player in the lounge for the next season, is not on the client. Not built: a 29278 from the
+    lounge moves nothing. A recording of a season end while standing in the lounge settles it.
 
 ## Follow-ups
 
@@ -959,3 +1107,29 @@ refused pick's popup.
   target lookup. Open questions 4, 6, 26 and 27 now say what that proves; nothing they leave
   open moved. The refusal tests check that no 312 goes out and test a run already going apart
   from a wrong difficulty.
+- [11-29-2026] (02:10:00) Overlay round on `feat/resources-theater-stygian-overlays`:
+  `Server/RoleCombatActRoll.json` loaded (`RoleCombatTables::act_rolls`), and a cast pick rolls
+  each act's level by weight among the levels with a row naming a dungeon, saved on the run
+  (`levels`), so the entered act, its coin and 312 follow the roll; without rows nothing changes.
+  A `Server/RoleCombatAct.json` level listed twice fails the load. The Theater's rewards are
+  the client's tables (`RoleCombatReward`, `_MedalReward`, `_OneoffReward` into
+  `RewardExcelConfigData`), not server-only (079's dated line); granting them waits on the reward
+  request's pairing (open question 2). The rows' `waves` stay unread: the act's monsters come from
+  its scene's group scripts (079).
+- [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`: an act with
+  no `RoleCombatAct` or `RoleCombatActRoll` row of the run's season takes the `scheduleId` 0 rows,
+  a difficulty two seasons share (q331 assumed).
+- [11-29-2026] (01:30:36) Round 6 static recovery on `docs/theater-stygian-client-recovery`, with
+  the 7.2 notify enum's member names and the 7.2 client's metadata usages: the act end page's
+  buttons and the request each sends (29278 is back to rest, also sent when the page's countdown
+  runs out), 555 switching away stage to 4666, 25787 as `RoleCombatAllFinish`, the run-end summary opening
+  only on the level load after 20120, and the extra targets reported by 677's list at 5
+  (question 27). Protocol: `RoleCombatBackToRestReq` (command 1907, 29278) and
+  `RoleCombatSettleInfo.target_list` with `RoleCombatLevelTarget`, goldens. Built: the game's
+  seam takes the player out of the act on 29278, as on 23111. Still open: 6, 9 and 10, each with
+  its live trace.
+- [11-29-2026] (02:19:59) Round 6 review: 29278 has 18 call sites, not only the act end page
+  (the dungeon exit dialog inside an act, another page's deadline and the season end, which sends
+  it from the lounge too); "Act end page buttons", "Back to rest" and the protocol's evidence say
+  so. The run-end summary opens only on a level load into the lounge (question 10 narrowed). The
+  lounge's 29278 is open question 28, not built.

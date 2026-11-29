@@ -1778,3 +1778,8 @@ feature each proves:
   other writer (set before ready, likely from the monster's own config) is the next thing to trace.
   Nothing the server sends was seen to touch it. Shots and key dump (session scratch
   `agents/trace665/`): c2-w1.png to c2-w4.png, dictkeys.txt.
+- [11-29-2026] (01:44:39) ACC-101 on `feat/player-item-limit-type-sources`: `Monster::drop_limit`
+  holds the item limit type the script drop counts under, official `getMonsterItemLimitType`
+  resolved at spawn (world-gadget `item_limit::monster_limit`); a drop tag's type is its
+  `MonsterRelationshipExcelConfigData` rarity's (`MonsterTables::drop_tag_limits`, 017). The
+  excel kill drop and the HP drops count under `MONSTER_EXCEL_DROP` (055).

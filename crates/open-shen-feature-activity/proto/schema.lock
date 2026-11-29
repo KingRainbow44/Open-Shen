@@ -25,6 +25,7 @@ message ActivityRecordBin
   field 21 finished_watchers uint32 repeated
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
+  field 2 loop_scores map<uint32,uint32> repeated
 message CharAmusementDetailBin
   field 1 finish_times map<uint32,uint32> repeated
 message ChessDetailBin
@@ -43,6 +44,8 @@ message CondStateBin
 message DeliveryDetailBin
   field 1 day_index uint32 implicit
   field 2 finished_quest_indexes uint32 repeated
+message EffigyDetailBin
+  field 1 max_scores map<uint32,uint32> repeated
 message ExhibitionBin
   field 1 id uint32 implicit
   field 2 replaceable uint32 implicit

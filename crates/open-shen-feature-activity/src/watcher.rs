@@ -16,6 +16,7 @@ use crate::exhibition::{self, ExhibitionChange, ExhibitionField};
 use crate::ids::{ActivityId, ExhibitionId};
 use crate::index::ActivityIndex;
 use crate::record::Activities;
+use crate::score::reward_item_limit;
 use crate::send_to;
 
 /// Official `ExhibitionAccumulableValueWatcher` is refreshable: a value held before it counts.
@@ -148,7 +149,9 @@ fn claim(
         warn!("activity watcher {watcher_id} claimed without its reward: {error}");
         Vec::new()
     });
-    item::grant(world, player, &items, ActionReason::new(reason));
+    let reason = ActionReason::limited(reason, reward_item_limit(&data, activity));
+    item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    item::grant(world, player, &items, reason);
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
     {
@@ -405,6 +408,24 @@ mod tests {
             Err(Retcode::ACTIVITY_WATCHER_REWARD_TAKEN)
         );
         assert_eq!(harness.count(GEM), 10);
+    }
+
+    #[test]
+    fn a_watcher_reward_the_bag_cannot_hold_is_refused_and_left_untaken() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        let held = [ItemCount {
+            item: GEM,
+            count: 9_990,
+        }];
+        let reason = ActionReasonType::GM.into();
+        item::grant(&mut harness.world, harness.player, &held, reason);
+
+        let claimed = harness.claim_watcher(BANNER, WATCHER);
+
+        assert_eq!(claimed, Err(Retcode::ITEM_EXCEED_LIMIT));
+        assert_eq!(harness.count(GEM), 9_990);
+        assert!(!harness.record(BANNER).taken_watchers.contains(&WATCHER));
     }
 
     #[test]

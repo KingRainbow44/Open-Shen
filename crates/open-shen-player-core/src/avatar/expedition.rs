@@ -12,7 +12,9 @@ use open_shen_proto::game::{
     AvatarExpeditionStartRsp, AvatarExpeditionState, ItemParam, Retcode,
 };
 use open_shen_resources::{ExpeditionOpenCondType, ExpeditionRow, ProudSkillRow, drop};
-use open_shen_types::{Guid, ItemCount, ItemId, LifeState, PointId, SceneId, Uid, UnixMillis};
+use open_shen_types::{
+    Guid, ItemCount, ItemId, ItemLimitType, LifeState, PointId, SceneId, Uid, UnixMillis,
+};
 use tracing::{debug, error, warn};
 
 use super::{avatars, by_guid, choose_avatar, is_formal, life_state};
@@ -616,7 +618,7 @@ pub fn take_reward(world: &mut World, player: Entity, guid: Guid) -> Result<Take
         warn!("{error}; expedition {} keeps its reward", expedition.id);
         Retcode::FAIL
     })?;
-    let reason = ActionReason::new(ActionReasonType::EXPEDITION);
+    let reason = ActionReason::limited(ActionReasonType::EXPEDITION, ItemLimitType::EXPEDITION);
     check_loose(world, player, &items, reason)?;
     let extra = extra_items(world, avatar, row.city_id, expedition.hours, &items);
     let mut granted = items.clone();

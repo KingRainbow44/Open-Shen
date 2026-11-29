@@ -242,6 +242,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (19:32:36) A dated line under the challenge settle entry: the
   `isSuccessWhenNotSettled` row byte is settled on the 7.2 client, the server's use is not (047,
   `feat/world-group-challenge-flag-bytes`).
+- [11-29-2026] (01:50:58) Dated lines under the Imaginarium Theater and Stygian Onslaught
+  entries: the overlay shapes the pack carries, and the Theater's rewards moved to the client
+  tables (082, 083, `feat/resources-theater-stygian-overlays`).
 - [11-29-2026] (02:40:20) A dated line under the Stygian Onslaught entry: the open artifact
   domain list (5027) and the pick (083, `feat/feature-activity-ley-line-domain-pick`).
 
@@ -3957,7 +3960,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - The act team (up, 24372, reply 1375) and the start fight request (up, 29804, reply 3556),
     then the scene entry that follows: which dungeon and scene each act loads.
   - The run-end summary (down, 20120: levels at 7, `difficulty_id` at 10), shown on the
-    surrender page: the levels and difficulty a finished or abandoned run reached.
+    surrender page: the levels and difficulty a finished or abandoned run reached. Round 6: the
+    act end page's check end (up, 20463) right before it, and the scene entry after it: whether
+    20463 ends the run and where official sends the player.
+  - The run state at 5 of every 312 after a cast pick, a won act, a lost act and the last act,
+    and the all-finish notify (down, 25787): the run's state machine (082 open questions 6 and
+    9), which the 7.2 client only reads.
   - `SceneEntityAppearNotify` (down) in each act's dungeon scene: the monsters, levels and gadgets
     the act spawned, and the group ids they carry.
   - The coin change notify (down, 7853: reason at 2, the coin at 12) on every coin change: the
@@ -3977,6 +3985,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the rolls' weights and the scripts' logic beyond what the notifies
   show stay a guess; the coin amounts and rewards are full.
 - **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`.
+- `[11-29-2026]` 082 (`feat/resources-theater-stygian-overlays`): the act roll is the server
+  resource `Server/RoleCombatActRoll.json`, one row per act of a season and difficulty:
+  `{"scheduleId", "difficultyId", "actIndex", "levels": [{"levelId", "weight"}]}` (absent:
+  nothing rolled, each act enters its first row naming a dungeon). The rewards are not
+  server-only, correcting "Missing" above: the 7.2 client's `RoleCombatReward`,
+  `RoleCombatMedalReward` and `RoleCombatOneoffReward` point at `RewardExcelConfigData` rows,
+  keyed by the season's reward group plus the round or medal count, not by difficulty, so they
+  come from the client tables (082) and no reward overlay exists.
+- **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`. `[11-29-2026]` round 6:
+  the run state and run-end packets.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -4002,8 +4020,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - The popular-character list notify (down, 8055, `LeyLineChallengePopularAvatarNotify`: the list at 6) at login and on
     opening the page.
   - The team confirm (up, 20391, `LeyLineChallengeConfirmTeamReq`: difficulty at 4, teams at 13) and the dungeon context notify
-    (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12) through the
-    prepare and battle stages.
+    (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12, owner at 13,
+    player list at 15 per the dump, player state at 11) through the prepare and battle stages.
+    The list the exit dialog counts for a solo run (instance 0x20) is likely field 7 and
+    unproven, so the recording keeps 7, 11 and 15. Round 6: the exit dialog's
+    requests (up, 158 and 6042) and the reply after each, solo and in co-op: what each exit
+    option does on the server (083 open question 14).
   - `SceneEntityAppearNotify` (down) in each boss's dungeon scene: the monsters, levels and
     gadgets the fight spawned, and the group ids they carry.
   - `GalleryStartNotify` (down, 21594) for galleries of type 178 and 179, and
@@ -4025,6 +4047,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
   value's rule are full.
 - **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
+- `[11-29-2026]` 083 (`feat/resources-theater-stygian-overlays`): three server resources, each
+  absent meaning empty. `Server/LeyLineFight.json`, one row per boss of a season and difficulty,
+  keyed by (`scheduleId`, `difficultyId`, `levelConfigId`): `{"scheduleId", "difficultyId",
+  "levelId", "levelConfigId", "sceneId", "dungeonId", "monsters": [{"round", "wave", "groupId",
+  "configId", "monsterId", "level", "affixIds"}], "challenges": [{"round", "challengeId",
+  "groupId", "paramIds"}], "galleryIds"}`, `dungeonId` optional, `round` the team that met the
+  monster or challenge (1 the first, optional, 0 when absent). `Server/LeyLinePopularAvatar.json`,
+  one row per season: `{"scheduleId", "avatarIds"}`. `Server/LeyLineReliquaryDrop.json`, one row
+  per artifact domain and resin cost type: `{"reliquaryId", "dungeonId", "costType", "claims",
+  "items": [{"itemId", "count", "weight"}]}`, `costType` the 7.2 wire value, `weight` the claims
+  that gave the item; its domain key is not trusted until the domain pick request is mapped, so
+  nothing reads it yet.
 - `[11-29-2026]` 083 (`feat/feature-activity-ley-line-domain-pick`): which artifact domains are
   open for the claim. Packets: the open domain list (down, 5027, `KCGMPOCIJEA`: retcode at 4, the
   `LeyLineReliquary` ids at 9) and the request sent right before it, from a player who has
@@ -4032,6 +4066,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the id at 9) and its reply (down, 2624: retcode at 13), with an id outside the list. The list
   against the player's unlocked dungeons gives the open rule, and the refusal gives its retcode;
   until then every `LeyLineReliquary` row counts as open.
+- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`. `[11-29-2026]`
+  round 6: 21710's owner and player list and the exit dialog's requests.
 
 ### Hide and seek reply command ids
 

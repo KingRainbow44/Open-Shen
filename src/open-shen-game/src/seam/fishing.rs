@@ -18,7 +18,9 @@ use open_shen_proto::game::{
     StartFishingRsp,
 };
 use open_shen_resources::{ResourcePack, drop, reward};
-use open_shen_types::{DropId, EntityId, Guid, ItemCount, ItemId, LifeState, Retcode, Vec3};
+use open_shen_types::{
+    DropId, EntityId, Guid, ItemCount, ItemId, ItemLimitType, LifeState, Retcode, Vec3,
+};
 use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_gadget::fish_pool::{
     self, AnglerExited, BattleEnd, BattleEnded, Cast, Catch, Enter, Notify, PoolLimit,
@@ -414,7 +416,7 @@ fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
 fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, NoPay> {
     let data = world.resource::<GameData>().0.clone();
     let pay = catch_pay(&data, catch)?;
-    let reason = ActionReason::new(ActionReasonType::FISH_SUCC);
+    let reason = ActionReason::limited(ActionReasonType::FISH_SUCC, ItemLimitType::FISH_REWARD);
     item::check_grant(world, player, &pay.reward, reason).map_err(|_| NoPay::BagLimit)?;
 
     let mut drops = Vec::new();

@@ -30,8 +30,6 @@ use crate::push::Pusher;
 use crate::service::{Fail, MultiService};
 use crate::slots::{SlotGuard, Slots};
 
-/// `ACTION_REASON_TYPE_MAIL_ATTACHMENT` in the client's `define.proto`.
-const MAIL_ATTACHMENT_REASON: u32 = 12;
 const CLAIM_TRIES: u32 = 3;
 
 type Globals = Option<Arc<Vec<GlobalMail>>>;
@@ -670,7 +668,7 @@ fn grant_op(claim: &Claim) -> OfflineOp {
         .collect();
     let grant = GrantItems {
         items,
-        reason: MAIL_ATTACHMENT_REASON,
+        reason: claim.reason.0,
         item_limit_type: claim.item_limit.0,
         ..GrantItems::default()
     };
@@ -694,6 +692,7 @@ mod tests {
 
     use super::*;
     use crate::mail::fake::{Fixture, item_body, mailbox_rows};
+    use crate::mail::mailbox::GrantReason;
 
     fn claim_request(uid: u32, ids: &[u32]) -> ClaimMailsReq {
         ClaimMailsReq {
@@ -741,7 +740,7 @@ mod tests {
         let Some(offline_op::Op::GrantItems(grant)) = claimed.op.unwrap().op else {
             panic!("a claim grants items");
         };
-        assert_eq!(grant.reason, MAIL_ATTACHMENT_REASON);
+        assert_eq!(grant.reason, GrantReason::MAIL_ATTACHMENT.0);
         assert_eq!(grant.items[0].count, 3);
         assert_eq!(fixture.db().appends.len(), 1);
 
@@ -768,6 +767,35 @@ mod tests {
             panic!("a claim grants items");
         };
         assert_eq!(grant.item_limit_type, 56);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_grants_under_the_reason_the_mail_was_sent_with() {
+        let fixture = Fixture::new().await;
+        let request = SendMailReq {
+            mail: Some(MailBody {
+                reason_type: 55,
+                ..item_body(201, 3)
+            }),
+            ..send_request(7, 0)
+        };
+        fixture.service.send(request, fixture.game()).await.unwrap();
+        fixture
+            .service
+            .send(send_request(7, 0), fixture.game())
+            .await
+            .unwrap();
+
+        let mut reasons = Vec::new();
+        for mail in [1, 2] {
+            let claimed = fixture.service.claim(claim_request(7, &[mail])).await;
+            let Some(offline_op::Op::GrantItems(grant)) = claimed.unwrap().op.unwrap().op else {
+                panic!("a claim grants items");
+            };
+            reasons.push(grant.reason);
+        }
+
+        assert_eq!(reasons, [55, GrantReason::MAIL_ATTACHMENT.0]);
     }
 
     #[tokio::test(start_paused = true)]

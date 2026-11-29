@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     BossChestActivateNotify, BossChestInfo, Retcode, SceneEntityInfo, scene_entity_info,
     scene_gadget_info,
 };
-use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, SceneId, Uid};
+use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, ItemLimitType, SceneId, Uid};
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::member;
 use open_shen_world_scene::aoi::viewers_of;
@@ -68,6 +68,8 @@ pub struct BossChestClaim {
     pub drop: Option<(DropId, u32)>,
     /// Takes count per dungeon serial in a dungeon, else per chest.
     pub dungeon: Option<DungeonId>,
+    /// The chest's `Chest::item_limit`, official `getGadgetItemLimitType`.
+    pub item_limit: ItemLimitType,
 }
 
 pub fn is_boss_chest(world: &World, gadget: Entity) -> bool {
@@ -266,6 +268,9 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
         take_num: config.take_num,
         drop: dead_level_drop(world, gadget, chest.dead_level),
         dungeon,
+        item_limit: world
+            .get::<Chest>(gadget)
+            .map_or(ItemLimitType::NONE, |chest| chest.item_limit),
     })
 }
 
@@ -654,6 +659,7 @@ mod tests {
             take_num: 1,
             drop: Some((DropId(3006), 2)),
             dungeon: None,
+            item_limit: ItemLimitType(19),
         };
         assert_eq!(claim, expected);
     }

@@ -2764,3 +2764,8 @@ achievements) under the feature each proves:
   - `ACTIVITY_SCORE_EXCEED_VALUE`: `add_score` still has no caller. Of official's two
     `addScoreWithLimit` callers, the hide and seek settle adds only with `is_record_score`,
     which `initHideAndSeekPlay` always leaves false, and the lan V3 boat play is not built.
+- [11-29-2026] Two of the 51 battle pass activity kinds are built with their settles
+  (`feat/feature-activity-effigy-slab-settle`, 062): `EFFIGY_CHALLENGE_SCORE` (no params, set to
+  the summed daily bests) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (p0 the
+  activity, p1 its schedule, set to the summed loop dungeon bests), both leaves. The slab's
+  waits on the pack seed of `finishChallengeId` (062) to move on the 7.2 pack. 49 remain.

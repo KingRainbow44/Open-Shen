@@ -6,7 +6,7 @@ use open_shen_player_core::scene_progress::{
 };
 use open_shen_proto::game::{ActionReasonType, GadgetBornType, HitTreeNotify};
 use open_shen_resources::TREE_TYPES;
-use open_shen_types::{EntityId, Vec3};
+use open_shen_types::{EntityId, ItemLimitType, Vec3};
 use open_shen_world_gadget::trifle::DropOrigin;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
@@ -68,6 +68,7 @@ fn drop_wood(world: &mut World, ctx: &HandlerCtx, scene: Entity, tree_type: u32,
         born: GadgetBornType::NONE,
         owner: ctx.uid,
         reason: ActionReasonType::HIT_TREE_DROP,
+        item_limit: ItemLimitType::HIT_TREE_DROP,
         room: 0,
     };
     let level = player_level(world, ctx.uid);

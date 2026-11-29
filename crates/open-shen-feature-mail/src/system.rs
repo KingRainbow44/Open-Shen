@@ -7,7 +7,7 @@ use open_shen_player_core::intent::{
     MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail,
 };
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::ItemCount;
+use open_shen_types::{ItemCount, ItemLimitType};
 
 /// Multi's `MailError::TooManyItems` past this.
 pub const MAX_ATTACHMENTS: usize = 50;
@@ -81,6 +81,7 @@ pub fn overflow_mails(
     settings: &MailSettings,
     items: &[ItemCount],
     reason: ActionReasonType,
+    item_limit: ItemLimitType,
 ) -> Vec<OutgoingMail> {
     let content = settings
         .overflow_by_reason
@@ -91,6 +92,8 @@ pub fn overflow_mails(
         items,
         expire_days: Some(settings.overflow_expire_days),
         importance: MailImportance::Normal,
+        reason,
+        item_limit,
     };
     split_items(items, MAX_ATTACHMENTS)
         .into_iter()
@@ -122,6 +125,8 @@ mod tests {
             items: split_items(items, MAX_ATTACHMENTS).concat(),
             expire_days: None,
             importance: MailImportance::Normal,
+            reason: ActionReasonType::NONE,
+            item_limit: ItemLimitType::NONE,
         }
     }
 
@@ -187,7 +192,12 @@ mod tests {
     fn an_overflow_of_120_items_becomes_three_mails() {
         let items: Vec<ItemCount> = (1..=120).map(|id| line(id, 1)).collect();
 
-        let mails = overflow_mails(&MailSettings::default(), &items, ActionReasonType::GM);
+        let mails = overflow_mails(
+            &MailSettings::default(),
+            &items,
+            ActionReasonType::GM,
+            ItemLimitType::NONE,
+        );
 
         let sizes: Vec<usize> = mails.iter().map(|mail| mail.items.len()).collect();
         assert_eq!(sizes, [50, 50, 20]);
@@ -201,7 +211,12 @@ mod tests {
     fn an_overflow_mail_carries_the_whole_batch() {
         let items = [line(11101, 1), line(201, 3), line(11101, 1)];
 
-        let mails = overflow_mails(&MailSettings::default(), &items, ActionReasonType::GM);
+        let mails = overflow_mails(
+            &MailSettings::default(),
+            &items,
+            ActionReasonType::GM,
+            ItemLimitType::NONE,
+        );
 
         let [mail] = &mails[..] else {
             panic!("one mail expected, got {mails:?}");
@@ -221,8 +236,18 @@ mod tests {
             ..MailSettings::default()
         };
 
-        let gacha = overflow_mails(&settings, &[line(201, 1)], ActionReasonType::GACHA);
-        let other = overflow_mails(&settings, &[line(201, 1)], ActionReasonType::GM);
+        let gacha = overflow_mails(
+            &settings,
+            &[line(201, 1)],
+            ActionReasonType::GACHA,
+            ItemLimitType::NONE,
+        );
+        let other = overflow_mails(
+            &settings,
+            &[line(201, 1)],
+            ActionReasonType::GM,
+            ItemLimitType::NONE,
+        );
 
         assert_eq!(gacha[0].content, template);
         assert_eq!(gacha[0].expire_days, Some(7));

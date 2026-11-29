@@ -244,7 +244,7 @@ fn detail_info(
 
     Some(ChannelerSlabActivityDetailInfo {
         loop_dungeon_stage_info: loop_preview
-            .map(|loop_preview| loop_stage(slab, loop_preview, days)),
+            .map(|loop_preview| loop_stage(slab, saved, loop_preview, days)),
         stage_list: stage_list(slab, saved, days, &group_pos),
         // Its buff ids come from tokens, which are not built.
         buff_info: Some(ChannelerSlabBuffInfo::default()),
@@ -314,9 +314,10 @@ fn camp_info(
     }
 }
 
-/// Official `onPreStart` seeds each loop dungeon a difficulty row names, at no score.
+/// Official `onPreStart` seeds each loop dungeon a difficulty row names; a settle keeps its best.
 fn loop_stage(
     slab: &SlabTables,
+    saved: &ChannellerSlabDetailBin,
     loop_preview: &SlabLoopPreviewRow,
     days: &ScheduleDays,
 ) -> ChannelerSlabLoopDungeonStageInfo {
@@ -324,6 +325,7 @@ fn loop_stage(
     for dungeon in loop_dungeon_rows(slab) {
         dungeon_info_list.push(ChannelerSlabLoopDungeonInfo {
             dungeon_index: dungeon.id,
+            score: saved.loop_scores.get(&dungeon.id).copied().unwrap_or(0),
             open_time: days.open_time(dungeon.open_day),
             is_open: days.is_open(dungeon.open_day),
             ..ChannelerSlabLoopDungeonInfo::default()

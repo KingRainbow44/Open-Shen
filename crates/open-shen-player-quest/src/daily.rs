@@ -23,8 +23,8 @@ use open_shen_resources::{
     ResourcePack, Table, TalkExec,
 };
 use open_shen_types::{
-    ConfigId, DropId, GadgetId, GroupId, ItemCount, MonsterId, PointId, QuestId, Retcode, RewardId,
-    SceneId, TalkId, Uid, UnixMillis,
+    ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemLimitType, MonsterId, PointId, QuestId,
+    Retcode, RewardId, SceneId, TalkId, Uid, UnixMillis,
 };
 use tracing::{debug, warn};
 
@@ -791,6 +791,7 @@ fn reward_one(
 
     let rewarded = under_max && is_open(world, player);
     if rewarded {
+        let reason = ActionReason::limited(reason, ItemLimitType::DAILY_TASK);
         grant_drop(world, player, drop_id, reason);
     } else {
         let message = wire::ShowMessageNotify {
@@ -814,12 +815,12 @@ pub(crate) fn grant_drop(
     world: &mut World,
     player: Entity,
     drop_id: DropId,
-    reason: ActionReasonType,
+    reason: ActionReason,
 ) -> Vec<ItemCount> {
     let Some(items) = roll(world, player, drop_id) else {
         return Vec::new();
     };
-    grant(world, player, &items, ActionReason::new(reason));
+    grant(world, player, &items, reason);
 
     items
 }
@@ -993,7 +994,10 @@ pub(crate) fn take_score_reward(
     let mut items = Vec::new();
     if drop_id.0 != 0 {
         items = roll(world, player, drop_id).unwrap_or_default();
-        let reason = ActionReason::new(ActionReasonType::DAILY_TASK_SCORE);
+        let reason = ActionReason::limited(
+            ActionReasonType::DAILY_TASK_SCORE,
+            ItemLimitType::DAILY_TASK_SCORE,
+        );
         check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
         grant(world, player, &items, reason);
     }
@@ -1097,7 +1101,7 @@ pub fn take_attendance_reward(
     tasks.total_reward_num += count;
     let mut items = Vec::new();
     for _ in 0..count {
-        items.extend(grant_drop(world, player, drop_id, DAILY_ATTENDANCE));
+        items.extend(grant_drop(world, player, drop_id, DAILY_ATTENDANCE.into()));
     }
     send_attendance(world, player);
 

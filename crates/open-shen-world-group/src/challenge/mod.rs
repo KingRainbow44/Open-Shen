@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::dungeon_challenge_finish_notify::Detail as FinishDetail;
 use open_shen_proto::game::{
     ChallengeDataNotify, ChallengeFinishType, DungeonChallengeBeginNotify,
     DungeonChallengeFinishNotify,
@@ -172,6 +173,22 @@ pub struct ChallengeFinished {
 }
 
 impl Event for ChallengeFinished {}
+
+/// What a settle hook reads off a finishing challenge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChallengeSettle {
+    pub scene: Entity,
+    pub group: Entity,
+    pub index: ChallengeIndex,
+    pub success: bool,
+}
+
+/// One viewer's detail for its copy of `DungeonChallengeFinishNotify`.
+pub type ChallengeSettleFill = fn(&mut World, &ChallengeSettle, Uid) -> Option<FinishDetail>;
+
+/// Official `DungeonScene::challenge_settle_callback_`, which the game seam sets.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct ChallengeSettleHook(pub Option<ChallengeSettleFill>);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChallengeError {
@@ -668,7 +685,15 @@ pub(crate) fn finish(
     let viewers = group_viewers(world, group);
     team_ability::change(world, &challenge, &viewers, Change::Take);
     if !viewers.is_empty() {
-        send(world, Recipient::Players(viewers.clone()), notify.clone());
+        let settle = ChallengeSettle {
+            scene: world
+                .get::<Group>(group)
+                .map_or(group, |held| held.key.scene),
+            group,
+            index,
+            success,
+        };
+        send_finish(world, &settle, &viewers, &notify);
     }
     if stat != FinishStat::Stop {
         raise_finish_event(world, group, &challenge, result, left_s);
@@ -707,6 +732,36 @@ pub(crate) fn finish(
         stop_timer(world, group);
     }
     Ok(())
+}
+
+/// Official sends a copy per viewer whenever a hook is set; one copy if the hook fills none.
+fn send_finish(
+    world: &mut World,
+    settle: &ChallengeSettle,
+    viewers: &[Uid],
+    notify: &DungeonChallengeFinishNotify,
+) {
+    let hook = world
+        .get_resource::<ChallengeSettleHook>()
+        .and_then(|hook| hook.0);
+    let mut details = Vec::new();
+    if let Some(fill) = hook {
+        for uid in viewers {
+            details.push((*uid, fill(world, settle, *uid)));
+        }
+    }
+
+    if details.iter().all(|(_, detail)| detail.is_none()) {
+        send(world, Recipient::Players(viewers.to_vec()), notify.clone());
+        return;
+    }
+    for (uid, detail) in details {
+        let own = DungeonChallengeFinishNotify {
+            detail,
+            ..notify.clone()
+        };
+        send(world, Recipient::Player(uid), own);
+    }
 }
 
 /// Drops a child still running at its father's end, or finishes it as a success if flagged.
@@ -1272,6 +1327,7 @@ mod tests {
     use open_shen_ecs::persist::WorldRole;
     use open_shen_proto::game::{
         ChallengeRecordNotify, DungeonInterruptChallengeReq, DungeonInterruptChallengeRsp,
+        EffigyChallengeDungeonResultInfo,
     };
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
@@ -1700,6 +1756,66 @@ function action_tagged(context, evt) return 0 end
         let slots = world.harness.world.get::<ChallengeSlots>(world.group);
         let viewers = &slots.unwrap().get(ChallengeIndex(1)).unwrap().viewers;
         assert!(!viewers.contains(&GUEST));
+    }
+
+    /// Fills the guest's copy alone, as a dungeon whose activity only the guest has open.
+    fn guest_detail(_: &mut World, settle: &ChallengeSettle, uid: Uid) -> Option<FinishDetail> {
+        let result = EffigyChallengeDungeonResultInfo {
+            challenge_id: settle.index.0,
+            is_success: settle.success,
+            ..EffigyChallengeDungeonResultInfo::default()
+        };
+        (uid == GUEST).then_some(FinishDetail::EffigyChallengeDungeonResultInfo(result))
+    }
+
+    fn no_detail(_: &mut World, _: &ChallengeSettle, _: Uid) -> Option<FinishDetail> {
+        None
+    }
+
+    fn finish_with_guest(hook: ChallengeSettleFill) -> Vec<(Recipient, bool)> {
+        let mut world = world();
+        let settle_hook = ChallengeSettleHook(Some(hook));
+        world.harness.world.insert_resource(settle_hook);
+        with_guest(&mut world);
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        world.kill(1);
+        world.kill(2);
+
+        let finished = world.finishes().into_iter();
+        let filled = |(to, notify): (Recipient, DungeonChallengeFinishNotify)| {
+            let detail = notify.detail.is_some_and(|detail| match detail {
+                FinishDetail::EffigyChallengeDungeonResultInfo(result) => {
+                    result.is_success && result.challenge_id == 1
+                }
+                _ => false,
+            });
+            (to, detail)
+        };
+
+        finished.map(filled).collect()
+    }
+
+    #[test]
+    fn a_settle_hook_fills_each_viewers_own_finish_notify() {
+        let mut sent = finish_with_guest(guest_detail);
+        sent.sort_by_key(|(to, _)| format!("{to:?}"));
+
+        let expected = [
+            (Recipient::Player(OWNER), false),
+            (Recipient::Player(GUEST), true),
+        ];
+        assert_eq!(sent, expected);
+    }
+
+    #[test]
+    fn a_settle_hook_filling_no_viewer_keeps_one_notify_to_all() {
+        let sent = finish_with_guest(no_detail);
+
+        let [(Recipient::Players(mut uids), false)] = <[_; 1]>::try_from(sent).unwrap() else {
+            panic!("one notify without a detail");
+        };
+        uids.sort();
+        assert_eq!(uids, [OWNER, GUEST]);
     }
 
     fn effigy_dungeon(world: &mut World7) {

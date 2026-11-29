@@ -634,7 +634,7 @@ fn end(world: &mut World, gadget: Entity, win: bool) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::VisionType;
-    use open_shen_types::{MonsterId, Vec3};
+    use open_shen_types::{ItemLimitType, MonsterId, Vec3};
     use open_shen_world_gadget::MonsterKind;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::member;
@@ -697,6 +697,7 @@ mod tests {
             kind: MonsterKind::Unknown,
             drop: None,
             drop_tag: None,
+            drop_limit: ItemLimitType::NONE,
             level: 1,
             kill_drop: None,
             kill_score: 0,
