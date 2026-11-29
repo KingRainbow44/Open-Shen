@@ -2195,7 +2195,10 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     closest viewer's peer.
 - [x] **WLD-72** Combat invocations (`CombatInvocationsNotify`) are forwarded per official's forward
   table: only from the entity's authority unless the entry is a hit, the sender left out except for
-  `cur`, local and server-only entries reaching nobody.
+  `cur`, local and server-only entries reaching nobody. The 7.2 movement payloads (sync position,
+  steer, forced position, compensate, blink, fixed rush, sync transform, grappling hook) decode
+  typed, and the 7.2-only arguments its client reads from a peer (19 to 21, 24 to 27) forward from
+  the authority too; 22 and anything unknown are dropped.
   - unit-tested: world-scene `plan_forwards_excludes_the_sender_for_all_except_cur`,
     `plan_forwards_groups_receivers_with_identical_entries`,
     `local_and_only_server_entries_reach_nobody`, `to_host_and_to_all_guest_entries_reach_nobody`,
@@ -2204,9 +2207,22 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     `a_non_authority_senders_entry_reaches_nobody`,
     `official_forward_follows_the_should_be_authority_table`,
     `an_unrouted_entry_reaches_others_only_from_the_entitys_authority`,
-    `a_hit_about_an_entity_reaches_others_from_any_sender`
+    `a_hit_about_an_entity_reaches_others_from_any_sender`,
+    `logged_monster_motion_reaches_the_peer_only_from_the_monsters_authority`,
+    `a_logged_forced_position_moves_the_monster_to_its_target`; proto-v72
+    `v72_movement_combat_payloads_take_the_client_numbering`,
+    `v72_post_3_4_combat_payloads_read_their_entity_ids`,
+    `v72_logged_steer_blink_force_set_pos_rush_and_special_motion_bodies_decode_typed`
   - [ ] **In-game:** use the Anemo Traveler's elemental skill on a hilichurl; Anemo particles drop,
     each adds 3 energy, and the burst becomes usable.
+  - [ ] **In-game:** in co-op, host and guest stand near a monster that blinks (teleports a short
+    way mid-fight) while the host holds its authority; the guest sees the monster blink to the
+    spot the host sees, and the gate trace shows `MONSTER_DO_BLINK` entries forwarded to the guest
+    as typed payloads.
+  - [ ] **In-game:** in co-op, host and guest stand near a monster that turns and slides while it
+    attacks, while the host holds its authority; the guest sees it turn and slide in step with the
+    host's screen, and the gate trace shows the host's `STEER_MOTION_INFO` entries forwarded to the
+    guest.
 - [x] **WLD-73** A 7.2 hit's unknown fields echo byte for byte to the other clients.
   - unit-tested: world-scene `a_hit_with_unknown_fields_echoes_byte_identical_through_the_tunnel`
   - [x] **In-game:** in co-op, the guest hits a hilichurl with a charged attack; the host sees the

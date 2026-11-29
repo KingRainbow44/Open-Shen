@@ -6295,3 +6295,37 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     3 against 12, `OnlinePlayerInfo`'s record readers, `SocialDetail` 3, 7, 10, 14, 37 and 38,
     `FriendBrief` 4, 12, 14 and 16, `ContentAuditInfo`, `HomeLimitedShopInfo` and
     `GetPlayerTokenRsp`'s strings.
+- [11-29-2026] (09:30:00) `feat/world-scene-combat-raw-payloads`, the combat payloads v72 left
+  `Raw`, numbered by static analysis of the 7.2 client (039's forwarding needs their entity ids;
+  logged 7.2 bodies of 9, 10, 12, 13 and 19 had matched the single-file export, which alone is not
+  enough under input 1).
+  - The received combat invoke switch (0x14BDADDE0) maps each argument to its class (asserting the
+    type each class's clone allocates) and reads the entity id at a fixed offset; each class's
+    writer gives the field number of that offset and of the Vectors. All 7.2 arguments go out
+    through one sender (0x14772AF50): `TO_ALL` for a hit, `TO_ALL_EXCEPT_CUR` for the rest.
+  - Typed in v72 (`overrides.json`, source client): `EvtSyncEntityPositionInfo` (8: pos 1,
+    face_angle_compact 13, entity_id 10, normalized_time_compact 8, state_hash 9),
+    `EvtCombatSteerMotionInfo` (9: pos 3, velocity 5, face_dir 8, entity_id 14),
+    `EvtCombatForceSetPosInfo` (10: target_pos 9, entity_id 3), `EvtCompensatePosDiffInfo` (11:
+    cur_pos 12, cur_hash 4, entity_id 3, face_angle_compact 8, normalized_time_compact 15),
+    `EvtMonsterDoBlink` (12: target_pos 2, target_rot 14, entity_id 8), `EvtFixedRushMove` (13:
+    animator_state_id_list 15, target_pos 14, override_collider 11, entity_id 2),
+    `EvtSyncTransform` (14: entity_pos 2, entity_rot 14, the Vector its handler turns from degrees
+    into a quaternion, entity_id 6), `EvtGrapplingHookMove` (18: override_collider 15, target_pos
+    4, animator_state_id_list 6, entity_id 12). The two normalized times share an obfuscated name.
+  - Left unmapped (unknown fields, forwarded as received): `EvtCombatForceSetPosInfo` 1 and 7 (two
+    uint32s, `collider_entity_id` and `ice_id` in an unread order), the speeds and flags of 13 and
+    18, and `EvtSyncTransform` 13 (a message base lacks).
+  - Base (the "Base gaps" rule, for 039's forwarding): `CombatTypeArgument` 19 to 22 and 24 to 27
+    under the client's enum names, and the payloads the switch reads, each with only `entity_id`:
+    `EvtSpecialMotionInfo` (19, at 14), `EvtFixedAvatarFlashMove` (20, at 11),
+    `EvtMultiOverrideAnim` (21, at 5), `InterpolateMoveInfo` (24, already at 1),
+    `EvtDieAnimatorChange` (25, at 14), `EvtAvatarTransferByServer` (26, at 3) and
+    `EvtMonsterDisturberSyncInfo` (27, at 12); names in `names.toml`.
+  - Not forwarded: 22 (`DEBUG_SYNC_MOTION`), no case in the received switch; 17 (skill anchor)
+    has none either and stays server-side as in 3.4; 23 is not in the 7.2 enum.
+  - Golden tests, seen failing (`Raw`) before the overrides:
+    `v72_movement_combat_payloads_take_the_client_numbering`,
+    `v72_post_3_4_combat_payloads_read_their_entity_ids`,
+    `v72_logged_steer_blink_force_set_pos_rush_and_special_motion_bodies_decode_typed`. Generator
+    `--check` clean. In-game: WLD-72's two co-op checks, not run.
