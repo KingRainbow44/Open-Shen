@@ -921,19 +921,25 @@ rename item renames by item, the Manekin rows 3 and 4 included. The 7.2 response
 pub struct RenameAudit { pub name: String, pub submitted: UnixMillis }
 // `AvatarRename` gains `pub audit: Option<RenameAudit>`.
 
-/// Player entity: official `avatar_rename_during_last_time_count_`,
-/// `avatar_rename_next_limit_time_` and `next_avatar_rename_time_`.
+/// Player entity: official `avatar_rename_during_last_time_count_` and its two times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RenameCooldown { pub count: u32, pub window_end: UnixMillis, pub next_rename: UnixMillis }
+pub(crate) struct RenameCooldown { count: u32, window_end: UnixMillis, next_rename: UnixMillis }
 
 /// Official `ResetAvatarRenameReason`.
-pub enum ResetReason { None = 0, IpBlackList = 1, QuestAudit = 2, Active = 3 }
+pub enum ResetReason { None, IpBlackList, QuestAudit, Active }
+
+/// What `reset` did; anything but `Cleared` sent nothing.
+pub enum ResetOutcome { Cleared, NoName, UnknownAvatar }
 
 /// Official `handleAvatarRenameAuditResult` for the row's avatar; `None` for an unknown row.
 pub fn on_audit_result(world: &mut World, player: Entity, rename_id: u32, name: &str, pass: bool)
     -> Option<AuditOutcome>;
 /// Official `resetAvatarRename`: clears a set name and notifies, then the reason's mail.
-pub fn reset(world: &mut World, player: Entity, avatar: AvatarId, reason: ResetReason);
+pub fn reset(world: &mut World, player: Entity, avatar: AvatarId, reason: ResetReason) -> ResetOutcome;
+
+// player-core `intent.rs`
+/// `SendMail` appended under `key`, so a replay while the first append is queued mails once.
+pub struct SendKeyedMail { pub to: Uid, pub mail: OutgoingMail, pub key: u64 }
 ```
 
 - The switch: official `isItemAvatarRenameAuditClosed`. Here the item rename audit is open while
@@ -954,27 +960,40 @@ pub fn reset(world: &mut World, player: Entity, avatar: AvatarId, reason: ResetR
   pending audit (`NotWaiting`) or with another pending name (`Mismatch`) changes nothing. A pass
   sets the name, clears the audit and sends `notify_renames` (`Applied`). A fail clears the
   audit and mails the row's audit fail mail with one rename item (`Rejected`); the shown name
-  stays.
-- Login (official `onLoginOfflineMsgDone`, after the offline ops): with the switch open, each
-  audit submitted at least `CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR` (7.2: 24) hours ago fails
-  as a verdict would (official `checkAndAutoFailAvatarRenameAudit`; agent pick: official gates it
-  on the quest rename audit switch, which has no counterpart here). Then each set name on its
+  stays. The fail mail is a `SendKeyedMail` keyed by the rename id and the audit's submit time:
+  a crash between its append and the next save replays the verdict against the restored audit,
+  and dbgate's `(uid, request_id)` dedup appends the second mail once. When the row's fail mail
+  is 0 at that moment (a reseed or rollback dropped it after the rename parked), the rename item
+  goes straight back through 055's `grant_or_mail` (reason `AVATAR_RENAME_AUDIT_FAILED`; a full
+  bag mails it as an overflow). Agent pick: official always mails, and keeping the audit parked
+  instead would fail again at every login without ever clearing.
+- Login (official `onLoginOfflineMsgDone`, after the offline ops): each parked audit fails as a
+  verdict would once `submitted + CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR` (7.2: 24) hours has
+  passed, whatever the switch, so a parked rename always ends even after `[game.audit] url` is
+  unset (official `checkAndAutoFailAvatarRenameAudit`, `submit + 3600 * hours`: a missing or 0
+  const fails it at the next login). Official gates this on the quest rename audit switch, which
+  has no counterpart here; an audit only exists if one was parked. Then each set name on its
   row's inappropriate list is reset with `IpBlackList`, switch or not (official
-  `checkAndAutoResetAllIPBlackListAvatarName`).
-- `reset`: no row for the avatar, no rename data or an empty name does nothing. Otherwise the
-  name is cleared (the quest mark and any audit stay, as official) and `notify_renames` goes out;
-  then `IpBlackList` mails the row's IP reset mail with one rename item, `QuestAudit` and
-  `Active` its reset mail with none, `None` nothing. A row without that mail column sends no mail
-  and logs it.
+  `checkAndAutoResetAllIPBlackListAvatarName`), skipped while the row's IP reset mail is 0, as
+  `is_open` skips a row without its fail mail: official mails the rename item back, so an
+  unseeded pack keeps the name rather than lose the item.
+- `reset`: no row for the avatar (`UnknownAvatar`), no rename data or an empty name (`NoName`)
+  does nothing. Otherwise the name is cleared (the quest mark and any audit stay, as official)
+  and `notify_renames` goes out (`Cleared`); then `IpBlackList` mails the row's IP reset mail
+  with one rename item, `QuestAudit` and `Active` its reset mail with none, `None` nothing. A row
+  without that mail column sends no mail and logs it.
 - Mails: `SendMail` with the `MailExcelConfigData` id, no arguments and the template's expiry.
   The ids are server-only columns (079#avatar-rename-mails); the row reads them as
-  `auditFailMailId`, `resetMailId` and `ipResetMailId` when the pack seeds them, else 0.
+  `auditFailMailId`, `resetMailId` and `ipResetMailId` when the pack seeds them, else 0. The
+  reset mails are not keyed: a crash between a reset's mail append and the next save resets the
+  restored name again and mails twice, the IP reset one with a second rename item. The same
+  window holds for every other mail a saved change sends.
 - The callout: `SubmitRenameAudit { uid, rename_id, avatar, name, auto_fail_at }`, executed by the
   game as 054's `SubmitAudit` is, a `POST` to `[game.audit] url`. The body mirrors official
   `AvatarRenameAuditData`: `entity_id` `<region>_<uid>_<rename_id>`, `queue_key` from
   `[game.audit] rename_queue_key` (official `item_queue_key`, empty by default), one
-  `audit_field_list` entry `name` with the name and its `auto_fail_time` (Unix seconds, 0
-  without the const), and `aux_field_list` `uid`, `rename_id`, `avatar_id`, `source_type` (1,
+  `audit_field_list` entry `name` with the name and its `auto_fail_time` (Unix seconds of
+  `submitted + hours`, the submit time without the const, as official), and `aux_field_list` `uid`, `rename_id`, `avatar_id`, `source_type` (1,
   item), `aid`, `region`, `lang`.
 - The operator channel, as 054's verdict: the offline ops `AvatarRenameAuditResult { rename_id,
   name, pass }` (official `AvatarRenameAuditResultOp`, kind 7) and `ResetAvatarRename {
@@ -983,8 +1002,11 @@ pub fn reset(world: &mut World, player: Entity, avatar: AvatarId, reason: ResetR
   `admin.player.audit` or `reset_avatar_rename` under `admin.player.rename`, or the CLI's
   `player rename-audit-result <uid> <rename_id> <name> (pass|fail)` and `player rename-reset
   <uid> <avatar_id> (ip-black-list|quest-audit|active)`. The game's handlers call
-  `on_audit_result` and `reset`; an unknown rename row is a rejected op, a verdict for a rename
-  no longer waiting is applied as ignored.
+  `on_audit_result` and `reset`. The `RunOp` reply only says the op was queued, so whatever did
+  not apply is a rejected op, parked in the dead-letter list with its reason for `offline-op dead
+  list`: an unknown rename row, a verdict with no rename waiting (`NotWaiting`) or another name
+  waiting (`Mismatch`), and a reset of an avatar no row names or with no name set. Agent pick:
+  official answers such a verdict -1 and the 054 nickname verdict applies it as ignored.
 - Saved in `AvatarRenameBin.audit` and `AvatarCompBin.rename_cooldown`.
 - Not built: the quest rename audit (official `isQuestAvatarRenameAuditClosed` and its `QUEST`
   callout; a quest rename stays direct, so a `QuestAudit` reset is the operator's to send), the
@@ -997,9 +1019,15 @@ and notifies the trimmed name, keeps a quest mark, refuses in official order wit
 refused request answers its retcode with the rename id. The audit: an open audit parks the name
 without a notify and pushes the callout; a pending audit refuses a second rename; the cooldown
 refuses with its `cd_time`, follows the window, limit and punishment; a pass sets the name, a fail
-mails the item back and a mismatch changes nothing; the login fails an expired audit and resets an
-inappropriate name; each reset reason mails as official; the audit and the cooldown round-trip in
-the save. In-game only: the client's view of a pending rename and of each mail.
+mails the item back keyed by the audit, a fail whose mail id is gone grants the item back, and a
+mismatch changes nothing; the login fails an expired audit with the switch off too, and at once
+without the const; a quest rename keeps a pending audit; the login resets an inappropriate name
+and keeps it while the IP reset mail is 0; each reset reason mails as official and reports its
+outcome; the audit and the cooldown round-trip in the save. Game: the callout body and its
+`auto_fail_time` without the const; the handlers reject what did not apply and accept what did
+(a pure `verdict_applied` and `reset_applied` mapping plus a world-level handler test); a keyed
+mail is appended under its key. CLI: the reset reason maps to the v1 enum. In-game only: the
+client's view of a pending rename and of each mail.
 
 ### Info and notifies (`info.rs`)
 
