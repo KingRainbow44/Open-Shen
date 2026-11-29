@@ -1092,20 +1092,15 @@ mod tests {
         assert_eq!(sent, [available(&[1, 3])]);
     }
 
-    fn page_lists(sent: &[Packet]) -> Vec<MessageKind> {
-        let lists = [
-            MessageKind::LeyLineChallengePopularAvatarNotify,
-            MessageKind::LeyLineChallengeAvailableReliquaryNotify,
-        ];
-        let kinds = sent.iter().map(Packet::kind);
-
-        kinds.filter(|kind| lists.contains(kind)).collect()
-    }
-
     const BOTH_LISTS: [MessageKind; 2] = [
         MessageKind::LeyLineChallengePopularAvatarNotify,
         MessageKind::LeyLineChallengeAvailableReliquaryNotify,
     ];
+
+    fn page_lists(sent: &[Packet]) -> Vec<MessageKind> {
+        let kinds = sent.iter().map(Packet::kind);
+        kinds.filter(|kind| BOTH_LISTS.contains(kind)).collect()
+    }
 
     #[test]
     fn the_login_hook_sends_no_page_list_and_the_burst_sends_both() {
