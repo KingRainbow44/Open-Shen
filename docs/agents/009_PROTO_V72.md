@@ -6467,3 +6467,84 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   reading. The server already fills both lists as official `onCombineReq` does. Golden test
   `v72_cook_and_combine_read_their_recovered_fields` seen failing on the old tree (3 and 11 left
   unknown), green on the regenerated one. In-game: PRO-118's Mona and Sucrose check, not run.
+- [11-29-2026] (13:00:12) `docs/proto-v72-field-audit-29`, PRO-148's batch 29: the groups batch 28
+  left, in its order, read by static analysis of the 7.2 client, a few server-filled replies read
+  by their handlers, then the obfuscated name test run over every same-typed group at once.
+  Instance offsets come from the single-file export. Nothing was wrong, so no override, v72 line
+  or golden test changes.
+  - `AttackResult` 905 against 1564, not settled: the client hit builder (0x14D145FF0) sets neither
+    the hit's 0x238 nor its 0x2C0, and the one store at 0x2C0 in the hit code (0x14D14ED20) is a
+    setter of another class (0x14D14E4D0, keyed by a config id). World-combat's damage attenuation
+    reads `attack_count`, so a swap would change hit damage.
+  - `SceneTeamAvatar` 549 against 15, not settled, no new reader. The server fills both from one
+    state (the current avatar is the only one not hidden), so a swap would show only mid-switch.
+  - `OnlinePlayerInfo`, settled: `online_id` 8. Its obfuscated name is shared with
+    `CrucibleBattleUidInfo` 4, `GadgetPlayUidInfo` 10 and `ExpeditionAssistInfo` 4, whose only
+    string in 3.4 beside the nickname is `online_id`; 15's name occurs in none of them, only in
+    slots 3.4 lacks (`FriendBrief` 31, `SocialDetail` 29, `PlayerLoginReq` 1492).
+  - `GetPlayerTokenRsp`, settled: `secret_key` 8 shares its obfuscated name with `RegionInfo` 23,
+    `secret_key` in 3.4. 658, 477 and 208 are the only strings sharing no name, and the ticked
+    login checks pin `server_rand_key` 477 and `sign` 208, so 658 is
+    `client_version_random_key`. The unmapped 1745 shares its name with the request's 1300, and
+    3.4's request has no `client_version_random_key`. `account_type` 2 shares its name with
+    `PlayerLoginReq` 12 and the request's 15; the dump's `account_type` on the request's 793
+    carries a name 58 other fields share, mostly strings, so that label is the dump's error.
+  - Not settled, no shared name and no reader reached: `FriendBrief` 12, 14 and 16 (the server
+    fills only 12; FEA-81's unticked "Last online" check would show a swap),
+    `HomeLimitedShopInfo` 1, 3 and 5, and `TeamMoonPhaseChangeNotify` 11, which the dump lacks.
+  - `ChangeGameTimeRsp`, settled by its reader: the 4965 handler (0x1507EC580, case of
+    0x150809C20) takes `cur_game_time` 6 (0x18) modulo the day's length in seconds, turns it into
+    hours and adds `extra_days` 5 (0x1C) times 24; a nonzero `retcode` 11 (0x20) takes the toast.
+  - `CodexDataFullNotify` and `SetCodexPushtipsReadRsp`, read, consistent: the 26852 handler
+    (0x152CA98C0) stores 8 (0x2C) at 0x78 and 15 (0x28) at 0x7C of the codex module, and the 3881
+    case of 0x152CA9700 stores the reply's 3 (0x18) at 0x78 and 1 (0x1C) at 0x7C on success, so
+    the two type ids and the two codex ids pair as v72 maps them. Which slot is the type rests on
+    the reply's 3 sharing its name with `QueryFilter` 8.
+  - `PersonalLineAllDataRsp`, settled by name: `legendary_key_count` 2 shares its obfuscated name
+    with `RedeemLegendaryKeyRsp` 12 and 7 is the uint32 left. The 24543 handler (0x153484180)
+    reads only the three lists and the retcode.
+  - Read, not settled: the `PingRsp` 25763 handler (0x15122CCE0) reads no field, and the
+    `PlayerCookRsp` 8867 handler (0x1507E5480) hands the whole reply to UI event 574. The reply's 1
+    and 14 share their names with the request's 4 and 12 pairwise, which 3.4 cannot tell apart.
+  - Level-up replies, settled by names a reader pinned: `ReliquaryUpgradeRsp`'s `old_level` 7 and
+    `cur_level` 15 (the result screen's level difference) carry the obfuscated names that
+    `AvatarUpgradeRsp` 5 and 12, `WeaponUpgradeRsp` 4 and 5, `AvatarSkillUpgradeRsp` 3 and 5 and
+    `AvatarSkillChangeNotify` 3 and 1 carry.
+  - Deaths, settled: `WorldPlayerDieNotify`'s `monster_id` 8 and `gadget_id` 4 are the oneof the
+    death info builder reads by case (8 the monster), and `DungeonPlayerDieNotify`'s 13 and 6 carry
+    the same names. Its `wait_time` 11 shares a name with `RoutePointChangeInfo` 10 (`wait_time`,
+    a float there) and `revive_count` 1 with `DungeonDieOptionRsp` 10.
+  - `DungeonSettleNotify`, settled: `use_time` 7 by name (37 fields, `RoleCombatSettleInfo` 12
+    among them), `close_time` 11 by `ShowCommonTipsNotify` 14 and, with `result` 9, by batch 19's
+    settle pages, so `create_player_uid` 5, which shares only `PlayerEnterSceneNotify`'s 957 (a
+    slot 3.4 lacks), is the uint32 left.
+  - `SceneMonsterInfo` `title_id` 15 and `special_name_id` 16 rest on WLD-299's ticked check (the
+    named monster's overhead name); 9, 11, 19 and 20 share no name. The shield bars'
+    `max_shield` (`AbilityMixinShieldBar` 5, `AbilityMixinElementShield` 9) shares a name with
+    `AbilityMixinGlobalShield` 8, and `max_shield` is the one float all three have in 3.4, as
+    their `dump` overrides say.
+  - The name test over every same-typed scalar group of two or more fields in the v72 messages
+    the single-file export reaches, 1913 fields of 556 messages: 290 are client-pinned, 1037 carry
+    the 3.4 name that at least four in five of the messages sharing their obfuscated name have
+    (no rival half as common), and 32 more carry the obfuscated name of a client-pinned field of
+    the same v72 name. No field carries the obfuscated name of a client-pinned field of another
+    name. The fields where the 3.4 majority named something else were all slots 3.4 lacks
+    (`xbox_id`, `BattlePassSchedule.is_viewed`, already pinned through the notifies' copier,
+    `HomeBlueprintInfoNotify` 10), names shared across types (`DungeonCandidateTeamInfoNotify`
+    `match_type` 9 with fourteen match type enums, `OneoffGatherPointDetectorData` 7 with
+    `MapMarkPoint.map_layer_id` 8) or the request label above.
+  - Open after it: 554 fields; with the reads above, 71 groups hold two or more open fields, one
+    of them at least filled by the server (some read by earlier batches without a pin). Batch 30
+    resumes, combat and play first, at `AttackResult` 905 against 1564 (a reader of the hit's
+    0x238 outside the hit code), `SceneMonsterInfo` (9, 11, 14, 17, 19, 20, 21; bools 7 and 22),
+    `SceneGadgetInfo` (7, 11, 21, 22, 26), `SceneEntityInfo` 17 against 18, `AbilityIdentifier` 14
+    against 3, `AbilityMixinRecoverInfo` 1 against 2, `ClientGadgetInfo`, `VehicleLocationInfo`'s
+    hp pair, `TowerLevelStarCondData`'s bools, `SceneAvatarInfo` 22 to 26, `SceneFishInfo`,
+    `DailyDungeonEntryInfo` and `DungeonEntryToBeExploreNotify`, `Quest` 7 against 8, then the
+    activity settles and details (`CrystalLinkDungeonSettleInfo`, `PacmanSettleInfo`,
+    `SalvageChallengeInfo`, `LuminanceStoneChallengeActivityDetailInfo`, the find hilichurl,
+    flight, treasure map, fungus and char amusement groups), the gacha groups (`DoGachaRsp`,
+    `GachaInfo`, `GachaWishRsp`, `GachaItem`; FEA-23's ticked checks show the wish item and a
+    1/1 path, which no swap of progress and max would change),
+    `PlayerCookRsp`, `GetBattlePassProductRsp`, `ShopGoods`, `HomeLimitedShopGoods`, and last the
+    social, login and region groups.
