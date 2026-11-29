@@ -251,6 +251,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (22026, 9785) and its drop rows (083, `feat/feature-activity-ley-line-domain-pick`).
 - [11-29-2026] (04:42:11) A dated line under the Stygian Onslaught entry: the claim's statue drop
   fallback is not server data (083, `feat/feature-activity-ley-line-claim-fallback`).
+- [11-29-2026] (05:13:37) A dated line under the drop trees entry: the statue drops the pack lacks
+  for `LeyLineReliquary` ids 12 to 22; the fallback line now points there (083,
+  `feat/feature-activity-ley-line-claim-fallback`).
 
 ## Entries
 
@@ -550,6 +553,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   nothing. To record: hit each newer tree type (`HitTreeNotify`, up, 27250, gives `tree_type`)
   and read the wood its `DropHintNotify` (down, 24196) and `ItemAddHintNotify` (down, 5662) name;
   the item and count fill that type's drop row.
+- [11-29-2026] Stygian Onslaught artifact domains (`083_FEATURE_LEY_LINE.md`): the statue drops of
+  `LeyLineReliquary` ids 12 to 22 are missing from `Server/DropTable.json`: 12 (dungeon 5063,
+  drop 85245500), 13 (5067, 85345500), 14 (4483, 85155500), 15 (4487, 85255500), 16 (4513,
+  85355500), 17 (5021, 85165500), 18 (5025, 85265500), 19 (4668, 85175500), 20 (4686, 85275500),
+  21 (4690, 85375500) and 22 (4706, 85185500). The Stygian Onslaught claim without a drop row and
+  the reward statue claim in those dungeons (DUN-42) both refuse with `FAIL`, charging nothing.
 
 ### Chest drop tags
 
@@ -4082,8 +4091,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   claim's own rules.
 - `[11-29-2026]` 083 (`feat/feature-activity-ley-line-claim-fallback`, q337 assumed): without a
   row the claim no longer refuses; it pays the picked domain's statue drop (`statueDrop`, a client
-  dungeon column), as that statue's claim does. The fallback is not server data; only the rows
-  above, which win when present, still are.
+  dungeon column), as that statue's claim does. Only the drop id is client data: the tree it rolls
+  is server data under [Drop trees](#drop-trees), which the pack lacks for `LeyLineReliquary` ids
+  12 to 22. The rows above, which win when present, are server data too.
 
 ### Hide and seek reply command ids
 

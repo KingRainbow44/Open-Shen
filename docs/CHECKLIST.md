@@ -677,7 +677,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-174, FEA-176, FEA-204, PLT-272
 - [ ] server data (079 "Distance check const slot order"): WLD-218
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252, WLD-254
-- [ ] server data (079 "Drop trees"): WLD-222
+- [ ] server data (079 "Drop trees"): WLD-222, DUN-42
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards"): ACC-204
 - [ ] server data (079 "Dungeon strengthen points"): DUN-41
