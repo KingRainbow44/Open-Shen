@@ -63,6 +63,8 @@ pub struct PhaseTimers {
 pub struct DuelMode {
     /// In each side's combat statuses before the first draw.
     pub combat_statuses: Vec<CardId>,
+    /// On every character of both sides before the first draw.
+    pub character_statuses: Vec<CardId>,
     /// The game row's `isIgnoreDicePhase`: the round goes from the roll straight to its actions.
     pub skip_reroll: bool,
 }

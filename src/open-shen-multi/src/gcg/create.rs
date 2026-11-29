@@ -198,6 +198,7 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
 
     Ok(DuelMode {
         combat_statuses,
+        character_statuses: Vec::new(),
         skip_reroll: game.is_ignore_dice_phase,
     })
 }
@@ -495,6 +496,7 @@ mod tests {
         let expected = DuelMode {
             combat_statuses: vec![CardId(510_101)],
             skip_reroll: true,
+            ..DuelMode::default()
         };
         assert_eq!(guide, expected);
         assert_eq!(plain, DuelMode::default());
@@ -524,6 +526,7 @@ mod tests {
         let expected = DuelMode {
             combat_statuses: vec![CardId(510_401)],
             skip_reroll: true,
+            ..DuelMode::default()
         };
         assert_eq!(sprinting, Ok(expected));
     }

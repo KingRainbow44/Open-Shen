@@ -832,6 +832,7 @@ mod tests {
         setup.mode = DuelMode {
             combat_statuses: vec![CardId(GUIDE)],
             skip_reroll: true,
+            ..DuelMode::default()
         };
 
         setup
@@ -852,6 +853,58 @@ mod tests {
                 .collect();
             assert_eq!(ids, [CardId(GUIDE)], "{controller:?}");
         }
+    }
+
+    /// A character status with no script, standing in for Practice's 510202.
+    const PER_CHARACTER: u32 = 510_202;
+
+    fn per_character_setup() -> DuelSetup {
+        let mut setup = setup();
+        setup.mode = DuelMode {
+            character_statuses: vec![CardId(PER_CHARACTER)],
+            ..DuelMode::default()
+        };
+
+        setup
+    }
+
+    #[test]
+    fn a_mode_s_character_statuses_are_on_every_character_of_both_sides() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            PER_CHARACTER,
+            GcgCardType::State,
+            "",
+        )
+        .build();
+
+        let duel = Duel::new(&catalog, per_character_setup(), 1).unwrap();
+
+        for controller in Controller::ALL {
+            for character in &duel.field(controller).characters {
+                let attachments = &duel.character(*character).unwrap().attachments;
+                let ids: Vec<CardId> = attachments
+                    .iter()
+                    .map(|guid| duel.card(*guid).unwrap().id)
+                    .collect();
+                assert_eq!(ids, [CardId(PER_CHARACTER)], "{controller:?}");
+                let status = duel.card(attachments[0]).unwrap();
+                assert_eq!(status.zone, Zone::Modify);
+                assert_eq!(status.attached_to, Some(*character));
+            }
+        }
+    }
+
+    #[test]
+    fn a_mode_character_status_the_catalog_cannot_run_is_refused_at_setup() {
+        let catalog = CardCatalog::for_tests().build();
+
+        let refused = Duel::new(&catalog, per_character_setup(), 1).unwrap_err();
+
+        assert_eq!(
+            refused,
+            SetupError::UnplayableMode(vec![CardId(PER_CHARACTER)])
+        );
     }
 
     #[test]
