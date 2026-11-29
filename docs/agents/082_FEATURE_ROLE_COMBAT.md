@@ -333,26 +333,28 @@ other reference is the method table) and opens it. Every way to the page goes th
   repeated uint32 at 13, 14, 226, 1147, 1410, 1419, 1483, 1777, 1952 and 2041; repeated messages
   at 78, 276, 335 and 908; a message at 12. What each holds is not recovered (open question 30).
 
-Design for the round that maps them (not built: this round was not cleared to change the
-protocol repository, and the build needs it):
+Built in the enter page round (`handlers::on_open_page`, a request handler of the plugin):
 
 ```rust
 /// 26752: answered by 28867; the request's bool is ignored (open question 29).
-fn on_open_page(world: &mut World, player: Entity, req: RoleCombatOpenPageReq)
+fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
     -> RoleCombatOpenPageRsp;
 ```
 
-- Protocol: base `RoleCombatOpenPageReq` (bool `flag`) and `RoleCombatOpenPageRsp` (`retcode`,
-  `data` a `RoleCombatData`), v72 on 26752 (`flag` 1) and 28867 (`retcode` 12, `data` 15); the
-  detail at 11 stays unmapped. Goldens for both.
+- Protocol: base `RoleCombatOpenPageReq` (command 1910, bool `flag`) and
+  `RoleCombatOpenPageRsp` (command 1911, `retcode`, `data` a `RoleCombatData`), v72 on 26752
+  (`flag` 1) and 28867 (`retcode` 12, `data` 15, cmd id getter 0x14795C630); the detail at 11
+  stays unmapped. Goldens for both.
 - Behaviour: `OPEN_STATE_NOT_OPEN` while 4700 is closed, `ROLE_COMBAT_SCHEDULE_NOT_MEET`
   without a current season, as the cast pick and `act_dungeon` refuse (agent pick, open question
-  31); otherwise `SUCC` with the current run, the empty run with state `NONE` when none is going,
+  32); otherwise `SUCC` with the current run, the empty run with state `NONE` when none is going,
   as 312 carries. No 312 follows: nothing changed.
 - Tests through the registry: a valid request answers `SUCC` with the empty run, a run going is
   carried as it stands, a closed open state and no current season answer their retcodes. In-game:
   FUT-11, the book spawned by hand in the lounge, since its group is missing.
-- The Events entry needs the 163 notify and a value at 963; it waits on open question 30.
+- The Events entry needs the 163 notify and a value at 963; it waits on open question 30. 163 is
+  not mapped: a minimal 163 would set the client's entry flag with an empty detail, whose 963 of
+  0 lists the entry only before parent quest 70676, and nothing the entry opens reaches 26752.
 
 ## Client tables
 
@@ -824,8 +826,8 @@ The 7.2 dump names only `RoleCombatSettleInfo` (and three of its fields: `avatar
 `use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677; every other Theater message is
 unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with the client
 reading that backs it. Every field number is read from the 7.2 client's own parser or writer, not
-from the obfuscated layouts (009). Base commands 1880 to 1888, 1898 and 1907; v72 goldens in
-`v72/tests/golden.rs`.
+from the obfuscated layouts (009). Base commands 1880 to 1888, 1898, 1907, 1910 and 1911; v72
+goldens in `v72/tests/golden.rs`.
 
 | Base | 7.2 | Fields mapped (7.2 number) | Read from |
 |---|---|---|---|
@@ -849,12 +851,14 @@ from the obfuscated layouts (009). Base commands 1880 to 1888, 1898 and 1907; v7
 | `RoleCombatBackToRestReq` (round 6) | 29278 `IAPLLHEHEDD` | empty | cmd id getter 0x15219EB90, sender 0x149D828D0 |
 | `RoleCombatSettleInfo` (round 6) | `LNHPNLGHINM` | `target_list` 5 | parser 0x14B6AB530 (tag 42) |
 | `RoleCombatLevelTarget` (round 6) | `MJKCKLKJGOD` | `coin` 4, `target_id` 10, `is_finish` 15 | writer 0x15252E0E0 (tags 32, 80, 120) |
+| `RoleCombatOpenPageReq`, `Rsp` (enter page) | 26752 `APIGMAFAIEL`, 28867 `MKGEEABCKKJ` | `flag` 1, `retcode` 12, `data` 15 | writer 0x148CDE720 (tag 8), parser 0x14795C400 (tags 96, 122) |
 
 Left unmapped, since nothing built sends them: the run's fields 1, 6 to 9, 11 to 13, 15, 446 and
 555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13 (the same
 `RoleCombatLevelTarget`, read through a static codec whose tag was not read), the target's bool
 at 7, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's 3,
-4, 9, 11, 13, 14 and 15, and the rest of the act result. The parser of `DEOJOFKEACJ` confirms
+4, 9, 11, 13, 14 and 15, the rest of the act result, 28867's season detail at 11 and the
+season detail notify 163 (open question 30). The parser of `DEOJOFKEACJ` confirms
 every field number of the layout table
 above.
 
@@ -893,9 +897,10 @@ refused pick's popup. From the overlay round (blocked: server data,
 rows for the season, the page shows each act's rolled level after the cast pick and the act
 entered is that level's.
 refused pick's popup. From round 6: the act end page's back to rest (and its countdown) taking the
-player from a won act back into the lounge. From the entry path round (blocked: 26752 and 28867 unmapped): in the
-lounge with the book spawned by hand, touching it opens the enter page. The Events entry gets no
-check yet: it needs 163 (open question 30).
+player from a won act back into the lounge. From the entry path round: in the lounge with the
+book spawned by hand (its group is missing, 079), touching it opens the enter page on 28867's
+`SUCC`, and a closed open state or a day outside every season shows the refusal. The Events
+entry gets no check yet: it needs 163 (open question 30).
 
 ## Open questions
 
@@ -1091,7 +1096,7 @@ check yet: it needs 163 (open question 30).
     that fires, and what it calls, names it.
 32. Agent pick (entry path): 26752 is refused with `OPEN_STATE_NOT_OPEN` while 4700 is closed and
     `ROLE_COMBAT_SCHEDULE_NOT_MEET` without a current season, as the cast pick; official's checks
-    are not recovered.
+    are not recovered. Built in the enter page round; a refusal carries no run.
 
 ## Follow-ups
 
@@ -1235,3 +1240,9 @@ check yet: it needs 163 (open question 30).
   from the lounge's book 70350506 (its group 248000001 is missing, 079); the Events entry 6007 is
   the client's own, listed after the detail notify 163 (open questions 29 to 32). Nothing built:
   the three messages need a protocol change this round was not cleared for.
+- [11-29-2026] (03:43:40) Enter page round on `feat/feature-role-combat-entry-path`: 26752 and
+  28867 mapped (protocol `RoleCombatOpenPageReq` and `RoleCombatOpenPageRsp`, commands 1910 and
+  1911, the bool at 1, the retcode at 12 and the run at 15, re-read from the 7.2 writer and
+  parser; goldens, `names.toml`) and answered by `on_open_page` (open question 32): `SUCC` with
+  the run as 312 carries it, the empty run when none is going, no 312 after it. Not built: the
+  season detail at 11 and its notify 163 (open question 30), the lounge's group (079).

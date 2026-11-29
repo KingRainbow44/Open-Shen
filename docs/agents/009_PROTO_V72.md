@@ -6028,3 +6028,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   continuation the sender keeps and only the 28867 handler runs; 163 `GDCFHAKONGE` carries the
   same detail at 8 (parser 0x14A6B0660). The detail's field numbers are in 082 "Reaching the enter
   page"; their meanings are not recovered.
+- [11-29-2026] (03:43:40) `feat/feature-role-combat-entry-path` enter page round (plan 082,
+  FUT-11): mapped `RoleCombatOpenPageReq` (base command 1910, 26752, `flag` 1) and
+  `RoleCombatOpenPageRsp` (1911, 28867, `retcode` 12, `data` 15), re-read from the writer
+  (0x148CDE720, tag 8) and the parser (0x14795C400, tags 96 and 122, the run class 312 carries);
+  28867's cmd id getter is 0x14795C630. The season detail at 11 and its notify 163 stay unmapped
+  (082 open question 30). Goldens in `v72/tests/golden.rs`.
