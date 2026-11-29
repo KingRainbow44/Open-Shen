@@ -39,7 +39,9 @@ A few test suites need something outside the repository and are skipped when it 
 - `OPEN_SHEN_TEST_MONGODB_URL`, for example `mongodb://127.0.0.1/?replicaSet=rs0`, runs them
   against MongoDB. It must reach a replica set or `mongos` and name no database; each test makes
   its own. A run opens thousands of files, so `mongod` needs an open-file limit of at least
-  64000 (`docker run --ulimit nofile=64000:64000`); the tests refuse a lower one.
+  64000 (`docker run --ulimit nofile=64000:64000`); the tests refuse a lower one on a replica
+  set's primary or a standalone `mongod`, never through `mongos`. The check needs the
+  `clusterMonitor` role and is skipped for a user without it.
 - `OPEN_SHEN_TEST_MONGODB_STANDALONE_URL`, for example `mongodb://127.0.0.1:27018/`, a standalone
   `mongod`, checks that the storage appends, trims and purges there without transactions.
 - `OPEN_SHEN_TEST_PACK`, the path of a resource pack folder, runs the tests that read real game
