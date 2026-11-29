@@ -15,6 +15,8 @@ pub struct MaterialRow {
     pub item_type: ItemType,
     /// 0 on the few 7.2 rows that omit it.
     pub stack_limit: u32,
+    /// The most the player may ever obtain; 0 caps nothing.
+    pub global_item_limit: u32,
     pub use_on_gain: bool,
     /// Hints a used-on-gain item anyway; off when absent.
     pub is_force_get_hint: bool,
@@ -1084,6 +1086,18 @@ mod tests {
         .unwrap();
         let read: Vec<_> = rows.iter().map(|row| row.auto_enter_bag).collect();
         assert_eq!(read, [Some(true), Some(false)]);
+    }
+
+    #[test]
+    fn a_material_row_reads_its_global_item_limit_and_absent_means_0() {
+        let rows: Vec<MaterialRow> =
+            serde_json::from_str(r#"[{"id": 101501, "globalItemLimit": 10}, {"id": 101001}]"#)
+                .unwrap();
+
+        assert_eq!(
+            (rows[0].global_item_limit, rows[1].global_item_limit),
+            (10, 0)
+        );
     }
 
     #[test]

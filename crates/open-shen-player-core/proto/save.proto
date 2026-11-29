@@ -205,6 +205,24 @@ message ItemCompBin {
   map<uint32, uint32> returns_owed = 9;
   // Item limit type to its record, the official `item_limit_record_map_`.
   map<uint32, ItemLimitRecordBin> item_limits = 10;
+  // The official drop `OutputControlRecord` and `activity_output_control_record_map_`.
+  DropCountsBin drop_counts = 11;
+  // Item id to all ever obtained, the official `item_total_obtain_count_map_`.
+  map<uint32, uint32> obtain_totals = 12;
+}
+
+// Drop id to times rolled.
+message DropCountsBin {
+  fixed64 daily_refresh_ms = 1;
+  map<uint32, uint32> daily = 2;
+  map<uint32, uint32> history = 3;
+  // `NEW_ACTIVITY_*` type name to its counts.
+  map<string, ActivityDropCountsBin> activities = 4;
+}
+
+message ActivityDropCountsBin {
+  fixed64 last_refresh_ms = 1;
+  map<uint32, uint32> counts = 2;
 }
 
 message ItemLimitRecordBin {

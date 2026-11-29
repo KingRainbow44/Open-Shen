@@ -989,10 +989,10 @@ mod tests {
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{
         ActivityScheduleRow, ActivityTables, AvatarTables, BlossomChestRow, BlossomRefreshType,
-        ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables, DungeonEntryRow,
-        DungeonRow, DungeonSerialRow, DungeonTables, ExplorationTables, FurnitureRow, ItemTables,
-        MaterialRow, OpActivityBonusRow, OpActivityRow, OpActivityTables, ReliquaryMainPropRow,
-        ReliquaryRow, ResourcePack, RewardRow, Table, WeaponTables,
+        ConstValueRow, ConstValues, CountRange, DropCountLimits, DropEntry, DropRow, DropTables,
+        DungeonEntryRow, DungeonRow, DungeonSerialRow, DungeonTables, ExplorationTables,
+        FurnitureRow, ItemTables, MaterialRow, OpActivityBonusRow, OpActivityRow, OpActivityTables,
+        ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow, Table, WeaponTables,
     };
     use open_shen_types::{
         ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, ItemId, ItemType, SceneId, Uid,
@@ -1003,7 +1003,7 @@ mod tests {
     use open_shen_world_gadget::boss_chest::BossChest;
     use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::gather::Gather;
-    use open_shen_world_gadget::interact::InteractEffect;
+    use open_shen_world_gadget::interact::{InteractCost, InteractEffect};
     use open_shen_world_gadget::reward::{GeneralReward, RewardDrop};
     use open_shen_world_gadget::{Gadget, GadgetType};
     use open_shen_world_gadget::{GadgetState, GadgetStateComp, StatueClaims};
@@ -1033,6 +1033,8 @@ mod tests {
     /// Virtual, so `classify` refuses it; it drops on the ground.
     const COIN: ItemId = ItemId(131);
     const RARELY_A_COIN: DropId = DropId(9_000_006);
+    /// One ore, two rolls a day: twice its `everydayLimit` of 1.
+    const DAILY_CHEST: DropId = DropId(9_000_007);
     /// A blossom chest row with no resin cost.
     const FREE_BLOSSOM_CHEST: u32 = 3;
     /// Costs 20 Original Resin, or the one condensed resin that replaces it.
@@ -1246,6 +1248,20 @@ mod tests {
             random_type: 0,
             ..DropRow::default()
         };
+        let daily_chest = DropRow {
+            id: DAILY_CHEST,
+            random_type: 1,
+            entries: vec![DropEntry {
+                id: ORE.0,
+                count: CountRange::Fixed(1),
+                weight: 10_000,
+            }],
+            count_limits: DropCountLimits {
+                everyday: Some(1),
+                ..DropCountLimits::default()
+            },
+            ..DropRow::default()
+        };
         let take_reward = RewardRow {
             reward_id: TAKE_REWARD,
             reward_item_list: vec![line(ORE, 3)],
@@ -1261,6 +1277,7 @@ mod tests {
                     rarely(RARELY_A_PARTICLE, PARTICLE.0),
                     rarely(RARELY_AN_UNKNOWN_BAG_ITEM, UNKNOWN_BAG_ITEM.0),
                     rarely(RARELY_A_COIN, COIN.0),
+                    daily_chest,
                 ],
             )
             .unwrap(),
@@ -1663,6 +1680,63 @@ mod tests {
             MessageKind::DropHintNotify,
         ];
         assert_eq!(sent, expected);
+    }
+
+    #[test]
+    fn a_chest_whose_roll_its_drop_row_refuses_stays_closed_and_charges_nothing() {
+        let (mut world, _) = world_at(1);
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<DailyRules>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        world.insert_resource(DropConfig::default());
+        let uid = Uid(100_000_001);
+        let player = spawn_player(&mut world, uid).unwrap();
+        let key = line(ONE_PER_STACK, 1);
+        grant(
+            &mut world,
+            player,
+            &[key],
+            ActionReason::new(ActionReasonType::GM),
+        );
+        for _ in 0..2 {
+            roll_drop(&mut world, player, DAILY_CHEST, 1, 1, ItemLimitType::NONE).unwrap();
+        }
+
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_210_101),
+            kind: GadgetType::Chest,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let state = GadgetStateComp(GadgetState::DEFAULT);
+        let chest = world.spawn((gadget, state, Interactable::Enabled)).id();
+        let plan = InteractPlan {
+            uid,
+            gadget: chest,
+            gadget_id: GadgetId(70_210_101),
+            kind: InteractKind::OpenChest,
+            op: InteractOp::Finish,
+            cost: Some(InteractCost { items: vec![key] }),
+            reward: InteractReward::Drop {
+                drop: DAILY_CHEST,
+                count: 1,
+                owner_items: ItemLimit::Chest(ItemLimitType::NONE),
+            },
+            effect: InteractEffect::OpenChest,
+            chain_buff: None,
+        };
+
+        assert_eq!(act(&mut world, player, plan), Err(Retcode::FAIL));
+        assert_eq!(held(&world, player, ONE_PER_STACK), 1);
+        assert_eq!(held(&world, player, ORE), 0);
+        assert_eq!(
+            world.get::<Interactable>(chest),
+            Some(&Interactable::Enabled)
+        );
+        assert_eq!(world.get::<GadgetStateComp>(chest), Some(&state));
     }
 
     const STATUE_DUNGEON: DungeonId = DungeonId(6);

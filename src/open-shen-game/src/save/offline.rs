@@ -690,10 +690,16 @@ pub(crate) fn grant_items(
         .cloned()
         .map(ItemCount::from)
         .collect();
+    let limit = ItemLimitType(grant_op.item_limit_type);
+    // A mail's caps were checked at its claim; a GM grant's limit type skips them and the total.
+    let grant_limit = match limit {
+        ItemLimitType::GM => limit,
+        _ => ItemLimitType::NONE,
+    };
     // No exceed notify: the player never asked for this grant, and the op parks instead.
     let reason = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
-        ..ActionReason::new(ActionReasonType(reason))
+        ..ActionReason::limited(ActionReasonType(reason), grant_limit)
     };
     if let Err(retcode) = check_grant(world, player, &items, reason) {
         return Err(OfflineOpRejected(format!(
@@ -702,12 +708,7 @@ pub(crate) fn grant_items(
         )));
     }
     // The claim checked the caps; one filled since must not cut what already left the mail.
-    count_output(
-        world,
-        player,
-        &items,
-        ItemLimitType(grant_op.item_limit_type),
-    );
+    count_output(world, player, &items, limit);
     grant(world, player, &items, reason);
     Ok(())
 }
@@ -764,7 +765,7 @@ pub(crate) mod tests {
     use open_shen_ecs::prelude::{
         GameData, PlayerIndex, Registrar, WorldInit, WorldKind, WorldRole, spawn_player,
     };
-    use open_shen_player_core::item::{CurrencyDebt, ItemLimitRecords, count};
+    use open_shen_player_core::item::{CurrencyDebt, ItemLimitRecords, ObtainTotals, count};
     use open_shen_resources::{
         ItemLimitKey, ItemLimits, ItemTables, MaterialRow, OutputLimit, ResourcePack, Table,
     };
@@ -1076,9 +1077,8 @@ pub(crate) mod tests {
         pack
     }
 
-    #[test]
-    fn a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted() {
-        let ore = ItemId(104_001);
+    /// A world of player-core alone on `pack`, with its owner restored.
+    fn core_world(pack: ResourcePack) -> (World, Entity) {
         let mut registrar = Registrar::new();
         registrar.add(open_shen_player_core::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -1086,7 +1086,7 @@ pub(crate) mod tests {
             owner: Uid(UID),
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(capped_ore_pack(ore)),
+            data: Arc::new(pack),
             now: UnixMillis(1_795_003_200_000),
         };
         let mut world = registry.new_world(&init, &|_| {}).world;
@@ -1098,6 +1098,14 @@ pub(crate) mod tests {
                 WorldRole::Owner,
             )
             .unwrap();
+
+        (world, player)
+    }
+
+    #[test]
+    fn a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted() {
+        let ore = ItemId(104_001);
+        let (mut world, player) = core_world(capped_ore_pack(ore));
 
         let limited = |count| {
             let mut op = grant_of(ore, count, ActionReasonType::MAIL_ATTACHMENT.0 as u32);
@@ -1120,6 +1128,33 @@ pub(crate) mod tests {
             records.0[&ItemLimitType::BLOSSOM_CHEST_DROP].counts[&key],
             5
         );
+    }
+
+    #[test]
+    fn an_admin_give_under_gm_skips_the_lifetime_item_limit() {
+        let keepsake = ItemId(101_501);
+        let row = MaterialRow {
+            id: keepsake,
+            item_type: ItemType::Material,
+            stack_limit: 100,
+            global_item_limit: 10,
+            ..MaterialRow::default()
+        };
+        let mut pack = test_pack();
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", vec![row]).unwrap(),
+            ..ItemTables::default()
+        });
+        let (mut world, player) = core_world(pack);
+        let mut give = grant_of(keepsake, 20, ActionReasonType::GM.0 as u32);
+        if let Some(offline_op::Op::GrantItems(grant)) = &mut give.op {
+            grant.item_limit_type = ItemLimitType::GM.0;
+        }
+
+        grant_items(&mut world, player, &give).unwrap();
+
+        assert_eq!(count(&world, player, keepsake), 20);
+        assert_eq!(world.get::<ObtainTotals>(player), None);
     }
 
     fn charge_back_of(currency: u32, amount: u32) -> OfflineOp {
