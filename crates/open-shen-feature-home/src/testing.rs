@@ -378,6 +378,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record::<crate::AddHomeExp>);
         registrar.on_intent(record::<crate::EnterHome>);
         registrar.on_intent(record::<crate::blueprint::BlueprintCall>);
+        registrar.on_intent(record::<crate::blueprint::AwayOwnerCall>);
         registrar.on_event(record_event::<crate::HomeCreated>);
         registrar.on_event(record_event::<crate::HomeUnlocksChanged>);
         registrar.on_event(record_event::<crate::FriendEnterHomeOptionChanged>);

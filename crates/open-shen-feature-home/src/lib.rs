@@ -73,11 +73,9 @@ fn build(r: &mut Registrar) {
     r.on_request(wood::on_exchange);
     r.on_request(blueprint::on_slot_info);
     r.on_request(blueprint::on_set_friend_option);
-    r.on_request(blueprint::on_apply_result);
     r.on_notify(unlock::on_get_comp_info);
     r.on_notify(snapshot::on_get_arrange_count);
     r.on_notify(enter::on_try_enter);
-    r.on_notify(blueprint::on_create);
     r.on_notify(blueprint::on_set_option);
     r.on_notify(blueprint::on_delete);
     r.on_notify(blueprint::on_search);
