@@ -4345,3 +4345,10 @@ the feature each proves:
   analysis finds no 7.2 command for `StopReminderNotify` or `SetLimitOptimizationNotify` (009,
   11-29 entry); asked under Open questions whether to bind both with nothing sent. Both stay
   unbound with their -1 stubs.
+- [11-29-2026] (12:32:45) On `fix/world-group-dream-stone-use` (WLD-179, L23-5 rerun): the
+  Vanarana dream stone (group 133301306, gadget 70330237) has no use prompt by design. Its gadget
+  config carries no interaction in official 3.4 or 7.2; at state 201 its ability arms a
+  `TriggerWidgetMusicGameMixin` (music 1, 8 m) whose success adds the modifier running the
+  `AraraDreamStone` `ServerLuaTriggerEvent`, which WLD-153 already handles. The rerun account
+  owned no lyre (220066), so nothing could fire. No code changed; the check now gives the lyre
+  and the song (quest 7300309, push tip 12001) and plays it at the stone.

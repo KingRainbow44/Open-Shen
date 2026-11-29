@@ -154,7 +154,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   locked: group 133301306's `EVENT_QUEST_START` trigger on 7302525 never ran. The check was wrong:
   official 3.4 raises quest start and finish on a group only through a `NOTIFY_GROUP_LUA` exec,
   and 7302525 has none on that group (official and the 7.2 data alike), while 7302506 does. The
-  check now accepts 7302506. Tests: WLD-179.
+  check now accepts 7302506. The MAIN121 rerun unlocked the stone through 7302506 but found no use
+  prompt: the stone has no interaction in official 3.4 or 7.2 and answers only the lyre (220066)
+  playing music riddle 1, which the account lacked. The check now gives the lyre and the song
+  (quest 7300309, push tip 12001). Tests: WLD-179.
 - [ ] **L24-1** (fixed for rerun in part, needs a pack build) Main 76085's step 7608502 stuck at
   [1,0] after talk 7608502: its finish talks 7608502 and 7608511 are exclusive by quest global
   vars 7605202 to 7605204 (any at 0 under `LOGIC_A_AND_ETCOR`, all at 1), which plan 080's B7 rule
