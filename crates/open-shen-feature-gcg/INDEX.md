@@ -41,9 +41,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   runs, a character start needs the tavern invite, a const start its seated regular),
   `enter_deck`, `on_created` (answers the start request with its own reply; any duel but a
   tavern one dismisses the invite), `on_match_formed`
-  (a formed random match's duel, on the game its brief names, else the default PvP game), `on_invite_formed` (an accepted invite's `Pvp` duel; a
-  failed create drops the `Creating` link), `brief_running_duel` (the relog brief, sent on each
-  scene entry outside the duel dungeon), `GCGOperationReq` forwarding, `on_push` (the pushed
+  (a formed random match's duel, on the game its brief names, else the default PvP game),
+  `on_invite_formed` (an accepted invite's `Pvp` duel; a failed create drops the `Creating`
+  link), `brief_running_duel` (the relog brief, sent on each scene entry outside the duel
+  dungeon), `GCGOperationReq` forwarding, `on_push` (the pushed
   packets, then multi's answer as the request's `GCGOperationRsp`, as official), `apply_settle`
   (a week duel settles through its guest; `GCGLevelChallengeFinishNotify` for the newly finished
   challenges; notifies the challenges forbidden at the start, which
@@ -70,7 +71,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   unanswered, as no version maps `GCGPVEStartGameRsp`, a refusal only logged.
 - `src/festival.rs`: Heated Battle Mode (7.2 `GCG_FESTIVAL`): `GcgFestivalReads` (the open
   schedule, filled by the game seam) and `match_game`, the game a match plays: 0 unless a festival
-  row names its id, else the open schedule's mode's game or `GCG_FESTIVAL_MODE_NOT_OPEN`.
+  row names its id, else the open schedule's built mode's game or `GCG_FESTIVAL_MODE_NOT_OPEN`.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
@@ -100,7 +101,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   as official), tavern and weekly guests, then the arena's brief; no duel brief, as official.
 - `src/matching.rs`: Random PvP matching: `MatchSeat` (also an invite duel's seat), `check_can_match` (official `checkCanMatch`: 3302,
   the match ban, the match row, its punishment, the festival check, then no duel and the valid
-  current deck as the seat multi keeps, with the match's game), `refusal_end` (the ban or punishment end the start answer carries),
+  current deck as the seat multi keeps, with the match's game), `refusal_end` (the ban or
+  punishment end the start answer carries),
   `on_match_refused` and `refuse_match` (each refusal punishes by
   `MatchRules`, `game.gcg.match_punish_secs`, capped at the list's end; empty never punishes).
 - `src/model.rs`: Ids, `GcgDeckSystem`, `GcgProgress`, `GcgChallenges`, `GcgTavern` with its

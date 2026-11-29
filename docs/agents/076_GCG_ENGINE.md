@@ -1950,7 +1950,7 @@ pub struct DuelSetup {
     pub first: FirstHand,
     pub seats: [SeatSetup; 2],                 // index = Controller::index()
     pub timers: Option<PhaseTimers>,           // multi's operator override, default None
-    pub mode: DuelMode,                        // a Heated Battle Mode game's rules, 074
+    pub mode: DuelMode,                        // the game row's mode cards and no reroll, 074
 }
 /// Cards both sides hold in their combat statuses from the start, and the game row's
 /// `isIgnoreDicePhase`, after which a round goes from the roll straight to its actions.
@@ -2047,7 +2047,9 @@ shuffle's guids first; one the catalog cannot run refuses the setup (`Unplayable
 stored with the setup (`DuelSetupBin` 5 and 6) so a replay places it again. The built-in
 `Effect_Fix_Paimon_8` (eight `FixRerollDice` Omni) is Omnipotent Guide's skill 77, read from card
 510101's text (074 "Heated Battle Mode"); the other mode cards' scripts are server data
-(`079#gcg-heated-battle-mode-rules`).
+(`079#gcg-heated-battle-mode-rules`). A mode card's `FixRerollDice` faces come before every other
+card's, so the Guide's eight Omni replace the roll whatever the active character wears. With
+`skip_reroll` the change to `Dice` allows no seat and the roll goes straight to `PreMain`.
 
 ### Output
 

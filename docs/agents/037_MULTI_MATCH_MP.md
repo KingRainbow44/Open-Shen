@@ -1225,9 +1225,9 @@ each proves:
     game 0 is `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and `ai_deck` replaces the enemy deck for a
     lone player; `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's
     festival game, else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
-    is the create reply. A game row's Heated Battle Mode becomes the setup's `DuelMode`
-    (`duel_mode`: Omnipotent Guide's 510101 and no reroll); a mode with no rules built answers
-    `GCG_GAME_ID_INVALID` (074 "Heated Battle Mode").
+    is the create reply. Any game row becomes the setup's `DuelMode` (`duel_mode`): its Heated
+    Battle Mode's cards (Omnipotent Guide's 510101) and its `isIgnoreDicePhase` as no reroll; a
+    mode with no rules built answers `GCG_GAME_ID_INVALID` (074 "Heated Battle Mode").
   - The AI seat is a stand-in until 076's stage 4: after `gcg.ai_think_ms` it plays the engine's
     timeout default for its wait (keep the hand, first living character, keep the dice, pass).
   - A give-up, a disconnect and the init timeout end the duel through `Duel::end`, which is not

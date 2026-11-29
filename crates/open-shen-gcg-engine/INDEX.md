@@ -95,8 +95,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   script's `prepare` or one its creator named), and `BeforeAction` triggers as a turn opens.
   Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) sends
   who is still allowed, as official `notifyControllerDone`; the change to `Dice` allows both
-  sides. Each Main wait sends both sides' `CostRevise` in a `NotifyCost` pack (official
-  `notifyCost`), which the 7.2 client needs before it lets a skill or switch through: costs, the
+  sides, or none on a mode that skips the reroll, which goes from the roll to `PreMain`. Each
+  Main wait sends both sides' `CostRevise` in a `NotifyCost` pack (official `notifyCost`), which
+  the 7.2 client needs before it lets a skill or switch through: costs, the
   usable skill ids, each hand card's cost, the playable card ids and the face each hand card
   tunes to.
 - `src/preview.rs`: `Duel::skill_preview` (official `doSpecificControllerSkillPreview`): each
@@ -113,10 +114,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `HitScope`, `CostSlot`, `Condition`, `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
-  seat's recorded intentions), `DuelMode` (a Heated Battle Mode game's starting combat statuses
-  and no reroll).
+  seat's recorded intentions), `DuelMode` (the game row's Heated Battle Mode combat statuses and
+  `isIgnoreDicePhase`).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
-  `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
+  `Outcome`, `DuelStats`; `Duel::new` checks decks and the mode's cards, places characters,
+  shuffles, then puts the mode's cards in both sides' combat statuses; draws stop at
   the rule's hand limit and the rest leave play; only a phase draw or a redraw opens its own
   `Draw` pack, an effect's draws join the open one.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay

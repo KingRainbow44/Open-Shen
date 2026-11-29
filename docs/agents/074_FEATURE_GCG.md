@@ -1497,21 +1497,31 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     true while the opening record's schedule names a festival row and the schedule's day index
     (`schedule_day_index`, reset days from 1) has reached its `openDay` (agent; the 7.2 page's
     date counts whole days from the begin). `closeDay` is not read (every 7.2 row opens on day
-    1; whether official closes the mode before the record ends is not recovered).
+    1; whether official closes the mode before the record ends is not recovered). The flag is
+    also false while the schedule's mode is not built (`GcgFestivalMode::is_built`; agent pick:
+    official would open it, but its match button would only answer 12151 here).
   - A card game match whose id a festival row names (`festival::match_game`, run by
     `check_can_match` after the match row and punishment checks): the open schedule's row must
-    name that id, and its mode must be one the engine runs and be played by a game, else
+    name that id, and its mode must be built (`GcgFestivalMode::is_built`, the one list multi's
+    `duel_mode` is pinned to by a test) and be played by a game, else
     `GCG_FESTIVAL_MODE_NOT_OPEN` (12151, base `retcode.proto`; agent). The seat carries that
     game, the one game whose `modeType` is the row's, and multi creates the formed team's
     `MATCH` duel on it (`GcgMatchDeck.game_id`) instead of the default PvP game. Every other
     match keeps game 0.
-  - Multi's `duel_mode` turns the game row into the engine's `DuelMode`: the mode's combat
-    statuses for both sides from the start, and `isIgnoreDicePhase` as no reroll; a game of a
-    mode with no rules built is refused with `GCG_GAME_ID_INVALID`. Which cards official puts in
+  - Multi's `duel_mode` turns any game row into the engine's `DuelMode`: the mode's combat
+    statuses for both sides from the start, and `isIgnoreDicePhase` as no reroll (7.2 also sets
+    it on journey AI games 50311 to 50322 and puzzle game 61231, none startable yet); a game of a
+    mode with no rules built, or one a later pack adds (`Unknown`), is refused with
+    `GCG_GAME_ID_INVALID`. Which cards official puts in
     play for a mode, and what the hidden ones do, is server data
     (`079#gcg-heated-battle-mode-rules`); Open Shen places the card whose text states the rule.
-  - The match row stays required as official `getMatchData`, so only 101 and 102 can queue on
-    the 7.2 pack; the rows for 103 to 125 are server data (same 079 entry).
+  - The match row stays required as official `getMatchData`, so only 101 can queue on the 7.2
+    pack (102 has a row but answers 12151 until Practice is built); the rows for 103 to 125 are
+    server data (same 079 entry).
+  - With no reroll the change to `Dice` allows no seat, as the 7.2 client sets up a reroll only
+    for an allowed seat (agent; official 3.4 has no such game). Omnipotent Guide's fixed faces
+    come before any other card's (an elemental artifact's `Effect_Fix_<El>_2`), as its text
+    replaces the whole roll (agent).
 - Built (11-29-2026): the kind and its open flag, the festival check and game choice, the game
   through multi's match, and Omnipotent Guide end to end (GCG-107): game 21 starts both sides
   with 510101, whose skill 77 runs the built-in `Effect_Fix_Paimon_8` (eight `FixRerollDice`
@@ -2734,3 +2744,7 @@ proves:
   festival match check, the game through multi's match (`begin_pvp` now keeps the brief's game)
   and Omnipotent Guide built, tests watched failing first. GCG-108 to GCG-111 are blocked on
   `079#gcg-heated-battle-mode-rules` and the pick draft. In-game: GCG-106, GCG-107, not run.
+- [11-29-2026] Heated Battle Mode after review: the skipped reroll's `Dice` change allows no
+  seat, Omnipotent Guide's Omni win over equipped fixed dice, an unknown `modeType` loads as
+  `Unknown`, `GcgFestivalMode::is_built` is the one built list, the open flag is off for a mode
+  not built (agent pick), and the festival ids are newtypes. In-game: GCG-106, GCG-107, not run.
