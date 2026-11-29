@@ -261,6 +261,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   165. Official 3.4 does the same: each rain pass's empty draw counts against the zone's cap and a
   weather escape gives no slot back, so the zone refills only at its 600 s refresh. The check now
   waits up to 10 minutes after the clear (049, 11-29 L29-6 entry). Tests: WLD-286.
+- [ ] **H29-2** (reworded for rerun) No turn countdown in card game duels (reported by the human
+  2026-11-29). Every duel played was against an NPC, whose games use rule 2: official 3.4 gives
+  rule 2 no operation times and starts no timer at 0, and the 7.2 client's rule 2 row carries none
+  of the countdown keys either, so no countdown is official there. Rule 1 (player duels) times
+  each turn by its row; no duel against another player has run since that was built. No server
+  change (074, 11-29 H29-2 entry). Tests: GCG-54.
 
 ## 2. Unbuilt work
 
