@@ -17,6 +17,7 @@ use open_shen_resources::{
     NewActivityType, Table, TypeName,
 };
 use open_shen_types::{AvatarId, DungeonId, ItemCount, Retcode, TimeZone, UnixMillis};
+use tracing::warn;
 
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
@@ -47,6 +48,13 @@ pub(crate) enum UnlockClears {
 /// Unconfirmed: official may count every season's clears, which `EverySeason` would follow.
 const UNLOCK_CLEARS: UnlockClears = UnlockClears::ThisSeason;
 
+/// Runtime only, rebuilt on spawn: the season the page was last sent and the timer at its edge.
+#[derive(Component, Clone, Copy, Debug)]
+struct SeasonWatch {
+    season: Option<u32>,
+    timer: Option<TimerId>,
+}
+
 /// The fight a confirmed team entered, kept on the dungeon's scene until it settles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeyLineFight {
@@ -65,6 +73,18 @@ pub(crate) fn current_schedule<'a>(
 ) -> Option<&'a LeyLineScheduleRow> {
     rows.into_iter()
         .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
+}
+
+/// The first begin or end after `now`; an end is its listed last second, where its window shuts.
+pub(crate) fn next_season_edge<'a>(
+    rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
+    zone: TimeZone,
+    now: UnixMillis,
+) -> Option<UnixMillis> {
+    let edges = rows
+        .into_iter()
+        .flat_map(|row| [row.begin_time.in_zone(zone), row.end_time.in_zone(zone)]);
+    edges.filter(|&at| at > now).min()
 }
 
 /// The pack's season whose window holds the wall clock, in the daily reset's zone.
@@ -511,6 +531,72 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     send_to(world, player, notify);
 }
 
+/// Arms the season timer the save does not keep.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    watch_season(world, player);
+}
+
+/// The admin offset moved either way: the season may differ, and a rewind leaves the timer early.
+pub(crate) fn on_clock_shifted(world: &mut World, _: &WallClockShifted) {
+    let mut watched = world.query_filtered::<Entity, With<SeasonWatch>>();
+    let players: Vec<Entity> = watched.iter(world).collect();
+    for player in players {
+        check_season(world, player);
+    }
+}
+
+fn season_edge(world: &mut World, fired: Fired) {
+    check_season(world, fired.owner);
+}
+
+/// A season handed over since the watch: 8055 and the detail again, so the page drops its records.
+fn check_season(world: &mut World, player: Entity) {
+    let Some(watch) = world.get::<SeasonWatch>(player).copied() else {
+        return;
+    };
+    let season = current_season(world).map(|schedule| schedule.schedule_id);
+    if season != watch.season
+        && let Some((activity, _)) =
+            opening_of_type(world, player, NewActivityType::LeyLineChallenge)
+    {
+        refresh_page(world, player, activity);
+    }
+
+    watch_season(world, player);
+}
+
+/// Keeps the current season on the player and a wall timer at its next edge, if any.
+fn watch_season(world: &mut World, player: Entity) {
+    let old = world
+        .get::<SeasonWatch>(player)
+        .and_then(|watch| watch.timer);
+    if let Some(old) = old {
+        cancel(world, old);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let schedules = &data.activity().ley_line.schedules;
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    let season = current_schedule(schedules.iter(), zone, now).map(|row| row.schedule_id);
+
+    let timer = next_season_edge(schedules.iter(), zone, now).and_then(|at| {
+        let spec = TimerSpec {
+            clock: Clock::Wall,
+            delay: at.saturating_since(now),
+            repeat: Repeat::Once,
+            owner: player,
+            callback: season_edge,
+            payload: 0,
+        };
+        schedule(world, spec)
+            .inspect_err(|error| warn!("Stygian Onslaught season timer not set: {error}"))
+            .ok()
+    });
+    let watch = SeasonWatch { season, timer };
+    world.entity_mut(player).insert(watch);
+}
+
 /// The picked domain, the claim switch and the current season's records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
@@ -585,6 +671,26 @@ mod tests {
         assert_eq!(current_id("2026-11-11 10:00:00"), Some(5_269_013));
         assert_eq!(current_id("2026-11-11 09:59:58"), Some(5_269_012));
         assert_eq!(current_id("2026-11-11 09:59:59"), None);
+    }
+
+    fn at(local: &str) -> UnixMillis {
+        LocalTime::parse(local)
+            .unwrap()
+            .in_zone(TimeZone::default())
+    }
+
+    #[test]
+    fn the_next_season_edge_is_a_begin_or_the_last_listed_second_after_now() {
+        let rows = [
+            season(5_269_012, "2026-09-30 10:00:00", "2026-11-11 09:59:59"),
+            season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59"),
+        ];
+        let edge = |now| next_season_edge(&rows, TimeZone::default(), at(now));
+
+        assert_eq!(edge("2026-01-01 00:00:00"), Some(at("2026-09-30 10:00:00")));
+        assert_eq!(edge("2026-11-01 00:00:00"), Some(at("2026-11-11 09:59:59")));
+        assert_eq!(edge("2026-11-11 09:59:59"), Some(at("2026-11-11 10:00:00")));
+        assert_eq!(edge("2026-12-23 09:59:59"), None);
     }
 
     #[test]
@@ -1536,25 +1642,14 @@ mod tests {
 
     #[test]
     fn the_daily_refresh_after_a_season_handover_resends_the_detail_without_its_records() {
-        let mut tables = ley_line_tables();
-        let ending = season(
-            LEY_LINE_SEASON,
-            "2026-11-11 10:00:00",
-            "2026-11-19 09:59:59",
-        );
-        let next = season(
-            LEY_LINE_SEASON + 1,
-            "2026-11-19 10:00:00",
-            "2026-12-31 09:59:59",
-        );
-        tables.schedules = Table::from_rows("ley line schedules", vec![ending, next]).unwrap();
-        let mut harness = opened_with(tables);
+        let mut harness = handing_over();
         won(&mut harness, 1, 90);
         harness.sent();
 
         harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
 
-        assert_eq!(sent_times(harness.sent()), [Vec::new()]);
+        // One from the daily refresh, one from the handover's timer, both read at 12:00.
+        assert_eq!(sent_times(harness.sent()), [Vec::new(), Vec::new()]);
     }
 
     #[test]
@@ -1578,6 +1673,94 @@ mod tests {
             ..unlocked
         };
         assert_eq!(resident(&harness), Some(picked));
+    }
+
+    /// `LEY_LINE_SEASON` hands over to the next at 10:00 on 2026-11-19, the day after `NOW`.
+    fn handing_over() -> Harness {
+        let mut tables = ley_line_tables();
+        let ending = season(
+            LEY_LINE_SEASON,
+            "2026-11-11 10:00:00",
+            "2026-11-19 09:59:59",
+        );
+        let next = season(
+            LEY_LINE_SEASON + 1,
+            "2026-11-19 10:00:00",
+            "2026-12-31 09:59:59",
+        );
+        tables.schedules = Table::from_rows("ley line schedules", vec![ending, next]).unwrap();
+        opened_with(tables)
+    }
+
+    const POPULAR: MessageKind = MessageKind::LeyLineChallengePopularAvatarNotify;
+
+    fn page_refreshes(sent: &[Packet]) -> Vec<MessageKind> {
+        let kinds = sent.iter().map(Packet::kind);
+        kinds
+            .filter(|kind| [POPULAR, RESEND].contains(kind))
+            .collect()
+    }
+
+    /// The admin offset moved to `now`, as the runtime's wake reports it.
+    fn shift_to(harness: &mut Harness, now: UnixMillis) {
+        let held = harness.world.resource::<WallClock>().now();
+        if now < held {
+            rewind_wall_clock(&mut harness.world, now);
+        } else {
+            harness.world.resource_mut::<WallClock>().set(now);
+        }
+        emit(&mut harness.world, WallClockShifted);
+        harness.settle();
+    }
+
+    #[test]
+    fn the_season_handover_resends_the_popular_list_and_the_detail_without_its_records() {
+        let mut harness = handing_over();
+        won(&mut harness, 1, 90);
+        harness.advance_to(at("2026-11-19 09:00:00"));
+        harness.sent();
+
+        harness.advance_to(at("2026-11-19 09:59:58"));
+        let before = harness.sent();
+        harness.advance_to(at("2026-11-19 10:00:00"));
+        let after = harness.sent();
+
+        assert!(page_refreshes(&before).is_empty(), "{before:?}");
+        assert_eq!(page_refreshes(&after), [POPULAR, RESEND]);
+        assert_eq!(sent_times(after), [Vec::new()]);
+    }
+
+    #[test]
+    fn a_clock_shifted_past_the_handover_resends_the_detail_at_once_and_only_once() {
+        let mut harness = handing_over();
+        won(&mut harness, 1, 90);
+        harness.advance_to(at("2026-11-19 09:00:00"));
+        harness.sent();
+
+        shift_to(&mut harness, at("2026-11-19 10:05:00"));
+        let shifted = harness.sent();
+        harness.advance_to(at("2026-11-19 10:06:00"));
+
+        assert_eq!(sent_times(shifted), [Vec::new()]);
+        assert!(page_refreshes(&harness.sent()).is_empty());
+    }
+
+    #[test]
+    fn a_clock_rewound_across_the_handover_resends_last_season_records_and_rearms() {
+        let mut harness = handing_over();
+        won(&mut harness, 1, 90);
+        harness.advance_to(at("2026-11-19 10:30:00"));
+        harness.sent();
+
+        shift_to(&mut harness, at("2026-11-19 10:10:00"));
+        let inside = harness.sent();
+        shift_to(&mut harness, at("2026-11-19 09:30:00"));
+        let across = harness.sent();
+        harness.advance_to(at("2026-11-19 10:00:00"));
+
+        assert!(page_refreshes(&inside).is_empty(), "{inside:?}");
+        assert_eq!(sent_times(across), [vec![(1, 90)]]);
+        assert_eq!(sent_times(harness.sent()), [Vec::new()]);
     }
 
     #[test]

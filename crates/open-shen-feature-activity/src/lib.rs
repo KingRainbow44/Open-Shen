@@ -118,6 +118,7 @@ fn build(r: &mut Registrar) {
     r.persist(exhibition::EXHIBITIONS);
     r.init_world(init);
     r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
+    r.on_player(PlayerPhase::Spawned, ley_line::on_spawned);
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
@@ -135,6 +136,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<BargainFinished>(vintage_market::on_bargain_finished);
     r.on_event::<ParentQuestStateChanged>(vintage_market::on_parent_quest);
     r.on_event::<ParentQuestStateChanged>(delivery::on_parent_quest);
+    r.on_event::<WallClockShifted>(ley_line::on_clock_shifted);
     r.on_request(handlers::on_get_activity_info);
     r.on_request(handlers::on_take_watcher_reward);
     r.on_request(handlers::on_take_watcher_reward_batch);
