@@ -6278,7 +6278,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - [x] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
 - [x] **CMB-9** Ability modifier properties sum into the `PropSource::Ability` layer (limited entries clamped by their `AbilityProps` row, official clamp props), are taken back when the modifier goes, and refill a monster's max HP but not an avatar's.
   - unit-tested: world-ability `modifier_properties_sum_into_the_ability_source`, `limited_properties_are_clamped_by_the_ability_prop_row`, `a_clamp_prop_clamps_the_whole_fight_prop_ability_value`, `unmapped_ability_props_do_not_touch_fight_props`, `removing_a_modifier_takes_its_properties_back`, `a_max_hp_property_refills_a_monster_but_not_an_avatar`; world-combat `refresh_puts_only_the_ability_source_in_the_ability_layer`
-  - [ ] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the attack bonus while inside and drops it after leaving.
+  - [x] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the attack bonus while inside and drops it after leaving.
   - [x] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes page shows the new value at once, without a relog.
 - [x] **CMB-10** Ability props reach world-combat: the mute and rock ratio props feed the damage recompute (the fall damage ratio is CMB-47).
   - unit-tested: world-ability `mute_and_rock_ratio_properties_land_in_damage_props`
@@ -6526,7 +6526,7 @@ Crates: world-combat (`stamina.rs`), world-ability (`exec/actions/stamina.rs`, `
   - [ ] **In-game:** steer an ability that holds `AvatarSteerByCameraMixin` (no `canReviveStamina`); stamina does not refill while steering and resumes about a second after.
 - [x] **CMB-61** `SceneAvatarStaminaStepReq` answers with the rotation and charges the step cost.
   - unit-tested: world-combat `climbing_holds_the_timer_and_a_step_pays_the_slope_cost`
-  - [ ] **In-game:** capturing packets, climb a steep cliff; each `SceneAvatarStaminaStepReq` gets its reply with the rotation, and the wheel drops a step at a time.
+  - [x] **In-game:** capturing packets, climb a steep cliff; each `SceneAvatarStaminaStepReq` gets its reply with the rotation, and the wheel drops a step at a time.
 
 ### 7.10 Server buffs and satiation
 Crates: world-combat (`buff.rs`, `satiation.rs`, `persist.rs`), world-ability (`exec/actions/buff.rs`, `meta.rs`). Plans: 043, 045. Milestones: M3, M4.
@@ -9350,10 +9350,10 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
   - see also: MP-52
-  - [ ] **In-game:** with two accounts on one server, A asks B; B gets the request badge and sees A
+  - [x] **In-game:** with two accounts on one server, A asks B; B gets the request badge and sees A
     in the request list (read from the friend list's `ask_friend_list`), accepts, and both lists
     show each other online.
-  - [ ] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
+  - [x] **In-game:** B rejects a request from A; it leaves B's request list and A is not added.
 - [x] **FEA-361** The request tab's ask list (`GetPlayerAskFriendListReq`, 7.2 21795) is answered with `GetPlayerAskFriendListRsp` (6971): the cached askers' briefs through multi, multi's retcode forwarded, `SVR_ERROR` until the cache is filled.
   - unit-tested: feature-social `the_ask_list_holds_the_cached_askers_briefs_without_one_dealt_meanwhile`, `an_empty_ask_list_answers_without_calling_multi`, `the_ask_list_forwards_multis_retcode`, `the_ask_list_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`
   - see also: FEA-80, PRO-72
@@ -9381,7 +9381,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     returns.
 - [x] **FEA-83** `DeleteFriendReq` removes the friend on both sides without a relog; the server contact cannot be asked, deleted or blocked.
   - unit-tested: feature-social `the_contact_cannot_be_asked_deleted_or_blocked`
-  - [ ] **In-game:** A deletes friend B; B's list drops A without a relog.
+  - [x] **In-game:** A deletes friend B; B's list drops A without a relog.
 - [x] **FEA-84** Friend remarks (`SetFriendRemarkNameReq`): checked for self, then length (`MAX_REMARK_CHARS` 20), then friendship.
   - unit-tested: feature-social `a_remark_over_twenty_characters_is_refused`, `a_remark_is_checked_for_self_then_length_then_friendship`
   - [x] **In-game:** set a friend remark of 20 characters, then try 21; the client's own field stops
