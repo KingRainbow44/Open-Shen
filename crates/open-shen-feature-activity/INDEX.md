@@ -207,8 +207,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `reliquary_claim` and `roll_reliquary_items` (the claim's row of
   `Server/LeyLineReliquaryDrop.json`); the detail at 90 empty but for the picked domain in its
   resident info; the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) in
-  the login burst (`notify_page_lists`), on opening and at the daily refresh, and every domain as
-  open (5027) in the login burst and on opening.
+  the login burst (`notify_page_lists`), on opening, on a calendar landing after the login and at
+  the daily refresh, and every domain as open (5027) the same but for the daily refresh.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against

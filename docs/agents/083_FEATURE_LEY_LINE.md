@@ -435,14 +435,20 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 - **Open list (5027, q334 assumed).** The login burst and the kind's `on_start` send
   `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
   id at 9, the same set 7624 accepts; `on_daily_refresh` does not.
-- **Page lists at login (L28-3 fix).** A send from a `Login` hook never reaches the 7.2 client: a
-  fresh login drops every login hook's sends, and on a relog they land before `PlayerDataNotify`,
-  where the client drops them. So feature-activity's `send_to` drops what its login hook sends
-  (an `on_start` of a record opening at login included), the kind has no `on_login`, and the
-  burst hook `notify_page_lists` sends 8055 then 5027 at rank 2300, after the schedule, for an
-  opening record of type 5701. A record opening mid-session still sends both from `on_start`.
+- **Page lists at login (L28-3 fix).** 8055 and 5027 sent from a `Login` hook never reached the
+  7.2 client: a fresh login drops every login hook's sends, and on a relog the two landed before
+  `PlayerDataNotify`, where the client dropped them (seen for these two only, not checked for
+  other messages). So feature-activity's `send_to` drops what its login hook sends (an
+  `on_start` of a record opening at login included), and the burst hook `notify_page_lists`
+  sends 8055 then 5027 at rank 2300, after the schedule, for an opening record of type 5701. The
+  kind keeps `on_login: send_page_lists`, silent at login, so a calendar that lands after the
+  login (the world's first, `refresh_all` with `first`) still sends both once to a saved opening
+  record it keeps. A record opening mid-session still sends both from `on_start`. A day's first
+  login also sends 8055 after `PlayerLoginRsp`: the daily refresh its restore queues runs
+  `on_daily_refresh` once the login is done. The list is the same, so the repeat is kept.
   Tests: the login hook sends neither and the burst both, on a login, a relog and a login that
-  opens the record; with no opening record the burst sends neither. The resident info still goes
+  opens the record; with no opening record the burst sends neither; a calendar landing after the
+  login sends both once. The resident info still goes
   out only once a pick is saved, so the client's auto-pick (a resident info with no domain) never
   fires and the player picks on the page: an always-present empty resident info would put the
   popular list's other source in play (open question 15). The login send also lands before the
@@ -871,3 +877,7 @@ server data, `079#stygian-onslaught-bosses-and-rewards`, until a pack carries
   kind's `on_login`, which is gone; feature-activity's `send_to` drops what its login hook sends,
   so an `on_start` at login sends nothing either ("Page lists at login"). Tests seen failing on
   `todo!()` first. In-game check under FUT-12, not run.
+- [11-29-2026] (06:32:26) L28-3 review fixes: the kind's `on_login: send_page_lists` is back, silent
+  at login under the marker, so a calendar landing after the login sends both lists once (test
+  seen failing first). A day's first login keeps its extra 8055 after `PlayerLoginRsp` from the
+  daily refresh; the FUT-12 check says so. The client-drop claim is limited to 8055 and 5027.
