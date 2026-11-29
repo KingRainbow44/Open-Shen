@@ -9421,9 +9421,9 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `show_avatars_reject_unowned_avatars_then_repeats`, `show_avatars_over_the_limit_are_refused`, `a_seventeenth_name_card_is_refused`, `a_repeated_or_locked_name_card_cannot_be_shown`, `a_stored_showcase_is_echoed_and_announced`, `showcase_round_trips`, `showcase_matches_golden_bytes`, `a_save_without_the_part_loads_an_empty_hidden_showcase`, `schema_matches_the_lock_file`
   - [ ] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen order
     and the client offers no seventeenth slot.
-  - [ ] **In-game:** choose four showcase characters; another player opening this profile sees them
+  - [x] **In-game:** choose four showcase characters; another player opening this profile sees them
     in that order.
-  - [ ] **In-game:** showcase twelve characters; the client accepts them and offers no thirteenth
+  - [x] **In-game:** showcase twelve characters; the client accepts them and offers no thirteenth
     slot.
 - [x] **FEA-91** Showcased character details (`GetFriendShowAvatarInfoReq`): the own from this world, another player's through multi's published show avatar blob, with level, stats, weapon, artifacts and the model hashes (`excel_info`); hidden details answer 7034, a second ask within `CONST_VALUE_REQ_FRIEND_AVATAR_TIME_LIMIT` answers 7042.
   - unit-tested: feature-social `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina`, `excel_info_copies_each_hash_into_its_own_field`, `a_show_avatar_info_carries_the_avatars_excel_hashes`, `the_own_showcase_details_list_the_shown_avatars_in_order`, `a_shown_avatar_that_cannot_be_filled_fails_the_own_details`, `the_published_show_avatars_leave_out_one_not_owned`, `the_published_show_avatars_keep_one_that_cannot_be_filled_partly_filled`, `a_friend_avatar_ask_is_too_soon_until_the_limit_has_passed`, `another_players_details_ask_multi_then_refuse_a_second_ask_within_the_limit`, `multis_answer_becomes_the_details_or_its_refusal`
