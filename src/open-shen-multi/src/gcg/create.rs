@@ -209,7 +209,7 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     })
 }
 
-/// Official `GCGPhaseStart`: the game's `initHand`, the player being the first seat against the AI.
+/// Official `GCGPhaseStart`: the game's `initHand`; the player is the first seat.
 fn first_hand(game: &GcgGameRow) -> FirstHand {
     match game.init_hand {
         GcgInitHand::Random => FirstHand::Random,
