@@ -236,7 +236,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (common chests, monster drops, boss chests, statues, investigations and activities pass no limit type yet; overflow mail claims are not counted)
+- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (common chests, monster drops, boss chests, statues, investigations and the other activity grants pass no limit type yet; the pack lacks `Server/NewActivityItemLimit`, official 3.4's activity reward limit types)
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-148
@@ -399,7 +399,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.1** Wishes (1 test): FEA-17
 - [ ] **FEA 10.3** Battle pass (1 test): FEA-45
 - [ ] **FEA 10.4** Top-up and recharge (3 tests): FEA-64, FEA-294, FEA-295
-- [ ] **FEA 10.5** Mail (6 tests): FEA-69, FEA-72, FEA-74, FEA-76
+- [ ] **FEA 10.5** Mail (9 tests): FEA-69, FEA-72, FEA-74, FEA-76
 - [ ] **FEA 10.6** Friends, profiles and private chat (12 tests): FEA-80, FEA-361, FEA-82, FEA-83, FEA-90, FEA-91, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (15 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
@@ -595,6 +595,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler for the 18 post-3.4 contents 059 leaves unbuilt, or QST-260's roguelike activity): QST-286 (test)
 - [ ] prerequisite (a kind that raises an activity score): FEA-228 (test), FEA-234 (test), FEA-363 (test)
+- [ ] prerequisite (a kind that raises an activity score, and pack 2.xx+ carrying `Server/NewActivityItemLimit`): FEA-234 (test)
+- [ ] prerequisite (a mail carrying an item limit type: no `grant_or_mail` caller passes one and admin's mail sends none): FEA-72 (test)
 - [ ] prerequisite (a plan for the bored play, official `PlayerBoredComp`): QST-222
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)

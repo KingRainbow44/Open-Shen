@@ -11,7 +11,7 @@ use open_shen_ecs::prelude::{
     schedule,
 };
 use open_shen_player_core::item::{
-    self, ActionReason, ChargeBackError, Currency, check_grant, grant,
+    self, ActionReason, ChargeBackError, Currency, check_grant, count_output, grant,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -20,7 +20,7 @@ use open_shen_transport::proto::{
     ListOfflineOpsReq, OfflineOp, OfflineOpNotify, ParkOfflineOpReq, TrimOfflineOpsReq, offline_op,
 };
 use open_shen_transport::{Broker, Context};
-use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, Uid, UnixMillis};
 use tracing::{debug, warn};
 
 use super::queue::AfterAck;
@@ -693,6 +693,13 @@ pub(crate) fn grant_items(
             retcode.0
         )));
     }
+    // The claim checked the caps; one filled since must not cut what already left the mail.
+    count_output(
+        world,
+        player,
+        &items,
+        ItemLimitType(grant_op.item_limit_type),
+    );
     grant(world, player, &items, reason);
     Ok(())
 }
@@ -746,13 +753,17 @@ pub fn describe_metrics() {
 pub(crate) mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
-    use open_shen_player_core::item::{CurrencyDebt, count};
-    use open_shen_resources::ResourcePack;
+    use open_shen_ecs::prelude::{
+        GameData, PlayerIndex, Registrar, WorldInit, WorldKind, WorldRole, spawn_player,
+    };
+    use open_shen_player_core::item::{CurrencyDebt, ItemLimitRecords, count};
+    use open_shen_resources::{
+        ItemLimitKey, ItemLimits, ItemTables, MaterialRow, OutputLimit, ResourcePack, Table,
+    };
     use open_shen_transport::proto::{
         ChargeBack, GrantItems, ParkOfflineOpRsp, SavePlayerRsp, SaveResult, TrimOfflineOpsRsp,
     };
-    use open_shen_types::CloseReason;
+    use open_shen_types::{CloseReason, ItemType};
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -1025,6 +1036,80 @@ pub(crate) mod tests {
         let unknown = grant_of(ItemId(999_999), 5, 0);
         let rejected = grant_items(&mut world, player, &unknown);
         assert!(rejected.is_err());
+    }
+
+    /// `ore` stacks to 100 and `BLOSSOM_CHEST_DROP` caps it at 1, forbidding past 2.
+    fn capped_ore_pack(ore: ItemId) -> ResourcePack {
+        let row = MaterialRow {
+            id: ore,
+            item_type: ItemType::Material,
+            stack_limit: 100,
+            ..MaterialRow::default()
+        };
+        let key = ItemLimitKey {
+            item_type: ItemType::Material,
+            index: ore.0,
+        };
+        let capped = OutputLimit {
+            caps: [(key, 1)].into(),
+            forbiddable: [key].into(),
+            ..OutputLimit::default()
+        };
+        let items = ItemTables {
+            materials: Table::from_rows("materials", vec![row]).unwrap(),
+            item_limits: ItemLimits([(ItemLimitType::BLOSSOM_CHEST_DROP, capped)].into()),
+            ..ItemTables::default()
+        };
+        let mut pack = test_pack();
+        pack.set_item(items);
+
+        pack
+    }
+
+    #[test]
+    fn a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted() {
+        let ore = ItemId(104_001);
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_player_core::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: Uid(UID),
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(capped_ore_pack(ore)),
+            now: UnixMillis(1_795_003_200_000),
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let player = registry
+            .restore_player(
+                &mut world,
+                Uid(UID),
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+
+        let limited = |count| {
+            let mut op = grant_of(ore, count, ActionReasonType::MAIL_ATTACHMENT.0 as u32);
+            if let Some(offline_op::Op::GrantItems(grant)) = &mut op.op {
+                grant.item_limit_type = ItemLimitType::BLOSSOM_CHEST_DROP.0;
+            }
+            op
+        };
+
+        grant_items(&mut world, player, &limited(2)).unwrap();
+        grant_items(&mut world, player, &limited(3)).unwrap();
+
+        assert_eq!(count(&world, player, ore), 5);
+        let records = world.get::<ItemLimitRecords>(player).unwrap();
+        let key = ItemLimitKey {
+            item_type: ItemType::Material,
+            index: ore.0,
+        };
+        assert_eq!(
+            records.0[&ItemLimitType::BLOSSOM_CHEST_DROP].counts[&key],
+            5
+        );
     }
 
     fn charge_back_of(currency: u32, amount: u32) -> OfflineOp {

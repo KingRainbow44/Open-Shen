@@ -456,6 +456,7 @@ message GodmodeOp
 message GrantItems
   field 1 items open_shen.common.ItemCount repeated
   field 2 reason uint32 implicit
+  field 3 item_limit_type uint32 implicit
 message GrantItemsOp
   field 1 items open_shen.common.ItemCount repeated
 message GrantProductOp
