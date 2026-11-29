@@ -13508,8 +13508,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - partial: the live 7.2.0 pack is built from the resource pack repository's main (format 2.16) and passes `the_real_pack_loads_without_errors` (seen 11-27-2026) / it is not released
   - blocked: prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from)
   - plan: 018
-- [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
-  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`), the special proud skill open keys are located by type (018, 11-27-2026; no source names their params), and the glider pair is recovered (`FLEHHGDBLBH` `flycloakId`, the key the 7.2 client tables its rows by; `FBBOPPGICOK` `materialId`, inferred from 3.4's field order; 018, 11-28-2026) / the glider pair's `names/excel/` entry is on the pack repository's unmerged `feat/resources-glider-names-and-link-defaults` (pack format 2.21), not yet on its main
+- [x] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`, the glider pair `flycloakId` and `materialId`, pack format 2.21), and the special proud skill open keys are located by type (no source names their params).
   - unit-tested: resources `a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by`
   - plan: 018
 - [x] **PLT-283** The obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys are named (`filterType`, `filterFactor`, `filterParamList`).
