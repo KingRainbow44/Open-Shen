@@ -26,6 +26,7 @@ pub struct CachedMail {
     pub item_limit: ItemLimitType,
 }
 
+#[cfg(test)]
 impl From<MailData> for CachedMail {
     fn from(data: MailData) -> Self {
         Self {
