@@ -7,8 +7,8 @@ use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
-    LeyLineChallengeConfirmTeamReq, LeyLineChallengeDetailInfo,
-    LeyLineChallengePopularAvatarNotify, LeyLineChallengeResidentInfo,
+    LeyLineChallengeAvailableReliquaryNotify, LeyLineChallengeConfirmTeamReq,
+    LeyLineChallengeDetailInfo, LeyLineChallengePopularAvatarNotify, LeyLineChallengeResidentInfo,
     LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp, LeyLineChallengeSettleNotify,
     LeyLineChallengeTeam, LeyLineChallengeTeamRecord,
 };
@@ -26,8 +26,8 @@ use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
-    on_start: send_popular_avatars,
-    on_login: send_popular_avatars,
+    on_start: send_page_lists,
+    on_login: send_page_lists,
     on_daily_refresh: send_popular_avatars,
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
@@ -325,6 +325,22 @@ fn set_reliquary(world: &mut World, player: Entity, reliquary_id: u32) -> Result
     send_info(world, player, activity);
 
     Ok(())
+}
+
+/// 5027 keeps no request state on the 7.2 client, so the open list goes out unasked with 8055.
+fn send_page_lists(world: &mut World, player: Entity, activity: ActivityId) {
+    send_popular_avatars(world, player, activity);
+    send_available_reliquaries(world, player);
+}
+
+/// Every `LeyLineReliquary` row, the set 7624 accepts; the 7.2 client sorts the list itself.
+fn send_available_reliquaries(world: &mut World, player: Entity) {
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    let notify = LeyLineChallengeAvailableReliquaryNotify {
+        reliquary_id_list: tables.reliquaries.iter().map(|row| row.id).collect(),
+        ..LeyLineChallengeAvailableReliquaryNotify::default()
+    };
+    send_to(world, player, notify);
 }
 
 /// The current season's list from the pack; empty without one, as this server pools no clears.
@@ -987,6 +1003,36 @@ mod tests {
         let refused = pick(&mut closed, 3);
 
         assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
+    }
+
+    fn available(ids: &[u32]) -> LeyLineChallengeAvailableReliquaryNotify {
+        LeyLineChallengeAvailableReliquaryNotify {
+            reliquary_id_list: ids.to_vec(),
+            ..LeyLineChallengeAvailableReliquaryNotify::default()
+        }
+    }
+
+    #[test]
+    fn the_login_lists_every_reliquary_as_open() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        harness.login();
+
+        let sent = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
+        assert_eq!(sent, [available(&[1, 3])]);
+    }
+
+    #[test]
+    fn an_activity_opening_mid_session_lists_every_reliquary_and_a_closed_one_none() {
+        let mut harness = Harness::with_ley_line(ley_line_tables());
+        harness.apply_next(vec![month(1, BANNER)]);
+        let closed = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
+
+        harness.apply_next(vec![month(1, BANNER), month(2, LEY_LINE)]);
+
+        let opened = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
+        assert!(closed.is_empty());
+        assert_eq!(opened, [available(&[1, 3])]);
     }
 
     #[test]
