@@ -721,8 +721,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   with its source, and regenerate. Blocked (client recovery, PRO-13): left are the eye point pair
   below and `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` (PLT-92).
   - [ ] Left by "Base gap lists": `PlayerEyePointStateNotify`'s `region_config_id` and
-    `region_group_id`. Blocked (client recovery): the 7.2 client reads neither 13 nor 14, and
-    nothing orders them (Progress, 11-27 13:04). `PlayerLoginRsp.is_new_player` (15) and
+    `region_group_id`. Blocked (server data, 079 "Eye point region ids"): the 7.2 client reads
+    neither 13 nor 14, and nothing in it orders them (Progress, 11-27 13:04 and 11-29). `PlayerLoginRsp.is_new_player` (15) and
     `region_entity_id` (15) are mapped.
 - [x] Add the base additions decided for M1 (63 stable command ids, three
   `PlayerEnterSceneNotify` fields), bless the lock and regenerate.
@@ -800,7 +800,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
    `StopReminderNotify` unmapped? Agent recommendation: keep it mapped but let nothing send it
    until answered; 053's `StopReminder` stays unbound. Answered (human, 11-23-2026): keep 4838
-   mapped as `StopReminderNotify` and keep looking for the real stop notify.
+   mapped as `StopReminderNotify` and keep looking for the real stop notify. Looked again
+   (11-29-2026 progress entry): no 7.2 command reaches a stop; the cmd-less reminder class shows
+   a reminder too, so 4838 stays mapped and nothing sends it.
 7. Is `BackMyWorldReq` 6686 or 28289? Settled from the 7.2 client and a gate trace (11-25-2026
    progress entry): 28289 is `BackMyWorldReq`, the realm's own leave, and 6686 is
    `ChangeWorldToSingleModeReq`, the co-op menu's leave; 033 answers both. Re-checked on the
@@ -5899,3 +5901,55 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
   value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
   only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
+- [11-29-2026] (01:20:00) `docs/proto-v72-recovery-batch-11-29`, static client recovery batch from
+  the 7.2 client and its metadata dump:
+  - Mapped, `TakeCityReputationTotalRewardReq` and `Rsp` and `GetCityTribalReputationInfoReq` and
+    `Rsp` (FEA-315, 069). Base gains commands 1903 to 1906 (lock blessed); `names.toml` names all
+    four (guessed). A total reward row's claim button on the tribal reputation page (0x14AEC3FA0)
+    has the reputation module (0x14EBB0710) send the class `EEGJFDBPFLJ` on 26462 (`mov
+    ax,675Eh` at 0x1498E62C0) with the city at 13 and the row id at 11, the obfuscated names of
+    `city_id` and `config_id`. The class `LGDNPJOFKBG` on 4144 (`mov ax,1030h` at 0x149DD0EF0)
+    answers it with the city at 14, the id at 11 and a retcode at 7; its handler (0x14EBAE600)
+    adds the id to the module's taken total reward list and refreshes the city's tribe red points.
+    The page's set-up (0x14AEC2C40) sends the class `EKLCMLJMEBN` on 5191 (`mov ax,1447h` at
+    0x14F9798C0) with the city at 4 (sender 0x14EBA50C0). The class `JDMCBJMDBLH` on 28423 (`mov
+    ax,6F07h` at 0x151604B70) carries the city's tribe simple infos at 3, a uint32 list at 13, the
+    city at 15 and a retcode at 1; its handler (0x14EBAE870) is the only one besides 4144's that
+    writes the taken list, which it replaces with 13, so it is taken as 5191's answer by role, not
+    by a pending check. Golden test
+    `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`, seen failing
+    before the regeneration. Protocol `cca453b`; generator `--check` clean, bun tests and
+    prettier pass.
+  - The total reward rows' state (0x14EBABA50): taken when the row id is in that list; otherwise
+    claimable when the city's tribes whose level has reached their max level number at least the
+    row's `LLJPGFLHBBJ`, else locked. The row class `EKFEONCLPDO` holds `id` 0x10 (the loader
+    0x14CC84470 keys its table by it), the function id 0x14, `LLJPGFLHBBJ` 0x18 (the page sorts by
+    it, 0x14AEC3440, and prints it in the row's text), `KODFINONKBK` 0x1C (when set the row shows an
+    entry of another table instead of its reward preview, row 6's 33507), `rewardId` 0x20 and
+    `cityId` 0x24 (0x14CC84640 filters by it).
+  - Not settled: the unused `TribalReputation` fields (row class `PPHIMEDIIEJ`: `CADGKKNAGKF` at
+    0x30, `LBDENHFGIFO` 0x70, `LMDHIMJPCMJ` 0x7C, `HLJNNCJBMMA` 0x98, `OAOIJDKDCHM` 0x9C). No reader
+    was located; 069 holds the live trace wanted.
+  - `StopReminderNotify` and `SetLimitOptimizationNotify` have no 7.2 command (WLD-160, WLD-365,
+    open question 6). The lone reminder id class `AMGJGHCPABF` and the lone bool class
+    `DNIBNIKBMEK` override no cmd id getter, and the level module's handlers for them
+    (0x14ED18B80, 0x14ED368B0) are reached by no code: the module's cmd id switch (0x14ED85190)
+    has no case for them; 288 of the module's 695 message handlers take such cmd-less classes.
+    The reminder one fires the same show reminder event (class at 0x14598CB48, built by
+    0x14FC23C80) as the 4838 and 5471 handlers, so no 7.2 handler stops a reminder; the bool one
+    shows text 1554 when set.
+  - `PlayerEyePointStateNotify` 13 and 14 (WLD-360): the class `KKKPCCDLACC` keeps them at 0x2C
+    and 0x3C with no accessor, and its field layout does not follow 3.4's field order (3.4 lists
+    `region_config_id` before `region_shape`; 7.2 puts `fix_lod_level` before the shape), so no
+    static read orders them. Moved to 079 "Eye point region ids".
+  - Not recovered, `PlayerGetForceQuitBanInfoReq` (FEA-331): official 3.4
+    `onPlayerGetForceQuitBanInfoReq` answers from the match of the scene owner's current hide and
+    seek multistage play, so the request belongs to that play's leave flow, which the 7.2 client
+    reaches only while such a play runs (071).
+  - Not recovered, `GetActivityScheduleReq` and `GetOpActivityInfoReq` (FEA-228): the op activity
+    module (`HCACMJMNJHG`, 0x14A753BE0 to 0x14A757730) has one network send (0x14A7568A0, a request
+    with one uint32), and the 3417 handler is the level module's (0x14ED6AE70), not the activity
+    module's (062).
+  - Not recovered, the widget `$type` registry (FEA-182, FEA-201's check): no class in the 7.2
+    metadata dump and no native string carries any `$type` name, so the registry is filled at run
+    time (072).

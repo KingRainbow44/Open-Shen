@@ -959,3 +959,8 @@ each proves:
   - The `SetPlayerGroupVisionType` quest step check had no catalogue copy; it moved there,
     unticked, under WLD-67, and `docs/CHECKLIST.md` counts it under WLD 2.8. The list now names
     the catalogue features per file.
+- [11-29-2026] (01:25:00) `docs/proto-v72-recovery-batch-11-29` (WLD-360): the 7.2 client keeps
+  `PlayerEyePointStateNotify`'s 13 and 14 with no reader and a field layout that does not follow
+  3.4's order, so no static read orders `region_config_id` and `region_group_id` (009, 11-29
+  entry). Which is which needs an official notify (`079#eye-point-region-ids`); the 7.2 notify
+  keeps leaving both out.

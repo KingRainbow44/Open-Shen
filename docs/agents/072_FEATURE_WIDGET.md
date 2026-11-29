@@ -1533,3 +1533,13 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   hook the 7.2 client's config type lookup while `ConfigWidgetNew` loads and log each `$type`
   string with the class it resolves to, then match those classes' base classes to the 3.4
   `ConfigWidget*` tree (the resolver was not located in this batch).
+- [11-29-2026] (01:35:00) FEA-182 and FEA-201's check on `docs/proto-v72-recovery-batch-11-29`:
+  no native string of the 7.2 client carries a `$type` name either (searched for
+  `LAGGOAJNAML`, `ACCDEIOPFLP` and `JPOOPJPKPOC`), so the registry is filled at run time and
+  nothing static ties a name to a class. Live trace wanted, needing no resolver address: after
+  login, walk the widget config table the client keeps per material id and, for each of the 104
+  widget materials, log the runtime class of its config object and that class's base chain;
+  match the 20 unresolved `$type`s' rows to the class chains under `UseAttachAbilityTrigger`,
+  `ToyCreateGadgetBase` and the rest of the 3.4 `ConfigWidget*` tree by the fields each class
+  declares. The background widget's kind (FEA-201) falls out of the same read: the class of the
+  config behind a material `ChangeWidgetBackgroundActiveStateReq` toggles.
