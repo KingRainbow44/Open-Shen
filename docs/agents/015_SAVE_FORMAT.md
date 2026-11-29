@@ -394,7 +394,7 @@ a moderation verdict on a nickname or signature (054's `on_result`), and `Charge
 currency debt (055's `charge_back`); 035's admin API appends both, and the item rename verdict
 (7) and the rename reset (8) of 056's `rename_audit.rs`. Handlers live in the game
 binary, which calls the owning crate's plain function (074's settle, 075's help, 054's audit
-result, 055's charge back), and are registered through
+result, 055's charge back, 056's rename verdict and reset), and are registered through
 `GameBuilder::offline_op(OfflineOpKind, OfflineOpHandler)` (022); a kind registered twice fails
 the build. `SendMail` is a handoff kind (`OfflineOpKind::is_handoff`) and registers no handler,
 since a handler is synchronous and cannot wait on multi: the game's apply closure answers it
