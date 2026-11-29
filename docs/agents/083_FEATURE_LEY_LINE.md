@@ -191,9 +191,9 @@ puts 2 at instance 0x20, 3 at 0x38, 4 at 0x5D, 5 at 0x58, 6 at 0x48, 7 at 0x50, 
   is not 0, and returns its difficulty, its team records' summed `cost_time` and its bool at 14;
   the activity entry (0x14F055490) shows them as a medal (0x147E25C60) and a time, as a friend's
   profile shows `SocialDetail` 37 and 38. No season is checked here either.
-- **10.** No reader found: none of the 32 callers of the detail getter (0x147E26D50), nor the
-  two other casts outside the class's own codec (0x147E278D0, 0x15291E810), reads 0x18. Left
-  unmapped.
+- **10.** No reader found: none of the detail getter's (0x147E26D50) callers read so far, nor
+  the two other casts outside the class's own codec (0x147E278D0, 0x15291E810), reads 0x18; one
+  caller, 0x147E29BA0 (a 7 KB method), was not read. Left unmapped.
 - **5, 6, 7, 9, 3 and 14.** 5 (0x58) and 6 (0x48) feed the reward views (0x151746D20,
   0x151747700, 0x14B730BE0), 7 (0x50) a view opener (0x147BF14B0); not read further, not mapped.
 - **The resident info** (`CFFHABAFOEO`, parser 0x15293E460): 2 []uint32 at 0x38, 3 [] record at
@@ -424,15 +424,18 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   record carries `difficulty`, `schedule_id` and one team record (`is_finished`, `cost_time` the
   whole clear, the only time kept; agent pick), and leaves 6, 7 and 14 unset. A won fight that
   keeps a new record resends the detail (`ActivityInfoNotify`) before 26544, so the page shows it
-  without a relog (agent pick, as the domain pick resends). From the domain pick round a saved pick sets the resident info (13) with only the domain at
-  9; with no pick the detail stays empty. The login burst sends the popular-character list
+  without a relog (agent pick, as the domain pick resends). From the domain pick round a saved
+  pick sets the resident info (13) with only the domain at 9; with no pick the detail carries
+  no resident info. The login burst sends the popular-character list
   notify (8055) empty (L28-3 fix: from feature-activity's burst rank 2300, after the schedule). Overlay round: 8055 carries the current season's `avatarIds` from
   `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it, and the kind's
   `on_start` and `on_daily_refresh` send it too, so a record opening mid-session (level up,
-  daily refresh, calendar change) and a new day both get the current list. `ActivityKind` has no
-  season hook: a season handing over inside one open record is not resent until the next daily
-  refresh or login. The resident info (13), where the client also reads the list, carries none:
-  its other fields are not mapped.
+  daily refresh, calendar change) and a new day both get the current list. Records review fix:
+  `on_daily_refresh` resends the detail after 8055, so the page does not keep last season's
+  records. `ActivityKind` has no season hook: a season handing over at 10:00 inside one open
+  record reaches the page at the next daily refresh or login, and the page keeps last season's
+  records until then. The resident info (13), where the client also reads the list, carries
+  none: its other fields are not mapped.
 - **Team confirm (20391).** In this order: `IN_LEY_LINE_CHALLENGE` (14271) when the player stands
   in a Stygian Onslaught dungeon; `LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER` (14283) when the
   world holds more than one player (both from the seam, which sees the scene and the world);
@@ -649,8 +652,10 @@ pub(crate) fn on_set_reliquary(
 - Unit (records round): feature-activity
   `the_season_records_list_each_difficulty_and_the_hardest_of_that_season`,
   `a_season_without_a_clear_has_no_record`,
-  `a_new_record_is_resent_in_the_detail_and_kept_through_a_relog`; golden proto-v72
-  `v72_ley_line_challenge_detail_carries_the_best_record_at_2_and_each_difficulty_at_12`.
+  `a_new_record_is_resent_in_the_detail_and_kept_through_a_relog` (the resend before 26544),
+  `a_zero_second_clear_resends_no_detail`,
+  `the_daily_refresh_after_a_season_handover_resends_the_detail_without_its_records`; golden
+  proto-v72 `v72_ley_line_challenge_detail_carries_the_best_record_at_2_and_each_difficulty_at_12`.
 - In-game: below, recorded under FUT-12.
 
 ## Protocol mapping
@@ -735,7 +740,8 @@ drop (q337 assumed; domain 3, whose statue drop the pack carries), and on a pack
 domain group on every difficulty, and a pick from it then works as the domain pick check says.
 From the records round: after a clear (a later round, once a fight can finish), the difficulty
 list shows that difficulty's time and the activity entry its medal and time, still after a
-relog.
+relog. From the records review: the daily refresh resends the detail with only the current
+season's records.
 
 ## Open questions
 
@@ -1006,3 +1012,9 @@ relog.
   and replies need the live trace in open question 14), detail 10 and the record's 6, 7 and 14.
   Tests seen failing on `todo!()` and the unmapped fields first. In-game check under FUT-12, not
   run.
+- [11-29-2026] (15:01:48) Records review fixes on `feat/feature-activity-stygian-records`: the
+  kind's `on_daily_refresh` resends the detail after 8055, so a season handed over drops last
+  season's records at the next daily refresh (from the 10:00 handover until then the page keeps
+  them); one `current_season` helper serves the confirm, 8055 and the detail. Tests pin the
+  resend before 26544 and none on a 0-second clear; the handover test seen failing first. Field
+  10's note names 0x147E29BA0 as the one caller not read. In-game check under FUT-12, not run.
