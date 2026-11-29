@@ -735,6 +735,7 @@ mod tests {
             account: AccountId(uid.0),
             permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
         };
         env.login.locator.insert(uid, online);
     }
