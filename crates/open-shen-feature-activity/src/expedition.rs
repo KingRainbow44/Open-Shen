@@ -17,7 +17,7 @@ use open_shen_protobuf::Message;
 use open_shen_resources::{
     ExpeditionChallengeRow, NewActivityType, ResourcePack, TypeName, reward,
 };
-use open_shen_types::{GroupId, SceneId, UnixMillis};
+use open_shen_types::{GroupId, ItemLimitType, SceneId, UnixMillis};
 use tracing::{debug, warn};
 
 use crate::ids::ActivityId;
@@ -136,7 +136,10 @@ pub fn finish_challenge(
         );
         FinishRefusal::Grant(Retcode::FAIL)
     })?;
-    let reason = ActionReason::new(ActionReasonType::EXPEDITION_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::EXPEDITION_REWARD,
+        ItemLimitType::ACTIVITY_EXPEDITION_REWARD,
+    );
     item::check_grant(world, player, &items, reason).map_err(FinishRefusal::Grant)?;
     item::grant(world, player, &items, reason);
     // Official also sends `ExpeditionChallengeFinishedNotify`, which base gives no command.

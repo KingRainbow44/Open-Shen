@@ -16,6 +16,7 @@ use crate::exhibition::{self, ExhibitionChange, ExhibitionField};
 use crate::ids::{ActivityId, ExhibitionId};
 use crate::index::ActivityIndex;
 use crate::record::Activities;
+use crate::score::reward_item_limit;
 use crate::send_to;
 
 /// Official `ExhibitionAccumulableValueWatcher` is refreshable: a value held before it counts.
@@ -148,7 +149,8 @@ fn claim(
         warn!("activity watcher {watcher_id} claimed without its reward: {error}");
         Vec::new()
     });
-    item::grant(world, player, &items, ActionReason::new(reason));
+    let reason = ActionReason::limited(reason, reward_item_limit(&data, activity));
+    item::grant(world, player, &items, reason);
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
     {

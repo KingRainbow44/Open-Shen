@@ -18,7 +18,7 @@ use open_shen_resources::{
     ActivityCondItem, NewActivityCondType, NewActivityType, ResourcePack, TypeName,
     VintagePresentRow, reward,
 };
-use open_shen_types::{GroupId, SceneId, UnixMillis};
+use open_shen_types::{GroupId, ItemLimitType, SceneId, UnixMillis};
 use tracing::warn;
 
 use crate::cond::{Notify, update_record_conds};
@@ -81,7 +81,10 @@ pub fn finish_present(
         warn!("vintage present {present_id} refused, its reward does not resolve: {error}");
         PresentRefusal::Grant(Retcode::FAIL)
     })?;
-    let reason = ActionReason::new(ActionReasonType::VINTAGE_PRESENT);
+    let reason = ActionReason::limited(
+        ActionReasonType::VINTAGE_PRESENT,
+        ItemLimitType::ACTIVITY_VINTAGE,
+    );
     item::check_grant(world, player, &items, reason).map_err(PresentRefusal::Grant)?;
     item::grant(world, player, &items, reason);
 

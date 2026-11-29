@@ -15,7 +15,7 @@ use open_shen_protobuf::Message;
 use open_shen_resources::{
     OpActivityTables, SignInCondType, SignInDayRow, SignInScheduleRow, TypeName,
 };
-use open_shen_types::{Retcode, UnixMillis};
+use open_shen_types::{ItemLimitType, Retcode, UnixMillis};
 
 use crate::info::secs;
 use crate::op::{is_open, same_day};
@@ -229,7 +229,7 @@ fn claim(world: &mut World, player: Entity, schedule_id: u32, day: u32) -> Resul
     let data = world.resource::<GameData>().0.clone();
     let mut sign_ins = world.get::<SignIns>(player).cloned().unwrap_or_default();
     let day_row = claimable(&data.activity().op, &sign_ins, schedule_id, day)?;
-    let reason = ActionReason::new(ActionReasonType::SIGN_IN_REWARD);
+    let reason = ActionReason::limited(ActionReasonType::SIGN_IN_REWARD, ItemLimitType::SIGN_IN);
     item::check_grant(world, player, &day_row.reward_item_list, reason)
         .map_err(|code| Retcode(code.0))?;
 
