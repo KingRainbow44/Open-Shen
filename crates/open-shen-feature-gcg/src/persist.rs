@@ -1,4 +1,4 @@
-//! The six `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
+//! The seven `feature-gcg/*` save parts; `GcgDuelLink` is never saved.
 
 use std::collections::BTreeSet;
 
@@ -8,14 +8,16 @@ use open_shen_types::UnixMillis;
 
 use crate::model::{
     ArenaDeck, ArenaHistory, ArenaRun, BusinessType, ChallengeId, Deck, DeckSlot, GameId,
-    GcgActiveDuel, GcgArena, GcgCardId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgTavern,
-    MatchRecord, OwnedCard, TavernScene, WeekGuest, WeekState,
+    GcgActiveDuel, GcgArena, GcgCardId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgPve,
+    GcgTavern, MatchRecord, OwnedCard, PveBest, PveChoice, PveDuel, TavernScene, WeekGuest,
+    WeekState,
 };
 use crate::proto::{
     GcgActiveDuelCompBin, GcgArenaCompBin, GcgArenaDeckBin, GcgArenaHistoryBin, GcgArenaRunBin,
     GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin, GcgDeckSystemCompBin, GcgGuideBin,
-    GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin, GcgTavernCharacterBin, GcgTavernCompBin,
-    GcgTavernRegularBin, GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
+    GcgLevelBin, GcgMatchRecordBin, GcgProgressCompBin, GcgPveCompBin, GcgPveLevelBin,
+    GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin, GcgTavernSceneBin,
+    GcgWeekChallengeBin, GcgWeekGuestBin,
 };
 
 macro_rules! part {
@@ -94,6 +96,8 @@ part!(
     arena_bin,
     arena
 );
+
+part!(PVE, "feature-gcg/pve", GcgPve, GcgPveCompBin, pve_bin, pve);
 
 fn deck_system_bin(sys: &GcgDeckSystem) -> GcgDeckSystemCompBin {
     let cards = sys.cards.iter().map(|(id, owned)| GcgCardBin {
@@ -475,6 +479,50 @@ fn arena_history(bin: GcgArenaHistoryBin) -> ArenaHistory {
     }
 }
 
+fn pve_bin(pve: &GcgPve) -> GcgPveCompBin {
+    let levels = pve.bests.iter().map(|(level_id, best)| GcgPveLevelBin {
+        level_id: *level_id,
+        max_score: best.max_score,
+        game_id: best.game_id.0,
+        affixes: best.affixes.clone(),
+        ..GcgPveLevelBin::default()
+    });
+    let running = pve.running.as_ref().map(|duel| GcgPveRunBin {
+        duel_id: duel.duel_id,
+        level_id: duel.choice.level_id,
+        affixes: duel.choice.affixes.clone(),
+        ..GcgPveRunBin::default()
+    });
+    GcgPveCompBin {
+        levels: levels.collect(),
+        running,
+        ..GcgPveCompBin::default()
+    }
+}
+
+fn pve(bin: GcgPveCompBin) -> GcgPve {
+    let bests = bin.levels.into_iter().map(|level| {
+        let best = PveBest {
+            max_score: level.max_score,
+            game_id: GameId(level.game_id),
+            affixes: level.affixes,
+        };
+        (level.level_id, best)
+    });
+    let running = bin.running.map(|run| PveDuel {
+        duel_id: run.duel_id,
+        choice: PveChoice {
+            level_id: run.level_id,
+            affixes: run.affixes,
+        },
+    });
+
+    GcgPve {
+        bests: bests.collect(),
+        running,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -648,6 +696,33 @@ mod tests {
             0x02, 0x95, 0x0A, 0x10, 0x04, 0x42, 0x04, 0x08, 0x06, 0x10, 0x01,
         ];
         round_trip(&part, arena_bin, arena, &golden);
+    }
+
+    #[test]
+    fn the_pve_part_encoding_matches_the_golden_bytes() {
+        let running = PveDuel {
+            duel_id: 5,
+            choice: PveChoice {
+                level_id: 1001,
+                affixes: vec![101, 0],
+            },
+        };
+        let best = PveBest {
+            max_score: 3500,
+            game_id: GameId(60112),
+            affixes: vec![102, 100_121],
+        };
+        let part = GcgPve {
+            bests: BTreeMap::from([(1001, best)]),
+            running: Some(running),
+        };
+
+        let golden = [
+            0x0A, 0x10, 0x08, 0xE9, 0x07, 0x10, 0xAC, 0x1B, 0x18, 0xD0, 0xD5, 0x03, 0x22, 0x04,
+            0x66, 0x99, 0x8E, 0x06, 0x12, 0x09, 0x08, 0x05, 0x10, 0xE9, 0x07, 0x1A, 0x02, 0x65,
+            0x00,
+        ];
+        round_trip(&part, pve_bin, pve, &golden);
     }
 
     #[test]
