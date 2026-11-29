@@ -420,16 +420,19 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// Only the picked domain: which of the detail's record fields the page reads is not recovered.
+/// The picked domain and the claim switch; which record fields the page reads is not recovered.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
     let resident_info = (saved.reliquary_id != 0).then(|| LeyLineChallengeResidentInfo {
         reliquary_id: saved.reliquary_id,
         ..LeyLineChallengeResidentInfo::default()
     });
+    let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
+    // The 7.2 client hides the page's whole artifact domain group while this is false.
     let detail = LeyLineChallengeDetailInfo {
         resident_info,
+        is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity),
         ..LeyLineChallengeDetailInfo::default()
     };
     Some(Detail::LeyLineChallengeDetailInfo(detail))
@@ -1267,17 +1270,34 @@ mod tests {
         assert!(roll_reliquary_items(&unclaimed, |_| 0).is_empty());
     }
 
-    #[test]
-    fn the_detail_is_empty_with_or_without_records() {
-        let mut harness = Harness::open(LEY_LINE);
-        let empty = Some(Detail::LeyLineChallengeDetailInfo(
-            LeyLineChallengeDetailInfo::default(),
-        ));
-        let sent = |harness: &Harness| detail(&harness.world, harness.player, ActivityId(LEY_LINE));
+    fn sent_detail(harness: &Harness) -> Option<Detail> {
+        detail(&harness.world, harness.player, ActivityId(LEY_LINE))
+    }
 
-        assert_eq!(sent(&harness), empty);
+    #[test]
+    fn the_detail_opens_the_artifact_claim_with_or_without_records() {
+        let mut harness = Harness::open(LEY_LINE);
+        let open = Some(Detail::LeyLineChallengeDetailInfo(
+            LeyLineChallengeDetailInfo {
+                is_reliquary_reward_open: true,
+                ..LeyLineChallengeDetailInfo::default()
+            },
+        ));
+
+        assert_eq!(sent_detail(&harness), open);
         won(&mut harness, 1, 90);
 
-        assert_eq!(sent(&harness), empty);
+        assert_eq!(sent_detail(&harness), open);
+    }
+
+    #[test]
+    fn the_detail_shuts_the_artifact_claim_once_the_activity_closed() {
+        let mut harness = Harness::open(LEY_LINE);
+        harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
+
+        let shut = Some(Detail::LeyLineChallengeDetailInfo(
+            LeyLineChallengeDetailInfo::default(),
+        ));
+        assert_eq!(sent_detail(&harness), shut);
     }
 }
