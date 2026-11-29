@@ -316,8 +316,13 @@ impl Duel {
         }
 
         // As official `GCGPhaseDice::onInit`; 7.2 sets up a reroll only for an allowed seat.
+        let rerolling = if self.skip_reroll {
+            Vec::new()
+        } else {
+            Controller::ALL.to_vec()
+        };
         self.open_pack(ActionKind::NextPhase, None);
-        self.change_phase_in_pack(Phase::Dice, Controller::ALL.to_vec());
+        self.change_phase_in_pack(Phase::Dice, rerolling);
         for controller in Controller::ALL {
             self.open_pack(ActionKind::Roll, Some(controller));
             let mut faces = Dice::roll(ROLL_DICE, &mut self.rng).faces().to_vec();
@@ -845,16 +850,23 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_reroll_goes_from_the_roll_to_the_first_action() {
+    fn a_skipped_reroll_allows_no_seat_and_goes_to_the_first_action() {
         let catalog = guide_catalog();
         let mut duel = started(&catalog, guide_setup(), 1);
 
         let packs = to_dice(&catalog, &mut duel);
 
+        let dice_allowed = msgs(&packs).into_iter().find_map(|msg| match msg {
+            Msg::PhaseChange {
+                after: Phase::Dice,
+                allowed,
+                ..
+            } => Some(allowed.clone()),
+            _ => None,
+        });
+        assert_eq!(dice_allowed, Some(Vec::new()));
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
-        let changes = phase_changes(&packs);
-        assert!(changes.contains(&Phase::Dice), "{changes:?}");
-        assert!(changes.contains(&Phase::Main), "{changes:?}");
+        assert!(phase_changes(&packs).contains(&Phase::Main));
     }
 
     #[test]
