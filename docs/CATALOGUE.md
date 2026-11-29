@@ -2311,7 +2311,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_forced_climate_replaces_the_default_of_its_height_area_only`,
     `climate_names_map_to_the_official_codes`
   - see also: ACC-231
-  - [ ] **In-game:** in a sunny spot of Mondstadt run `weather rain @<uid>`; rain starts around the
+  - [x] **In-game:** in a sunny spot of Mondstadt run `weather rain @<uid>`; rain starts around the
     avatar, and walking out of that weather area and back keeps the forced rain until cleared.
 - [x] **WLD-394** A weather area without `isUseDefault` rolls its climate from its weather template
   every `CONST_VALUE_WEATHER_INTERVAL` game hours (official `refreshWeatherArea`): on scene init, an
@@ -6496,7 +6496,7 @@ Crates: world-combat (`energy.rs`), world-ability (`exec/actions/skill.rs`, `exe
   - [x] **In-game:** with Skirk on the field, use her elemental skill; Serpent's Subtlety rises by 45 and drains while Seven-Phase Flash lasts, and after another skill fills it past 50 her burst is castable.
   - [x] **In-game:** with Skirk on the field and Serpent's Subtlety filled by the `energy` command, use her burst; it fires and the gauge empties when it starts.
   - [x] **In-game:** with Mavuika on the field, use her skill and normal attacks; Fighting Spirit rises, and once at 100 her burst is castable.
-  - [ ] **In-game:** with Mavuika on the field and Fighting Spirit filled to 200 by the `energy` command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties when it starts.
+  - [x] **In-game:** with Mavuika on the field and Fighting Spirit filled to 200 by the `energy` command, use her burst; it fires with the full Fighting Spirit bonus and the gauge empties when it starts.
 - [ ] **CMB-52** Settle whether the 7.2 client draws the special gauge from its own `ReviveSpecialEnergy` deltas or from the server's `CUR_SPECIAL_ENERGY` echo (built: the server applies each delta and sends the value back).
   - blocked: human decision (045 open question: special energy gauge source)
 - [x] **CMB-53** The Anemo Traveler's held-skill explosion applies `DropBall_Base_1` or `_2` (of `Avatar_Player_UziExplode_Strike_01`) for a hit monster, the client sends `GenerateElemBall` for it on the caster avatar and 2 or 3 Anemo particles spawn. Skill particles in general are WLD-255.
