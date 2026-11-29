@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use open_shen_resources::{GcgChallengeRow, GcgGameRewardRow, GcgTables, GcgWeekLevelRow};
+use open_shen_resources::{
+    GcgChallengeRow, GcgGameRewardRow, GcgGameRow, GcgTables, GcgWeekLevelRow,
+};
 use open_shen_types::{ItemLimitType, RewardId};
 use tracing::warn;
 
@@ -142,10 +144,11 @@ pub fn all_finished(ch: &GcgChallenges, level: GameId, tables: &GcgTables) -> bo
         && unfinished_challenges(ch, level, tables).is_empty()
 }
 
-/// Official `PlayerGCGComp::settle`: never with a fixed deck, a level kind only on its first win.
+/// Official `PlayerGCGComp::settle`: no fixed or drafted deck; a level kind on its first win only.
 fn gains_proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> bool {
     let game = tables.games.get(settle.game_id.0);
-    if game.is_some_and(|game| game.card_group_id != 0) {
+    let drafted = |game: &GcgGameRow| game.mode_type.is_pick();
+    if game.is_some_and(|game| game.card_group_id != 0 || drafted(game)) {
         return false;
     }
 
@@ -231,7 +234,7 @@ fn finished_count(ch: &GcgChallenges, level: GameId) -> u32 {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        GcgChallengeReward, GcgGameRow, GcgLevelCond, GcgWeekLevelCond, Table,
+        GcgChallengeReward, GcgFestivalMode, GcgLevelCond, GcgWeekLevelCond, Table,
     };
 
     use super::*;
@@ -360,6 +363,37 @@ mod tests {
         assert_eq!(again.proficiency, [GcgCardId(1301)]);
         assert!(ch.won.is_empty());
         assert!(with_fixed_deck.proficiency.is_empty());
+    }
+
+    #[test]
+    fn a_won_pick_mode_match_gains_no_proficiency_for_the_drafted_deck() {
+        let pick = |id, mode_type| GcgGameRow {
+            id,
+            mode_type,
+            ..GcgGameRow::default()
+        };
+        let games = vec![
+            pick(24, GcgFestivalMode::Pick),
+            pick(25, GcgFestivalMode::RushPick),
+        ];
+        let pick_tables = GcgTables {
+            games: Table::from_rows("games", games).unwrap(),
+            ..tables()
+        };
+        let match_of = |game_id| Settle {
+            business_type: wire(BusinessType::Match),
+            game_id: GameId(game_id),
+            ..won(3)
+        };
+
+        let mut ch = GcgChallenges::default();
+        let plain = settle(&mut ch, &match_of(10), &pick_tables);
+        let tactical = settle(&mut ch, &match_of(24), &pick_tables);
+        let sprinting = settle(&mut ch, &match_of(25), &pick_tables);
+
+        assert_eq!(plain.proficiency, [GcgCardId(1301)]);
+        assert!(tactical.proficiency.is_empty());
+        assert!(sprinting.proficiency.is_empty());
     }
 
     #[test]
