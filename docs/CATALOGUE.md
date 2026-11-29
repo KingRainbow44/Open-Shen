@@ -297,13 +297,13 @@ Crates: player-core (`basic/profile.rs`). Plans: 054, 056. Milestones: M1, M4, M
 
 - [x] **ACC-53** Changing the nickname (`SetPlayerNameReq`) follows the official checks: 14 characters at most, not empty, at most six digits, no control or four-byte characters, not the current name, the monthly change limit.
   - unit-tested: player-core `a_nickname_of_fourteen_characters_is_accepted_and_fifteen_is_rejected`, `an_empty_nickname_is_rejected_with_nickname_is_empty`, `a_nickname_with_more_than_six_digits_is_rejected`, `control_and_four_byte_characters_are_refused_with_nickname_utf8_error`, `an_unchanged_nickname_is_refused_with_nickname_not_changed`, `the_monthly_limit_refuses_with_nickname_monthly_limit`, `the_name_reply_carries_the_current_nickname_only_on_success`
-  - [ ] **In-game:** with no audit service, rename the player from the profile page to a name of 14 characters; it shows at once and after a relog. A name of 15 characters is refused with the client's message.
+  - [x] **In-game:** with no audit service, rename the player from the profile page to a name of 14 characters; it shows at once and after a relog. A name of 15 characters is refused with the client's message.
 - [x] **ACC-54** Changing the signature (`SetPlayerSignatureReq`) trims it and checks its length; a refused text keeps the current signature.
   - unit-tested: player-core `a_signature_is_checked_trimmed_and_too_long_is_nickname_too_long`, `the_signature_reply_carries_the_current_signature_unless_the_text_is_refused`
   - [x] **In-game:** change the signature, name card and birthday in the profile page; each change is shown after reopening the page and after a relog.
 - [x] **ACC-256** Setting the birthday (`SetPlayerBirthdayReq`) accepts a real date (29 February included) once; a second change is refused.
   - unit-tested: player-core `february_twenty_ninth_is_a_valid_birthday_and_april_thirty_first_is_not`, `a_birthday_cannot_be_set_twice`
-  - [ ] **In-game:** on an account with no birthday set, set it to 29 February in the profile page; it shows after a relog, and the page offers no second change.
+  - [x] **In-game:** on an account with no birthday set, set it to 29 February in the profile page; it shows after a relog, and the page offers no second change.
 - [x] **ACC-55** Name cards: the 7.2 default name card is unlocked and worn at login, `GetAllUnlockNameCardReq` lists the unlocked ones and `SetNameCardReq` wears only an unlocked card.
   - unit-tested: player-core `login_unlocks_and_wears_the_default_name_card`, `login_keeps_a_worn_name_card`, `the_default_name_card_is_read_from_the_7_2_const_values`, `a_name_card_must_be_unlocked_before_it_is_worn`
   - [x] **In-game:** start the client fresh and log in with a fresh account; the name card page marks the default name card as current and lists it as unlocked.
@@ -808,7 +808,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
 
 - [x] **ACC-151** Outfits are owned: a costume item unlocks its costume (`AvatarGainCostumeNotify` and its picture), default costumes are owned from login.
   - unit-tested: player-core `unlocking_a_costume_owns_it_unlocks_its_picture_and_notifies_once`, `the_default_unlock_costumes_are_owned_from_login_and_notified_once`
-  - [ ] **In-game:** grant Barbara's costume item 340000 by command; the outfit unlock popup shows and her outfit page lists the outfit as owned, also after a relog.
+  - [x] **In-game:** grant Barbara's costume item 340000 by command; the outfit unlock popup shows and her outfit page lists the outfit as owned, also after a relog.
 - [x] **ACC-265** Wearing an outfit (`AvatarChangeCostumeReq`): an owned one on its own avatar (0 is the default), shown in the menu, on the field and to co-op partners, kept across a relog.
   - unit-tested: player-core `a_costume_goes_only_on_its_owned_avatar`, `wearing_a_costume_shows_in_the_info_the_scene_and_the_head_image`, `owned_and_worn_costumes_round_trip`, `the_costume_handler_echoes_the_request_with_the_retcode`
   - [x] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit page and wear it; the model changes in the menu and on the field, a co-op partner sees it, and it is still worn after a relog. Wear the default outfit again; the model changes back.
@@ -7730,7 +7730,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [x] **QST-290** The recovered `SET_MAP_LAYER_UNLOCK_STATE` unlocks (1) or relocks (0) a map layer or a `;` list, a layer the pack places in no scene refusing the whole list; each layer scene's `PlayerWorldSceneInfo` carries its unlocked layers and their groups, and a set that moves a layer resends the list. The 7.2 client adds its own default layers to the list, so a relock of one of those is not shown.
   - unit-tested: player-quest `set_map_layer_unlock_state_unlocks_a_list_and_relocks_one`, `set_map_layer_unlock_state_refuses_an_unplaced_layer_and_a_bad_flag`; player-core `map_layers_unlock_and_relock_with_one_event_per_moving_set`, `a_set_that_moves_nothing_writes_no_layers_and_tells_no_one`, `a_layer_in_no_scene_refuses_the_list_and_writes_nothing`; game `a_map_layer_change_rewrites_the_unlock_facts_through_the_route`; proto-v72 `v72_player_world_scene_info_carries_the_map_layer_info_at_9`
   - see also: ACC-293
-  - [ ] **In-game:** `quest accept 7719213 --force @<uid>` then `quest finish 7719213 @<uid>` (`SET_MAP_LAYER_UNLOCK_STATE` layer 3701 to 1); the gate trace shows `PlayerWorldSceneInfoListNotify` (29592) whose scene 3 info carries 3701 in `unlock_map_layer_list` and its group 37 in `unlock_map_layer_group_list`; on the map, layer 3701's floor shows as unlocked and group 37's layer toggle is shown, and after a relog the login list still carries both.
+  - [x] **In-game:** `quest accept 7719213 --force @<uid>` then `quest finish 7719213 @<uid>` (`SET_MAP_LAYER_UNLOCK_STATE` layer 3701 to 1); the gate trace shows `PlayerWorldSceneInfoListNotify` (29592) whose scene 3 info carries 3701 in `unlock_map_layer_list` and its group 37 in `unlock_map_layer_group_list`; on the map, layer 3701's floor shows as unlocked and group 37's layer toggle is shown, and after a relog the login list still carries both.
 - [x] **QST-218** `SET_IS_FLYABLE` lets the player glide.
   - [x] **In-game:** on a fresh account in Act I's 356, finish step 35604 (`SET_IS_FLYABLE` 1); the glider opens on the next jump from a height.
 - [x] **QST-219** `SET_IS_WEATHER_LOCKED` locks or unlocks the weather.
