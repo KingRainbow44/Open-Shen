@@ -179,7 +179,16 @@ fn count(arena: &mut GcgArena, is_win: bool, limits: ArenaLimits) -> Option<GCGA
     })
 }
 
-fn detail(arena: &GcgArena) -> GCGArenaScheduleDetailInfo {
+/// The row's `endTime` in unix seconds; the 7.2 arena page reads 0 as "This event has finished".
+fn schedule_end_time(tables: &GcgTables, zone: TimeZone, schedule_id: u32) -> u32 {
+    let Some(row) = tables.arena_schedules.get(schedule_id) else {
+        return 0;
+    };
+
+    u32::try_from(row.end_time.in_zone(zone).as_secs()).unwrap_or(u32::MAX)
+}
+
+fn detail(arena: &GcgArena, tables: &GcgTables, zone: TimeZone) -> GCGArenaScheduleDetailInfo {
     GCGArenaScheduleDetailInfo {
         deck_info: Some(deck_info(arena)),
         is_in_challenge: arena.in_challenge,
@@ -187,6 +196,7 @@ fn detail(arena: &GcgArena) -> GCGArenaScheduleDetailInfo {
         schedule_id: arena.schedule_id,
         cur_fail_count: arena.fails,
         best_win_count: arena.best_wins,
+        schedule_end_time: schedule_end_time(tables, zone, arena.schedule_id),
         ..GCGArenaScheduleDetailInfo::default()
     }
 }
@@ -230,8 +240,10 @@ pub(crate) fn on_schedule_info(
     ctx: &HandlerCtx,
     _: GCGGetArenaScheduleInfoReq,
 ) -> GCGGetArenaScheduleInfoRsp {
+    let zone = world.resource::<DailyRules>().timezone;
+    let data = world.resource::<GameData>().0.clone();
     let open = edit(world, ctx.player, |arena| {
-        (arena.schedule_id != 0).then(|| detail(arena))
+        (arena.schedule_id != 0).then(|| detail(arena, data.gcg(), zone))
     });
     let Some(detail) = open else {
         return GCGGetArenaScheduleInfoRsp {
@@ -277,13 +289,15 @@ pub(crate) fn on_start(
 ) -> GCGStartArenaChallengeRsp {
     let in_mp = WorldFacts::of(world, ctx.player).in_mp();
     let free = check_no_arena_duel(world, ctx.player);
+    let zone = world.resource::<DailyRules>().timezone;
+    let data = world.resource::<GameData>().0.clone();
     let (done, info) = edit(world, ctx.player, |arena| {
         let done = if in_mp {
             Err(Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE)
         } else {
             free.and_then(|()| start(arena, req.schedule_id))
         };
-        (done, detail(arena))
+        (done, detail(arena, data.gcg(), zone))
     });
     GCGStartArenaChallengeRsp {
         schedule_detail_info: Some(info),
@@ -298,9 +312,11 @@ pub(crate) fn on_cancel(
     req: GCGCancelArenaChallengeReq,
 ) -> GCGCancelArenaChallengeRsp {
     let free = check_no_arena_duel(world, ctx.player);
+    let zone = world.resource::<DailyRules>().timezone;
+    let data = world.resource::<GameData>().0.clone();
     let (done, info) = edit(world, ctx.player, |arena| {
         let done = free.and_then(|()| cancel(arena, req.schedule_id));
-        (done, detail(arena))
+        (done, detail(arena, data.gcg(), zone))
     });
     GCGCancelArenaChallengeRsp {
         schedule_detail_info: Some(info),
@@ -813,6 +829,27 @@ mod tests {
         assert_eq!(open(at("2026-12-01 04:00:00")), None);
         assert_eq!(open(at("2026-11-01 03:59:59")), None);
         assert_eq!(open(NOW), Some(ARENA_SCHEDULE));
+    }
+
+    #[test]
+    fn the_detail_counts_down_to_its_schedule_s_end_time_and_an_unknown_one_to_0() {
+        let tables = gcg_tables();
+        let zone: TimeZone = "Etc/GMT+5".parse().unwrap();
+        let end = LocalTime::parse("2026-12-01 03:59:59")
+            .unwrap()
+            .in_zone(zone);
+        let open = GcgArena {
+            schedule_id: ARENA_SCHEDULE,
+            ..GcgArena::default()
+        };
+        let unknown = GcgArena {
+            schedule_id: 9,
+            ..GcgArena::default()
+        };
+
+        let counted = detail(&open, &tables, zone).schedule_end_time;
+        assert_eq!(u64::from(counted), end.as_secs());
+        assert_eq!(detail(&unknown, &tables, zone).schedule_end_time, 0);
     }
 
     #[test]

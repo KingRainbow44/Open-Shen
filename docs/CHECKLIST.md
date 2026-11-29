@@ -267,6 +267,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   of the countdown keys either, so no countdown is official there. Rule 1 (player duels) times
   each turn by its row; no duel against another player has run since that was built. No server
   change (074, 11-29 H29-2 entry). Tests: GCG-54.
+- [ ] **L29-3** (fixed for rerun) The Imaginarium Theater enter page read "This event has
+  finished": it counts down to the season detail's end (28867's 11, field 15), which the server
+  never sent. 28867 now carries the detail with the season at 1 and its end at 15 (082 and 009,
+  11-29 L29-3 entries). Tests: FUT-11.
+- [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
+  counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
+  the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
 
 ## 2. Unbuilt work
 
