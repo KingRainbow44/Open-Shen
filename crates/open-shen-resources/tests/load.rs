@@ -16,12 +16,12 @@ use open_shen_resources::{
     LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MistTrialStatType, MixinKind,
     MixinParams, MonsterCategory, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
     OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
-    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    Presence, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
     REACTION_DAMAGE_SUFFIX, RandomQuestFilterType, RecipeType, RefreshType, ResourcePack,
     ResourcesConfig, RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType,
     Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
     VintageTraderDemand, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
-    ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props, read_rows,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -4095,8 +4095,9 @@ fn the_real_pack_group_link_bundles_match_the_7_2_data() {
     assert!(camp.is_default_activate);
     let defaults = tables.group_link_bundles.iter();
     assert_eq!(defaults.filter(|row| row.is_default_activate).count(), 153);
-    let overlay = fs::read(config.path.join("Server/GroupLinksBundleDefault.json")).unwrap();
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&overlay).unwrap();
+    let pack = PackDir::open(&config).unwrap();
+    let file = "Server/GroupLinksBundleDefault.json";
+    let rows: Vec<serde_json::Value> = read_rows(&pack, file, Presence::Required).unwrap();
     let off = rows.iter().filter(|row| row["isDefaultActivate"] == false);
     assert_eq!((rows.len(), off.count()), (209, 56));
     let paid = tables.group_link_rewards.iter();
