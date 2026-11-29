@@ -5532,7 +5532,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `specific_monster_hp_change_fires_on_each_ten_percent_band`,
     `hits_batched_in_one_notify_each_raise_their_own_hp_change`,
     `a_band_edge_percent_truncates_as_official`, `the_hp_drop_watermark_survives_a_reload`
-  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
+  - [x] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
   - [ ] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
     the server log shows the trigger each time its HP crosses a tenth.
@@ -6406,7 +6406,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - [x] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before the death.
 - [x] **CMB-35** Die types follow official: an avatar takes its die type from the reason (fall, drown, abyss, GM override a preset one), a monster only from drowning or the abyss; a monster or gadget kill names its murderer (a gadget's owner, counted as a monster kill), a `Lightning` gadget attacks as the environment.
   - unit-tested: world-combat `an_avatar_killed_without_a_die_type_takes_it_from_the_reason`, `a_fall_drown_abyss_or_gm_death_overrides_a_preset_die_type`, `a_monster_takes_a_die_type_only_from_drowning_or_the_abyss`, `a_lightning_gadget_attacks_as_the_environment`, `a_gadget_attacks_as_its_owners_kind`, `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`, `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`, `a_fall_drown_abyss_or_gm_death_names_no_murderer`, `an_avatar_killer_is_no_murderer`
-  - [ ] **In-game:** let the whole team die to a hilichurl; the revive screen names the hilichurl. Then let a one-avatar team die from a fall; the revive screen names no monster.
+  - [x] **In-game:** let the whole team die to a hilichurl; the revive screen names the hilichurl. Then let a one-avatar team die from a fall; the revive screen names no monster.
 - [x] **CMB-36** Die records keep a dead creature's hit reason and owner for a second (a dead attacker's late hit still deals damage); the player's last avatar death (die type, murderer) is kept for the revive screen.
   - unit-tested: world-combat `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`, `die_records_are_forgotten_a_second_after_the_death`, `a_death_after_a_clock_set_back_drops_the_records_stamped_later`, `an_avatar_death_records_the_players_last_death`
   - [ ] **In-game:** let a hilichurl archer loose an arrow at the avatar and kill the archer before the arrow lands; the arrow still lowers the avatar's HP.
@@ -6418,10 +6418,10 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - [x] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the dish's HP and can be switched in.
 - [x] **CMB-39** Die invincibility: for the const window after an all-dead revive entry (player time) the team takes no damage.
   - unit-tested: world-combat `die_invincible_lasts_the_const_window_in_player_time`, `the_die_invincible_window_reads_the_const_table`, `die_invincible_avatars_take_no_damage`
-  - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
+  - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice. Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`
-  - [ ] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
+  - [x] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
 
 ### 7.6 Team death, revive and drowning
 Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
