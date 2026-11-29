@@ -248,8 +248,8 @@ pub fn server_damage(
         );
     }
     let (Some(attacker_level), Some(defender_level)) = (
-        level(world, &hooks, attacker),
-        level(world, &hooks, defender),
+        creature_level(world, attacker),
+        creature_level(world, defender),
     ) else {
         return kept(&ability, "a side without a level");
     };
@@ -489,12 +489,15 @@ fn prop(world: &World, entity: Entity, prop: FightProp) -> f32 {
         .map_or(0.0, |props| props.get(prop, Layer::WithAbility))
 }
 
-fn level(world: &World, hooks: &DamageHooks, entity: Entity) -> Option<u32> {
+/// Official `Creature::getLevel`: `CreatureLevel`, else an avatar's through `DamageHooks`.
+pub fn creature_level(world: &World, entity: Entity) -> Option<u32> {
     if let Some(level) = world.get::<CreatureLevel>(entity) {
         return Some(level.0);
     }
     world.get::<Avatar>(entity)?;
-    (hooks.avatar_level?)(world, entity)
+    let hook = world.get_resource::<DamageHooks>()?.avatar_level?;
+
+    hook(world, entity)
 }
 
 fn category(world: &World, entity: Entity) -> Option<EntityCategory> {
