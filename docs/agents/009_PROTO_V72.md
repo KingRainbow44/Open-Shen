@@ -5899,3 +5899,34 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
   value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
   only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
+- [11-29-2026] (00:55:47) PRO-148 sweep: the field audit (`--export`, both the obfuscated and the
+  named single-file export) run against the protocol on main (`004fde8`); generator `--check`
+  clean. 1513 commands seeded from the export, 2164 emitted messages reached through it, 126
+  compared only against their own dump pair, 3 reached by nothing. No plain mapping error is
+  left, so nothing changed in the protocol repository. What the audit still lists, and why it
+  stays:
+  - `SceneEntityInfo.entity_type` 1: `ProtEntityType` 10 (`PROT_ENTITY_TYPE_MASSIVE_ENTITY`) is
+    absent from the 7.2 enum. Additive, not a mismatch (open question 2, PRO-149), and nothing
+    on main spawns a massive entity.
+  - `ShowMessageNotify.msg_id` 7: `SvrMsgId` 6 (`SVR_MSG_ID_MECHANICUS_COIN_LIMIT`) is absent
+    from the 7.2 enum (base's `cmd_misc.proto`, so not a shared enum). Kept: the 3.4 value has
+    no wire effect while nothing on main sends it, and dropping it is a generator change for no
+    reader.
+  - The named export lists each of the two once, the obfuscated one twice (the export's own copy
+    of the enum and the dump's).
+  - The 126 dump-pair-only messages: 49 are commands with no 7.2 cmd id (the gate never sends them
+    to a 7.2 client), 29 are `(open_shen.payload)` types the ability and combat invokes carry in
+    bytes, and 48 are types no seeded command reaches through a field (ten ability action and mixin
+    shapes, `ModifierProperty` and limited-event types among them), the HTTP
+    `QueryCurrRegionHttpRsp` and `RegionInfo`, and `EnterSceneDoneReq` (1017, two export classes).
+    Of those the server sends a 7.2 client, the region messages pass every 7.2 login (FUT-1); the
+    payloads the server builds or re-encodes (modifier changes, override maps, added abilities,
+    shield and stamina mixins) rest on the dump's numbers and the client reads of their overrides,
+    not on an audit of their readers. Client recovery: their readers sit behind the invoke argument
+    switch, one class per argument, which the export does not seed.
+  - The 3 reached by nothing (`AbilityMetaAddAbility`, `AbilityMetaAddSpecialEnergyValue`,
+    `AbilityMetaSetModifierApplyEntityId`) keep the client and runtime readings of their
+    11-28 15:52 and 16:49 entries.
+  - Same-typed fields at swapped numbers pass the audit by design (step 13), so the same-typed
+    groups PRO-148's partial line names stay open until each is read in the client.
+  PRO-148 stays open on those last three lists.
