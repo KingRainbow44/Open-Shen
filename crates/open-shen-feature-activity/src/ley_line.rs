@@ -1388,15 +1388,24 @@ mod tests {
         detail.difficulty_record_list.iter().map(time).collect()
     }
 
-    fn sent_times(harness: &mut Harness) -> Vec<Vec<(u32, u32)>> {
-        let sent = |notify: ActivityInfoNotify| match notify.activity_info?.detail? {
-            Detail::LeyLineChallengeDetailInfo(detail) => Some(times(&detail)),
-            _ => None,
+    fn sent_times(sent: Vec<Packet>) -> Vec<Vec<(u32, u32)>> {
+        let sent_detail = |packet: Packet| {
+            let notify = ActivityInfoNotify::try_from(packet).ok()?;
+            match notify.activity_info?.detail? {
+                Detail::LeyLineChallengeDetailInfo(detail) => Some(times(&detail)),
+                _ => None,
+            }
         };
-        harness
-            .sent_of::<ActivityInfoNotify>()
-            .into_iter()
-            .filter_map(sent)
+        sent.into_iter().filter_map(sent_detail).collect()
+    }
+
+    const RESEND: MessageKind = MessageKind::ActivityInfoNotify;
+    const SETTLE: MessageKind = MessageKind::LeyLineChallengeSettleNotify;
+
+    fn resends_and_settles(sent: &[Packet]) -> Vec<MessageKind> {
+        let kinds = sent.iter().map(Packet::kind);
+        kinds
+            .filter(|kind| [RESEND, SETTLE].contains(kind))
             .collect()
     }
 
@@ -1407,16 +1416,27 @@ mod tests {
         won(&mut harness, 1, 90);
         won(&mut harness, 1, 120);
         won(&mut harness, 6, 150);
+        let sent = harness.sent();
         assert_eq!(
-            sent_times(&mut harness),
-            [vec![(1, 90)], vec![(1, 90), (6, 150)]]
+            resends_and_settles(&sent),
+            [RESEND, SETTLE, SETTLE, RESEND, SETTLE]
         );
+        assert_eq!(sent_times(sent), [vec![(1, 90)], vec![(1, 90), (6, 150)]]);
         harness.relog();
 
         let detail = detail_info(&harness);
         assert_eq!(times(&detail), [(1, 90), (6, 150)]);
         let best = detail.best_record.unwrap_or_default();
         assert_eq!((best.schedule_id, best.difficulty), (LEY_LINE_SEASON, 6));
+    }
+
+    #[test]
+    fn a_zero_second_clear_resends_no_detail() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        won(&mut harness, 1, 0);
+
+        assert_eq!(resends_and_settles(&harness.sent()), [SETTLE]);
     }
 
     #[test]
