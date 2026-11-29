@@ -27,7 +27,7 @@ pub(crate) struct TransferPoint {
 /// `[game.home]`'s scene switches, inserted by the game.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeSceneConfig {
-    /// Beyond official's exterior born point, some 15 m from the door; on by default (human).
+    /// Beyond official, which lands at the exterior's born point; on by default (human).
     pub leave_room_at_main_house: bool,
 }
 
