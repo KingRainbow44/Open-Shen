@@ -24,7 +24,9 @@ use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_start: send_popular_avatars,
     on_login: send_popular_avatars,
+    on_daily_refresh: send_popular_avatars,
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
 };
@@ -197,11 +199,11 @@ fn season_popular(tables: &LeyLineTables, schedule: &LeyLineScheduleRow) -> Vec<
     row.map(|row| row.avatar_ids.clone()).unwrap_or_default()
 }
 
-/// The list a confirm carries is the one the client last saw; order is not compared.
+/// An empty list passes: the client may read it from the unsent resident info (083).
 pub(crate) fn popular_is_stale(sent: &[u32], current: &[AvatarId]) -> bool {
     let sent: BTreeSet<AvatarId> = sent.iter().copied().map(AvatarId).collect();
     let current: BTreeSet<AvatarId> = current.iter().copied().collect();
-    sent != current
+    !sent.is_empty() && sent != current
 }
 
 /// Avatar id 0 is an empty slot and dropped.
@@ -753,30 +755,30 @@ mod tests {
     }
 
     #[test]
-    fn a_popular_list_is_stale_unless_it_holds_the_same_characters() {
+    fn a_sent_popular_list_is_stale_unless_it_holds_the_same_characters() {
         let current = [AvatarId(10_000_089), AvatarId(10_000_096)];
 
         assert!(!popular_is_stale(&[10_000_096, 10_000_089], &current));
         assert!(!popular_is_stale(&[], &[]));
+        assert!(!popular_is_stale(&[], &current));
         assert!(popular_is_stale(&[10_000_089], &current));
-        assert!(popular_is_stale(&[], &current));
         assert!(popular_is_stale(&[10_000_089], &[]));
     }
 
     #[test]
-    fn a_confirm_carrying_the_season_popular_list_passes_and_another_is_stale() {
+    fn a_confirm_carrying_the_season_popular_list_or_none_passes_and_another_is_stale() {
         let harness = with_popular(vec![
             popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]),
             popular_row(LEY_LINE_SEASON - 1, &[10_000_002]),
         ]);
 
         let current = start(&harness, &confirm(1, &[], &[10_000_096, 10_000_089]));
+        let none = start(&harness, &confirm(1, &[], &[]));
         let past = start(&harness, &confirm(1, &[], &[10_000_002])).unwrap_err();
-        let none = start(&harness, &confirm(1, &[], &[])).unwrap_err();
 
         assert_eq!(current.unwrap().dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
+        assert_eq!(none.unwrap().dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
         assert_eq!(past, Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
-        assert_eq!(none, Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
     }
 
     #[test]
@@ -794,6 +796,39 @@ mod tests {
             ..LeyLineChallengePopularAvatarNotify::default()
         };
         assert_eq!(sent, [expected]);
+    }
+
+    fn season_popular_notify() -> LeyLineChallengePopularAvatarNotify {
+        LeyLineChallengePopularAvatarNotify {
+            popular_avatar_list: vec![10_000_089, 10_000_096],
+            ..LeyLineChallengePopularAvatarNotify::default()
+        }
+    }
+
+    #[test]
+    fn the_daily_refresh_sends_the_current_season_popular_list_again() {
+        let row = popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]);
+        let mut harness = with_popular(vec![row]);
+
+        harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
+
+        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
+        assert_eq!(sent, [season_popular_notify()]);
+    }
+
+    #[test]
+    fn an_activity_opening_mid_session_sends_the_season_popular_list() {
+        let mut tables = ley_line_tables();
+        let row = popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]);
+        tables.popular_avatars = Table::from_rows("ley line popular", vec![row]).unwrap();
+        let mut harness = Harness::with_ley_line(tables);
+        harness.apply_next(vec![month(1, BANNER)]);
+        harness.sent();
+
+        harness.apply_next(vec![month(1, BANNER), month(2, LEY_LINE)]);
+
+        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
+        assert_eq!(sent, [season_popular_notify()]);
     }
 
     fn fight_row(
