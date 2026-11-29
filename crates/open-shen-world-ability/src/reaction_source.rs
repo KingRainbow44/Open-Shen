@@ -152,6 +152,27 @@ mod tests {
     }
 
     #[test]
+    fn a_mist_trial_counts_a_reported_freeze_and_not_the_modifier_s_own() {
+        let mut level = Level::new();
+        let stats = open_shen_world_combat::MistTrialStats::default();
+        level.harness.world.entity_mut(level.scene).insert(stats);
+        let report = open_shen_world_combat::ReactionReport {
+            target: level.monster,
+            trigger: EntityId::from_raw(level.harness.entity_id(level.avatar)),
+            reaction: ReactionType::FREEZE,
+        };
+
+        level.record(level.scene, "ElementAbility_Freeze", "FreezeModifier");
+        open_shen_world_combat::record_reaction(&mut level.harness.world, report);
+        level.harness.settle();
+
+        let world = &level.harness.world;
+        let stats = world.get::<open_shen_world_combat::MistTrialStats>(level.scene);
+        let counts = stats.map(|stats| stats.reaction_counts.clone());
+        assert_eq!(counts, Some([(ReactionType::FREEZE.0, 1)].into()));
+    }
+
+    #[test]
     fn another_caster_modifier_or_a_conduct_without_a_first_shock_records_nothing() {
         let mut level = Level::new();
         let avatar = level.avatar;

@@ -393,8 +393,8 @@ and info hooks, and the moderation callout.
   creator goes to 062's `gallery_settled` with the lent team, the strongest blow and the avatar
   that dealt it, a success being `LuaSuccess`. The first joining enables world-combat's mist
   trial stats with the level's `statisticsIdList`; `MistTrialStatRaised` of a player in the scene
-  reports 062's `DUNGEON_MIST_TRIAL_STAT`; `WatchedReaction`, `GadgetStateChanged` and
-  `ChallengeFinished` feed the counts; `DungeonSettled` settles them and calls 062's
+  reports 062's `DUNGEON_MIST_TRIAL_STAT`; `GadgetStateChanged` and `ChallengeFinished` feed
+  the counts; `DungeonSettled` settles them and calls 062's
   `dungeon_settled` per settled player.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
