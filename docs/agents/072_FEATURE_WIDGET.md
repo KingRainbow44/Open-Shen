@@ -540,7 +540,9 @@ official. After every scene entry (official `PlayerWidgetComp::onPostEnterSceneE
 `OneoffGatherPointDetectorDataNotify` with every held hint (`report::notify_detectors`, which
 also lists any hint just cleared with `is_hint_valid` false; official lists every detector widget
 it holds, and the 7.2 client keeps a circle that a list leaves out), before
-the quick-use group's take-off. The 7.2 data has three fields with no base or v72 mapping
+the quick-use group's take-off. The 7.2 client reports `is_clear_hint` itself only when the
+hinted point's own gadget map mark is added, as that gadget loads near the player; a scene change
+alone sends nothing (11-29 L28-4 entry). The 7.2 data has three fields with no base or v72 mapping
 (Open questions); until they are recovered they stay unset.
 
 ### Quick hit tree (`hit_tree.rs`, `src/open-shen-game/src/seam/widget/hit_tree.rs`)
@@ -1542,3 +1544,16 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   `ToyCreateGadgetBase` and the rest of the 3.4 `ConfigWidget*` tree by the fields each class
   declares. The background widget's kind (FEA-201) falls out of the same read: the class of the
   config behind a material `ChangeWidgetBackgroundActiveStateReq` toggles.
+- [11-29-2026] (12:21:27) L28-4 on `fix/feature-widget-report-on-leave`, client recovery
+  (static, the 7.2 client; nothing for 079): entering another scene with a Geoculus hint shown
+  sent no `WidgetReportReq`, and FEA-196's check expected one.
+  - The only `is_clear_hint` sender (0x1490CCA60) walks the held hints and reports the one whose
+    group and config match a gadget, then drops that hint locally (0x1490CCC90). Its one caller
+    (0x1490CC9C0) runs from the map mark module's add of a gadget's own mark (0x14D636E80),
+    reached when a gadget's mark list is set up (0x15443F2A0, 0x15443FAB0 and the rest). So the
+    client clears a hint when the hinted Geoculus itself loads near the player and gets its map
+    icon; nothing on a scene change reaches it. The earlier "on each scene entry" report (L17-4)
+    was the hinted point loading again at an arrival beside it.
+  - The resend at each scene entry does not suppress it: official 3.4's `onPostEnterSceneEvent`
+    calls `notifyAllOneoffGatherPointDetectorData` the same way. No Open Shen code changes;
+    FEA-196's check is reworded to walk up to the hinted Geoculus, not run.
