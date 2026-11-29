@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_types::ConfigId;
+use open_shen_types::{ConfigId, ItemLimitType};
 use open_shen_world_gadget::{GeneralReward, RewardDrop};
 use open_shen_world_group::GroupError;
 use open_shen_world_group::api::spawn_by_config;
@@ -46,6 +46,7 @@ fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
     let reward = GeneralReward {
         drop: Some(drop),
         resin: difficulty.resin,
+        item_limit: ItemLimitType::ACTIVITY_ASTER_DROP,
         ..GeneralReward::for_players(difficulty.reward_id, players)
     };
     cx.world.entity_mut(gadget).insert(reward);
@@ -69,7 +70,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_proto::game::GadgetGeneralRewardInfoNotify;
-    use open_shen_types::{ConfigId, RewardId, Uid};
+    use open_shen_types::{ConfigId, ItemLimitType, RewardId, Uid};
     use open_shen_world_gadget::{GeneralReward, RewardDrop};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
@@ -99,6 +100,7 @@ mod tests {
         let expected = GeneralReward {
             drop: Some(drop),
             resin: 20,
+            item_limit: ItemLimitType::ACTIVITY_ASTER_DROP,
             ..GeneralReward::for_players(RewardId(ASTER_REWARD), players)
         };
         assert_eq!(*reward, expected);

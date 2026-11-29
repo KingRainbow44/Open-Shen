@@ -89,6 +89,8 @@ pub enum ItemLimit {
     Blossom(ItemLimitType),
     /// The code of the drop that left the trifle, official `TrifleParam`'s reason.
     Trifle(ItemLimitType),
+    /// The code the general reward's creator gave it, `GeneralReward::item_limit`.
+    GeneralReward(ItemLimitType),
     Gather,
     EnvAnimal,
 }
@@ -119,7 +121,10 @@ impl InteractReward {
 
         match limit {
             ItemLimit::None => ItemLimitType::NONE,
-            ItemLimit::Chest(limit) | ItemLimit::Blossom(limit) | ItemLimit::Trifle(limit) => limit,
+            ItemLimit::Chest(limit)
+            | ItemLimit::Blossom(limit)
+            | ItemLimit::Trifle(limit)
+            | ItemLimit::GeneralReward(limit) => limit,
             ItemLimit::Gather => ItemLimitType::GATHER,
             ItemLimit::EnvAnimal => ItemLimitType::ENV_ANIMAL,
         }
