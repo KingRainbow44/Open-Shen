@@ -221,4 +221,31 @@ mod tests {
         assert_eq!(no_game, Err(StartError::UnknownLevel(GameId(60112))));
         assert_eq!(no_deck, Err(StartError::NoValidDeck));
     }
+
+    #[test]
+    fn of_two_faults_the_earlier_check_answers() {
+        let creating = PveView {
+            schedule: Some(SCHEDULE),
+            sys: &valid_deck_owner(),
+            creating_duel: true,
+        };
+        let creating_start =
+            |start: GCGPVEStartGameReq| plan_start(&creating, &start, &pve_tables(), &limits());
+
+        let unknown_challenge = creating_start(req(9999, 60111, vec![0, 0]));
+        let foreign_affix = creating_start(req(CHALLENGE, 60111, vec![103, 0]));
+        let unknown_game = creating_start(req(CHALLENGE, 60112, vec![0, 0]));
+        let game_and_affix = plan(&valid_deck_owner(), &req(CHALLENGE, 60121, vec![103, 0]));
+
+        assert_eq!(
+            unknown_challenge,
+            Err(StartError::UnknownPveChallenge(9999))
+        );
+        assert_eq!(foreign_affix, Err(StartError::AffixNotOffered(103)));
+        assert_eq!(unknown_game, Err(StartError::InDuel));
+        assert_eq!(
+            game_and_affix,
+            Err(StartError::PveGameNotOffered(GameId(60121)))
+        );
+    }
 }
