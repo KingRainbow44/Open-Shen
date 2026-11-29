@@ -236,7 +236,6 @@ fn slot_info(slot: BlueprintSlotId, filled: Option<&BlueprintSlot>) -> HomeBluep
         block_id: filled.placement.block,
         create_time: filled.created_secs,
         is_allow_copy: filled.copy.allowed(),
-        is_save_from_other: filled.origin == SlotOrigin::SavedFromOther,
         ..HomeBlueprintSlotInfo::default()
     }
 }
@@ -1640,7 +1639,7 @@ mod tests {
         let info = rsp.slot_info.unwrap();
         assert_eq!((info.slot_id, info.share_code.as_str()), (2, OTHER_CODE));
         assert_eq!((info.scene_id, info.block_id), (EXTERIOR.0, 2));
-        assert!(info.is_save_from_other);
+        assert!(!info.is_save_from_other, "field 4 is the approval flag");
         let slot = &blueprints(&harness.world, harness.player).slots[&BlueprintSlotId(2)];
         assert_eq!(slot.origin, SlotOrigin::SavedFromOther);
         assert_eq!(slot.placement, placement(2));
