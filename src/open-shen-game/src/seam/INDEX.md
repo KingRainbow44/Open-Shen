@@ -243,7 +243,8 @@ and info hooks, and the moderation callout.
   unlocks and friend option (`set_enter_option`) into the loaded home world or
   `RuntimeEnv::home_pending` (the latest per `HomeFact`) for `apply_pending` after a restore,
   the `AddHomeExp` executor (dropped with no home loaded), the `FurnitureMakeHelp` offline op
-  handler (the help's own time), and
+  handler (the help's own time) and 075's `SendFurnitureHelp` sent as that op through multi as
+  the visitor, multi's answer handed to 075's `make::help_sent`, and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
   a list older than the last sent dropped), and in the login burst outside a home 075's kept
   `HomeMarkPointNotify`, `HomeBasicInfoNotify` (075's snapshot with 052's `owner_shop_info`, a spot it rolls stored by
@@ -280,6 +281,9 @@ and info hooks, and the moderation callout.
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's
   `self_home_entered`, and each entry into any home's room, a friend's included, its
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
+  `FurnitureMakeHelpReq` calls 075's `make::help_owner` with the home root; 075's
+  `MakeSlotsChanged` and the owner's first home scene store the owner's slots as `HomeMakeCopy`
+  on the root through 075's `make::store_copy`.
   As the owner leaves its home (`PlayerPhase::Leaving`), 052's `current_mark_points` goes to
   075's `on_owner_left`, kept for the realm map outside and sent.
   Player-core's `CostumeChanged` of an avatar in 075's `HomeSnapshot::deployed`, in a home world
