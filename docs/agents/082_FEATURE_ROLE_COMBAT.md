@@ -389,9 +389,9 @@ red points 474000, 474001 and 474002 on the view's 0x60 (perform), 0x68 (preview
 (support).
 
 - **One lock holds every button.** Each handler first reads the Theater's shared request lock
-  (the page's 0x248, a singleton every Theater reply clears, byte at 0x10) and, except the close,
-  the page's ready flag (0x258, set by `SetupView`, cleared while a sub page is open, set again by
-  the sub page's close callback). The close (0x14B6A52C0) closes the page only while the lock is
+  (the page's 0x248, a singleton byte at 0x10 that 25789's, 3785's and 24383's handlers clear;
+  other replies not checked) and, except the close, the page's ready flag (0x258, set by
+  `SetupView`, cleared while a sub page is open, set again by the sub page's close callback). The close (0x14B6A52C0) closes the page only while the lock is
   free. A button that sends a request takes the lock first, so a request the server leaves
   unanswered silences every button, the close too, until a relog (L29-3 saw the same).
 - **Performance Prep** (0x14B6A55B0): while the module's 0x200 is 0, with the module's trial
@@ -400,7 +400,7 @@ red points 474000, 474001 and 474002 on the view's 0x60 (perform), 0x68 (preview
   25789: its handler (0x149D7ACD0) clears the lock, shows a non-zero retcode, else rebuilds the
   list from the `AvatarInfo` list at 3 (the dump's `avatar_info_list`) and posts notify 1800,
   which the page (`OnNotify`, 0x14B6A5BF0) turns into the prep page. Opening the prep page also
-  sends the empty 2740 (0x149D76FA0), without the lock. The 7.1 notify enum names 1800
+  sends the empty 2740 (0x149D76FA0), without the lock (below). The 7.1 notify enum names 1800
   `RoleCombatTrialAvatarPreview`, five lower there (1795), as with 1796, 1808 and 1817.
 - **Supporting Cast** (0x14B6A6770): takes the lock and sends the empty 21938 (0x149D7F510).
   The answer is 3785: its handler (0x149D74160) clears the lock, shows a non-zero retcode, else
@@ -409,8 +409,17 @@ red points 474000, 474001 and 474002 on the view's 0x60 (perform), 0x68 (preview
   personal setting (6462, its red point at 1439).
 - **Review** (0x14B6A5F40): takes the lock and sends the empty 7683 (0x149D7F140) only while the
   module's 0x1A4 is non-zero; otherwise it shows a toast. 7683's answer is 24383 (handler
-  0x149D799C0: clears the lock, keeps the list at 2, posts 1791, `RecordHandbookRefresh`, on which
-  the page refreshes). What sets 0x1A4 is not traced (open question 34).
+  0x149D799C0: clears the lock, keeps the list at 2, posts 1791, 7.1's
+  `RoleCombatRecordHandbookRefresh` at 1786, on which the page refreshes). What sets 0x1A4 is not traced (open question 34).
+- **2740** (cmd id getter 0x14E646600, sender 0x149D76FA0, no lock taken): the prep page's
+  open (0x14B6A5670) creates and opens the page first and sends 2740 after, and the prep page
+  sends it again when it switches to its second tab (0x1509B0250, mode at 0x2DC equal to 2),
+  refreshing that tab (0x1509AE7E0) at once rather than on an answer. Nothing on either path
+  waits on a reply, so the page works without one. Its reply is not proven: the Theater
+  dispatcher (0x149D77210) pairs no handler with a request, and no lock clear ties one to 2740.
+  6617 (`PLMPFJKHEDA`, retcode 3, map<uint32, float> 13) fits by shape: its handler (0x149D7B080)
+  leaves the lock alone, shows a non-zero retcode, else refills a module collection (0x118) from
+  the map and posts nothing. Open question 34.
 - **Tutorial, preview and special avatar** (0x14B6A57B0, 0x14B6A4920, 0x14B6A5AC0) open a sub
   page without a request.
 - **What L30-1 hit.** The server log of the run shows the client sending 29957 (`78 01`) on
@@ -436,13 +445,20 @@ fn on_get_rent_count(world: &mut World, ctx: &HandlerCtx, req: RoleCombatGetRent
   unmapped. Goldens for all four.
 - Behaviour: both answer as 26752 does, `OPEN_STATE_NOT_OPEN` or `ROLE_COMBAT_SCHEDULE_NOT_MEET`
   when it would refuse (agent pick, open question 32), else `SUCC`; any answer frees the lock,
-  so the close works again after either button. 25789 carries no avatars: which ones the prep
-  page lists is not recovered (open question 33), and an empty list makes the next Performance
-  Prep ask again. 3785 carries a rent count of 0, since no rental exists. No 312 follows either.
-- Tests through the registry: each answers `SUCC` (no avatars, a count of 0) and sends no 312,
-  and both answer the page's refusal while 4700 is closed or off season. In-game: FUT-11.
-- Not built: 2740 and 7683 (no lock held on 2740; 7683 only sent while 0x1A4 is set), the
-  prep page's and the support page's own requests, the map at 6.
+  so the close works again after either button. 25789 lists the current season's guests
+  (its `RoleCombatAvatarConfig` row's trial ids, in row order), each as the `AvatarInfo` an act
+  would lend it now: `trial::preview` builds the trial avatar as `trial::grant` does, takes its
+  `avatar_info` and despawns it again, so nothing is lent or sent and each guest spends a few
+  of the player's guids (agent pick, open question 33). A season without its config row is
+  refused with `NOT_FOUND_CONFIG`, as the cast pick is; a guest whose rows are missing is left
+  out with a warning. 3785 carries a rent count of 0, since no rental exists. No 312 follows
+  either.
+- Tests through the registry: 25789 answers `SUCC` with the season's guest (avatar and trial id)
+  and leaves no trial avatar and no packet behind, 3785 `SUCC` with a count of 0 and no 312,
+  and both answer the page's refusal while 4700 is closed or off season. Player-core:
+  `a_previewed_trial_avatar_is_described_as_lent_but_never_lent`. In-game: FUT-11.
+- Not built: 2740 and its reply (the page does not wait on one, see 2740 above), 7683 (only
+  sent while 0x1A4 is set), the support page's own requests, the map at 6.
 
 ## Client tables
 
@@ -1211,13 +1227,16 @@ after either.
 33. Open (L30-1): which avatars 25789's `avatar_info_list` holds and what its map<uint32, float>
     at 6 maps. The client keeps the list as the prep page's trial avatars (module 0xC8) and the
     7.1 notify it posts is `RoleCombatTrialAvatarPreview`, so the season's trial guests
-    (`RoleCombatAvatarConfig`'s trial ids) are the likely reading, unproven; Open Shen sends an
-    empty list. Live trace wanted: with Performance Prep answered, open the prep page and note
+    (`RoleCombatAvatarConfig`'s trial ids) are the likely reading, unproven. Agent pick (L30-1
+    review): 25789 lists them, each built as the act would lend it, since an empty list could
+    leave the prep page without guests to pick. Live trace wanted: with Performance Prep answered, open the prep page and note
     where it shows trial guests and whether it reads module 0xC8 (hook `KNHOHKIKNEC`'s handler
     0x149D7ACD0 with `stack` 4 on an official server's 25789).
 34. Open (L30-1): what sets the module's 0x1A4, which lets the review button send 7683 (answered
     by 24383), what the rent count on 3785 counts, and the replies to the prep page's 2740 and the
-    support page's own requests. 3785 carries 0 while no rental exists.
+    support page's own requests. 3785 carries 0 while no rental exists. 2740 needs no answer for
+    the page to work (no lock, the page opens and refreshes before any reply); 6617 is its likely
+    reply by shape, unproven (see "2740" under the enter page's buttons).
 
 ## Follow-ups
 
@@ -1398,3 +1417,13 @@ after either.
   25789 with no avatars and `on_get_rent_count` 3785 with a count of 0, both refusing as 26752
   does. Tests first, seen failing. Not built: 25789's avatars and map (open question 33), 7683,
   2740 and the sub pages' own requests (34).
+- [11-29-2026] (20:13:55) L30-1 review fixes on `fix/feature-role-combat-enter-page-buttons`:
+  25789 now lists the current season's trial guests (agent pick, open question 33), each built
+  by `trial::preview` (the act's `trial::grant` build and `avatar_info`, despawned again, nothing
+  lent or sent); a season without its config row is refused with `NOT_FOUND_CONFIG`. 2740 traced
+  statically: no lock, the prep page opens and refreshes before any reply, so nothing waits on
+  it and it stays unanswered; 6617 is its likely reply by shape (open question 34). Review nits:
+  the lock wording names the handlers seen clearing it, 1791 carries its 7.1 name, the redundant
+  `rent_count: 0` and the stale empty list comment are gone, and the `avatar_info_list` evidence
+  in `names.toml` says the name is the dump's shared one (protocol 7bd2b3c). Tests first, seen
+  failing. FUT-11's enter page and cast pick checks reworded for the guest list.
