@@ -537,11 +537,6 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// Arms the season timer the save does not keep.
-pub(crate) fn on_spawned(world: &mut World, player: Entity) {
-    watch_season(world, player);
-}
-
 /// The admin offset moved either way: the season may differ, and a rewind leaves the timer early.
 pub(crate) fn on_clock_shifted(world: &mut World, _: &WallClockShifted) {
     let mut watched = world.query_filtered::<Entity, With<SeasonWatch>>();
@@ -582,7 +577,7 @@ fn check_season(world: &mut World, player: Entity) {
 }
 
 /// Keeps the current season on the player and a wall timer at its next edge, if any.
-fn watch_season(world: &mut World, player: Entity) {
+pub(crate) fn watch_season(world: &mut World, player: Entity) {
     let old = world
         .get::<SeasonWatch>(player)
         .and_then(|watch| watch.timer);

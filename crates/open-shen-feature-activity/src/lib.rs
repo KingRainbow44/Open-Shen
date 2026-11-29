@@ -118,7 +118,7 @@ fn build(r: &mut Registrar) {
     r.persist(exhibition::EXHIBITIONS);
     r.init_world(init);
     r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
-    r.on_player(PlayerPhase::Spawned, ley_line::on_spawned);
+    r.on_player(PlayerPhase::Spawned, ley_line::watch_season);
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
     r.on_player(PlayerPhase::Leaving, ley_line::on_leaving);
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
