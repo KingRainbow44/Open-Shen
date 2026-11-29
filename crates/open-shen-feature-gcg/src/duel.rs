@@ -2203,7 +2203,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_pve_start_creates_its_duel_records_no_restart_and_sends_no_reply() {
+    fn a_pve_start_creates_its_duel_records_no_restart_and_sends_nothing() {
         let mut harness = Harness::new();
         with_valid_deck(&mut harness);
         let player = harness.player;
@@ -2213,10 +2213,12 @@ pub(crate) mod tests {
             config_id: 0,
         };
         harness.world.entity_mut(player).insert(earlier);
+        harness.sent();
 
         let ctx = harness.ctx(9);
         start_pve(&mut harness.world, &ctx, pve_req(1), Some(PVE_SCHEDULE));
         harness.settle();
+        let queued = harness.sent();
         let create = harness.captured().creates.remove(0);
         on_created(&mut harness.world, UID, created(create.plan.clone()));
 
@@ -2228,7 +2230,7 @@ pub(crate) mod tests {
             active.map(|duel| duel.business),
             Some(BusinessType::PveActivity)
         );
-        assert!(harness.sent_of::<GCGStartChallengeRsp>().is_empty());
+        assert!(queued.is_empty(), "{queued:?}");
     }
 
     #[test]
