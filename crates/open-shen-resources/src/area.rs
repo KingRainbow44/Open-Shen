@@ -1534,6 +1534,10 @@ fn unique_act_levels(
 ) -> Result<Vec<RoleCombatActRow>, PackError> {
     let mut seen = HashSet::new();
     for (index, row) in rows.iter().enumerate() {
+        // `MultiTable` drops these with a warning, so they are no act's repeat.
+        if row.key() == Default::default() {
+            continue;
+        }
         let key = (row.key(), row.level_id);
         if !seen.insert(key) {
             return Err(PackError::DuplicateKey {

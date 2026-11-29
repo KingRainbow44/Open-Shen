@@ -1519,6 +1519,19 @@ fn a_role_combat_act_level_listed_twice_fails_the_load() {
 }
 
 #[test]
+fn all_zero_key_role_combat_acts_are_dropped_not_refused_as_repeats() {
+    let act = r#"{"scheduleId": 0, "difficultyId": 0, "actIndex": 0, "levelId": 0,
+        "sceneId": 0}"#;
+    let overlay = format!("[{act}, {act}]");
+    let changes = [("Server/RoleCombatAct.json", Some(overlay.as_str()))];
+    let pack = TempPack::new("role-combat-act-zero-keys", &changes);
+
+    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
+
+    assert!(resources.role_combat().acts.is_empty());
+}
+
+#[test]
 fn a_role_combat_act_roll_with_an_unknown_field_fails_the_load() {
     let overlay = r#"[{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levels": [],
         "weight": 1}]"#;
