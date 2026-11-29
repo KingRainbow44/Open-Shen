@@ -15,7 +15,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 
 pub use cast::CastSource;
-pub use fight::{act_dungeon, act_team, act_under_way, arrive_in_act, begin_act, leave_act};
+pub use fight::{
+    act_dungeon, act_team, act_under_way, arrive_in_act, begin_act, leave_act, season_over,
+};
 pub use handlers::reset_run;
 pub use settle::{ActOutcome, on_act_settled};
 

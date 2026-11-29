@@ -17,7 +17,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   one character at most once across sources.
 - `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast, `act_dungeon`,
   the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam, while the
-  open state is on, the run's season runs and the run waits on its fight, `begin_act`,
+  open state is on, the run's season runs and the run waits on its fight, `season_over` (no
+  season current, or not the run's, for the seam's lounge quit), `begin_act`,
   `arrive_in_act`, `leave_act` and `act_under_way` (the act's fight for the seam), `act_team`
   (the kept team as cast slots, none when one has no slot), `roll_levels` (each act's level by
   weight from `Server/RoleCombatActRoll.json`), `act_row` (the rolled level's row, else the
@@ -25,8 +26,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   `cur_level` (the run's acts and current act for 312).
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
   ended season's run and the `RoleCombatCoin` prop, `RoleCombatOpenPageReq` answered with the run
-  (the refusals of a closed open state or no current season), `RoleCombatSelectAvatarReq` starting a run
-  (a finished one replaced) with its acts' levels rolled,
+  (the refusals of a closed open state or no current season), `RoleCombatSelectAvatarReq`
+  starting a run (a finished one replaced) with its acts' levels rolled,
   `RoleCombatSetFightTeamReq` keeping an accepted team on the run, the fallbacks of `RoleCombatStartFightReq` (refused) and
   `RoleCombatQuitStageReq` (answered, nothing moved) for a build without the game's dungeon seam,
   `change_coin` with `RoleCombatCoinChangeNotify`, and `reset_run` (the console's `rolecombat

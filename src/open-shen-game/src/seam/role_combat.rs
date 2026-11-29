@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
     ActOutcome, CastSource, act_dungeon, act_team, act_under_way, arrive_in_act, begin_act,
-    leave_act, on_act_settled,
+    leave_act, on_act_settled, season_over,
 };
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
@@ -96,12 +96,17 @@ fn quit_stage(
 
 /// 29278, no reply: the way out of an act, and of the lounge at a season end to its entrance.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestReq) {
-    let left = if stands_in(world, ctx.player, LOUNGE_DUNGEON) {
-        LOUNGE_DUNGEON
+    if !stands_in(world, ctx.player, LOUNGE_DUNGEON) {
+        leave_dungeon(world, ctx, ROLE_COMBAT_DUNGEON);
+        return;
+    }
+
+    // The act end page's button and countdown both send 29278, so a late one lands here.
+    if season_over(world, ctx.player) {
+        leave_dungeon(world, ctx, LOUNGE_DUNGEON);
     } else {
-        ROLE_COMBAT_DUNGEON
-    };
-    leave_dungeon(world, ctx, left);
+        debug!("{} stays in the lounge: its season still runs", ctx.uid);
+    }
 }
 
 fn leave_dungeon(world: &mut World, ctx: &HandlerCtx, dungeon_type: &str) {
@@ -963,17 +968,62 @@ mod tests {
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
     }
 
+    /// 2026-12-15 12:00 UTC, after the fixture season.
+    const SEASON_OVER: UnixMillis = UnixMillis(1_797_336_000_000);
+
+    fn set_now(fixture: &mut Fixture, now: UnixMillis) {
+        fixture.world.resource_mut::<WallClock>().set(now);
+    }
+
+    fn destination(fixture: &Fixture) -> Option<(SceneId, Option<DungeonId>)> {
+        fixture
+            .world
+            .get::<Entering>(fixture.player)
+            .map(|entering| (entering.dest.scene_id, entering.dest.dungeon))
+    }
+
+    /// The run outlives the lounge's settle: its act team is still there once the quit lands.
+    fn assert_run_kept(fixture: &mut Fixture) {
+        transfer(fixture);
+
+        let team = act_team(&fixture.world, fixture.player);
+        assert_eq!(team, vec![CastSource::Own(HERO)]);
+    }
+
     #[test]
-    fn back_to_rest_in_the_lounge_quits_it_to_where_it_was_entered_from() {
+    fn back_to_rest_in_the_lounge_mid_season_moves_nothing() {
         let mut fixture = in_the_lounge();
 
         notify(&mut fixture, RoleCombatBackToRestReq::default());
 
-        let dest = fixture
-            .world
-            .get::<Entering>(fixture.player)
-            .map(|entering| (entering.dest.scene_id, entering.dest.dungeon));
-        assert_eq!(dest, Some((SceneId(3), None)));
+        assert_eq!(destination(&fixture), None);
+        assert!(stands_in(&fixture.world, fixture.player, LOUNGE_DUNGEON));
+    }
+
+    #[test]
+    fn back_to_rest_in_the_lounge_after_the_season_ends_quits_it_to_where_it_was_entered_from() {
+        let mut fixture = in_the_lounge();
+        set_now(&mut fixture, SEASON_OVER);
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+
+        assert_eq!(destination(&fixture), Some((SceneId(3), None)));
+        assert_run_kept(&mut fixture);
+    }
+
+    #[test]
+    fn back_to_rest_in_the_lounge_after_an_act_and_the_season_s_end_quits_to_the_entrance() {
+        let mut fixture = in_the_lounge();
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        let _: RoleCombatQuitStageRsp = request(&mut fixture, RoleCombatQuitStageReq::default());
+        transfer(&mut fixture);
+        set_now(&mut fixture, SEASON_OVER);
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+
+        assert_eq!(destination(&fixture), Some((SceneId(3), None)));
+        assert_run_kept(&mut fixture);
     }
 
     #[test]

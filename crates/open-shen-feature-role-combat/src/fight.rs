@@ -67,6 +67,18 @@ pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> 
     dungeon_of_act(&data.role_combat().acts, run, run.act).ok_or(Retcode::FAIL)
 }
 
+/// For the game's seam: no season runs, or the player's run belongs to one that no longer does.
+pub fn season_over(world: &World, player: Entity) -> bool {
+    let Some(current) = current_row(world) else {
+        return true;
+    };
+
+    world
+        .get::<RoleCombat>(player)
+        .and_then(|role_combat| role_combat.run.as_ref())
+        .is_some_and(|run| run.schedule != ScheduleId(current.schedule_id))
+}
+
 /// For the game's seam once 29804 sent the player into `dungeon`: the fight starts on arrival.
 pub fn begin_act(world: &mut World, player: Entity, dungeon: DungeonId) {
     with_fight(world, player, |run| run.fight = Fight::Entering(dungeon));
@@ -722,6 +734,23 @@ mod tests {
         assert_eq!(refused, expected);
     }
 
+    #[test]
+    fn a_season_is_over_once_no_season_or_another_one_than_the_run_s_runs() {
+        let running = started();
+        let no_run = Harness::new();
+        let mut ended = started();
+        ended.set_now(at("2026-12-15 12:00:00"));
+        let mut other = started();
+        set_schedule(&mut other, ScheduleId(30));
+        let mut ended_without_a_run = Harness::new();
+        ended_without_a_run.set_now(at("2026-12-15 12:00:00"));
+
+        let over = [running, no_run, ended, other, ended_without_a_run]
+            .map(|harness| season_over(&harness.world, harness.player));
+
+        assert_eq!(over, [false, false, true, true, true]);
+    }
+
     fn started() -> Harness {
         let mut harness = Harness::new();
         let pick = RoleCombatAvatarPick {
@@ -739,5 +768,10 @@ mod tests {
     fn set_state(harness: &mut Harness, state: RunState) {
         let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
         role_combat.run.as_mut().unwrap().state = state;
+    }
+
+    fn set_schedule(harness: &mut Harness, schedule: ScheduleId) {
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().schedule = schedule;
     }
 }
