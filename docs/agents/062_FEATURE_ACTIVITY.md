@@ -535,8 +535,10 @@ activity id and activity id to score reward rows.
 - `ActivityTakeWatcherRewardReq { activity_id, watcher_id }` checks, in order: record `Open`
   and `begin <= now < end` (`ActivityRecord::is_opening`, `ACTIVITY_CLOSE`), watcher belongs to
   it (`ACTIVITY_CLOSE`), finished (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken
-  (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then `grant(reward::items(rewardID),
-  ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`, `update_conds`, respond. No
+  (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then the strict bag check of `reward::items(rewardID)`
+  under `ActionReason::limited(ACTIVITY_WATCHER, limit)`, the limit the activity type's reward
+  limit type as for score rewards (official `checkGrantReward`, its retcode answered and nothing
+  taken), `grant` under the same reason, insert into `taken_watchers`, `update_conds`, respond. No
   `ActivityUpdateWatcherNotify`, as official: the 7.2 client's reply handler marks the watcher
   taken itself (Progress 11-28).
 - `ActivityTakeWatcherRewardBatchReq { activity_id, watcher_id_list }` (official
@@ -569,8 +571,8 @@ activity type's reward limit type (official `getRewardItemLimitType` in `takeSco
 `takeAllScoreRewards`: `NewActivityItemLimitExcelConfig`'s `reward_item_limit_type`, `NONE` for
 a type without a row), so a reward past twice its cap answers `ITEM_EXCEED_OUTPUT_LIMIT` (055).
 The rows are server-only: the pack's optional `Server/NewActivityItemLimit` (`activityType`,
-`rewardItemLimitType`, with official's `dropItemLimitType` and `avatarLimitType` unread), not yet
-seeded, so every reward is uncapped until it is (079 "Activity schedules and conditions").
+`rewardItemLimitType`, with official's `dropItemLimitType` and `avatarLimitType` unread), seeded
+with official 3.4's 89 rows since pack format 2.23 (079 "Activity schedules and conditions").
 Errors: closed or outside the window (`is_opening`)
 `ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
 in retcode.proto).
@@ -5163,3 +5165,11 @@ most need an operator calendar entry, set through admin:
   `NewActivityItemLimitData` rows is the pack repository's work (018). The score test was seen
   failing first; the loader's two tests were written with it and not seen failing. FEA-234's
   new in-game check is unticked.
+- [11-29-2026] (01:39:59) ACC-101 limit types (`feat/player-item-limit-type-sources`): watcher
+  claims and the sign in, expedition, trial avatar first pass, treasure map bonus level, vintage
+  present and snow drift grants pass their official 3.4 limit types (055 lists them); a watcher
+  claim now runs the strict bag check first, as official `takeWatcherReward` calls
+  `checkGrantReward`, so a refused claim answers its retcode and leaves the watcher untaken
+  (FEA-337, seen failing first; the mixed watcher fixture now pays a known material, since the
+  check refuses an unknown item). The cond exec notify mail carries `ACTIVITY_COND` and
+  `ACTIVITY_CONDITION_MAIL_REWARD`, as official `execAction` sets them (065).

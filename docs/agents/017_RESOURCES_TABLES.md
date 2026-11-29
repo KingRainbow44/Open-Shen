@@ -435,7 +435,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
 | 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, read when a requested area's `reads_path_hashes` is true |
 | 2 | `GadgetExcelConfigData`, `GatherExcelConfigData`; `BinOutput/Gadget` | excel, binout | Gadget |
-| 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `AnimalDescribeExcelConfigData` (061), `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
+| 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `AnimalDescribeExcelConfigData` (061), `MonsterAffixExcelConfigData`, `MonsterRelationshipExcelConfigData` (055's drop tag limit types); `BinOutput/Monster` | excel, binout | Monster |
 | 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData` | excel | Npc, Scene |
 | 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
 | 2 | `BinOutput/Scene/PointArray` as `ScenePointArrays` (048, 041) | binout, built by 018 from the 7.1-era scripts set | Scene |
