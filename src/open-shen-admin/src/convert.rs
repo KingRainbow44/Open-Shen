@@ -9,12 +9,13 @@ use open_shen_transport::admin::{
     text_mail,
 };
 use open_shen_transport::proto::{
-    AccountInfo, AuditEntry, AuditKind, AuditResult, BanAccountReq, BanUidReq, CalendarKeyBin,
-    ChargeBack, CreateAccountReq, DeadOfflineOp, FieldRemapEntry, FindPlayerReq, GetAccountReq,
-    ListAuditReq, ListDeadOfflineOpsReq, PlayerLocation, PlayerPresence, PlayerRowSummary,
-    ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq, RemoveCalendarEntriesReq,
-    ReplacePermissionsReq, SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq, SetPermissionsReq,
-    UidStandingRsp, find_player_req, get_account_req,
+    AccountInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult, BanAccountReq,
+    BanUidReq, CalendarKeyBin, ChargeBack, CreateAccountReq, DeadOfflineOp, FieldRemapEntry,
+    FindPlayerReq, GetAccountReq, ListAuditReq, ListDeadOfflineOpsReq, PlayerLocation,
+    PlayerPresence, PlayerRowSummary, ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq,
+    RemoveCalendarEntriesReq, ReplacePermissionsReq, ResetAvatarRename, ResetAvatarRenameReason,
+    SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq, SetPermissionsReq, UidStandingRsp,
+    find_player_req, get_account_req,
 };
 use open_shen_transport::{Region, ServerState, ServiceKind, StopServerWindow};
 
@@ -94,6 +95,15 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
             amount: charge.amount,
             ..ChargeBack::default()
         }),
+        Api::AvatarRenameAuditResult(verdict) => {
+            admin_op::Op::AvatarRenameAuditResult(AvatarRenameAuditResult {
+                rename_id: verdict.rename_id,
+                name: verdict.name.clone(),
+                pass: verdict.pass,
+                ..AvatarRenameAuditResult::default()
+            })
+        }
+        Api::ResetAvatarRename(reset) => admin_op::Op::ResetAvatarRename(rename_reset(reset)?),
     };
 
     Ok(AdminOp {
@@ -181,6 +191,25 @@ fn audit_result(verdict: &v1::AuditResult) -> Result<AuditResult, AdminError> {
         content: verdict.content.clone(),
         pass: verdict.pass,
         ..AuditResult::default()
+    })
+}
+
+fn rename_reset(reset: &v1::ResetAvatarRename) -> Result<ResetAvatarRename, AdminError> {
+    let reason = match reset.reason() {
+        v1::reset_avatar_rename::Reason::IpBlackList => ResetAvatarRenameReason::IP_BLACK_LIST,
+        v1::reset_avatar_rename::Reason::QuestAudit => ResetAvatarRenameReason::QUEST_AUDIT,
+        v1::reset_avatar_rename::Reason::Active => ResetAvatarRenameReason::ACTIVE,
+        v1::reset_avatar_rename::Reason::Unspecified => {
+            return Err(AdminError::BadArgument(
+                "rename reset needs an ip black list, quest audit or active reason".to_owned(),
+            ));
+        }
+    };
+
+    Ok(ResetAvatarRename {
+        avatar_id: reset.avatar_id,
+        reason,
+        ..ResetAvatarRename::default()
     })
 }
 
@@ -644,6 +673,15 @@ mod tests {
                 currency: 201,
                 amount: 100,
             }),
+            Api::AvatarRenameAuditResult(v1::AvatarRenameAuditResult {
+                rename_id: 1,
+                name: "Scara".to_owned(),
+                pass: true,
+            }),
+            Api::ResetAvatarRename(v1::ResetAvatarRename {
+                avatar_id: 10_000_075,
+                reason: v1::reset_avatar_rename::Reason::Active as i32,
+            }),
         ];
         for case in cases {
             let op = run_op(&run_op_of(case.clone())).unwrap().op.unwrap();
@@ -696,6 +734,21 @@ mod tests {
                     assert_eq!(
                         (charge.currency, charge.amount, charge.reason),
                         (201, 100, 0)
+                    );
+                }
+                (
+                    Api::AvatarRenameAuditResult(_),
+                    admin_op::Op::AvatarRenameAuditResult(verdict),
+                ) => {
+                    assert_eq!(
+                        (verdict.rename_id, verdict.name.as_str(), verdict.pass),
+                        (1, "Scara", true)
+                    );
+                }
+                (Api::ResetAvatarRename(_), admin_op::Op::ResetAvatarRename(reset)) => {
+                    assert_eq!(
+                        (reset.avatar_id, reset.reason),
+                        (10_000_075, ResetAvatarRenameReason::ACTIVE)
                     );
                 }
                 (case, op) => panic!("{case:?} became {op:?}"),
@@ -898,6 +951,15 @@ mod tests {
             Some(get_account_req::Key::AccountId(7))
         );
         assert_eq!(get_account(v1::GetAccountRequest::default()).key, None);
+    }
+
+    #[test]
+    fn an_unspecified_rename_reset_reason_is_a_bad_argument() {
+        let reset = v1::run_op_request::Op::ResetAvatarRename(v1::ResetAvatarRename::default());
+        assert!(matches!(
+            run_op(&run_op_of(reset)),
+            Err(AdminError::BadArgument(_))
+        ));
     }
 
     #[test]

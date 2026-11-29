@@ -413,6 +413,37 @@ async fn player(
             };
             (*uid, Op::AuditResult(verdict))
         }
+        PlayerCommand::RenameAuditResult {
+            uid,
+            rename_id,
+            name,
+            verdict,
+        } => {
+            let verdict = v1::AvatarRenameAuditResult {
+                rename_id: *rename_id,
+                name: name.clone(),
+                pass: *verdict == Verdict::Pass,
+            };
+            (*uid, Op::AvatarRenameAuditResult(verdict))
+        }
+        PlayerCommand::RenameReset {
+            uid,
+            avatar_id,
+            reason,
+        } => {
+            let reason = match reason {
+                args::RenameResetReason::IpBlackList => {
+                    v1::reset_avatar_rename::Reason::IpBlackList
+                }
+                args::RenameResetReason::QuestAudit => v1::reset_avatar_rename::Reason::QuestAudit,
+                args::RenameResetReason::Active => v1::reset_avatar_rename::Reason::Active,
+            };
+            let reset = v1::ResetAvatarRename {
+                avatar_id: *avatar_id,
+                reason: reason as i32,
+            };
+            (*uid, Op::ResetAvatarRename(reset))
+        }
         PlayerCommand::ChargeBack {
             uid,
             currency,
