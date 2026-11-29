@@ -89,6 +89,8 @@ pub(crate) struct Mail {
     pub(crate) collect: CollectState,
     pub(crate) source: MailSource,
     pub(crate) item_limit: ItemLimitType,
+    /// The `ActionReasonType` code its claim grants under; 0 grants as a mail attachment.
+    pub(crate) reason: u32,
 }
 
 /// A mail before a mailbox gives it an id and a send time.
@@ -100,6 +102,7 @@ pub(crate) struct NewMail {
     pub(crate) importance: Importance,
     pub(crate) source: MailSource,
     pub(crate) item_limit: ItemLimitType,
+    pub(crate) reason: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,12 +124,14 @@ pub(crate) enum MailUpdate {
     Delete,
 }
 
-/// Mails of one item limit type moved to `Claiming` under one request id, items merged by id.
+/// Mails of one item limit type and reason moved to `Claiming` under one request id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Claim {
     pub(crate) claimed: Vec<MailId>,
+    /// Merged by item id.
     pub(crate) items: Vec<MailItem>,
     pub(crate) item_limit: ItemLimitType,
+    pub(crate) reason: u32,
     pub(crate) request: OfflineOpRequestId,
 }
 
@@ -186,6 +191,7 @@ impl NewMail {
             importance,
             source,
             item_limit: ItemLimitType(body.item_limit_type),
+            reason: body.reason_type,
         })
     }
 }
@@ -316,6 +322,7 @@ impl Mailbox {
             collect: CollectState::NotCollectible,
             source: mail.source,
             item_limit: mail.item_limit,
+            reason: mail.reason,
         };
 
         let counted = self
@@ -398,14 +405,14 @@ impl Mailbox {
         changed
     }
 
-    /// Marks the unclaimed, unexpired mails among `ids` `Claiming`, one claim per limit type.
+    /// Marks the unclaimed, unexpired mails among `ids` `Claiming`, one claim per type and reason.
     pub(crate) fn claim(
         &mut self,
         ids: &[MailId],
         now: UnixMillis,
         mut next_request: impl FnMut() -> OfflineOpRequestId,
     ) -> Vec<Claim> {
-        let mut claims: BTreeMap<ItemLimitType, Claim> = BTreeMap::new();
+        let mut claims: BTreeMap<(ItemLimitType, u32), Claim> = BTreeMap::new();
         for &id in ids {
             let Some(mail) = self.mails.get_mut(&id) else {
                 continue;
@@ -414,10 +421,12 @@ impl Mailbox {
                 continue;
             }
 
-            let claim = claims.entry(mail.item_limit).or_insert_with(|| Claim {
+            let key = (mail.item_limit, mail.reason);
+            let claim = claims.entry(key).or_insert_with(|| Claim {
                 claimed: Vec::new(),
                 items: Vec::new(),
                 item_limit: mail.item_limit,
+                reason: mail.reason,
                 request: next_request(),
             });
             mail.attachment = Attachment::Claiming(claim.request);
@@ -442,6 +451,7 @@ impl Mailbox {
                         claimed: Vec::new(),
                         items: Vec::new(),
                         item_limit: mail.item_limit,
+                        reason: mail.reason,
                         request,
                     });
                     claims.len() - 1
@@ -549,6 +559,7 @@ pub(crate) mod tests {
             importance: Importance::Normal,
             source: MailSource::Game,
             item_limit: ItemLimitType::NONE,
+            reason: 0,
         }
     }
 
@@ -894,12 +905,14 @@ pub(crate) mod tests {
                 claimed: vec![id(1), id(3)],
                 items: vec![item(201, 4)],
                 item_limit: ItemLimitType::NONE,
+                reason: 0,
                 request: request(2),
             },
             Claim {
                 claimed: vec![id(2)],
                 items: vec![item(202, 2)],
                 item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+                reason: 0,
                 request: request(1),
             },
         ];
@@ -920,12 +933,14 @@ pub(crate) mod tests {
                 claimed: vec![id(1), id(2)],
                 items: vec![item(201, 3)],
                 item_limit: ItemLimitType::NONE,
+                reason: 0,
                 request: request(5),
             },
             Claim {
                 claimed: vec![id(3)],
                 items: vec![item(202, 1)],
                 item_limit: ItemLimitType::NONE,
+                reason: 0,
                 request: request(4),
             },
         ];

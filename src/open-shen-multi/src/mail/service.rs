@@ -668,9 +668,13 @@ fn grant_op(claim: &Claim) -> OfflineOp {
             ..ItemCount::default()
         })
         .collect();
+    let reason = match claim.reason {
+        0 => MAIL_ATTACHMENT_REASON,
+        reason => reason,
+    };
     let grant = GrantItems {
         items,
-        reason: MAIL_ATTACHMENT_REASON,
+        reason,
         item_limit_type: claim.item_limit.0,
         ..GrantItems::default()
     };
@@ -768,6 +772,36 @@ mod tests {
             panic!("a claim grants items");
         };
         assert_eq!(grant.item_limit_type, 56);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_grants_under_the_reason_the_mail_was_sent_with() {
+        let fixture = Fixture::new().await;
+        let request = SendMailReq {
+            mail: Some(MailBody {
+                reason_type: 55,
+                ..item_body(201, 3)
+            }),
+            ..send_request(7, 0)
+        };
+        fixture.service.send(request, fixture.game()).await.unwrap();
+        fixture
+            .service
+            .send(send_request(7, 0), fixture.game())
+            .await
+            .unwrap();
+
+        let claimed = fixture
+            .service
+            .claim(claim_request(7, &[1, 2]))
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.db().append_requests().len(), 2);
+        let Some(offline_op::Op::GrantItems(newest)) = claimed.op.unwrap().op else {
+            panic!("a claim grants items");
+        };
+        assert_eq!((newest.reason, newest.items[0].item), (55, 201));
     }
 
     #[tokio::test(start_paused = true)]

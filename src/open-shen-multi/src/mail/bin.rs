@@ -75,6 +75,7 @@ impl Mail {
             items: self.items.iter().map(MailAttachment::from).collect(),
             importance,
             item_limit_type: self.item_limit.0,
+            reason_type: self.reason,
             ..MailBody::default()
         };
         let (attachment, claim_request) = match self.attachment {
@@ -154,6 +155,7 @@ impl Mail {
             collect,
             source,
             item_limit: ItemLimitType(body.item_limit_type),
+            reason: body.reason_type,
         })
     }
 }
