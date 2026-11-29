@@ -774,7 +774,9 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestRe
   a reaction or a target's count (rounds 5 and 6), so the server counts. 017 loads
   `RoleCombatLevel` (`id` and its three target id lists, the scrambled `PBGOACNMCHD`,
   `KFCPHNCBOJD` and `BLAFCNLKNJI`; which list the client shows where is not recovered, so all
-  three count) and `RoleCombatExtraLevelTarget` (`id`, `type`, `descParamList`). On arriving in
+  three count) and `RoleCombatExtraLevelTarget` (`id`, `type`, `descParamList` and the scrambled
+`IIMMOBMABBK`, its own coin: 20 on every row but the time and kill rows, which carry the
+`NMAEBCNHAKM` flag that swaps the coin for a text). On arriving in
   the act (and on a restart's rejoin, agent pick: a retry is a fresh attempt) the run's unsaved
   targets are reset to the `TRIGGER_ELEMENT_REACTION` targets of the act row's level, each with
   its reaction kinds (param 0, `{1,3,10}`) and count (param 1); a row whose params do not parse
@@ -782,26 +784,29 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestRe
   belongs to a player through an avatar, maps its reaction to a Theater kind and calls
   `count_reaction`, which adds 1 to every target listing the kind while the fight is under way.
   A won act's 677 lists each reaction target at 5: its id, `is_finish` once its count is
-  reached, and the coin of the act row's entry with the target's id as key (0 without one; the
-  act's pay is unchanged). The kinds are the 7.2 text map's names, mapped to the client's
-  `ElementReactionType`: Swirl 17 to 20, Crystallize 27 to 30, Overloaded 1, Vaporize 2, Melt 7,
-  Burning 3, Electro-Charged 12, Superconduct 16, Catalyze 33 to 35 (Quicken, Aggravate,
-  Spread), Frozen 8, Bloom, Burgeon and Hyperbloom 6, 36 and 37. The 7.2 Moon and Star codes (40
-  to 48) count toward nothing (open question 33). The current act's list at 13 of 312 stays
-  unset: its tag is not read.
+  reached, and the coin of the act row's entry with the target's id as key, or the target row's
+  own coin without one. The act's pay withholds the entry coin of every reaction target still
+  short of its count, so the pay never holds a coin the page shows unfinished. The kinds are
+  the 7.2 text map's names, mapped to the client's `ElementReactionType`: Swirl 17 to 20,
+  Crystallize 27 to 30, Overloaded 1, Vaporize 2, Melt 7, Burning 3, Electro-Charged 12,
+  Superconduct 16, Catalyze 33 to 35 (Quicken, Aggravate, Spread), Frozen 8, Bloom, Burgeon and
+  Hyperbloom 6, 36 and 37. The 7.2 Moon and Star codes (40 to 48) count toward nothing (open
+  question 33). The current act's list at 13 of 312 stays unset: its tag is not read.
 
 ```rust
 /// A Theater target's reaction kind: the codes of its braced first param.
 pub enum ReactionKind { Swirl = 1, Crystallize, Overloaded, Vaporize, Melt, Burning,
     ElectroCharged, Superconduct, Catalyze, Frozen, Bloom }
-/// A `TRIGGER_ELEMENT_REACTION` row: any of `kinds`, `count` times.
-pub(crate) struct ReactionTarget { id: u32, kinds: Vec<ReactionKind>, count: u32 }
+/// A `TRIGGER_ELEMENT_REACTION` row: any of `kinds`, `count` times, showing its row's `coin`.
+pub(crate) struct ReactionTarget { id: u32, kinds: Vec<ReactionKind>, count: u32, coin: u32 }
 /// `None` for another type or params that do not parse.
 pub(crate) fn reaction_target(row: &RoleCombatExtraLevelTargetRow) -> Option<ReactionTarget>;
 /// Unsaved on `Run`: the act's reaction targets and the reactions counted toward each.
 pub(crate) struct TargetProgress { target: ReactionTarget, reached: u32 }
 /// For the game's seam: one reaction by the player's team; nothing outside a fight.
 pub fn count_reaction(world: &mut World, player: Entity, kind: ReactionKind);
+/// The coin of the act row's entries keyed by a reaction target still short of its count.
+pub(crate) fn withheld_coin(progress: &[TargetProgress], act: &RoleCombatActRow) -> i64;
 ```
 
 - **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
@@ -881,14 +886,16 @@ pub fn count_reaction(world: &mut World, player: Entity, kind: ReactionKind);
 - Unit, round 7: `reaction_target` reads the braced kinds and the count and refuses another
   type, a code outside 1 to 11, unbraced or empty kinds and a count of 0 or not a number;
   `act_targets` keeps the level's reaction targets once each in list order and none for a level
-  without a row; `settled_targets` finishes a target at its count and takes its entry's coin;
+  without a row; `settled_targets` finishes a target at its count and takes its entry's coin,
+  else its row's; `withheld_coin` sums the entries keyed by unfinished reaction targets only;
   through the harness, reactions of a target's kinds finish it, a target short of its count is
   unfinished, a reaction after the fight ended counts nothing and a rejoin starts the count
-  over; the won act's 677 lists the act's targets. The game's seam: `theater_kind` for every
-  mapped code and none for 0, Burned, Shatter and the Moon and Star codes; through the registry,
-  two Swirls by the player's avatars finish a Swirl target of count 2, and a Melt, another
-  player's Swirl, a non-avatar Swirl and one without a player do not count. 017: the level and
-  target fixture rows.
+  over; the won act's 677 lists the act's targets, and the act pays a reaction target's entry
+  coin only once it is finished. The game's seam: `theater_kind` for every mapped code and none
+  for 0, Burned, Shatter and the Moon and Star codes; through the registry, two Swirls by the
+  player's avatars finish a Swirl target of count 2 and show its row's coin, and a Melt, a Swirl
+  by a second player in the world, a non-avatar Swirl and one without a player do not count.
+  017: the level and target fixture rows, the target's coin included.
 - Unit, round 6 (the game's seam, through the registry): 29278 after a won act entered from the
   lounge heads back into the lounge and keeps the run on the next act; in the lounge mid-season it
   moves nothing; in the lounge after the season ends, entered directly or come back from an act,
@@ -987,6 +994,8 @@ lands the player at the Theater's entrance; the client's own season end cannot s
 
 From round 7 (QST-240, recorded there): in an act whose level has a reaction target, trigger the
 target's reaction its count of times and win the act; the act end page shows the target done.
+Losing the act after reaching the count and winning the retry with fewer reactions shows it not
+done, as the retry's rejoin starts the count over.
 
 ## Open questions
 
@@ -1200,11 +1209,16 @@ target's reaction its count of times and win the act; the act end page shows the
     and the Star ones (44, 45, 47, 48) toward Superconduct and Swirl. The target text names only
     the 3.4 reactions and no client code reads the codes, so they count toward none. A recording
     of an act whose reaction target finished, with the 7.2 reaction metas of the act, settles it.
+    The `SWIRL_*_ACCUMULATE` codes (21 to 24) count toward nothing either: the Theater ability's
+    reaction mixin does not list them, and whether a player's Swirl ever reports one is untested.
 34. Agent pick (round 7, QST-240): a reaction target's count starts over on every arrival in the
     act, a restart's rejoin included, as a retry is a fresh attempt; 677's target list carries
     only the reaction targets the server counts, so the client shows its row's own value for the
     others; a target's coin at 4 is the act row's entry keyed by the target's id, since
-    `Server/RoleCombatAct.json`'s entries are recorded from the same settle list.
+    `Server/RoleCombatAct.json`'s entries are recorded from the same settle list, and the target
+    row's own coin (`IIMMOBMABBK`) when no entry names it, the value the page shows by default;
+    the act's pay withholds the entry coin of a reaction target 677 reports unfinished. A
+    finished reaction target with no entry adds nothing to the pay: its row coin is shown only.
 
 ## Follow-ups
 
@@ -1386,3 +1400,9 @@ target's reaction its count of times and win the act; the act end page shows the
   `is_finish` and their entry coin. Tests first, seen failing. Open: the Moon and Star reactions
   (33); agent picks in 34. Not built: the current act's list at 13 (tag not read). In-game check
   under QST-240, not run.
+- [11-29-2026] (15:50:24) Round 7 review fixes on `feat/feature-role-combat-reaction-targets`: 017
+  loads the target row's coin (`IIMMOBMABBK`) and 677 shows it for a target no act entry names;
+  the act's pay withholds an unfinished reaction target's entry coin (pick 34); the level's target
+  lists are named by position; the seam's other-player case uses a second player in the world; the
+  in-game check gains a retry step. Tests first, seen failing. The Swirl accumulate codes noted
+  under 33.
