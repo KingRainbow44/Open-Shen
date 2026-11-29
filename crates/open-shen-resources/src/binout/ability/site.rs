@@ -643,11 +643,12 @@ impl Numbering<'_> {
             aliases.extend(alias);
             push_member(object.get(key), *member, &mut lists);
         }
-        let is_alias = |key: &str| aliases.iter().any(|alias| *alias == key);
 
         let present: Vec<(&String, Shape)> = object
             .iter()
-            .filter(|(key, _)| !known.iter().any(|member| member.key() == *key) && !is_alias(key))
+            .filter(|(key, _)| {
+                !known.iter().any(|member| member.key() == *key) && !aliases.contains(&key.as_str())
+            })
             .filter(|(key, value)| is_action_lists(key, value) || is_one_action(value))
             .map(|(key, value)| (key, Shape::of(value)))
             .collect();
@@ -663,7 +664,8 @@ impl Numbering<'_> {
             return lists;
         };
         for (key, shape) in keys {
-            match (object.get(key).filter(|_| !is_alias(key)), shape) {
+            let value = object.get(key).filter(|_| !aliases.contains(&key.as_str()));
+            match (value, shape) {
                 (Some(value), _) if is_action_lists(key, value) => push_lists(value, &mut lists),
                 (Some(value), _) if is_one_action(value) => lists.push(vec![value]),
                 (value, Shape::Lists) => push_inner_lists(value, &mut lists),
