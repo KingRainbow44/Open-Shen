@@ -6234,3 +6234,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     the player module's table at 0x14298F7C0 was found from a handler's data reference), then
     `SceneTeamAvatar` 549 against 15, `CoopChapter` 8 against 15, `ChallengeRecord` 7 against 12,
     `ActivityInfo` 6 against 15 and `TowerBriefDataNotify` 4 against 7.
+- [11-29-2026] (05:17:55) `fix/player-map-mark-field-8`, static, 7.2 client: `MapMarkPoint` 8,
+  left unmapped by the 11-27 batch 13 pass, is `map_layer_id` (uint32). The writer (0x1536F68F0)
+  emits the uint32 at 0x28 under tag 64 after `quest_id` 7 (0x2C); the map page's add sender
+  (0x14D60D6E0) fills it from its last argument, and the client's mark compare (0x14D60DB00)
+  matches it with the other fields. The version dump gives it the obfuscated name of
+  `GroupLinkBundle.map_layer_id`; Starlight-Protocol's 6.6 and 7.0 schemas and AstaPS number it 8
+  too, so base adds it to the shared `define.proto` for every version. Official 3.4 stops at 7.
+  Golden test `v72_map_mark_point_carries_the_map_layer_at_8`; the server keeps it (057, PRO-318).

@@ -1040,12 +1040,13 @@ Crates: player-core (`scene_progress/mod.rs`), game (seam `scene.rs`, `facts.rs`
 ### 1.36 Map pins and map areas
 Crates: player-core (`scene_progress/marks.rs`, `scene_progress/mod.rs`), game (seam `scene.rs`). Plans: 057, 032. Milestone: M4.
 
-- [x] **ACC-197** Custom map pins (`MarkMapReq`): add, rename and remove, at most 350, names up to 100 characters; `AllMarkPointNotify` on every scene entry (login and same-scene teleports included), saved across a relog.
-  - unit-tested: player-core `the_three_hundred_fifty_first_mark_is_refused`, `a_mark_name_over_one_hundred_chars_is_refused`, `modify_and_delete_match_the_whole_mark`, `the_request_answers_every_mark_and_refuses_an_unknown_op`, `all_marks_go_to_the_player_in_one_notify`, `map_marks_round_trip`
-  - see also: WLD-22
-  - [x] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the pins survive a relog.
-  - [x] **In-game:** add a custom map pin, relog, then open the map; the pin is still there without adding it again, and it still shows after teleporting into a domain and back out.
-  - [x] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin still shows on the map afterwards.
+- [x] **ACC-197** Custom map pins (`MarkMapReq`): add, rename and remove, at most 350, names up to 100 characters; `AllMarkPointNotify` on every scene entry (login and same-scene teleports included), saved across a relog. A pin keeps the 7.2 client's map layer (`map_layer_id`, PRO-318) through every echo and the save.
+  - unit-tested: player-core `the_three_hundred_fifty_first_mark_is_refused`, `a_mark_name_over_one_hundred_chars_is_refused`, `modify_and_delete_match_the_whole_mark`, `the_request_answers_every_mark_and_refuses_an_unknown_op`, `all_marks_go_to_the_player_in_one_notify`, `map_marks_round_trip`, `a_mark_keeps_its_map_layer_through_add_modify_and_the_notify`, `a_delete_naming_another_map_layer_misses_the_mark`
+  - see also: WLD-22, PRO-318
+  - [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the pins survive a relog.
+  - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there without adding it again, and it still shows after teleporting into a domain and back out.
+  - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin still shows on the map afterwards.
+  - [ ] **In-game:** open the map on a layered area (The Chasm's underground in scene 3), switch to the underground layer and place a custom pin there (the gate trace's `MarkMapReq` mark should carry field 8; if it is 0, try another layered map), rename it, then relog; the pin is still on that layer with its new name, and `MarkMapRsp` and the relog's `AllMarkPointNotify` carry the same field 8.
 - [x] **ACC-290** Map pins on a scene whose row sets `isDeleteMapMarkPoint` (7.2 scenes 4, 7, 9 and 74 others), as official 3.4: adding, moving or removing one is refused (`MARK_INVALID_SCENE_ID`, 552), and a login clears every pin saved there.
   - unit-tested: player-core `a_scene_whose_row_deletes_marks_refuses_every_op_on_them`, `login_clears_the_marks_saved_on_a_scene_that_deletes_them`; resources `a_scene_row_reads_whether_it_deletes_map_marks`, `the_real_pack_deletes_map_marks_on_scenes_4_7_and_9`
   - see also: ACC-197
@@ -14525,6 +14526,8 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-313** The 7.2 map layer enter request decodes and answers on its ids: `EnterMapLayerReq` (7526, the layer at 3, 0 for none), sent on a layer change (behind a client flag not identified), answered by `EnterMapLayerRsp` (8723, the retcode at 12) with retcode 0, which the client accepts and drops; nothing keeps the layer, as official 3.4 has no map layers.
   - unit-tested: proto-v72 `v72_enter_map_layer_req_takes_7526_with_the_layer_at_3`, `v72_enter_map_layer_rsp_takes_8723_with_the_retcode_at_12`
   - [ ] **In-game:** walk from one map layer to another (The Chasm's underground, scene 3); the gate trace shows `EnterMapLayerReq` (7526) with the layer answered by `EnterMapLayerRsp` (8723), and the debug log has no "no handler for EnterMapLayerReq" line.
+- [x] **PRO-318** `MapMarkPoint` carries the 7.2 client's `map_layer_id` at 8 (uint32, the instance's 0x28), in `MarkMapReq`, `MarkMapRsp` and `AllMarkPointNotify`; base adds it to the shared `define.proto`, as the 6.6 and 7.0 schemas number it. Official 3.4 stops at 7. Behaviour: ACC-197.
+  - unit-tested: proto-v72 `v72_map_mark_point_carries_the_map_layer_at_8`
 
 ### 15.14 Gadget wheel and portable waypoints
 Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M8.

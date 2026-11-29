@@ -28,6 +28,7 @@ pub struct MapMark {
     pub monster_id: u32,
     pub from_type: i32,
     pub quest_id: u32,
+    pub map_layer_id: u32,
 }
 
 /// Positions compare by bits, as official's serialised compare does, so a NaN pin still matches.
@@ -42,6 +43,7 @@ impl PartialEq for MapMark {
             && self.monster_id == other.monster_id
             && self.from_type == other.from_type
             && self.quest_id == other.quest_id
+            && self.map_layer_id == other.map_layer_id
     }
 }
 
@@ -229,6 +231,7 @@ fn from_point(point: MapMarkPoint) -> MapMark {
         monster_id: point.monster_id,
         from_type: point.from_type.0,
         quest_id: point.quest_id,
+        map_layer_id: point.map_layer_id,
     }
 }
 
@@ -246,6 +249,7 @@ fn to_point(mark: MapMark) -> MapMarkPoint {
         monster_id: mark.monster_id,
         from_type: MapMarkFromType(mark.from_type),
         quest_id: mark.quest_id,
+        map_layer_id: mark.map_layer_id,
         ..MapMarkPoint::default()
     }
 }
@@ -441,6 +445,76 @@ mod tests {
         assert_eq!(added.mark_list, [pin]);
         assert_eq!(refused.retcode, Retcode::MARK_UNKNOWN_TYPE.0);
         assert!(refused.mark_list.is_empty());
+    }
+
+    #[test]
+    fn a_mark_keeps_its_map_layer_through_add_modify_and_the_notify() {
+        let mut harness = Harness::spawned();
+        let ctx = harness.ctx();
+        let pin = MapMarkPoint {
+            scene_id: TEYVAT.0,
+            name: "chasm".to_owned(),
+            pos: Some(Vector::default()),
+            map_layer_id: 3701,
+            ..MapMarkPoint::default()
+        };
+        let renamed = MapMarkPoint {
+            name: "mine".to_owned(),
+            ..pin.clone()
+        };
+        let add = MarkMapReq {
+            mark: Some(pin.clone()),
+            op: Operation::ADD,
+            ..MarkMapReq::default()
+        };
+        let modify = MarkMapReq {
+            mark: Some(renamed.clone()),
+            old: Some(pin.clone()),
+            op: Operation::MOD,
+            ..MarkMapReq::default()
+        };
+
+        let added = on_mark_map(&mut harness.world, &ctx, add);
+        let modified = on_mark_map(&mut harness.world, &ctx, modify);
+        notify_all_marks(&mut harness.world, harness.player);
+
+        let notified: Vec<AllMarkPointNotify> = harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| AllMarkPointNotify::try_from(packet).ok())
+            .collect();
+        assert_eq!(added.mark_list, [pin]);
+        assert_eq!(modified.mark_list, std::slice::from_ref(&renamed));
+        assert_eq!(notified[0].mark_list, [renamed]);
+    }
+
+    #[test]
+    fn a_delete_naming_another_map_layer_misses_the_mark() {
+        let mut harness = Harness::spawned();
+        let ctx = harness.ctx();
+        let pin = MapMarkPoint {
+            scene_id: TEYVAT.0,
+            map_layer_id: 3701,
+            ..MapMarkPoint::default()
+        };
+        let add = MarkMapReq {
+            mark: Some(pin.clone()),
+            op: Operation::ADD,
+            ..MarkMapReq::default()
+        };
+        let delete = MarkMapReq {
+            mark: Some(MapMarkPoint {
+                map_layer_id: 0,
+                ..pin
+            }),
+            op: Operation::DEL,
+            ..MarkMapReq::default()
+        };
+        on_mark_map(&mut harness.world, &ctx, add);
+
+        let missed = on_mark_map(&mut harness.world, &ctx, delete);
+
+        assert_eq!(missed.retcode, Retcode::MARK_NOT_EXISTS.0);
     }
 
     #[test]

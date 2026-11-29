@@ -124,6 +124,7 @@ message MapMarkBin
   field 7 monster_id uint32 implicit
   field 8 from_type uint32 implicit
   field 9 quest_id uint32 implicit
+  field 10 map_layer_id uint32 implicit
 message MirrorBin
   field 1 kind uint32 implicit
   field 2 source_guid fixed64 implicit

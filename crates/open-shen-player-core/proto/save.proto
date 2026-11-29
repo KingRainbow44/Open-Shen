@@ -307,6 +307,7 @@ message MapMarkBin {
   uint32 monster_id = 7;
   uint32 from_type = 8;
   uint32 quest_id = 9;
+  uint32 map_layer_id = 10;
 }
 
 // Official `PlayerDungeonCompBin`'s passes and daily records, and the weekly boss discount.

@@ -125,6 +125,7 @@ fn mark_to_bin(mark: &MapMark) -> MapMarkBin {
         monster_id: mark.monster_id,
         from_type: mark.from_type as u32,
         quest_id: mark.quest_id,
+        map_layer_id: mark.map_layer_id,
         ..Default::default()
     }
 }
@@ -138,6 +139,7 @@ fn mark_from_bin(bin: MapMarkBin) -> MapMark {
         monster_id: bin.monster_id,
         from_type: bin.from_type as i32,
         quest_id: bin.quest_id,
+        map_layer_id: bin.map_layer_id,
     }
 }
 
@@ -246,6 +248,7 @@ mod tests {
             monster_id: 21010101,
             from_type: 1,
             quest_id: 35104,
+            map_layer_id: 3701,
         };
         let marks = MapMarks(vec![pin]);
         harness.world.entity_mut(player).insert(marks.clone());

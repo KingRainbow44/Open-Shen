@@ -430,7 +430,7 @@ pub fn open_all(world: &mut World, player: Entity) -> u32;
 pub struct MapMarks(Vec<MapMark>);
 #[derive(Clone, Debug, PartialEq)]
 pub struct MapMark { pub scene_id: SceneId, pub name: String, pub pos: Vec3, pub kind: u32,
-    pub monster_id: u32, pub from: u32, pub quest_id: u32 }
+    pub monster_id: u32, pub from: u32, pub quest_id: u32, pub map_layer_id: u32 }
 
 pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<(), Retcode>;
 pub enum MarkOp { Add(MapMark), Modify { old: MapMark, new: MapMark }, Delete(MapMark), Get }
@@ -622,7 +622,8 @@ message ScenePointsBin { repeated uint32 points = 1; repeated uint32 locked_poin
   repeated uint32 areas = 3; bool unlocked = 4; repeated uint32 hidden = 5;
   repeated uint32 unhidden = 6; repeated uint32 forces = 7; }
 message MapMarkBin { uint32 scene_id = 1; string name = 2; float x = 3; float y = 4; float z = 5;
-  uint32 kind = 6; uint32 monster_id = 7; uint32 from = 8; uint32 quest_id = 9; }
+  uint32 kind = 6; uint32 monster_id = 7; uint32 from = 8; uint32 quest_id = 9;
+  uint32 map_layer_id = 10; }
 message DungeonRecordsCompBin {
   repeated uint32 passed = 1;  map<uint32, uint32> daily = 2;
   uint32 weekly_discounts_used = 3;  fixed64 last_weekly_discount_ms = 4;
@@ -1482,3 +1483,18 @@ None.
   (which skips the scene team sync in co-op). Here `MpTeam` is unsaved and `follow_world_facts`
   seeds it from the selected team at co-op start, which matches; no code changed. The PLT-153
   check is reworded to the official behaviour (still unticked).
+- [11-29-2026] (05:17:55) `fix/player-map-mark-field-8`: map marks lost the 7.2 client's
+  `MapMarkPoint` field 8 on every echo, as base did not map it. It is `map_layer_id` (uint32):
+  the 7.2 writer (0x1536F68F0) emits the uint32 at 0x28 under tag 8 after the other seven, the
+  map page's add sender (0x14D60D6E0) fills 0x28 from its last argument, and the client's mark
+  compare (0x14D60DB00) checks 0x28 with the other fields, so a mark echoed without it is
+  another mark to the client. The version dump gives it the obfuscated name of
+  `GroupLinkBundle.map_layer_id`, and Starlight-Protocol's 6.6 and 7.0 schemas and AstaPS name
+  8 the same. Official 3.4's `MapMarkPoint` stops at 7; its server keeps and compares the whole
+  serialised mark, so the field rides along as any other.
+  - Design: base `MapMarkPoint.map_layer_id = 8` (shared `define.proto`, so every version);
+    `MapMark.map_layer_id: u32`, read and written by `from_point` and `to_point`, part of the
+    whole-mark match; saved as `MapMarkBin.map_layer_id` (10, new). Unit tests: a mark with the
+    layer set comes back with it from add, modify, the save and `AllMarkPointNotify`, and a
+    delete naming the mark without its layer misses (`MARK_NOT_EXISTS`); proto-v72 golden test
+    `v72_map_mark_point_carries_the_map_layer_at_8`. In-game check under ACC-197.

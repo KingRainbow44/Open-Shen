@@ -301,7 +301,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
 - [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190, ACC-191
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
-- [ ] **ACC 1.36** Map pins and map areas (3 tests): ACC-290, ACC-293
+- [ ] **ACC 1.36** Map pins and map areas (7 tests): ACC-197, ACC-290, ACC-293
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (2 tests): ACC-203, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
