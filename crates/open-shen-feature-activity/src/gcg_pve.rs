@@ -47,6 +47,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let level_data_list = (reads.level_data)(world, player, schedule);
     Some(Detail::GcgPveInfo(GCGPVEDetailInfo {
         level_data_list,
+        // 7.2 derives "closed" from false; 3.4's PvE switch is open by default.
+        is_gcg_pve_mode_open: true,
         ..GCGPVEDetailInfo::default()
     }))
 }
@@ -87,29 +89,32 @@ mod tests {
         let level_data_list = by_schedule(&harness.world, harness.player, ActivityScheduleId(1));
         let detail = GCGPVEDetailInfo {
             level_data_list,
+            is_gcg_pve_mode_open: true,
             ..GCGPVEDetailInfo::default()
         };
         assert_eq!(pve_detail(&harness), Some(Detail::GcgPveInfo(detail)));
     }
 
     #[test]
-    fn without_the_seam_the_detail_is_sent_empty() {
+    fn without_the_seam_the_detail_is_sent_open_with_no_level() {
         let harness = Harness::open(GCG_PVE);
-        let empty = GCGPVEDetailInfo::default();
+        let empty = GCGPVEDetailInfo {
+            is_gcg_pve_mode_open: true,
+            ..GCGPVEDetailInfo::default()
+        };
         assert_eq!(pve_detail(&harness), Some(Detail::GcgPveInfo(empty)));
     }
 
     #[test]
-    fn a_kept_best_resends_the_opening_record_only() {
+    fn a_kept_best_resends_the_opening_record_and_nothing_without_one() {
         let mut harness = Harness::open(GCG_PVE);
-        let player = harness.player;
-
-        best_kept(&mut harness.world, player);
-        let sent = harness.sent_of::<ActivityInfoNotify>();
         let mut closed = Harness::new();
+
+        best_kept(&mut harness.world, harness.player);
         best_kept(&mut closed.world, closed.player);
 
-        let ids: Vec<_> = sent
+        let ids: Vec<_> = harness
+            .sent_of::<ActivityInfoNotify>()
             .iter()
             .filter_map(|notify| notify.activity_info.as_ref())
             .map(|info| info.activity_id)
