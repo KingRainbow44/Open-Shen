@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_home::HomeSnapshot;
 use open_shen_feature_home::blueprint::{self, PreviewHome};
 use open_shen_feature_home::companion;
-use open_shen_feature_home::make::{self, HomeMakeCopy, MakeSlotsChanged};
+use open_shen_feature_home::make::{self, MakeSlotsChanged};
 use open_shen_feature_home::snapshot::{self, LayoutChange};
 use open_shen_feature_home::unlock::{self, HomeModuleId, unlocks};
 use open_shen_feature_home::watchers;
@@ -271,10 +271,7 @@ fn make_slots_changed(world: &mut World, event: &MakeSlotsChanged) {
     if event.owner != world.resource::<WorldOwner>().uid {
         return;
     }
-    let copy = HomeMakeCopy {
-        slots: event.slots.clone(),
-    };
-    world.entity_mut(root).insert(copy);
+    make::store_copy(world, root, event.slots.clone());
 }
 
 /// Emitted after 052 applied a save or a realm change, so it queues behind 052's facts.
@@ -302,7 +299,7 @@ fn sync_owner_facts(world: &mut World, player: Entity) {
     // A home saved before the copy existed gets it here; official copies only on a craft change.
     let slots = make::making(world, player).slots;
     if let Some(root) = home_root(world) {
-        world.entity_mut(root).insert(HomeMakeCopy { slots });
+        make::store_copy(world, root, slots);
     }
 }
 

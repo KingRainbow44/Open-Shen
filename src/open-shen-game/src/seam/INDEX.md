@@ -271,7 +271,7 @@ and info hooks, and the moderation callout.
   `home_room_entered`; 052's `HomePlantGathered` calls 075's `plant_gathered` for the harvester.
   `FurnitureMakeHelpReq` calls 075's `make::help_owner` with the home root; 075's
   `MakeSlotsChanged` and the owner's first home scene store the owner's slots as `HomeMakeCopy`
-  on the root.
+  on the root through 075's `make::store_copy`.
   As the owner leaves its home (`PlayerPhase::Leaving`), 052's `current_mark_points` goes to
   075's `on_owner_left`, kept for the realm map outside and sent.
   Player-core's `CostumeChanged` of an avatar in 075's `HomeSnapshot::deployed`, in a home world

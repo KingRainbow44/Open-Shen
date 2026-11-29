@@ -519,6 +519,19 @@ fn count_help(world: &mut World, player: Entity, root: Option<Entity>, owner: Ui
     }
 }
 
+/// The copy on `root` set to `slots`, left untouched when equal so the home is not saved again.
+pub fn store_copy(world: &mut World, root: Entity, slots: Vec<MakeSlot>) {
+    let mut root = world.entity_mut(root);
+    match root.get_mut::<HomeMakeCopy>() {
+        Some(mut copy) => {
+            copy.set_if_neq(HomeMakeCopy { slots });
+        }
+        None => {
+            root.insert(HomeMakeCopy { slots });
+        }
+    }
+}
+
 /// Official `onOfflineOpExec` for a friend's help: each unfinished slot gains time up to its cap.
 pub fn apply_help(world: &mut World, player: Entity, helper: HelpRecord) {
     let data = world.resource::<GameData>().0.clone();
@@ -559,7 +572,10 @@ fn announce_slots(world: &mut World, player: Entity) {
 
 /// Official `clearPlayerHelpData`: the day start resets the helps given, not the helps received.
 pub(crate) fn on_daily_refresh(world: &mut World, player: Entity) {
-    if let Some(mut making) = world.get_mut::<FurnitureMaking>(player) {
+    let Some(mut making) = world.get_mut::<FurnitureMaking>(player) else {
+        return;
+    };
+    if !making.helps_given.is_empty() {
         making.helps_given.clear();
     }
 }
@@ -1405,6 +1421,68 @@ mod tests {
         assert_eq!(again.retcode, Retcode::FURNITURE_MAKE_NO_COUNT.0);
         assert!(again.help_data_list.is_empty());
         assert_eq!(next_day.retcode, 0);
+    }
+
+    #[test]
+    fn a_day_start_with_no_helps_given_marks_nothing() {
+        let mut harness = Harness::new();
+        let refresh = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::DailyRefresh { boundaries: 1 },
+        };
+        harness.world.clear_trackers();
+
+        crate::on_player_event(&mut harness.world, &refresh);
+
+        let making = harness
+            .world
+            .entity(harness.player)
+            .get_ref::<FurnitureMaking>();
+        assert!(!making.unwrap().is_changed());
+    }
+
+    #[test]
+    fn an_unchanged_copy_is_not_stored_again() {
+        let (mut harness, root) = visiting();
+        let slots = harness
+            .world
+            .get::<HomeMakeCopy>(root)
+            .unwrap()
+            .slots
+            .clone();
+        let mut moved = slots.clone();
+        moved[0].accelerated_secs = 60;
+        harness.world.clear_trackers();
+
+        store_copy(&mut harness.world, root, slots);
+        let marked = harness
+            .world
+            .entity(root)
+            .get_ref::<HomeMakeCopy>()
+            .unwrap()
+            .is_changed();
+        store_copy(&mut harness.world, root, moved.clone());
+
+        assert!(!marked);
+        assert_eq!(
+            harness.world.get::<HomeMakeCopy>(root).unwrap().slots,
+            moved
+        );
+    }
+
+    #[test]
+    fn a_first_copy_is_stored_on_a_bare_root() {
+        let mut harness = Harness::in_home_of(OWNER);
+        let root = harness.world.spawn_empty().id();
+        let slots = vec![slot(harness.now_secs(), 0)];
+
+        store_copy(&mut harness.world, root, slots.clone());
+
+        assert_eq!(
+            harness.world.get::<HomeMakeCopy>(root).unwrap().slots,
+            slots
+        );
     }
 
     #[test]
