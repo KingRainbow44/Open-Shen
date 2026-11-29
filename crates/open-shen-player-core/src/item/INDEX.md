@@ -101,23 +101,23 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `CheckAddItemExceedLimitNotify` with the full stacks and stores, and `auto_pick_drop_info`
   (official `triggerItemAddEvent`'s `GadgetAutoPickDropInfoNotify`: equipment and stacks by guid,
   the rest summed per id).
+- `obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`: `ObtainTotals`
+  (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
+  filters start with, counted on a grant, not on a drop.
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies and
   materials (a short material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry
   batches), `check_equipment_cost` for weapons and
   artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
-- `obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`: `ObtainTotals`
-  (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
-  filters start with, counted on a grant, not on a drop.
 - `output_limit.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the
   per limit type counts since the last refresh, capped keys only, none for a type capping
   nothing), `check_output_limit` (official
   `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
   row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line after the
   total obtain cut: such a line cut, the rest counted), `roll_drop` (official
-  `DropUtils::dropItems`, every drop roll: 017's roll, nothing past its row's counts, then
-  `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total obtain cut, then
-  each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
+  `DropUtils::dropItems`, every drop roll: 017's roll, `RollError::Refused` past its row's
+  counts, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total
+  obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
   daily, weekly or monthly refresh.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the

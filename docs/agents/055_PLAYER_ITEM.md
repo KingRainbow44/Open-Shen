@@ -603,7 +603,9 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   type filters and never counts, and `token_item_list` lists what is left. Here the tokens come
   from `Server/GachaTokenDrop` rows, not a drop roll (063).
 - Drop row counts (`drop_count.rs`): `roll_drop` runs official `checkAndRecordBeforeDrop` after
-  the roll and before `limit_drop`, under every limit type but `GM`. The rolled row's
+  the roll and before `limit_drop`, under every limit type; a `GM` roll skips only the check and
+  still counts (official `internalCheckBeforeDrop` passes `GM`, `internalRecordOutputControl`
+  does not). The rolled row's
   `everydayLimit`, `historyLimit` and `activityLimit` (017's `DropRow::count_limits`, the pack's
   `Server/DropTable.json` columns, which match the official 3.4 drop trees; newer rows carry
   none, 079 "Item output limits") cap how often it rolls; 0 reads as no cap, since the pack
@@ -639,9 +641,15 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
     rolls passes twice `everydayLimit`, the history count passes `historyLimit`, or the activity
     count passes twice `activityLimit` (official `internalCheckOutputLimit`, doubled for daily
     and activity); past the single daily or activity cap official only alerts. Otherwise the
-    rolls add to all three counts. A sum past `u32` refuses too. A refused roll comes back empty,
-    so every caller grants nothing and answers as for an empty roll (agent: official's
-    `grantDropItems` hands the failure on to its callers instead).
+    rolls add to all three counts. A sum past `u32` refuses too. A refused roll is an error,
+    `RollError::Refused`, beside a broken drop's `RollError::Drop`, as official `dropItems` fails
+    with `RET_FAIL` for both, and every caller handles it as it handles a broken drop: a common
+    chest refuses the interaction with `FAIL` before its key is paid and stays closed (official
+    `ChestComp::interact`), as do statues, blossom, boss and ley line chests; expeditions, the
+    forge, combining, compounds and the strongbox answer `FAIL` before anything is paid or taken;
+    a used chest material is used up and adds nothing (official `internalUseItem`); monsters,
+    trees, fishing, captures, daily tasks, blossom bags, group link bundles and activity drops
+    grant nothing (official `getWidgetQuickHitTreeOutput` ignores `grantDropItems`'s result).
   - Refusing needs official `getIsOutputControlCanForbid`, `CONST_VALUE_OUTPUT_CONTROL_SWITCH`,
     1 in 3.4 and 7.2 (agent: the getter is inlined in the 3.4 sources; it pairs with that
     constant as `getIsOutputLimitCanForbid` with `CONST_VALUE_OUTPUT_LIMIT_SWITCH`), so it is
@@ -654,6 +662,13 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   count), a line left with nothing dropped. `limit_output` adds what it keeps to the total before
   the caps filter, as official, and the cut part goes to `GrantReport.lost`; `limit_drop` cuts
   without counting (official `is_by_drop`), so a dropped item counts at its grant or pickup.
+  Currencies and applied virtual items are never looked up, so a pack without the weapon tables
+  still grants them. Saves from before the total start with no totals, so an item already owned
+  can be obtained once more up to its limit (agent: no migration).
+- GM grants: official `PlayerGmComp` builds every reason as (`ACTION_REASON_GM`,
+  `ITEM_LIMIT_GM`), and `GM` skips the output caps and the total. The console `give` and
+  currency `prop`, and an admin give queued for an offline player (its `GrantItems` op carries
+  `item_limit_type` `GM`), grant under it; `give`'s reply names what each line lost, if any.
 - Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
   off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the
   alerts and their white lists (the drop roll while its activity is closed among them), and
@@ -2233,3 +2248,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   switch, the alerts and white lists, `OutputControlLimitData`'s count columns and the drop
   roll's `sourceType` check (the "Not built" bullet). Tests were seen failing on `todo!()` stubs
   first. In-game checks under ACC-101, not run.
+- [11-29-2026] ACC-101 review fixes (`feat/player-core-drop-row-counts`): a refused drop roll is
+  `RollError::Refused`, so a chest its row refuses stays closed and uncharged as official; a
+  `GM` roll still counts; the console and offline admin gives grant under `ItemLimitType::GM`;
+  the total skips currencies and applied virtual items before any table lookup. Tests were seen
+  failing first. In-game checks under ACC-101, not run.
