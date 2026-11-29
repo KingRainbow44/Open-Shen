@@ -24,6 +24,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   else cut to its stack room, an unknown id left out, no exceed notify) and
   `on_destroy_material`, whose response lists the returns with a count; `on_drop_item`, the
   `DropItemReq` handler, answers `SUCC` and drops nothing, as official.
+- `drop_count.rs`: Official `checkAndRecordBeforeDrop`, run by `roll_drop`: `DropCounts` (each
+  drop row's rolls today, ever and per activity type since one of its schedules began) against
+  the row's `DropCountLimits`, and `ActivityBeginTimes`, each activity type's calendar begins.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -98,6 +101,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `CheckAddItemExceedLimitNotify` with the full stacks and stores, and `auto_pick_drop_info`
   (official `triggerItemAddEvent`'s `GadgetAutoPickDropInfoNotify`: equipment and stacks by guid,
   the rest summed per id).
+- `obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`: `ObtainTotals`
+  (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
+  filters start with, counted on a grant, not on a drop.
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies and
   materials (a short material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry
   batches), `check_equipment_cost` for weapons and
@@ -107,14 +113,15 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   per limit type counts since the last refresh, capped keys only, none for a type capping
   nothing), `check_output_limit` (official
   `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
-  row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line: such a
-  line cut, the rest counted), `roll_drop` (official `DropUtils::dropItems`, every drop roll:
-  017's roll, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, each line
-  alone, a forbidden one left out, nothing counted) and `count_output`, each after the daily,
-  weekly or monthly refresh.
+  row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line after the
+  total obtain cut: such a line cut, the rest counted), `roll_drop` (official
+  `DropUtils::dropItems`, every drop roll: 017's roll, `RollError::Refused` past its row's
+  counts, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total
+  obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
+  daily, weekly or monthly refresh.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history, the cooldowns, the currency debt, the expiry batches, the owed delete returns and the
-  item limit counts; trial gear is not saved.
+  history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
+  item limit counts, the drop row counts and the obtain totals; trial gear is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when

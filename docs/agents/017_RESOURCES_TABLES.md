@@ -778,9 +778,11 @@ pub enum CountRange { Fixed(u32), Uniform(u32, u32), Fractional { floor: u32, up
    and maximum count (a decimal count's maximum is its floor plus one). `dangling_references`
    returns its counts by `<Table>.<field>` for the same strict mode.
 
-`dropLevel`, `everydayLimit`, `historyLimit` and `activityLimit` are not applied here; limits are
-player state, applied by the drop owner after the roll as the official
-`checkOutputLimitAndModifyItemParamsOnDrop` does (043, 055). The randomness source is a closure
+`dropLevel` is not read. `everydayLimit`, `historyLimit` and `activityLimit` are read into
+`DropRow::count_limits` (`DropCountLimits`, 0 as none, since the pack writes official's empty
+column as 0) but not applied here; limits are player state, applied by the drop owner after the
+roll as the official `checkAndRecordBeforeDrop` and `checkOutputLimitAndModifyItemParamsOnDrop`
+do (043, 055). The randomness source is a closure
 because `WorldRng` (020) sits above this crate. Callers pass the dropping player's level and the
 count their source names (a gadget's `drop_count`, the number of crafted items), so the item check needs
 the Item and Weapon areas loaded beside Drop.

@@ -393,8 +393,10 @@ mod tests {
 
     /// Heated Battle Mode: Omnipotent Guide's game.
     const GUIDE_GAME: u32 = 21;
+    /// Heated Battle Mode: Tactical Formation's game, a pick draft.
+    const TACTICAL_GAME: u32 = 24;
 
-    fn card_game_unit(uid: u32, game_id: u32) -> AddMatchUnitReq {
+    fn card_game_unit(uid: u32, game_id: u32, pick: bool) -> AddMatchUnitReq {
         let deck = GcgPlayerData {
             characters: vec![1101, 1201, 1301],
             nickname: format!("player {uid}"),
@@ -410,6 +412,7 @@ mod tests {
             gcg: Some(GcgMatchDeck {
                 deck: deck.encode_to_vec(),
                 game_id,
+                pick,
                 ..GcgMatchDeck::default()
             }),
             ..AddMatchUnitReq::default()
@@ -417,7 +420,7 @@ mod tests {
     }
 
     /// Forms a card game team on `game_id` and returns the create request multi sent.
-    async fn formed_card_game_create(game_id: u32) -> CreateGcgDuelReq {
+    async fn formed_card_game_create(game_id: u32, pick: bool) -> CreateGcgDuelReq {
         use match_result_notify::Event;
 
         let region = region().await;
@@ -430,14 +433,14 @@ mod tests {
             &region,
             4,
             &multi::MATCH_UNIT_ADD,
-            &card_game_unit(1, game_id),
+            &card_game_unit(1, game_id, pick),
         )
         .await;
         call(
             &region,
             5,
             &multi::MATCH_UNIT_ADD,
-            &card_game_unit(2, game_id),
+            &card_game_unit(2, game_id, pick),
         )
         .await;
         tokio::time::sleep(DEAL_EVERY).await;
@@ -480,7 +483,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games() {
-        let request = formed_card_game_create(0).await;
+        let request = formed_card_game_create(0, false).await;
 
         let seated: Vec<(u32, u32)> = request
             .players
@@ -493,8 +496,17 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_formed_festival_team_creates_its_duel_on_the_festival_game() {
-        let request = formed_card_game_create(GUIDE_GAME).await;
+        let request = formed_card_game_create(GUIDE_GAME, false).await;
 
         assert_eq!((request.business_type, request.game_id), (2, GUIDE_GAME));
+        assert_eq!(request.pick_match_id, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_formed_pick_team_asks_multi_for_its_draft_by_match_id() {
+        let request = formed_card_game_create(TACTICAL_GAME, true).await;
+
+        assert_eq!(request.game_id, TACTICAL_GAME);
+        assert_eq!(request.pick_match_id, 1);
     }
 }

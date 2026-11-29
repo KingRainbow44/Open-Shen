@@ -29,6 +29,8 @@ pub struct WeaponRow {
     /// Pairs with `destroy_return_material_count` by position.
     pub destroy_return_material: Vec<ItemId>,
     pub destroy_return_material_count: Vec<u32>,
+    /// The most the player may ever obtain; 0 caps nothing.
+    pub global_item_limit: u32,
 }
 
 /// `{"propType": "FIGHT_PROP_BASE_ATTACK", "initValue": 23.245, "type": "GROW_CURVE_ATTACK_101"}`.
@@ -123,6 +125,17 @@ mod tests {
         let rows: Vec<WeaponRow> =
             serde_json::from_str(r#"[{"id": 11413, "enhanceRule": 1}, {"id": 11101}]"#).unwrap();
         assert_eq!((rows[0].enhance_rule, rows[1].enhance_rule), (1, 0));
+    }
+
+    #[test]
+    fn a_weapon_row_reads_its_global_item_limit_and_absent_means_0() {
+        let rows: Vec<WeaponRow> =
+            serde_json::from_str(r#"[{"id": 11521, "globalItemLimit": 1}, {"id": 11101}]"#)
+                .unwrap();
+        assert_eq!(
+            (rows[0].global_item_limit, rows[1].global_item_limit),
+            (1, 0)
+        );
     }
 
     #[test]

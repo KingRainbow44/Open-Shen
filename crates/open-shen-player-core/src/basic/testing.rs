@@ -10,9 +10,9 @@ use open_shen_resources::{
     AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
     AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo,
-    DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
-    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
-    FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
+    DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
+    ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule,
+    FetterCardRow, FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
     InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
     ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
     MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
@@ -74,6 +74,8 @@ pub(crate) const ORE: ItemId = ItemId(104_011);
 /// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
 pub(crate) const FINE_ORE: ItemId = ItemId(104_012);
 pub(crate) const MYSTIC_ORE: ItemId = ItemId(104_013);
+/// The 7.2 quest item 101501: `stackLimit` 100, `globalItemLimit` 10.
+pub(crate) const KEEPSAKE: ItemId = ItemId(101_501);
 /// Made-up caps kept for all time: ore 100 and Dull Blade's rank 1 forbid, fine ore 1 doesn't.
 pub(crate) const PERSISTENT_LIMIT: ItemLimitType = ItemLimitType(7);
 /// Made-up output caps, kept for the day: ore 10, forbidding.
@@ -112,6 +114,10 @@ pub(crate) const GADGET_ITEM: ItemId = ItemId(100_225);
 /// A 7.2 chest material: `ITEM_USE_OPEN_RANDOM_CHEST` on drop 7000600, here two ores.
 pub(crate) const LOOT_CHEST: ItemId = ItemId(115_001);
 pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
+/// Made-up rows rolling one `ORE`: daily cap 1, history cap 2 and activity cap 1.
+pub(crate) const EVERYDAY_DROP: DropId = DropId(9_100_001);
+pub(crate) const HISTORY_DROP: DropId = DropId(9_100_002);
+pub(crate) const ACTIVITY_DROP: DropId = DropId(9_100_003);
 /// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
 /// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
@@ -426,6 +432,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             count: CountRange::Fixed(2),
             weight: 10_000,
         }],
+        count_limits: DropCountLimits::default(),
     };
     let strongbox = DropRow {
         id: STRONGBOX_DROP,
@@ -437,9 +444,12 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             count: CountRange::Fixed(1),
             weight: 10_000,
         }],
+        count_limits: DropCountLimits::default(),
     };
+    let mut drops = vec![loot, strongbox];
+    drops.extend(counted_drop_rows());
     pack.set_drops(DropTables {
-        drops: Table::from_rows("drops", vec![loot, strongbox]).unwrap(),
+        drops: Table::from_rows("drops", drops).unwrap(),
         rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
         ..DropTables::default()
     });
@@ -470,6 +480,30 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         item_limits: item_limits(),
     });
     pack
+}
+
+fn counted_drop_rows() -> Vec<DropRow> {
+    let row = |id, count_limits| DropRow {
+        id,
+        random_type: 1,
+        entries: vec![DropEntry {
+            id: ORE.0,
+            count: CountRange::Fixed(1),
+            weight: 10_000,
+        }],
+        count_limits,
+        ..DropRow::default()
+    };
+    let limits = |everyday, history, activity| DropCountLimits {
+        everyday,
+        history,
+        activity,
+    };
+    vec![
+        row(EVERYDAY_DROP, limits(Some(1), None, None)),
+        row(HISTORY_DROP, limits(None, Some(2), None)),
+        row(ACTIVITY_DROP, limits(None, None, Some(1))),
+    ]
 }
 
 fn item_limits() -> ItemLimits {
@@ -850,6 +884,10 @@ fn material_rows() -> Vec<MaterialRow> {
             &[ITEM_CHAIN.to_string().as_str(), "2", ""],
             1,
         ),
+        MaterialRow {
+            global_item_limit: 10,
+            ..material(KEEPSAKE, 100, false)
+        },
         weapon_ore(ORE, "400"),
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),

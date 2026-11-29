@@ -5,7 +5,9 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
-use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
+use open_shen_types::{
+    AccountId, CloseReason, ItemLimitType, PermissionSet, Retcode, Uid, UnixMillis,
+};
 use tracing::warn;
 
 use super::clock::{clock_lines, next_offset};
@@ -675,6 +677,7 @@ impl AdminRouter {
         let grant = GrantItems {
             items: op.items.clone(),
             reason: GM_REASON,
+            item_limit_type: ItemLimitType::GM.0,
             ..GrantItems::default()
         };
         let op = offline_op(offline_op::Op::GrantItems(grant));
@@ -2116,6 +2119,7 @@ mod tests {
         let item = grant.items[0].clone();
         assert_eq!((item.item, item.count), (202, 1000));
         assert_eq!(grant.reason, GM_REASON);
+        assert_eq!(grant.item_limit_type, ItemLimitType::GM.0);
     }
 
     #[tokio::test]

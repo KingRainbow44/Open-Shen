@@ -258,6 +258,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   artifact claim switch is on (083, `fix/feature-activity-ley-line-relic-group`).
 - [11-29-2026] (14:41:52) A dated line under the Stygian Onslaught entry: which records the
   detail carries (083, `feat/feature-activity-stygian-records`).
+- [11-29-2026] (13:29:07) Three dated lines under the GCG pick draft rules entry: the overlay
+  shape the pick draft reads, the wiki draft until a recording lands, and the load checks and
+  journey stage lists (074, `feat/feature-gcg-pick-draft`).
+- [11-29-2026] (16:40:00) The GCG Heated Battle Mode rules entry also wants the festival match
+  rows' AI fallback (074, `feat/feature-gcg-pick-draft`).
 
 ## Entries
 
@@ -755,6 +760,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   until the pack carries `ItemLimitConstValueData`.
 - `[11-28-2026]` 055: the caps are applied (ACC-101) from the pack's official 3.4 rows; only
   newer items and limit types stay uncapped.
+- `[11-29-2026]` 055: the drop row counts (`everydayLimit`, `historyLimit`, `activityLimit`) are
+  applied from `Server/DropTable.json`, whose columns match the official 3.4 drop trees row for
+  row; the rows newer than 3.4 (the equal fallbacks among them) carry none and are never counted.
+  To record: in the same farming session, the roll at which a newer source stops dropping
+  anything at all (no `DropHintNotify`, no `ItemAddHintNotify`) gives its row's count.
 
 ### Gather respawn and gather point lists
 
@@ -4196,6 +4206,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   asks of whom (`GCGPickRoundInfo.cur_pick_num`, `cur_uid`), how long a round lasts
   (`expire_time`) and how the candidates are drawn from `GCGPickGroupExcelConfigData` (682 rows,
   weight 100 each) or the stage's four unnamed card id lists. No draft is built today.
+  (Corrected 11-29-2026: the weights run from 100 to 1500 and the stage lists hold pick group
+  ids, see the dated lines below.)
 - **Why server-side:** the 7.2 client takes the round, the pick count and the candidate list from
   the draft's notifies and holds no rule of its own; no 7.2 table names a round or pick count.
 - **Packets:** all down, while a pick draft runs on the official server:
@@ -4213,6 +4225,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the round count, turn order, pick numbers and round length are full;
   the candidate draw stays a guess beyond the pool it draws from.
 - **Recorded:** `[11-28-2026]` plan 074, `feat/gcg-engine-pick-and-pve-recovery`.
+- `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): the draft runs from the overlay
+  `Server/GCGPickDraft.json`, one row per business type, game id and match id (Heated Battle
+  Mode's Sprinting Stratagems and Tactical Formation by match id, a journey stage by game id):
+  `{"businessType", "gameId", "matchId", "rounds": [{"round", "picker": "first" | "second" |
+  "both", "pickNum", "durationS"}], "candidates": {"source": "pickGroup" | "unknown", "count",
+  "seen": [{"id", "drafts"}]}, "drafts"}`, `durationS` left out when no round showed an expire
+  time. Without a row a journey draft is closed (a match plays the wiki draft, next line). The
+  pick groups' weights are not all 100: 196 of 682
+  rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
+  recording sees also say which blocks a draft draws from.
+- `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a recording lands, a Heated Battle
+  Mode match without a row plays the Fandom wiki's draft (first 1, second 2, first 2, second 1,
+  every group of the newest edition offered, no round time); the official round time, candidate
+  count and the six random action cards per character are still wanted.
+- `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): a row whose rounds cannot finish (out of
+  `round` order, a `pickNum` of 0, a seat ending with no pick or more than four, more picks than
+  `count`) fails the load. The journey stage's candidates are client data, not server data:
+  `ActivityJourneyGCGPickStageExcelConfigData`'s eight-id list `DKJKEBIACBM` holds pick group
+  ids and a journey draft draws from it (agent); what its four-id and three-id lists mean is
+  still wanted, and a recording's `candidate_pick_list` against them settles it.
 
 ### Home blueprint save to slot
 
@@ -4268,6 +4300,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `game_id`, `ai_game_id`, `punish_time_list`, the score columns): the 7.2 table holds 101 and
     102 with only their id and lacks 103 to 125, so `check_can_match` refuses those with `FAIL`,
     and Open Shen picks the game as the one whose `modeType` is the festival row's.
+  - The AI fallback of a festival match: official forms a team with the AI seat once a unit has
+    waited the rank config's `match_ai_time_limit` (or its lose streak reached
+    `match_ai_lose_streak`) on the match row's `ai_game_id`; neither is in a 7.2 table, so no
+    pick match (Tactical Formation, Sprinting Stratagems) forms against the AI, and their draft
+    stays unreached (`[11-29-2026]` 074, `feat/feature-gcg-pick-draft`).
   - Which mode cards official puts in play at a festival duel's start, for whom, and what their
     skills do: `Card_Rule_5102011`, `5102021`, `5102031` (Practice), `5103011`, `5103012`,
     `5103021` (Reinforcements), `5104011`, and `Effect_Fix_Paimon_4`, `Effect_Fix_Paimon_8`,
@@ -4285,6 +4322,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GCGMessagePackNotify` (down, 24089): each round's rolls, cost revisions (`CostRevise`) and
     card plays under the mode, and the turn after a defeat in Reinforcements.
   - `PlayerGCGMatchDismissNotify` (down, 23926): a refused festival match, for its punish times.
+  - A pick match queued alone: the time from `PlayerStartMatchRsp` to `PlayerMatchSuccNotify`
+    whose `gcg_match_info` names no second player gives the AI wait; `GCGPickDetailNotify`
+    (down, 25716) then names the draft's game and match.
 - **Derivation:** the brief's game id per match id gives the match row's game; the snapshot names
   the cards each mode places and on whom; the packs around each mode's rule (the roll's faces,
   the revised costs once per round, the second action after a defeat) give the scripts' triggers

@@ -256,6 +256,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   which the server could not decode, and every button and the close wait on the Theater's request
   lock until its answer. 29957 is answered by 25789 and Supporting Cast's 21938 by 3785 (082 and
   009, 11-29 L30-1 entries). Tests: FUT-11.
+- [ ] **L30-4** (rerun, no server change) After `time shift +1d` the card game arena sent no 545
+  and a relog still named schedule 90. The region zone is `Etc/GMT+5`, so schedule 90 closes at
+  2026-12-01 09:00Z and the shifted clock (2026-11-30 20:29Z) had not reached it; a shift past
+  that in the same log sent 545 naming 91 at once. Rerun with the region clock past 09:00Z on the
+  1st (074, 11-29 L30-4 entry). Tests: GCG-102.
 - [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
   counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
   the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
@@ -263,6 +268,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
   `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
   waits on them. The check now follows that branch. Tests: QST-286.
+- [ ] **L30-5** (fixed for rerun) The Heated Battle Mode 'Matching...' counter showed the wall
+  clock's minutes and seconds: v72 had no number for 29576's `match_begin_time`, so the client
+  counted from 0. v72 now maps it at 9 and the estimate at 7 (037 and 009, 11-29 L30-5 entries).
+  Tests: GCG-106.
 
 ## 2. Unbuilt work
 
@@ -272,7 +281,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official; the kinds left wait on the mp play settles, 073's custom dungeons, FEA-195, the miracle ring widget, an activity score source and the 062 plays of 51 battle pass kinds)
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-106 (the match rows past 102, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, the two-player draft room, the replies, the six random action cards), GCG-106 (the match rows past 102, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -281,7 +290,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.7** The startability gate and quest accept data (M5 (058, 059 gate and report); 080 has no roadmap milestone): QST-224, QST-225, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-281, QST-284, QST-285
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the drop row counts and the total obtain count are not built; the pack's subfield rows lack `sourceType`)
+- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the drop roll's `sourceType` check is not built; the pack's subfield rows lack `sourceType`)
 
 
 - [ ] **PRO 15.22** The message catalogue (Final): PRO-148
@@ -292,8 +301,8 @@ Setup batches first, then the rest by sub-area.
 
 - [ ] **Batch 1** Co-op / second client (178 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-327, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107
 - [ ] **Batch 2** Fresh account (18 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17
-- [ ] **Batch 3** Needs a pack edit (48 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101
-- [ ] **Batch 4** Needs time shift / reset (41 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12
+- [ ] **Batch 3** Needs a pack edit (50 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-262, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101
+- [ ] **Batch 4** Needs time shift / reset (43 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (59 tests): WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106
 - [ ] **Batch 6** Serenitea Pot (own realm) (29 tests): WLD-333, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
@@ -318,7 +327,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (2 tests): ACC-73, ACC-75
 - [ ] **ACC 1.10** Resin (1 test): ACC-82
 - [ ] **ACC 1.12** The bag: granting items (2 tests): ACC-88, ACC-91
-- [ ] **ACC 1.13** Bag limits and overflow (13 tests): ACC-95, ACC-97, ACC-99, ACC-101
+- [ ] **ACC 1.13** Bag limits and overflow (15 tests): ACC-95, ACC-97, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
 - [ ] **ACC 1.16** Item use and cooldowns (2 tests): ACC-107, ACC-114
@@ -402,7 +411,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
-- [ ] **CMB 7.16** Fight statistics (2 tests): CMB-85, CMB-86
+- [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (10 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166
 - [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-106, CMB-111
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (3 tests): CMB-114, CMB-115
@@ -512,7 +521,6 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009's M1 gap list: `PlayerLoginRsp.is_new_player`): PRO-13
-- [ ] client recovery (037 "Discover refresh and character order (7.2)": what shows the refresh button and grants a refresh count, what `Discover` bool 6 means, which phases allow op 3, the readers of `GCGMessage` cases 248, 1137 and 1539): GCG-30
 - [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -548,7 +556,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
 
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
-- [ ] client recovery (what the 7.2 pick festival page sends, 074 "Heated Battle Mode"): GCG-110, GCG-111
 - [ ] client recovery (the 7.2 `SwitchHealToHPDebtsMixin` invoke, if any: a live trace of Arlecchino's burst heal, 045): CMB-71
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
 - [ ] client recovery (the 7.2 pose notify; live trace 11-28 20:21: none needed, the pose page reads the fetter list's `FETTER_STATE_FINISH`, 056): ACC-158
@@ -595,14 +602,14 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (072 Q1): FEA-195
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
-- [ ] human decision (074 open question 5: how a 7.2 player starts a pick duel; the 7.2 client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`): GCG-104
+- [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a draft with no round time whose player never returns): GCG-104
 
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (043's server reaction damage formulas, for `SetOvergrowDamgeToGlobalValue`): CMB-109
 - [ ] prerequisite (067's achievements): QST-149 (test), QST-166 (test)
-- [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-65
+- [ ] prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game): GCG-30, GCG-65
 - [ ] prerequisite (CMB-109's `SetSystemValueToOverrideMap`): CMB-33
 - [ ] prerequisite (CMB-32's server-side shield absorb): DUN-79
 - [ ] prerequisite (CMB-98): CMB-97 (test)
@@ -633,6 +640,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
+- [ ] prerequisite (a Heated Battle Mode pick match that forms against the AI: its match rows and AI fallback, 079 "GCG Heated Battle Mode rules"): GCG-104 (test), GCG-110 (test), GCG-111 (test)
 - [ ] prerequisite (a battle pass season on schedule 1200; none runs on the 7.2 pack): FEA-367 (test)
 - [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8
@@ -730,7 +738,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
 - [ ] server data (079 "GCG card preview flags"): GCG-68
 - [ ] server data (079 "GCG match punish times"): GCG-46
-- [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-106, GCG-107, GCG-108, GCG-109, GCG-110
+- [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-104, GCG-106, GCG-107, GCG-108, GCG-109, GCG-110, GCG-111
 - [ ] server data (079 "GCG pick draft rules"): GCG-104, GCG-110, GCG-111
 - [ ] server data (079 "GCG PvE affix skills"): GCG-103
 - [ ] server data (079 "GCG PvE intentions"): GCG-68

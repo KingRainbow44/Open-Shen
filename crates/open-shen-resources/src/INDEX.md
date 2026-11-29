@@ -298,7 +298,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
   `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
-  `is_ignore_dice_phase`), padding
+  `is_ignore_dice_phase`), the optional pick groups (`GcgPickGroupRow`,
+  `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
+  keys) and journey pick stages (`GcgPickStageRow`,
+  `ActivityJourneyGCGPickStageExcelConfigData`: levels and the eight-group list through its
+  scrambled 7.2 key), padding
   dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
   guest, week refresh (`week_refresh`, official `getWeekRefreshExcelConfig`), tavern seating,
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
@@ -339,7 +343,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
-  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
+  `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget` and `AddDungeonCondTime` among them), padding uses dropped, max use
   count, `ItemUseTarget`, use level, cooldown group and time, satiation params, `DestroyRule`
   and return lists),
@@ -469,7 +473,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with `CatalogType` (its 3.4 code).
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.
-- `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule` and `DestroyRule`), weapon
+- `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows.
 - `excel/winter_camp.rs`: 062's `WinterCampTables`: `WinterCampExploreRow` (group, bundle,
   open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index)
@@ -525,10 +529,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   enum also names the cond exec types feature-activity's `cond_exec.rs` runs, the sale, mail,
   score limit and vintage booth ones included, and the winter camp and find hilichurl ones their kinds run.
 - `server/activity_item_limit.rs`: `ActivityItemLimits`, official `NewActivityItemLimitExcelConfig`'s
-  reward and drop limit types by activity type (`reward` and `drop_limit`, official
-  `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row) from the
+  reward, drop and avatar limit types by activity type (`reward` and `drop_limit`, official
+  `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row, and
+  `activity_type`, official `checkAndFindActivityTypeByItemLimitType`) from the
   optional `Server/NewActivityItemLimit.json` (`activityType`, `rewardItemLimitType`,
-  `dropItemLimitType`, the unread `avatarLimitType`); a type listed twice fails the load.
+  `dropItemLimitType`, `avatarLimitType`); a type or a limit type listed twice fails the load.
 - `server/activity_schedule.rs`: `ActivityScheduleRow`, a row of the optional
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries; also the
@@ -557,7 +562,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `death_zone/ConfigDeathZone.json` rows: `id`, `isDefaultOpen`, optional `level`, `groupList`,
   `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two
   zones list, fails the load.
-- `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
+- `server/drop.rs`: `DropRow`, `DropEntry`, `CountRange` and `DropCountLimits` (the row's
+  `everydayLimit`, `historyLimit` and `activityLimit`, 0 as none), the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
@@ -569,6 +575,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
+- `server/gcg_pick_draft.rs`: `GcgPickDraftRow`, the optional `Server/GCGPickDraft.json` (card
+  game pick draft rules by business type, game id and match id: rounds with picker, pick number
+  and optional duration, the candidate source and count) read as `GcgTables::pick_drafts`; a
+  repeated key, an unknown field or rounds that cannot finish (`check`: in order, each seat 1
+  to `PICK_SEAT_CHARACTERS_MAX` picks, no more than `count`) fail the load.
 - `server/gcg_pve_intention.rs`: `GcgPveIntentionRow`, the optional `Server/Gcg/PveIntention.json`
   (recorded PvE intentions by game, round and character slot) read as
   `GcgTables::pve_intentions`; a repeated game, round and slot or an unknown field fails the load.

@@ -101,6 +101,7 @@ impl MatchService {
             ai_deck: Some(deck.ai_deck_id).filter(|&id| id != 0),
             game_id: deck.game_id,
             ai_after: None,
+            pick: deck.pick,
         });
         let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
         let deck = unit.gcg.clone().map(|deck| (unit.host().uid, deck));
@@ -263,8 +264,10 @@ impl MatchService {
         };
         for (kind, effect) in effects {
             let mut addressed = notifies(&effect, kind, clock);
-            if let (MatchKind::Gcg(_), MatchEffect::TeamFormed { members, .. }) = (kind, &effect) {
-                let duel = self.create_duel(members).await;
+            if let (MatchKind::Gcg(match_id), MatchEffect::TeamFormed { members, .. }) =
+                (kind, &effect)
+            {
+                let duel = self.create_duel(members, match_id).await;
                 for notify in &mut addressed {
                     if let Some(match_result_notify::Event::Formed(formed)) = &mut notify.event {
                         formed.duel = Some(duel.clone());
@@ -277,8 +280,8 @@ impl MatchService {
         }
     }
 
-    /// A formed card game team's `Match` duel, in its first player's partition.
-    async fn create_duel(&self, members: &[Uid]) -> CreateGcgDuelRsp {
+    /// A formed card game team's `Match` duel, or its pick draft, in its first player's partition.
+    async fn create_duel(&self, members: &[Uid], match_id: u32) -> CreateGcgDuelRsp {
         let failed = |retcode: Retcode| CreateGcgDuelRsp {
             retcode: retcode.0,
             ..CreateGcgDuelRsp::default()
@@ -301,6 +304,7 @@ impl MatchService {
             return failed(Retcode::FAIL);
         };
         let game_id = self.gcg_decks.get(first).map_or(0, |unit| unit.game_id);
+        let pick = self.gcg_decks.get(first).is_some_and(|unit| unit.pick);
         let ai_deck = match members {
             [alone] => self.gcg_decks.get(alone).and_then(|unit| unit.ai_deck),
             _ => None,
@@ -312,6 +316,7 @@ impl MatchService {
             game_id,
             players,
             ai_deck: ai_deck.unwrap_or(0),
+            pick_match_id: if pick { match_id } else { 0 },
             ..CreateGcgDuelReq::default()
         };
         let route = self

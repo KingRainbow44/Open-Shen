@@ -44,7 +44,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
-  older revision is ignored, and one wall timer refreshes every player at the next edge;
+  older revision is ignored, each activity type's entry begins go to player-core's
+  `ActivityBeginTimes`, and one wall timer refreshes every player at the next edge;
   `ActivityCalendar::schedule` and `schedule_day_index` for the `ScriptLib` schedule reads, and
   `ActivityCalendar::schedule_ended` for the `ACTIVITY_END` quest cond (a schedule the calendar
   lacks has ended once a calendar arrived).

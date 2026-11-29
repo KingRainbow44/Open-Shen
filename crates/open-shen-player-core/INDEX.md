@@ -14,7 +14,8 @@ the shared `PlayerEvent` and the player-to-world intents.
   `ResinRecordBin`, `AvatarCompBin`, `AvatarBin` (its weapon and artifact guids), `SkillCdBin`,
   `AvatarRenameBin` with `AvatarRenameAuditBin`, `RenameCooldownBin`,
   `EquipAffixCdBin`, `DepotBin`, `TrialAvatarBin` (trial id, grant and granting sub quest only),
-  `ItemCompBin`, `DeleteBatchesBin`, `ItemLimitRecordBin`, `ItemLimitCountBin`, `StackBin`,
+  `ItemCompBin`, `DeleteBatchesBin`, `ItemLimitRecordBin`, `ItemLimitCountBin`,
+  `DropCountsBin`, `ActivityDropCountsBin`, `StackBin`,
   `WeaponBin`,
   `ReliquaryBin`, `TeamCompBin`, `TeamPresetBin`, `SceneProgressCompBin`, `ScenePointsBin`,
   `MapMarkBin`, `DungeonRecordsCompBin` (with `SerialBossChestBin`);

@@ -602,12 +602,82 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   official `doGacha` rolls the token drop under it and grants under the pull's own reason: the
   type filters and never counts, and `token_item_list` lists what is left. Here the tokens come
   from `Server/GachaTokenDrop` rows, not a drop roll (063).
+- Drop row counts (`drop_count.rs`): `roll_drop` runs official `checkAndRecordBeforeDrop` after
+  the roll and before `limit_drop`, under every limit type; a `GM` roll skips only the check and
+  still counts (official `internalCheckBeforeDrop` passes `GM`, `internalRecordOutputControl`
+  does not). The rolled row's
+  `everydayLimit`, `historyLimit` and `activityLimit` (017's `DropRow::count_limits`, the pack's
+  `Server/DropTable.json` columns, which match the official 3.4 drop trees; newer rows carry
+  none, 079 "Item output limits") cap how often it rolls; 0 reads as no cap, since the pack
+  writes official's empty column as 0 (agent: 3.4's explicit `0` sits only on inner rows no
+  source rolls). A row with no cap is neither checked nor counted
+  (`isAllOutputControlConfigUnlimited`).
+
+  ```rust
+  /// Official drop `OutputControlRecord` and `activity_output_control_record_map_`.
+  #[derive(Component, Clone, Debug, Default, PartialEq)]
+  pub struct DropCounts {
+      pub daily_refresh: UnixMillis,
+      pub daily: HashMap<DropId, u32>,
+      pub history: HashMap<DropId, u32>,
+      pub activities: HashMap<TypeName<NewActivityType>, ActivityDropCounts>,
+  }
+  pub struct ActivityDropCounts { pub last_refresh: UnixMillis, pub counts: HashMap<DropId, u32> }
+  /// Official `activity_open_time_set_map`, filled by 062's calendar.
+  #[derive(Resource)]
+  pub struct ActivityBeginTimes(pub HashMap<TypeName<NewActivityType>, BTreeSet<UnixMillis>>);
+  ```
+
+  - The daily counts are cleared at the first roll after the region's reset (official
+    `isSameDay` with the time offset); the history counts never.
+  - The activity counts are kept per activity type: the type whose reward, drop or avatar limit
+    type in `Server/NewActivityItemLimit` is the roll's (official
+    `checkAndFindActivityTypeByItemLimitType`; a limit type named twice fails the pack), cleared
+    at the first roll after one of that type's calendar entries begins (official
+    `isCrossActivityBeginTime`: the first begin after the last refresh, reached). 062's
+    `apply_calendar` writes every entry's begin into `ActivityBeginTimes`. A roll whose limit
+    type names no activity has no activity count.
+  - A roll is refused, dropping nothing and counting nothing, when the daily count plus the
+    rolls passes twice `everydayLimit`, the history count passes `historyLimit`, or the activity
+    count passes twice `activityLimit` (official `internalCheckOutputLimit`, doubled for daily
+    and activity); past the single daily or activity cap official only alerts. Otherwise the
+    rolls add to all three counts. A sum past `u32` refuses too. A refused roll is an error,
+    `RollError::Refused`, beside a broken drop's `RollError::Drop`, as official `dropItems` fails
+    with `RET_FAIL` for both, and every caller handles it as it handles a broken drop: a common
+    chest refuses the interaction with `FAIL` before its key is paid and stays closed (official
+    `ChestComp::interact`), as do statues, blossom, boss and ley line chests; expeditions, the
+    forge, combining, compounds and the strongbox answer `FAIL` before anything is paid or taken;
+    a used chest material is used up and adds nothing (official `internalUseItem`); monsters,
+    trees, fishing, captures, daily tasks, blossom bags, group link bundles and activity drops
+    grant nothing (official `getWidgetQuickHitTreeOutput` ignores `grantDropItems`'s result).
+  - Refusing needs official `getIsOutputControlCanForbid`, `CONST_VALUE_OUTPUT_CONTROL_SWITCH`,
+    1 in 3.4 and 7.2 (agent: the getter is inlined in the 3.4 sources; it pairs with that
+    constant as `getIsOutputLimitCanForbid` with `CONST_VALUE_OUTPUT_LIMIT_SWITCH`), so it is
+    always on here.
+- Total obtain count (`obtain_total.rs`): official
+  `checkAndModifyTotalObtainCountAndModifyItemCount`, first in both filters, under every limit
+  type but `GM`. A material (`ITEM_MATERIAL`) or weapon whose row sets `globalItemLimit` (client
+  excel; 1,761 7.2 materials and one weapon; no 3.4 or 7.2 furniture row sets one) is cut to
+  what the limit leaves of `ObtainTotals` (official `item_total_obtain_count_map_`, item id to
+  count), a line left with nothing dropped. `limit_output` adds what it keeps to the total before
+  the caps filter, as official, and the cut part goes to `GrantReport.lost`; `limit_drop` cuts
+  without counting (official `is_by_drop`), so a dropped item counts at its grant or pickup.
+  Currencies and applied virtual items are never looked up, so a pack without the weapon tables
+  still grants them. Saves from before the total start with no totals, so an item already owned
+  can be obtained once more up to its limit (agent: no migration).
+- GM grants: official `PlayerGmComp` builds every reason as (`ACTION_REASON_GM`,
+  `ITEM_LIMIT_GM`), and `GM` skips the output caps and the total. The console `give` and
+  currency `prop`, and an admin give queued for an offline player (its `GrantItems` op carries
+  `item_limit_type` `GM`), grant under it; `give`'s reply names what each line lost, if any.
 - Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
-  off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the drop
-  row counts `checkAndRecordBeforeDrop` keeps (`everydayLimit`, `historyLimit`,
-  `activityLimit`), the total obtain count both filters start with
-  (`checkAndModifyTotalObtainCountAndModifyItemCount`), the alerts and their white lists, and
-  official's per-source output control counts (`OutputControlLimitData`'s count columns).
+  off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the
+  alerts and their white lists (the drop roll while its activity is closed among them), and
+  official's per-source output control counts (`OutputControlLimitData`'s count columns,
+  `internalCheckItemLimitOutputCount`). Also not built, as no brief covered it: official
+  `internalCheckOutputControl` refuses a drop roll whose limit type is not its row's
+  `sourceType` unless that type's `OutputControlLimitData` row sets `isIgnoreItemLimitType`, or
+  whose `sourceType` has no such row; here it would refuse the rolls of every source still
+  passing none.
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
   `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`), the Realm Currency
@@ -1213,7 +1283,8 @@ is shared; checked against the 7.2 dump).
 
 Tag `player-core/items`, scope `Player`, schema 1. `changed`:
 `changed_on_root::<ItemStacks>`, `ItemHistory`, `ItemCooldowns`, `CurrencyDebt`,
-`MaterialDeletes`, `DeleteReturns`, `ItemLimitRecords`, or `changed_on_objects::<Weapon>`,
+`MaterialDeletes`, `DeleteReturns`, `ItemLimitRecords`, `DropCounts`, `ObtainTotals`, or
+`changed_on_objects::<Weapon>`,
 `Reliquary`, `EquipLock`. The tag claims every weapon and artifact entity it lists
 (`LoadCx::claim`); `TrialEquip` entities are skipped on save.
 
@@ -1229,8 +1300,13 @@ message ItemCompBin {
   map<uint32, uint32> deleted_owed = 8;           // DeleteReturns.deleted
   map<uint32, uint32> returns_owed = 9;           // DeleteReturns.returns
   map<uint32, ItemLimitRecordBin> item_limits = 10;  // limit type code to its record
+  DropCountsBin drop_counts = 11;
+  map<uint32, uint32> obtain_totals = 12;         // item id to all ever obtained
 }
 message ItemLimitRecordBin { fixed64 last_refresh_ms = 1; repeated ItemLimitCountBin counts = 2; }
+message DropCountsBin { fixed64 daily_refresh_ms = 1; map<uint32, uint32> daily = 2;
+  map<uint32, uint32> history = 3; map<string, ActivityDropCountsBin> activities = 4; }
+message ActivityDropCountsBin { fixed64 last_refresh_ms = 1; map<uint32, uint32> counts = 2; }
 message ItemLimitCountBin { uint32 item_type = 1; uint32 index_value = 2; uint32 count = 3; }
 message DeleteBatchesBin { map<uint32, uint32> count_by_delete_time = 1; }  // Unix seconds
 message StackBin { uint32 item_id = 1; fixed64 guid = 2; uint32 count = 3; }
@@ -2162,3 +2238,18 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   official 3.4 calls `checkGrantDropItems` from `takeScoreReward` alone. The loot pairing and the
   reason choice were seen failing on the old behaviour and a `todo!()` stub first. In-game checks
   under ACC-101, not run.
+- [11-29-2026] ACC-101 rest (`feat/player-core-drop-row-counts`): the drop row counts and the
+  total obtain count are built from official 3.4 (the "Drop row counts" and "Total obtain count"
+  bullets under output caps): `roll_drop` refuses a roll past its row's `everydayLimit`,
+  `historyLimit` or `activityLimit`, and both output filters first cut a `globalItemLimit` item to
+  what its lifetime cap leaves. The pack's `Server/DropTable.json` already carries the 3.4
+  columns row for row, so no seeding was needed; rows newer than 3.4 carry none (079 "Item output
+  limits", dated line). 062's calendar fills `ActivityBeginTimes`. Left out: the forbid-all
+  switch, the alerts and white lists, `OutputControlLimitData`'s count columns and the drop
+  roll's `sourceType` check (the "Not built" bullet). Tests were seen failing on `todo!()` stubs
+  first. In-game checks under ACC-101, not run.
+- [11-29-2026] ACC-101 review fixes (`feat/player-core-drop-row-counts`): a refused drop roll is
+  `RollError::Refused`, so a chest its row refuses stays closed and uncharged as official; a
+  `GM` roll still counts; the console and offline admin gives grant under `ItemLimitType::GM`;
+  the total skips currencies and applied virtual items before any table lookup. Tests were seen
+  failing first. In-game checks under ACC-101, not run.

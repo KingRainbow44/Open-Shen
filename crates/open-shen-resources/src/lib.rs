@@ -204,11 +204,11 @@ pub use excel::gcg::{
     GcgCostRow, GcgCostType, GcgDeckCosmeticRow, GcgDeckRow, GcgDeckStorageRow, GcgDeclaredValue,
     GcgElement, GcgFestivalMode, GcgFestivalRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel,
     GcgLevelCond, GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow,
-    GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow, GcgPveAffixRow,
-    GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
-    GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
-    GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
-    GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgPickGroupRow, GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward,
+    GcgProficiencyRewardRow, GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow,
+    GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow,
+    GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh,
+    GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -345,9 +345,12 @@ pub use server::daily_task_pool::{
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskSatisfiedCond, DailyTaskTag,
 };
 pub use server::death_zone::DeathZoneConfig;
-pub use server::drop::{CountRange, DropEntry, DropRow};
+pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_card_limit::GcgCardLimitRow;
+pub use server::gcg_pick_draft::{
+    GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
+};
 pub use server::gcg_pve_intention::GcgPveIntentionRow;
 pub use server::group_var_writer::{GroupVarEvent, GroupVarOp, GroupVarWriterRow};
 pub use server::home_auto_gen::HomeBlockCenter;

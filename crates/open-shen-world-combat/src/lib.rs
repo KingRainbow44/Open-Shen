@@ -145,6 +145,7 @@ fn build(r: &mut Registrar) {
     r.on_event(buff::on_team_changed);
     r.on_event(buff::on_left_scene);
     r.on_event(kill::on_avatar_out_of_bounds);
+    r.on_event(mist_trial::on_reaction);
     r.on_event(revive::on_scene_init_finished);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);

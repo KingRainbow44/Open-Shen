@@ -1,5 +1,7 @@
 //! `exec`: one admin op on a player entity, handed to the crate that owns it.
 
+use std::collections::HashMap;
+
 use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, PlayerUid, StaminaValue, World};
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::event::emit_player;
@@ -19,7 +21,8 @@ use open_shen_transport::admin::{
     SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
 use open_shen_types::{
-    GadgetId, ItemCount, LifeState, MainQuestId, MonsterId, QuestId, Retcode, SceneId, Vec3,
+    GadgetId, ItemCount, ItemId, ItemLimitType, LifeState, MainQuestId, MonsterId, QuestId,
+    Retcode, SceneId, Uid, Vec3,
 };
 use open_shen_world_combat::{
     GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_avatar_stamina,
@@ -95,22 +98,50 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
     }
 }
 
+/// Official `PlayerGmComp` pairs every GM reason with `ITEM_LIMIT_GM`: no caps, no total.
+const GM_REASON: ActionReason = ActionReason::limited(ActionReasonType::GM, ItemLimitType::GM);
+
 /// The bag check first, so a refused grant adds nothing.
 fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<String>, ExecError> {
     let items: Vec<ItemCount> = op.items.iter().cloned().map(ItemCount::from).collect();
-    let reason = ActionReason::new(ActionReasonType::GM);
-    check_grant(world, player, &items, reason)
+    check_grant(world, player, &items, GM_REASON)
         .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
-    grant(world, player, &items, reason);
+    let report = grant(world, player, &items, GM_REASON);
 
     let uid = world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
         .unwrap_or_default();
-    let gave = items
-        .iter()
-        .map(|line| format!("gave {} x {} to {uid}", line.count, line.item));
-    Ok(gave.collect())
+    Ok(gave(&items, &report.lost, uid))
+}
+
+/// Each line as given, less what the grant lost of its item.
+fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
+    let mut lost_of: HashMap<ItemId, u32> = HashMap::new();
+    for line in lost {
+        let held = lost_of.entry(line.item).or_default();
+        *held = held.saturating_add(line.count);
+    }
+
+    let mut lines = Vec::with_capacity(items.len());
+    for line in items {
+        let left = lost_of.get_mut(&line.item);
+        let cut = left.map_or(0, |left| {
+            let cut = (*left).min(line.count);
+            *left -= cut;
+            cut
+        });
+        let added = line.count - cut;
+        lines.push(match cut {
+            0 => format!("gave {added} x {} to {uid}", line.item),
+            cut => format!(
+                "gave {added} x {} to {uid}, {cut} lost past a cap",
+                line.item
+            ),
+        });
+    }
+
+    lines
 }
 
 fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<String>, ExecError> {
@@ -307,9 +338,8 @@ fn set_currency(
             item,
             count: value - held,
         }];
-        let reason = ActionReason::new(ActionReasonType::GM);
-        check_grant(world, player, &items, reason).map_err(rejected)?;
-        grant(world, player, &items, reason);
+        check_grant(world, player, &items, GM_REASON).map_err(rejected)?;
+        grant(world, player, &items, GM_REASON);
     } else if value < held {
         let cost = Cost(vec![ItemCount {
             item,
@@ -515,15 +545,15 @@ mod tests {
         WorldInit, WorldKind, settle, spawn_object, spawn_player,
     };
     use open_shen_player_core::basic::resin::ResinRules;
-    use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
+    use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit, ObtainTotals};
     use open_shen_player_core::scene_progress::{is_area_unlocked, is_point_unlocked};
     use open_shen_proto::Packet;
     use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, AcceptData, AvatarTables, ConfigAbility, DefaultAbilities,
-        ItemTables, LogicType, MainQuestRow, MonsterAffixRow, MonsterRow, MonsterTables,
-        OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestTables,
-        ResourcePack, Sites, SubQuestRow, Table, TypeName, WeaponTables,
+        ItemTables, LogicType, MainQuestRow, MaterialRow, MonsterAffixRow, MonsterRow,
+        MonsterTables, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType,
+        QuestTables, ResourcePack, Sites, SubQuestRow, Table, TypeName, WeaponTables,
     };
     use open_shen_resources::{
         MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
@@ -531,8 +561,8 @@ mod tests {
     };
     use open_shen_transport::admin::{HealOp, UnlockMapOp};
     use open_shen_types::{
-        AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, PlayerDieType,
-        Uid, UnixMillis,
+        AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, ItemType, MainQuestId,
+        PlayerDieType, Uid, UnixMillis,
     };
     use open_shen_types::{PointId, SceneType};
     use open_shen_world_ability::Abilities;
@@ -609,6 +639,78 @@ mod tests {
         assert_eq!(ran, Err(ExecError::Rejected(Retcode::FAIL)));
         let count = open_shen_player_core::item::count(&world, player, ItemId(999_999));
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn a_give_skips_the_lifetime_item_limit_as_official_gm_does() {
+        let keepsake = ItemId(101_501);
+        let row = MaterialRow {
+            id: keepsake,
+            item_type: ItemType::Material,
+            stack_limit: 100,
+            global_item_limit: 10,
+            ..MaterialRow::default()
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables::default());
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", vec![row]).unwrap(),
+            ..ItemTables::default()
+        });
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_player_core::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: QUEST_UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(pack),
+            now: UnixMillis(1_795_003_200_000),
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        let give = op(admin_op::Op::GrantItems(GrantItemsOp {
+            items: vec![
+                ItemCount {
+                    item: keepsake,
+                    count: 20,
+                }
+                .into(),
+            ],
+            ..GrantItemsOp::default()
+        }));
+
+        let ran = exec(&mut world, player, &give);
+
+        assert_eq!(ran, reply(&format!("gave 20 x 101501 to {QUEST_UID}")));
+        assert_eq!(
+            open_shen_player_core::item::count(&world, player, keepsake),
+            20
+        );
+        assert_eq!(world.get::<ObtainTotals>(player), None);
+    }
+
+    #[test]
+    fn a_give_reply_names_what_each_line_lost() {
+        let line = |item, count| ItemCount {
+            item: ItemId(item),
+            count,
+        };
+        let items = [line(201, 5), line(101_501, 20), line(101_501, 4)];
+        let lost = [line(101_501, 12)];
+
+        let lines = gave(&items, &lost, Uid(7));
+
+        let expected = [
+            "gave 5 x 201 to 7",
+            "gave 8 x 101501 to 7, 12 lost past a cap",
+            "gave 4 x 101501 to 7",
+        ];
+        assert_eq!(lines, expected);
     }
 
     #[test]

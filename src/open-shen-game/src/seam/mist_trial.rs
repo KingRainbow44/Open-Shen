@@ -15,7 +15,7 @@ use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::{AvatarType, MistTrialBestAvatar};
 use open_shen_types::{Guid, SceneId, Uid};
 use open_shen_world_ability::values::set_server_global_value;
-use open_shen_world_combat::{MistTrialStatRaised, MistTrialStats, WatchedReaction, mist_trial};
+use open_shen_world_combat::{MistTrialStatRaised, MistTrialStats, mist_trial};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled};
 use open_shen_world_gadget::state::GadgetStateChanged;
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
@@ -57,7 +57,6 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, recall);
     r.on_event(on_gallery_settled);
     r.on_event(on_stat_raised);
-    r.on_event(on_reaction);
     r.on_event(on_gadget_state);
     r.on_event(on_challenge_finished);
     r.on_event(on_dungeon_settled);
@@ -196,11 +195,6 @@ fn on_stat_raised(world: &mut World, event: &MistTrialStatRaised) {
         delta: event.delta,
     };
     activity::report_stat(world, player, delta);
-}
-
-/// The 7.2 client's reaction meta carries no type, so the server's own reactions stand in.
-fn on_reaction(world: &mut World, event: &WatchedReaction) {
-    mist_trial::on_reaction(world, event.target, event.uid, event.reaction);
 }
 
 fn on_gadget_state(world: &mut World, event: &GadgetStateChanged) {
