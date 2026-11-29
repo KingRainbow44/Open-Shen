@@ -147,6 +147,7 @@ fn build(r: &mut Registrar) {
     sign_in::register(r);
     stubs::register_stubs(r);
     r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
+    r.login_notify(RANK_ACTIVITY, ley_line::notify_page_lists);
 }
 
 /// No entry opens until the game applies the calendar.
@@ -163,6 +164,10 @@ fn init(world: &mut World, init: &WorldInit) {
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
+    // A login hook's send is truncated on a fresh login and precedes `PlayerDataNotify` on a relog.
+    if world.get::<lifecycle::LoggingIn>(player).is_some() {
+        return;
+    }
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };

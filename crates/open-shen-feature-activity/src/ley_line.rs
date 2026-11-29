@@ -28,6 +28,7 @@ use crate::send_to;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: send_page_lists,
+    // Silent at login, where the burst sends them; this covers a calendar landing after it.
     on_login: send_page_lists,
     on_daily_refresh: send_popular_avatars,
     detail,
@@ -381,6 +382,13 @@ pub fn roll_reliquary_items(
     landed.map(line).collect()
 }
 
+/// From the burst: the 7.2 client drops these from the login hook, sent before `PlayerDataNotify`.
+pub(crate) fn notify_page_lists(world: &mut World, player: Entity) {
+    if let Some((activity, _)) = opening_of_type(world, player, NewActivityType::LeyLineChallenge) {
+        send_page_lists(world, player, activity);
+    }
+}
+
 /// 5027 keeps no request state on the 7.2 client, so the open list goes out unasked with 8055.
 fn send_page_lists(world: &mut World, player: Entity, activity: ActivityId) {
     send_popular_avatars(world, player, activity);
@@ -430,6 +438,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{ActivityInfoNotify, LeyLineChallengeTeamSlot};
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{LeyLineFightRow, LeyLinePopularAvatarRow, LocalTime};
     use open_shen_types::ItemId;
 
@@ -898,16 +907,23 @@ mod tests {
         assert_eq!(past, Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
     }
 
+    fn login_burst_of<M: TryFrom<Packet>>(harness: &mut Harness) -> Vec<M> {
+        harness.login();
+        let burst = harness.burst().into_iter();
+        burst
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+
     #[test]
-    fn the_login_sends_the_current_season_popular_list() {
+    fn the_login_burst_sends_the_current_season_popular_list() {
         let mut harness = with_popular(vec![
             popular_row(LEY_LINE_SEASON - 1, &[10_000_002]),
             popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]),
         ]);
 
-        harness.login();
+        let sent = login_burst_of::<LeyLineChallengePopularAvatarNotify>(&mut harness);
 
-        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
         let expected = LeyLineChallengePopularAvatarNotify {
             popular_avatar_list: vec![10_000_089, 10_000_096],
             ..LeyLineChallengePopularAvatarNotify::default()
@@ -984,12 +1000,11 @@ mod tests {
     }
 
     #[test]
-    fn the_login_sends_the_popular_list_empty_without_a_row() {
+    fn the_login_burst_sends_the_popular_list_empty_without_a_row() {
         let mut harness = Harness::open(LEY_LINE);
 
-        harness.login();
+        let sent = login_burst_of::<LeyLineChallengePopularAvatarNotify>(&mut harness);
 
-        let sent = harness.sent_of::<LeyLineChallengePopularAvatarNotify>();
         assert_eq!(sent, [LeyLineChallengePopularAvatarNotify::default()]);
     }
 
@@ -1068,13 +1083,77 @@ mod tests {
     }
 
     #[test]
-    fn the_login_lists_every_reliquary_as_open() {
+    fn the_login_burst_lists_every_reliquary_as_open() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        let sent = login_burst_of::<LeyLineChallengeAvailableReliquaryNotify>(&mut harness);
+
+        assert_eq!(sent, [available(&[1, 3])]);
+    }
+
+    const BOTH_LISTS: [MessageKind; 2] = [
+        MessageKind::LeyLineChallengePopularAvatarNotify,
+        MessageKind::LeyLineChallengeAvailableReliquaryNotify,
+    ];
+
+    fn page_lists(sent: &[Packet]) -> Vec<MessageKind> {
+        let kinds = sent.iter().map(Packet::kind);
+        kinds.filter(|kind| BOTH_LISTS.contains(kind)).collect()
+    }
+
+    #[test]
+    fn the_login_hook_sends_no_page_list_and_the_burst_sends_both() {
         let mut harness = Harness::open(LEY_LINE);
 
         harness.login();
+        let hook = harness.sent();
+        let burst = harness.burst();
 
-        let sent = harness.sent_of::<LeyLineChallengeAvailableReliquaryNotify>();
-        assert_eq!(sent, [available(&[1, 3])]);
+        assert!(page_lists(&hook).is_empty(), "{hook:?}");
+        assert_eq!(page_lists(&burst), BOTH_LISTS);
+    }
+
+    #[test]
+    fn a_relog_burst_sends_both_page_lists() {
+        let mut harness = Harness::open(LEY_LINE);
+
+        harness.relog();
+
+        assert_eq!(page_lists(&harness.burst()), BOTH_LISTS);
+    }
+
+    #[test]
+    fn a_ley_line_opening_at_login_sends_its_lists_from_the_burst_alone() {
+        let mut harness = Harness::open(LEY_LINE);
+        let records = harness.world.get_mut::<Activities>(harness.player);
+        records.unwrap().records.clear();
+
+        harness.login();
+        let hook = harness.sent();
+        let burst = harness.burst();
+
+        assert!(harness.records().get(ActivityId(LEY_LINE)).is_some());
+        assert!(page_lists(&hook).is_empty(), "{hook:?}");
+        assert_eq!(page_lists(&burst), BOTH_LISTS);
+    }
+
+    #[test]
+    fn the_burst_sends_no_page_list_without_an_open_ley_line() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.login();
+
+        assert!(page_lists(&harness.burst()).is_empty());
+    }
+
+    #[test]
+    fn a_calendar_landing_after_the_login_sends_both_page_lists_once() {
+        let mut before = Harness::open(LEY_LINE);
+        let mut harness = Harness::restored(&before.extract());
+
+        harness.apply_next(vec![month(1, LEY_LINE)]);
+
+        assert_eq!(page_lists(&harness.sent()), BOTH_LISTS);
     }
 
     #[test]

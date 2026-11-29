@@ -2420,6 +2420,16 @@ impl Harness {
         self.settle();
     }
 
+    /// Keep in sync with `build`'s rank 2300 hooks; the whole burst reads watcher tables not here.
+    pub(crate) fn burst(&mut self) -> Vec<Packet> {
+        self.sent();
+        crate::handlers::notify_schedule(&mut self.world, self.player);
+        crate::ley_line::notify_page_lists(&mut self.world, self.player);
+        self.settle();
+
+        self.sent()
+    }
+
     pub(crate) fn extract(&mut self) -> SaveEnvelope {
         self.registry.extract_player(&mut self.world, UID).unwrap()
     }

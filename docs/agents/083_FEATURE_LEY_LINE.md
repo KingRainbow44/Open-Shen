@@ -384,8 +384,8 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
 - **Login and refresh.** The kind's `detail` is a `LeyLineChallengeDetailInfo` at field 90:
   which of its fields carry the records is open question 4, so round 1 sets none of fields 2 to
   14. From the domain pick round a saved pick sets the resident info (13) with only the domain at
-  9; with no pick the detail stays empty. The kind's `on_login` sends the popular-character list
-  notify (8055) empty. Overlay round: 8055 carries the current season's `avatarIds` from
+  9; with no pick the detail stays empty. The login burst sends the popular-character list
+  notify (8055) empty (L28-3 fix: from feature-activity's burst rank 2300, after the schedule). Overlay round: 8055 carries the current season's `avatarIds` from
   `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it, and the kind's
   `on_start` and `on_daily_refresh` send it too, so a record opening mid-session (level up,
   daily refresh, calendar change) and a new day both get the current list. `ActivityKind` has no
@@ -433,9 +433,23 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   as open: which domains official lists in 5027 is server-side (079), and the flag every row sets
   is not read. No season is needed, and the pick outlives the season, as the detail it rides
   does.
-- **Open list (5027, q334 assumed).** The kind's `on_login` and `on_start` send
+- **Open list (5027, q334 assumed).** The login burst and the kind's `on_start` send
   `LeyLineChallengeAvailableReliquaryNotify` unasked, retcode 0 at 4 and every `LeyLineReliquary`
-  id at 9, the same set 7624 accepts; `on_daily_refresh` does not. The resident info still goes
+  id at 9, the same set 7624 accepts; `on_daily_refresh` does not.
+- **Page lists at login (L28-3 fix).** 8055 and 5027 sent from a `Login` hook never reached the
+  7.2 client: a fresh login drops every login hook's sends, and on a relog the two landed before
+  `PlayerDataNotify`, where the client dropped them (seen for these two only, not checked for
+  other messages). So feature-activity's `send_to` drops what its login hook sends (an
+  `on_start` of a record opening at login included), and the burst hook `notify_page_lists`
+  sends 8055 then 5027 at rank 2300, after the schedule, for an opening record of type 5701. The
+  kind keeps `on_login: send_page_lists`, silent at login, so a calendar that lands after the
+  login (the world's first, `refresh_all` with `first`) still sends both once to a saved opening
+  record it keeps. A record opening mid-session still sends both from `on_start`. A day's first
+  login also sends 8055 after `PlayerLoginRsp`: the daily refresh its restore queues runs
+  `on_daily_refresh` once the login is done. The list is the same, so the repeat is kept.
+  Tests: the login hook sends neither and the burst both, on a login, a relog and a login that
+  opens the record; with no opening record the burst sends neither; a calendar landing after the
+  login sends both once. The resident info still goes
   out only once a pick is saved, so the client's auto-pick (a resident info with no domain) never
   fires and the player picks on the page: an always-present empty resident info would put the
   popular list's other source in play (open question 15). The login send also lands before the
@@ -880,3 +894,12 @@ drop (q337 assumed; domain 3, whose statue drop the pack carries), and on a pack
   the statue's tree is server data (`079#drop-trees`), and the 7.2 pack lacks it for
   `LeyLineReliquary` 12 to 22, whose claims refuse with `FAIL` and charge nothing; the statue is
   resolved once per claim; the stand-in roll count and the missing tree are unit-tested.
+- [11-29-2026] (06:13:28) L28-3 fix on `fix/feature-activity-ley-line-login-burst`: 8055 and 5027
+  go out from the login burst (`notify_page_lists`, rank 2300 after the schedule) instead of the
+  kind's `on_login`, which is gone; feature-activity's `send_to` drops what its login hook sends,
+  so an `on_start` at login sends nothing either ("Page lists at login"). Tests seen failing on
+  `todo!()` first. In-game check under FUT-12, not run.
+- [11-29-2026] (06:32:26) L28-3 review fixes: the kind's `on_login: send_page_lists` is back, silent
+  at login under the marker, so a calendar landing after the login sends both lists once (test
+  seen failing first). A day's first login keeps its extra 8055 after `PlayerLoginRsp` from the
+  daily refresh; the FUT-12 check says so. The client-drop claim is limited to 8055 and 5027.
