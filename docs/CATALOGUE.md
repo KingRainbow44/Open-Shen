@@ -12062,6 +12062,38 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
     `startLevel`'s default does / not built
   - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`,
     `a_duel_of_no_level_type_answers_fail`
+- [x] **GCG-106** Heated Battle Mode (activity `GCG_FESTIVAL` 3404): the activity's `GCGFestivalDetailInfo.is_gcg_festival_mode_open` while its schedule names a festival row from that row's `openDay`, and a festival match (`PlayerStartMatchReq` 20106, `MATCH_TYPE_GCG`, the row's `matchId`) queued only while its schedule is open, formed into a `MATCH` duel of its mode's game.
+  - plan: 074, 062, 037; crates: feature-activity (`gcg_festival.rs`), feature-gcg (`festival.rs`, `matching.rs`), game (`seam/gcg_festival.rs`, `multi/gcg.rs`), multi (`matching/service.rs`, `gcg/create.rs`), resources (`excel/gcg.rs`)
+  - partial: the open flag, the match check (`GCG_FESTIVAL_MODE_NOT_OPEN` 12151 for another schedule's match or a mode not built) and the mode's game through multi's match (074 "Heated Battle Mode") / the match rows for 103 to 125 and their games, so only match ids 101 and 102 can queue on the 7.2 pack; `closeDay` is not read; `TRIGGER_GCG_PLAY_FESTIVAL_MODE` is not reported; the invite's `festival_mode_type` is not built
+  - blocked: server data (079 "GCG Heated Battle Mode rules")
+  - unit-tested: feature-activity `a_schedule_naming_a_festival_row_opens_its_mode_from_the_first_day`, `the_mode_stays_closed_until_its_open_day`, `a_schedule_no_festival_row_names_keeps_the_mode_closed`; feature-gcg `a_match_no_festival_names_plays_the_default_game`, `the_open_omnipotent_guide_schedule_plays_its_mode_s_game`, `a_festival_match_of_a_schedule_that_is_not_open_is_refused`, `a_rule_set_not_built_yet_is_refused_as_not_open`, `a_built_mode_no_game_plays_is_refused_as_not_open`, `a_festival_match_seats_its_mode_s_game_only_while_its_schedule_is_open`; multi `a_formed_card_game_team_creates_one_duel_of_its_match_s_game_for_both_games`; resources `a_festival_row_reads_its_match_mode_and_open_day`, `a_festival_game_row_reads_its_mode_and_whether_it_skips_the_reroll`, real pack `each_7_2_festival_mode_but_automatic_artistry_is_played_by_exactly_one_game`
+  - [ ] **In-game:** with a calendar entry for activity 5119 on schedule 5119001 (Omnipotent Guide) and open state 3302 open, open the Cat's Tail Heated Battle Mode page; it shows the Omnipotent Guide rules with its match button enabled, not an opening date (`ActivityInfoNotify` carries `gcg_festival_info` 1632 with field 14 true).
+  - [ ] **In-game:** on that page press match; the gate trace shows `PlayerStartMatchReq` 20106 with `match_type` 5 and `match_id` 101 answered by `PlayerStartMatchRsp` 21663 with retcode 0, and the page shows the matching state.
+  - [ ] **In-game:** with a second client on the same schedule, both press match and accept; the duel table loads for both, and `GCGGameBriefDataNotify` 8691 names game 21.
+  - [ ] **In-game:** with the calendar entry on schedule 5119003 (Reinforcements), open the page and press match; the client shows a refusal and does not queue (`PlayerStartMatchRsp` 21663 with retcode -1, as no 7.2 match row 103 exists).
+- [x] **GCG-107** Heated Battle Mode: Omnipotent Guide (mode `PAIMON`, game 21): both sides start with the hidden combat status 510101, whose skill 77 (`Effect_Fix_Paimon_8`, built in) fixes all eight Roll Phase dice to Omni, and the round goes from the roll to its actions with no reroll (`isIgnoreDicePhase`).
+  - plan: 074, 076, 037; crates: gcg-engine (`setup.rs`, `state.rs`, `phase.rs`, `builtin/`), multi (`gcg/create.rs`)
+  - partial: the mode card and the dice from the card text (074 "Heated Battle Mode") / whether official places 510101 itself or through another hidden card is not recovered
+  - blocked: server data (079 "GCG Heated Battle Mode rules")
+  - unit-tested: gcg-engine `a_mode_s_combat_statuses_are_on_both_sides_from_the_start`, `a_skipped_reroll_goes_from_the_roll_to_the_first_action`, `omnipotent_guide_rolls_eight_omni_dice_for_each_side`, `a_mode_card_the_catalog_cannot_run_is_refused_at_setup`, `a_heated_battle_mode_round_trips_through_the_setup_bin`, real pack `the_test_pack_s_omnipotent_guide_status_runs_on_the_builtin_eight_omni`; multi `an_omnipotent_guide_game_starts_both_sides_on_its_status_with_no_reroll`, `a_heated_battle_mode_whose_rules_are_not_built_is_refused`
+  - [ ] **In-game:** in an Omnipotent Guide match (two clients, schedule 5119001), after both opening characters are chosen each side shows eight Omni dice, no reroll prompt appears, and the first player can act at once; the next round rolls eight Omni again.
+- [ ] **GCG-108** Heated Battle Mode: The Profound Purpose of Practice (mode `COST_REDUCTION`, game 22): the first card each round costs 2 less (510201), and each character's first skill or talent each round costs 1 less (510202).
+  - partial: the rule text and cards are recovered (074 "Heated Battle Mode") / not built: a game of this mode is refused at creation, and its match at the start
+  - blocked: server data (079 "GCG Heated Battle Mode rules")
+- [ ] **GCG-109** Heated Battle Mode: Reinforcements (mode `FAST`, game 23): switching is a Fast Action, and defeating an opposing character with a Combat Action keeps the turn (510301).
+  - partial: the rule text and cards are recovered (074 "Heated Battle Mode") / not built: a game of this mode is refused at creation, and its match at the start
+  - blocked: server data (079 "GCG Heated Battle Mode rules")
+- [ ] **GCG-110** Heated Battle Mode: Sprinting Stratagems (mode `RUSH_PICK`, game 25): the pick, 4 Omni and 4 different random dice each Roll Phase, the first card each round 2 less, switching a Fast Action (510401).
+  - partial: the rule text and cards are recovered (074 "Heated Battle Mode") / not built
+  - blocked: server data (079 "GCG Heated Battle Mode rules")
+  - blocked: server data (079 "GCG pick draft rules")
+  - blocked: client recovery (what the 7.2 pick festival page sends)
+  - see also: GCG-104
+- [ ] **GCG-111** Heated Battle Mode: Tactical Formation (mode `PICK`, game 24): characters picked on the spot and random action cards.
+  - partial: the rule text is recovered (074 "Heated Battle Mode") / not built
+  - blocked: server data (079 "GCG pick draft rules")
+  - blocked: client recovery (what the 7.2 pick festival page sends)
+  - see also: GCG-104, GCG-65 (Automatic Artistry, the `ABC` mode)
 
 ### 12.5 The duel table link
 Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg/room.rs`, `gcg/wire.rs`), proto v72. Plans: 074, 037, 009. Milestone: M8.
@@ -12348,6 +12380,7 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - partial: rule 3 duels are refused at setup
   - partial: the rule text is recovered (076 "Rule 3 reactions (7.2)": `GCGRuleTextExcelConfigData` row 11, details 11001 to 11017) / not built
   - blocked: prerequisite (Automatic Artistry, the `PVE_ABC` mode of game 26, rule 3's only game: Elemental Mastery, Frostbite, Perpetual Burn and automatic turns)
+  - see also: GCG-106 (Heated Battle Mode, whose `ABC` schedules 5230001 to 5230009 open Automatic Artistry)
   - [ ] **In-game:** challenge a rule 3 level; the start answers 12114 and no table loads.
 
 ### 12.12 NPC opponents and the AI

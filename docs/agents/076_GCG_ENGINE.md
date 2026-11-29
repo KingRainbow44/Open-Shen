@@ -1950,7 +1950,11 @@ pub struct DuelSetup {
     pub first: FirstHand,
     pub seats: [SeatSetup; 2],                 // index = Controller::index()
     pub timers: Option<PhaseTimers>,           // multi's operator override, default None
+    pub mode: DuelMode,                        // a Heated Battle Mode game's rules, 074
 }
+/// Cards both sides hold in their combat statuses from the start, and the game row's
+/// `isIgnoreDicePhase`, after which a round goes from the roll straight to its actions.
+pub struct DuelMode { pub combat_statuses: Vec<CardId>, pub skip_reroll: bool }
 pub enum FirstHand { Random, Fixed(Controller) }
 pub struct SeatSetup {
     pub kind: SeatKind,
@@ -1977,6 +1981,7 @@ pub enum SetupError {
     TooManyCopies(Controller, CardId, usize, usize),
     #[error("seat {0:?}: unknown card {1:?}")] UnknownCard(Controller, CardId),
     #[error("seat {0:?}: cards not playable yet: {1:?}")] Unplayable(Controller, Vec<CardId>),
+    #[error("mode cards not playable yet: {0:?}")] UnplayableMode(Vec<CardId>),
     #[error("unknown rule {0:?}")] UnknownRule(RuleId),
     #[error("rule {0:?}: reaction skills not playable yet: {1:?}")]
     UnrunnableReactions(RuleId, Vec<SkillId>),
@@ -2036,6 +2041,13 @@ and `CONST_VALUE_GCG_CARD_LIMIT` (2), read by the catalog, for `SeatKind::Built`
 (game 5's has one character, the four games from 30101 to 30105 two, and those four, 26 and
 61231 hold 0 to 14 cards), and official multiserver checks only `character_zone` 1 to 4 and
 `card_group` 0 to 100 at that point.
+
+A `DuelMode` card is placed in each side's combat statuses before the first draw, the deck
+shuffle's guids first; one the catalog cannot run refuses the setup (`UnplayableMode`). It is
+stored with the setup (`DuelSetupBin` 5 and 6) so a replay places it again. The built-in
+`Effect_Fix_Paimon_8` (eight `FixRerollDice` Omni) is Omnipotent Guide's skill 77, read from card
+510101's text (074 "Heated Battle Mode"); the other mode cards' scripts are server data
+(`079#gcg-heated-battle-mode-rules`).
 
 ### Output
 
