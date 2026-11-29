@@ -65,6 +65,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the 7.2 pick page that lists them before the hide reads them from the v4 info the play now
   sends (L18-2). Rerun L19-3: the roles swap and the pick page names them, but the 7.2 client
   shows no banner for `NormalUidOpNotify` 16 and 17 at the hide. Tests: WLD-347.
+- [ ] **H29-1** (fixed for rerun) In a duel against weekly guest Chasca her drawn shell showed
+  as a blank card face in her hand (reported by the human 2026-11-29). Cause: the engine redacted
+  the opponent's hidden cards in `NewCard` and `CardUpdate` but not in `CardHenshin`, so the
+  shell's change to its element went out with its id and `is_show` to the opponent. A henshin of a
+  hidden hand or deck card now renders as a card back. Tests: GCG-57.
 - [ ] **B-13** The Anemoculus watcher event was never seen; the test now says to approach from out
   of sight, never by `tp` (the client reports it on sighting). Rerun QST-147.
 - [ ] **R04-2** Every avatar's `weapon_ability_info` goes out empty on scene entry. Fixed for
@@ -476,7 +481,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (13 tests): GCG-22, GCG-102, GCG-103
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
-- [ ] **GCG 12.10** Duel rules engine (1 test): GCG-92, GCG-57
+- [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-92, GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
 - [ ] **MP 13.2** Applying, accepting and joining a world (5 tests): MP-14, MP-18, MP-59
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (2 tests): MP-32, MP-33
