@@ -1661,15 +1661,16 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     `MATCH` duel on it (`GcgMatchDeck.game_id`) instead of the default PvP game. Every other
     match keeps game 0.
   - Multi's `duel_mode` turns any game row into the engine's `DuelMode`: the mode's combat
-    statuses for both sides from the start, and `isIgnoreDicePhase` as no reroll (7.2 also sets
+    statuses for both sides and its character statuses on every character from the start, and
+    `isIgnoreDicePhase` as no reroll (7.2 also sets
     it on journey AI games 50311 to 50322 and puzzle game 61231, none startable yet); a game of a
     mode with no rules built, or one a later pack adds (`Unknown`), is refused with
     `GCG_GAME_ID_INVALID`. Which cards official puts in
     play for a mode, and what the hidden ones do, is server data
     (`079#gcg-heated-battle-mode-rules`); Open Shen places the card whose text states the rule.
-  - The match row stays required as official `getMatchData`, so only 101 can queue on the 7.2
-    pack (102 has a row but answers 12151 until Practice is built); the rows for 103 to 125 are
-    server data (same 079 entry).
+  - The match row stays required as official `getMatchData`, so only 101 and 102 can queue on
+    the 7.2 pack; the rows for 103 to 125 are server data (same 079 entry), so Reinforcements'
+    103 answers `FAIL` from the match row check until one lands.
   - With no reroll the change to `Dice` allows no seat, as the 7.2 client sets up a reroll only
     for an allowed seat (agent; official 3.4 has no such game). Omnipotent Guide's fixed faces
     come before any other card's (an elemental artifact's `Effect_Fix_<El>_2`), as its text
@@ -1678,11 +1679,34 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   through multi's match, and Omnipotent Guide end to end (GCG-107): game 21 starts both sides
   with 510101, whose skill 77 runs the built-in `Effect_Fix_Paimon_8` (eight `FixRerollDice`
   Omni, from the card text), and skips the reroll.
+- Design, Practice and Reinforcements (agent, 11-29-2026, from the 7.2 card text; the scripts
+  `Card_Rule_5102011`, `5102021`, `5103011` and `5103012` are server data, so Open Shen's are
+  built-ins written from the text with the engine's existing modifiers):
+  - The Profound Purpose of Practice (game 22): 510201 in each side's combat statuses, its
+    5102011 a `PlayCardCostRevise` of 2 with `per_round` 1 ("When you play any card: Spend 2
+    fewer Elemental Dice. (Once per Round)"); 510202 on every character of both sides
+    (`DuelMode.character_statuses`, as its row is a `GCG_CARD_STATE`), its 5102021 a
+    `SkillUseCostRevise` of 1 for its character and a `PlayCardCostRevise` of 1 for a Talent
+    card while its character is active, sharing `per_round` 1 ("When you play a Talent card or
+    a Character uses a Skill: Spend 1 fewer Elemental Die. (Once per Round)").
+  - Reinforcements (game 23): 510301 in each side's combat statuses, its 5103011 a
+    `ChangeCharacterSetQuick` with no usage and no round limit (as Katheryne's, without its
+    `per_round`), its 5103012 a `CharacterDefeated` trigger hearing the opponent's defeats while
+    its owner is acting, running `ActAgain` (as Fresh Wind of Freedom's, with no usage). The
+    engine spends a granted extra action on a Fast Action, so a defeat by an event card keeps
+    nothing; only a Combat Action's does.
+  - Agent picks: the hidden 510203 (5102031) and 510302 (5103021) are not placed, as no text
+    says what they do. A revision that changes no cost takes no round use, so a free card or a
+    skill paid by energy alone leaves Practice's cut for the next one. The cuts apply in the
+    engine's board order: the active character's 510202 before the combat status 510201, so a
+    Talent card takes 1 then 2. The Talent cut is read from the active character's 510202 (the
+    hand's cost preview has no target), so a Talent equipped to a standby character spends the
+    active one's use. Reinforcements' quick switch comes first among the side's combat
+    statuses, so a "next switch is fast" card such as Leave It to Me! is kept for later.
+  - Tests: each rule in a duel against the test catalog with the built-in scripts (gcg-engine),
+    the real pack's three cards playable, multi's `duel_mode` for games 22 and 23, and the
+    festival check and open flag for both modes. In-game: GCG-108 and GCG-109.
 - Not built:
-  - The Profound Purpose of Practice (GCG-108) and Reinforcements (GCG-109): their cards' scripts
-    (`Card_Rule_5102011`, `5102021`, `5102031`, `5103011`, `5103012`, `5103021`) are server data;
-    Practice's per-character status and Reinforcements' extra turn after a defeat need engine
-    work beyond the card text.
   - Sprinting Stratagems (GCG-110) and Tactical Formation (GCG-111): the draft and its hook-up are
     built ("Pick duels"); both stay out of `is_built` until a pick match can form on the 7.2
     pack (its match rows and AI fallback are server data), and Sprinting Stratagems' card 510401
@@ -2093,10 +2117,11 @@ proves:
   questions 5 and 6 (GCG-104).
 - [x] Heated Battle Mode: the `GCG_FESTIVAL` open flag, the festival match check and its game
   through multi, and Omnipotent Guide (see "Heated Battle Mode"; GCG-106, GCG-107).
-- [ ] Heated Battle Mode's other rule sets: Practice and Reinforcements wait on their cards'
-  scripts (`079#gcg-heated-battle-mode-rules`), Sprinting Stratagems and Tactical Formation on
+- [x] Heated Battle Mode: The Profound Purpose of Practice and Reinforcements from their cards'
+  text (see "Heated Battle Mode"; GCG-108, GCG-109).
+- [ ] Heated Battle Mode's pick rule sets: Sprinting Stratagems and Tactical Formation wait on
   their match rows and AI fallback, Sprinting Stratagems also on 510401's scripts. Blocked:
-  server data (GCG-108 to GCG-111).
+  server data (GCG-110, GCG-111).
 
 ## Open questions
 
@@ -2993,3 +3018,9 @@ proves:
   shift to 2026-12-01 09:55Z sent 545 naming schedule 91 at once and on relog. No server change,
   no test added (`the_schedule_close_rolls_the_arena_over_and_re_sends_the_brief` already covers a
   forward jump). In-game: GCG-102's clock shift check stays open for a rerun past 09:00Z.
+- [11-29-2026] (16:59:41) `feat/gcg-engine-heated-battle-cost-fast`: The Profound Purpose of
+  Practice (GCG-108) and Reinforcements (GCG-109) built from their cards' text (see "Heated
+  Battle Mode", design and agent picks): built-in `Card_Rule_5102011`, `5102021`, `5103011` and
+  `5103012`, `DuelMode.character_statuses` for 510202, multi's `duel_mode` for games 22 and 23,
+  and both modes in `GcgFestivalMode::is_built`. Tests first, seen failing. Match 103 still
+  answers `FAIL` for lack of its 7.2 row (079). In-game: GCG-108, GCG-109, not run.

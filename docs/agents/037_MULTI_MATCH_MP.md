@@ -1263,8 +1263,9 @@ each proves:
     for its team's draft instead (`pick_match_id`, the match id): one player gets `GcgPickStart`
     (match id, game, the pick groups the engine runs, `playable_pick_groups`) and no room, two
     players `FEATURE_CLOSED`. Any game row becomes the setup's `DuelMode` (`duel_mode`): its
-    Heated Battle Mode's cards (Omnipotent Guide's 510101, Sprinting Stratagems' 510401, none for
-    Tactical Formation) and its `isIgnoreDicePhase` as no reroll; a mode with no rules answers
+    Heated Battle Mode's cards (Omnipotent Guide's 510101, Practice's 510201 and 510202 on every
+    character, Reinforcements' 510301, Sprinting Stratagems' 510401, none for Tactical Formation)
+    and its `isIgnoreDicePhase` as no reroll; a mode with no rules answers
     `GCG_GAME_ID_INVALID` (074 "Heated Battle Mode").
   - The AI seat is a stand-in until 076's stage 4: after `gcg.ai_think_ms` it plays the engine's
     timeout default for its wait (keep the hand, first living character, keep the dice, pass).

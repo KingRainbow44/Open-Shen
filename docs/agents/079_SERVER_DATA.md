@@ -263,6 +263,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   journey stage lists (074, `feat/feature-gcg-pick-draft`).
 - [11-29-2026] (16:40:00) The GCG Heated Battle Mode rules entry also wants the festival match
   rows' AI fallback (074, `feat/feature-gcg-pick-draft`).
+- [11-29-2026] (16:59:41) The GCG Heated Battle Mode rules entry now lists Practice and
+  Reinforcements as built from their cards' text, the hidden 510203 and 510302 unplaced (074,
+  `feat/gcg-engine-heated-battle-cost-fast`).
 
 ## Entries
 
@@ -4308,8 +4311,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - Which mode cards official puts in play at a festival duel's start, for whom, and what their
     skills do: `Card_Rule_5102011`, `5102021`, `5102031` (Practice), `5103011`, `5103012`,
     `5103021` (Reinforcements), `5104011`, and `Effect_Fix_Paimon_4`, `Effect_Fix_Paimon_8`,
-    `Effect_Fix_Random_4`. Only Omnipotent Guide is built, placing 510101 on both sides with
-    `Effect_Fix_Paimon_8` read from its card text.
+    `Effect_Fix_Random_4`. Omnipotent Guide, Practice and Reinforcements are built from their
+    cards' text: 510101 with `Effect_Fix_Paimon_8`, 510201 and 510202 (on every character) with
+    `Card_Rule_5102011` and `5102021`, 510301 with `5103011` and `5103012`; the hidden 510203 and
+    510302 are not placed, as no text says what they do.
 - **Why server-side:** the client's match table carries only ids, and card scripts are the
   server's (`079#gcg-skill-configs`); the client shows whatever cards the duel snapshot holds.
 - **Packets:**

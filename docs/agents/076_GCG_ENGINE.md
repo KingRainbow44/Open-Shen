@@ -1952,9 +1952,13 @@ pub struct DuelSetup {
     pub timers: Option<PhaseTimers>,           // multi's operator override, default None
     pub mode: DuelMode,                        // the game row's mode cards and no reroll, 074
 }
-/// Cards both sides hold in their combat statuses from the start, and the game row's
-/// `isIgnoreDicePhase`, after which a round goes from the roll straight to its actions.
-pub struct DuelMode { pub combat_statuses: Vec<CardId>, pub skip_reroll: bool }
+/// Cards both sides hold in their combat statuses and on every character from the start, and
+/// the game row's `isIgnoreDicePhase`, after which a round goes from the roll to its actions.
+pub struct DuelMode {
+    pub combat_statuses: Vec<CardId>,
+    pub character_statuses: Vec<CardId>,
+    pub skip_reroll: bool,
+}
 pub enum FirstHand { Random, Fixed(Controller) }
 pub struct SeatSetup {
     pub kind: SeatKind,
@@ -2043,11 +2047,14 @@ and `CONST_VALUE_GCG_CARD_LIMIT` (2), read by the catalog, for `SeatKind::Built`
 `card_group` 0 to 100 at that point.
 
 A `DuelMode` card is placed in each side's combat statuses before the first draw, the deck
-shuffle's guids first; one the catalog cannot run refuses the setup (`UnplayableMode`). It is
-stored with the setup (`DuelSetupBin` 5 and 6) so a replay places it again. The built-in
+shuffle's guids first, then each character status on every character of both sides, side A's
+first; one the catalog cannot run refuses the setup (`UnplayableMode`). It is stored with the
+setup (`DuelSetupBin` 5 to 7) so a replay places it again. The built-in
 `Effect_Fix_Paimon_8` (eight `FixRerollDice` Omni) is Omnipotent Guide's skill 77, read from card
-510101's text (074 "Heated Battle Mode"); the other mode cards' scripts are server data
-(`079#gcg-heated-battle-mode-rules`). A mode card's `FixRerollDice` faces come before every other
+510101's text (074 "Heated Battle Mode"); Practice's `Card_Rule_5102011` and `Card_Rule_5102021`
+and Reinforcements' `Card_Rule_5103011` and `Card_Rule_5103012` are built-ins read from cards
+510201, 510202 and 510301's text with the existing cost, quick switch and `ActAgain` vocabulary;
+the official scripts are server data (`079#gcg-heated-battle-mode-rules`). A mode card's `FixRerollDice` faces come before every other
 card's, so the Guide's eight Omni replace the roll whatever the active character wears. With
 `skip_reroll` the change to `Dice` allows no seat and the roll goes straight to `PreMain`.
 
@@ -3433,3 +3440,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
   character order (7.2)"), so the engine gains neither operation until that mode is built
   (GCG-65's prerequisite). A normal `Discover` offer keeps `is_can_refresh` and 6 unset, which
   hides the refresh button and keeps the phase-entry turn tips.
+- [11-29-2026] (16:59:41) `feat/gcg-engine-heated-battle-cost-fast` (GCG-108, GCG-109):
+  `DuelMode.character_statuses` (`DuelSetupBin` 7) puts a mode card on every character of both
+  sides at setup, checked by `UnplayableMode` like the combat ones; Practice's and
+  Reinforcements' rule scripts are built-ins from their cards' text (074 "Heated Battle Mode").
+  Tests first, seen failing. In-game checks under GCG-108 and GCG-109, not run.
