@@ -3428,3 +3428,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick` (multi), seen failing
   first. GCG-57's two-client check now names the condition card 332040's `Discover` needs. New
   in-game check under GCG-57, not run.
+- [11-29-2026] (15:48:04) GCG-30 client recovery on `feat/gcg-engine-discover-refresh`: Discover
+  refresh and change-character-index are Automatic Artistry's (037 "Discover refresh and
+  character order (7.2)"), so the engine gains neither operation until that mode is built
+  (GCG-65's prerequisite). A normal `Discover` offer keeps `is_can_refresh` and 6 unset, which
+  hides the refresh button and keeps the phase-entry turn tips.

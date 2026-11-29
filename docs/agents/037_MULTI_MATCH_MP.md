@@ -808,20 +808,52 @@ Official 3.4 has neither operation. What the 7.2 client holds (static, from its 
     `GCGAutoBattleCardDetailInfo`), and 7.2's 2 is named in no other message, so 2 is
     `is_can_refresh`.
   - 1 is 7.0's `extra_info`: both models keep one uint32, which 7.0 writes from its 4.
-  Still to recover: what shows the refresh button, what grants a refresh count, what Discover
-  bool 6 means and which phases allow op 3.
+- Recovered from the 7.2 client (static, 11-29-2026):
+  - The discover model (`EDABPJDJPOJ`, written by 0x1498DB360) keeps 6 at +0x20 and 2 at +0x21.
+  - The refresh button is the card game main page's `BtnRefresh`. The discover page handler
+    (0x1489F2390, base of both handlers of the `DiscoverToggleTableCardShow` event) shows it
+    only outside a replay or a spectated duel, and only when the own side's current discover
+    model has 2 (`is_can_refresh`) set (0x1489F2480). The count plays no part in it.
+  - 6 has one reader, the queue check 0x14C49D050: it is true while a queued `Discover` phase
+    change carries 6. Its only caller, the phase-entry turn tip (0x151483ED0), then skips the
+    "your action" and "opponent's action" tips for the phase being entered. A server that never
+    sets 6 keeps the tips; the discover flow does not change.
+  - The readers of the three `GCGMessage` cases are client actions built from the message case:
+    - 248 `change_character_index` (action `JJBFPFDKBKN`, message `{repeated uint32
+      new_character_index_list = 12; uint32 controller_id = 10}`): replaces that side's character
+      zone (zone type 3) card list with the guids in their new order, lays the zone out again
+      and raises `ChangeCharacterIndex` (16), for either side.
+    - 1137 `discover_refresh_count` (action `NHDCMMHLBKK`, message `{uint32 controller_id = 12;
+      uint32 count = 11}`): stores the count on that side's player model (+0x5C, the field
+      `GCGPlayerField` 623 serialises) and raises `DiscoverRefreshCountUpdate` (83).
+    - 1539 `discover_refresh` (action `MOCIFGOKFNP`, message `{repeated uint32 guid_list = 13;
+      uint32 count = 5; uint32 controller_id = 7}`): stores the count as 1137 does; for the own
+      side it also replaces the current discover model's offer with `guid_list` and raises
+      `DiscoverCandidateUpdate` (84) after 83. For the opponent only the count is kept.
+  - Op 3 is sent by the main page's `AbcBtnMoveCharLeft` and `AbcBtnMoveCharRight` in
+    `AbcMoveCharGrp`, the Automatic Artistry lineup controls; no other sender is located.
+  - Both operations are Automatic Artistry's (074 "Heated Battle Mode", `ABC`, game 26
+    `PVE_ABC`; GCG-65). Its rules (Fandom wiki, Heated Battle Mode: Automatic Artistry): lineups
+    are drawn at random between battles, and before each battle the player can "adjust their
+    position within the party". The client's discover kinds `_CHARACTER`, `_BUFF`, `_TALENT`,
+    the effects `_ADD_TO_ONSTAGE`, `_REPLACE_CHARACTER` and `_BREAK_UP_CHARACTER`, its
+    `ABC_DISCOVER_PHASE` and the wire phases `GcgPhaseAutoBattleCardStart` (13), `Main` (14)
+    and `PreMain` (15) belong to the same mode. The wiki's card game rules name neither
+    mechanic, no card script of the pack uses either (above), and the only 7.2 card game table
+    that may hold a refresh count is `ActivityGCGPVPABCOverallExcelConfigData`, whose columns
+    are unnamed.
 
-Design, pending the client recovery: `Operation::DiscoverRefresh` is allowed only in a `Discover`
-wait of its side while that side's refresh count is above 0; it draws a new offer from the same
-pending discover's pool, takes one off the count, and sends `discover_refresh` then
+Design: both operations wait on Automatic Artistry (GCG-65's prerequisite). In every duel the
+engine runs, nothing grants a refresh count and no phase takes a reorder, so the wire keeps
+refusing both (GCG-30). With that mode, `Operation::DiscoverRefresh` is allowed in a `Discover`
+wait of its side while the detail's `is_can_refresh` (2) is set and the side's count is above
+0; it takes one off the count, draws a new offer and sends `discover_refresh` (the new guids
+for the picker, the count only for the opponent, as the client keeps only the count) then
 `discover_refresh_count`. `Operation::ChangeCharacterIndex` reorders the side's character zone to
 the list (the zone's card guids in their new order, a permutation of the current zone) and sends
-`change_character_index`. The refresh flag is the detail's `is_can_refresh` (2); the count is the
-player field's and `discover_refresh_count`'s. Still to recover from the 7.2 binary before
-either is built: what shows the refresh button, what grants a refresh count, what Discover bool
-6 means (a server that never sets it may change the discover flow), and which phases the server
-allows op 3 in (the client only checks its controller permission). Until then both stay refused
-(GCG-30).
+`change_character_index` to both sides. Still to recover with the mode: which wire phase takes
+op 3 (the client checks only its controller permission), which overall column is the refresh
+count, and whether a refresh costs anything.
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1123,7 +1155,8 @@ each proves:
    neither operation, and neither 076 nor this plan defines them, so the wire refuses both as
    unsupported (GCG-30).~~ Answered (human, 11-26-2026): "Recover from the 7.2 client and build".
    See "Discover refresh and character order (7.2)" under the card game hosting design; the
-   operations stay refused until the client recovery listed there lands.
+   operations stay refused until the client recovery listed there lands. The recovery
+   (11-29-2026) places both in Automatic Artistry, so they wait on that mode (GCG-65).
 3. ~~Build PvE intentions anyway? Official 3.4's `PVEIntentionMgr` runs only for a
    `GCGMonsterController`, which its controller factory never creates (it makes player and AI
    controllers only), and it needs the deck's adventure rule and the adventure rule table, which
@@ -1445,3 +1478,9 @@ each proves:
   Discover bool 6 means" are back in the GCG-30 blocker and "Still to recover" (naming 2
   `is_can_refresh` does not locate the button's reader); the name-based proof for
   `is_can_refresh` is added under "Discover refresh and character order (7.2)".
+- [11-29-2026] (15:48:04) GCG-30 client recovery on `feat/gcg-engine-discover-refresh`, under
+  "Discover refresh and character order (7.2)": the refresh button shows from `is_can_refresh`
+  (2) alone, 6 only holds back the phase-entry turn tips, the readers of cases 248, 1137 and
+  1539 and their message fields are located, and op 3 is sent only by the Automatic Artistry
+  lineup buttons. Both operations belong to that mode (GCG-65's prerequisite), so neither is
+  built and the wire keeps refusing them; nothing in the engine or multi changed.
