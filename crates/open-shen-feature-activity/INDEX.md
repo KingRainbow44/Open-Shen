@@ -208,7 +208,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `reliquary_claim` and `roll_reliquary_items` (the claim's row of
   `Server/LeyLineReliquaryDrop.json`; without one the seam rolls the domain statue's drop); the
   detail at 90 with the picked domain in its resident info and `season_records` (the current
-  season's best clear per difficulty at 12, the hardest at 2); the season's popular list
+  season's best clear per difficulty at 12, the hardest at 2; resent at the daily refresh);
+  the season's popular list
   from `Server/LeyLinePopularAvatar.json` (8055) at login, on opening and at the daily refresh,
   and every domain as open (5027) at login and on opening.
   resident info; the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) in

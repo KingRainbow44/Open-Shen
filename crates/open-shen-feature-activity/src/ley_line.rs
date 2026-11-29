@@ -30,7 +30,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start: send_page_lists,
     // Silent at login, where the burst sends them; this covers a calendar landing after it.
     on_login: send_page_lists,
-    on_daily_refresh: send_popular_avatars,
+    on_daily_refresh: refresh_page,
     detail,
     ..ActivityKind::base(NewActivityType::LeyLineChallenge)
 };
@@ -438,6 +438,12 @@ pub(crate) fn notify_page_lists(world: &mut World, player: Entity) {
 fn send_page_lists(world: &mut World, player: Entity, activity: ActivityId) {
     send_popular_avatars(world, player, activity);
     send_available_reliquaries(world, player);
+}
+
+/// A new day resends the detail too, so a season handed over since drops its records.
+fn refresh_page(world: &mut World, player: Entity, activity: ActivityId) {
+    send_popular_avatars(world, player, activity);
+    send_info(world, player, activity);
 }
 
 /// Every `LeyLineReliquary` row, the set 7624 accepts; the 7.2 client sorts the list itself.
@@ -1437,6 +1443,29 @@ mod tests {
         won(&mut harness, 1, 0);
 
         assert_eq!(resends_and_settles(&harness.sent()), [SETTLE]);
+    }
+
+    #[test]
+    fn the_daily_refresh_after_a_season_handover_resends_the_detail_without_its_records() {
+        let mut tables = ley_line_tables();
+        let ending = season(
+            LEY_LINE_SEASON,
+            "2026-11-11 10:00:00",
+            "2026-11-19 09:59:59",
+        );
+        let next = season(
+            LEY_LINE_SEASON + 1,
+            "2026-11-19 10:00:00",
+            "2026-12-31 09:59:59",
+        );
+        tables.schedules = Table::from_rows("ley line schedules", vec![ending, next]).unwrap();
+        let mut harness = opened_with(tables);
+        won(&mut harness, 1, 90);
+        harness.sent();
+
+        harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
+
+        assert_eq!(sent_times(harness.sent()), [Vec::new()]);
     }
 
     #[test]
