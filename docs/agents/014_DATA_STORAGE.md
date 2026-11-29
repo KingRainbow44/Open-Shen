@@ -657,7 +657,8 @@ an upsert on `key` that stores `GREATEST(updated_at + 1, $now)` like the account
 `$max`), so a setting's stamp never moves back whatever clock wrote it (023). `delete_setting`
 keeps the row with an empty `value` and a stamp taken the same way, so a put after a delete still
 stamps past it; `list_settings` leaves those rows out. MySQL has no `RETURNING`, so it reads the
-stamp back inside the write's transaction, while the row is still locked. `list_audit` and `delete_audit_before` use `admin_audit_at`. Like every table,
+stamp back inside the write's transaction, while the row is still locked. `list_audit` and
+`delete_audit_before` use `admin_audit_at`. Like every table,
 `setting` and `admin_audit` exist in dbgate's databases too and stay empty there.
 
 Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/player delete"):
