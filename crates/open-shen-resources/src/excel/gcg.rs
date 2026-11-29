@@ -712,6 +712,8 @@ impl Row for GcgProficiencyRewardRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgMatchRow {
     pub id: u32,
+    /// The game a lone player's AI fallback plays; server data, 0 without it.
+    pub ai_game_id: u32,
 }
 
 impl Row for GcgMatchRow {
@@ -1718,6 +1720,14 @@ mod tests {
         let game: GcgGameRow = serde_json::from_str(r#"{"id": 1, "initHand": "BOTH"}"#).unwrap();
 
         assert_eq!(game.init_hand, GcgInitHand::Random);
+    }
+
+    #[test]
+    fn a_match_row_reads_its_ai_game_and_none_without_one() {
+        let row = |json| serde_json::from_str::<GcgMatchRow>(json).unwrap();
+
+        assert_eq!(row(r#"{"id": 1, "aiGameId": 10}"#).ai_game_id, 10);
+        assert_eq!(row(r#"{"id": 101}"#).ai_game_id, 0);
     }
 
     #[test]

@@ -291,7 +291,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows (076) and the deck
   cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
-  rows (074), the optional arena schedule and value rows
+  rows (074; a match row's optional `aiGameId`), the optional arena schedule and value rows
   (`GcgArenaScheduleRow` with its wall clock times, `GcgArenaValueRow` with the run limits
   through their scrambled 7.2 keys, a row without them failing the load), the optional PvE
   activity challenge rows

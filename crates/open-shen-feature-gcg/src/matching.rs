@@ -147,7 +147,10 @@ mod tests {
     fn match_harness() -> Harness {
         let mut harness = Harness::new();
         let mut pack = test_pack();
-        let matches = vec![GcgMatchRow { id: MATCH }];
+        let matches = vec![GcgMatchRow {
+            id: MATCH,
+            ..GcgMatchRow::default()
+        }];
         pack.set_gcg(GcgTables {
             matches: Table::from_rows("matches", matches).unwrap(),
             ..gcg_tables()
@@ -221,8 +224,12 @@ mod tests {
             mode_type: GcgFestivalMode::Paimon,
             ..GcgGameRow::default()
         };
+        let matches = vec![GcgMatchRow {
+            id: MATCH,
+            ..GcgMatchRow::default()
+        }];
         pack.set_gcg(GcgTables {
-            matches: Table::from_rows("matches", vec![GcgMatchRow { id: MATCH }]).unwrap(),
+            matches: Table::from_rows("matches", matches).unwrap(),
             festivals: Table::from_rows("festivals", vec![festival]).unwrap(),
             games: Table::from_rows("games", vec![game]).unwrap(),
             ..gcg_tables()
