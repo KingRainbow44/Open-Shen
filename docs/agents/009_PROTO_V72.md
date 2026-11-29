@@ -6361,9 +6361,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     there, 0x15189D140 and 0x15189EE00, are another class), and neither bool shares a name.
     `TeamMoonPhaseChangeNotify` 11: UI event 2625 is raised only by the handler and the queue
     drain 0x151AA9B70; no native listener.
-  - `MassiveEntityElementOpBatchNotify`: the four fields v72 leaves unmapped (the int32s 1 and 8,
-    the uint32s 6 and 10) reach 7.2 peers only as unknown fields of the 7.2 numbering, so other
-    versions and the server's own reads miss them (corrected 11-29; mapped the same day). In 3.4 they are `source_element_type`, `reaction_source_type`,
+  - `MassiveEntityElementOpBatchNotify`, a gap: the server decodes the client's notify and sends
+    it again, so the four fields v72 leaves unmapped (the int32s 1 and 8, the uint32s 6 and 10)
+    never reach the scene. In 3.4 they are `source_element_type`, `reaction_source_type`,
     `user_id` and `op_idx`, and the fifth batch's live bodies carried the sender's uid at 6. The
     class's methods sit at 0x14E3F2350 to 0x14E3F32C0 (cmd id getter 0x14E3F3D30, method table
     0x142C04A98); its handler was not reached.

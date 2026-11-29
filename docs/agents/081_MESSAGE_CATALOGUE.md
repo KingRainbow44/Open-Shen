@@ -1306,7 +1306,7 @@ Folder `crates/open-shen-world-combat`. Combat invocations, fight props, life st
 | `EvtRushMoveNotify` | both | 20119 | forward_type, evt_rush_move_info | mapped | id and fields: dump name | `src/forward.rs` `on_forwarded` |
 | `EvtSetAttackTargetNotify` | both | 29999 | forward_type, evt_set_attack_target_info | mapped | id and fields: dump name | `src/forward.rs` `on_set_attack_target`, `on_forwarded` |
 | `LifeStateChangeNotify` | S->C | 7450 | attack_tag, life_state, source_entity_id, move_reliable_seq, die_type, entity_id, server_buff_list | mapped | id: dump name; fields: dump name (attack_tag, die_type, entity_id, server_buff_list); field shape (life_state, source_entity_id); AstaPS (move_reliable_seq) | `src/life.rs` `notify` |
-| `MassiveEntityElementOpBatchNotify` | both | 3101 | source_element_type, user_id, attack_element_durability, op_idx, reaction_source_type, shape_sphere, shape_box | mapped | id and fields: dump name | `src/forward.rs` `on_massive_element_op`, `on_to_whole_scene` |
+| `MassiveEntityElementOpBatchNotify` | both | 3101 | source_element_type, user_id, attack_element_durability, op_idx, reaction_source_type, shape_sphere, shape_box | mapped | id and fields: dump name | `src/forward.rs` `on_massive_element_op` |
 | `PlayerPropNotify` | S->C | 22660 | prop_map | mapped | id and fields: dump name | `src/stamina.rs` `write` |
 | `SceneAvatarStaminaStepReq` | C->S | 24614 | rot, use_client_rot | mapped | id and fields: dump name | `src/stamina.rs` `on_stamina_step` |
 | `SceneAvatarStaminaStepRsp` | S->C | 23102 | rot, use_client_rot, retcode | mapped | id and fields: dump name | `src/stamina.rs` `on_stamina_step` |
@@ -2140,7 +2140,7 @@ Missing or partial messages across every component, the ones a player hits in no
 33. `EvtCreateGadgetNotify` (world-gadget): `is_async_load` is unmapped; `room_id` and `is_true_life_time_by_owner` were recovered, so a monster-fired gadget lands in its room and is tied to its owner.
 34. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
 35. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` was recovered at 11 (009's field audit batch 2), so HP debt changes now reach the client with their reason.
-36. `EvtAvatarEnterFocusNotify` (world-combat): forwarded whole, so peers lose the unmapped fields (`fast_focus`, `can_move`, `show_cross_hair`). `MassiveEntityElementOpBatchNotify` maps all four of its 3.4 fields since 009's batch 29 (11-29).
+36. `EvtAvatarEnterFocusNotify` (world-combat): forwarded whole, so 7.2 peers keep the unmapped fields (`fast_focus`, `can_move`, `show_cross_hair`) as unknown fields, while other versions and the server's own reads miss them. `MassiveEntityElementOpBatchNotify` maps all four of its 3.4 fields since 009's fix of PRO-148's batch 28 gap (11-29).
 
 ### Dungeons and plays
 
