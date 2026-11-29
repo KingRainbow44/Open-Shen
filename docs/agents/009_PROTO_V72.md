@@ -6017,3 +6017,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `names.toml` evidence and its 29278 override's `how` now cite every sender, not only the act end
   page (082 "Act end page buttons"). Text only, nothing generated changes. Protocol `f7874b1`;
   generator `--check` clean, bun tests and prettier pass.
+- [11-29-2026] (02:30:21) `fix/feature-mail-global-online-list` (FEA-74): `ClientNewMailNotify`'s
+  bool at 7 (base `AABECKMMEAC`) re-read. The 1412 handler (0x15008C2E0) stores it and, when it
+  changes, redraws red dot node 1023 (0x152106AD0); it never relists the mailbox, so a new mail
+  reaches the open list only through `MailChangeNotify` (065).

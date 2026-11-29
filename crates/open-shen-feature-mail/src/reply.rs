@@ -34,7 +34,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     fetch(world, player);
 }
 
-/// Replaces the cache and answers every request that waited for it.
+/// Replaces the cache, sends the mails it added (a global mail's way in), answers the waiting.
 pub fn on_mailbox_fetched(
     world: &mut World,
     player: Entity,
@@ -49,18 +49,27 @@ pub fn on_mailbox_fetched(
         );
     }
     let waiting = std::mem::take(&mut cache.waiting);
-    let ready = match result {
+    let (ready, added) = match result {
         Ok(mails) => {
-            cache.replace(mails);
+            let added = cache.replace(mails);
             cache.state = CacheState::Ready;
-            true
+            (true, added)
         }
         Err(retcode) => {
             cache.state = CacheState::Failed;
             debug!("mailbox fetch failed with retcode {}", retcode.0);
-            false
+            (false, Vec::new())
         }
     };
+
+    // The 7.2 client lists a mail only once a `MailChangeNotify` or a full list carries it.
+    if !added.is_empty() {
+        let change = MailChangeNotify {
+            mail_list: client_mails(added),
+            ..MailChangeNotify::default()
+        };
+        send_to(world, player, change);
+    }
 
     for request in waiting {
         answer(world, player, request, ready);
