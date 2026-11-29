@@ -1134,10 +1134,10 @@ fn apply_ran_out(world: &mut World, fired: Fired) {
     refuse(world, fired.owner, Retcode::HOME_BLUEPRINT_REPLY_TIMEOUT);
 }
 
-/// The owner on no world of this server, offline or on another game: as a run-out.
+/// The owner on no world of this server, offline or on another game, as co-op home applies say.
 pub fn owner_unreachable(world: &mut World, requester: Uid) {
     if let Some(player) = world.resource::<PlayerIndex>().get(requester) {
-        refuse(world, player, Retcode::HOME_BLUEPRINT_REPLY_TIMEOUT);
+        refuse(world, player, Retcode::HOME_OWNER_OFFLINE);
     }
 }
 
@@ -2559,7 +2559,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unreachable_owner_ends_the_apply_as_a_reply_timeout() {
+    fn an_unreachable_owner_ends_the_apply_as_owner_offline() {
         let mut harness = away(CONFIRM);
         create(&mut harness, 1, friend_layout());
         harness.outbound();
@@ -2568,8 +2568,8 @@ mod tests {
         let sent = harness.outbound();
         owner_unreachable(&mut harness.world, UID);
 
-        let timeout = Retcode::HOME_BLUEPRINT_REPLY_TIMEOUT.0;
-        assert_eq!(create_answers(&sent), [(Recipient::Player(UID), timeout)]);
+        let offline = Retcode::HOME_OWNER_OFFLINE.0;
+        assert_eq!(create_answers(&sent), [(Recipient::Player(UID), offline)]);
         assert_eq!(sent.len(), 1);
         assert!(harness.outbound().is_empty());
         assert!(!is_held(&harness.world, harness.player, BlueprintSlotId(1)));
