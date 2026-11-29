@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AvatarAddNotify, AvatarDelNotify, AvatarTeamUpdateNotify, Retcode, TrialAvatarGrantRecord,
-    TrialAvatarInfo,
+    AvatarAddNotify, AvatarDelNotify, AvatarInfo, AvatarTeamUpdateNotify, Retcode,
+    TrialAvatarGrantRecord, TrialAvatarInfo,
 };
 use open_shen_resources::{ResourcePack, TrialAvatarRow};
 use open_shen_types::{AvatarId, Guid, MainQuestId, QuestId, SkillDepotId};
@@ -208,6 +208,30 @@ pub fn grant(
     }
 
     Ok(Some(guid))
+}
+
+/// The `AvatarInfo` `grant` would lend now, built and despawned again; nothing is sent.
+pub fn preview(
+    world: &mut World,
+    player: Entity,
+    trial_id: TrialId,
+    grant: TrialGrant,
+) -> Option<AvatarInfo> {
+    let loadout = loadout(world, player, trial_id)?;
+    let guid = next_guid(world, player)?;
+    let avatar = spawn_object(world, player, guid).ok()?;
+
+    let trial = TrialAvatar { trial_id, grant };
+    let info = match build(world, player, avatar, trial, loadout) {
+        Ok(()) => avatar_info(world, avatar),
+        Err(error) => {
+            warn!("trial avatar {} not previewed: {error}", trial_id.0);
+            None
+        }
+    };
+
+    world.despawn(avatar);
+    info
 }
 
 /// Official `addTrialAvatar` refuses an avatar another trial holds; this lending's own is reused.
@@ -1248,6 +1272,35 @@ mod tests {
         let envelope = harness.snapshot();
         let bin = AvatarCompBin::decode(&envelope.components[AVATARS.tag].data).unwrap();
         assert!(bin.trials.is_empty());
+    }
+
+    #[test]
+    fn a_previewed_trial_avatar_is_described_as_lent_but_never_lent() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        harness.sent();
+        let player = harness.player;
+        let lending = TrialGrant::RoleCombat;
+
+        let info = preview(&mut harness.world, player, TRIAL, lending).unwrap();
+        let unknown = preview(&mut harness.world, player, TrialId(42), lending);
+        harness.settle();
+
+        assert_eq!(info.avatar_id, OTHER_AVATAR.0);
+        let trial = info.trial_avatar_info.unwrap();
+        assert_eq!(trial.trial_avatar_id, TRIAL.0);
+        let gear: Vec<u32> = trial
+            .trial_equip_list
+            .iter()
+            .map(|item| item.item_id)
+            .collect();
+        assert_eq!(gear, [RELIC.0, DULL_BLADE.0]);
+        assert_eq!(unknown, None);
+        let index = harness.world.resource::<GuidIndex>();
+        let mut guids = info.equip_guid_list.iter().chain([&info.guid]);
+        assert!(guids.all(|guid| index.get(Guid(*guid)).is_none()));
+        assert!(trial_avatars(&harness.world, player).is_empty());
+        assert!(harness.sent().is_empty());
     }
 
     #[test]

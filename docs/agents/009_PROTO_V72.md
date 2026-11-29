@@ -6911,3 +6911,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   not mapped: the detail's full layout, the resident info's (0x15293E460) and 21710's
   (`KKMDHKONBFL`, 0x153CCDD20: `player_list` 15 at 0x20), in 083 "Record fields" and open
   question 14.
+- [11-29-2026] (19:46:34) L30-1 (protocol 1f2b196): the Theater enter page's Performance Prep
+  and Supporting Cast. Base `RoleCombatTrialAvatarPreviewReq`/`Rsp` (commands 1915, 1916) on
+  29957 (`flag` 15; a 7.2 client sent `78 01`) and 25789 (`retcode` 12, `avatar_info_list` 3,
+  parser 0x14B674CB0, tags 96 and 26), `RoleCombatGetRentCountReq`/`Rsp` (1917, 1918) on 21938
+  (empty) and 3785 (`rent_count` 10, `retcode` 14, parser 0x152A69420, tags 80 and 112); each
+  cmd id read from its getter (0x1495D3730, 0x14B674E00, 0x15377D7F0, 0x152A69400). Overrides,
+  `names.toml`, goldens and the base lock; generator `--check` clean. 25789's map<uint32, float>
+  at 6 stays unmapped (082 open question 33).
