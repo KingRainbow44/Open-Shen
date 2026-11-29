@@ -7218,10 +7218,13 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
 - [x] **DUN-40** A timed dungeon challenge that runs out shows the challenge-failed banner without settling the dungeon; the group's Lua resets the start device.
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
   - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run out; the challenge-failed banner shows, the domain does not settle, and the start device offers the challenge again (official leaves this to the group's Lua, which resets it).
-- [ ] **DUN-41** A failed domain or Abyss chamber shows the strengthen advice screen (`strengthen_point_data_map` with base and team points).
-  - partial: the live pack carries official 3.4's tables, `Server/StrengthenBasePoint.json` (369 dungeons' base scores) and `Server/StrengthenPoint.json` (620 point rows) / nothing reads them, dungeons newer than 3.4 have no base row, and which of `StrengthenPointData`'s 7.2 uint32s (1, 4) is the base and which the team's points is not recovered
+- [x] **DUN-41** A failed domain or Abyss chamber shows the strengthen advice screen (`strengthen_point_data_map` with base and team points).
+  - plan: 050, 070; crates: resources, player-core (`avatar/strengthen.rs`), game seam (`dungeon.rs` settle route)
+  - unit-tested: resources `a_base_point_row_reads_its_scores_by_type`, `a_point_row_keys_on_its_type_rank_and_level`, `every_type_codes_as_official`, `a_point_without_a_row_is_zero`, `a_quality_codes_as_official`, `the_real_pack_carries_official_3_4_strengthen_points`; player-core `an_avatar_scores_each_type_from_its_level_gear_and_skills`, `an_avatar_without_a_weapon_or_a_row_scores_zero`, `a_team_sums_its_points_against_each_base_score`, `a_dungeon_without_a_base_row_gets_no_advice`; game `only_a_failed_settle_carries_the_teams_strengthen_points`, `a_failed_co_op_settle_carries_no_strengthen_points`; proto-v72 `v72_strengthen_point_data_carries_the_base_at_1_and_the_team_points_at_4`
+  - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the run's tower teams in the Abyss / dungeons newer than 3.4 have no base row and send no map; official also fills the map in `DungeonPlayerDieNotify` and a failed `DungeonChallengeFinishNotify`, not built
   - blocked: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
-  - [ ] **In-game:** fail a domain (let dungeon 4012's timer run out, DUN-30); the result screen offers the strengthen advice with its base and team points.
+  - [ ] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base.
+  - [ ] **In-game:** fail an Abyss chamber on floors 1 to 8 by letting its timer run out, no surrender; the failure screen opens with the strengthen advice bars.
 
 ### 8.11 Reward tree (statue) claims
 Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`interact.rs` statue path). Plans: 050, 032. Milestones: M7.

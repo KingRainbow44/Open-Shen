@@ -3039,8 +3039,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Why server-side:** server-only excel columns and a server-only table; the client only draws
   the map it is sent.
 - **Packets:** `DungeonSettleNotify` (down, 26907) on a failed domain or Abyss chamber:
-  `strengthen_point_data_map` (keyed by type 1 to 4), each `StrengthenPointData` two uint32s at 1
-  and 4 in 7.2 (not yet told apart in v72, so keep the raw bytes). Record with the team's
+  `strengthen_point_data_map` (keyed by type 1 to 4), each `StrengthenPointData` the base score
+  at 7.2 field 1 and the team's points at 4. Record with the team's
   `AvatarDataNotify` or `AvatarPropNotify` state (levels, talent levels, weapon and artifact
   levels) and the `dungeon_id` of the settle.
 - **Derivation:** the value that stays fixed for one dungeon across teams is that type's base
@@ -3055,6 +3055,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/StrengthenPoint.json` (`strengthenPointType`, `rankLevel`, `level`, `point`; 620 rows),
   which nothing reads yet. Still missing: base rows for the dungeons newer than 3.4, and which of
   `StrengthenPointData`'s 7.2 uint32s (1, 4) is the base and which the team's points.
+- [11-29-2026] `feat/world-dungeon-strengthen-advice`: both tables are read and a failed settle
+  sends the map; the 7.2 client's end dialog fills each bar with field 4 over field 1, so 1 is the
+  base. Still missing: base rows for the dungeons newer than 3.4, which send no map.
 
 ### Encounter point amounts
 
