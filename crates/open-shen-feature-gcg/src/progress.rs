@@ -15,7 +15,7 @@ use open_shen_proto::game::{
     GCGGrowthLevelTakeRewardReq, GCGGrowthLevelTakeRewardRsp,
 };
 use open_shen_resources::{GcgLevelLockRow, GcgLevelRow, QuestTables, Table, reward};
-use open_shen_types::{ItemId, MainQuestId, Retcode, RewardId, Uid};
+use open_shen_types::{ItemId, ItemLimitType, MainQuestId, Retcode, RewardId, Uid};
 use tracing::{debug, info};
 
 use crate::LEVEL_OPEN_STATE;
@@ -365,7 +365,10 @@ fn take_level_reward(
         debug!("{uid} cannot take card game level {level}'s reward: {error}");
         Retcode::FAIL
     })?;
-    let reason = ActionReason::new(ActionReasonType::GCG_LEVEL_REWARD);
+    let reason = ActionReason::limited(
+        ActionReasonType::GCG_LEVEL_REWARD,
+        ItemLimitType::GCG_LEVEL_REWARD,
+    );
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
     progress.level_rewards.insert(level);
