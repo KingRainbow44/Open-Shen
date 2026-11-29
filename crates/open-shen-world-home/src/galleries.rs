@@ -760,7 +760,12 @@ mod tests {
         let registry = registrar.finish().unwrap();
 
         let mut react = Schedule::default();
-        settle(world, registry.routes(), &mut react, SettleLimits::default());
+        settle(
+            world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
     }
 
     fn holds_balloon_group(world: &World, uid: Uid) -> bool {
@@ -800,7 +805,10 @@ mod tests {
         leave(&mut world, GUEST);
 
         let held = world.get::<Gallery>(gallery).unwrap();
-        assert_eq!((held.players.clone(), held.player_count), (vec![OWNER, GUEST], 2));
+        assert_eq!(
+            (held.players.clone(), held.player_count),
+            (vec![OWNER, GUEST], 2)
+        );
         assert!(world.resource_mut::<Outbox>().take().is_empty());
     }
 
