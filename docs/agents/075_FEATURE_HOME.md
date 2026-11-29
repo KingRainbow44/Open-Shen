@@ -620,11 +620,15 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   1537 follow as above. Every other end frees the slot and answers the requester's create with a
   `HomeCreateBlueprintRsp` retcode alone, no 1537 (the stock 7.2 client drops it; the retcode is
   what toasts, Client recovery): the owner refusing `HOME_BLUEPRINT_OWNER_REJECT_COPY` (9817);
-  the 10 s running out, an owner offline or unreachable `HOME_BLUEPRINT_REPLY_TIMEOUT` (9819), as
-  the 7.x retcode names say (3.4 has neither, nor any owner confirmation); an agree after the
-  home's option stopped allowing copies `HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY` (9810, agent pick:
-  the create as if sent now). The owner leaving the home ends nothing: an online owner may still
-  answer from elsewhere, and the run-out ends it otherwise. The requester leaving the world drops
+  the 10 s running out `HOME_BLUEPRINT_REPLY_TIMEOUT` (9819), as the 7.x retcode names say (3.4
+  has neither, nor any owner confirmation); an owner offline or on another game when asked
+  `HOME_OWNER_OFFLINE` (9719, as official 3.4's co-op home apply answers an offline target); an
+  agree after the home's option stopped allowing copies `HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY`
+  (9810, agent pick: the create as if sent now). The owner leaving the home ends nothing: an
+  online owner may still answer from elsewhere, and the run-out ends it otherwise. An owner
+  logging out once asked ends nothing either, so the apply runs out as 9819: official 3.4's co-op
+  applies (home and world) end only on the answer or the applicant's own 10 s timer, and the
+  host's logout touches no pending apply. The requester leaving the world drops
   its apply and frees the slot without a reply, since its create page is gone with the world; the
   owner's later answer gets `FAIL`. The 7.2 page's button comes back only at its own 10 s
   whatever the server sends (Client recovery).
@@ -1774,3 +1778,14 @@ marked blocked in the crate's `INDEX.md`.
   Tests changed first and seen failing against a `todo!()` stub. HOM-77's refusal, copies off,
   run-out and offline checks and PRO-315's check are reworded to what the 7.2 client shows, with
   the L28-2 FAIL lines kept; unticked, not run.
+- [11-29-2026] (12:20:49) L29-2 on `fix/feature-home-blueprint-owner-logout` (HOM-77): the owner
+  logging out while a friend's copy apply waits leaves it to run out as 9819 at 10 s, not 9719 at
+  once, and that is kept. Official 3.4 has no blueprint confirmation; its co-op applies (home and
+  world) end only on the host's answer or the applicant's own 10 s timer, and the host's logout
+  (`PlayerMpComp::onLogout`) touches no pending apply, while `HOME_OWNER_OFFLINE` answers only a
+  target already offline when asked, as `owner_unreachable` does here. No code change: the home
+  sees the owner's logout as a leave, already pinned by
+  `the_owner_leaving_the_home_keeps_the_apply_for_its_answer_from_elsewhere` and
+  `an_unanswered_apply_runs_out_after_ten_seconds`. The owner confirm section now says so and no
+  longer lists an offline owner under 9819; HOM-77's logout check names the 9719 it must not
+  show. Unticked, not run.
