@@ -1389,8 +1389,9 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
 `ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
 `GCGGameExcelConfigData` ids of `gameType` `AI` with `isIgnoreDicePhase`, the stage's NPC,
 `unlockCond`, `watcherList`, and four unnamed card id lists), `ActivityJourneyGCGPickAgent`
-(NPC to map mark), `GCGPickGroupExcelConfigData` (682 rows: a character card and the four action
-cards that come with it, a weight of 100), and `ActivityGCGFestivalPickExcelConfigData` (another
+(NPC to map mark), `GCGPickGroupExcelConfigData` (682 rows: a character card and the action
+cards that come with it, four on 623 rows and ten on 59, a weight of 100 on 486 rows and 200 to
+1500 on the rest; the ids fall in blocks by their thousands, 101 to 172 and 501 to 502), and `ActivityGCGFestivalPickExcelConfigData` (another
 activity's per-element character pools). The 7.2 client sends `GCGPickSelectReq` (23608:
 `pick_list`), `GCGPickConfirmReq` (8159: `cur_pick_list`), `GCGPickDetailReq` (26712) and
 `GCGPickGiveUpReq` (23809), and takes the draft's notifies (`GCGPickInfoNotify` 2783,
@@ -1431,12 +1432,66 @@ many cards that select must carry.
     the one that fires right after a slot change answers select. Then `JCGOJPDPKGP`
     (0x1505D2D60, 25599) and `CPGDGKFLEEN` (0x1505CD1E0, 21488) after answering the rejoin
     prompt yes and no.
-- Design: the journey start opens a draft room in multi beside the duel rooms: rounds of
-  candidates from `GCGPickGroup` rows, each side picking `cur_pick_num` per round within
-  `expire_time`, the NPC side picking by weight; the confirmed picks become a fixed deck (each
-  picked character with its group's cards) and the duel starts on the stage's level game.
-- Not built: no 7.2 request starts the draft, the four replies are unpaired, and the draft rules
-  are server data (`079#gcg-pick-draft-rules`).
+- Design: rounds of candidates from `GCGPickGroup` rows, each side picking `cur_pick_num` per
+  round within `expire_time`, the NPC side picking by weight; the confirmed picks become a fixed
+  deck (each picked character with its group's cards) and the duel starts on the draft's game.
+  Heated Battle Mode's Sprinting Stratagems and Tactical Formation are pick drafts too (11-29-2026,
+  open question 5): a draft is looked up by match id (a matched Heated Battle Mode draft) or by
+  game id (a journey stage's level game).
+- Data: the draft rules are the server-only overlay `Server/GCGPickDraft.json`
+  (`079#gcg-pick-draft-rules`), one row per business type, game id and match id:
+  `{"businessType", "gameId", "matchId", "rounds": [{"round", "picker": "first" | "second" |
+  "both", "pickNum", "durationS"}], "candidates": {"source": "pickGroup" | "unknown", "count",
+  "seen": [{"id", "drafts"}]}, "drafts"}`, `durationS` optional. Loaded as
+  `GcgTables::pick_drafts` (`GcgPickDraftRow`, absent file an empty table, a repeated key or an
+  unknown field failing the load). `GCGPickGroupExcelConfigData` loads as
+  `GcgTables::pick_groups` (`GcgPickGroupRow`: `id`, `characterId`, the action cards
+  `ILKELMDBGIO` and the weight `HCGOAMBFGDM`, optional, absent from 3.4 packs).
+- Built (`pick.rs`, 11-29-2026), the draft of one player against the AI seat:
+  - `PickDraft`, a plain state machine over the row's rounds and two seats (the player first
+    hand, the AI seat uid 0 second, as multi's AI seat; agent). A round names its pickers
+    (`first`, `second`, or `both` seats), `cur_uid` the picker's uid (0 for `both`),
+    `cur_pick_num` the row's `pickNum`, `expire_time` the round's start plus `durationS` in unix
+    seconds (0 and no expiry without it).
+  - `open(world, player, DraftKey)`: `DraftKey::Match(match_id)` finds the row with that match
+    id, `DraftKey::Game(game_id)` the row with that game id and match 0. Refused in order: no
+    row, a candidate source other than `pickGroup`, a business type with no duel kind, or fewer
+    pick groups than `count`: `FEATURE_CLOSED`, as official refuses a closed feature (GCG-23);
+    a duel active or being created `GCG_ALREADY_IN_DUEL`; a running draft
+    `GCG_FESTIVAL_MODE_IN_PICK` (agent). Then `count` candidates are drawn from every pick group
+    without repeats, each by its own weight (agent: the id blocks may be separate pools), the draft starts and `GCGPickDetailNotify` goes to the player
+    (round, candidates, game, match, first hand, business type; `player_info_list` empty, not
+    recovered).
+  - `GCGPickSelectReq`: the uid must be a picker of the round still to confirm
+    (`GCG_PICK_CUR_UID_NOT_MATCH`), the list exactly `pickNum` entries, each 0 or a candidate no
+    seat holds, no repeats (`GCG_PICK_SELECT_PARAM_ERROR`); kept as the seat's tentative choice
+    and shown to the other human seat as `GCGPickSelectNotify` (none against the AI).
+  - `GCGPickConfirmReq`: as select, without 0 (`GCG_PICK_CONFIRM_ERROR`); the picks join the
+    seat. Once each picker of the round confirmed, `GCGPickRoundInfoUpdateNotify` for the next
+    round, or the finish. A candidate goes to one seat only (agent: a draft).
+  - The AI seat picks at its round's start, by weight. A round's expiry (wall timer) picks for
+    each picker yet to confirm: its tentative entries still free, then the rest by weight.
+  - Finish: `GCGPickFinishNotify` (`close_time` the finish time, agent), then the duel of the
+    row's business type and game with the player's picks as a fixed deck (each group's
+    character card, then its action cards, in pick order; default back and field, agent),
+    created like a PvE start: no level to restart, no reply.
+  - `GCGPickDetailReq` resends the detail; `GCGPickGiveUpReq` sends `GCGPickFinishNotify` with
+    `is_force_stop` and the player's uid and drops the draft, no duel. Login sends the fieldless
+    `GCGPickInfoNotify` after the card game's burst while the player's draft runs (the rejoin
+    prompt).
+  - The draft lives on its own runtime entity, so it outlives a relog on the same node; a server
+    restart drops it, and so does a finish with the player gone (agent).
+  - No replies: base gives none of the four replies a command id and 7.2 leaves them unpaired,
+    so a refusal is only logged. `BusinessType::ActivityJourney` (13) carries a journey draft's
+    duel.
+  - Tests: the state machine (rounds, pickers, select and confirm checks, `both` rounds, the AI
+    seat), the candidate draw, the expiry pick, the open refusals and the lookup are unit tests;
+    the client's page, timer and rejoin prompt are in-game checks (GCG-104).
+- Not built: what opens a draft on the 7.2 client (no request starts a journey pick game, and
+  Heated Battle Mode's entry is its own work), so `open` has no caller yet; a draft of two
+  matched players (both seats human needs a draft room in multi); the AI seat's picks in the
+  duel (`DuelPlan` carries the player's deck only, so the AI plays the game's own deck); the
+  stage's four unnamed card lists as a candidate source; `player_info_list`; the replies.
 
 ### Stages
 
@@ -1825,9 +1880,12 @@ proves:
   and the activity's `GCGPVEDetailInfo` are built; the affixes' effects wait on
   `079#gcg-pve-affix-skills`, a refusal's reply on a 7.2 id for `GCGPVEStartGameRsp`, and
   `is_gcg_pve_mode_open` on what it gates. Blocked: server data and client recovery (GCG-103).
-- [ ] Pick duels: the draft room and the journey start, once the pick and journey messages have
-  7.2 ids and the draft rules are recovered. Blocked: client recovery, and the 7.2 client lacks
-  `JourneyStartPickGameReq` (GCG-104).
+- [x] Pick duels: `GcgPickDraftRow` and `GcgPickGroupRow` in resources, and `pick.rs`: the draft
+  of one player against the AI seat (rounds, select, confirm, the AI's and the expiry's picks,
+  detail, give up, the rejoin prompt) and its duel with the picked deck; tests first (GCG-104).
+- [ ] Pick duels, rest: what opens a draft on the 7.2 client, a draft of two matched players in
+  multi, the AI seat's picks in the duel. Blocked: the overlay's data
+  (`079#gcg-pick-draft-rules`) and open question 5 (GCG-104).
 
 ## Open questions
 
@@ -1852,7 +1910,9 @@ proves:
    nor `JourneyInvitePickGameReq` (see "Pick duels", client recovery 11-28-2026), while
    `GCGPickDetailNotify` carries a `match_id` and a business type. Open the draft from a card
    game match (which pool and which business type), from another request, or leave pick duels
-   unbuilt for the 7.2 client?
+   unbuilt for the 7.2 client? Partly answered (11-29-2026): Heated Battle Mode's Sprinting
+   Stratagems and Tactical Formation are pick drafts, looked up by match id, and a journey
+   stage's by its level game id (built, "Pick duels"). Which 7.2 request opens either stays open.
 
 ## Progress
 
@@ -2634,3 +2694,20 @@ proves:
 - [11-29-2026] (14:30:00) L28-5: the arena schedule request is 28600 (009, same date), so the
   page's request reaches `on_schedule_info` and its 27786 carries `detail_info`; the 11-26 entry's
   26854 is the replay list request. No server change. GCG-102's page check is fixed for rerun.
+- [11-29-2026] (13:30:07) `feat/feature-gcg-pick-draft`, GCG-104 pick drafts (see "Pick duels"):
+  - Built: `GcgPickDraftRow` (`Server/GCGPickDraft.json`, optional) and `GcgPickGroupRow`
+    (`GCGPickGroupExcelConfigData`, optional) in resources; `pick.rs` with `PickDraft`, the
+    lookup by match id or game id, the weighted draw, the AI seat's and the expiry's picks, the
+    select, confirm, detail and give up handlers, the login rejoin prompt and the finish's duel
+    (`duel::start_picked`); `BusinessType::ActivityJourney`; the pick retcodes in types. The
+    state machine and ECS tests were seen failing against `todo!()` first; the resources parse
+    tests were written with their row types.
+  - The 7.2 pick groups weigh 100 to 1500 and carry four or ten cards, not 100 and four as this
+    plan read; each group draws by its own weight (agent), the id blocks left as one pool.
+  - Agent picks: the player is the first hand and the AI seat (uid 0) the second; a candidate
+    goes to one seat; an open during a draft answers `GCG_FESTIVAL_MODE_IN_PICK`; `close_time`
+    is the finish time; the picked deck wears the default back and field; the draft is runtime
+    state on its own entity.
+  - Not built: what opens a draft on the 7.2 client, a draft of two matched players, the AI's
+    picks in the duel. In-game: GCG-104's three checks, not run (blocked on an opener and the
+    overlay row).

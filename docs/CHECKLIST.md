@@ -592,7 +592,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (072 Q1): FEA-195
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
-- [ ] human decision (074 open question 5: how a 7.2 player starts a pick duel; the 7.2 client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`): GCG-104
+- [ ] human decision (074 open question 5, partly answered: Heated Battle Mode drafts are looked up by match id and journey ones by game id; which 7.2 request opens either is open, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`): GCG-104
 
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273

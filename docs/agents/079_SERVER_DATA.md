@@ -256,6 +256,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-activity-ley-line-claim-fallback`).
 - [11-29-2026] (08:10:49) A dated line under the Stygian Onslaught entry: when the detail's
   artifact claim switch is on (083, `fix/feature-activity-ley-line-relic-group`).
+- [11-29-2026] (13:29:07) A dated line under the GCG pick draft rules entry: the overlay shape the
+  pick draft reads (074, `feat/feature-gcg-pick-draft`).
 
 ## Entries
 
@@ -4199,6 +4201,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the round count, turn order, pick numbers and round length are full;
   the candidate draw stays a guess beyond the pool it draws from.
 - **Recorded:** `[11-28-2026]` plan 074, `feat/gcg-engine-pick-and-pve-recovery`.
+- `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): the draft runs from the overlay
+  `Server/GCGPickDraft.json`, one row per business type, game id and match id (Heated Battle
+  Mode's Sprinting Stratagems and Tactical Formation by match id, a journey stage by game id):
+  `{"businessType", "gameId", "matchId", "rounds": [{"round", "picker": "first" | "second" |
+  "both", "pickNum", "durationS"}], "candidates": {"source": "pickGroup" | "unknown", "count",
+  "seen": [{"id", "drafts"}]}, "drafts"}`, `durationS` left out when no round showed an expire
+  time. Without a row the draft is closed. The pick groups' weights are not all 100: 196 of 682
+  rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
+  recording sees also say which blocks a draft draws from.
 
 ### Home blueprint save to slot
 
