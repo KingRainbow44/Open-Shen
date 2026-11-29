@@ -6066,3 +6066,98 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `v72_ley_line_challenge_take_reliquary_reward_reply_takes_9785_with_the_items_at_13` and
   `v72_ley_line_challenge_take_reliquary_reward_reply_carries_the_retcode_at_10`. Not mapped:
   22026's uint32 at 4 and 9785's uint32s at 1 and 12 (the reward view's inputs).
+- [11-29-2026] (04:19:20) `docs/proto-v72-field-audit-24`, PRO-148's batch 24: the same-typed
+  field groups the server fills that the sixth and seventh batches left on the dump's labels, read
+  by static analysis of the 7.2 client by the sixth batch's method. A repeated field's instance
+  offset comes from the parser case that loads its codec, whose static slot the single-file export
+  prints beside the field. Nothing was wrong, so no override, v72 line or golden test changes.
+  - `ActivityInfo`, uint32s. `activity_type` 8 (0xB8): the
+    module's lookup by activity type (0x14ED90B60) returns the first info whose 0xB8 equals the
+    type asked for, and the info notify handler (0x14ED5ED30) branches on it against activity type
+    numbers. `first_day_start_time` 249 (0x8C): the day start getter (0x14ED15480) returns
+    `86400 * day + [0x8C] - 86400`, official `getActivityDayStartTime`. `cur_score` 684 (0x84),
+    `score_limit` 1349 (0xB0) and `taken_reward_list` 341 (0x20, tag 0xAAA): the score reward
+    claim check (0x14ED431C0) refuses a taken reward (0x14ED64880 finds the id in the list at
+    0x20), a locked one (0x14ED19080: 0xB0 below the row's score) and otherwise allows it once
+    0x84 reaches the row's score, official `cur_score` against `score_limit`.
+    `selected_avatar_reward_id` 1031 (0xA4): the `ActivitySelectAvatarCardRsp` handler
+    (0x14ED14BD0) writes the reply's `reward_id` 10 (0x20) there on success. `schedule_id` 2,
+    `begin_time` 6 and `end_time` 15 (0xA8, 0x9C, 0xB4) are copied by 0x14ED5FFF0 into the
+    module's schedule record at the slots `ActivityScheduleInfo`'s `schedule_id` 10, `begin_time` 4
+    and `end_time` 11 fill (0x20, 0x28, 0x1C); no native reader of the record's two times was
+    reached, so begin against end still rests on the dump's names in both classes. 1324 (0x98) is
+    never read by the module and stays unmapped.
+  - `ActivityInfo`, the rest: `activity_coin_map` 1208 (0x50, tag 0x25C2) is the map the
+    `ActivityCoinInfoNotify` 2175 handler (0x14ED517C0) refreshes from the notify's only map for
+    the info its `activity_id` 9 finds; `wish_gift_num_map` 1060 is not filled by the server. The
+    bools the server fills (`is_finished` 4, `is_play_open_anim` 10) were already client-pinned;
+    2035 (0xA3) is the type 5004 flag (0x14ED18AC0) and `is_quick_open` 1771 and `is_hidden` 1033
+    are not filled. `meet_cond_list` 3 and `expire_cond_list` 12 were already client-pinned and
+    `quick_open_pre_quest_list` 805 is not filled.
+  - `GCGDSCardData` lists: `unlock_face_type_list` 14 is at 0x18 (the parser 0x14AA9F1E0 reads
+    tag 0x72 there with the export's codec for 14) and `proficiency_reward_taken_idx_list` 10 at
+    0x20. The card record builder (0x14F923900) copies 0x18 into the record's first list, which
+    the `GCGDSCardFaceUnlockNotify` 25533 handler (0x1505C8740) appends the notify's face type to
+    for the card its `card_id` finds, then raises UI event 1448; 10 is the other list.
+  - `GCGDSDeckData` 3 and 12: 3 carries the obfuscated name of `GCGDSChangeCardBackRsp`'s 11 and
+    12 that of `GCGDSChangeFieldRsp`'s 10. The 22760 handler (0x1505C8BD0) finds the deck by the
+    reply's `deck_id` 9 and writes 11 into the deck record on success (UI event 1437), so 3 is
+    `card_back_id` and 12 `field_id`.
+  - `PropValue` `val` 4 against `ival` 2 (both int64): every server fill writes the same value to
+    both (`prop_value`, `avatar_prop`), so a swap would not change what the client reads. Not read.
+  - `Item`: no same-typed pair besides the oneof, which batch 18 read by its case enum.
+  - Not settled, a copy and no reader reached: `ContentAuditInfo` (the 7718 handler 0x1507EB150
+    copies `is_open` 0x28, the content 0x18, `submit_count` 0x2C, `audit_state` 0x24 and
+    `submit_limit` 0x20 into the player module, so the two uint32s rest on the dump's names) and
+    `ForgeQueueData` 3, 11, 14 and 15 (the `ForgeDataNotify` apply 0x153CC8450 stores a field for
+    field clone, 0x14A6E02E0, keyed by `queue_id` 7).
+  - Not reached (batch 25 resumes here, in this order): `OnlinePlayerInfo`'s uint32 group (`uid` 1,
+    `player_level` 3, `avatar_id` 4, `cur_player_num_in_world` 6, `world_level` 7, `name_card_id`
+    9) and strings, `MapMarkPoint`'s uint32s (`scene_id` 1, `monster_id` 5, `quest_id` 7), the
+    readers of `ContentAuditInfo`'s module copy and of `ForgeQueueData`'s clone, then the seventh
+    batch's inference word bools, compound queue, home mark positions, limited shop times and the
+    social detail and friend brief groups.
+- [11-29-2026] (04:59:44) `docs/proto-v72-field-audit-25`, PRO-148's batch 25: the groups batch 24
+  left, in its order, read by static analysis of the 7.2 client. Nothing was wrong, so no override,
+  v72 line or golden test changes.
+  - Already client-pinned, the partial line was stale: `ForgeQueueData` 7, 11, 14 and 15 (3 by the
+    15 entry, whose page shows 3 out of 3 plus 15), `CompoundQueueData` 6, 9 and 10,
+    `InferenceWordInfo` 4, 7 and 14, and `HomeMarkPointSceneData` 9 and 13 all have `client` entries
+    in `overrides.json` from passes after the seventh batch.
+  - `MapMarkPoint`, settled: `scene_id` 1 (0x3C). The `AllMarkPointNotify` 9998 case of the map
+    module's dispatcher (0x153A4C580) hands the list at 0x18 to 0x14D627830, which walks the map
+    scenes and calls 0x14D622BA0 per scene; that draws a mark only when its 0x3C equals the scene it
+    is drawing, then places it at the position's x and z. `monster_id` 5 and `quest_id` 7 are only
+    compared field for field there (with 8 at 0x28, from type 0x30 and point type 0x34), and the
+    server only stores and echoes the client's marks, so a swap of the two would round-trip
+    unchanged. Not settled by reader.
+  - `SocialDetail`, settled: `uid` 1 (0xA0). The `GetPlayerSocialDetailRsp` 9233 handler
+    (0x1507E3A30) applies the detail's profile picture, 5, 6, 14, 21, 26, 33, 42 and two lists to
+    the player's own data only when 0xA0 equals the uid the player data holds at 0x180. The rest is
+    a copy: the profile converter (0x14B748400) puts 3 (0xAC), 7 (0xD4), 14, 18 (0xA4), 19 (0x84),
+    20 (0xE0), 27, 28, 32, 34 and 35 into a 208-byte record, which the page opener (0x150AB8FD0)
+    stores at 0x230 of the profile page context; no reader of the record's uint32s was reached in
+    the page code beside it, so which of those is which rests on the dump's names. 4 (0xDC) is not
+    read; the head comes from the profile picture.
+  - `FriendBrief`, read, not settled: the `GetPlayerFriendListRsp` 29281 handler (0x1507DBF50) keeps
+    only the briefs of its list at 0x20 whose bool at 0x5D (25, `is_game_source`) is set, then hands
+    them to the social module (0x14B74D6C0). That fits `is_game_source`, but a platform list keeping
+    `is_psn_source` would read the same, so 25 against 26 stays on the dump's names. FEA-78's ticked
+    check (nickname, head icon and name card shown in the list) is the only evidence for 2, 4 and
+    13.
+  - `OnlinePlayerInfo`, read only as copied: the 8102 reply v72 does not map (an `OnlinePlayerInfo`
+    list at 7; case of the MP dispatcher 0x148DD4A90, handler 0x148DE68C0, list at 0x18 on retcode
+    0x30 of 0) reaches 0x1513F6110, which appends 1 (0x90) to the module's uid list and builds a
+    112-byte record per player with 0x150694560, the converter 20 callers share (among them
+    `PlayerApplyCreateBlueprintNotify` 9827's, 0x148DE2D00): 1, 2 (0x40), 3 (0x6C), 9 (0x88), 11
+    (0x60), 12, 7 (0x7C), 16 (0x70), 22, 23 and the list at 0x30. 4 (0x74) and 6 (0x68) are not read
+    there. Which uint32 is which rests on the dump's names.
+  - Not settled, no reader reached within the budget: `ContentAuditInfo` (the 7718 copy at
+    0x1507EB150 puts `submit_count` at 0xA8 and `submit_limit` at 0xB0 of the player module, then
+    raises red dot 1066; no reader of the two found beside the module) and `HomeLimitedShopInfo` 1,
+    3 and 5 (no native dispatcher case for `HomeLimitedShopInfoRsp` 22429 or the change notify
+    1122). `ActivityInfo` begin 6 and end 15: no reader turned up.
+  - Batch 26 resumes at the profile page's reader of the record at 0x230 (the page class whose type
+    info is at 0x1458B4FC8), the social module's use of the kept friend briefs (0x14B74D6C0), the
+    readers of `OnlinePlayerInfo`'s 112-byte record (the MP module's list at 0x1B0), then the
+    `ContentAuditInfo` module fields at 0xA8 and 0xB0.
