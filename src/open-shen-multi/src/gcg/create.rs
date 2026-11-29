@@ -167,7 +167,8 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
         | GcgFestivalMode::Fast
         | GcgFestivalMode::Pick
         | GcgFestivalMode::RushPick
-        | GcgFestivalMode::Abc => return Err(Retcode::GCG_GAME_ID_INVALID),
+        | GcgFestivalMode::Abc
+        | GcgFestivalMode::Unknown => return Err(Retcode::GCG_GAME_ID_INVALID),
     };
 
     Ok(DuelMode {

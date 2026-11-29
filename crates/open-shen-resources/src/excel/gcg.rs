@@ -806,6 +806,8 @@ pub enum GcgFestivalMode {
     /// Automatic Artistry.
     #[serde(rename = "GCG_FESTIVAL_MODE_TYPE_ABC")]
     Abc,
+    #[serde(other)]
+    Unknown,
 }
 
 /// `ActivityGCGFestivalExcelConfigData`: the rule set of one Heated Battle Mode schedule.
@@ -1399,6 +1401,15 @@ mod tests {
         assert!(festival.is_ignore_dice_phase);
         assert_eq!(plain.mode_type, GcgFestivalMode::None);
         assert!(!plain.is_ignore_dice_phase);
+    }
+
+    #[test]
+    fn a_festival_mode_a_later_pack_adds_reads_as_unknown() {
+        let json = r#"{"id": 27, "modeType": "GCG_FESTIVAL_MODE_TYPE_NEXT", "ruleId": 1}"#;
+
+        let row: GcgGameRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.mode_type, GcgFestivalMode::Unknown);
     }
 
     #[test]
