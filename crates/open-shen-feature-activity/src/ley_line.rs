@@ -270,8 +270,10 @@ pub fn start_ley_line(
     }
     let locked = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN;
     let level = level_for(schedule, &tables.levels, req.difficulty).ok_or(locked)?;
-    let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
-    let clears = saved.best_clears;
+
+    let clears = read_detail::<LeyLineDetailBin>(world, player, activity)
+        .unwrap_or_default()
+        .best_clears;
     if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
         return Err(locked);
     }
