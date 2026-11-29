@@ -38,7 +38,7 @@ use crate::model::{
 };
 use crate::pve::{self, PveView};
 use crate::week::{self, WeekFinish};
-use crate::{arena, scene, tavern, unlock, watchers};
+use crate::{arena, pick, scene, tavern, unlock, watchers};
 
 /// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry; 2163 and 2164 are replay and watch.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
@@ -49,6 +49,8 @@ const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
 pub enum StartError {
     #[error("already in a duel")]
     InDuel,
+    #[error("a pick draft is running")]
+    InDraft,
     #[error("level {0:?} is locked")]
     Locked(GameId),
     #[error("boss level {0:?} is locked")]
@@ -93,6 +95,7 @@ impl StartError {
     pub fn retcode(&self) -> Retcode {
         match self {
             Self::InDuel => Retcode::GCG_ALREADY_IN_DUEL,
+            Self::InDraft => Retcode::GCG_FESTIVAL_MODE_IN_PICK,
             Self::Locked(_) => Retcode::GCG_WORLD_LEVEL_LOCKED,
             Self::BossLocked(_) => Retcode::GCG_BOSS_LEVEL_LOCKED,
             Self::NotOpen(_) => Retcode::OPEN_STATE_NOT_OPEN,
@@ -130,6 +133,8 @@ pub struct DuelPlan {
     pub forbid_finish_challenges: Vec<ChallengeId>,
     /// A PvE activity start's choice, kept for its settle's score.
     pub pve: Option<PveChoice>,
+    /// A pick draft's AI picks, a fixed deck in place of the game's enemy deck.
+    pub opponent: Option<GcgDeck>,
 }
 
 /// What multi shows of the player on the duel table.
@@ -243,6 +248,7 @@ pub fn plan_start(
         point_id: PointId(0),
         forbid_finish_challenges: Vec::new(),
         pve: None,
+        opponent: None,
     })
 }
 
@@ -285,6 +291,10 @@ pub(crate) fn enter_deck(
     let entity = world.entity(player);
     if entity.contains::<GcgActiveDuel>() || entity.contains::<GcgDuelLink>() {
         return Err(StartError::InDuel);
+    }
+    let uid = entity.get::<PlayerUid>().map(|uid| uid.0);
+    if uid.is_some_and(|uid| pick::in_draft(world, uid)) {
+        return Err(StartError::InDraft);
     }
 
     let data = world.resource::<GameData>().0.clone();
@@ -464,6 +474,10 @@ fn create_level(
     level: GcgPreLevel,
     start: Option<StartRequest>,
 ) -> Result<(), StartError> {
+    if pick::in_draft(world, ctx.uid) {
+        return Err(StartError::InDraft);
+    }
+
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
     let player = world.entity(ctx.player);
@@ -508,6 +522,10 @@ pub fn start_pve(
     req: GCGPVEStartGameReq,
     schedule: Option<u32>,
 ) {
+    if pick::in_draft(world, ctx.uid) {
+        return debug!("{} cannot start a PvE level during a pick draft", ctx.uid);
+    }
+
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
     let player = world.entity(ctx.player);
@@ -1783,6 +1801,7 @@ pub(crate) mod tests {
             point_id: PointId(0),
             forbid_finish_challenges: Vec::new(),
             pve: None,
+            opponent: None,
         }
     }
 
@@ -2033,6 +2052,7 @@ pub(crate) mod tests {
             point_id: PointId(0),
             forbid_finish_challenges: Vec::new(),
             pve: None,
+            opponent: None,
         };
         let refused = Created {
             retcode: Retcode::GCG_CUR_DECK_INVALID,

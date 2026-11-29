@@ -113,11 +113,14 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `PveActivity` and `ActivityJourney`) and its proto number.
 - `src/persist.rs`: The seven `feature-gcg/*` save parts with golden tests.
 - `src/pick.rs`: Pick drafts from the 7.2 client (journey stages, Heated Battle Mode): `DraftKey`
-  (match id or game id), `find_rule` over `Server/GCGPickDraft.json` (a match without a row takes `wiki_draft`, the
-  Fandom wiki's Heated Battle Mode draft; anything else without one is closed),
-  `draw_candidates`, `PickDraft` (rounds, select, confirm, the AI seat's and expiry's picks),
-  `picked_deck`, `open` (no 7.2 caller yet), the select, confirm, detail and give up handlers,
-  the rejoin prompt at login, and the finish's duel (`duel::start_picked`); runtime only.
+  (match id or game id), `find_rule` over `Server/GCGPickDraft.json` (a match without a row
+  takes `wiki_draft`, the Fandom wiki's Heated Battle Mode draft; a journey draws from its
+  stage's list; only groups multi's engine runs; anything else without one is closed),
+  `draw_candidates` (one group per character), `PickDraft` (rounds, select, confirm, the AI
+  seat's and expiry's picks, an update per round), `picked_deck`, `open`, `on_match_formed`
+  (a formed pick team's `PickStart`), `in_draft` (every other duel start waits), the select,
+  confirm, detail and give up handlers, the rejoin prompt at login, and the finish's duel with
+  the AI's picks (`duel::start_picked`); runtime only.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
