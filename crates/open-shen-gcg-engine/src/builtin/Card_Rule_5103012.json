@@ -1,0 +1,26 @@
+{
+  "name": "Card_Rule_5103012",
+  "triggers": [
+    {
+      "either_side": true,
+      "point": "CharacterDefeated",
+      "then": [
+        {
+          "type": "ActAgain"
+        }
+      ],
+      "when": {
+        "of": [
+          {
+            "side": "Opponent",
+            "type": "EventOnSide"
+          },
+          {
+            "type": "Acting"
+          }
+        ],
+        "type": "All"
+      }
+    }
+  ]
+}

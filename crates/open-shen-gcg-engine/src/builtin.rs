@@ -1,11 +1,11 @@
-//! The reaction skills, the cards they create and Omnipotent Guide's dice, for any the pack lacks.
+//! The reaction skills, the cards they create and the Heated Battle Mode rules, where missing.
 
 use std::collections::BTreeMap;
 
 use open_shen_resources::GcgTables;
 
 /// Open Shen's reading of the 7.2 client's rule text, by `skillJson`; not recovered configs.
-const SCRIPTS: [(&str, &str); 20] = [
+const SCRIPTS: [(&str, &str); 24] = [
     ("Reaction_101", include_str!("builtin/Reaction_101.json")),
     ("Reaction_102", include_str!("builtin/Reaction_102.json")),
     ("Reaction_103", include_str!("builtin/Reaction_103.json")),
@@ -27,6 +27,22 @@ const SCRIPTS: [(&str, &str); 20] = [
     (
         "Effect_Fix_Paimon_8",
         include_str!("builtin/Effect_Fix_Paimon_8.json"),
+    ),
+    (
+        "Card_Rule_5102011",
+        include_str!("builtin/Card_Rule_5102011.json"),
+    ),
+    (
+        "Card_Rule_5102021",
+        include_str!("builtin/Card_Rule_5102021.json"),
+    ),
+    (
+        "Card_Rule_5103011",
+        include_str!("builtin/Card_Rule_5103011.json"),
+    ),
+    (
+        "Card_Rule_5103012",
+        include_str!("builtin/Card_Rule_5103012.json"),
     ),
     (
         "_Global_LifeAsShield",
@@ -58,14 +74,19 @@ mod tests {
     use super::*;
     use crate::catalog::{CardCatalog, SkillRun, SkillTag};
     use crate::damage::DamageElement;
+    use crate::dice::CostKind;
     use crate::dice::Element;
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId, TokenKey};
     use crate::ops::Operation;
+    use crate::phase::Awaiting;
     use crate::reaction::Aura;
     use crate::script::{Effect, Target, Value};
+    use crate::setup::DuelMode;
     use crate::state::Duel;
-    use crate::testing::{T0, TestCatalog, give_omni, in_main, pass_round, run, set_hp};
+    use crate::testing::{
+        T0, TestCatalog, give_omni, in_main, pass_round, run, set_hp, setup, started, to_main,
+    };
 
     use Element::{Anemo, Cryo, Dendro, Electro, Geo, Hydro, Pyro};
 
@@ -479,6 +500,242 @@ mod tests {
             catalog.script(SkillId(77)).unwrap().name,
             "Effect_Fix_Paimon_8"
         );
+    }
+
+    /// The 7.2 mode cards of Practice and Reinforcements, on their 7.2 skill ids.
+    const PRACTICE: u32 = 510_201;
+    const PRACTICE_PER_CHARACTER: u32 = 510_202;
+    const REINFORCEMENTS: u32 = 510_301;
+    /// An event of three unaligned dice dealing Physical 1.
+    const PRICEY_EVENT: u32 = 330_300;
+    /// A Talent card of three Cryo dice, for the Cryo character in slot 0.
+    const TALENT: u32 = 211_011;
+
+    fn heated_battle_modes() -> CardCatalog {
+        let rule = |catalog: TestCatalog, skill: u32| {
+            let script = format!("Card_Rule_{skill}");
+            catalog.skill(skill, &script, SkillTag::Passive, &[], 0)
+        };
+        let catalog = CardCatalog::for_tests();
+        let catalog =
+            rule(catalog, 5_102_011).card(PRACTICE, GcgCardType::OnStage, &[], &[5_102_011]);
+        let catalog = rule(catalog, 5_102_021).card(
+            PRACTICE_PER_CHARACTER,
+            GcgCardType::State,
+            &[],
+            &[5_102_021],
+        );
+        let catalog = rule(rule(catalog, 5_103_011), 5_103_012).card(
+            REINFORCEMENTS,
+            GcgCardType::OnStage,
+            &[],
+            &[5_103_011, 5_103_012],
+        );
+
+        catalog
+            .card(
+                PRICEY_EVENT,
+                GcgCardType::Event,
+                &[(CostKind::Unaligned, 3)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .card(
+                TALENT,
+                GcgCardType::Modify,
+                &[(CostKind::Element(Cryo), 3)],
+                &[],
+            )
+            .tags(TALENT, &["GCG_TAG_TALENT"])
+            .build()
+    }
+
+    fn practice() -> DuelMode {
+        DuelMode {
+            combat_statuses: vec![CardId(PRACTICE)],
+            character_statuses: vec![CardId(PRACTICE_PER_CHARACTER)],
+            skip_reroll: false,
+        }
+    }
+
+    fn reinforcements() -> DuelMode {
+        DuelMode {
+            combat_statuses: vec![CardId(REINFORCEMENTS)],
+            ..DuelMode::default()
+        }
+    }
+
+    /// A's turn in round 1 of a duel of `mode`, A holding eight Omni dice.
+    fn in_mode(catalog: &CardCatalog, mode: DuelMode) -> Duel {
+        let mut setup = setup();
+        setup.mode = mode;
+        let mut duel = started(catalog, setup, 1);
+        to_main(catalog, &mut duel, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+
+        duel
+    }
+
+    fn to_hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
+        let guid = duel.add_card(CardId(id), who, crate::state::Zone::Hand);
+        duel.fields[who.index()].hand.push(guid);
+
+        guid
+    }
+
+    fn dice(count: u32) -> Vec<u32> {
+        (0..count).collect()
+    }
+
+    fn play(card: CardGuid, paid: u32, targets: Vec<CardGuid>) -> Operation {
+        Operation::PlayCard {
+            card,
+            dice: dice(paid),
+            targets,
+            replace: None,
+        }
+    }
+
+    /// A's active character's Normal Attack, whose skill id is the test character's id then 1.
+    fn attack(duel: &Duel, paid: u32) -> Operation {
+        let active = duel.active(Controller::A).unwrap();
+        let character = duel.card(active).unwrap().id.0;
+
+        Operation::Attack {
+            skill: SkillId(character * 10 + 1),
+            dice: dice(paid),
+        }
+    }
+
+    fn select(duel: &Duel, who: Controller, slot: usize, paid: u32) -> Operation {
+        Operation::SelectOnStage {
+            character: duel.field(who).characters[slot],
+            dice: dice(paid),
+        }
+    }
+
+    #[test]
+    fn practice_takes_two_dice_off_the_first_card_each_round() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, practice());
+        let [first, second] = [(); 2].map(|()| to_hand(&mut duel, Controller::A, PRICEY_EVENT));
+
+        duel.apply(&catalog, Controller::A, play(first, 1, Vec::new()), T0)
+            .unwrap();
+        let second_at_one = duel.apply(&catalog, Controller::A, play(second, 1, Vec::new()), T0);
+        duel.apply(&catalog, Controller::A, play(second, 3, Vec::new()), T0)
+            .unwrap();
+        pass_round(&catalog, &mut duel);
+        give_omni(&mut duel, Controller::A, 8);
+        let next_round = to_hand(&mut duel, Controller::A, PRICEY_EVENT);
+        let next_round_at_one =
+            duel.apply(&catalog, Controller::A, play(next_round, 1, Vec::new()), T0);
+
+        assert!(second_at_one.is_err());
+        assert!(next_round_at_one.is_ok());
+    }
+
+    #[test]
+    fn each_character_s_first_skill_each_round_costs_one_less() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, practice());
+
+        duel.apply(&catalog, Controller::A, attack(&duel, 2), T0)
+            .unwrap();
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        let again_at_two = duel.apply(&catalog, Controller::A, attack(&duel, 2), T0);
+        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+            .unwrap();
+        let switch = select(&duel, Controller::A, 1, 1);
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+        let other_at_two = duel.apply(&catalog, Controller::A, attack(&duel, 2), T0);
+
+        assert!(again_at_two.is_err());
+        assert!(other_at_two.is_ok());
+    }
+
+    #[test]
+    fn a_talent_card_takes_one_from_its_character_and_two_from_the_round() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, practice());
+        let active = duel.active(Controller::A).unwrap();
+        let talent = to_hand(&mut duel, Controller::A, TALENT);
+
+        duel.apply(&catalog, Controller::A, play(talent, 0, vec![active]), T0)
+            .unwrap();
+        let attack_at_two = duel.apply(&catalog, Controller::A, attack(&duel, 2), T0);
+
+        assert!(attack_at_two.is_err());
+        assert_eq!(duel.character(active).unwrap().attachments.len(), 2);
+    }
+
+    #[test]
+    fn reinforcements_makes_every_switch_a_fast_action() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, reinforcements());
+
+        for slot in [1, 2, 0] {
+            let switch = select(&duel, Controller::A, slot, 1);
+            duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+            assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+            assert_eq!(duel.field(Controller::A).active, Some(slot));
+        }
+    }
+
+    #[test]
+    fn defeating_an_opposing_character_with_a_combat_action_keeps_the_turn() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, reinforcements());
+        let b = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, b, 1);
+
+        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+            .unwrap();
+        let next = select(&duel, Controller::B, 1, 0);
+        duel.apply(&catalog, Controller::B, next, T0).unwrap();
+        let after_defeat = duel.awaiting().clone();
+        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+            .unwrap();
+
+        assert_eq!(after_defeat, Awaiting::Action { who: Controller::A });
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
+    fn a_defeat_by_a_fast_action_keeps_no_extra_turn() {
+        let catalog = heated_battle_modes();
+        let mut duel = in_mode(&catalog, reinforcements());
+        let b = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, b, 1);
+        let event = to_hand(&mut duel, Controller::A, TestCatalog::EVENT.0);
+
+        duel.apply(&catalog, Controller::A, play(event, 1, Vec::new()), T0)
+            .unwrap();
+        let next = select(&duel, Controller::B, 1, 0);
+        duel.apply(&catalog, Controller::B, next, T0).unwrap();
+        duel.apply(&catalog, Controller::A, attack(&duel, 3), T0)
+            .unwrap();
+
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
+    fn the_test_pack_s_practice_and_reinforcements_cards_run_on_the_builtins() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            return;
+        };
+        let pack = PackDir::open(&ResourcesConfig {
+            path: PathBuf::from(path),
+        })
+        .unwrap();
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        for card in [PRACTICE, PRACTICE_PER_CHARACTER, REINFORCEMENTS] {
+            assert!(catalog.is_playable(CardId(card)), "{card}");
+        }
     }
 
     #[test]

@@ -31,8 +31,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   runtime.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
   their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and
-  Omnipotent Guide's `Effect_Fix_Paimon_8`, loaded for any skill row naming one the pack lacks; a
-  test per reaction from the rule text.
+  the Heated Battle Mode rules (`Effect_Fix_Paimon_8`, Practice's and Reinforcements'
+  `Card_Rule_*`), loaded for any skill row naming one the pack lacks; a test per rule from its text.
 - `src/builtin/`: One script per `skillJson`, in the `Server/Gcg/Skill/` schema.
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
