@@ -2631,3 +2631,6 @@ proves:
   - `is_gcg_pve_mode_open` is sent true. Client recovery: the settle row callback is
     bounds-safe for a win with more affixes than the best (under "PvE activity").
     In-game: GCG-103's settle check now expects the first win's rows, not run.
+- [11-29-2026] (14:30:00) L28-5: the arena schedule request is 28600 (009, same date), so the
+  page's request reaches `on_schedule_info` and its 27786 carries `detail_info`; the 11-26 entry's
+  26854 is the replay list request. No server change. GCG-102's page check is fixed for rerun.

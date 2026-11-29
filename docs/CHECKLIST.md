@@ -244,6 +244,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the 7.2 client shows it only while activity 5269's detail carries its bool at 4, which the
   server never sent. The detail now carries it, `is_reliquary_reward_open`, true while 5269 is
   opening (083, 11-29 L28-6 entry). Tests: FUT-12.
+- [ ] **L28-5** (fixed for rerun) The card game arena page said "This event has finished": its
+  schedule request is 28600, not 26854 (the replay list request), so the server never decoded it
+  and no 27786 reply filled the page. v72 now maps `GCGGetArenaScheduleInfoReq` to 28600 (009,
+  074, 11-29 L28-5 entries). Tests: GCG-102.
 
 ## 2. Unbuilt work
 
