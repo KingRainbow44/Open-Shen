@@ -1381,8 +1381,8 @@ pub enum ClientGadgetLife { UntilDestroyed, ByOwner }
 /// Official `GadgetClientComp`'s copy of the create, only echoed back in `ClientGadgetInfo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClientGadgetEcho { pub target: Option<EntityId>, pub targets: Vec<EntityId>,
-                              pub camp_id: u32, pub camp_type: u32, pub async_load: bool,
-                              pub peer_id_from_player: bool }
+                              pub lock_points: Vec<u32>, pub camp_id: u32, pub camp_type: u32,
+                              pub async_load: bool, pub peer_id_from_player: bool }
 impl ClientGadgetEcho {
     fn from_create(notify: &EvtCreateGadgetNotify) -> Self;
     pub(crate) fn info(&self, owner_entity_id: u32) -> ClientGadgetInfo;
@@ -1422,7 +1422,9 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's players (official). The
    prop owner is looked up the same way and kept, and `ClientGadgetEcho` keeps what official
    `GadgetClientComp` copies for the appear: `target_entity_id`, `target_entity_id_list`,
-   `camp_id`, `camp_type`, `is_async_load` and `is_peer_id_from_player`.
+   `camp_id`, `camp_type`, `is_async_load` and `is_peer_id_from_player`, and
+   `target_lock_point_index_list` (agent), which official 3.4's `ClientGadgetInfo` lacks and the
+   7.2 one carries at 9 under the create field's obfuscated name (009).
    The 7.2 create carries `is_true_life_time_by_owner` at 1817, which the client sets whenever
    its `life_by_owner_type` (126) is `V2` or `V3` (009); official 3.4 reads only the bool, so
    the type is not read.
@@ -1446,16 +1448,15 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    `vision_level`. The holder is the sender, unless an owner was found that is not an avatar and
    `is_peer_id_from_player` (7.2: 914, 009) is unset: then the player holding the owner's
    authority (official `createClientGadget`), the sender while the owner has no holder (agent;
-   official sets the owner's peer, 0 without one). Official `notifyEntityAppear` adds a client-created entity to every viewer's
-   view, the creator's included, and leaves only the creator, whose client already shows it, out of
-   the appear (`VisionContext.exclude_uid`); the appear carries `SceneGadgetInfo.client_gadget` with
-   the owner and target ids and the peer flag (official `GadgetClientComp::toClient`; camp, guid
-   and async load are unmapped in the 7.2 create and stay 0). Combat and ability entries about the gadget
-   the appear (`VisionContext.exclude_uid`); the appear carries `SceneGadgetInfo.client_gadget`
-   (official `GadgetClientComp::toClient`): the owner's entity id, then the echo's target,
-   targets, camp id and type, async load and peer flag; `guid` is never sent. The 7.2 create maps
-   all but async load (009), which stays false. Combat and ability entries about the gadget
-   reach its viewers, the creator included, and a server-side despawn sends them all the disappear.
+   official sets the owner's peer, 0 without one). Official `notifyEntityAppear` adds a
+   client-created entity to every viewer's view, the creator's included, and leaves only the
+   creator, whose client already shows it, out of the appear (`VisionContext.exclude_uid`); the
+   appear carries `SceneGadgetInfo.client_gadget` (official `GadgetClientComp::toClient`): the
+   owner's entity id, then the echo's target, targets, lock points, camp id and type, async load
+   and peer flag; `guid` is never sent. The 7.2 create maps all but async load (009), which stays
+   false. Its Beyond pair at 2006 and 2028 (`ClientGadgetInfo` 10 and 11 in 7.2) has no base name
+   and stays unmapped. Combat and ability entries about the gadget reach its viewers, the creator
+   included, and a server-side despawn sends them all the disappear.
    Under `sight_group_with_owner` with an owner found, the gadget joins the owner's sight group
    (official `getOrCreateSightGroup`): `Visibility::WithOwner(owner)`, or the owner's own root when
    the owner is itself a member, so it is seen exactly while the group's owner is. The 7.2 create
@@ -2169,6 +2170,7 @@ Unit tests:
   `a_by_owner_client_gadget_dies_with_its_owner`,
   `a_hit_from_an_avatars_client_gadget_credits_its_player`,
   `a_client_gadget_appears_to_every_viewer_but_its_creator`,
+  `a_late_guest_sees_the_creates_lock_points_in_the_appear`,
   `a_client_gadgets_move_and_despawn_reach_its_creators_partner`,
   `a_destroy_for_a_gadget_already_gone_is_still_forwarded`,
   `a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once`,
@@ -3969,3 +3971,12 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `KKIEMHEJMHG` (17 post-3.4 summons) or a bool no row sets can be either flag. Only an official
   spawn tells, so the gap moves to `079#summon-drop-and-elite-flags`. Behaviour unchanged: no 7.2
   summon drops or is elite, which every paired row agrees with.
+- [11-29-2026] (07:35:43) WLD-258 on `feat/world-gadget-client-gadget-fields`: `ClientGadgetEcho`
+  keeps the create's `target_lock_point_index_list` (7.2: 763) and the appear sends it as
+  `ClientGadgetInfo` 9, which official 3.4's info lacks (agent: the 7.2 client gives both the same
+  obfuscated name; 009). The create's 2006 and 2028 (`ClientGadgetInfo` 10 and 11, Beyond) have no
+  base name and are not kept. Test `a_late_guest_sees_the_creates_lock_points_in_the_appear`, seen
+  failing first. The guest charged shot and hilichurl arrow checks are unticked until rerun (a
+  monster aiming at an avatar may set a lock point); the skill gadget check and WLD-261's
+  Columbina field check stay ticked, as their creates carry no 763 and their appear bytes are
+  unchanged. The new check runs with the guest already in the scene, which the same `info` serves.

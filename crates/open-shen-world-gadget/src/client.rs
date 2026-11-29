@@ -56,6 +56,8 @@ pub enum ClientGadgetLife {
 pub struct ClientGadgetEcho {
     pub target: Option<EntityId>,
     pub targets: Vec<EntityId>,
+    /// Not in official 3.4's copy; its `ClientGadgetInfo` had no lock points.
+    pub lock_points: Vec<u32>,
     pub camp_id: u32,
     pub camp_type: u32,
     pub async_load: bool,
@@ -72,6 +74,7 @@ impl ClientGadgetEcho {
                 .iter()
                 .map(|raw| EntityId::from_raw(*raw))
                 .collect(),
+            lock_points: notify.target_lock_point_index_list.clone(),
             camp_id: notify.camp_id,
             camp_type: notify.camp_type,
             async_load: notify.is_async_load,
@@ -89,6 +92,7 @@ impl ClientGadgetEcho {
             async_load: self.async_load,
             is_peer_id_from_player: self.peer_id_from_player,
             target_entity_id_list: self.targets.iter().map(|id| id.raw()).collect(),
+            target_lock_point_index_list: self.lock_points.clone(),
             ..ClientGadgetInfo::default()
         }
     }
@@ -778,6 +782,34 @@ mod tests {
             gadget.content,
             Some(scene_gadget_info::Content::ClientGadget(client))
         );
+    }
+
+    #[test]
+    fn a_late_guest_sees_the_creates_lock_points_in_the_appear() {
+        let mut field = field();
+        let mut aimed = field.arrow(ARROW);
+        aimed.target_lock_point_index_list = vec![1, 3];
+
+        field.harness.notify(OWNER, aimed);
+        field.harness.add_guest();
+        field.harness.sent_kinds();
+
+        field.harness.enter(GUEST, field.scene, AT);
+
+        let appeared = field.harness.sent::<SceneEntityAppearNotify>();
+        let arrow = appeared
+            .iter()
+            .filter(|(to, _)| *to == Recipient::Player(GUEST))
+            .flat_map(|(_, notify)| &notify.entity_list)
+            .find(|info| info.entity_id == ARROW)
+            .expect("the guest sees the arrow appear");
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = &arrow.entity else {
+            panic!("the arrow appears as no gadget: {arrow:?}");
+        };
+        let Some(scene_gadget_info::Content::ClientGadget(client)) = &gadget.content else {
+            panic!("the arrow appears as no client gadget: {gadget:?}");
+        };
+        assert_eq!(client.target_lock_point_index_list, [1, 3]);
     }
 
     #[test]

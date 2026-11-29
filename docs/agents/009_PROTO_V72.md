@@ -6393,3 +6393,25 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Batch 29 resumes at `AttackResult` 905 against 1564, then `SceneTeamAvatar` 549 against 15,
     `FriendBrief` 12, 14 and 16, `OnlinePlayerInfo` 8 against 15, `GetPlayerTokenRsp` 658,
     `HomeLimitedShopInfo`'s three times and `TeamMoonPhaseChangeNotify` 11.
+- [11-29-2026] (07:35:43) `feat/world-gadget-client-gadget-fields`, static, 7.2 client:
+  `EvtCreateGadgetNotify` gains `target_lock_point_index_list` 763 (048). The 3100 class's static
+  constructor (0x1507751B0) builds its two packed uint32 list codecs with tags 0x17DA (763) and
+  0x1802 (768, `target_entity_id_list`); `ClientGadgetInfo`'s (0x147561730) are 0x42 (8) and 0x4A
+  (9). The version dump gives 763 the obfuscated name of `ClientGadgetInfo` 9 and no other field,
+  and AstaPS names 763 the same. The class's writer (0x1507751F0) emits every field at the number
+  the dump gives it: the messages 1496 and 2006 and the scalars 6, 11, 762, 1255, 1480, 1945 and
+  2028 among them. No reader of either list was reached. Golden tests
+  `v72_evt_create_gadget_notify_carries_the_lock_points_at_763` (seen failing first) and
+  `v72_client_gadget_info_carries_the_lock_points_at_9` (already mapped, now pinned).
+  - Not mapped, no base name: the create's 2006 and 2028 share their obfuscated names only with
+    `ClientGadgetInfo` 10 and 11 and with Beyond messages that have no base name (10's type is a
+    pair of the official, custom or sub-blueprint source enum and a uint32), so neither message
+    gains them; an Open Shen name needs a client reader first.
+  - Not mapped, no reader: 762, 1255, 1480 and 1496 share their obfuscated names with
+    `ServantInfo.born_slot_index`, `SceneMonsterInfo.init_pose_id`, `AbilityIdentifier.local_id`
+    and `AbilityAppliedAbility.ability_name`, but base's create has none of them (official 3.4's
+    neither) and the server reads none; a forwarded create keeps them as 7.2 unknown fields.
+  - Not mapped, no name: 6 and 1945 are uint32s the dump leaves obfuscated (6's name occurs only
+    here, 1945's only on other unnamed fields; AstaPS has 1945 unnamed and no 6), and 11 is the
+    bool the 11-26 entries took for async load, which nothing here reads. All three stay 7.2
+    unknown fields.

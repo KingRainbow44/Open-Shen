@@ -4521,8 +4521,11 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
 - [x] **WLD-258** Client-announced gadgets (arrows, bullets, fields from `EvtCreateGadgetNotify`)
   spawn under the client's id, appear to every viewer but their creator, and only the creator
   destroys them (`EvtDestroyGadgetNotify`); leaving the scene or a by-owner owner's death removes
-  them.
-  - unit-tested: world-gadget `a_client_gadget_keeps_the_clients_entity_id`,
+  them. The appear echoes the create's target lock points (7.2: create 763, info 9).
+  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_lock_points_at_763`,
+    `v72_client_gadget_info_carries_the_lock_points_at_9`; world-gadget
+    `a_late_guest_sees_the_creates_lock_points_in_the_appear`,
+    `a_client_gadget_keeps_the_clients_entity_id`,
     `a_client_gadget_appears_to_every_viewer_but_its_creator`,
     `entries_about_a_client_gadget_to_all_reach_its_creator_too`,
     `a_client_gadgets_move_and_despawn_reach_its_creators_partner`,
@@ -4533,10 +4536,15 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_force_clean_members_client_gadget_is_its_sub_entity`
   - [x] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner sees
     the gadget and it vanishes when it expires.
-  - [x] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
+  - [ ] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
-  - [x] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
+  - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
+  - [ ] **In-game:** in co-op, with the guest beside the host, the host's client creates a gadget
+    with lock points (a hilichurl archer's arrow at an avatar, or the host's charged aimed shot at
+    a monster's weak point) whose `EvtCreateGadgetNotify` the gate trace shows with a non-empty
+    `target_lock_point_index_list`; the guest's `SceneEntityAppearNotify` for it carries the same
+    list in `client_gadget`, and the guest sees the gadget where the host does.
 - [x] **WLD-371** A client gadget a monster fires in a room scene lands in its room and lives by its
   owner as the client says.
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_room_at_1`,
