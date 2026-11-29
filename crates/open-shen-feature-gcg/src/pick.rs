@@ -433,8 +433,7 @@ impl PickDraft {
 
     /// The current round as the client takes it, the last one once finished; `cur_uid` 0 for both.
     fn round_info(&self) -> GCGPickRoundInfo {
-        let round = self.current().or_else(|| self.rounds.last());
-        let round = round.copied().unwrap_or_default();
+        let round = self.shown_round();
         let players = self.seats.iter().map(|seat| GCGPickPlayerInfo {
             uid: seat.uid.0,
             pick_list: seat.picks.clone(),
@@ -442,9 +441,7 @@ impl PickDraft {
         });
         let turn = turn_seat(round.picker);
         let cur_uid = turn.map_or(BOTH_PICK, |seat| self.seats[seat].uid);
-        let mut cur_pick_list =
-            turn.map_or_else(Vec::new, |seat| self.seats[seat].selected.clone());
-        cur_pick_list.resize(size(round.pick_num), 0);
+        let cur_pick_list = self.tentative(&round, turn);
 
         GCGPickRoundInfo {
             player_pick_info_list: players.collect(),
@@ -455,6 +452,25 @@ impl PickDraft {
             expire_time: self.expire_at.unwrap_or_default(),
             ..GCGPickRoundInfo::default()
         }
+    }
+
+    /// The round's tentative list `uid`'s client shows: its own in a `both` round.
+    fn held_list(&self, uid: Uid) -> Vec<u32> {
+        let round = self.shown_round();
+        let own = self.seats.iter().position(|seat| seat.uid == uid);
+        self.tentative(&round, turn_seat(round.picker).or(own))
+    }
+
+    fn shown_round(&self) -> GcgPickRoundRow {
+        let round = self.current().or_else(|| self.rounds.last());
+        round.copied().unwrap_or_default()
+    }
+
+    /// The seat's choice padded with empty slots to the round's pick number, all empty for none.
+    fn tentative(&self, round: &GcgPickRoundRow, seat: Option<usize>) -> Vec<u32> {
+        let mut list = seat.map_or_else(Vec::new, |seat| self.seats[seat].selected.clone());
+        list.resize(size(round.pick_num), 0);
+        list
     }
 
     fn current(&self) -> Option<&GcgPickRoundRow> {
@@ -671,7 +687,7 @@ pub(crate) fn in_draft(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some()
 }
 
-/// A refusal carries the round's tentative list as held, which the 7.2 client puts back.
+/// A refusal carries the requester's tentative list as held, which the 7.2 client puts back.
 pub(crate) fn on_select(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -686,7 +702,7 @@ pub(crate) fn on_select(
         .expect("room_of found the room");
     if let Err(error) = state.draft.select(ctx.uid, &req.pick_list) {
         refused(ctx.uid, "select", &error);
-        return select_rsp(error.retcode(), state.draft.round_info().cur_pick_list);
+        return select_rsp(error.retcode(), state.draft.held_list(ctx.uid));
     }
 
     let others: Vec<Uid> = humans(&state.draft).filter(|&uid| uid != ctx.uid).collect();
@@ -1111,6 +1127,21 @@ mod tests {
         assert!(draft.is_finished());
         assert_eq!(draft.picks(PLAYER), [11, 16]);
         assert_eq!(draft.picks(RIVAL), [12, 13, 14]);
+    }
+
+    #[test]
+    fn the_held_list_is_the_picker_s_or_in_a_both_round_the_requester_s_own() {
+        let mut draft = human_draft();
+        let mut rng = rng();
+        draft.select(PLAYER, &[11]).unwrap();
+
+        assert_eq!(draft.held_list(RIVAL), [11]);
+        draft.confirm(PLAYER, &[11], NOW_S, &mut rng).unwrap();
+        draft.confirm(RIVAL, &[12, 13], NOW_S, &mut rng).unwrap();
+        draft.select(PLAYER, &[14]).unwrap();
+
+        assert_eq!(draft.held_list(PLAYER), [14]);
+        assert_eq!(draft.held_list(RIVAL), [0]);
     }
 
     #[test]
