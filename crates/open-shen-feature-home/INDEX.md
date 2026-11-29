@@ -14,13 +14,17 @@ is 052's.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_home`.
 - `proto/save.proto`: Save message `HomeCompBin` and its parts; pinned by `proto/schema.lock`.
 - `src/blueprint.rs`: `Blueprints` (filled slots with their `Placement`, `CopyOption` and
-  `SlotOrigin`, and the `FriendCopyOption`), the slot list from the slot table, create (the
-  layout check this side can read, a friend's home refused), slot option, delete (a saved slot
-  only locally), search (`LastSearch`), save to slot (the first empty slot keeps the searched
-  code) and `preview`
-  (called by the game's seam with `PreviewHome`), each answered from `on_blueprint_reply` after
-  the game's `BlueprintCall`; the friend option (own home, sent to the whole home), the owner's
-  apply answer (`FAIL`: no apply can wait on 7.2) and `notify_info` (the home owner's option).
+  `SlotOrigin`, and the `FriendCopyOption`), the slot list from the slot table, create (called
+  by the game's seam with `CreateHome`: the layout check this side can read, in a friend's realm
+  the home's option and realm, every answer there followed by the agreed
+  `PlayerApplyCreateBlueprintResultNotify`), slot option, delete (a saved slot only locally),
+  search (`LastSearch`), save to slot (the first empty slot keeps the searched code) and
+  `preview` (called by the game's seam with `PreviewHome`), each answered from
+  `on_blueprint_reply` after the game's `BlueprintCall`; the friend option (own home, kept by the
+  home as `HomeFriendCopy` with `keep_home_option`, sent to the whole home), the owner-confirm
+  apply (`WaitingApply`, the ask to an owner elsewhere as `AwayOwnerCall`, `owner_unreachable`,
+  the owner's answer here or relayed with `on_apply_result_away`, the 10 s run-out with
+  `ran_out_away`, `on_leaving`) and `notify_info` (the home's option).
 - `src/companion.rs`: `Companions`, `HomeAvatarTalkReq` (a deployed companion only), reward
   events keyed by order and served highest first with the suite's guid,
   `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).
@@ -48,7 +52,8 @@ is 052's.
   `GetFurnitureCurModuleArrangeCountReq`), `basic_info`, `comfort_info` and `mark_points` (the
   realm map `on_owner_left` kept) for a player outside the home; `on_companion_costume` dresses a
   companion in the kept map and sends it (official `modifySnapShotAvatarCostume`).
-- `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
+- `src/testing.rs`: Test-only `Harness` over a hand-built home pack, with `join` and `leave` for
+  a second player and `outbound` (every packet with its recipient).
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
 - `src/unlock.rs`: `HomeUnlock` (with the home scenes entered and their blocks granted, filled by
