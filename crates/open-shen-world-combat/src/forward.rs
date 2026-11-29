@@ -181,6 +181,7 @@ fn on_massive_element_op(
         return;
     };
     let Ok(mut scene_entity) = world.get_entity_mut(scene) else {
+        debug!("element op from {} names a missing scene, dropped", ctx.uid);
         return;
     };
 
