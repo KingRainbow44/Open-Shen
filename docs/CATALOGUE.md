@@ -11799,11 +11799,10 @@ Crates: feature-home (`wood.rs`). Plans: 075. Milestone: M8.
 ### 11.15 Home galleries and group records
 Crates: world-home (`handlers.rs`, `groups.rs`, `records.rs`, `galleries.rs`), script-world-home. Plans: 052, 051, 053. Milestone: M8.
 
-- [x] **HOM-79** A home gallery piece's record board (`HomeGetGroupRecordReq` 26657, `HomeClearGroupRecordReq` 25578) answers with no record and the group's record type (the naming piece's `groupRecordType`, 0 for a group no piece config names); outside a home both are refused, and only the owner clears.
-  - unit-tested: world-home `a_home_answers_no_group_record_of_type_none`, `the_record_type_is_the_naming_pieces_and_none_for_an_unknown_group`, `a_group_record_request_outside_a_home_world_is_refused`, `only_the_owner_clears_a_group_record`
+- [x] **HOM-79** A home gallery piece's record board (`HomeGetGroupRecordReq` 26657, `HomeClearGroupRecordReq` 25578) answers with the group's kept record, if any, and its record type (the naming piece's `groupRecordType`, 0 for a group no piece config names); outside a home both are refused, and only the owner clears.
+  - unit-tested: world-home `a_home_answers_no_group_record_of_type_none`, `a_get_answers_the_groups_record_and_type`, `the_record_type_is_the_naming_pieces_and_none_for_an_unknown_group`, `a_group_record_request_outside_a_home_world_is_refused`, `only_the_owner_clears_a_group_record`
   - [x] **In-game:** in the realm, open the record board of a placed home gallery piece (the racing track or the balloon range); the board opens empty, with no error.
 - [x] **HOM-80** Home block groups: group furniture (racing, balloon, stake, seek pieces) loads its home group from the home group set, so the placed piece and its gadget stand in the realm.
-  - blocked: server data (079 "Home furniture group configs")
   - [x] **In-game:** place the 'On the Pulse' gallery piece, save, leave edit mode; the piece stands in the realm and its record board opens.
   - [ ] **In-game:** with the 'On the Pulse' piece placed, enter edit mode, move it elsewhere and turn it, save and leave edit mode; the board and the balloon area stand at the new spot, and no gallery board stands at the realm's default gallery spot.
   - [x] **In-game:** enter a realm with no gallery piece placed; no gallery board or balloon area (gadgets 77307xxx) appears anywhere in the realm.
