@@ -6923,8 +6923,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `match_begin_time` nor `estimate_match_cost_time`, so every matching page counted from 0 and
   showed the wall clock.
   The parser (0x148F76C30) reads tag 72 (9) into 0x2C and tag 56 (7) into 0x38, which the match
-  module's handler (0x148DDCD30) stores at 0x3BC and 0x3CC. Each matching timer (0x14C7B9EF0,
-  0x14B8CF050, 0x153109030, 0x1535B9850) reads 0x3BC as Unix seconds, so 9 is the begin time;
-  7 is the estimate by elimination (6.5 and 7.0 shape, no reader of 0x3CC found). The message at
-  1126 (`BFLEIKJJMLD`, its uint32 at 0x18 copied into the module) stays unmapped. Overrides and
+  module's handler (0x148DDCD30) stores at 0x3BC and 0x3CC. The matching timers 0x14C7B9EF0,
+  0x14B8CF050 and 0x1535B9850 and the card game page's own timer (tick 0x151FFEEF0 calling
+  0x153F2BC10) read 0x3BC as Unix seconds, so 9 is the begin time (0x153109030 only stores the
+  server time minus the begin time as a float); 7 is the estimate by elimination (6.5 and 7.0
+  shape, no reader of 0x3CC found). The message at 1126 (`BFLEIKJJMLD`, its uint32 at 0x18 copied
+  into the module) stays unmapped. Overrides and
   golden `v72_player_match_info_notify_carries_the_begin_time_at_9_and_the_estimate_at_7`.
