@@ -1251,7 +1251,7 @@ Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
   - [x] **In-game:** send the server contact `quest-report --live`; the reply lists the main, startable and blocked counts. `quest-report --live --main 357` lists only 357's reasons.
 
 ### 1.43 Session, server and clock commands
-Crates: game (`console/`), admin, sdk. Plans: 034, 035. Milestones: M2, M6.
+Crates: game (`console/`), admin, sdk, player-core. Plans: 034, 035. Milestones: M2, M6.
 
 - [x] **ACC-236** `kick` drops the target to the login screen.
   - unit-tested: game `unlockmap_kick_and_list_take_no_arguments`
