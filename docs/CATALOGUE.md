@@ -12291,6 +12291,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - unit-tested: resources `the_rule_row_reads_its_turn_time_and_bonus_pools_from_the_7_2_keys`; gcg-engine `a_rule_row_with_a_turn_time_carries_its_timers_and_one_without_none`, `the_operators_timers_override_the_rule_rows_own`, `without_operator_timers_the_rule_rows_own_time_the_duel`
   - partial: the opening hands read `firstDrawNum` and `secondDrawNum` in an unconfirmed order (the 7.2 client reads neither, and both are 5 on every row)
   - [ ] **In-game:** with no `[multi.gcg.operation_timers]`, challenge another player to a duel (rule 1); each side's countdown runs out after 25 s plus what is left of the phase's pool (45 s more for the redraw), and a side that lets it run out gets the phase's default operation.
+  - [ ] **In-game:** with no `[multi.gcg.operation_timers]`, challenge another player to a duel (rule 1) and play into the Action Phase; the acting side's turn countdown shows and counts down, and at 0 (25 s plus what is left of the 60 s round pool) that side declares the round end, the rule's default.
   - [ ] **In-game:** with no `[multi.gcg.operation_timers]`, challenge a world card game NPC (rule 2); no countdown shows and nothing times out.
 - [x] **GCG-55** Statuses, combat statuses and summons with usages and round durations show their counts, which drop as they are used or each End phase, and leave at 0.
   - unit-tested: gcg-engine `a_created_cards_duration_counts_down_each_round_and_removes_it_at_zero`, `a_created_card_with_no_usage_left_leaves_play_at_once`

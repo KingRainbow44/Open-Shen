@@ -2634,3 +2634,17 @@ proves:
 - [11-29-2026] (14:30:00) L28-5: the arena schedule request is 28600 (009, same date), so the
   page's request reaches `on_schedule_info` and its 27786 carries `detail_info`; the 11-26 entry's
   26854 is the replay list request. No server change. GCG-102's page check is fixed for rerun.
+- [11-29-2026] (13:06:51) `fix/gcg-turn-timer`, H29-1 (no turn countdown, reported by the human):
+  - Every duel on the reporting account was against an NPC (weekly guests, tavern, world and
+    level challenges), and every NPC game row (`AI` and `PVE`) uses rule 2. Official 3.4's rule 2
+    has all operation times at 0, `GCGGameMode::init` copies the row's times without regard to
+    game type, and `GCGOperationTimer::tryStart` sends no `GCGMsgOpTimer` at a total of 0, so an
+    NPC duel shows no countdown as official.
+  - Client recovery: the 7.2 client's rule 2 row carries none of the timer or countdown display
+    keys (`clientShowCountDownTimes`, the progress bar keys), only rule 1 does, so nothing on the
+    client times an NPC turn. The countdown runs from `GCGMsgOpTimer` (op 1412) and
+    `GCGDuel.op_timer_list` (789), which the server fills; the UI reader was not traced, the 7.2
+    database having no symbols for it.
+  - Rule 1 (the default PvP game 10 an invite starts, and the festival modes) is timed by its row
+    since GCG-54; the only player duels in the logs ran on builds before that. No server change.
+    In-game: GCG-54 gained the Action Phase countdown check, not run.
