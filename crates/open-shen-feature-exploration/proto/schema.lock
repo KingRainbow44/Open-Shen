@@ -136,3 +136,4 @@ message TribeBin
   field 6 taken_parent_quests uint32 repeated
 message TribesCompBin
   field 1 tribes TribeBin repeated
+  field 2 taken_total_rewards uint32 repeated

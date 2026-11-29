@@ -99,6 +99,26 @@ impl Row for TribeEntranceRow {
     }
 }
 
+/// `ReputationCityTotalRewardExcelConfigData`: a city reward for tribes at their max level.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CityTotalRewardRow {
+    pub id: u32,
+    pub city_id: u32,
+    /// Tribes of the city at their max level the row needs.
+    #[serde(rename = "LLJPGFLHBBJ")]
+    pub finish_num: u32,
+    pub reward_id: RewardId,
+}
+
+impl Row for CityTotalRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `HuntingV2RegionExcelConfigData`: one Natlan bounty board slot.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -190,5 +210,17 @@ mod tests {
         assert!(donation.cond_vec.is_empty());
         assert_eq!((region.key(), region.city_id), (101, 6));
         assert_eq!(region.bundle_ids, [10001]);
+    }
+
+    #[test]
+    fn city_total_reward_rows_read_their_obfuscated_7_2_key() {
+        let row: CityTotalRewardRow = serde_json::from_str(
+            r#"{"KODFINONKBK": 33507, "LLJPGFLHBBJ": 6, "cityId": 6, "id": 6,
+                "rewardId": 2060006}"#,
+        )
+        .unwrap();
+
+        assert_eq!((row.key(), row.city_id, row.finish_num), (6, 6, 6));
+        assert_eq!(row.reward_id, RewardId(2060006));
     }
 }

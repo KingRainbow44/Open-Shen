@@ -665,15 +665,48 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
   - `max_level`: the 7.2 client counts a tribe as full when its level reaches the value (agent
     name, the field is obfuscated); its finished tribe count reads the same comparison, which
     `finish_num` already follows.
-  - The Natlan total reward (`ReputationCityTotalReward`, recovered 11-29, not built): the tribal
+  - The Natlan total reward (`ReputationCityTotalReward`, recovered 11-29): the tribal
     page sends `GetCityTribalReputationInfoReq` (5191, the city) on opening and reads
     `GetCityTribalReputationInfoRsp` (28423: the city's tribe simple infos, the taken total
     reward ids, the city, retcode). A row's claim button sends `TakeCityReputationTotalRewardReq`
     (26462, the city and the row id as `config_id`), answered by `TakeCityReputationTotalRewardRsp`
-    (4144, the same pair and a retcode), on which the client adds the id to its taken list. The
+    (4144, the same pair and a retcode); on retcode 0 the client adds the id to its taken list,
+    on any other it shows the retcode's text and keeps the row as it was (009, 11-29). The
     client shows a row claimable when it is not taken and the city's tribes at their max level
     number at least its `LLJPGFLHBBJ`; the refusal retcodes are server rules
     (`079#tribal-reputation-refusals-and-info-extras`).
+  - The total reward, built (FEA-315). The rows load as `CityTotalRewardRow` (`id`, `cityId`,
+    `LLJPGFLHBBJ` as `finish_num`, `rewardId`; optional, as `tribe_entrances`); `functionId` and
+    `KODFINONKBK` only steer the client's row display and are not read. Taken row ids live in
+    `TakenTotalRewards(BTreeSet<u32>)` on the player, every city's together, saved as the new
+    field 2 of `TribesCompBin`.
+
+    ```rust
+    pub fn take_total_reward(world: &mut World, player: Entity, city: CityId, config_id: u32)
+        -> Result<Vec<ItemCount>, Retcode>;
+    ```
+
+    - 5191: own world (`NOT_IN_SELF_SCENE`) and a city with tribe rows (`FAIL` otherwise, as
+      city reputation's info answers a city without a row; an agent pick, since 7203
+      `CITY_REPUTATION_NOT_OPEN_TRIBAL` may be official's answer and its request is unrecorded,
+      079), then one simple info per tribe of the city (the login notify's brief: tribe, level,
+      `max_level`, `is_open`) and the taken ids of the city's rows. The city is echoed on every answer.
+    - 26462, in this order: own world (`NOT_IN_SELF_SCENE`); a row with that id in that city
+      (`FAIL`, official 3.4's answer for a missing level row); not taken
+      (`CITY_REPUTATION_TOTAL_REWARD_TAKEN`, 7207); `finish_num(city)` at least the row's
+      `finish_num` (`CITY_REPUTATION_TOTAL_REWARD_NOT_REACH`, 7208); the bag check, then the id
+      is saved and the reward paid once. 4144 echoes the city and id with the retcode; it has no
+      item list. Agent picks: 7207 and 7208 are the 7.2 retcode enum's own names for the two
+      refusals (3.4 has neither, the 079 entry holds the official answer still wanted); the
+      taken check runs before the reach check, as 3.4's `takeLevelReward`; the reward reason is
+      `CITY_REPUTATION_LEVEL` with no item limit, as the tribal level claim (3.4 has no total
+      reward to copy).
+    - Not built: a city open check before the row check, as 3.4's `takeLevelReward` runs
+      `checkCityReputationOpen` first. Natlan has no `ReputationCity` row, so that check would
+      refuse every claim with `FAIL`.
+    - Not built: a claimable total row on the reputation map (`CITY_REPUTATION_REWARD_TYPE_TOTAL`);
+      nothing recovered says the 7.2 client reads it there, and its 4144 handler refreshes the
+      city's tribe red points itself (009, 11-29).
   - Unmapped and not sent: the info's sub-message at 213 (`is_open` and an unread uint32), its
     uint32 at 15, and `TribalReputationHuntInfo`'s uint32 at 4. Their meaning is server data, as
     are the requests the 7210 and 7203 refusals answer
@@ -1550,7 +1583,8 @@ Tribal packets are unnamed in the 7.2 schema; only their retcodes are (`TRIBAL_R
 7115 to 7119, 7201, 7202, 7210, and `CITY_REPUTATION_NOT_OPEN_TRIBAL`, 7203). Their names, cmd
 ids and fields are recovered from the 7.2 client (under `tribal`, Messages): in `on_request`,
 `GetTribalReputationInfoReq`, `TakeTribalReputationLevelRewardReq`,
-`TakeTribalReputationExploreRewardReq` and `TakeTribalReputationParentQuestReq`.
+`TakeTribalReputationExploreRewardReq`, `TakeTribalReputationParentQuestReq`,
+`GetCityTribalReputationInfoReq` and `TakeCityReputationTotalRewardReq`.
 
 Login burst (031), owner's own world, each through `login_notify` at 100 times the official
 component's construction index: `PlayerInvestigationAllInfoNotify` (2200), `BlossomBriefInfoNotify`
@@ -1584,7 +1618,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)) |
 | `CONST_VALUE_FISHING` | 048's fish pool | `[10, 10, 30, 50, 1]`, slot order an agent pick (048's "Fish pools") |
 | `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (Tasks) |
-| `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6, the tribes at max level a row needs); the claim is recovered and not built (Tasks) |
+| `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6, the tribes at max level a row needs, read as `finish_num`); optional; the claim is built (FEA-315) |
 | `ConstValueExcelConfigData` | reputation, hunting, routine | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3), `CONST_VALUE_HUNTING_REVISE_LEVEL`, `CONST_VALUE_SNOW_MOUNTAIN_ROUTINE` (tag 209, two tagged routines) |
 | scene group scripts for the groups above | all | 7.1-era Lua (019), so 7.2-only groups are missing; stages 2 and 3 are built on them and the pack validation reports each group whose script is missing |
 
@@ -1650,8 +1684,13 @@ Unit tests per module:
   `every_exp_change_notifies_the_level_exp_and_the_level_before`,
   `the_level_claim_echoes_its_tribe_and_level`,
   `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`,
-  `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; 009's golden
-  `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`.
+  `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`,
+  `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`,
+  `an_unknown_total_reward_or_one_of_another_city_is_refused`,
+  `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`,
+  `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`; 009's goldens
+  `v72_tribal_reputation_maps_its_info_brief_exp_and_claims` and
+  `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`.
 - `request.rs`: `requests_refresh_once_per_week`, `a_request_without_quest_data_is_never_offered`,
   `the_draw_leaves_out_the_history`, `a_new_request_group_clears_the_history`,
   `the_accept_limit_counts_every_accepted_request_finished_or_not`,
@@ -1713,7 +1752,7 @@ Unit tests per module:
 - `persist.rs`: a round trip per module, `only_blossoms_and_area_points_belong_to_the_world_owner`.
 - resources: `the_obfuscated_type_field_reads_as_the_collection_type`,
   `routine_rows_read_their_7_2_keys`, `hunting_rows_read_their_7_2_keys`,
-  `tribe_rows_read_their_7_2_keys`.
+  `tribe_rows_read_their_7_2_keys`, `city_total_reward_rows_read_their_obfuscated_7_2_key`.
 
 In-game checks live in `docs/CATALOGUE.md` (10.8 to 10.15, and 4.3 for the chest) under the
 feature each proves:
@@ -1722,7 +1761,7 @@ feature each proves:
 - `blossom.rs`: FEA-128, FEA-130, FEA-137; the chest's reload, WLD-238.
 - `offering.rs`: FEA-140, FEA-142.
 - `reputation.rs`: QST-36, FEA-306, FEA-307.
-- `tribal.rs`: FEA-169.
+- `tribal.rs`: FEA-169, FEA-315.
 - `hunting.rs`: FEA-308, FEA-164, FEA-166.
 - `investigation.rs`: FEA-304.
 - `routine.rs`: FEA-145.
@@ -1955,8 +1994,9 @@ feature each proves:
   `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`); each is built once recovered. The Natlan
   `ReputationCityTotalReward` rows' `LLJPGFLHBBJ` and the requests that read and claim them are
   recovered (Progress 11-29-2026 01:30:00).
-- [ ] The Natlan total reward: answer 5191 with the city's tribes and taken ids, and 26462 by the
-  recovered claim rule (FEA-315); tests first.
+- [x] The Natlan total reward: answer 5191 with the city's tribes and taken ids, and 26462 by the
+  recovered claim rule (FEA-315); tests first. Built (Progress 11-29-2026 01:50:00); the
+  refusal retcodes stay agent picks until 079's recording names the official ones.
 - [x] Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair
   (Progress 11-24-2026 13:38:50); `open_state.rs` resolves all twelve, and the
   `tribal_open_when_unresolved` switch is removed (Progress 11-24-2026 19:59:15).
@@ -2705,3 +2745,15 @@ None.
     looks its tribe up to), open that tribe's page, its reward dialog, its chapter page and its
     hunter, donation and explore entrances, and log the code address of every read; the code
     that reads each value names it.
+- [11-29-2026] (01:50:00) `feat/feature-exploration-city-total-reward` (FEA-315): the Natlan total
+  reward is answered (tribal, "The total reward, built"). `CityTotalRewardRow` loads the 7.2 rows
+  (optional), `TakenTotalRewards` holds the taken ids and saves as `TribesCompBin` field 2 (lock
+  blessed). 5191 answers the city's tribe briefs and its taken ids; 26462 refuses an unknown row
+  or one of another city (`FAIL`), a taken one (7207) and one the city's tribes at max level do
+  not reach (7208), then pays the row's reward once under `CITY_REPUTATION_LEVEL`. Agent picks:
+  the two retcodes, the check order and the reward reason (no 3.4 analogue); `079`'s entry keeps
+  the recording that would replace them. In-game check under FEA-315, not run.
+- [11-29-2026] (02:07:47) `feat/feature-exploration-city-total-reward` (FEA-315), review fixes:
+  the 7.2 client's 4144 handler marks a row taken only on retcode 0 (009), so the claim's refusals
+  keep echoing the id. 5191 keeps `FAIL` for a city with no tribe rows and 26462 runs no city open
+  check (Natlan has no `ReputationCity` row); both recorded under "The total reward, built".

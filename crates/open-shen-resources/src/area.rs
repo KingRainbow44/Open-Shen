@@ -94,8 +94,8 @@ use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
 use crate::excel::tribal::{
-    NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
-    TribeRow,
+    CityTotalRewardRow, NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow,
+    TribeQuestRow, TribeRow,
 };
 use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
@@ -257,6 +257,8 @@ const TRIBE_EXPLORE_EXCEL: &str = "ExcelBinOutput/TribalReputationExploreExcelCo
 const TRIBE_QUEST_EXCEL: &str = "ExcelBinOutput/TribalReputationQuestExcelConfigData.json";
 const TRIBE_ENTRANCE_EXCEL: &str = "ExcelBinOutput/TribalReputationEntranceExcelConfigData.json";
 const NATLAN_BOUNTY_REGION_EXCEL: &str = "ExcelBinOutput/HuntingV2RegionExcelConfigData.json";
+const CITY_TOTAL_REWARD_EXCEL: &str =
+    "ExcelBinOutput/ReputationCityTotalRewardExcelConfigData.json";
 const REVISE_LEVEL_GROW_EXCEL: &str = "ExcelBinOutput/ReviseLevelGrowExcelConfigData.json";
 const INVESTIGATION_EXCEL: &str = "ExcelBinOutput/InvestigationConfigData.json";
 const INVESTIGATION_TARGET_EXCEL: &str = "ExcelBinOutput/InvestigationTargetConfigData.json";
@@ -704,6 +706,8 @@ pub struct ExplorationTables {
     pub tribe_entrances: Table<TribeEntranceRow>,
     /// Optional, as no other table needs it.
     pub natlan_bounty_regions: Table<NatlanBountyRegionRow>,
+    /// Optional, as no other table needs it.
+    pub city_total_rewards: Table<CityTotalRewardRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1577,6 +1581,7 @@ impl ExplorationTables {
             tribe_quests: load.read_table(TRIBE_QUEST_EXCEL),
             tribe_entrances: load.optional_table(TRIBE_ENTRANCE_EXCEL),
             natlan_bounty_regions: load.optional_table(NATLAN_BOUNTY_REGION_EXCEL),
+            city_total_rewards: load.optional_table(CITY_TOTAL_REWARD_EXCEL),
         };
 
         load.finish(tables)
@@ -1626,6 +1631,7 @@ impl ExplorationTables {
             self.tribe_quests.len(),
             self.tribe_entrances.len(),
             self.natlan_bounty_regions.len(),
+            self.city_total_rewards.len(),
         ]
     }
 
