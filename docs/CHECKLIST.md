@@ -380,7 +380,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (2 tests): DUN-85
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (4 tests): DUN-30, DUN-31, DUN-32, DUN-89
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (3 tests): DUN-36, DUN-37, DUN-38
-- [ ] **DUN 8.11** Reward tree (statue) claims (2 tests): DUN-42, DUN-44
+- [ ] **DUN 8.11** Reward tree (statue) claims (3 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (8 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56
@@ -677,7 +677,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Death zone and regional play configs"): FEA-173, FEA-174, FEA-176, FEA-204, PLT-272
 - [ ] server data (079 "Distance check const slot order"): WLD-218
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252, WLD-254
-- [ ] server data (079 "Drop trees"): WLD-222, DUN-42
+- [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards"): ACC-204
 - [ ] server data (079 "Dungeon strengthen points"): DUN-41

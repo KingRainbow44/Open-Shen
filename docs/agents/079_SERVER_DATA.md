@@ -559,6 +559,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   85355500), 17 (5021, 85165500), 18 (5025, 85265500), 19 (4668, 85175500), 20 (4686, 85275500),
   21 (4690, 85375500) and 22 (4706, 85185500). The Stygian Onslaught claim without a drop row and
   the reward statue claim in those dungeons (DUN-42) both refuse with `FAIL`, charging nothing.
+- [11-29-2026] Pack wave60 seeds the statue drops of the 140 domains after 3.4 that had none
+  (the 11 above among them) as equal fallbacks: each copies the official 3.4 statue tree of the
+  same domain kind and level band, fills it from the domain's reward preview with equal weights,
+  and adds group rows for artifact sets 15027 to 15048. A recorded tree replaces the fallback.
+  Dungeon 5116 (a test domain) has a statue cost but statue drop 0 and stays without one.
 
 ### Chest drop tags
 
