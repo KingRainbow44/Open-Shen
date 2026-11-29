@@ -308,11 +308,7 @@ fn blueprint_entry(bin: BlueprintSlotBin) -> (BlueprintSlotId, BlueprintSlot) {
         placement,
         created_secs: bin.created_secs,
         copy: CopyOption::from_allowed(!bin.deny_copy),
-        origin: if bin.saved_from_other {
-            SlotOrigin::SavedFromOther
-        } else {
-            SlotOrigin::Published
-        },
+        origin: SlotOrigin::from_saved(bin.saved_from_other),
     };
     (BlueprintSlotId(bin.slot_id), filled)
 }

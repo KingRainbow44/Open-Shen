@@ -60,6 +60,16 @@ pub enum SlotOrigin {
     SavedFromOther,
 }
 
+impl SlotOrigin {
+    pub fn from_saved(saved: bool) -> Self {
+        if saved {
+            Self::SavedFromOther
+        } else {
+            Self::Published
+        }
+    }
+}
+
 /// Where a layout goes: the realm, its scene, and the exterior block, 0 for a room.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Placement {
@@ -421,9 +431,9 @@ fn option_answer(
 /// A saved slot holds the author's code, so only the slot goes; multi keeps the author's record.
 pub(crate) fn on_delete(world: &mut World, ctx: &HandlerCtx, req: HomeDeleteBlueprintReq) {
     let slot = BlueprintSlotId(req.slot_id);
-    let saved = blueprints(world, ctx.player)
-        .slots
-        .get(&slot)
+    let saved = world
+        .get::<Blueprints>(ctx.player)
+        .and_then(|saved| saved.slots.get(&slot))
         .map(|filled| filled.origin);
     match filled_code(world, ctx.player, slot) {
         Ok(_) if saved == Some(SlotOrigin::SavedFromOther) => {
