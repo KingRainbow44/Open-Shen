@@ -8,6 +8,7 @@ use open_shen_types::{DropId, ItemCount, ItemId, ItemLimitType, ItemType, UnixMi
 use tracing::debug;
 
 use super::ActionReason;
+use super::drop_count;
 use crate::basic::daily::{DailyRules, last_boundary, local_month, local_week};
 
 /// Official `item_limit_record_map_`: per limit type, what it handed out since its last refresh.
@@ -101,7 +102,7 @@ pub fn count_output(world: &mut World, player: Entity, items: &[ItemCount], limi
     });
 }
 
-/// Official `DropUtils::dropItems`: the roll at `level`, less each line `limit_drop` forbids.
+/// Official `DropUtils::dropItems`: the roll at `level`, none past its row's counts, filtered.
 pub fn roll_drop(
     world: &mut World,
     player: Entity,
@@ -115,6 +116,9 @@ pub fn roll_drop(
         let mut rng = world.resource_mut::<WorldRng>();
         drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound))?
     };
+    if !drop_count::check_and_record(world, player, drop, count, limit) {
+        return Ok(Vec::new());
+    }
 
     Ok(limit_drop(world, player, &rolled, limit))
 }

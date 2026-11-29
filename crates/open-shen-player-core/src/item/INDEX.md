@@ -24,6 +24,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   else cut to its stack room, an unknown id left out, no exceed notify) and
   `on_destroy_material`, whose response lists the returns with a count; `on_drop_item`, the
   `DropItemReq` handler, answers `SUCC` and drops nothing, as official.
+- `drop_count.rs`: Official `checkAndRecordBeforeDrop`, run by `roll_drop`: `DropCounts` (each
+  drop row's rolls today, ever and per activity type since one of its schedules began) against
+  the row's `DropCountLimits`, and `ActivityBeginTimes`, each activity type's calendar begins.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -109,12 +112,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
   row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line: such a
   line cut, the rest counted), `roll_drop` (official `DropUtils::dropItems`, every drop roll:
-  017's roll, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, each line
-  alone, a forbidden one left out, nothing counted) and `count_output`, each after the daily,
-  weekly or monthly refresh.
+  017's roll, nothing past its row's counts, then `limit_drop`, official
+  `checkOutputLimitAndModifyItemParamsOnDrop`, each line alone, a forbidden one left out,
+  nothing counted) and `count_output`, each after the daily, weekly or monthly refresh.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history, the cooldowns, the currency debt, the expiry batches, the owed delete returns and the
-  item limit counts; trial gear is not saved.
+  history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
+  item limit counts and the drop row counts; trial gear is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when

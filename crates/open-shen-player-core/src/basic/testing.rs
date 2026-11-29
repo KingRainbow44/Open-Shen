@@ -112,6 +112,10 @@ pub(crate) const GADGET_ITEM: ItemId = ItemId(100_225);
 /// A 7.2 chest material: `ITEM_USE_OPEN_RANDOM_CHEST` on drop 7000600, here two ores.
 pub(crate) const LOOT_CHEST: ItemId = ItemId(115_001);
 pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
+/// Made-up rows rolling one `ORE`: daily cap 1, history cap 2 and activity cap 1.
+pub(crate) const EVERYDAY_DROP: DropId = DropId(9_100_001);
+pub(crate) const HISTORY_DROP: DropId = DropId(9_100_002);
+pub(crate) const ACTIVITY_DROP: DropId = DropId(9_100_003);
 /// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
 /// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
@@ -440,8 +444,10 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         }],
         count_limits: DropCountLimits::default(),
     };
+    let mut drops = vec![loot, strongbox];
+    drops.extend(counted_drop_rows());
     pack.set_drops(DropTables {
-        drops: Table::from_rows("drops", vec![loot, strongbox]).unwrap(),
+        drops: Table::from_rows("drops", drops).unwrap(),
         rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
         ..DropTables::default()
     });
@@ -472,6 +478,30 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         item_limits: item_limits(),
     });
     pack
+}
+
+fn counted_drop_rows() -> Vec<DropRow> {
+    let row = |id, count_limits| DropRow {
+        id,
+        random_type: 1,
+        entries: vec![DropEntry {
+            id: ORE.0,
+            count: CountRange::Fixed(1),
+            weight: 10_000,
+        }],
+        count_limits,
+        ..DropRow::default()
+    };
+    let limits = |everyday, history, activity| DropCountLimits {
+        everyday,
+        history,
+        activity,
+    };
+    vec![
+        row(EVERYDAY_DROP, limits(Some(1), None, None)),
+        row(HISTORY_DROP, limits(None, Some(2), None)),
+        row(ACTIVITY_DROP, limits(None, None, Some(1))),
+    ]
 }
 
 fn item_limits() -> ItemLimits {

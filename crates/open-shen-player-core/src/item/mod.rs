@@ -3,6 +3,7 @@
 mod awaken;
 mod cooldown;
 mod destroy;
+mod drop_count;
 mod equipment;
 mod exchange;
 mod expire;
@@ -30,6 +31,7 @@ use tracing::warn;
 pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
 pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use destroy::{DestroyPlan, check_destroy, destroy, on_destroy_material};
+pub use drop_count::{ActivityBeginTimes, ActivityDropCounts, DropCounts};
 pub use equipment::{
     EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon,
     on_set_is_auto_unlock_specific_equip, set_lock, set_locks,

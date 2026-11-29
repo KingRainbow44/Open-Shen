@@ -2,18 +2,19 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_resources::ItemLimitKey;
-use open_shen_types::{Guid, ItemId, ItemLimitType, ItemType, UnixMillis};
+use open_shen_resources::{ItemLimitKey, NewActivityType, TypeName, TypeNamed};
+use open_shen_types::{DropId, Guid, ItemId, ItemLimitType, ItemType, UnixMillis};
 use tracing::{error, warn};
 
 use super::cooldown::ItemCooldowns;
+use super::drop_count::{ActivityDropCounts, DropCounts};
 use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
 use super::expire::{DeleteReturns, MaterialDeletes};
 use super::output_limit::{ItemLimitRecord, ItemLimitRecords};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
 use crate::proto::{
-    DeleteBatchesBin, ItemCompBin, ItemLimitCountBin, ItemLimitRecordBin, ReliquaryBin, StackBin,
-    WeaponBin,
+    ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, ItemCompBin, ItemLimitCountBin,
+    ItemLimitRecordBin, ReliquaryBin, StackBin, WeaponBin,
 };
 
 pub const ITEMS: PersistEntry = PersistEntry {
@@ -34,6 +35,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<MaterialDeletes>(cx)
         || changed_on_root::<DeleteReturns>(cx)
         || changed_on_root::<ItemLimitRecords>(cx)
+        || changed_on_root::<DropCounts>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -84,6 +86,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<ItemLimitRecords>()
             .map(item_limits_to_bin)
             .unwrap_or_default(),
+        drop_counts: root.get::<DropCounts>().map(drop_counts_to_bin),
         ..Default::default()
     }
     .encode(out);
@@ -105,15 +108,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     };
     let item_limits = item_limits_from_bin(bin.item_limits);
     let root = cx.root();
-    cx.world().entity_mut(root).insert((
-        stacks,
-        history,
-        debt,
-        cooldowns,
-        deletes,
-        owed,
-        item_limits,
-    ));
+    let mut root = cx.world().entity_mut(root);
+    root.insert((stacks, history, debt, cooldowns, deletes, owed, item_limits));
+    if let Some(drop_counts) = bin.drop_counts {
+        root.insert(drop_counts_from_bin(drop_counts));
+    }
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
@@ -228,6 +227,66 @@ fn item_limits_from_bin(bins: BTreeMap<u32, ItemLimitRecordBin>) -> ItemLimitRec
     }
 
     ItemLimitRecords(records)
+}
+
+fn drop_counts_to_bin(counts: &DropCounts) -> DropCountsBin {
+    let drops = |held: &HashMap<DropId, u32>| -> BTreeMap<u32, u32> {
+        held.iter().map(|(drop, &count)| (drop.0, count)).collect()
+    };
+    let activity_bin = |record: &ActivityDropCounts| ActivityDropCountsBin {
+        last_refresh_ms: record.last_refresh.0,
+        counts: drops(&record.counts),
+        ..Default::default()
+    };
+    let activities = counts
+        .activities
+        .iter()
+        .map(|(kind, record)| (activity_name(kind).to_owned(), activity_bin(record)))
+        .collect();
+
+    DropCountsBin {
+        daily_refresh_ms: counts.daily_refresh.0,
+        daily: drops(&counts.daily),
+        history: drops(&counts.history),
+        activities,
+        ..Default::default()
+    }
+}
+
+fn drop_counts_from_bin(bin: DropCountsBin) -> DropCounts {
+    let drops = |held: BTreeMap<u32, u32>| -> HashMap<DropId, u32> {
+        held.into_iter()
+            .map(|(drop, count)| (DropId(drop), count))
+            .collect()
+    };
+    let activity = |(name, record): (String, ActivityDropCountsBin)| {
+        let counts = ActivityDropCounts {
+            last_refresh: UnixMillis(record.last_refresh_ms),
+            counts: drops(record.counts),
+        };
+        (activity_type(name), counts)
+    };
+
+    DropCounts {
+        daily_refresh: UnixMillis(bin.daily_refresh_ms),
+        daily: drops(bin.daily),
+        history: drops(bin.history),
+        activities: bin.activities.into_iter().map(activity).collect(),
+    }
+}
+
+fn activity_name(kind: &TypeName<NewActivityType>) -> &str {
+    match kind {
+        TypeName::Known(known) => known.excel_name(),
+        TypeName::Unknown(name) => name,
+    }
+}
+
+fn activity_type(name: String) -> TypeName<NewActivityType> {
+    match NewActivityType::from_excel_name(&name) {
+        Some(known) => TypeName::Known(known),
+        None => TypeName::Unknown(name.into()),
+    }
 }
 
 fn ids_to_bin(counts: &BTreeMap<ItemId, u32>) -> BTreeMap<u32, u32> {
