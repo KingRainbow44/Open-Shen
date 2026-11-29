@@ -5995,7 +5995,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
 - [11-29-2026] (01:30:36) `docs/theater-stygian-client-recovery` (plans 082 and 083), static, 7.2
   client: two Imaginarium Theater mappings, each seen failing as a golden test before the
   regeneration. `RoleCombatBackToRestReq` (base command 1907) is 29278 (`IAPLLHEHEDD`, cmd id
-  getter 0x15219EB90), empty, sent by the act end page's back to rest and its countdown.
+  getter 0x15219EB90), empty, the client's way out of an act: its sender (0x149D828D0) has 18
+  call sites, among them the act end page's back to rest and its countdown, the dungeon exit
+  dialog inside an act and the season end, which sends it from the lounge too (082).
   `RoleCombatSettleInfo.target_list` is 5 (parser 0x14B6AB530, tag 42) of the new
   `RoleCombatLevelTarget` (`MJKCKLKJGOD`; writer 0x15252E0E0: `coin` 4, `target_id` 10,
   `is_finish` 15; the bool at 7 is left unmapped). Golden tests
@@ -6007,3 +6009,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   mapped:
   the act end page's other requests (20463, 4559, 4666, 25643, 614, 666, 27539) and the Stygian
   Onslaught exit dialog's 158 and 6042, whose replies are not paired (082, 083).
+- [11-29-2026] (02:19:59) `docs/theater-stygian-client-recovery` review: `RoleCombatBackToRestReq`'s
+  `names.toml` evidence and its 29278 override's `how` now cite every sender, not only the act end
+  page (082 "Act end page buttons"). Text only, nothing generated changes. Protocol `f7874b1`;
+  generator `--check` clean, bun tests and prettier pass.

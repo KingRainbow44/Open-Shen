@@ -42,7 +42,7 @@ and the coin prop. Round 2 adds the act team, the start fight and stage quit req
 changes with 7853 and the act settle's field 677. Round 3 loads the act table
 `Server/RoleCombatAct.json` and enters an act's dungeon from it (see "Progress"). Round 4 moves the run past
 act 1, pays each won act's coin from the act table, fields the act team and refuses the
-Theater's dungeons in co-op. Round 6 handles the act end page's back to rest (29278) and maps the
+Theater's dungeons in co-op. Round 6 handles the client's back to rest request (29278) and maps the
 act settle's extra targets (677's field 5). Rewards, rentals, cards and settings are later rounds.
 
 ## The client module
@@ -226,9 +226,11 @@ support character): every Theater character is a mirror of a source, like the to
   request that asks for it was not found. Round 6: event 474 is `LevelLoadFinish` (the 7.2 notify
   enum names its members). The run-end summary page (`DHEJKKMDIGJ`, view
   `MonoRoleCombatSurrenderPage`: medal, difficulty, round reached, stars, rewards) is built in one
-  place only, the module's `OnNotify` (0x149D70290, call at 0x149D7063B), on a level load while
-  20120's flag is set. So the summary shows only after a scene change that follows 20120: the
-  server sends 20120, then moves the player.
+  place only, the module's `OnNotify` (0x149D70290, call at 0x149D7063B), on a level load into
+  the lounge (dungeon type 84, `DUNGEON_ROLE_COMBAT_REST`) while 20120's flag is set; the same
+  level load clears the flag wherever it lands. So the summary shows only when the server sends
+  20120 and then moves the player into the lounge; a 20120 followed by a move to the big world
+  drops it silently. The 7.2 layout gives 20120 a retcode at 13, which fits it being a reply.
 - **Act end page buttons.** Round 6 (static): the act end page (`ANAIFNODCHN`, view
   `MonoRoleCombatStageEndPage`) binds each button its view names (`get_btnCheckEnd` and the
   others) in `BindViewCallbacks` (0x14BD784B0), and the 7.2 client's metadata usages name each
@@ -239,9 +241,17 @@ support character): every Theater character is a mirror of a source, like the to
   0x1FB, 0x149D8045A). `btnNextStage` and `btnBackToRest` share `BEIBAFNCCPE` (0x14BD75D80):
   with a next act picked on the page (0x284) both send 666 with it at 12; without one, next opens
   a dialog and back to rest sends 29278. The page also counts down to a deadline (0x278) and,
-  when it runs out, sends 29278 once by itself (`UpdateView`, 0x14BD77520). So 29278 is "back
-  to rest", and no button of the page waits on a reply to it. On the enter page, review 7683,
-  support 21938, perform 29957 or 2740. Only 29278 is built (round 6).
+  when it runs out, sends 29278 once by itself (`UpdateView`, 0x14BD77520). The page is not the
+  only sender: the Theater module's 29278 sender (0x149D828D0) has 18 call sites, so 29278 is the
+  client's general way out of an act. Among them: the generic dungeon exit dialog (0x148B9ACE0)
+  sends 29278 instead of its own close path while the player stands in a `DUNGEON_ROLE_COMBAT`
+  dungeon (type 83), another page sends it once when its own deadline runs out (0x147520060), and
+  the season end (0x149D81A80) sends it. That one runs when an applied schedule replaces a
+  nonzero one: it posts notify 1808 (`RoleCombatScheduleEnd`), then inside an act sends 29278 at
+  once, and in the lounge (type 84) opens a dialog whose confirm (0x149D83740) and timer
+  (0x149D82890) both send it, so the client then expects to be moved out of the lounge. No
+  sender waits on a reply. On the enter page, review 7683, support 21938, perform 29957 or 2740.
+  Only 29278 is built (round 6).
 - **Act settle.** An act's fight ends in `DungeonSettleNotify` with field 677: the settle info
   (2 the act result `DNEGNBJNIHA`, 5 [] {10, 4 coin, 7 bool, 15 is_finish}, 3 []uint32,
   11 `avatar_guid_list`, 13 []uint64, 6 `difficulty_id`, 7 the coin, 9 an enum, 12 `use_time`,
@@ -596,15 +606,16 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   as nothing says a quit ends it; feature-role-combat keeps its answer-only handler as the
   fallback for a build without world-dungeon.
 - **Back to rest (round 6).** 29278 (`RoleCombatBackToRestReq`, empty) is a notify to the
-  server: the act end page waits on no reply to it, and which Theater reply official sends back,
-  if any, is not paired. The game's seam handles it as 23111 does, without the answer: in a
-  `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit` as a client quit, which
-  takes them back into the lounge when the act started there; elsewhere nothing moves. The run is
-  kept. 666 (the next act) and the page's other requests stay unanswered; 4666 is never sent
+  server: none of its senders (see "Act end page buttons") waits on a reply, and which Theater
+  reply official sends back, if any, is not paired. The game's seam handles it as 23111 does,
+  without the answer: in a `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit`
+  as a client quit, which takes them back into the lounge when the act started there; elsewhere
+  nothing moves, the lounge included, so a season end's 29278 from the lounge leaves the player
+  there (open question 28). The run is kept. 666 (the next act) and the page's other requests stay unanswered; 4666 is never sent
   while Open Shen leaves 555 unset.
 
 ```rust
-/// 29278: the act end page's back to rest, or its countdown running out; no reply is awaited.
+/// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestReq);
 ```
 
@@ -830,12 +841,13 @@ player from a won act back into the lounge.
     `KNHOHKIKNEC.IFLDAKKOCDG` (0x149D83C20) and `ANAIFNODCHN.LFOBIEPNOGG` (0x14BD73CF0) with
     `stack` 4 and press the act end page's give-up button; the hook that fires names the
     request. Round 6: 20463 is `btnCheckEnd`'s, the act end page's "check end" button (the view's
-    getter names it), and the summary 20120 carries opens only on the level load after it (see
-    "Stage quit"), which fits 20463 ending the run, 20120 answering it and the server then moving
-    the player out. That is still a reading: a shared lock pairs nothing, and whether official
-    sends 20120 for any other end of a run is not on the client. The trace above stays wanted,
-    now with `KNHOHKIKNEC.HKNFLAGFAPN` (20120's handler, 0x149D78030) hooked too: press check end
-    on an official server and see whether 20120 follows 20463 and which scene loads next.
+    getter names it), and the summary 20120 carries opens only on a level load into the lounge
+    after it (see "Stage quit"), which fits 20463 ending the run, 20120 answering it and the
+    server then moving the player into the lounge, not to the big world, where the summary would
+    never show. That is still a reading: a shared lock pairs nothing, and whether official sends
+    20120 for any other end of a run is not on the client. The trace above stays wanted, now with
+    `KNHOHKIKNEC.HKNFLAGFAPN` (20120's handler, 0x149D78030) hooked too: press check end on an
+    official server and see whether 20120 follows 20463 and whether the lounge loads next.
 11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
     `Server/RoleCombatAct.json` when present. 7853's field 11: the 7.2 handler (0x149D787A0)
     never reads it, so the client holds nothing to recover; it stays unset (round 5).
@@ -922,6 +934,13 @@ player from a won act back into the lounge.
     server counts the reactions and sets `is_finish`; which client event lets it count one is
     the open part (061's `ELEMENT_REACTION`). Mapped as `RoleCombatSettleInfo.target_list`;
     nothing fills it yet.
+28. Open (round 6 review): where a 29278 from the lounge takes the player. The season end
+    (0x149D81A80, notify 1808) sends it from the lounge after a dialog or a timer and the client
+    then expects to be moved, but official 3.4 has no Theater, so there is no lounge quit to
+    copy. Leaving the lounge through 050's `quit` would return the player to the Theater's
+    entrance in scene 1004, where they entered it; whether official does that, or keeps the
+    player in the lounge for the next season, is not on the client. Not built: a 29278 from the
+    lounge moves nothing. A recording of a season end while standing in the lounge settles it.
 
 ## Follow-ups
 
@@ -1042,3 +1061,8 @@ player from a won act back into the lounge.
   `RoleCombatSettleInfo.target_list` with `RoleCombatLevelTarget`, goldens. Built: the game's
   seam takes the player out of the act on 29278, as on 23111. Still open: 6, 9 and 10, each with
   its live trace.
+- [11-29-2026] (02:19:59) Round 6 review: 29278 has 18 call sites, not only the act end page
+  (the dungeon exit dialog inside an act, another page's deadline and the season end, which sends
+  it from the lounge too); "Act end page buttons", "Back to rest" and the protocol's evidence say
+  so. The run-end summary opens only on a level load into the lounge (question 10 narrowed). The
+  lounge's 29278 is open question 28, not built.

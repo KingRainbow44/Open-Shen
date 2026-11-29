@@ -518,8 +518,8 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
     else. That method returns at once while the module's fight context (instance 0x38, the
     last 21710 `KKMDHKONBFL`) is null, which it always is here, so the button does nothing: a
     client-side wait on 21710, not a server bug. With a context, it reads 21710's `owner_uid`
-    (13, 0x68), its player list (11, 0x20; fewer than two is a solo run) and its `stage` (4,
-    0x60): the owner in `BATTLE` (2) gets a confirm dialog, solo or not (a solo run only adds
+    (13, 0x68), a repeated field at 0x20 (fewer than two entries is a solo run) and its `stage`
+    (4, 0x60): the owner in `BATTLE` (2) gets a confirm dialog, solo or not (a solo run only adds
     one option before the common one); anyone else, or any other stage, goes through activity 5701's state to a direct request (0x15122CDA0, not
     `PlayerQuitDungeonReq`) or a dialog. Not built: what the dialog's confirm sends is not
     read, so sending 21710 would open a dialog whose request this server does not answer. Live
@@ -531,9 +531,16 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
     dialog option's callback): `GBGNGIMADJM` (0x15291EB00) reads the owner as 21710's `owner_uid` at
     0x68 against the player's uid and the stage at 0x60. For the owner in `BATTLE` the dialog
     always offers `OOIANLDPCAF` (0x152920620), which sends 158 (`HFPCMAKICNO`, empty), and on a
-    solo run (fewer than two in the player list at 0x20) also `EHPDAEJAIPF` (0x15291FB30), which
-    sends 6042 (`KEDNMKDFBKC`; only when the difficulty row from 0x147E27110 has its bool at 61
-    does it carry the module's uint32 set at 0x10 at 9 and true at 12, else it goes empty). For anyone else, or another stage:
+    solo run (fewer than two entries in the repeated field at 0x20) also `EHPDAEJAIPF`
+    (0x15291FB30), which sends 6042 (`KEDNMKDFBKC`; only when the difficulty row from 0x147E27110
+    has its bool at 61 does it carry the module's uint32 set at 0x10 at 9, and true at 12 only
+    when a further check (0x14A430FF0) passes: with the message's int at 0x10 at 2 or more that
+    check shows message 4011 instead and leaves 12 unset; without the bool at 61 it goes empty).
+    Which field sits at 0x20 is not proven: the dump names 15 `player_list` (11 is the player
+    state list), but the free slots of `KKMDHKONBFL` (0x20, 0x28, 0x30, 0x40, 0x48) taken in
+    declaration order of its repeated fields (7, 6, 15, 10, 11), the rule `RoleCombatSettleInfo`
+    follows (its list at 5 sits at 0x18), put field 7 (`[]uint32`) there. Reading 21710's parser
+    settles it. For anyone else, or another stage:
     with activity 5701 missing or flagged at 162, `DGJAPCHJMLN` (0x15122CDA0) sends
     `DungeonDieOptionReq` (2504) with `die_option` 2 and `is_quit_immediately` true, the quit
     Open Shen already answers; otherwise a text dialog (`JDLIAOJFCEG`) with the season level's

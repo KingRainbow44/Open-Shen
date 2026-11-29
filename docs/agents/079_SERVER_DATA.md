@@ -4004,7 +4004,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     opening the page.
   - The team confirm (up, 20391, `LeyLineChallengeConfirmTeamReq`: difficulty at 4, teams at 13) and the dungeon context notify
     (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12, owner at 13,
-    player list at 11) through the prepare and battle stages. Round 6: the exit dialog's
+    player list at 15 per the dump, player state at 11) through the prepare and battle stages.
+    The list the exit dialog counts for a solo run (instance 0x20) is likely field 7 and
+    unproven, so the recording keeps 7, 11 and 15. Round 6: the exit dialog's
     requests (up, 158 and 6042) and the reply after each, solo and in co-op: what each exit
     option does on the server (083 open question 14).
   - `SceneEntityAppearNotify` (down) in each boss's dungeon scene: the monsters, levels and
