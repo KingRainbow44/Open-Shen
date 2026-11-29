@@ -303,7 +303,9 @@ rolls from, weighted (`079#imaginarium-theater-acts-and-scenes`):
   "levels": [{"levelId": 901, "weight": 3}, {"levelId": 911, "weight": 1}]}]
 ```
 
-A `Server/RoleCombatAct.json` level listed twice for one act now fails the load too.
+A `Server/RoleCombatAct.json` level listed twice for one act now fails the load too. A row of
+either file whose `scheduleId` is 0 holds a difficulty two seasons share: both lookups take the
+run's season's rows first, then season 0's (q331 assumed).
 
 The Theater's rewards are the 7.2 client's own tables, not server-only: `RoleCombatReward`,
 `RoleCombatMedalReward` and `RoleCombatOneoffReward` point at `RewardExcelConfigData` rows, keyed
@@ -1019,3 +1021,6 @@ entered is that level's.
   `RewardExcelConfigData`), not server-only (079's dated line); granting them waits on the reward
   request's pairing (open question 2). The rows' `waves` stay unread: the act's monsters come from
   its scene's group scripts (079).
+- [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`: an act with
+  no `RoleCombatAct` or `RoleCombatActRoll` row of the run's season takes the `scheduleId` 0 rows,
+  a difficulty two seasons share (q331 assumed).

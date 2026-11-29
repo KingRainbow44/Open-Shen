@@ -608,7 +608,8 @@ Open Shen's own data that the client never ships. Rules:
    overlay tables cannot be mistaken for client tables. Rule 6 is the one exception.
 2. Top-level array of rows; camelCase fields; ids are numbers; enums are the client's
    SCREAMING_SNAKE names; times are RFC 3339 UTC strings; durations are integer seconds in a
-   field ending `Secs`.
+   field ending `Secs`. `LeyLineReliquaryDrop`'s `costType` stays the 7.2 wire number until the
+   resin cost type enum is mapped (q330 assumed).
 3. Each row has a key field (`id` unless the table says otherwise); keys are unique after the
    common and version merge.
 4. The server parses overlay rows with `deny_unknown_fields`: it is our format, so a typo is an
@@ -659,7 +660,7 @@ Initial tables:
 | `TowerScheduleOverride` | `id` | operator-written, optional | optional | 070 |
 | `RoleCombatAct` | `scheduleId`, `difficultyId`, `actIndex` and `levelId` together (the server looks a run's act up by the first three, its levels in file order) | none: recorded official acts, `{"scheduleId", "difficultyId", "actIndex", "levelId", "sceneId", "dungeonId", "waves": [{"wave", "monsters": [{"groupId", "configId", "monsterId", "level", "affixIds"}]}], "entries": [{"key", "coin"}]}`, `dungeonId` optional, `waves` and `entries` optional (empty) (`079#imaginarium-theater-acts-and-scenes`) | optional; read (absent: no act dungeon is entered; a level listed twice for one act fails the load) | 082 |
 | `RoleCombatActRoll` | `scheduleId`, `difficultyId`, `actIndex` | none: recorded official act rolls, `{"scheduleId", "difficultyId", "actIndex", "levels": [{"levelId", "weight"}]}` (`079#imaginarium-theater-acts-and-scenes`) | optional; read (absent: nothing rolled, each act enters its first `RoleCombatAct` row naming a dungeon) | 082 |
-| `LeyLineFight` | `scheduleId`, `difficultyId`, `levelConfigId` | none: recorded official fights, `{"scheduleId", "difficultyId", "levelId", "levelConfigId", "sceneId", "dungeonId", "monsters": [{"wave", "groupId", "configId", "monsterId", "level", "affixIds"}], "challenges": [{"challengeId", "groupId", "paramIds"}], "galleryIds"}`, `dungeonId` optional; a round or team index is expected later (083) (`079#stygian-onslaught-bosses-and-rewards`) | optional; read (absent: the confirm enters the difficulty row's dungeon, else the season's first) | 083 |
+| `LeyLineFight` | `scheduleId`, `difficultyId`, `levelConfigId` | none: recorded official fights, `{"scheduleId", "difficultyId", "levelId", "levelConfigId", "sceneId", "dungeonId", "monsters": [{"round", "wave", "groupId", "configId", "monsterId", "level", "affixIds"}], "challenges": [{"round", "challengeId", "groupId", "paramIds"}], "galleryIds"}`, `dungeonId` optional, `round` the team (1 the first, optional, 0 when absent) (`079#stygian-onslaught-bosses-and-rewards`) | optional; read (absent: the confirm enters the difficulty row's dungeon, else the season's first) | 083 |
 | `LeyLinePopularAvatar` | `scheduleId` | none: the official popular-character list per season, `{"scheduleId", "avatarIds"}` (`079#stygian-onslaught-bosses-and-rewards`) | optional; read (absent: the list is sent empty) | 083 |
 | `LeyLineReliquaryDrop` | `reliquaryId`, `costType` | none: recorded official artifact claims, `{"reliquaryId", "dungeonId", "costType", "claims", "items": [{"itemId", "count", "weight"}]}`, `costType` the 7.2 resin cost type's wire value (`079#stygian-onslaught-bosses-and-rewards`) | optional; loaded, not read (the claim is not built) | 083 |
 | `DailyAttendanceConfig` | none: one object, not rows, an exception to rule 2 (human) | none: hand-authored; the built-in defaults are guesses (`079#encounter-point-amounts`) | optional; an absent file or key keeps its default | 017, 060 |
@@ -1524,3 +1525,7 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   (083) added to the table above with their loaders, and a `RoleCombatAct` level listed twice for
   one act now fails the load. `LeyLineReliquaryDrop`'s `costType` is the 7.2 wire value, not an
   enum name (rule 2): the resin cost type enum is not mapped in the protocol (agent).
+- [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`:
+  `LeyLineFight`'s monsters and challenges carry `round` (optional, 0 when absent), so the
+  recorded rows load; two all-zero-key `RoleCombatAct` rows are dropped, not refused as a
+  repeated level. `costType` stays the wire number (q330 assumed), noted beside rule 2.

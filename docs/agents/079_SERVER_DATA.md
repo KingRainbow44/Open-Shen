@@ -4034,10 +4034,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-29-2026]` 083 (`feat/resources-theater-stygian-overlays`): three server resources, each
   absent meaning empty. `Server/LeyLineFight.json`, one row per boss of a season and difficulty,
   keyed by (`scheduleId`, `difficultyId`, `levelConfigId`): `{"scheduleId", "difficultyId",
-  "levelId", "levelConfigId", "sceneId", "dungeonId", "monsters": [{"wave", "groupId",
-  "configId", "monsterId", "level", "affixIds"}], "challenges": [{"challengeId", "groupId",
-  "paramIds"}], "galleryIds"}`, `dungeonId` optional; a round or team index for difficulties
-  with several teams is expected later and is not in the shape yet. `Server/LeyLinePopularAvatar.json`,
+  "levelId", "levelConfigId", "sceneId", "dungeonId", "monsters": [{"round", "wave", "groupId",
+  "configId", "monsterId", "level", "affixIds"}], "challenges": [{"round", "challengeId",
+  "groupId", "paramIds"}], "galleryIds"}`, `dungeonId` optional, `round` the team that met the
+  monster or challenge (1 the first, optional, 0 when absent). `Server/LeyLinePopularAvatar.json`,
   one row per season: `{"scheduleId", "avatarIds"}`. `Server/LeyLineReliquaryDrop.json`, one row
   per artifact domain and resin cost type: `{"reliquaryId", "dungeonId", "costType", "claims",
   "items": [{"itemId", "count", "weight"}]}`, `costType` the 7.2 wire value, `weight` the claims

@@ -259,10 +259,10 @@ the load; `079#stygian-onslaught-bosses-and-rewards`):
 
 - `fights`, `Server/LeyLineFight.json`, keyed by (`scheduleId`, `difficultyId`,
   `levelConfigId`): one boss of a season and difficulty, its `levelId`, `sceneId`, optional
-  `dungeonId`, `monsters` (`wave`, `groupId`, `configId`, `monsterId`, `level`, `affixIds`),
-  `challenges` (`challengeId`, `groupId`, `paramIds`) and `galleryIds`. Rows are expected to
-  gain a round or team index for the difficulties with several teams; until that field is in
-  the shape, a row carrying it fails the load.
+  `dungeonId`, `monsters` (`round`, `wave`, `groupId`, `configId`, `monsterId`, `level`,
+  `affixIds`), `challenges` (`round`, `challengeId`, `groupId`, `paramIds`) and `galleryIds`.
+  `round` is the team that met the monster or challenge on the difficulties with several teams,
+  1 the first; it is optional and reads 0 when absent.
 - `popular_avatars`, `Server/LeyLinePopularAvatar.json`, keyed by `scheduleId`: the season's
   popular characters (`avatarIds`).
 - `reliquary_drops`, `Server/LeyLineReliquaryDrop.json`, keyed by (`reliquaryId`, `costType`):
@@ -340,17 +340,22 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   (field 90 present, nothing inside): which of its fields carry the records is open question 4,
   so round 1 sets none of fields 2 to 14. The kind's `on_login` sends the popular-character list
   notify (8055) empty. Overlay round: 8055 carries the current season's `avatarIds` from
-  `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it. The detail's resident
-  info (13), where the client also reads the list, stays unsent: its fields are not mapped.
+  `Server/LeyLinePopularAvatar.json`, empty with no season or no row for it, and the kind's
+  `on_start` and `on_daily_refresh` send it too, so a record opening mid-session (level up,
+  daily refresh, calendar change) and a new day both get the current list. `ActivityKind` has no
+  season hook: a season handing over inside one open record is not resent until the next daily
+  refresh or login. The detail's resident info (13), where the client also reads the list, stays
+  unsent: its fields are not mapped.
 - **Team confirm (20391).** In this order: `IN_LEY_LINE_CHALLENGE` (14271) when the player stands
   in a Stygian Onslaught dungeon; `LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER` (14283) when the
   world holds more than one player (both from the seam, which sees the scene and the world);
   `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) when
   activity 5269 is not opening for the player or no season's window holds now;
   `_POPULAR_AVATAR_CHANGED` (14293) when the request carries any popular character, since the
-  list this server sends is empty (overlay round: when the request's list and the season's list
-  from the pack differ as sets, order ignored, agent pick; with no row the season's list is
-  empty, as before); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
+  list this server sends is empty (overlay round: when the request carries a non-empty list that
+  differs from the season's list from the pack as a set, order ignored, agent pick; an empty
+  list passes, since whether the client fills it from 8055 or from the detail's resident info
+  (13), which this server never sends, is unconfirmed, open question 15); `_DIFFICULTY_NOT_OPEN` (14273) when the season has no level of
   that difficulty (the unlock rule is open question 5, so no other lock is checked);
   `validate_teams`, after dropping every slot whose `avatar_id` is 0 (an empty slot):
   `_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH` (14274) for an empty team,
@@ -410,10 +415,10 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   `fight_won` (the notify and the record through a relog, a 0-second clear, after the activity
   closed), `fight_lost`, the empty detail and the empty 8055 at login; each table loader against
   a fixture row (resources `ley_line.rs`).
-- Unit (overlay round): `popular_is_stale` (same set in another order, both empty, a missing or
-  an extra character); a confirm carrying the season's list passes and a past season's or an
-  empty one is refused with 14293; 8055 at login carries the current season's list, and stays
-  empty without a row; a confirm enters the lowest boss's recorded dungeon over the tables, a
+- Unit (overlay round): `popular_is_stale` (same set in another order, both empty, an empty
+  sent list, a missing or an extra character); a confirm carrying the season's list or none
+  passes and a past season's is refused with 14293; 8055 at login, at the daily refresh and on a
+  mid-session opening carries the current season's list, and stays empty without a row; a confirm enters the lowest boss's recorded dungeon over the tables, a
   difficulty without a recorded dungeon and another season's rows keep the tables' pick. 017:
   the three overlays' fixture rows, their absence, a repeated key and an unknown field.
 - Unit (game `seam/ley_line.rs`): `clear_time`; a confirm from inside the fight (14271) and from a
@@ -564,6 +569,9 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
     the module's `HJMKDFPEIPP` (the context); then, once 21710 is mapped and sent, trace the
     dialog's confirm (`DHABIHPMOAH.DEDCMIKCBCJ`, 0x15121ADF0, the client's send) to name the
     request.
+15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
+    resident info (13), which this server never sends; official fills both. Until an in-game
+    check settles it, an empty list in a confirm is not refused as stale (agent pick).
 
 ## Progress
 
@@ -629,3 +637,8 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
   files nothing changes. Not built: the detail's resident info (unmapped), spawning the fights'
   monsters or starting their challenges, and the claim drops (the claim is unbuilt, its domain
   key untrusted); the fight rows' round or team index is not in the shape yet.
+- [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`: the fight
+  rows' monsters and challenges carry `round`, as the recorded rows do. A confirm is stale
+  (14293) only when it carries a non-empty list that differs from the season's, since the
+  client's list source is unconfirmed (open question 15). 8055 is also sent on the record's
+  opening and at the daily refresh; a season handover inside one record is not covered.
