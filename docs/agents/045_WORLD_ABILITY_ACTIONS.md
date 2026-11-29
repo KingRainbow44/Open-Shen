@@ -1678,6 +1678,14 @@ side) under the feature each proves:
   additions. Which are renamed 3.4 members waits for 018's name map. Evidence (044's 11-28
   19:40 entry): a 7.2 client invoke on Columbina's skill numbers `AvatarCombatMixin`'s
   `DALABPIBIAE` as config 1, the place of `onExitCombat`.
+- Do 7.2-only mixins number a base class's lists first, as official `foreachMember` does? Key
+  order says no, and only Arlecchino's `HPDebtsMixin` is confirmed (044's 11-28 19:40 entry).
+  Two families hint at a base class: `GrapplingHookMoveMixin` numbers `onArrived` then its 7.2
+  `KLJAPKGLLNK`, while `GrapnelMoveMixin` and `FixedGrapnelMoveMixin` hold the same two keys and
+  number them the other way round; and `CheckScanEntityMixin` holds `MPMGDFIOGEP` and
+  `PODMPGMKMJK`, which `CheckSubTagScanEntityMixin` interleaves with its own `BKCGNBGCNOK` and
+  `ODBALPEKHNK`, where parents first would keep them at configs 0 and 1. Not built: key order
+  stays until a 7.2 trace of one of these types (CMB-166's in-game checks) settles it.
 - Are the six named "other config" kinds the 7.2 pack runs in action lists (`AvatarDisturberMove`,
   `ForceCancelAbsorbThrow`, `GetHPPaidDebts` and the three `Trigger*Camera*` kinds) actions or
   configs? None is in 3.4. The build numbers them as actions.

@@ -223,7 +223,10 @@ numbered in key order and listed by the bring-up check. Like a 3.4 member, a lis
 3.4 table takes its config id even where a config leaves it out: the load gathers, per `$type`,
 every such key any config in the pack holds (`ExtraLists` in `site.rs`), and a config holding one
 is numbered again once every file is read, so a config read before the one naming a list still
-counts it. The bring-up check compares the local ids of a captured session against the numbering
+counts it. A list-of-lists key a config leaves out or leaves empty takes no config id, as a 3.4
+`Lists` member. A 7.2 mixin whose list keys are all members of one 3.4 class takes that class's
+member order (`MIXIN_SIBLINGS`: `VehicleButtonHoldChargeMixin` holds `ButtonHoldChargeMixin`'s
+seven charge lists). The bring-up check compares the local ids of a captured session against the numbering
 and logs every mismatch per ability.
 
 ### Ability instances (`instance.rs`)
@@ -1045,7 +1048,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [ ] Resources: recover the field order of the 7.2 types the table lacks from the 7.2 client's
   config classes and mark each as recovered; list the types that cannot be recovered. Until then
   they number in key order, every key the type holds anywhere in the pack taking its config id
-  (11-28-2026 19:40 entry). Blocked: client recovery (the 7.2 client binary names no config
+  (11-28-2026 19:40 entry), and a mixin holding only one 3.4 class's keys takes that class's
+  order (11-28-2026 19:12 entry). Blocked: client recovery (the 7.2 client binary names no config
   class, so its field order is not readable there).
 - [ ] Bring-up: compare a captured session's local ids against the numbering and fix the table
   where they disagree. Blocked: no captured session is kept as a fixture.
@@ -1985,8 +1989,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   the 3.4 table took a config id only where present, while official `getAllSubActions` counts
   every member of the class. Fixed in the numbering for every type: the load gathers each type's
   extra list keys (`ExtraLists`, `binout/ability/site.rs`) and renumbers the configs holding one
-  at the end (`Loaded`, `binout/ability.rs`). In the 7.2 pack this moves the ids in 589 mixin and
-  action configs of 28 types; no site is added or lost. Tests
+  at the end (`Loaded`, `binout/ability.rs`). In the 7.2 pack this moves the ids of 235 mixins of
+  21 types in 172 abilities, counted by replaying the old and new numbering over the pack; no
+  action-owned id moves (an empty action list takes no id) and no site is added or lost. Tests
   `a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it`,
   `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id` (seen failing on `todo!()`
   first) and the pack test `the_arlecchino_bond_of_life_sites_match_the_7_2_client_invokes`.
@@ -2001,3 +2006,32 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     `Avatar_Odette_ExtraAttack` 20, two `Monster_Regisvine_Ice_*` ability action ids on configs
     without that list), which points at the instanced ability id resolving to another ability
     rather than at the numbering; not built, needs a fresh trace.
+- [11-28-2026] (19:12:00) On `fix/world-ability-missing-invoke-sites`, review fixes to the 19:40
+  entry's numbering:
+  - A 7.2 mixin whose list keys are all members of one 3.4 class takes that class's member order
+    (`MIXIN_SIBLINGS`, `binout/ability/site.rs`), so the six configs holding only
+    `VehicleButtonHoldChargeMixin`'s `onBeginUncharged`
+    (`Vehicle_Natsaurus_Hookwalker_ElementalArt_Free` and others) give it config 0 again. Checking every 7.2 type's pack-wide key set against the
+    table found 12 such mixins: `VehicleButtonHoldChargeMixin`, `ActivityButtonHoldChargeMixin` and
+    `FEOKPPCNNDN` (`ButtonHoldChargeMixin`); `ModifyBeHitDamageCountMixin`,
+    `ModifyBeHitNewElementReactionDamageCountMixin` and `FirmamentPaintMixin`
+    (`ModifyDamageCountMixin`); `ALANFIMKEMJ` and `CKJHGFBPGCF` (the `enterActions`,
+    `exitActions` classes); `CalamityCrystalGrowManagerMixin` (`WidgetMpSupportMixin`);
+    `AvatarDieTeleportReviveMixin` (`DoReviveMixin`); `DoActionByAimMixinV2`
+    (`DoActionByAimMixin`); `PGGDOIHBPFA` (`AttachActionToModifierMixin`). Types matching only
+    one-member classes gain nothing and are left out. The action types holding `failActions` and
+    `successActions` (`OIDAEPDOMEP`, `KHDEMEKNJOE`, `SpecialChangeAvatar`,
+    `MoleMole.Config.Predicated`) match `Predicated` and `TryTriggerTrampolineJump`, which order
+    the two differently, so they stay in key order.
+  - A list-of-lists key outside the table takes no config id where a config leaves it out or
+    empty, and one per inner list otherwise, as a 3.4 `Lists` member (`Shape` in `ExtraLists`).
+    No id moves in the 7.2 pack: each such key is its type's only extra list.
+  - Replaying main's and the new numbering over the 7.2 pack: 234 mixins of 26 types in 172
+    abilities move, no action-owned id moves and no site is added or lost.
+  - Tests `a_7_2_mixin_holding_a_3_4_class_list_keys_takes_that_class_member_order` and
+    `a_7_2_list_of_lists_absent_or_empty_takes_no_config_id`, and the pack test
+    `the_hookwalker_hold_charge_lists_take_the_3_4_member_order`, seen failing on the branch's
+    previous numbering; the Hookwalker and Arlecchino pack tests seen failing on main's.
+  - In-game: CMB-166 gains checks for Mavuika's battle weapon, a Yumkasaur hold charge, Kinich's
+    scan and a Nod-Krai magnet area, and its Arlecchino check now names the debug level, without
+    which "no invoke site" never logs. Base-class order evidence is open in 045.
