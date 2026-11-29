@@ -730,13 +730,14 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   none of its senders (see "Act end page buttons") waits on a reply, and which Theater reply
   official sends back, if any, is not paired. The game's seam handles it as 23111 does, without the
   answer: in a `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit` as a client
-  quit, which takes them back into the lounge when the act started there; elsewhere nothing moves,
-  the lounge included, so a season end's 29278 from the lounge leaves the player there (open
-  question 28). The run is kept. 666 (the next act) and the page's other requests stay unanswered;
+  quit, which takes them back into the lounge when the act started there. In the lounge
+  (`DUNGEON_ROLE_COMBAT_REST`) it quits the lounge the same way, back to where the player entered
+  it, the Theater's entrance in scene 1004 (open question 28, q333 assumed). Elsewhere nothing
+  moves. The run is kept. 666 (the next act) and the page's other requests stay unanswered;
   4666 is never sent while Open Shen leaves 555 unset.
 
 ```rust
-/// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
+/// 29278, no reply: the way out of an act, and of the lounge at a season end.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestReq);
 ```
 
@@ -815,8 +816,9 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestRe
   open state, an ended season, an unowned avatar, a run already going). Golden: 5533 with the
   retcode at 1.
 - Unit, round 6 (the game's seam, through the registry): 29278 after a won act entered from the
-  lounge heads back into the lounge and keeps the run on the next act; outside an act it moves
-  nothing. Golden: 29278 empty; 677 with one target at 5 (10, 4 and 15).
+  lounge heads back into the lounge and keeps the run on the next act; in the lounge it quits to
+  where the lounge was entered from; elsewhere it moves nothing. Golden: 29278 empty; 677 with
+  one target at 5 (10, 4 and 15).
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -900,7 +902,8 @@ refused pick's popup. From round 6: the act end page's back to rest (and its cou
 player from a won act back into the lounge. From the entry path round: in the lounge with the
 book spawned by hand (its group is missing, 079), touching it opens the enter page on 28867's
 `SUCC`, and a closed open state or a day outside every season shows the refusal. The Events
-entry gets no check yet: it needs 163 (open question 30).
+entry gets no check yet: it needs 163 (open question 30). From the lounge's back to rest (q333
+assumed): a 29278 sent while standing in the lounge lands the player at the Theater's entrance.
 
 ## Open questions
 
@@ -1079,8 +1082,9 @@ entry gets no check yet: it needs 163 (open question 30).
     then expects to be moved, but official 3.4 has no Theater, so there is no lounge quit to
     copy. Leaving the lounge through 050's `quit` would return the player to the Theater's
     entrance in scene 1004, where they entered it; whether official does that, or keeps the
-    player in the lounge for the next season, is not on the client. Not built: a 29278 from the
-    lounge moves nothing. A recording of a season end while standing in the lounge settles it.
+    player in the lounge for the next season, is not on the client. Answered (q333 assumed): the
+    lounge's 29278 quits it through 050's `quit`, as leaving it normally, back to the entrance.
+    A recording of a season end while standing in the lounge would confirm it.
 29. Open (entry path): what 26752's bool means. Its one sender always sets it, so the client
     gives no second value to compare; the design ignores it.
 30. Open (entry path): what the season detail's fields hold, above all 1 (likely the season) and
@@ -1246,3 +1250,6 @@ entry gets no check yet: it needs 163 (open question 30).
   parser; goldens, `names.toml`) and answered by `on_open_page` (open question 32): `SUCC` with
   the run as 312 carries it, the empty run when none is going, no 312 after it. Not built: the
   season detail at 11 and its notify 163 (open question 30), the lounge's group (079).
+- [11-29-2026] (03:43:40) Same branch, orchestrator add: a 29278 in the lounge quits it through
+  050's `quit` back to the Theater's entrance (open question 28, q333 assumed); in-game check
+  under FUT-11.
