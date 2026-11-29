@@ -4535,15 +4535,15 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_force_clean_members_client_gadget_is_its_sub_entity`
   - [x] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner sees
     the gadget and it vanishes when it expires.
-  - [x] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
+  - [ ] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
   - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
-  - [ ] **In-game:** in co-op, the host fires a gadget with lock points (a charged aimed shot at a
-    monster's weak point, or a summon) whose `EvtCreateGadgetNotify` the gate trace shows with a
-    non-empty `target_lock_point_index_list`, and a guest joins while it is still up; the guest's
-    `SceneEntityAppearNotify` for it carries the same list in `client_gadget`, and the guest sees
-    the gadget where the host does.
+  - [ ] **In-game:** in co-op, with the guest beside the host, the host's client creates a gadget
+    with lock points (a hilichurl archer's arrow at an avatar, or the host's charged aimed shot at
+    a monster's weak point) whose `EvtCreateGadgetNotify` the gate trace shows with a non-empty
+    `target_lock_point_index_list`; the guest's `SceneEntityAppearNotify` for it carries the same
+    list in `client_gadget`, and the guest sees the gadget where the host does.
 - [x] **WLD-371** A client gadget a monster fires in a room scene lands in its room and lives by its
   owner as the client says.
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_carries_the_room_at_1`,
