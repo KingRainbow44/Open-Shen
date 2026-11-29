@@ -8,6 +8,7 @@ pub mod proto;
 mod run;
 mod schedule;
 mod settle;
+mod target;
 #[cfg(test)]
 mod testing;
 
@@ -20,6 +21,7 @@ pub use fight::{
 };
 pub use handlers::reset_run;
 pub use settle::{ActOutcome, on_act_settled};
+pub use target::{ReactionKind, count_reaction};
 
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
 pub const OPEN_STATE: OpenStateId = OpenStateId(4700);

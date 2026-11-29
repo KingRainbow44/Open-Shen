@@ -1,12 +1,13 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    RoleCombatActResult, RoleCombatCoinChangeReason, RoleCombatSettleInfo,
+    RoleCombatActResult, RoleCombatCoinChangeReason, RoleCombatLevelTarget, RoleCombatSettleInfo,
 };
 use tracing::{debug, warn};
 
 use crate::fight::{act_coin, act_row};
 use crate::handlers::{change_coin, notify_data};
 use crate::run::RoleCombat;
+use crate::target::settled_targets;
 
 /// How an act's dungeon ended, as the game's seam reads it from the dungeon settle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +25,7 @@ pub fn on_act_settled(
     outcome: ActOutcome,
     use_time: u32,
 ) -> Option<RoleCombatSettleInfo> {
-    let coin = end_act(world, player, outcome)?;
+    let (coin, target_list) = end_act(world, player, outcome)?;
     pay(world, player, coin);
 
     let run = world.get::<RoleCombat>(player)?.run.as_ref()?;
@@ -37,28 +38,35 @@ pub fn on_act_settled(
         difficulty_id: run.difficulty.0,
         coin_num: run.coin,
         use_time,
+        target_list,
         ..RoleCombatSettleInfo::default()
     })
 }
 
-/// The won act's coin once the run moved past it; `None` for no win or a refused coin.
-fn end_act(world: &mut World, player: Entity, outcome: ActOutcome) -> Option<i64> {
+/// The won act's coin and targets once the run moved past it; `None` for no win or a refused coin.
+fn end_act(
+    world: &mut World,
+    player: Entity,
+    outcome: ActOutcome,
+) -> Option<(i64, Vec<RoleCombatLevelTarget>)> {
     let data = world.resource::<GameData>().0.clone();
     let acts = &data.role_combat().acts;
     let mut role_combat = world.get_mut::<RoleCombat>(player)?;
     // The fight is unsaved, so only a win that moves the run marks the save.
     let run = role_combat.bypass_change_detection().run.as_mut()?;
     let won = run.end_act(outcome)?;
-    let coin = act_row(acts, run, won).map_or(0, act_coin);
+    let act = act_row(acts, run, won);
+    let coin = act.map_or(0, act_coin);
     if let Err(retcode) = run.coin_after(coin) {
         warn!("act {won} stays unpaid and unfinished: its {coin} coin is refused, {retcode:?}");
         return None;
     }
 
+    let targets = settled_targets(&run.targets, act);
     run.move_on(acts);
     role_combat.set_changed();
 
-    Some(coin)
+    Some((coin, targets))
 }
 
 /// The moved run goes out as 312, after the coin's 7853 and prop when the act paid any.
@@ -106,7 +114,7 @@ mod tests {
     }
 
     #[test]
-    fn a_settled_act_reports_the_run_s_difficulty_and_coin_with_the_use_time() {
+    fn a_settled_act_reports_the_run_s_difficulty_coin_and_targets_with_the_use_time() {
         let mut harness = started();
         let player = harness.player;
 
@@ -116,11 +124,20 @@ mod tests {
             difficulty_id: DIFFICULTY,
             ..RoleCombatActResult::default()
         };
+        let target = |target_id, coin| RoleCombatLevelTarget {
+            target_id,
+            coin,
+            ..RoleCombatLevelTarget::default()
+        };
         let expected = RoleCombatSettleInfo {
             act_result: Some(act_result),
             difficulty_id: DIFFICULTY,
             coin_num: ACT_COIN,
             use_time: 95,
+            target_list: vec![
+                target(SWIRL_TARGET, ACT_COIN - 30),
+                target(SWIRL_OR_OVERLOADED_TARGET, 30),
+            ],
             ..RoleCombatSettleInfo::default()
         };
         assert_eq!(info, expected);

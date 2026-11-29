@@ -5,15 +5,16 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify};
+use open_shen_proto::game::role_combat_avatar_pick::Detail;
 use open_shen_proto::game::{
-    ActionReasonType, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
+    ActionReasonType, RoleCombatAvatarPick, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarTables, ItemTables, LocalTime, MultiTable, OpenStateRow, ResourcePack,
     RoleCombatActEntry, RoleCombatActRollRow, RoleCombatActRow, RoleCombatAvatarConfigRow,
-    RoleCombatRollLevel, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow, WeaponRow,
-    WeaponTables,
+    RoleCombatExtraLevelTargetRow, RoleCombatLevelRow, RoleCombatRollLevel, RoleCombatScheduleRow,
+    RoleCombatTables, Table, TrialAvatarRow, WeaponRow, WeaponTables,
 };
 use open_shen_types::{AvatarId, ClientSeq, DungeonId, ItemId, SceneId, TimeZone, Uid, UnixMillis};
 
@@ -34,6 +35,12 @@ pub(crate) const SECOND_ACT_DUNGEON: DungeonId = DungeonId(150);
 /// After `roll_first_act`, the dungeon of the level the first act always rolls.
 pub(crate) const ROLLED_ACT_DUNGEON: DungeonId = DungeonId(151);
 pub(crate) const ROLLED_LEVEL: u32 = 911;
+
+/// Act 1's reaction targets, keyed like its two entries: Swirl, then Swirl or Overloaded.
+pub(crate) const SWIRL_TARGET: u32 = 1;
+pub(crate) const SWIRL_COUNT: u32 = 2;
+pub(crate) const SWIRL_OR_OVERLOADED_TARGET: u32 = 2;
+pub(crate) const SWIRL_OR_OVERLOADED_COUNT: u32 = 3;
 
 pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
 pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
@@ -82,8 +89,55 @@ fn role_combat_tables() -> RoleCombatTables {
     RoleCombatTables {
         schedules: Table::from_rows("schedules", schedules).unwrap(),
         avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
+        levels: Table::from_rows("levels", vec![first_level()]).unwrap(),
+        targets: Table::from_rows("targets", reaction_targets()).unwrap(),
         acts: MultiTable::from_rows("acts", vec![act, second]),
         act_rolls: Table::default(),
+    }
+}
+
+/// Level 901, act 1's, with a `TIME` target 3 beside the two reaction targets.
+fn first_level() -> RoleCombatLevelRow {
+    RoleCombatLevelRow {
+        id: 901,
+        main_target_ids: vec![3],
+        extra_target_ids: vec![SWIRL_TARGET],
+        bonus_target_ids: vec![SWIRL_OR_OVERLOADED_TARGET],
+    }
+}
+
+fn reaction_targets() -> Vec<RoleCombatExtraLevelTargetRow> {
+    let target = |id, kind: &str, params: [String; 2]| RoleCombatExtraLevelTargetRow {
+        id,
+        kind: kind.to_owned(),
+        params: params.to_vec(),
+    };
+    let reaction = "TRIGGER_ELEMENT_REACTION";
+    vec![
+        target(3, "TIME", ["45".to_owned(), String::new()]),
+        target(
+            SWIRL_TARGET,
+            reaction,
+            ["{1}".to_owned(), SWIRL_COUNT.to_string()],
+        ),
+        target(
+            SWIRL_OR_OVERLOADED_TARGET,
+            reaction,
+            ["{1,3}".to_owned(), SWIRL_OR_OVERLOADED_COUNT.to_string()],
+        ),
+    ]
+}
+
+/// A 5537 picking Furina alone at `DIFFICULTY`.
+pub(crate) fn furina_pick() -> RoleCombatSelectAvatarReq {
+    let pick = RoleCombatAvatarPick {
+        detail: Some(Detail::AvatarId(FURINA.0)),
+        ..RoleCombatAvatarPick::default()
+    };
+    RoleCombatSelectAvatarReq {
+        pick_list: vec![pick],
+        difficulty_id: DIFFICULTY,
+        ..RoleCombatSelectAvatarReq::default()
     }
 }
 

@@ -6,6 +6,7 @@ use open_shen_types::{AvatarId, DungeonId, Retcode};
 use crate::cast::CastSource;
 use crate::fight::act_row;
 use crate::settle::ActOutcome;
+use crate::target::TargetProgress;
 use crate::{DifficultyId, ScheduleId};
 
 const FIRST_ACT: u32 = 1;
@@ -76,6 +77,8 @@ pub(crate) struct Run {
     /// The level the cast pick rolled for each act, act 1 first; 0 where nothing was rolled.
     pub(crate) levels: Vec<u32>,
     pub(crate) fight: Fight,
+    /// Unsaved: the fight's reaction targets, counted from 0 on each arrival.
+    pub(crate) targets: Vec<TargetProgress>,
 }
 
 impl Run {
@@ -95,6 +98,7 @@ impl Run {
             team: Vec::new(),
             levels: Vec::new(),
             fight: Fight::Idle,
+            targets: Vec::new(),
         }
     }
 
