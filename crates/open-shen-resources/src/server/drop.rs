@@ -14,6 +14,24 @@ pub struct DropRow {
     pub min_level: u32,
     pub max_level: u32,
     pub entries: Vec<DropEntry>,
+    pub count_limits: DropCountLimits,
+}
+
+/// Official `checkAndRecordBeforeDrop`'s caps on how often the row rolls; `None` caps nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DropCountLimits {
+    pub everyday: Option<u32>,
+    pub history: Option<u32>,
+    pub activity: Option<u32>,
+}
+
+impl DropCountLimits {
+    /// Official `isAllOutputControlConfigUnlimited`: such a row is neither checked nor counted.
+    pub fn is_unlimited(&self) -> bool {
+        [self.everyday, self.history, self.activity]
+            .iter()
+            .all(Option::is_none)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +75,7 @@ impl CountRange {
     }
 }
 
-/// The seed's row; the `_` fields are the owner's limits, read so a typo still fails the load.
+/// The seed's row; the `_` fields are read so a typo still fails the load.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub(crate) struct DropFileRow {
@@ -71,12 +89,9 @@ pub(crate) struct DropFileRow {
     _fall_to_ground: bool,
     #[serde(rename = "sourceType")]
     _source_type: u32,
-    #[serde(rename = "everydayLimit")]
-    _everyday_limit: u32,
-    #[serde(rename = "historyLimit")]
-    _history_limit: u32,
-    #[serde(rename = "activityLimit")]
-    _activity_limit: u32,
+    everyday_limit: u32,
+    history_limit: u32,
+    activity_limit: u32,
     min_level: u32,
     max_level: u32,
     drop_vec: Vec<DropFileEntry>,
@@ -136,7 +151,17 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
         min_level: file_row.min_level,
         max_level: file_row.max_level,
         entries,
+        count_limits: DropCountLimits {
+            everyday: limit(file_row.everyday_limit),
+            history: limit(file_row.history_limit),
+            activity: limit(file_row.activity_limit),
+        },
     })
+}
+
+/// 0 is none: the pack writes official's empty column as 0; a 0 cap would forbid every roll.
+fn limit(count: u32) -> Option<u32> {
+    (count > 0).then_some(count)
 }
 
 #[cfg(test)]
@@ -172,6 +197,29 @@ mod tests {
         let sub = drops.get(DropId(500000)).unwrap();
         assert_eq!((sub.random_type, sub.min_level, sub.max_level), (0, 0, 0));
         assert!(sub.entries.is_empty());
+    }
+
+    #[test]
+    fn a_drop_row_reads_its_count_limits_and_0_as_none() {
+        let drops = table(
+            r#"[{"id": 21801001, "everydayLimit": 5, "historyLimit": 0, "activityLimit": 1},
+                {"id": 1000000, "everydayLimit": 0, "historyLimit": 0, "activityLimit": 0},
+                {"id": 500000, "dropVec": []}]"#,
+        )
+        .unwrap();
+
+        let limited = DropCountLimits {
+            everyday: Some(5),
+            history: None,
+            activity: Some(1),
+        };
+        assert_eq!(drops.get(DropId(21801001)).unwrap().count_limits, limited);
+        for unlimited in [DropId(1000000), DropId(500000)] {
+            let limits = drops.get(unlimited).unwrap().count_limits;
+            assert_eq!(limits, DropCountLimits::default());
+            assert!(limits.is_unlimited());
+        }
+        assert!(!limited.is_unlimited());
     }
 
     #[test]

@@ -557,7 +557,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `death_zone/ConfigDeathZone.json` rows: `id`, `isDefaultOpen`, optional `level`, `groupList`,
   `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a group two
   zones list, fails the load.
-- `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
+- `server/drop.rs`: `DropRow`, `DropEntry`, `CountRange` and `DropCountLimits` (the row's
+  `everydayLimit`, `historyLimit` and `activityLimit`, 0 as none), the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`

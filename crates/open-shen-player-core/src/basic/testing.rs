@@ -10,9 +10,9 @@ use open_shen_resources::{
     AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
     AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo,
-    DestroyRule, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond,
-    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
-    FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
+    DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
+    ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule,
+    FetterCardRow, FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
     InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
     ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MaterialDeleteRow, MaterialRow,
     MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow,
@@ -426,6 +426,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             count: CountRange::Fixed(2),
             weight: 10_000,
         }],
+        count_limits: DropCountLimits::default(),
     };
     let strongbox = DropRow {
         id: STRONGBOX_DROP,
@@ -437,6 +438,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
             count: CountRange::Fixed(1),
             weight: 10_000,
         }],
+        count_limits: DropCountLimits::default(),
     };
     pack.set_drops(DropTables {
         drops: Table::from_rows("drops", vec![loot, strongbox]).unwrap(),
