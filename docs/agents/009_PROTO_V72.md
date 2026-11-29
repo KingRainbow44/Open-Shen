@@ -5996,3 +5996,17 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   (0x14EBAE600) reads the retcode first; on any non-zero one it shows that retcode's text
   (0x14CD33EA0) and returns, so only a retcode 0 answer adds the id to the taken list and
   refreshes the red points. Echoing the id on a refusal is harmless.
+- [11-29-2026] (02:40:20) `feat/feature-activity-ley-line-domain-pick` (plan 083, FUT-12), static,
+  7.2 client: the Stygian Onslaught artifact domain pick, each mapping seen failing as a golden
+  test before the v72 numbers went in. `LeyLineChallengeSetReliquaryReq` (base command 1908) is
+  7624 (`BDCCJKEDKCD`, cmd id getter 0x148368B30), `reliquary_id` at 9 (writer 0x148368C20, tag 72
+  from 0x18), sent by the module's sender 0x152916B80 from the domain page (0x147534DF0) and the
+  5027 handler (0x15291C9A0). `LeyLineChallengeSetReliquaryRsp` (1909) is 2624 (`PIGNPEMAMLB`,
+  getter 0x152886280), `retcode` at 13 (parser 0x152886120, tag 104); its handler (0x15291BF10)
+  raises `SetReliquary`. `LeyLineChallengeDetailInfo.resident_info` is 13 (writer 0x14C659250, tag
+  106) of the new `LeyLineChallengeResidentInfo` (`CFFHABAFOEO`), whose `reliquary_id` is 9 (writer
+  0x15293DB60, tag 72 from 0x44). Golden tests
+  `v72_ley_line_challenge_set_reliquary_takes_7624_with_the_domain_at_9`,
+  `v72_ley_line_challenge_set_reliquary_reply_takes_2624_with_the_retcode_at_13` and
+  `v72_ley_line_challenge_detail_carries_the_picked_domain_at_13_then_9`. Not mapped: 5027 (its
+  request is unpaired) and the resident info's other fields, the popular list at 4 among them.

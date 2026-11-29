@@ -242,6 +242,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] (19:32:36) A dated line under the challenge settle entry: the
   `isSuccessWhenNotSettled` row byte is settled on the 7.2 client, the server's use is not (047,
   `feat/world-group-challenge-flag-bytes`).
+- [11-29-2026] (02:40:20) A dated line under the Stygian Onslaught entry: the open artifact
+  domain list (5027) and the pick (083, `feat/feature-activity-ley-line-domain-pick`).
 
 ## Entries
 
@@ -4023,6 +4025,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
   value's rule are full.
 - **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
+- `[11-29-2026]` 083 (`feat/feature-activity-ley-line-domain-pick`): which artifact domains are
+  open for the claim. Packets: the open domain list (down, 5027, `KCGMPOCIJEA`: retcode at 4, the
+  `LeyLineReliquary` ids at 9) and the request sent right before it, from a player who has
+  unlocked some domains and not others; the pick (up, 7624, `LeyLineChallengeSetReliquaryReq`:
+  the id at 9) and its reply (down, 2624: retcode at 13), with an id outside the list. The list
+  against the player's unlocked dungeons gives the open rule, and the refusal gives its retcode;
+  until then every `LeyLineReliquary` row counts as open.
 
 ### Hide and seek reply command ids
 
