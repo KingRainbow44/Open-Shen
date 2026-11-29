@@ -2450,7 +2450,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`,
     `a_trans_meter_is_never_full_without_a_climate_config`,
     `a_full_trans_meter_that_did_not_change_this_tick_moves_nobody`
-  - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
+  - [x] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
     (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills the
     player is moved to the nearest unlocked trans point of that area with enter reason 73 (75 in
     area 7), and the meter starts again from empty.
