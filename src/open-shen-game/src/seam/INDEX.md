@@ -488,7 +488,7 @@ and info hooks, and the moderation callout.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
-  quitting an act's dungeon, on joining a `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the
+  and the unanswered `RoleCombatBackToRestReq` quitting an act's dungeon, on joining a `DUNGEON_ROLE_COMBAT` scene `arrive_in_act` and the
   run's `act_team` fielded as mirrors of own avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
   `PlayerPhase::Leaving` hook before a logout's save), `win_act_by_gm` (the console's
