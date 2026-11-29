@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::item::ActivityBeginTimes;
 use open_shen_proto::ClientCode;
 use open_shen_resources::{
     ActivityCondItem, ActivityTables, NewActivityCondType, TypeName, TypeNamed,
@@ -158,12 +159,28 @@ pub fn apply_calendar(
     for reject in rejects {
         warn!("activity calendar entry dropped: {reject:?}");
     }
+    let begins = begin_times(&entries, data.activity());
     let mut calendar = world.resource_mut::<ActivityCalendar>();
     calendar.revision = Some(revision);
     calendar.entries = entries;
+    world.insert_resource(begins);
 
     reschedule(world);
     refresh_all(world, held.is_none());
+}
+
+/// Each type's entry begins, for player-core's activity drop counts.
+fn begin_times(entries: &[ActivityEntry], tables: &ActivityTables) -> ActivityBeginTimes {
+    let mut begins = ActivityBeginTimes::default();
+    for entry in entries {
+        let Some(row) = tables.activities.get(entry.activity_id.0) else {
+            continue;
+        };
+        let kind = begins.0.entry(row.activity_type.clone()).or_default();
+        kind.insert(entry.begin);
+    }
+
+    begins
 }
 
 /// Sorted by activity and begin; of two overlapping entries of one activity, the later begin wins.
@@ -495,6 +512,32 @@ mod tests {
             [at(0), at(1), at(24), at(25), at(24 * 40)],
             [1, 2, 2, 3, 41]
         );
+    }
+
+    #[test]
+    fn each_activity_type_lists_the_begins_of_its_entries() {
+        let entry = |schedule, activity, begin| ActivityEntry {
+            activity_id: ActivityId(activity),
+            schedule_id: ActivityScheduleId(schedule),
+            begin: UnixMillis(begin),
+            end: UnixMillis(begin + 100),
+            open_conds: Vec::new(),
+        };
+        let entries = [
+            entry(1, SEA_LAMP, 100),
+            entry(2, SEA_LAMP, 300),
+            entry(3, NATLAN, 150),
+        ];
+
+        let begins = begin_times(&entries, &tables());
+
+        let sea_lamp = TypeName::Known(NewActivityType::SeaLamp);
+        let natlan = TypeName::Unknown("NEW_ACTIVITY_NATLAN_TOUR".into());
+        let expected = [
+            (sea_lamp, [UnixMillis(100), UnixMillis(300)].into()),
+            (natlan, [UnixMillis(150)].into()),
+        ];
+        assert_eq!(begins, ActivityBeginTimes(expected.into()));
     }
 
     #[test]
