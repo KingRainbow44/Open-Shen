@@ -239,7 +239,8 @@ pub use excel::item::{
     ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::ley_line::{
-    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineScheduleRow, LeyLineTables,
+    LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineScheduleRow, LeyLineTables,
 };
 pub use excel::mail::MailRow;
 pub use excel::matching::{

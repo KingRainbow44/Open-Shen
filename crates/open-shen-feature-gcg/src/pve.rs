@@ -1,7 +1,7 @@
 //! Card game PvE activity duels from the 7.2 client: the start's checks and the settle's score.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{GCGPVEActivitySettle, GCGPVEStartGameReq};
+use open_shen_proto::game::{GCGPVEActivitySettle, GCGPVELevelDataInfo, GCGPVEStartGameReq};
 use open_shen_resources::{GcgPveChallengeRow, GcgTables};
 use open_shen_types::PointId;
 use tracing::debug;
@@ -13,6 +13,21 @@ use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoi
 
 /// The affix type whose `param` is a `GCGChallengeExcelConfigData` id.
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
+
+/// Filled by the game seam; until then a new best tells nobody.
+#[derive(Resource, Clone, Copy)]
+pub struct GcgPveHooks {
+    /// A win kept a new best; runs before its `GCGSettleNotify`, as official sends state first.
+    pub best_kept: fn(&mut World, Entity),
+}
+
+impl Default for GcgPveHooks {
+    fn default() -> Self {
+        Self {
+            best_kept: |_, _| {},
+        }
+    }
+}
 
 /// The player's side of a PvE start; `schedule` is the opening `GCG_PVE` activity's.
 pub struct PveView<'a> {
@@ -110,6 +125,10 @@ pub(crate) fn on_settle(
     let score_list = score_list(challenge, settle, &running.choice.affixes, data.gcg());
     let total = score_list.iter().sum();
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
+    if is_new_record {
+        let hooks = world.get_resource::<GcgPveHooks>().copied();
+        (hooks.unwrap_or_default().best_kept)(world, player);
+    }
 
     Some(GCGPVEActivitySettle {
         level_id,
@@ -172,6 +191,26 @@ fn record(pve: &mut GcgPve, choice: PveChoice, game_id: GameId, total: u32) -> b
     pve.bests.insert(choice.level_id, kept);
 
     true
+}
+
+/// `GCGPVEDetailInfo.level_data_list`: the best of each won challenge of `schedule`.
+pub fn level_data(pve: &GcgPve, schedule: u32, tables: &GcgTables) -> Vec<GCGPVELevelDataInfo> {
+    let mut levels = Vec::new();
+    for (&level_id, best) in &pve.bests {
+        let row = tables.pve_challenges.get(level_id);
+        if !row.is_some_and(|challenge| challenge.schedule_id == schedule) {
+            continue;
+        }
+        levels.push(GCGPVELevelDataInfo {
+            level_id,
+            max_score: best.max_score,
+            game_id: best.game_id.0,
+            affix_list: best.affixes.clone(),
+            ..GCGPVELevelDataInfo::default()
+        });
+    }
+
+    levels
 }
 
 #[cfg(test)]
@@ -462,5 +501,35 @@ mod tests {
         };
         assert_eq!(pve.bests.get(&CHALLENGE), Some(&best));
         assert_eq!(pve.bests.get(&1002).map(|best| best.max_score), Some(900));
+    }
+
+    #[test]
+    fn the_level_data_lists_each_best_of_the_schedule_with_its_game_and_affixes() {
+        let best = |max_score, game, affixes: [u32; 2]| PveBest {
+            max_score,
+            game_id: GameId(game),
+            affixes: affixes.to_vec(),
+        };
+        let pve = GcgPve {
+            bests: [
+                (CHALLENGE, best(2300, 60112, [0, 100_121])),
+                (1002, best(900, 60121, [0, 0])),
+                (9999, best(500, 60111, [0, 0])),
+            ]
+            .into(),
+            running: None,
+        };
+
+        let levels = level_data(&pve, SCHEDULE, &pve_tables());
+
+        let challenge = GCGPVELevelDataInfo {
+            level_id: CHALLENGE,
+            max_score: 2300,
+            game_id: 60112,
+            affix_list: vec![0, 100_121],
+            ..GCGPVELevelDataInfo::default()
+        };
+        assert_eq!(levels, [challenge]);
+        assert_eq!(level_data(&GcgPve::default(), SCHEDULE, &pve_tables()), []);
     }
 }

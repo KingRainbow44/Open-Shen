@@ -30,9 +30,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
-  `LeyLineTeamBin` (best clear per season and difficulty), the sign-ins' `SignInsCompBin` and
-  `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and `OpActivityRecordBin`; pinned by
-  `proto/schema.lock`.
+  `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
+  sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
+  `OpActivityRecordBin`; pinned by `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
@@ -152,6 +152,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers, every
   GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
   Cultivation by request, the training runtime and round settle are not built.
+- `src/gcg_pve.rs`: The `GCG_PVE` kind's detail (`GCGPVEDetailInfo`): each challenge's best of
+  the record's schedule from `GcgPveReads` (feature-gcg's bests, installed by the game seam);
+  `best_kept` resends the opening record after a win kept a new best.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
@@ -173,22 +176,20 @@ activity records, open and per-activity conds, activity watchers and score rewar
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
-- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group
-  bundle finish and kind exec ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
   the kind's activity coins) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
-  bundle finish and coin ones included, `base`), `ActivityKinds` from the builder, `KINDS` (channeller
 - `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, reduced to its flower themes):
   `finish_flower_theme_by_gm` (official GM `IRODORI FLOWER_FINISH`, publishing
-  `IrodoriFlowerThemeFinished` once per theme and stepping its
-  `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers) and the detail's finished flower themes; the
-  `IrodoriFlowerThemeFinished` and reporting `IRODORI_FINISH_FLOWER_THEME` once per theme) and
-  the detail's finished flower themes; the
-  flower and poetry requests have no 7.2 command id.
-  slab, expedition, find hilichurl, fungus fighter, hide and seek, Irodori, Lantern Rite, luminance,
-  summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a
-  type with no 3.4 code runs on the base.
+  `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
+  once per theme) and the detail's finished flower themes; the flower and poetry requests have
+  no 7.2 command id.
+- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
+  finish, kind exec and coin ones included, `base`), `ActivityKinds` from the builder, `KINDS`
+  (channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
+  hilichurl, fungus fighter, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
+  mist trial, summer time, treasure seelie, treasure map, trial avatar, vintage, winter camp)
+  and the type code lookup; a type with no 3.4 code runs on the base.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind (official `LanternRiteActivity`): its Lua-use
   value, runtime only, 0 after a relog or a new schedule (`opening_lantern_rite`,
   `lua_use_value` and `set_lua_use_value` for 053); the salvage stages in `LanternRiteDetailBin`,
@@ -201,9 +202,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
   level's revise level, `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best
-  clear, then 26544) and `fight_lost` (26544 unsuccessful); an empty detail at 90 and the
-  season's popular list from `Server/LeyLinePopularAvatar.json` (8055) at login, on opening and at
-  the daily refresh.
+  clear, then 26544) and `fight_lost` (26544 unsuccessful); `on_set_reliquary` (7624: the
+  artifact domain pick, any `LeyLineReliquary` row, saved and resent, answered on 2624);
+  `reliquary_claim` and `roll_reliquary_items` (the claim's row of
+  `Server/LeyLineReliquaryDrop.json`); the detail at 90 empty but for the picked domain in its
+  resident info; the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) at
+  login, on opening and at the daily refresh, and every domain as open (5027) at login and on
+  opening.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against

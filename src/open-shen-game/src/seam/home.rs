@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_home::blueprint::{self, AwayOwnerCall, AwayStep};
-use open_shen_feature_home::make::{self, HelpRecord};
+use open_shen_feature_home::make::{self, HelpRecord, SendFurnitureHelp};
 use open_shen_feature_home::shop::{self, DjinnSpot};
 use open_shen_feature_home::unlock::HomeModuleId;
 use open_shen_feature_home::{
@@ -15,7 +15,10 @@ use open_shen_proto::game::{
     HomeBasicInfo, HomeBasicInfoNotify, HomeLimitedShopInfo, PlayerApplyCreateBlueprintResultReq,
     Retcode,
 };
-use open_shen_transport::proto::{OfflineOp, offline_op};
+use open_shen_transport::catalogue::multi::OFFLINE_OP_ADD;
+use open_shen_transport::proto::{
+    AddOfflineOpReq, AddOfflineOpRsp, FurnitureMakeHelp, OfflineOp, offline_op,
+};
 use open_shen_types::Uid;
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, OwnerShopCopy, owner_shop_info};
@@ -27,6 +30,7 @@ use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
 
 use crate::login::burst::RANK_HOME;
+use crate::multi::calls;
 use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
 use crate::save::offline::OfflineOpRejected;
 
@@ -40,6 +44,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(friend_option_changed);
     r.on_event(scene_list_sent);
     r.on_intent(add_exp);
+    r.on_intent(send_furniture_help);
     r.on_intent(away_owner_call);
     r.on_notify(on_blueprint_apply_result);
     r.login_notify(RANK_HOME, notify_all_data);
@@ -414,6 +419,66 @@ fn add_exp(world: &mut World, intent: AddHomeExp) {
     );
 }
 
+/// Official `onHelpPlayer`: queued for the owner, whose game applies it now if the owner is online.
+fn send_furniture_help(world: &mut World, intent: SendFurnitureHelp) {
+    let SendFurnitureHelp { ctx, owner, helper } = intent;
+    let request = AddOfflineOpReq {
+        uid: owner.0,
+        op: Some(furniture_help_op(helper)),
+        ..AddOfflineOpReq::default()
+    };
+
+    let calls = calls(world);
+    let sender = calls.clone();
+    calls.spawn_then(
+        async move {
+            sender
+                .request_as(ctx.uid, owner, &OFFLINE_OP_ADD, &request)
+                .await
+        },
+        move |cx, added| {
+            let queued = help_queued(owner, added);
+            if cx.world.resource::<PlayerIndex>().get(ctx.uid) != Some(ctx.player) {
+                return debug!("furniture help reply for {}, who left, dropped", ctx.uid);
+            }
+            let root = home_root(cx.world);
+            make::help_sent(cx.world, &ctx, root, owner, queued);
+        },
+    );
+}
+
+/// Official `onSendOfflineOpRsp` only logs a failed send.
+fn help_queued(owner: Uid, added: Result<AddOfflineOpRsp, String>) -> bool {
+    match added {
+        Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => true,
+        Ok(rsp) => {
+            warn!(
+                "furniture help for {owner} refused: retcode {}",
+                rsp.retcode
+            );
+            false
+        }
+        Err(error) => {
+            warn!("furniture help for {owner} not queued: {error}");
+            false
+        }
+    }
+}
+
+fn furniture_help_op(helper: HelpRecord) -> OfflineOp {
+    let help = FurnitureMakeHelp {
+        helper_uid: helper.uid.0,
+        helper_name: helper.name,
+        helper_icon: helper.icon,
+        time_secs: helper.time_secs,
+        ..FurnitureMakeHelp::default()
+    };
+    OfflineOp {
+        op: Some(offline_op::Op::FurnitureMakeHelp(help)),
+        ..OfflineOp::default()
+    }
+}
+
 /// Official `FurnitureMake::onOfflineOpExec`: the help keeps its own time, the speedup is now.
 pub(crate) fn on_furniture_help(
     world: &mut World,
@@ -445,7 +510,6 @@ mod tests {
 
     use open_shen_data::{OfflineOpRow, OfflineOpSeq};
     use open_shen_protobuf::Message;
-    use open_shen_transport::proto::FurnitureMakeHelp;
     use open_shen_types::UnixMillis;
 
     use std::collections::BTreeSet;
@@ -786,5 +850,27 @@ mod tests {
             (HELPER, "Friend", 7)
         );
         assert_eq!(helped.time_secs, HELP_SECS);
+    }
+
+    #[test]
+    fn a_sent_help_applies_as_the_owner_s_offline_op() {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<Outbox>();
+        world.insert_resource(GameData(Arc::new(fixture_pack())));
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        let player = spawn_player(&mut world, OWNER).unwrap();
+        let sent = HelpRecord {
+            uid: HELPER,
+            name: "Friend".to_owned(),
+            icon: 7,
+            time_secs: HELP_SECS,
+        };
+
+        let op = furniture_help_op(sent.clone());
+        on_furniture_help(&mut world, player, &op).unwrap();
+
+        let [helped] = make::making(&world, player).helped_by.try_into().unwrap();
+        assert_eq!(helped, sent);
     }
 }

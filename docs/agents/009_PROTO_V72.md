@@ -5901,6 +5901,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
   value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
   only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
+- [11-28-2026] (23:34:27) `feat/feature-home-craft-help` (HOM-42, PRO-158): `FurnitureMakeHelpReq` is
+  7.2 2237, empty, from the 11-28 20:02 live trace (075): the visitor's Tubby speed up option
+  sends it about 0.1 s after the `NpcTalkReq` 6890112 reply, and its class's cmd id getter
+  (0x1490510B0) returns 2237. Base gets command 1902 (lock blessed), the 7.2 override maps it at
+  2237, and the golden test `v72_furniture_make_help_req_is_the_empty_class_at_2237` was seen
+  failing (`UnknownCmdId`) before the regeneration. Neither 5161 nor 7994 was ever mapped to it.
+  The 7.2 dump lists no class at 2237, so `name_translation.toml` gains no name. Protocol
+  `93522bf`. Generator `--check` clean, bun tests and prettier pass.
 - [11-28-2026] (23:44:40) `feat/feature-gcg-pve-activity-settle`, `GCGPVEActivitySettle`
   (GCG-103), static, 7.2 client: no protocol change, the three fields (3, 13, 9) were already
   mapped. The settle page's PvE layout (0x14B5EC7C0) settles what they mean: `level_id` is the
@@ -6034,3 +6042,40 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   (0x148CDE720, tag 8) and the parser (0x14795C400, tags 96 and 122, the run class 312 carries);
   28867's cmd id getter is 0x14795C630. The season detail at 11 and its notify 163 stay unmapped
   (082 open question 30). Goldens in `v72/tests/golden.rs`.
+- [11-29-2026] (03:27:56) `feat/feature-activity-gcg-pve-detail` (GCG-103), static, 7.2 client:
+  the settle row callback (0x14B5EF5A0) bounds-checks the `GCGPVEDetailInfo` entry's
+  `affix_list`. Its scan for row i's affix stops at the list's count, so a row past the entry's
+  nonzero affixes looks up affix 0, which 0x1517A08D0 answers null, and the callback returns
+  with that row unlabelled; the `score_list[i]` read is checked against the settle's list. No
+  protocol change. Recorded in 074 "Activity duels from the 7.2 client".
+- [11-29-2026] (02:40:20) `feat/feature-activity-ley-line-domain-pick` (plan 083, FUT-12), static,
+  7.2 client: the Stygian Onslaught artifact domain pick, each mapping seen failing as a golden
+  test before the v72 numbers went in. `LeyLineChallengeSetReliquaryReq` (base command 1908) is
+  7624 (`BDCCJKEDKCD`, cmd id getter 0x148368B30), `reliquary_id` at 9 (writer 0x148368C20, tag 72
+  from 0x18), sent by the module's sender 0x152916B80 from the domain page (0x147534DF0) and the
+  5027 handler (0x15291C9A0). `LeyLineChallengeSetReliquaryRsp` (1909) is 2624 (`PIGNPEMAMLB`,
+  getter 0x152886280), `retcode` at 13 (parser 0x152886120, tag 104); its handler (0x15291BF10)
+  raises `SetReliquary`. `LeyLineChallengeDetailInfo.resident_info` is 13 (writer 0x14C659250, tag
+  106) of the new `LeyLineChallengeResidentInfo` (`CFFHABAFOEO`), whose `reliquary_id` is 9 (writer
+  0x15293DB60, tag 72 from 0x44). Golden tests
+  `v72_ley_line_challenge_set_reliquary_takes_7624_with_the_domain_at_9`,
+  `v72_ley_line_challenge_set_reliquary_reply_takes_2624_with_the_retcode_at_13` and
+  `v72_ley_line_challenge_detail_carries_the_picked_domain_at_13_then_9`. Not mapped: 5027 (its
+  request is unpaired) and the resident info's other fields, the popular list at 4 among them.
+- [11-29-2026] (03:55:38) `feat/feature-activity-ley-line-domain-pick` claim round (plan 083,
+  FUT-12), static, 7.2 client: `LeyLineChallengeAvailableReliquaryNotify` (base command 1912) is
+  5027 (`KCGMPOCIJEA`, cmd id getter 0x14A910E00), `retcode` at 4 and `reliquary_id_list` at 9
+  (parser 0x14A910D10, tag 32, and tags 72 or 74, packed or not); its handler (0x15291C9A0) keeps
+  no request state. `LeyLineChallengeTakeReliquaryRewardReq` (1913) is 22026 (`OJIHGNOBEJC`,
+  getter 0x14AD96620), `resin_cost_type` at 1 (writer 0x14AD96730, tag 8 from 0x1C; the sender
+  0x1529206B0 stores its first argument there). `LeyLineChallengeTakeReliquaryRewardRsp` (1914)
+  is 9785 (`IOOBGELKNKL`, getter 0x15093B190), `retcode` at 10 and `item_list` (`ItemParam`) at 13
+  (parser 0x15093AFF0, tags 80 and 106); its handler is 0x15291BA70. Base
+  `ACTION_REASON_TYPE_LEY_LINE_CHALLENGE` is 1202, as the maintainer-supplied 7.2 version dump
+  numbers it. Golden tests
+  `v72_ley_line_challenge_available_reliquaries_take_5027_with_the_ids_at_9`,
+  `v72_ley_line_challenge_available_reliquaries_carry_the_retcode_at_4`,
+  `v72_ley_line_challenge_take_reliquary_reward_takes_22026_with_the_cost_type_at_1`,
+  `v72_ley_line_challenge_take_reliquary_reward_reply_takes_9785_with_the_items_at_13` and
+  `v72_ley_line_challenge_take_reliquary_reward_reply_carries_the_retcode_at_10`. Not mapped:
+  22026's uint32 at 4 and 9785's uint32s at 1 and 12 (the reward view's inputs).
