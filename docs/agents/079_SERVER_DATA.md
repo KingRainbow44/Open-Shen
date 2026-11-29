@@ -263,6 +263,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   journey stage lists (074, `feat/feature-gcg-pick-draft`).
 - [11-29-2026] (16:40:00) The GCG Heated Battle Mode rules entry also wants the festival match
   rows' AI fallback (074, `feat/feature-gcg-pick-draft`).
+- [11-29-2026] (17:03:14) Dated lines under the common Lua module bodies, random tasks, dungeon
+  strengthen points, GCG AI trees and activity group loading entries: what the live pack already
+  carries, and what is still missing (`docs/blocked-sweep-20261129`).
 
 ## Entries
 
@@ -1872,6 +1875,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-24-2026]` 037, `feat/m8-recovery-r4`: the think times are not in the 7.2 client. Its
   rule class holds two lists and seventeen scalars, each matched by value to a 3.4 or client
   column, and none is a think time, so `Recoverable` for them is partial (measured delays only).
+- [11-29-2026] Sweep: the live pack carries official 3.4's trees as `Server/Gcg/Ai/<name>.xml`
+  (`ai_easy_1` to `_3`, `ai_easy_noob`, `ai_hard`, `ai_hard_nocard`, `default_ai`),
+  `Server/Gcg/DeckAi.json` (`deckId`, `behaviorTree`, `protectPriority`; 284 decks, 14206 absent
+  from the 7.2 excel), `Server/Gcg/CardAi.json` (145 card rows) and `Server/Gcg/RuleAi.json` (the
+  reroll, onstage, swap, first and later action think time ranges of rules 1 and 2). The engine
+  reads `Server/Gcg/Ai/<name>.json` and `Server/Gcg/AiDecks.json`, so none of them is loaded.
+  Still missing: rows for decks newer than 3.4.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
@@ -3038,6 +3048,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for base scores per dungeon recorded; partial for the point table (levels
   never recorded stay guesses).
 - **Recorded:** `[11-23-2026]` plans 050 and 070, `fix/world-home-batch7-follow-ups`.
+- [11-29-2026] Sweep: the live pack carries official 3.4's `Server/StrengthenBasePoint.json`
+  (`dungeonId`, `baseScores` of `strengthenPointType` and `baseScore`; 369 dungeons) and
+  `Server/StrengthenPoint.json` (`strengthenPointType`, `rankLevel`, `level`, `point`; 620 rows),
+  which nothing reads yet. Still missing: base rows for the dungeons newer than 3.4, and which of
+  `StrengthenPointData`'s 7.2 uint32s (1, 4) is the base and which the team's points.
 
 ### Encounter point amounts
 

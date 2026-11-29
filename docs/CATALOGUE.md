@@ -7219,7 +7219,8 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
   - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run out; the challenge-failed banner shows, the domain does not settle, and the start device offers the challenge again (official leaves this to the group's Lua, which resets it).
 - [ ] **DUN-41** A failed domain or Abyss chamber shows the strengthen advice screen (`strengthen_point_data_map` with base and team points).
-  - blocked: server data (079 "Dungeon strengthen points")
+  - partial: the live pack carries official 3.4's tables, `Server/StrengthenBasePoint.json` (369 dungeons' base scores) and `Server/StrengthenPoint.json` (620 point rows) / nothing reads them, dungeons newer than 3.4 have no base row, and which of `StrengthenPointData`'s 7.2 uint32s (1, 4) is the base and which the team's points is not recovered
+  - blocked: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
   - [ ] **In-game:** fail a domain (let dungeon 4012's timer run out, DUN-30); the result screen offers the strengthen advice with its base and team points.
 
 ### 8.11 Reward tree (statue) claims
@@ -12414,8 +12415,8 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - unit-tested: gcg-engine `the_tree_never_chooses_an_operation_apply_rejects`, `the_tree_never_chooses_an_operation_apply_rejects_with_free_switches`, `a_refused_choice_falls_back_to_the_default_operation`, `the_highest_priority_plan_whose_dice_can_be_paid_is_executed`, `a_deck_without_a_tree_entry_uses_the_default_tree`
   - [x] **In-game:** challenge a tavern NPC to a card duel and play it to the end; the NPC redraws, rerolls, picks its characters, plays cards, switches and attacks with moves the client accepts, and the duel ends with a result screen.
 - [ ] **GCG-67** Per-deck AI trees and the official think times.
-  - partial: one `default` tree and a 1 s think time for every NPC / the tavern NPC deck trees and `AiDecks.json` (076 stage 4 pack task) are not loaded
-  - blocked: server data (079 "GCG AI trees and timing")
+  - partial: one `default` tree and a 1 s think time for every NPC / the live pack carries official 3.4's trees as `Server/Gcg/Ai/*.xml` (7) with `Server/Gcg/DeckAi.json` (284 decks' tree and protect priority), `CardAi.json` (145) and `RuleAi.json` (the think time ranges of rules 1 and 2), and the reader expects `Server/Gcg/Ai/<name>.json` and `AiDecks.json`, so none is loaded
+  - blocked: server data (079 "GCG AI trees and timing"), for decks newer than 3.4 (14206 has no deck row)
 - [ ] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
   - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill and each switch (HP, reactions, tokens, cards added and removed, effect switches) in the base notify, each skill's also in the per-target list the 7.2 client draws from (target 0); PvE intentions of an AI seat replayed from `Server/Gcg/PveIntention.json` rows (info each round, a character living since the roll given its row when its side's turn opens, removal on use, on defeat and on a forbidden-attack status, the snapshot's list); the monster seat following them (no dice on its attacks and switches, the first intended skill it has energy for, else a switch to a character with one, else pass) / hand card previews
   - blocked: server data (079 "GCG card preview flags")
