@@ -5,9 +5,10 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_notify};
 use open_shen_proto::game::{
     RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify, RoleCombatCoinChangeReason,
-    RoleCombatData, RoleCombatDataNotify, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
-    RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq,
-    RoleCombatSetFightTeamRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
+    RoleCombatData, RoleCombatDataNotify, RoleCombatOpenPageReq, RoleCombatOpenPageRsp,
+    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatSelectAvatarReq,
+    RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp,
+    RoleCombatStartFightReq, RoleCombatStartFightRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode};
@@ -41,6 +42,39 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 
     sync_coin(world, player);
+}
+
+/// 26752: 28867 opens the enter page for a run in state `NONE`; the request's bool is unread.
+pub(crate) fn on_open_page(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _req: RoleCombatOpenPageReq,
+) -> RoleCombatOpenPageRsp {
+    match open_page(world, ctx.player) {
+        Ok(data) => RoleCombatOpenPageRsp {
+            retcode: Retcode::SUCC.0,
+            data: Some(data),
+            ..RoleCombatOpenPageRsp::default()
+        },
+        Err(retcode) => {
+            debug!("{} cannot open the Theater's page: {retcode:?}", ctx.uid);
+            RoleCombatOpenPageRsp {
+                retcode: retcode.0,
+                ..RoleCombatOpenPageRsp::default()
+            }
+        }
+    }
+}
+
+fn open_page(world: &World, player: Entity) -> Result<RoleCombatData, Retcode> {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+    if current_row(world).is_none() {
+        return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
+    }
+
+    Ok(data(world, player))
 }
 
 /// 5537: 5533 releases the client's team confirm page, after the 312 carrying the new run.
@@ -416,6 +450,59 @@ mod tests {
 
             assert_eq!(run(&harness), None);
             assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+        }
+    }
+
+    fn request_page(harness: &mut Harness) -> RoleCombatOpenPageRsp {
+        let req = RoleCombatOpenPageReq {
+            flag: true,
+            ..RoleCombatOpenPageReq::default()
+        };
+        harness.request(req)
+    }
+
+    #[test]
+    fn opening_the_page_without_a_run_answers_succ_with_the_empty_run_and_no_312() {
+        let mut harness = Harness::new();
+
+        let rsp = request_page(&mut harness);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.data, Some(RoleCombatData::default()));
+        assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+    }
+
+    #[test]
+    fn opening_the_page_during_a_run_carries_the_run_as_312_does() {
+        let mut harness = Harness::new();
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+        let notified = harness.sent_of::<RoleCombatDataNotify>().remove(0).data;
+
+        let rsp = request_page(&mut harness);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let state = rsp.data.as_ref().map(|data| data.state);
+        assert_eq!(state, Some(RoleCombatState::READY_ENTER_FIGHT));
+        assert_eq!(rsp.data, notified);
+        assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+    }
+
+    #[test]
+    fn opening_the_page_is_refused_while_closed_or_off_season() {
+        let mut closed = Harness::new();
+        closed.close_theater();
+        let mut off_season = Harness::new();
+        off_season.set_now(at("2027-01-15 12:00:00"));
+        let cases = [
+            (closed, Retcode::OPEN_STATE_NOT_OPEN),
+            (off_season, Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET),
+        ];
+
+        for (mut harness, retcode) in cases {
+            let rsp = request_page(&mut harness);
+
+            assert_eq!(rsp.retcode, retcode.0);
+            assert_eq!(rsp.data, None);
         }
     }
 

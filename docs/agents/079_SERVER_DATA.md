@@ -4012,6 +4012,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   come from the client tables (082) and no reward overlay exists.
 - **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`. `[11-29-2026]` round 6:
   the run state and run-end packets.
+- `[11-29-2026]` 082 (`feat/feature-role-combat-entry-path`): also missing, the lounge's group
+  248000001 (dungeon 156, scene 48000; the 7.2 `CONST_VALUE_ROLE_COMBAT_DUNGEON_PARAM` names it).
+  The pack holds only `scene48000.lua`, so the lounge spawns none of its gadgets: the book
+  70350506 whose interaction asks for the enter page (26752), the team editor 70350507, the
+  fortune teller 70350505 and the phonograph 70350504, nor their positions, states and the
+  group's triggers. Without it nothing in the lounge opens the Theater's enter page (082
+  "Reaching the enter page").
 
 ### Stygian Onslaught bosses and rewards
 

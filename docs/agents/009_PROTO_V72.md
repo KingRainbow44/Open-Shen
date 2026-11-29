@@ -6029,6 +6029,19 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   bool at 7 (base `AABECKMMEAC`) re-read. The 1412 handler (0x15008C2E0) stores it and, when it
   changes, redraws red dot node 1023 (0x152106AD0); it never relists the mailbox, so a new mail
   reaches the open list only through `MailChangeNotify` (065).
+- [11-29-2026] (03:20:47) `feat/feature-role-combat-entry-path` (plan 082, FUT-11), recovered and
+  not mapped (the round was not cleared to change the protocol repository): 26752
+  `APIGMAFAIEL` (bool at 1, writer 0x148CDE720) is answered by 28867 `MKGEEABCKKJ` (retcode 12,
+  `RoleCombatData` 15, the season detail `JAPEBHGGEMD` 11; parser 0x14795C400), paired by the
+  continuation the sender keeps and only the 28867 handler runs; 163 `GDCFHAKONGE` carries the
+  same detail at 8 (parser 0x14A6B0660). The detail's field numbers are in 082 "Reaching the enter
+  page"; their meanings are not recovered.
+- [11-29-2026] (03:43:40) `feat/feature-role-combat-entry-path` enter page round (plan 082,
+  FUT-11): mapped `RoleCombatOpenPageReq` (base command 1910, 26752, `flag` 1) and
+  `RoleCombatOpenPageRsp` (1911, 28867, `retcode` 12, `data` 15), re-read from the writer
+  (0x148CDE720, tag 8) and the parser (0x14795C400, tags 96 and 122, the run class 312 carries);
+  28867's cmd id getter is 0x14795C630. The season detail at 11 and its notify 163 stay unmapped
+  (082 open question 30). Goldens in `v72/tests/golden.rs`.
 - [11-29-2026] (03:27:56) `feat/feature-activity-gcg-pve-detail` (GCG-103), static, 7.2 client:
   the settle row callback (0x14B5EF5A0) bounds-checks the `GCGPVEDetailInfo` entry's
   `affix_list`. Its scan for row i's affix stops at the list's count, so a row past the entry's
