@@ -151,12 +151,10 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
         let Some(held) = world.get::<Gallery>(gallery) else {
             continue;
         };
-        let stopped = matches!(held.stage, GalleryStage::Stopped(_));
-        if stopped || !held.kind.is_home() || held.owner == left.uid {
-            continue;
-        }
         let id = held.id;
-        if starter(world, gallery).is_none() {
+        let stopped = matches!(held.stage, GalleryStage::Stopped(_));
+        let guest = held.owner != left.uid && starter(world, gallery).is_some();
+        if stopped || !held.kind.is_home() || !guest {
             continue;
         }
 
