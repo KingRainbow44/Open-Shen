@@ -1494,3 +1494,9 @@ each proves:
   1539 and their message fields are located, and op 3 is sent only by the Automatic Artistry
   lineup buttons. Both operations belong to that mode (GCG-65's prerequisite), so neither is
   built and the wire keeps refusing them; nothing in the engine or multi changed.
+- [11-29-2026] L30-5 on `fix/multi-match-begin-time`: the Heated Battle Mode 'Matching...'
+  counter showed the wall clock's minutes and seconds. The server's 29576 was right (begin time
+  in Unix seconds, the 30 minute estimate); v72 carried neither field, so the 7.2 client read a
+  begin time of 0. All four 7.2 matching timers found read the one stored
+  `match_begin_time` as Unix seconds, so the v72 mapping (009, 11-29 L30-5 entry) is the whole
+  fix and multi's matching is unchanged. In-game: GCG-106's match check, not run.

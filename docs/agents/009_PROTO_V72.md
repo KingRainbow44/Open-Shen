@@ -6919,3 +6919,12 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   cmd id read from its getter (0x1495D3730, 0x14B674E00, 0x15377D7F0, 0x152A69400). Overrides,
   `names.toml`, goldens and the base lock; generator `--check` clean. 25789's map<uint32, float>
   at 6 stays unmapped (082 open question 33).
+- [11-29-2026] L30-5 (protocol 138f241): `PlayerMatchInfoNotify` (29576) carried neither
+  `match_begin_time` nor `estimate_match_cost_time`, so every matching page counted from 0 and
+  showed the wall clock.
+  The parser (0x148F76C30) reads tag 72 (9) into 0x2C and tag 56 (7) into 0x38, which the match
+  module's handler (0x148DDCD30) stores at 0x3BC and 0x3CC. Each matching timer (0x14C7B9EF0,
+  0x14B8CF050, 0x153109030, 0x1535B9850) reads 0x3BC as Unix seconds, so 9 is the begin time;
+  7 is the estimate by elimination (6.5 and 7.0 shape, no reader of 0x3CC found). The message at
+  1126 (`BFLEIKJJMLD`, its uint32 at 0x18 copied into the module) stays unmapped. Overrides and
+  golden `v72_player_match_info_notify_carries_the_begin_time_at_9_and_the_estimate_at_7`.

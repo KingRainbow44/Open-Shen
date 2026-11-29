@@ -263,6 +263,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
   `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
   waits on them. The check now follows that branch. Tests: QST-286.
+- [ ] **L30-5** (fixed for rerun) The Heated Battle Mode 'Matching...' counter showed the wall
+  clock's minutes and seconds: v72 had no number for 29576's `match_begin_time`, so the client
+  counted from 0. v72 now maps it at 9 and the estimate at 7 (037 and 009, 11-29 L30-5 entries).
+  Tests: GCG-106.
 
 ## 2. Unbuilt work
 
