@@ -5,7 +5,7 @@ use open_shen_gcg_engine::{
     CardCatalog, CardId, Controller, DeckId, DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers,
     PlannedIntention, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
 };
-use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgTables};
+use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
 use open_shen_types::{Retcode, Uid};
@@ -98,7 +98,7 @@ pub(crate) fn plan(
         game_id,
         setup: DuelSetup {
             rule,
-            first: FirstHand::Random,
+            first: first_hand(game),
             seats: [first_setup, second_setup],
             timers,
             mode,
@@ -200,6 +200,15 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
         combat_statuses,
         skip_reroll: game.is_ignore_dice_phase,
     })
+}
+
+/// Official `GCGPhaseStart`: the game's `initHand`, the player being the first seat against the AI.
+fn first_hand(game: &GcgGameRow) -> FirstHand {
+    match game.init_hand {
+        GcgInitHand::Random => FirstHand::Random,
+        GcgInitHand::First => FirstHand::Fixed(Controller::A),
+        GcgInitHand::Second => FirstHand::Fixed(Controller::B),
+    }
 }
 
 fn deck_list(player: &GcgPlayerData) -> DeckList {
@@ -498,6 +507,24 @@ mod tests {
         };
         assert_eq!(guide, expected);
         assert_eq!(plain, DuelMode::default());
+    }
+
+    #[test]
+    fn the_first_hand_is_the_games_init_hand_and_random_without_one() {
+        let game = |init_hand| GcgGameRow {
+            init_hand,
+            ..GcgGameRow::default()
+        };
+
+        assert_eq!(first_hand(&game(GcgInitHand::Random)), FirstHand::Random);
+        assert_eq!(
+            first_hand(&game(GcgInitHand::First)),
+            FirstHand::Fixed(Controller::A)
+        );
+        assert_eq!(
+            first_hand(&game(GcgInitHand::Second)),
+            FirstHand::Fixed(Controller::B)
+        );
     }
 
     #[test]
