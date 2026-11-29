@@ -364,7 +364,7 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 8] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 9] = [
         QuestContentType::ItemNumEqual,
         QuestContentType::ItemNumGreater,
         QuestContentType::ItemNumLess,
@@ -372,6 +372,7 @@ mod tests {
         QuestContentType::QuestGlobalVarNotEqual,
         QuestContentType::PresentAtSpecificScene,
         QuestContentType::LeaveVehicle,
+        QuestContentType::ParentQuestStateEqual,
         QuestContentType::ActivityEnd,
     ];
 

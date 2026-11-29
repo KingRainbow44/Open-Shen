@@ -24,7 +24,7 @@ use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 use crate::handler::{ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, TOWER};
 use crate::lifecycle::check_state;
 use crate::notify::audience;
-use crate::state::{QuestBook, QuestState};
+use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
 use crate::{bargain, coop, giving, random, rename, talk, time_var};
@@ -83,6 +83,11 @@ pub enum ContentEvent {
     },
     QuestVar {
         main: MainQuestId,
+    },
+    /// A main finishing, failing or being canceled.
+    ParentQuestState {
+        main: MainQuestId,
+        state: ParentQuestState,
     },
     GlobalVar,
     /// `held` is the count after the change.
@@ -152,9 +157,11 @@ impl ContentEvent {
             QuestContentType::QuestVarLess,
             QuestContentType::QuestVarNotEqual,
         ];
+        const PARENT: &[QuestContentType] = &[QuestContentType::ParentQuestStateEqual];
         match self {
             Self::QuestState { .. } => Some(STATE),
             Self::QuestVar { .. } => Some(VAR),
+            Self::ParentQuestState { .. } => Some(PARENT),
             _ => None,
         }
     }
@@ -553,6 +560,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(scene::present_at_specific_scene_now),
     ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
+    recovered(
+        QuestContentType::ParentQuestStateEqual,
+        quest::parent_quest_state_equal,
+        Some(quest::parent_quest_state_equal_now),
+    ),
     ContentHandler {
         kind: QuestContentType::ActivityEnd,
         needs: Needs::Plugin(ACTIVITY),
@@ -619,12 +631,8 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
 /// The fixed steps whose contents can read `event`, by id; `None` when any step may.
 fn readers(quests: &QuestTables, event: &ContentEvent) -> Option<Vec<QuestId>> {
     let mut readers = match *event {
-        ContentEvent::QuestState { quest, .. } => {
-            let kinds = event.content_kinds()?.iter();
-            let param = i64::from(quest.0);
-            let listed = kinds.flat_map(|&kind| quests.content_candidates(kind, param));
-            listed.copied().collect()
-        }
+        ContentEvent::QuestState { quest, .. } => naming(quests, event, quest.0)?,
+        ContentEvent::ParentQuestState { main, .. } => naming(quests, event, main.0)?,
         // Official `onQuestVarUpdate` moves only its own parent's contents.
         ContentEvent::QuestVar { main } => quests.subs_of(main).to_vec(),
         _ => return None,
@@ -633,6 +641,15 @@ fn readers(quests: &QuestTables, event: &ContentEvent) -> Option<Vec<QuestId>> {
     readers.dedup();
 
     Some(readers)
+}
+
+/// The fixed steps with a content of one of `event`'s kinds whose first param is `id`.
+fn naming(quests: &QuestTables, event: &ContentEvent, id: u32) -> Option<Vec<QuestId>> {
+    let kinds = event.content_kinds()?.iter();
+    let param = i64::from(id);
+    let listed = kinds.flat_map(|&kind| quests.content_candidates(kind, param));
+
+    Some(listed.copied().collect())
 }
 
 /// Official `Quest::refreshProgress`; the progress notify goes out even when nothing moved.
@@ -853,7 +870,9 @@ mod tests {
     use crate::gate::Gate;
     use crate::handler::is_sorted_without_repeats;
     use crate::ops::{AcceptSource, QuestOp};
-    use crate::testing::{Harness, MAIN, QUEST, SINGLE_QUEST, VAR_QUEST, kinds, of, plot};
+    use crate::testing::{
+        Harness, MAIN, NEXT, PARENT_WAIT_QUEST, QUEST, SINGLE_QUEST, VAR_QUEST, kinds, of, plot,
+    };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
     fn plot_of(quest: QuestId, add: u32) -> QuestOp {
@@ -898,6 +917,10 @@ mod tests {
                 state: QuestState::Finished,
             },
             ContentEvent::QuestVar { main: MAIN },
+            ContentEvent::ParentQuestState {
+                main: MAIN,
+                state: ParentQuestState::Finished,
+            },
         ];
         let params = [
             vec![],
@@ -1105,6 +1128,34 @@ mod tests {
         );
         let notify: Vec<wire::QuestProgressUpdateNotify> = of(&harness.sent());
         assert_eq!(notify[0].finish_progress_list, [1]);
+    }
+
+    #[test]
+    fn a_main_finishing_finishes_a_step_waiting_on_its_parent_state() {
+        let mut harness = Harness::with_live_quest();
+        accept_by_gm(&mut harness, PARENT_WAIT_QUEST);
+        let waiting = state(&harness.world, harness.player, PARENT_WAIT_QUEST);
+
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.push(QuestOp::Finish { quest: NEXT });
+
+        assert_eq!(waiting, QuestState::Unfinished);
+        assert_eq!(
+            state(&harness.world, harness.player, PARENT_WAIT_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_step_on_an_already_finished_parent_finishes_as_it_starts() {
+        let mut harness = Harness::with_finished_parent();
+
+        accept_by_gm(&mut harness, PARENT_WAIT_QUEST);
+
+        assert_eq!(
+            state(&harness.world, harness.player, PARENT_WAIT_QUEST),
+            QuestState::Finished
+        );
     }
 
     #[test]

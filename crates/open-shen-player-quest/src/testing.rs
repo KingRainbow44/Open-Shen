@@ -204,6 +204,9 @@ const ROWLESS_MAIN: MainQuestId = MainQuestId(975);
 pub(crate) const ROWLESS_STEP: QuestId = QuestId(97501);
 /// A rewind step, so a login rolls the main back to it.
 pub(crate) const ROWLESS_REWIND: QuestId = QuestId(97502);
+/// Accepted only by a GM: shaped like 7604502, it finishes once `MAIN` has finished.
+pub(crate) const PARENT_WAIT_QUEST: QuestId = QuestId(97601);
+const PARENT_WAIT_MAIN: MainQuestId = MainQuestId(976);
 
 /// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
 pub(crate) const FAN_GATE: QuestId = QuestId(94501);
@@ -708,6 +711,13 @@ pub(crate) fn test_tables() -> QuestTables {
         is_rewind: true,
         ..counted(ROWLESS_REWIND, 2)
     });
+    let gm_only = state(QuestId(4242), QuestState::Finished);
+    let mut parent_wait = sub(PARENT_WAIT_QUEST, PARENT_WAIT_MAIN, 1, gm_only);
+    parent_wait.finish_cond = vec![content(
+        QuestContentType::ParentQuestStateEqual,
+        &[i64::from(MAIN.0), 1],
+    )];
+    subs.push(parent_wait);
     let mut rename = sub(
         RENAME_QUEST,
         RENAME_MAIN,
@@ -797,6 +807,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(RANGE_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(ROWLESS_MAIN, PlayMode::All),
+        main_row(PARENT_WAIT_MAIN, PlayMode::All),
         main_row(FAN_GATE_MAIN, PlayMode::All),
         main_row(FAN_MAIN, PlayMode::All),
         main_row(FAN_AFTER_MAIN, PlayMode::All),

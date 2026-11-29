@@ -896,6 +896,11 @@ fn emit_parent_state(
         };
         emit(world, changed);
     }
+    update(
+        world,
+        player,
+        ContentEvent::ParentQuestState { main, state },
+    );
 }
 
 fn now_secs(world: &World) -> u32 {

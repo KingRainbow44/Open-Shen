@@ -71,9 +71,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
   official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
   guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check;
-  a quest state or quest var event tries only the steps `content_kinds` can move, as official
-  `event_quest_map_`), `refresh_quest` (official `refreshProgress`, on start and at login) and
-  `reach` (one content set to its count, the chain check's assumed event).
+  a quest state, parent state or quest var event tries only the steps `content_kinds` can move,
+  as official `event_quest_map_`), `refresh_quest` (official `refreshProgress`, on start and at
+  login) and `reach` (one content set to its count, the chain check's assumed event).
 - `content/activity.rs`: Through `WorldReads`, each needing feature-activity:
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
   it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built),
@@ -112,8 +112,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_TRANS_POINT_WITH_TYPE` (a plain waypoint of scene 3 by 3.4 point type code and city,
   refreshed to the city's unlocked points of the type).
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
-  `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id), and the
-  recovered `QUEST_VAR_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL` (the `_EQUAL` sibling with `!=`).
+  `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id), the
+  recovered `QUEST_VAR_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL` (the `_EQUAL` sibling with `!=`)
+  and the recovered `PARENT_QUEST_STATE_EQUAL` (a main's state; a main with no record never moves).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never
