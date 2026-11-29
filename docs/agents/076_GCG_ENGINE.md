@@ -3376,3 +3376,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
   placeholders resolved (declared values from `Gcg_DeclaredValueSet` included), and the wiki's
   effect text where the 7.2 text leaves a gap. The remaining cards (GCG-81) can be authored from
   it.
+- [11-29-2026] (00:00:00) H29-1 on `fix/gcg-engine-redact-hidden-henshin` (GCG-57): a Chasca
+  guest's drawn Shadowhunt Shell showed a blank card face in her hand. `render_msg` redacted the
+  opponent's hidden cards in `NewCard` and `CardUpdate` only, so the shell's `CardHenshin` to
+  its element card went out with its id, skills and `is_show`. A henshin of a hidden hand or deck
+  card now renders as a card back with no skills. Test
+  `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, seen failing first. In-game check
+  under GCG-57, not run.
