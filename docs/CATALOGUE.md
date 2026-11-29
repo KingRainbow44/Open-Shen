@@ -3567,7 +3567,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   instance forces in a dungeon.
   - unit-tested: script `force_calls_move_the_owners_forces_in_a_player_scene`,
     `force_calls_move_the_instance_forces_in_a_dungeon`
-  - [ ] **In-game:** at scene 3 `tp 2134 208 -1167 3`, run `quest accept 30602 --force` (quest
+  - [x] **In-game:** at scene 3 `tp 2134 208 -1167 3`, run `quest accept 30602 --force` (quest
     unfinished) and pick the quest domain at Amber's door to enter dungeon 1001 (scene 20009); light
     the Pyro monument (gadget 264 of group 220009011) with Amber's charged attack; the wind currents
     appear (13 `SceneForceUnlockNotify`, forces 8 to 15 and 17 to 21) and gliding into one lifts the
