@@ -5899,3 +5899,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
   value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
   only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
+- [11-28-2026] (23:44:40) `feat/feature-gcg-pve-activity-settle`, `GCGPVEActivitySettle`
+  (GCG-103), static, 7.2 client: no protocol change, the three fields (3, 13, 9) were already
+  mapped. The settle page's PvE layout (0x14B5EC7C0) settles what they mean: `level_id` is the
+  `ActivityGCGPVEExcelConfigData` row id (looked up by 0x1517A30E0), `score_list` holds one row
+  per entry and its sum is the total shown, row 0 being the level's base score and row i the i-th
+  nonzero affix of the challenge's `GCGPVEDetailInfo` entry (row callback 0x14B5EF5A0), and
+  `is_new_record` switches the new record badge. Recorded in 074 "Activity duels from the 7.2
+  client".

@@ -10,11 +10,11 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgArenaScheduleRow, GcgArenaValueRow,
-    GcgCardFaceRow, GcgCardRow, GcgCharRow, GcgDeckCosmeticRow, GcgDeckStorageRow,
-    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveChallengeRow,
-    GcgPveLevel, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgTables,
-    GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, LocalTime, MaterialRow, OpenStateRow,
-    QuestTables, ResourcePack, Table, WeaponTables,
+    GcgCardFaceRow, GcgCardRow, GcgChallengeRow, GcgCharRow, GcgDeckCosmeticRow, GcgDeckStorageRow,
+    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveAffixRow,
+    GcgPveChallengeRow, GcgPveLevel, GcgSceneConstNpcRow, GcgSceneDistributionRow,
+    GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, LocalTime,
+    MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -46,6 +46,8 @@ pub(crate) const ARENA_SCHEDULE: u32 = 2;
 /// PvE challenge 1001 of this schedule plays game 1.
 pub(crate) const PVE_SCHEDULE: u32 = 5_143_001;
 pub(crate) const PVE_CHALLENGE: u32 = 1001;
+/// The challenge of PvE affix 101.
+const PVE_ROUND_LIMIT: u32 = 16;
 
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
@@ -152,6 +154,8 @@ pub(crate) fn gcg_tables() -> GcgTables {
         arena_schedules: Table::from_rows("arena schedules", arena_schedules()).unwrap(),
         arena_values: Table::from_rows("arena values", vec![arena_value()]).unwrap(),
         pve_challenges: Table::from_rows("pve challenges", vec![pve_challenge()]).unwrap(),
+        pve_affixes: Table::from_rows("pve affixes", pve_affixes()).unwrap(),
+        challenges: Table::from_rows("challenges", vec![pve_round_limit()]).unwrap(),
         limits: GcgLimits {
             deck_size: 4,
             character_count: 2,
@@ -178,8 +182,38 @@ fn pve_challenge() -> GcgPveChallengeRow {
     GcgPveChallengeRow {
         id: PVE_CHALLENGE,
         schedule_id: PVE_SCHEDULE,
-        level_list: vec![GcgPveLevel { id: 1 }],
+        level_list: vec![GcgPveLevel {
+            id: 1,
+            base_score: 1000,
+        }],
         affix_lists: vec![vec![101], vec![100_121]],
+    }
+}
+
+fn pve_affixes() -> Vec<GcgPveAffixRow> {
+    let challenge = GcgPveAffixRow {
+        id: 101,
+        affix_type: "GCG_AFFIX_CHALLENGE".into(),
+        param: PVE_ROUND_LIMIT,
+        score: 500,
+    };
+    let skill = GcgPveAffixRow {
+        id: 100_121,
+        affix_type: "GCG_AFFIX_SKILL".into(),
+        param: 102_001,
+        score: 1500,
+    };
+    vec![challenge, skill]
+}
+
+/// 7.2's row: a win in fewer than 7 rounds.
+fn pve_round_limit() -> GcgChallengeRow {
+    GcgChallengeRow {
+        id: PVE_ROUND_LIMIT,
+        challenge_type: "GCG_CHALLENGE_ROUND_NUM".into(),
+        param_list: vec![String::new(); 4],
+        progress: 7,
+        is_achieve_fail: true,
     }
 }
 

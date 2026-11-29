@@ -106,3 +106,42 @@ fn every_7_2_pve_challenge_offers_three_levels_that_are_games_and_two_affix_list
         assert_eq!(challenge.affix_lists.len(), 2, "{}", challenge.id);
     }
 }
+
+#[test]
+fn every_7_2_pve_level_and_offered_affix_scores_above_zero() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let gcg = data.gcg();
+
+    assert!(!gcg.pve_affixes.is_empty());
+    for challenge in gcg.pve_challenges.iter() {
+        for level in &challenge.level_list {
+            assert!(level.base_score > 0, "{}: {}", challenge.id, level.id);
+        }
+        for affix in challenge.affix_lists.iter().flatten() {
+            let score = gcg.pve_affixes.get(*affix).map(|row| row.score);
+            assert!(
+                score.is_some_and(|score| score > 0),
+                "{}: {affix}",
+                challenge.id
+            );
+        }
+    }
+}
+
+#[test]
+fn every_7_2_pve_affix_is_a_skill_or_names_a_challenge_row() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let gcg = data.gcg();
+
+    for row in gcg.pve_affixes.iter() {
+        match row.affix_type.as_str() {
+            "GCG_AFFIX_CHALLENGE" => assert!(gcg.challenges.get(row.param).is_some(), "{row:?}"),
+            "GCG_AFFIX_SKILL" => {}
+            other => panic!("affix {} has type {other}", row.id),
+        }
+    }
+}
