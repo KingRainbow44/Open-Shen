@@ -2634,7 +2634,7 @@ proves:
 - [11-29-2026] (14:30:00) L28-5: the arena schedule request is 28600 (009, same date), so the
   page's request reaches `on_schedule_info` and its 27786 carries `detail_info`; the 11-26 entry's
   26854 is the replay list request. No server change. GCG-102's page check is fixed for rerun.
-- [11-29-2026] (13:06:51) `fix/gcg-turn-timer`, H29-1 (no turn countdown, reported by the human):
+- [11-29-2026] (13:06:51) `fix/gcg-turn-timer`, H29-2 (no turn countdown, reported by the human):
   - Every duel on the reporting account was against an NPC (weekly guests, tavern, world and
     level challenges), and every NPC game row (`AI` and `PVE`) uses rule 2. Official 3.4's rule 2
     has all operation times at 0, `GCGGameMode::init` copies the row's times without regard to
