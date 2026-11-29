@@ -550,21 +550,17 @@ pub fn on_blueprint_reply(world: &mut World, player: Entity, ctx: HandlerCtx,
 pub fn preview(world: &mut World, ctx: &HandlerCtx, req: HomePreviewBlueprintReq,
                home: &PreviewHome);
 /// What a create reads off the home itself; the game's seam fills it from 052's root.
-pub struct CreateHome { pub module: Option<HomeModuleId>, pub room: SceneId,
-                        pub owner_nickname: String }
+pub struct CreateHome { pub module: Option<HomeModuleId>, pub room: SceneId }
 pub fn on_create(world: &mut World, ctx: &HandlerCtx, req: HomeCreateBlueprintReq,
                  home: &CreateHome);
 /// Runtime only, in a home world: the owner's friend option, there while the owner is away.
 #[derive(Resource)] struct HomeFriendCopy(FriendCopyOption);
 pub fn keep_home_option(world: &mut World, option: FriendCopyOption);
 /// The game reaches an owner outside its home on this server, which the home cannot.
-pub struct AwayOwnerCall { pub owner: Uid, pub requester: Uid, pub step: AwayStep }
+pub struct AwayOwnerCall { pub owner: Uid, pub requester: Uid,
+                           pub ask: PlayerApplyCreateBlueprintNotify }
 impl Intent for AwayOwnerCall {}
-pub enum AwayStep { Ask(PlayerApplyCreateBlueprintNotify),
-                    RanOut(PlayerApplyCreateBlueprintResultNotify) }
 pub fn owner_unreachable(world: &mut World, requester: Uid);
-pub fn ran_out_away(world: &mut World, requester: Uid,
-                    refusal: PlayerApplyCreateBlueprintResultNotify, online: bool);
 pub fn on_apply_result(world: &mut World, ctx: &HandlerCtx,
                        req: PlayerApplyCreateBlueprintResultReq)
     -> PlayerApplyCreateBlueprintResultRsp;
@@ -586,7 +582,7 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   in slot order, a filled one with its brief (official `tryInitBlueprintData` and
   `fillBlueprintSlotInfo`). Answered at once.
 - `HomeCreateBlueprintReq` (in a home), registered by the game's seam with `CreateHome` (052's
-  current realm and room, and the owner's nickname off the home root), in official order: in
+  current realm and room), in official order: in
   another player's realm the home's friend option must allow copies
   (`HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY` otherwise); the layout check (below); a slot outside the
   table `FAIL`; a filled or held slot `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE`; an exterior
@@ -602,37 +598,36 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   slot info; a slot filled meanwhile answers `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE` and leaves
   the published record, as official `onServerHomeSaveBlueprintDataRsp`. In another player's realm
   every create answer, the reply to its publish or a refusal by the checks above, is followed by
-  `PlayerApplyCreateBlueprintResultNotify` (7.2 1537) agreed, naming the realm owner, which ends
-  the 7.2 create page's wait and toasts nothing (Client recovery); the one exception is a create
-  refused while the requester's own apply waits, since that 1537 would end the apply's wait.
+  `PlayerApplyCreateBlueprintResultNotify` (7.2 1537) agreed, naming the realm owner (its nickname
+  off the owner's card in the home, empty for an owner elsewhere); the one exception is a create
+  refused while the requester's own apply waits. The stock 7.2 client drops every 1537 (Client
+  recovery), so this agreed one does nothing there; it stays until the human settles whether an
+  agreed 1537 is sent at all (official 3.4 has no 1537).
 - The owner-confirm apply (7.2 only; 3.4 copies without asking): when the home's option also has
   `owner_confirms`, a create that passes the checks holds its slot, keeps the request as
   `WaitingApply` on the requester (runtime only, with a 10 s wall timer, the 7.2 page's own
-  countdown, and the owner's nickname from `CreateHome` for the refusal) and asks the owner with
-  `PlayerApplyCreateBlueprintNotify` (7.2 9827), the requester's `PlayerCard` as
-  `src_player_info` (`src_app_id` left 0: no 7.2 reader of it is known). An owner in the home
-  hears it directly; an owner elsewhere is asked through the game (`AwayOwnerCall`), which hands
-  it to the owner's world on this game server. No path carries it to an owner on another game
-  (nothing relays a client packet across games, and multi holds no session), so the game answers
-  `owner_unreachable` then, also for an offline owner: the apply ends as a create refused with
-  copies off (`HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY`, then the agreed 1537). A second create while
-  one waits answers `FAIL` on another slot, `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE` on the same
-  slot, which the held slot meets first (agent pick; the 7.2 page locks its button meanwhile).
-  The owner's `PlayerApplyCreateBlueprintResultReq` (7.2 25479) answers it, in the home or relayed
-  by the game into the home from wherever the owner is on this game: agreed pushes the held
-  `Publish` under the requester's create context, so its reply and the agreed 1537 follow as
-  above, unless the home's option no longer allows copies, which refuses it (agent pick: the
-  owner's own option said no); refused frees the slot and sends 1537 refused with
-  `REASON_PLAYER_JUDGE` (0). When the 10 s run out the apply ends refused, `REASON_PLAYER_JUDGE`
-  with the owner online on this game and `REASON_PLAYER_OFFLINE` (9) without (the game decides it
-  for an owner outside the home, `ran_out_away`). The owner leaving the home ends nothing: an
-  online owner may still answer from elsewhere, and an owner gone offline is told by the run-out
-  as 9 (agent pick: a leave does not say whether it is a logout). The requester leaving the world
-  drops its apply and frees the slot without a notify, since its create page is gone with the
-  world; the owner's later answer gets `FAIL`. Agent pick: 0 and 9 are the reasons the 7.2 toast
-  has text for besides 11 and 12, which are the cross-platform bans. A refused or run out apply
-  answers no `HomeCreateBlueprintRsp`: the 7.2 client toasts any nonzero create retcode on top of
-  the 1537 refusal toast, so 9817 and 9819 are not sent (in-game check, HOM-77).
+  countdown) and asks the owner with `PlayerApplyCreateBlueprintNotify` (7.2 9827), the
+  requester's `PlayerCard` as `src_player_info` (`src_app_id` left 0: no 7.2 reader of it is
+  known). An owner in the home hears it directly; an owner elsewhere is asked through the game
+  (`AwayOwnerCall`), which hands it to the owner's world on this game server. No path carries it
+  to an owner on another game yet (co-op's cross-game apply relay, `mp.apply`, is not wired for
+  it), so the game answers `owner_unreachable` then, also for an offline owner. A second
+  create while one waits answers `FAIL` on another slot, `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE`
+  on the same slot, which the held slot meets first (agent pick; the 7.2 page locks its button
+  meanwhile). The owner's `PlayerApplyCreateBlueprintResultReq` (7.2 25479) answers it, in the
+  home or relayed by the game into the home from wherever the owner is on this game: agreed
+  pushes the held `Publish` under the requester's create context, so its reply and the agreed
+  1537 follow as above. Every other end frees the slot and answers the requester's create with a
+  `HomeCreateBlueprintRsp` retcode alone, no 1537 (the stock 7.2 client drops it; the retcode is
+  what toasts, Client recovery): the owner refusing `HOME_BLUEPRINT_OWNER_REJECT_COPY` (9817);
+  the 10 s running out, an owner offline or unreachable `HOME_BLUEPRINT_REPLY_TIMEOUT` (9819), as
+  the 7.x retcode names say (3.4 has neither, nor any owner confirmation); an agree after the
+  home's option stopped allowing copies `HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY` (9810, agent pick:
+  the create as if sent now). The owner leaving the home ends nothing: an online owner may still
+  answer from elsewhere, and the run-out ends it otherwise. The requester leaving the world drops
+  its apply and frees the slot without a reply, since its create page is gone with the world; the
+  owner's later answer gets `FAIL`. The 7.2 page's button comes back only at its own 10 s
+  whatever the server sends (Client recovery).
 - The layout check, the part of official `checkBlueprintArrangementInfo` this side can read:
   the scene is the current realm's exterior (its module row's `worldSceneId`) or the snapshot's
   room, no block id twice, and no deployed furniture that is an animal or of special type `NPC`
@@ -1034,20 +1029,20 @@ Unit tests:
   `a_create_refused_in_another_realm_is_followed_by_the_agreed_result`,
   `the_owners_agreement_publishes_the_held_create`,
   `an_agreement_after_copies_were_turned_off_refuses_the_apply`,
-  `the_owners_refusal_frees_the_slot_and_tells_the_requester`,
+  `the_owners_refusal_frees_the_slot_and_answers_the_create_rejected`,
   `an_unanswered_apply_runs_out_after_ten_seconds`,
   `the_owner_leaving_the_home_keeps_the_apply_for_its_answer_from_elsewhere`,
   `the_requester_leaving_drops_its_apply_without_a_word`,
   `an_apply_answer_outside_the_own_home_is_refused`,
   `a_friend_copies_by_the_homes_option_with_the_owner_elsewhere`,
   `with_the_owner_elsewhere_the_apply_is_asked_through_the_game`,
-  `an_unreachable_owner_ends_the_apply_as_a_create_with_copies_off`,
+  `an_unreachable_owner_ends_the_apply_as_owner_offline`,
   `the_owners_answer_from_elsewhere_reaches_its_apply`,
-  `a_run_out_with_the_owner_elsewhere_leaves_the_reason_to_the_game`; the game's
+  `a_run_out_with_the_owner_elsewhere_answers_the_create_here`; the game's
   `the_requested_spot_and_the_owners_facts_survive_home_enter` carries the option between games.
-  In-game only (HOM-77, two clients): the 7.2 create page's wait ending on 1537, the owner's
-  prompt for 9827 in the home and elsewhere, the seam's relay of the owner's answer, and the
-  refused and run out applies answering no create reply.
+  In-game only (HOM-77, two clients): the owner's prompt for 9827 in the home and elsewhere, the
+  seam's relay of the owner's answer, and the 9817 and 9819 toasts the refused and run out
+  applies show.
 - multi's `blueprint/service.rs`: `a_publish_keeps_the_layouts_block`,
   `an_update_by_its_owner_sets_the_copy_flag`,
   `an_update_of_an_unknown_or_unowned_code_is_refused`.
@@ -1210,24 +1205,27 @@ built until the trace shows that toggle.
 A friend's copy with owner confirmation, read from the 7.2 client (HOM-77):
 
 - The create sender (0x151B72100, `HomeCreateBlueprintReq` 21734, slot at 0x2C and layout at
-  0x20) raises client event 1493 with true when the player stands in another player's realm,
-  then sends the request as always: the page waits. It does not read the owner's friend copy
-  option, so a copy with no owner confirmation waits too.
+  0x20) raises client event 1493 with true only when the blueprint manager's state (+54064,
+  +176, +36) is 2, probably the "owner confirms" state (not proven; corrected 11-29, L28-2, from
+  "in another player's realm"), then sends the request as always: the page waits.
 - The wait lives on the create page (event handler 0x14CB32DB0): 1493 with true (0x14CB330F0)
   locks the create button and counts down from 10 s, which the page's update (0x14CB329B0) ends
   on its own; 1493 with false ends it at once (0x14CB32CA0).
-- `PlayerApplyCreateBlueprintResultNotify` is 1537: the home module routes it (0x151B7F310) to
-  0x151B74D90, which raises 1493 with false, ending the wait, and when `is_agreed` is false
-  toasts every refusal: reasons 0, 9, 11 and 12 have their own text, any other reason a generic
-  one. 7.2's `Reason` enum is base's with 10 to 12 added; the v72 schema's enum stops at 9, as
-  the generator keeps base's values, so the server cannot name 11 or 12 yet.
-- The create reply's handler (0x151B6DEB0) has no waiting path: a nonzero retcode toasts, success
-  fills the slot and raises 1490, which the create page answers (0x14CB33030) without touching
-  the wait. So only the notify or the 10 s run-out ends the wait: every create in another
-  player's realm, with or without owner confirmation, must be followed by a 1537 (`is_agreed`
-  true for a copy that needs no confirmation), and an agreed copy still needs a create reply
-  carrying the slot. The page's 1490 answer (0x14CB33030) only toasts and refreshes, so the reply
-  and the 1537 may come in either order; the server sends the reply first.
+- `PlayerApplyCreateBlueprintResultNotify` is 1537, and the stock 7.2 client drops it (corrected
+  11-29, L28-2; the earlier reading had the home module route it). The packet registry
+  (`NBOJKDMGIEF`, 0x1532FB630) keeps one listener per command; the home module's registration
+  (0x151B93500) leaves 1537 out, and `GEJJFABBMBL` (0x148DD1BC0) registers it next to 9827 and
+  26914, but its dispatcher (0x148DD4A90) has no case for it and returns. The home handler
+  0x151B74D90, which would raise 1493 with false and toast the refusal by reason (0, 9, 11 and
+  12 their own text, any other a generic one), has no caller but the home dispatcher, so it never
+  runs. 7.2's `Reason` enum is base's with 10 to 12 added; the v72 schema's enum stops at 9, as
+  the generator keeps base's values.
+- The create reply's handler (0x151B6DEB0) has no waiting path: a nonzero retcode toasts through
+  the generic retcode toast (0x14CD33EA0: the retcode's text, none when the text is empty),
+  success fills the slot and raises 1490, which the create page answers (0x14CB33030) without
+  touching the wait. Nothing the server sends ends the wait early: the button comes back at the
+  page's own 10 s. So a refused or run out apply answers its create with a retcode, which toasts
+  at once; whether 9817 and 9819 have text in the 7.2 TextMap is an in-game check (HOM-77).
 - The 1537 toast's four texts (0, 9, 11, 12) are four adjacent string literal slots
   (0x145B4ECD8 to 0x145B4ECF0); the 6.7 client holds four adjacent literals in the same place of
   its table, `UI_HOMEWORLD_BLUEPRINT_CREATE_APPLY_REFUSE_REMIND`, `..._OFFLINE_REMIND`,
@@ -1762,3 +1760,17 @@ marked blocked in the crate's `INDEX.md`.
   home its owner is not in is documented under Furniture making. Tests seen failing against
   `todo!()` stubs first. HOM-40, HOM-41, HOM-94 and HOM-103 stay ticked: nothing they show the
   client changed. In-game checks under HOM-42 and PRO-158, unticked, not run.
+- [11-29-2026] (07:54:34) L28-2 on `fix/feature-home-blueprint-refusal-reply` (HOM-77, PRO-315): the
+  stock 7.2 client drops every `PlayerApplyCreateBlueprintResultNotify` (1537): its listener
+  has no case for it (Client recovery, corrected). An apply that ends without an agreement now
+  answers the requester's create with a `HomeCreateBlueprintRsp` retcode and sends no 1537: 9817
+  when the owner refuses, 9819 when the 10 s run out, 9719 (`HOME_OWNER_OFFLINE`, as co-op home applies answer) when the
+  owner is offline or on another game,
+  9810 for an agree after copies were turned off (agent pick). Official 3.4 has no owner
+  confirmation, no 1537 and neither retcode; 9817 and 9819 follow their 7.x names. With no reason
+  left to choose, the run-out no longer goes through the game: `AwayStep::RanOut`,
+  `ran_out_away` and `CreateHome::owner_nickname` are gone, and `AwayOwnerCall` carries the ask
+  itself. The agreed 1537 after every create answer in another realm stays, pending the human.
+  Tests changed first and seen failing against a `todo!()` stub. HOM-77's refusal, copies off,
+  run-out and offline checks and PRO-315's check are reworded to what the 7.2 client shows, with
+  the L28-2 FAIL lines kept; unticked, not run.

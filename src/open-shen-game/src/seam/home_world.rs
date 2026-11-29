@@ -639,12 +639,9 @@ fn on_create_blueprint(world: &mut World, ctx: &HandlerCtx, req: HomeCreateBluep
 /// Official reads a create's realm off the home, so the owner may be elsewhere.
 fn create_home(world: &World) -> CreateHome {
     let module = current_module(world);
-    let card = home_root(world).and_then(|root| world.get::<HomeOwnerCard>(root));
-
     CreateHome {
         module: module.map(|module| HomeModuleId(module.module_id)),
         room: module.map_or(SceneId(0), |module| module.room_scene),
-        owner_nickname: card.map(|card| card.nickname.clone()).unwrap_or_default(),
     }
 }
 

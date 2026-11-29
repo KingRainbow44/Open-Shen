@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
-use open_shen_proto::game::player_apply_create_blueprint_result_notify::Reason;
 use open_shen_proto::game::{
     HomeBlueprintInfoNotify, HomeBlueprintSearchInfo, HomeBlueprintSlotInfo,
     HomeCreateBlueprintReq, HomeCreateBlueprintRsp, HomeDeleteBlueprintReq, HomeDeleteBlueprintRsp,
@@ -173,7 +172,6 @@ pub struct PreviewHome {
 pub struct CreateHome {
     pub module: Option<HomeModuleId>,
     pub room: SceneId,
-    pub owner_nickname: String,
 }
 
 /// Runtime only, in a home world: the owner's friend option, there while the owner is away.
@@ -185,18 +183,11 @@ struct HomeFriendCopy(FriendCopyOption);
 pub struct AwayOwnerCall {
     pub owner: Uid,
     pub requester: Uid,
-    pub step: AwayStep,
+    /// To the owner's world; `owner_unreachable` when no world here holds the owner.
+    pub ask: PlayerApplyCreateBlueprintNotify,
 }
 
 impl Intent for AwayOwnerCall {}
-
-#[derive(Clone, Debug)]
-pub enum AwayStep {
-    /// To the owner's world; `owner_unreachable` when no world here holds the owner.
-    Ask(PlayerApplyCreateBlueprintNotify),
-    /// The apply already ended; `ran_out_away` sends this with the reason.
-    RanOut(PlayerApplyCreateBlueprintResultNotify),
-}
 
 /// Runtime only: slots a create or a save waits on multi for, which nothing else may take.
 #[derive(Component, Default)]
@@ -213,17 +204,10 @@ enum Approval {
 #[derive(Component)]
 struct WaitingApply {
     owner: Uid,
-    owner_nickname: String,
     ctx: HandlerCtx,
     slot: BlueprintSlotId,
     publish: BlueprintRequest,
     timer: TimerId,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Verdict {
-    Agreed,
-    Refused(Reason),
 }
 
 /// Runtime only: the last code a search found, which a preview may then name.
@@ -369,18 +353,14 @@ pub fn on_create(
             match approval {
                 Approval::Direct => ask(world, ctx, publish),
                 Approval::AskOwner(owner) => {
-                    let asked = Asked {
-                        owner,
-                        owner_nickname: home.owner_nickname.clone(),
-                        slot,
-                    };
+                    let asked = Asked { owner, slot };
                     ask_owner(world, ctx, asked, publish);
                 }
             }
         }
         Err(retcode) => {
             respond(world, ctx, create_refusal(retcode));
-            // A waiting apply's own result ends the page's wait; this one would end it early.
+            // Not while an apply waits: the apply's own answer is still to come.
             if world.get::<WaitingApply>(ctx.player).is_none() {
                 agreed_in_another_realm(world, ctx);
             }
@@ -849,14 +829,14 @@ fn published(
     }
 }
 
-/// The 7.2 create page in another player's realm waits on this after its create's answer.
+/// Follows a create's answer in another player's realm; the stock 7.2 client drops it.
 fn agreed_in_another_realm(world: &mut World, ctx: &HandlerCtx) {
     let Ok(owner) = in_a_home(world) else {
         return;
     };
     if owner != ctx.uid {
         let nickname = card_nickname(world, owner);
-        let agreed = apply_result(owner, nickname, Verdict::Agreed);
+        let agreed = agreed_result(owner, nickname);
         send(world, Recipient::Player(ctx.uid), agreed);
     }
 }
@@ -1015,7 +995,6 @@ pub(crate) fn on_set_friend_option(
 /// Whom a held create asks, and the slot it holds meanwhile.
 struct Asked {
     owner: Uid,
-    owner_nickname: String,
     slot: BlueprintSlotId,
 }
 
@@ -1034,7 +1013,6 @@ fn ask_owner(world: &mut World, ctx: &HandlerCtx, asked: Asked, publish: Bluepri
     let owner = asked.owner;
     let waiting = WaitingApply {
         owner,
-        owner_nickname: asked.owner_nickname,
         ctx: *ctx,
         slot: asked.slot,
         publish,
@@ -1055,7 +1033,7 @@ fn ask_owner(world: &mut World, ctx: &HandlerCtx, asked: Asked, publish: Bluepri
         let call = AwayOwnerCall {
             owner,
             requester: ctx.uid,
-            step: AwayStep::Ask(ask),
+            ask,
         };
         request(world, call);
     }
@@ -1116,7 +1094,7 @@ fn answer_apply(
     if agreed {
         agree(world, player);
     } else {
-        refuse(world, player, Reason::PLAYER_JUDGE);
+        refuse(world, player, Retcode::HOME_BLUEPRINT_OWNER_REJECT_COPY);
     }
 
     Ok(())
@@ -1131,7 +1109,7 @@ fn take_apply(world: &mut World, player: Entity) -> Option<WaitingApply> {
 /// The held create publishes as if just sent, unless the home stopped allowing copies.
 fn agree(world: &mut World, player: Entity) {
     if !home_friend_copy(world).allow_copy {
-        return refuse(world, player, Reason::PLAYER_JUDGE);
+        return refuse(world, player, Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY);
     }
     if let Some(apply) = take_apply(world, player) {
         ask(world, &apply.ctx, apply.publish);
@@ -1145,62 +1123,22 @@ fn end_apply(world: &mut World, player: Entity) -> Option<WaitingApply> {
     Some(apply)
 }
 
-/// The requester hears only the refusal, no create reply: the 7.2 client would toast both.
-fn refuse(world: &mut World, player: Entity, reason: Reason) {
-    let Some(apply) = end_apply(world, player) else {
-        return;
-    };
-    let notify = refusal(&apply, reason);
-    send(world, Recipient::Player(apply.ctx.uid), notify);
+/// The apply ends on its create's refusal alone: the stock 7.2 client drops every 1537.
+fn refuse(world: &mut World, player: Entity, retcode: Retcode) {
+    if let Some(apply) = end_apply(world, player) {
+        respond(world, &apply.ctx, create_refusal(retcode));
+    }
 }
 
-fn refusal(apply: &WaitingApply, reason: Reason) -> PlayerApplyCreateBlueprintResultNotify {
-    let nickname = apply.owner_nickname.clone();
-    apply_result(apply.owner, nickname, Verdict::Refused(reason))
-}
-
-/// The owner gave no answer, which the 7.2 toast can only show as a refusal.
 fn apply_ran_out(world: &mut World, fired: Fired) {
-    let player = fired.owner;
-    let owner = world.get::<WaitingApply>(player).map(|apply| apply.owner);
-    if owner.is_some_and(|owner| is_here(world, owner)) {
-        return refuse(world, player, Reason::PLAYER_JUDGE);
-    }
-    let Some(apply) = end_apply(world, player) else {
-        return;
-    };
-
-    let call = AwayOwnerCall {
-        owner: apply.owner,
-        requester: apply.ctx.uid,
-        step: AwayStep::RanOut(refusal(&apply, Reason::PLAYER_JUDGE)),
-    };
-    request(world, call);
+    refuse(world, fired.owner, Retcode::HOME_BLUEPRINT_REPLY_TIMEOUT);
 }
 
-/// The owner on no world of this server: as a create refused with copies off.
+/// The owner on no world of this server, offline or on another game, as co-op home applies say.
 pub fn owner_unreachable(world: &mut World, requester: Uid) {
-    let player = world.resource::<PlayerIndex>().get(requester);
-    let Some(apply) = player.and_then(|player| end_apply(world, player)) else {
-        return;
-    };
-
-    let not_allowed = Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY;
-    respond(world, &apply.ctx, create_refusal(not_allowed));
-    agreed_in_another_realm(world, &apply.ctx);
-}
-
-/// A run out apply's refusal; an owner offline here is reason 9, the 7.2 offline toast.
-pub fn ran_out_away(
-    world: &mut World,
-    requester: Uid,
-    mut refusal: PlayerApplyCreateBlueprintResultNotify,
-    online: bool,
-) {
-    if !online {
-        refusal.reason = Reason::PLAYER_OFFLINE;
+    if let Some(player) = world.resource::<PlayerIndex>().get(requester) {
+        refuse(world, player, Retcode::HOME_OWNER_OFFLINE);
     }
-    send(world, Recipient::Player(requester), refusal);
 }
 
 /// A requester leaving drops its apply unanswered; the owner may still answer from elsewhere.
@@ -1216,21 +1154,11 @@ fn card_nickname(world: &World, owner: Uid) -> String {
 }
 
 /// Names the realm owner as the target, as the enter home result does.
-fn apply_result(
-    owner: Uid,
-    target_nickname: String,
-    verdict: Verdict,
-) -> PlayerApplyCreateBlueprintResultNotify {
-    let (is_agreed, reason) = match verdict {
-        Verdict::Agreed => (true, Reason::PLAYER_JUDGE),
-        Verdict::Refused(reason) => (false, reason),
-    };
-
+fn agreed_result(owner: Uid, target_nickname: String) -> PlayerApplyCreateBlueprintResultNotify {
     PlayerApplyCreateBlueprintResultNotify {
         target_uid: owner.0,
         target_nickname,
-        reason,
-        is_agreed,
+        is_agreed: true,
         ..PlayerApplyCreateBlueprintResultNotify::default()
     }
 }
@@ -1302,15 +1230,14 @@ mod tests {
     struct Realm(CreateHome);
 
     fn realm(mut harness: Harness) -> Harness {
-        set_realm(&mut harness, FREE_MODULE, "");
+        set_realm(&mut harness, FREE_MODULE);
         harness
     }
 
-    fn set_realm(harness: &mut Harness, module: u32, owner_nickname: &str) {
+    fn set_realm(harness: &mut Harness, module: u32) {
         let home = CreateHome {
             module: Some(HomeModuleId(module)),
             room: ROOM,
-            owner_nickname: owner_nickname.to_owned(),
         };
         harness.world.insert_resource(Realm(home));
     }
@@ -2245,7 +2172,7 @@ mod tests {
     /// The requester in `FRIEND`'s home on `OTHER_FREE_MODULE`, `FRIEND` elsewhere.
     fn away(option: FriendCopyOption) -> Harness {
         let mut harness = Harness::in_home_of(FRIEND);
-        set_realm(&mut harness, OTHER_FREE_MODULE, FRIEND_NICKNAME);
+        set_realm(&mut harness, OTHER_FREE_MODULE);
         keep_home_option(&mut harness.world, option);
         harness
     }
@@ -2311,21 +2238,22 @@ mod tests {
         decoded.collect()
     }
 
-    fn refused(reason: Reason) -> PlayerApplyCreateBlueprintResultNotify {
+    fn agreed() -> PlayerApplyCreateBlueprintResultNotify {
         PlayerApplyCreateBlueprintResultNotify {
             target_uid: FRIEND.0,
             target_nickname: FRIEND_NICKNAME.to_owned(),
-            reason,
-            is_agreed: false,
+            is_agreed: true,
             ..PlayerApplyCreateBlueprintResultNotify::default()
         }
     }
 
-    fn agreed() -> PlayerApplyCreateBlueprintResultNotify {
-        PlayerApplyCreateBlueprintResultNotify {
-            is_agreed: true,
-            ..refused(Reason::PLAYER_JUDGE)
-        }
+    /// The `HomeCreateBlueprintRsp` retcodes sent, with their recipient.
+    fn create_answers(sent: &[(Recipient, Packet)]) -> Vec<(Recipient, i32)> {
+        let decoded = sent.iter().filter_map(|(to, packet)| {
+            let rsp = HomeCreateBlueprintRsp::try_from(packet.clone()).ok()?;
+            Some((to.clone(), rsp.retcode))
+        });
+        decoded.collect()
     }
 
     #[test]
@@ -2512,13 +2440,17 @@ mod tests {
 
         assert_eq!(answered, 0);
         assert!(calls(&mut harness).is_empty());
-        let refusal = refused(Reason::PLAYER_JUDGE);
-        assert_eq!(results(&sent), vec![(Recipient::Player(UID), refusal)]);
+        let not_allowed = Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY.0;
+        assert_eq!(
+            create_answers(&sent),
+            [(Recipient::Player(UID), not_allowed)]
+        );
+        assert_eq!(sent.len(), 1);
         assert!(!is_held(&harness.world, harness.player, BlueprintSlotId(1)));
     }
 
     #[test]
-    fn the_owners_refusal_frees_the_slot_and_tells_the_requester() {
+    fn the_owners_refusal_frees_the_slot_and_answers_the_create_rejected() {
         let (mut harness, owner) = visiting(CONFIRM);
         create(&mut harness, 1, friend_layout());
         harness.outbound();
@@ -2530,8 +2462,8 @@ mod tests {
 
         assert_eq!(answered, 0);
         assert_eq!(sent.len(), 1);
-        let refusal = refused(Reason::PLAYER_JUDGE);
-        assert_eq!(results(&sent), vec![(Recipient::Player(UID), refusal)]);
+        let rejected = Retcode::HOME_BLUEPRINT_OWNER_REJECT_COPY.0;
+        assert_eq!(create_answers(&sent), [(Recipient::Player(UID), rejected)]);
         assert_eq!(again, 0);
         assert_eq!(calls(&mut harness), vec![friend_publish(1)]);
     }
@@ -2548,8 +2480,12 @@ mod tests {
         let ran_out = harness.outbound();
 
         assert!(early.is_empty());
-        let refusal = refused(Reason::PLAYER_JUDGE);
-        assert_eq!(results(&ran_out), vec![(Recipient::Player(UID), refusal)]);
+        assert_eq!(ran_out.len(), 1);
+        let timeout = Retcode::HOME_BLUEPRINT_REPLY_TIMEOUT.0;
+        assert_eq!(
+            create_answers(&ran_out),
+            [(Recipient::Player(UID), timeout)]
+        );
         assert_eq!(answer(&mut harness, owner, true), Retcode::FAIL.0);
         assert!(calls(&mut harness).is_empty());
     }
@@ -2578,14 +2514,6 @@ mod tests {
         let rsp = on_apply_result_away(&mut harness.world, FRIEND, req);
         assert_eq!((rsp.apply_uid, rsp.is_agreed), (UID.0, agreed));
         rsp.retcode
-    }
-
-    /// Agreed with the owner elsewhere, whose nickname only its card here would give.
-    fn agreed_unnamed() -> PlayerApplyCreateBlueprintResultNotify {
-        PlayerApplyCreateBlueprintResultNotify {
-            target_nickname: String::new(),
-            ..agreed()
-        }
     }
 
     fn asked_away(harness: &mut Harness) -> Vec<AwayOwnerCall> {
@@ -2626,13 +2554,12 @@ mod tests {
             panic!("one call expected, got {asked:?}");
         };
         assert_eq!((call.owner, call.requester), (FRIEND, UID));
-        assert!(matches!(call.step, AwayStep::Ask(_)));
         assert!(is_held(&harness.world, harness.player, BlueprintSlotId(1)));
         assert!(calls(&mut harness).is_empty());
     }
 
     #[test]
-    fn an_unreachable_owner_ends_the_apply_as_a_create_with_copies_off() {
+    fn an_unreachable_owner_ends_the_apply_as_owner_offline() {
         let mut harness = away(CONFIRM);
         create(&mut harness, 1, friend_layout());
         harness.outbound();
@@ -2641,11 +2568,9 @@ mod tests {
         let sent = harness.outbound();
         owner_unreachable(&mut harness.world, UID);
 
-        let rsp = HomeCreateBlueprintRsp::try_from(sent[0].1.clone()).unwrap();
-        let not_allowed = Retcode::HOME_BLUEPRINT_NOT_ALLOW_FRIEND_COPY.0;
-        assert_eq!((sent.len(), rsp.retcode), (2, not_allowed));
-        let agreed = agreed_unnamed();
-        assert_eq!(results(&sent), vec![(Recipient::Player(UID), agreed)]);
+        let offline = Retcode::HOME_OWNER_OFFLINE.0;
+        assert_eq!(create_answers(&sent), [(Recipient::Player(UID), offline)]);
+        assert_eq!(sent.len(), 1);
         assert!(harness.outbound().is_empty());
         assert!(!is_held(&harness.world, harness.player, BlueprintSlotId(1)));
         assert_eq!(answer_away(&mut harness, true), Retcode::FAIL.0);
@@ -2668,12 +2593,13 @@ mod tests {
         assert_eq!((agreed, late), (0, Retcode::FAIL.0));
         assert_eq!(pushed, vec![friend_publish(1)]);
         assert_eq!(refused_answer, 0);
-        let refusal = refused(Reason::PLAYER_JUDGE);
-        assert_eq!(results(&sent), vec![(Recipient::Player(UID), refusal)]);
+        let rejected = Retcode::HOME_BLUEPRINT_OWNER_REJECT_COPY.0;
+        assert_eq!(create_answers(&sent), [(Recipient::Player(UID), rejected)]);
+        assert_eq!(sent.len(), 1);
     }
 
     #[test]
-    fn a_run_out_with_the_owner_elsewhere_leaves_the_reason_to_the_game() {
+    fn a_run_out_with_the_owner_elsewhere_answers_the_create_here() {
         let mut harness = away(CONFIRM);
         create(&mut harness, 1, friend_layout());
         asked_away(&mut harness);
@@ -2683,25 +2609,11 @@ mod tests {
         let sent = harness.outbound();
         let asked = asked_away(&mut harness);
 
-        assert!(sent.is_empty(), "{sent:?}");
+        let timeout = Retcode::HOME_BLUEPRINT_REPLY_TIMEOUT.0;
+        assert_eq!(create_answers(&sent), [(Recipient::Player(UID), timeout)]);
+        assert_eq!(sent.len(), 1);
+        assert!(asked.is_empty(), "{asked:?}");
         assert!(!is_held(&harness.world, harness.player, BlueprintSlotId(1)));
-        let [
-            AwayOwnerCall {
-                step: AwayStep::RanOut(refusal),
-                ..
-            },
-        ] = asked.as_slice()
-        else {
-            panic!("one run out expected, got {asked:?}");
-        };
-        ran_out_away(&mut harness.world, UID, refusal.clone(), true);
-        let online = harness.outbound();
-        ran_out_away(&mut harness.world, UID, refusal.clone(), false);
-        let offline = harness.outbound();
-        let judged = refused(Reason::PLAYER_JUDGE);
-        assert_eq!(results(&online), vec![(Recipient::Player(UID), judged)]);
-        let gone = refused(Reason::PLAYER_OFFLINE);
-        assert_eq!(results(&offline), vec![(Recipient::Player(UID), gone)]);
         assert_eq!(answer_away(&mut harness, true), Retcode::FAIL.0);
     }
 
