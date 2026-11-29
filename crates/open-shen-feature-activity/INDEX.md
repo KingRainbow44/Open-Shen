@@ -205,11 +205,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
   level's revise level, `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best
-  clear, then 26544) and `fight_lost` (26544 unsuccessful); `on_set_reliquary` (7624: the
-  artifact domain pick, any `LeyLineReliquary` row, saved and resent, answered on 2624);
+  clear, a new one resent in the detail, then 26544) and `fight_lost` (26544 unsuccessful);
+  `on_set_reliquary` (7624: the artifact domain pick, any `LeyLineReliquary` row, saved and
+  resent, answered on 2624);
   `reliquary_claim` and `roll_reliquary_items` (the claim's row of
   `Server/LeyLineReliquaryDrop.json`; without one the seam rolls the domain statue's drop); the
-  detail at 90 empty but for the picked domain in its resident info; the season's popular list
+  detail at 90 with the picked domain in its resident info and `season_records` (the current
+  season's best clear per difficulty at 12, the hardest at 2; resent at the daily refresh);
+  the season's popular list
   from `Server/LeyLinePopularAvatar.json` (8055) at login, on opening and at the daily refresh,
   and every domain as open (5027) at login and on opening.
   resident info; the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) in

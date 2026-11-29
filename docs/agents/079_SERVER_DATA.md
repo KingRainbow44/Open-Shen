@@ -256,6 +256,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `feat/feature-activity-ley-line-claim-fallback`).
 - [11-29-2026] (08:10:49) A dated line under the Stygian Onslaught entry: when the detail's
   artifact claim switch is on (083, `fix/feature-activity-ley-line-relic-group`).
+- [11-29-2026] (14:41:52) A dated line under the Stygian Onslaught entry: which records the
+  detail carries (083, `feat/feature-activity-stygian-records`).
 
 ## Entries
 
@@ -4125,6 +4127,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   claim's level (the client's red dot reads `LeyLineChallengeConst`'s level apart), before any
   clear and after one, and across a season handover; a 4 that is false on an open activity, set
   against what each player has, gives the rule.
+- `[11-29-2026]` 083 (`feat/feature-activity-stygian-records`): which records the detail carries.
+  The 7.2 client checks no season on the detail's 12 (one record per difficulty) or 2 (the
+  medal record), so this server sends the current season's kept clears only. Packets:
+  `GetActivityInfoRsp` (down, 26746) for 5269, field 90 then 2, 10 and 12 and each record's 6,
+  7 and 14, from a player with clears this season and in a past one, and right after a clear:
+  whether 12 and 2 keep a past season's records, what 10 holds, how many team records a clear
+  carries, and when the record's bool at 14 (the second medal on difficulty 6) is set.
 
 ### Hide and seek reply command ids
 
