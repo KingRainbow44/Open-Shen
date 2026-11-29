@@ -5,18 +5,30 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
-use open_shen_feature_activity::ley_line::{LeyLineFight, fight_lost, fight_won, start_ley_line};
-use open_shen_proto::game::{LeyLineChallengeConfirmTeamReq, LeyLineChallengeConfirmTeamRsp};
-use open_shen_types::{PointId, Retcode};
+use open_shen_feature_activity::ley_line::{
+    LeyLineFight, fight_lost, fight_won, reliquary_claim, roll_reliquary_items, start_ley_line,
+};
+use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
+use open_shen_proto::game::{
+    ActionReasonType, ItemParam, LeyLineChallengeConfirmTeamReq, LeyLineChallengeConfirmTeamRsp,
+    LeyLineChallengeTakeReliquaryRewardReq, LeyLineChallengeTakeReliquaryRewardRsp, ResinCostType,
+};
+use open_shen_types::{DungeonId, ItemCount, ItemId, ItemLimitType, PointId, Retcode};
 use open_shen_world_dungeon::{
     DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, dungeon_of,
 };
+use open_shen_world_gadget::reward::{ClaimCost, stand_in_cost};
 use open_shen_world_group::challenge::ChallengeStarted;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::debug;
 
 use super::dungeon::enter_activity_dungeon;
+use super::interact::{check_claim_cost, pay_claim};
+
+const CLAIM_REASON: ActionReasonType = ActionReasonType::LEY_LINE_CHALLENGE;
+/// The domain statue's: official's limit type for this claim is not recovered.
+const CLAIM_ITEM_LIMIT: ItemLimitType = ItemLimitType::NORMAL_DUNGEON;
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -26,6 +38,7 @@ pub(super) fn register(r: &mut Registrar) {
         hooks.despawning.insert(0, keep_despawned_fight);
     });
     r.on_request(confirm_team);
+    r.on_request(take_reliquary_reward);
     r.on_event(on_challenge_started);
     r.on_event(on_dungeon_settled);
 }
@@ -62,6 +75,87 @@ fn confirm_team(
     LeyLineChallengeConfirmTeamRsp {
         retcode: retcode.0,
         ..LeyLineChallengeConfirmTeamRsp::default()
+    }
+}
+
+/// 22026: the picked domain's row of the claim's cost type, priced as that domain's statue.
+fn take_reliquary_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: LeyLineChallengeTakeReliquaryRewardReq,
+) -> LeyLineChallengeTakeReliquaryRewardRsp {
+    let items = match claim_reliquary(world, ctx.player, req.resin_cost_type) {
+        Ok(items) => items,
+        Err(retcode) => {
+            debug!(
+                "{} cannot claim the ley line artifacts: {retcode:?}",
+                ctx.uid
+            );
+            return LeyLineChallengeTakeReliquaryRewardRsp {
+                retcode: retcode.0,
+                ..LeyLineChallengeTakeReliquaryRewardRsp::default()
+            };
+        }
+    };
+    let item_param = |line: &ItemCount| ItemParam {
+        item_id: line.item.0,
+        count: line.count,
+        ..ItemParam::default()
+    };
+
+    LeyLineChallengeTakeReliquaryRewardRsp {
+        item_list: items.iter().map(item_param).collect(),
+        ..LeyLineChallengeTakeReliquaryRewardRsp::default()
+    }
+}
+
+/// Official `StatueComp`'s order: the cost check, the roll, the bag check, then pay and grant.
+fn claim_reliquary(
+    world: &mut World,
+    player: Entity,
+    cost_type: ResinCostType,
+) -> Result<Vec<ItemCount>, Retcode> {
+    let claim = reliquary_claim(world, player, cost_type)?;
+    let cost = claim_cost(world, claim.dungeon_id, cost_type)?;
+    let payment =
+        check_claim_cost(world, player, cost, CLAIM_REASON).map_err(|code| Retcode(code.0))?;
+
+    let mut rng = world.resource_mut::<WorldRng>();
+    let items = roll_reliquary_items(&claim.drops, |bound| rng.below(bound));
+    if items.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+    let reason = ActionReason::limited(CLAIM_REASON, CLAIM_ITEM_LIMIT);
+    check_loose(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+
+    pay_claim(world, player, payment);
+    grant(world, player, &items, reason);
+    flush_item_notifies(world, player);
+
+    Ok(items)
+}
+
+/// The domain's statue cost in original resin, or the stand-in its cost type replaces it with.
+fn claim_cost(
+    world: &World,
+    dungeon_id: DungeonId,
+    cost_type: ResinCostType,
+) -> Result<ClaimCost, Retcode> {
+    let dungeons = &world.resource::<GameData>().0.dungeon().dungeons;
+    let statue = dungeons.get(dungeon_id);
+    let statue = statue.filter(|row| row.statue_cost_id != ItemId(0));
+    let statue = statue.ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    let original = ItemCount {
+        item: statue.statue_cost_id,
+        count: statue.statue_cost_count,
+    };
+    if cost_type == ResinCostType::NORMAL {
+        return Ok(ClaimCost::Items(original));
+    }
+
+    match stand_in_cost(world, cost_type, Some(original)) {
+        Some(cost) => cost.map_err(|code| Retcode(code.0)),
+        None => Err(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR),
     }
 }
 
@@ -172,12 +266,18 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_feature_activity::{ActivityId, RawActivityEntry, apply_calendar};
-    use open_shen_proto::game::LeyLineChallengeSettleNotify;
-    use open_shen_resources::{
-        ActivityTables, DungeonRow, DungeonTables, NewActivityRow, NewActivityType, ResourcePack,
-        Table, TypeName,
+    use open_shen_player_core::item;
+    use open_shen_proto::Command;
+    use open_shen_proto::game::{
+        LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp,
+        LeyLineChallengeSettleNotify,
     };
-    use open_shen_types::{DungeonId, Uid, UnixMillis};
+    use open_shen_resources::{
+        ActivityTables, DungeonRow, DungeonTables, LeyLineDropItem, LeyLineReliquaryDropRow,
+        LeyLineReliquaryRow, LeyLineTables, NewActivityRow, NewActivityType, ResourcePack, Table,
+        TypeName,
+    };
+    use open_shen_types::{ClientSeq, Uid, UnixMillis};
     use open_shen_world_dungeon::{
         DungeonDef, FailReason, PlayerSettle, PlayerStats, SettleResult,
     };
@@ -193,6 +293,11 @@ mod tests {
     const LEY_LINE: u32 = 5269;
     const SEASON: u32 = 5_269_013;
     const DUNGEON: DungeonId = DungeonId(20_000);
+    /// An artifact domain whose statue costs 20 original resin.
+    const DOMAIN: DungeonId = DungeonId(5_123);
+    const RELIQUARY: u32 = 3;
+    const RESIN: ItemId = ItemId(106);
+    const ORE: ItemId = ItemId(900_001);
     /// 2026-11-18 03:00 UTC.
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
     const DAY_MS: u64 = 86_400_000;
@@ -213,17 +318,49 @@ mod tests {
         };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
+            ley_line: ley_line_tables(),
             ..ActivityTables::default()
         });
         let dungeon = DungeonRow {
             id: DUNGEON,
             ..DungeonRow::default()
         };
+        let domain = DungeonRow {
+            id: DOMAIN,
+            statue_cost_id: RESIN,
+            statue_cost_count: 20,
+            ..DungeonRow::default()
+        };
         pack.set_dungeon(DungeonTables {
-            dungeons: Table::from_rows("dungeons", vec![dungeon]).unwrap(),
+            dungeons: Table::from_rows("dungeons", vec![dungeon, domain]).unwrap(),
             ..DungeonTables::default()
         });
         pack
+    }
+
+    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore.
+    fn ley_line_tables() -> LeyLineTables {
+        let reliquary = LeyLineReliquaryRow {
+            id: RELIQUARY,
+            dungeon_id: DOMAIN,
+        };
+        let ore = LeyLineDropItem {
+            item_id: ORE,
+            count: 12,
+            weight: 2,
+        };
+        let drops = LeyLineReliquaryDropRow {
+            reliquary_id: RELIQUARY,
+            dungeon_id: DOMAIN,
+            cost_type: 1,
+            claims: 2,
+            items: vec![ore],
+        };
+        LeyLineTables {
+            reliquaries: Table::from_rows("reliquaries", vec![reliquary]).unwrap(),
+            reliquary_drops: Table::from_rows("reliquary drops", vec![drops]).unwrap(),
+            ..LeyLineTables::default()
+        }
     }
 
     fn fight() -> LeyLineFight {
@@ -328,6 +465,114 @@ mod tests {
 
     fn to_owner() -> Recipient {
         Recipient::Player(OWNER)
+    }
+
+    fn ctx(fixture: &Fixture) -> HandlerCtx {
+        HandlerCtx {
+            uid: OWNER,
+            player: fixture.owner,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        }
+    }
+
+    fn pick(fixture: &mut Fixture, reliquary_id: u32) {
+        let req = LeyLineChallengeSetReliquaryReq {
+            reliquary_id,
+            ..LeyLineChallengeSetReliquaryReq::default()
+        };
+        let ctx = ctx(fixture);
+        let registry = fixture.registry.clone();
+        let Some(Handler::Request(handler)) =
+            registry.handler(LeyLineChallengeSetReliquaryReq::KIND)
+        else {
+            panic!("no request handler for the domain pick");
+        };
+        let rsp = handler(&mut fixture.world, &ctx, req.into());
+
+        let rsp = LeyLineChallengeSetReliquaryRsp::try_from(rsp).unwrap();
+        assert_eq!(rsp.retcode, 0);
+    }
+
+    fn take(
+        fixture: &mut Fixture,
+        cost_type: ResinCostType,
+    ) -> LeyLineChallengeTakeReliquaryRewardRsp {
+        let req = LeyLineChallengeTakeReliquaryRewardReq {
+            resin_cost_type: cost_type,
+            ..LeyLineChallengeTakeReliquaryRewardReq::default()
+        };
+        let ctx = ctx(fixture);
+        take_reliquary_reward(&mut fixture.world, &ctx, req)
+    }
+
+    fn held(fixture: &Fixture, item: ItemId) -> u32 {
+        item::count(&fixture.world, fixture.owner, item)
+    }
+
+    fn with_resin(count: u32) -> Fixture {
+        let mut fixture = fixture();
+        let reason = ActionReason::new(ActionReasonType::GM);
+        let resin = ItemCount { item: RESIN, count };
+        grant(&mut fixture.world, fixture.owner, &[resin], reason);
+
+        fixture
+    }
+
+    #[test]
+    fn a_reliquary_claim_pays_the_domain_statue_resin_and_grants_its_roll() {
+        let mut fixture = with_resin(30);
+        pick(&mut fixture, RELIQUARY);
+
+        let rsp = take(&mut fixture, ResinCostType::NORMAL);
+
+        let ore = ItemParam {
+            item_id: ORE.0,
+            count: 12,
+            ..ItemParam::default()
+        };
+        assert_eq!((rsp.retcode, rsp.item_list), (0, vec![ore]));
+        assert_eq!(held(&fixture, RESIN), 10);
+        assert_eq!(held(&fixture, ORE), 12);
+    }
+
+    #[test]
+    fn a_reliquary_claim_without_a_pick_or_enough_resin_pays_nothing() {
+        let mut fixture = with_resin(30);
+        let unpicked = take(&mut fixture, ResinCostType::NORMAL);
+        pick(&mut fixture, RELIQUARY);
+        let material = take(&mut fixture, ResinCostType::MATERIAL);
+        let mut poor = with_resin(19);
+        pick(&mut poor, RELIQUARY);
+
+        let short = take(&mut poor, ResinCostType::NORMAL);
+
+        let no_pick = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
+        assert_eq!(unpicked.retcode, no_pick.0);
+        assert_eq!(material.retcode, Retcode::NOT_FOUND_CONFIG.0);
+        assert_ne!(short.retcode, 0);
+        assert!(short.item_list.is_empty());
+        assert_eq!(held(&fixture, RESIN), 30);
+        assert_eq!(held(&poor, RESIN), 19);
+    }
+
+    #[test]
+    fn a_claim_cost_is_the_statue_resin_or_its_stand_in_and_refuses_the_rest() {
+        let fixture = fixture();
+        let cost = |cost_type| claim_cost(&fixture.world, DOMAIN, cost_type);
+
+        let resin = ItemCount {
+            item: RESIN,
+            count: 20,
+        };
+        assert_eq!(cost(ResinCostType::NORMAL), Ok(ClaimCost::Items(resin)));
+        let refused = Err(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR);
+        assert_eq!(cost(ResinCostType::MATERIAL), refused);
+        assert_eq!(cost(ResinCostType::OP_ACTIVITY), refused);
+        assert_eq!(
+            claim_cost(&fixture.world, DUNGEON, ResinCostType::NORMAL),
+            Err(Retcode::NOT_FOUND_CONFIG)
+        );
     }
 
     #[test]

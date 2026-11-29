@@ -30,9 +30,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriDetailBin` (satisfied flower themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
-  `LeyLineTeamBin` (best clear per season and difficulty), the sign-ins' `SignInsCompBin` and
-  `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and `OpActivityRecordBin`; pinned by
-  `proto/schema.lock`.
+  `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
+  sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
+  `OpActivityRecordBin`; pinned by `proto/schema.lock`.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
@@ -202,9 +202,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
   level's revise level, `LeyLineFight` on the scene), `record_clear`, `fight_won` (the best
-  clear, then 26544) and `fight_lost` (26544 unsuccessful); an empty detail at 90 and the
-  season's popular list from `Server/LeyLinePopularAvatar.json` (8055) at login, on opening and at
-  the daily refresh.
+  clear, then 26544) and `fight_lost` (26544 unsuccessful); `on_set_reliquary` (7624: the
+  artifact domain pick, any `LeyLineReliquary` row, saved and resent, answered on 2624);
+  `reliquary_claim` and `roll_reliquary_items` (the claim's row of
+  `Server/LeyLineReliquaryDrop.json`); the detail at 90 empty but for the picked domain in its
+  resident info; the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) at
+  login, on opening and at the daily refresh, and every domain as open (5027) at login and on
+  opening.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations, the burst rank pin and
   `ActivityRules` (`[game.activity]`: the retired-page stand-in switch, on by default).
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against

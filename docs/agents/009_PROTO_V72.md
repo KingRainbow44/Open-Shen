@@ -6035,3 +6035,34 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   nonzero affixes looks up affix 0, which 0x1517A08D0 answers null, and the callback returns
   with that row unlabelled; the `score_list[i]` read is checked against the settle's list. No
   protocol change. Recorded in 074 "Activity duels from the 7.2 client".
+- [11-29-2026] (02:40:20) `feat/feature-activity-ley-line-domain-pick` (plan 083, FUT-12), static,
+  7.2 client: the Stygian Onslaught artifact domain pick, each mapping seen failing as a golden
+  test before the v72 numbers went in. `LeyLineChallengeSetReliquaryReq` (base command 1908) is
+  7624 (`BDCCJKEDKCD`, cmd id getter 0x148368B30), `reliquary_id` at 9 (writer 0x148368C20, tag 72
+  from 0x18), sent by the module's sender 0x152916B80 from the domain page (0x147534DF0) and the
+  5027 handler (0x15291C9A0). `LeyLineChallengeSetReliquaryRsp` (1909) is 2624 (`PIGNPEMAMLB`,
+  getter 0x152886280), `retcode` at 13 (parser 0x152886120, tag 104); its handler (0x15291BF10)
+  raises `SetReliquary`. `LeyLineChallengeDetailInfo.resident_info` is 13 (writer 0x14C659250, tag
+  106) of the new `LeyLineChallengeResidentInfo` (`CFFHABAFOEO`), whose `reliquary_id` is 9 (writer
+  0x15293DB60, tag 72 from 0x44). Golden tests
+  `v72_ley_line_challenge_set_reliquary_takes_7624_with_the_domain_at_9`,
+  `v72_ley_line_challenge_set_reliquary_reply_takes_2624_with_the_retcode_at_13` and
+  `v72_ley_line_challenge_detail_carries_the_picked_domain_at_13_then_9`. Not mapped: 5027 (its
+  request is unpaired) and the resident info's other fields, the popular list at 4 among them.
+- [11-29-2026] (03:55:38) `feat/feature-activity-ley-line-domain-pick` claim round (plan 083,
+  FUT-12), static, 7.2 client: `LeyLineChallengeAvailableReliquaryNotify` (base command 1912) is
+  5027 (`KCGMPOCIJEA`, cmd id getter 0x14A910E00), `retcode` at 4 and `reliquary_id_list` at 9
+  (parser 0x14A910D10, tag 32, and tags 72 or 74, packed or not); its handler (0x15291C9A0) keeps
+  no request state. `LeyLineChallengeTakeReliquaryRewardReq` (1913) is 22026 (`OJIHGNOBEJC`,
+  getter 0x14AD96620), `resin_cost_type` at 1 (writer 0x14AD96730, tag 8 from 0x1C; the sender
+  0x1529206B0 stores its first argument there). `LeyLineChallengeTakeReliquaryRewardRsp` (1914)
+  is 9785 (`IOOBGELKNKL`, getter 0x15093B190), `retcode` at 10 and `item_list` (`ItemParam`) at 13
+  (parser 0x15093AFF0, tags 80 and 106); its handler is 0x15291BA70. Base
+  `ACTION_REASON_TYPE_LEY_LINE_CHALLENGE` is 1202, as the maintainer-supplied 7.2 version dump
+  numbers it. Golden tests
+  `v72_ley_line_challenge_available_reliquaries_take_5027_with_the_ids_at_9`,
+  `v72_ley_line_challenge_available_reliquaries_carry_the_retcode_at_4`,
+  `v72_ley_line_challenge_take_reliquary_reward_takes_22026_with_the_cost_type_at_1`,
+  `v72_ley_line_challenge_take_reliquary_reward_reply_takes_9785_with_the_items_at_13` and
+  `v72_ley_line_challenge_take_reliquary_reward_reply_carries_the_retcode_at_10`. Not mapped:
+  22026's uint32 at 4 and 9785's uint32s at 1 and 12 (the reward view's inputs).
