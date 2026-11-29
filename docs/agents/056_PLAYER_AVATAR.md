@@ -2296,3 +2296,15 @@ feature each proves:
     if the pose shows unlocked, the fetter list is the whole notify and the human answer's build
     can go ahead.
   - ACC-156: no further trace beyond the 11-27 entry.
+- [11-28-2026] (20:21:01) Live trace result, ACC-158 (a runtime trace of the 7.2 client on
+  MAIN104-OPT): the server sends uid 12's Amber fetter 10304 in state 1. On the client, the
+  avatar data object (`LOPOKBINJOP`) keeps the received `AvatarFetterInfo` at 0x1C8 as is, and
+  its `fetter_list` held 10304 at state 1. With Amber on field, photo mode's pose tab (F2) showed
+  "Warm Greeting" locked under "Obtained from the Imaginarium Theater". That list entry's state
+  was then set to 3 (`FETTER_STATE_FINISH`) in client memory, standing in for an
+  `AvatarFetterDataNotify` carrying it, and photo mode reopened: "Warm Greeting" moved into the
+  unlocked poses with no lock, and no request was sent. The state was set back to 1 afterwards.
+  Conclusion: the pose page reads the unlock straight from the avatar's fetter list; fetter 10304
+  in `FETTER_STATE_FINISH` is the whole unlock, so no pose-only notify is needed and the human
+  answer's build can go ahead. Shots (session scratch `agents/trace665/`): c1-p6.png (locked),
+  c1-p7.png (unlocked after the state change).

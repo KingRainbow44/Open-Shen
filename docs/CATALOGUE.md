@@ -834,7 +834,7 @@ Crates: player-core (`avatar/fashion.rs`, `avatar/skin.rs`), game (seam `avatar.
   - [x] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker; the picker shows it owned and worn, and after the next scene entry the effect shows on the field.
 - [ ] **ACC-158** Photograph poses unlock through their items and friendship condition (`FETTER_COND_UNLOCK_PHOTOGRAPH_POSE`).
   - partial: the condition reads false, so those poses stay locked
-  - blocked: client recovery (the 7.2 pose notify)
+  - blocked: client recovery (the 7.2 pose notify; live trace 11-28 20:21: the pose page reads the fetter's own state in the avatar's fetter list, so a `FETTER_STATE_FINISH` entry is the whole unlock and no pose notify exists, 056)
 
 ### 1.27 Friendship
 Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
