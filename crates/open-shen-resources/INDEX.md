@@ -30,7 +30,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
   sub quests, made-up daily task, city, rand task, coop (with one `BinOutput/Coop` config) and personal line rows, a chapter with its tribal chapter row, two quest global vars and two rows in `Server/QuestAccept.json`, two random quest entrance rows and one row per craft
   table (two forge update rows), two global watcher, two push tip and two catalog rows, two achievement and goal rows and one or two rows per codex table, a tower schedule with
-  three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row, one Theater schedule and cast config row and two `Server/RoleCombatAct.json` rows (one act, two levels in file order, the higher `levelId` first without a dungeon, waves or entries),
+  three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row, one Theater schedule and cast config row and two `Server/RoleCombatAct.json` rows (one act, two levels in file order, the higher `levelId` first without a dungeon, waves or entries) with one `Server/RoleCombatActRoll.json` row weighting both, two `Server/LeyLineFight.json` rows (the higher `levelConfigId` first, without a dungeon), one `Server/LeyLinePopularAvatar.json` and one `Server/LeyLineReliquaryDrop.json` row,
   one city's reputation, request, explore and entrance rows, one tribe with its level, explore and
   quest rows, one bounty with its monster, region and two groups, one
   Aranara collection row, one routine type and one routine row, and one handbook chapter, target and enemy,
@@ -40,7 +40,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   camps, its open, section order, chest and revise level rows; no copied game
   data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
-  of broken copies, the daily task pool, the activity cond group table, the Theater act table and the group var writers absent or with an unknown column, the ability area, home group configs, day execs, fleur fair sections and the
+  of broken copies, the daily task pool, the activity cond group table, the Theater act and act roll tables and the group var writers absent or with an unknown column (a repeated act roll or act level too), the three Stygian Onslaught overlays absent, repeated or with an unknown column, the ability area, home group configs, day execs, fleur fair sections and the
   encounter point config from written files, and the real pack tests (load, 7.2
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
   scene (weather and climate areas

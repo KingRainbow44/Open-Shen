@@ -6,12 +6,16 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::excel::tower::{LocalTime, local_time};
 use crate::pack::PackDir;
+use crate::server::ley_line::{LeyLineFightRow, LeyLinePopularAvatarRow, LeyLineReliquaryDropRow};
 use crate::table::{Row, Table};
 
 const SCHEDULE_EXCEL: &str = "ExcelBinOutput/LeyLineChallengeExcelConfigData.json";
 const LEVEL_EXCEL: &str = "ExcelBinOutput/LeyLineLevelExcelConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/LeyLineDungeonExcelConfigData.json";
 const DIFFICULTY_EXCEL: &str = "ExcelBinOutput/LeyLineDifficultyExcelConfigData.json";
+const FIGHT_OVERLAY: &str = "Server/LeyLineFight.json";
+const POPULAR_AVATAR_OVERLAY: &str = "Server/LeyLinePopularAvatar.json";
+const RELIQUARY_DROP_OVERLAY: &str = "Server/LeyLineReliquaryDrop.json";
 
 /// `LeyLineChallengeExcelConfigData`, one season; 7.2 keeps its window and dungeons obfuscated.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -94,6 +98,12 @@ pub struct LeyLineTables {
     pub levels: Table<LeyLineLevelRow>,
     pub dungeons: Table<LeyLineDungeonRow>,
     pub difficulties: Table<LeyLineDifficultyRow>,
+    /// Empty when the pack has no `Server/LeyLineFight.json`.
+    pub fights: Table<LeyLineFightRow>,
+    /// Empty when the pack has no `Server/LeyLinePopularAvatar.json`.
+    pub popular_avatars: Table<LeyLinePopularAvatarRow>,
+    /// Empty when the pack has no `Server/LeyLineReliquaryDrop.json`.
+    pub reliquary_drops: Table<LeyLineReliquaryDropRow>,
 }
 
 impl LeyLineTables {
@@ -103,15 +113,21 @@ impl LeyLineTables {
             levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             dungeons: super::activity::table(pack, DUNGEON_EXCEL, errors),
             difficulties: super::activity::table(pack, DIFFICULTY_EXCEL, errors),
+            fights: super::activity::table(pack, FIGHT_OVERLAY, errors),
+            popular_avatars: super::activity::table(pack, POPULAR_AVATAR_OVERLAY, errors),
+            reliquary_drops: super::activity::table(pack, RELIQUARY_DROP_OVERLAY, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 4] {
+    pub(crate) fn row_counts(&self) -> [usize; 7] {
         [
             self.schedules.len(),
             self.levels.len(),
             self.dungeons.len(),
             self.difficulties.len(),
+            self.fights.len(),
+            self.popular_avatars.len(),
+            self.reliquary_drops.len(),
         ]
     }
 }
