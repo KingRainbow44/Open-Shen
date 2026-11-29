@@ -77,7 +77,7 @@ fn on_owner(world: &mut World, owner: Uid, f: impl FnOnce(&mut World, Entity) + 
     });
 }
 
-/// 075's friend copy apply, home side: no path reaches an owner on another game.
+/// 075's friend copy apply, home side: an owner on another game is not reached yet.
 fn away_owner_call(world: &mut World, call: AwayOwnerCall) {
     let AwayOwnerCall {
         owner,
