@@ -66,16 +66,16 @@ impl Intent for SendFurnitureHelp {}
 
 /// What `check_help` reads, gathered where the helper stands.
 #[derive(Clone, Copy, Debug)]
-pub struct HelpFacts<'a> {
+struct HelpFacts<'a> {
     /// The owner of the home world the helper is in; `None` outside a home.
-    pub owner: Option<Uid>,
-    pub helper: Uid,
-    pub copy: &'a [MakeSlot],
-    pub now: u32,
+    owner: Option<Uid>,
+    helper: Uid,
+    copy: &'a [MakeSlot],
+    now: u32,
     /// Helps the helper gave this owner today.
-    pub given: u32,
+    given: u32,
     /// `CONST_VALUE_HOME_ACCELERATE_PARAM[0]`, official `getFurnitureMakeHelpCount`.
-    pub limit: u32,
+    limit: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,8 +367,8 @@ pub fn cancel_make(
     Ok(())
 }
 
-/// Official `checkCanAccelerate`: a running slot below its cap; a slot of an unknown row is skipped.
-pub fn check_can_accelerate(
+/// Official `checkCanAccelerate`: a running slot below its cap; unknown rows are skipped.
+fn check_can_accelerate(
     slots: &[MakeSlot],
     now: u32,
     max_of: impl Fn(u32) -> Option<u32>,
@@ -392,12 +392,7 @@ pub fn check_can_accelerate(
 }
 
 /// Official `setAcclerate`: each running slot gains `help_secs`, up to its row's cap.
-pub fn speed_up(
-    slots: &mut [MakeSlot],
-    help_secs: u32,
-    now: u32,
-    max_of: impl Fn(u32) -> Option<u32>,
-) {
+fn speed_up(slots: &mut [MakeSlot], help_secs: u32, now: u32, max_of: impl Fn(u32) -> Option<u32>) {
     for slot in slots.iter_mut().filter(|slot| slot.finish_at() > now) {
         let Some(max) = max_of(slot.make_id) else {
             continue;
@@ -408,7 +403,7 @@ pub fn speed_up(
 }
 
 /// Official `onHelpHomeOwner`'s checks in its order; the owner helped on success.
-pub fn check_help(facts: &HelpFacts, max_of: impl Fn(u32) -> Option<u32>) -> Result<Uid, Retcode> {
+fn check_help(facts: &HelpFacts, max_of: impl Fn(u32) -> Option<u32>) -> Result<Uid, Retcode> {
     let Some(owner) = facts.owner else {
         return Err(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD);
     };
