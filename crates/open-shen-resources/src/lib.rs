@@ -350,6 +350,7 @@ pub use server::daily_task_pool::{
 pub use server::death_zone::DeathZoneConfig;
 pub use server::drop::{CountRange, DropCountLimits, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
+pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow};
 pub use server::gcg_card_limit::GcgCardLimitRow;
 pub use server::gcg_pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,

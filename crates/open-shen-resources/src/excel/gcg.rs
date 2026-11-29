@@ -11,6 +11,9 @@ use crate::excel::item::{ConstValueRow, ConstValues};
 use crate::excel::tower::{LocalTime, local_time};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
+use crate::server::gcg_ai::{
+    CARD_AI_OVERLAY, DECK_AI_OVERLAY, GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, RULE_AI_OVERLAY,
+};
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
 use crate::server::gcg_pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
 use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
@@ -53,6 +56,7 @@ const SCENE_POINT_EXCEL: &str = "ExcelBinOutput/GCGScenePointExcelConfigData.jso
 const SCENE_CONST_NPC_EXCEL: &str = "ExcelBinOutput/GCGSceneConstNpcExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const SKILL_SCRIPT_DIR: &str = "Server/Gcg/Skill";
+const AI_TREE_DIR: &str = "Server/Gcg/Ai";
 const DECLARED_VALUE_DIR: &str = "BinOutput/GCG/Gcg_DeclaredValueSet";
 
 const DECK_SIZE: &str = "CONST_VALUE_GCG_DECK_LIMIT_SIZE";
@@ -1144,6 +1148,14 @@ pub struct GcgTables {
     pub pve_intentions: Table<GcgPveIntentionRow>,
     /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
     pub pick_drafts: Table<GcgPickDraftRow>,
+    /// The optional `Server/Gcg/DeckAi.json`; a deck without a row plays the default AI tree.
+    pub deck_ais: Table<GcgDeckAiRow>,
+    /// The optional `Server/Gcg/CardAi.json`.
+    pub card_ais: Table<GcgCardAiRow>,
+    /// The optional `Server/Gcg/RuleAi.json`.
+    pub rule_ais: Table<GcgRuleAiRow>,
+    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem; empty without the folder.
+    pub ai_trees: BTreeMap<String, Box<[u8]>>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
     /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
@@ -1196,6 +1208,10 @@ impl GcgTables {
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
             pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
             pick_drafts: pick_drafts(&mut load),
+            deck_ais: load.optional_table(DECK_AI_OVERLAY),
+            card_ais: load.optional_table(CARD_AI_OVERLAY),
+            rule_ais: load.optional_table(RULE_AI_OVERLAY),
+            ai_trees: raw_files(pack, AI_TREE_DIR, ".xml", &mut load.errors).unwrap_or_default(),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
@@ -1337,32 +1353,44 @@ fn limits(pack: &PackDir, errors: &mut Vec<PackError>) -> GcgLimits {
 }
 
 fn scripts(pack: &PackDir, errors: &mut Vec<PackError>) -> BTreeMap<String, Box<[u8]>> {
-    let names = match pack.list(SKILL_SCRIPT_DIR, ".json", Depth::Top) {
+    raw_files(pack, SKILL_SCRIPT_DIR, ".json", errors).unwrap_or_else(|| {
+        warn!("the pack has no {SKILL_SCRIPT_DIR}/; no card game skill is scripted");
+        BTreeMap::new()
+    })
+}
+
+/// Each `<dir>/*<extension>` file by stem; `None` when the pack lacks the folder.
+fn raw_files(
+    pack: &PackDir,
+    dir: &str,
+    extension: &str,
+    errors: &mut Vec<PackError>,
+) -> Option<BTreeMap<String, Box<[u8]>>> {
+    let names = match pack.list(dir, extension, Depth::Top) {
         Ok(names) => names,
         Err(PackError::Io { path, source })
-            if path == SKILL_SCRIPT_DIR && source.kind() == ErrorKind::NotFound =>
+            if path == dir && source.kind() == ErrorKind::NotFound =>
         {
-            warn!("the pack has no {SKILL_SCRIPT_DIR}/; no card game skill is scripted");
-            return BTreeMap::new();
+            return None;
         }
         Err(error) => {
             errors.push(error);
-            return BTreeMap::new();
+            return Some(BTreeMap::new());
         }
     };
 
-    let mut scripts = BTreeMap::new();
+    let mut files = BTreeMap::new();
     for name in names {
-        let stem = name.trim_end_matches(".json").to_owned();
-        match pack.read(&join(SKILL_SCRIPT_DIR, &name)) {
+        let stem = name.trim_end_matches(extension).to_owned();
+        match pack.read(&join(dir, &name)) {
             Ok(bytes) => {
-                scripts.insert(stem, bytes.into_boxed_slice());
+                files.insert(stem, bytes.into_boxed_slice());
             }
             Err(error) => errors.push(error),
         }
     }
 
-    scripts
+    Some(files)
 }
 
 fn declared_values(
