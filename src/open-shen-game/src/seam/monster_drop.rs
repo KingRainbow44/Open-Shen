@@ -1,9 +1,11 @@
 //! Official `Monster::dropDie`, `dropChangeHp`, `Gadget::dropDie`, `subfieldDropItem`, per owner.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
+use open_shen_player_core::item::{
+    ActionReason, check_loose, flush_item_notifies, grant, roll_drop,
+};
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
-use open_shen_resources::{ResourcePack, drop};
+use open_shen_resources::ResourcePack;
 use open_shen_types::{DropId, ItemCount, ItemLimitType, Uid};
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
@@ -105,7 +107,7 @@ fn on_gadget_died(world: &mut World, died: &GadgetDied) {
             born: GadgetBornType::GADGET,
             owner: *owner,
             reason: ActionReasonType::GADGET_DIE,
-            item_limit: ItemLimitType::NONE,
+            item_limit: died.item_limit,
             room: died.room,
         };
         let level = player_level(world, *owner);
@@ -132,9 +134,7 @@ pub(super) fn drop_for(
     let Some(player) = world.resource::<PlayerIndex>().get(origin.owner) else {
         return Vec::new();
     };
-    let data = world.resource::<GameData>().0.clone();
-    let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound));
+    let rolled = roll_drop(world, player, drop, count, level, origin.item_limit);
     let items = match rolled {
         Ok(items) => items,
         Err(error) => {
@@ -143,6 +143,7 @@ pub(super) fn drop_for(
         }
     };
 
+    let data = world.resource::<GameData>().0.clone();
     let max_split_count = world.resource::<DropConfig>().max_split_count;
     let drops = split_drops(&data, &items, max_split_count);
     let reason = ActionReason::limited(origin.reason, origin.item_limit);
@@ -171,7 +172,8 @@ mod tests {
         ItemLimitRefresh, ItemLimits, ItemTables, MaterialRow, OutputLimit, Table, WeaponTables,
     };
     use open_shen_types::{
-        ConfigId, EntityCategory, EntityId, GroupId, ItemId, ItemType, MonsterId, UnixMillis, Vec3,
+        ConfigId, EntityCategory, EntityId, GadgetId, GroupId, ItemId, ItemType, MonsterId,
+        UnixMillis, Vec3,
     };
     use open_shen_world_gadget::MonsterKind;
 
@@ -353,5 +355,33 @@ mod tests {
             Some(1)
         );
         assert_eq!(counted(ItemLimitType::SMALL_MONSTER_DIE, KILL_ITEM), None);
+    }
+
+    #[test]
+    fn a_gadget_death_drop_counts_under_the_gadget_s_limit() {
+        let (mut world, owner, _, monster) = killed();
+        let died = GadgetDied {
+            scene: monster.scene,
+            entity_id: EntityId::new(EntityCategory::Gadget, 1).unwrap(),
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            room: 0,
+            killer: Some(OWNER),
+            gadget_id: GadgetId(70_210_101),
+            group_id: GroupId(0),
+            config_id: ConfigId(0),
+            owners: vec![OWNER],
+            drop: Some(SCRIPT_DROP),
+            item_limit: ItemLimitType::SMALL_MONSTER_DIE,
+            ability: None,
+        };
+
+        on_gadget_died(&mut world, &died);
+
+        let records = world.get::<ItemLimitRecords>(owner).unwrap();
+        let counted = records.0[&ItemLimitType::SMALL_MONSTER_DIE]
+            .counts
+            .get(&material_key(SCRIPT_ITEM));
+        assert_eq!(counted, Some(&1));
     }
 }

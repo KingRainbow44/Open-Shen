@@ -270,8 +270,12 @@ pub(crate) fn spawn_gadget_as(
     );
     init_gadget_props(world, entity, row, spawn.level, spawn.owner);
     let drop = spawn.script.and_then(|script| script.drop_id);
-    if let Some(drop) = drop.filter(|drop| *drop != 0 && kind != GadgetType::Chest) {
-        world.entity_mut(entity).insert(DieDrop(DropId(drop)));
+    if let (Some(script), Some(drop)) = (
+        spawn.script,
+        drop.filter(|drop| *drop != 0 && kind != GadgetType::Chest),
+    ) {
+        let die_drop = die_drop(world, spawn.scene, script, DropId(drop));
+        world.entity_mut(entity).insert(die_drop);
     }
     let ban = spawn.script.map(|script| script.guest_ban_drop);
     if let Some(ban) = ban.filter(|ban| *ban != 0) {
@@ -350,6 +354,22 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
             .get_resource::<GroupLoadConfig>()
             .map_or(VisionLevel::Normal, |config| config.half_remote_level)
     })
+}
+
+/// A script gadget's `drop_id`, its roll under official `getGadgetItemLimitType`.
+fn die_drop(world: &World, scene: Entity, script: &GadgetScript, drop: DropId) -> DieDrop {
+    let data = &world.resource::<GameData>().0;
+    let spawned_by = SpawnedBy::Script {
+        is_oneoff: script.is_oneoff,
+    };
+    let tag = script.drop_tag.as_deref();
+    let dungeon = in_dungeon(world, scene);
+    let chest_drops = &data.drops().chest_drops;
+
+    DieDrop {
+        drop,
+        item_limit: gadget_limit(spawned_by, tag, script.level, chest_drops, dungeon),
+    }
 }
 
 /// Official `addGadgetComp`'s platform, first; returns where a saved or flow platform starts.
