@@ -86,7 +86,7 @@ fn quit_stage(
     ctx: &HandlerCtx,
     _req: RoleCombatQuitStageReq,
 ) -> RoleCombatQuitStageRsp {
-    leave_act_dungeon(world, ctx);
+    leave_dungeon(world, ctx, ROLE_COMBAT_DUNGEON);
 
     RoleCombatQuitStageRsp {
         retcode: Retcode::SUCC.0,
@@ -94,16 +94,21 @@ fn quit_stage(
     }
 }
 
-/// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
+/// 29278, no reply: the way out of an act, and of the lounge at a season end to its entrance.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestReq) {
-    leave_act_dungeon(world, ctx);
+    let left = if stands_in(world, ctx.player, LOUNGE_DUNGEON) {
+        LOUNGE_DUNGEON
+    } else {
+        ROLE_COMBAT_DUNGEON
+    };
+    leave_dungeon(world, ctx, left);
 }
 
-fn leave_act_dungeon(world: &mut World, ctx: &HandlerCtx) {
-    if stands_in(world, ctx.player, ROLE_COMBAT_DUNGEON)
+fn leave_dungeon(world: &mut World, ctx: &HandlerCtx, dungeon_type: &str) {
+    if stands_in(world, ctx.player, dungeon_type)
         && let Err(error) = quit(world, ctx.player, QuitReason::Client)
     {
-        debug!("{} stays in the act: {error}", ctx.uid);
+        debug!("{} stays in its {dungeon_type} dungeon: {error}", ctx.uid);
     }
 }
 
@@ -956,6 +961,19 @@ mod tests {
         assert_eq!(settled, None);
         assert_eq!(heading(&fixture), Some(REST));
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
+    }
+
+    #[test]
+    fn back_to_rest_in_the_lounge_quits_it_to_where_it_was_entered_from() {
+        let mut fixture = in_the_lounge();
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+
+        let dest = fixture
+            .world
+            .get::<Entering>(fixture.player)
+            .map(|entering| (entering.dest.scene_id, entering.dest.dungeon));
+        assert_eq!(dest, Some((SceneId(3), None)));
     }
 
     #[test]
