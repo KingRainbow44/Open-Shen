@@ -592,8 +592,9 @@ pub struct GadgetCombat {
   a console spawn's level. A gadget with no prop row whose config has no `combat.property` or
   sets `useCreatorProperty` copies its creator's props (`GadgetCombat::from_creator`; the
   `creator` argument of `init_gadget_props`, official `getPropOwner`, else the owner): the
-  creator's base layer as `PropSource::Base` at the creator's `CreatureLevel` (official unbuffed
-  `getFightPropValueMap` and `is_use_owner_level`), none when the creator is missing or has no
+  creator's base layer as `PropSource::Base` at the creator's level (official unbuffed
+  `getFightPropValueMap` and `is_use_owner_level` with `Creature::getLevel`: its `CreatureLevel`,
+  else an avatar's level through `DamageHooks::avatar_level`), none when the creator is missing or has no
   `FightProps`. Not built: the obfuscated `useCreatorPropertyPartly`, the creator's ability-layer
   `MAX_HP` and max energy that official's copy keeps, a client gadget's creator (048 passes none)
   and the Mechanicus attack and mastery dynamic values. A prop row whose curve has no row at
@@ -840,7 +841,12 @@ proves:
 
 ## Open questions
 
-None.
+- A `useCreatorProperty` gadget copies its creator unbuffed, as official 3.4 `assignProp`, so a
+  recomputed hit of it leaves out the creator's ability-layer buffs (the Pyro resonance's +25%
+  ATK on Zhongli's attack gadget, L27-2) that the 7.2 client counts. Options: copy the creator's
+  ability layer too, matching the client but not official (recommended: `recompute_damage` is
+  only useful if honest hits agree with the client); read the creator's live props at hit time;
+  or keep official and let such hits differ.
 
 ## Progress
 
@@ -1072,3 +1078,15 @@ None.
   - STALE, the 14 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under CMB-1 to CMB-137 and ACC-227, where their state lives (most are ticked there, none
     here, as none was run in this task). The list now names the catalogue features per file.
+- [11-29-2026] On `fix/world-combat-gadget-owner-modifiers` (L27-2, CMB-152): Zhongli's normal
+  attack gadget (41030001, `useCreatorProperty`) recomputed at 1/1.2802 of the client's number.
+  Two causes. The gadget took level 1 because `creator_bases` read only `CreatureLevel`, which
+  avatars lack; official `is_use_owner_level` takes `Creature::getLevel`, so the copy (and a
+  client gadget's `LevelOption::Creator`) now reads the shared `creature_level`, an avatar's
+  through `DamageHooks::avatar_level`. Lv6 against Lv1 on a 505-defense hilichurl is the 1.0242
+  part. The other 1.25 is the Pyro resonance's `Actor_AttackRatio`, an ability-layer prop of the
+  avatar. Official 3.4 copies the creator unbuffed (`useCreatorBuffedProperty` unset for this
+  config, in 3.4 too) and reads the gadget's own props at hit time, so official's own recompute
+  leaves the resonance out as well, while the 7.2 client keeps it. Not built, open question
+  below. Test seen failing on `todo!()` first: world-combat
+  `a_creator_property_gadget_takes_an_avatar_creators_level`.
