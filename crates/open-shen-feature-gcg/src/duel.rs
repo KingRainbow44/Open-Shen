@@ -22,7 +22,7 @@ use open_shen_proto::game::{
     GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgGameRow, GcgTables, reward};
-use open_shen_types::{DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
+use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
 use tracing::debug;
 
 use crate::challenge::{self, Settle, SettleResult};
@@ -530,6 +530,19 @@ pub fn start_pve(
 
     world.entity_mut(ctx.player).remove::<GcgPreLevel>();
     create_duel(world, ctx, plan, None);
+}
+
+/// A finished pick draft's duel, as a PvE start: no level to restart, no request to answer.
+pub(crate) fn start_picked(world: &mut World, player: Entity, uid: Uid, plan: DuelPlan) {
+    let ctx = HandlerCtx {
+        uid,
+        player,
+        client_seq: ClientSeq(0),
+        sent_ms: None,
+    };
+
+    world.entity_mut(player).remove::<GcgPreLevel>();
+    create_duel(world, &ctx, plan, None);
 }
 
 /// Official `startSingleGame` past its checks: the active duel is given up, multi creates this.

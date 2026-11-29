@@ -349,6 +349,7 @@ pub enum BusinessType {
     Other,
     Arena,
     PveActivity,
+    ActivityJourney,
 }
 
 impl BusinessType {
@@ -367,12 +368,13 @@ impl BusinessType {
             Self::Other => GCGGameBusinessType::OTHER,
             Self::Arena => GCGGameBusinessType::ARENA,
             Self::PveActivity => GCGGameBusinessType::PVE_ACTIVITY,
+            Self::ActivityJourney => GCGGameBusinessType::ACTIVITY_JOURNEY,
         }
     }
 
-    /// `None` for `Gm`, `ActivityJourney` and anything unknown.
+    /// `None` for `Gm` and anything unknown.
     pub fn from_wire(wire: u32) -> Option<Self> {
-        const ALL: [BusinessType; 13] = [
+        const ALL: [BusinessType; 14] = [
             BusinessType::Match,
             BusinessType::Pvp,
             BusinessType::TavernChallenge,
@@ -386,6 +388,7 @@ impl BusinessType {
             BusinessType::Other,
             BusinessType::Arena,
             BusinessType::PveActivity,
+            BusinessType::ActivityJourney,
         ];
         ALL.into_iter()
             .find(|business| u32::try_from(business.wire().0).ok() == Some(wire))
@@ -439,7 +442,10 @@ mod tests {
             Some(BusinessType::BossChallenge)
         );
         assert_eq!(BusinessType::from_wire(1), None);
-        assert_eq!(BusinessType::from_wire(13), None);
+        assert_eq!(
+            BusinessType::from_wire(13),
+            Some(BusinessType::ActivityJourney)
+        );
         assert_eq!(BusinessType::from_wire(14), Some(BusinessType::PveActivity));
         assert_eq!(BusinessType::from_wire(15), Some(BusinessType::Arena));
     }

@@ -104,9 +104,14 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `WeekState` and `TavernScene`, the runtime `GcgTavernRefreshed` and `GcgTavernInvite`, `GcgActiveDuel`, the runtime `GcgDuelLink` with its
   `StartRequest`, the runtime `GcgPreLevel` (the last level started, for a restart),
   `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `GcgPve` (each challenge's `PveBest`,
-  score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`
-  and `PveActivity`) and its proto number.
+  score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`,
+  `PveActivity` and `ActivityJourney`) and its proto number.
 - `src/persist.rs`: The seven `feature-gcg/*` save parts with golden tests.
+- `src/pick.rs`: Pick drafts from the 7.2 client (journey stages, Heated Battle Mode): `DraftKey`
+  (match id or game id), `find_rule` over `Server/GCGPickDraft.json` (closed without a row),
+  `draw_candidates`, `PickDraft` (rounds, select, confirm, the AI seat's and expiry's picks),
+  `picked_deck`, `open` (no 7.2 caller yet), the select, confirm, detail and give up handlers,
+  the rejoin prompt at login, and the finish's duel (`duel::start_picked`); runtime only.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max

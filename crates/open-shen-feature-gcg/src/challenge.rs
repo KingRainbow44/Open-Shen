@@ -160,7 +160,13 @@ fn gains_proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables
             | BusinessType::Quest
             | BusinessType::GuideGroup,
         ) => ch.won.insert(settle.game_id),
-        Some(BusinessType::Other | BusinessType::Arena | BusinessType::PveActivity) | None => false,
+        Some(
+            BusinessType::Other
+            | BusinessType::Arena
+            | BusinessType::PveActivity
+            | BusinessType::ActivityJourney,
+        )
+        | None => false,
     }
 }
 
