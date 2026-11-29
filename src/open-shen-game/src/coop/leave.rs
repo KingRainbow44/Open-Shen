@@ -285,7 +285,7 @@ mod tests {
     use crate::coop::judge::{Judgement, agree_slots, host_judges};
     use crate::coop::testing::{self, Coop, GUEST, HOST, NOW};
     use crate::runtime::testing::Sent;
-    use crate::seam::fixtures::{ELECTRO, HYDRO, PYRO, PYRO_TWO, obtained, resonance_pack};
+    use crate::seam::facts::tests::{ELECTRO, HYDRO, PYRO, PYRO_TWO, obtained, resonance_pack};
 
     const KEY: WorldKey = WorldKey {
         kind: WorldKind::Big,

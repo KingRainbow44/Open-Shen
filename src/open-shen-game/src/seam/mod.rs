@@ -23,9 +23,7 @@ mod effigy_v2;
 mod equip;
 #[cfg(feature = "feature-exploration")]
 mod exploration;
-mod facts;
-#[cfg(test)]
-pub(crate) use facts::tests as fixtures;
+pub(crate) mod facts;
 #[cfg(feature = "feature-exploration")]
 mod fishing;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
