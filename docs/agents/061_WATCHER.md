@@ -1078,7 +1078,7 @@ achievements) under the feature each proves:
   `TREASURE_MAP_DONE_REGION` and `IRODORI_FINISH_FLOWER_THEME` leaves (Progress, 11-26 16:25).
   Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
   their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10). Blocked on those
-  producers (QST-146); none landed by 11-28 (Progress, 11-28 08:20 and 15:14).
+  producers (QST-146); none landed by 11-29 (Progress, 11-28 08:20 and 15:14, 11-29 01:07).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -2703,3 +2703,46 @@ achievements) under the feature each proves:
   - The 51 battle pass activity kinds: feature-activity's commits since 15:14 add only the score
     reward claims and the card game PvE type, neither of which raises one, so all 51 still wait as
     11-28 00:02 lists them. QST-181 now names only what waits and on what.
+- [11-29-2026] (01:07:20) QST-146 batch (`feat/player-watcher-3-4-kinds-batch`): the 59 3.4 kinds
+  with no entry, ranked by their rows on the live pack's achievement, battle pass,
+  investigation, global and world watcher tables, each against the official call raising its
+  event and the owner on main. No owner of any of them is built, so no route is added:
+  - `DELIVER_ITEM_TO_SALESMAN` (9 battle pass rows): `SalesmanActivity::deliverItemToSalesman`
+    and `SalesmanMpActivity::deliverItemToSalesman` raise it with the deliver count; the 7.2
+    dump names `SalesmanDeliverItemRsp` and no request.
+  - `PHOTO_FINISH_POS_ID` (7): `PhotoActivity::finishPhotoByPosId` from
+    `PhotoActivityFinishReq`, which the 7.2 dump does not name; no photo kind.
+  - `GCG_OBTAIN_COIN` (3 achievement, 4 investigation): nothing in 3.4 raises `GCGCoinEvent`.
+  - `CAPTURE_ANIMAL` (5 achievement): FEA-195, its param layout waits on 072 question 1.
+  - `FLEUR_FAIR_MUSIC_GAME_REACH_SCORE` (4): the fleur fair music game settle and
+    `MusicGameActivity::settleMusicGame`; neither kind is built (`fleur_fair.rs` holds only the
+    section read, 073 answers the music game with stubs).
+  - `FINISH_ROGUE_DIARY_STAGE` (4): the rogue diary runtime's stage finish (stage, difficulty,
+    time); no diary play can start.
+  - `BLESSING_EXCHANGE_PIC_NUM` (4) and `BLESSING_REDEEM_REWARD_NUM` (2):
+    `BlessingActivity::onRecvFriendPic`, `onSendOfflineMsgRspEvent` and `tryRedeemReward`; no
+    blessing kind.
+  - `SUMO_TOTAL_MAX_SCORE_REACH` (3), `BRICK_BREAKER_FINISH_DUNGEON_LEVEL` (3),
+    `MUQADAS_POTION_LEVEL_WEAKNESS_NUM` (2): each activity's gallery settle handler
+    (`onGallerySumoCombatSettleEvent`, `onGalleryBrickBreakerSettleEvent`,
+    `onGalleryMuqadasPotionSettleEvent`); world-play runs those gallery types on the base and
+    062 has no such kind.
+  - `ELECTROHERCULES_BATTLE_FINISH_LEVEL` (2): `ElectroherculesBattleGallery::onStop` on a Lua
+    success, with the stage and level the unbuilt activity's start hands the gallery.
+  - `LUNA_RITE_SEARCH` (3): `LunaRiteActivity::onSearchingUpdate`, from the searched area's
+    bundle finish, gather or chest; no Luna Rite kind.
+  - `INSTABLE_SPRAY_REACH_SCORE` (2) and `CRYSTAL_LINK_TOTAL_MAX_SCORE_REACH` (2): each
+    activity's `onDungeonSettle`; neither kind is built, and crystal link's dungeon needs the
+    unbuilt `CrystalLinkEnterDungeonReq`.
+  - `SPICE_MAKE_FORMULA_TIMES` (2): `SpiceActivity::onSpiceActivityFinishMakeSpiceReq`, a stub.
+  - `EFFIGY_CHALLENGE_SCORE` (2) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (2):
+    `EffigyActivity::onSettleLoopDungeonChallenge` and its slab twin, on a won challenge beating
+    the day's best; main starts both dungeons but keeps no day records and settles neither.
+  - `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (2): `FungusFighterActivity::recordFinalScore` on a new
+    record; the training runtime and round settle are not built.
+  - `ACTIVITY_EXPEDITION_FINISH` (2): `ExpeditionActivity::checkAndDealWithFinishedPath`; paths
+    are not built.
+  - The 39 one-row kinds wait as 11-28 00:02 and 15:14 list them.
+  - `ACTIVITY_SCORE_EXCEED_VALUE`: `add_score` still has no caller. Of official's two
+    `addScoreWithLimit` callers, the hide and seek settle adds only with `is_record_score`,
+    which `initHideAndSeekPlay` always leaves false, and the lan V3 boat play is not built.
