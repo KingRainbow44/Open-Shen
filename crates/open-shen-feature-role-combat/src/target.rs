@@ -324,15 +324,6 @@ mod tests {
         assert_eq!(withheld, 40);
     }
 
-    /// A run of Furina, standing in act 1 as 29804 leaves it.
-    fn in_act() -> Harness {
-        let mut harness = Harness::new();
-        harness.select(furina_pick());
-        harness.fight_in(ACT_DUNGEON);
-        harness.sent();
-        harness
-    }
-
     fn react(harness: &mut Harness, kind: ReactionKind, times: u32) {
         for _ in 0..times {
             count_reaction(&mut harness.world, harness.player, kind);

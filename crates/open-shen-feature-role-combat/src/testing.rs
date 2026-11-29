@@ -136,17 +136,22 @@ fn reaction_targets() -> Vec<RoleCombatExtraLevelTargetRow> {
     ]
 }
 
-/// A 5537 picking Furina alone at `DIFFICULTY`.
-pub(crate) fn furina_pick() -> RoleCombatSelectAvatarReq {
+/// A run of Furina alone at `DIFFICULTY`, standing in act 1 as 29804 leaves it.
+pub(crate) fn in_act() -> Harness {
     let pick = RoleCombatAvatarPick {
         detail: Some(Detail::AvatarId(FURINA.0)),
         ..RoleCombatAvatarPick::default()
     };
-    RoleCombatSelectAvatarReq {
+    let req = RoleCombatSelectAvatarReq {
         pick_list: vec![pick],
         difficulty_id: DIFFICULTY,
         ..RoleCombatSelectAvatarReq::default()
-    }
+    };
+    let mut harness = Harness::new();
+    harness.select(req);
+    harness.fight_in(ACT_DUNGEON);
+    harness.sent();
+    harness
 }
 
 fn avatar_tables() -> AvatarTables {

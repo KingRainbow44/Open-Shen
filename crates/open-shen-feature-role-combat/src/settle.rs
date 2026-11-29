@@ -85,37 +85,17 @@ fn pay(world: &mut World, player: Entity, coin: i64) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::role_combat_avatar_pick::Detail;
     use open_shen_proto::game::{
-        RoleCombatActResult, RoleCombatAvatarPick, RoleCombatCoinChangeNotify,
-        RoleCombatDataNotify, RoleCombatSelectAvatarReq,
+        RoleCombatActResult, RoleCombatCoinChangeNotify, RoleCombatDataNotify,
     };
     use open_shen_proto::{Command, Packet};
 
     use super::*;
     use crate::testing::*;
 
-    /// A run of Furina, standing in act 1 as 29804 leaves it.
-    fn started() -> Harness {
-        let pick = |detail| RoleCombatAvatarPick {
-            detail: Some(detail),
-            ..RoleCombatAvatarPick::default()
-        };
-        let req = RoleCombatSelectAvatarReq {
-            pick_list: vec![pick(Detail::AvatarId(FURINA.0))],
-            difficulty_id: DIFFICULTY,
-            ..RoleCombatSelectAvatarReq::default()
-        };
-        let mut harness = Harness::new();
-        harness.select(req);
-        harness.fight_in(ACT_DUNGEON);
-        harness.sent();
-        harness
-    }
-
     #[test]
     fn a_settled_act_reports_the_run_s_difficulty_coin_and_targets_with_the_use_time() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
 
         let info = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95).unwrap();
@@ -145,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_won_act_pays_its_coin_as_a_level_reward_once() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
 
         on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
@@ -165,7 +145,7 @@ mod tests {
 
     #[test]
     fn a_won_act_s_run_goes_out_with_the_act_finished_and_the_next_one_current() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
 
         on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
@@ -184,7 +164,7 @@ mod tests {
 
     #[test]
     fn an_act_paying_no_coin_sends_no_coin_change_but_the_moved_run() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
         on_act_settled(&mut harness.world, player, ActOutcome::Success, 95);
         harness.fight_in(SECOND_ACT_DUNGEON);
@@ -200,7 +180,7 @@ mod tests {
 
     #[test]
     fn a_win_with_no_act_entered_has_no_info_and_pays_nothing() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
         on_act_settled(&mut harness.world, player, ActOutcome::Cancel, 95);
 
@@ -213,7 +193,7 @@ mod tests {
 
     #[test]
     fn a_lost_or_cancelled_act_has_no_info() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
 
         let lost = on_act_settled(&mut harness.world, player, ActOutcome::Fail, 95);
@@ -224,7 +204,7 @@ mod tests {
 
     #[test]
     fn a_won_act_whose_coin_is_refused_pays_nothing_and_keeps_the_act() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
         let mut role_combat = harness.world.get_mut::<RoleCombat>(player).unwrap();
         role_combat.run.as_mut().unwrap().coin = u32::MAX;
@@ -240,7 +220,7 @@ mod tests {
 
     #[test]
     fn a_lost_act_retried_in_the_same_dungeon_pays_once_when_won() {
-        let mut harness = started();
+        let mut harness = in_act();
         let player = harness.player;
 
         let lost = on_act_settled(&mut harness.world, player, ActOutcome::Fail, 95);
