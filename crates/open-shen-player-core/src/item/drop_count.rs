@@ -46,7 +46,9 @@ pub(super) fn check_and_record(
 
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
-    let activity = data.activity().item_limits.activity_type(limit);
+    let activity = data
+        .try_activity()
+        .and_then(|tables| tables.item_limits.activity_type(limit));
     let begins = activity.and_then(|kind| world.get_resource::<ActivityBeginTimes>()?.0.get(kind));
     let begins = begins.cloned().unwrap_or_default();
 
