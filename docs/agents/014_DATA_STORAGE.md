@@ -885,16 +885,15 @@ as functions taking `&Store` and instantiated for SQLite in memory always, and f
 `OPEN_SHEN_TEST_POSTGRES_URL` is set (printed as skipped otherwise; a run without it reports the
 Postgres half as not run). MySQL and MongoDB follow the same rule with
 `OPEN_SHEN_TEST_MYSQL_URL` and `OPEN_SHEN_TEST_MONGODB_URL` (a replica set or mongos URL with no
-database path; each test makes its own database, so the suite refuses a `mongod` whose open-file
-limit is under 64000, where WiredTiger runs out of files mid-run and aborts the server). The
-suite's lists say where each test runs: `memory` on every backend, `file` on every backend (SQLite
-on a temporary file), `raw` on every backend (a raw read or write: SQL, or the MongoDB driver),
-`sql` on the three SQL backends (raw SQL, triggers, the migration ledger), `server_sql` on
-Postgres and MySQL, `mongodb_only` on MongoDB.
-The MongoDB purge's abort when its `purge_after` clear matches nothing has no test:
+database path; each test makes its own database). The suite's lists say where each test runs:
+`memory` on every backend, `file` on every backend (SQLite on a temporary file), `raw` on every
+backend (a raw read or write: SQL, or the MongoDB driver), `sql` on the three SQL backends (raw
+SQL, triggers, the migration ledger), `server_sql` on Postgres and MySQL, `mongodb_only` on
+MongoDB. The MongoDB purge's abort when its `purge_after` clear matches nothing has no test:
 only a trigger can reactivate a uid inside the purge, and MongoDB has none. For the same reason
 the MongoDB append's race against an append and its trim has no test: nothing can stall an append
-after it picks its seq.
+after it picks its seq. The suite refuses a `mongod` whose open-file limit is under 64000, where
+WiredTiger runs out of files mid-run and aborts the server.
 
 - `sqlite_and_postgres_url_schemes_select_their_backend`
 - `a_url_without_a_supported_scheme_is_rejected_with_the_url_named`
