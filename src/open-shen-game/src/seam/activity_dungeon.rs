@@ -1,13 +1,15 @@
-//! The activity dungeon starts: effigy, effigy V2, the channeller slab loop, mist and avatar trials.
+//! The activity dungeon starts (effigy, effigy V2, slab loop, mist and avatar trials) and settles.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_activity::ActivityId;
-use open_shen_feature_activity::DungeonStart;
 use open_shen_feature_activity::dungeon_context::{
-    check_enter_activity_dungeon, start_effigy, start_effigy_v2, start_slab_loop,
+    ChallengeEnd, DungeonEnd, challenge_settle_detail, check_enter_activity_dungeon,
+    dungeon_settle_detail, start_effigy, start_effigy_v2, start_slab_loop,
 };
 use open_shen_feature_activity::mist_trial::start_mist_trial;
 use open_shen_feature_activity::trial_avatar::start_trial_avatar;
+use open_shen_feature_activity::{ActivityDungeon, ActivityId, DungeonStart};
+use open_shen_proto::game::dungeon_challenge_finish_notify::Detail as FinishDetail;
+use open_shen_proto::game::dungeon_settle_notify::Detail as SettleDetail;
 use open_shen_proto::game::{
     ChannellerSlabEnterLoopDungeonReq, ChannellerSlabEnterLoopDungeonRsp,
     EffigyChallengeV2EnterDungeonReq, EffigyChallengeV2EnterDungeonRsp,
@@ -16,8 +18,10 @@ use open_shen_proto::game::{
     StartEffigyChallengeReq, StartEffigyChallengeRsp,
 };
 use open_shen_resources::{ScenePoint, ScenePointKind};
-use open_shen_types::{DungeonId, PointId, Retcode};
-use open_shen_world_dungeon::CandidateChecks;
+use open_shen_types::{DungeonId, PointId, Retcode, Uid};
+use open_shen_world_dungeon::{CandidateChecks, DungeonOutcome, DungeonSettled};
+use open_shen_world_group::challenge::{ChallengeSettle, ChallengeSettleHook};
+use open_shen_world_group::variable;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
@@ -34,7 +38,36 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         let mut checks = world.resource_mut::<CandidateChecks>();
         checks.activity.push(candidate_activity_check);
+        world.insert_resource(ChallengeSettleHook(Some(challenge_settle)));
     });
+}
+
+/// Official `startEffigyChallenge` and `enterLoopDungeon` put this callback on the dungeon.
+fn challenge_settle(world: &mut World, settle: &ChallengeSettle, uid: Uid) -> Option<FinishDetail> {
+    let context = world.get::<ActivityDungeon>(settle.scene)?.clone();
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    let in_limit_time = variable(world, settle.group, "IS_IN_LIMIT_TIME").unwrap_or(0);
+
+    let end = ChallengeEnd {
+        index: settle.index.0,
+        success: settle.success,
+        in_limit_time,
+    };
+    challenge_settle_detail(world, player, &context, end)
+}
+
+/// The same two's dungeon settle callback, for the creator as the trial avatar's is.
+pub(super) fn settle_detail(world: &World, settled: &DungeonSettled) -> Option<SettleDetail> {
+    let context = world.get::<ActivityDungeon>(settled.scene)?;
+    let player = world
+        .resource::<PlayerIndex>()
+        .get(settled.result.creator)?;
+    let end = match settled.result.outcome {
+        DungeonOutcome::Cancel => DungeonEnd::Cancelled,
+        DungeonOutcome::Success | DungeonOutcome::Fail(_) => DungeonEnd::Settled,
+    };
+
+    dungeon_settle_detail(world, player, context, end)
 }
 
 /// 062's check for 050's candidate team, which answers in the protocol's retcode.
