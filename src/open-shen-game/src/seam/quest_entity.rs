@@ -226,7 +226,7 @@ fn create(
                 born,
                 owner: ctx.uid,
                 reason: ActionReasonType::QUEST_ITEM,
-                item_limit: ItemLimitType::NONE,
+                item_limit: ItemLimitType::QUEST,
                 room: info.room_id,
             };
             let one = ItemCount { item, count: 1 };

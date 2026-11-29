@@ -68,7 +68,7 @@ fn drop_wood(world: &mut World, ctx: &HandlerCtx, scene: Entity, tree_type: u32,
         born: GadgetBornType::NONE,
         owner: ctx.uid,
         reason: ActionReasonType::HIT_TREE_DROP,
-        item_limit: ItemLimitType::NONE,
+        item_limit: ItemLimitType::HIT_TREE_DROP,
         room: 0,
     };
     let level = player_level(world, ctx.uid);
