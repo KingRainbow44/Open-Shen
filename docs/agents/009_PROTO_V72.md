@@ -5992,10 +5992,35 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Not recovered, the widget `$type` registry (FEA-182, FEA-201's check): no class in the 7.2
     metadata dump and no native string carries any `$type` name, so the registry is filled at run
     time (072).
+- [11-29-2026] (01:30:36) `docs/theater-stygian-client-recovery` (plans 082 and 083), static, 7.2
+  client: two Imaginarium Theater mappings, each seen failing as a golden test before the
+  regeneration. `RoleCombatBackToRestReq` (base command 1907) is 29278 (`IAPLLHEHEDD`, cmd id
+  getter 0x15219EB90), empty, the client's way out of an act: its sender (0x149D828D0) has 18
+  call sites, among them the act end page's back to rest and its countdown, the dungeon exit
+  dialog inside an act and the season end, which sends it from the lounge too (082).
+  `RoleCombatSettleInfo.target_list` is 5 (parser 0x14B6AB530, tag 42) of the new
+  `RoleCombatLevelTarget` (`MJKCKLKJGOD`; writer 0x15252E0E0: `coin` 4, `target_id` 10,
+  `is_finish` 15; the bool at 7 is left unmapped). Golden tests
+  `v72_role_combat_back_to_rest_is_the_empty_class_at_29278` and
+  `v72_role_combat_settle_info_carries_the_act_targets_at_5`. Read for the first time this round:
+  the 7.2 client's notify enum carries its member names (`RoleCombatAllFinish` 1817,
+  `LevelLoadFinish` 474, `LeyLineChallengeDungeonContextUpdate` 2504 and the rest), and the
+  client's metadata usages name a button's callback from the method info its binding loads. Not
+  mapped:
+  the act end page's other requests (20463, 4559, 4666, 25643, 614, 666, 27539) and the Stygian
+  Onslaught exit dialog's 158 and 6042, whose replies are not paired (082, 083).
 - [11-29-2026] (02:07:47) `feat/feature-exploration-city-total-reward` (FEA-315): the 4144 handler
   (0x14EBAE600) reads the retcode first; on any non-zero one it shows that retcode's text
   (0x14CD33EA0) and returns, so only a retcode 0 answer adds the id to the taken list and
   refreshes the red points. Echoing the id on a refusal is harmless.
+- [11-29-2026] (02:19:59) `docs/theater-stygian-client-recovery` review: `RoleCombatBackToRestReq`'s
+  `names.toml` evidence and its 29278 override's `how` now cite every sender, not only the act end
+  page (082 "Act end page buttons"). Text only, nothing generated changes. Protocol `f7874b1`;
+  generator `--check` clean, bun tests and prettier pass.
+- [11-29-2026] (02:30:21) `fix/feature-mail-global-online-list` (FEA-74): `ClientNewMailNotify`'s
+  bool at 7 (base `AABECKMMEAC`) re-read. The 1412 handler (0x15008C2E0) stores it and, when it
+  changes, redraws red dot node 1023 (0x152106AD0); it never relists the mailbox, so a new mail
+  reaches the open list only through `MailChangeNotify` (065).
 - [11-29-2026] (03:20:47) `feat/feature-role-combat-entry-path` (plan 082, FUT-11), recovered and
   not mapped (the round was not cleared to change the protocol repository): 26752
   `APIGMAFAIEL` (bool at 1, writer 0x148CDE720) is answered by 28867 `MKGEEABCKKJ` (retcode 12,

@@ -44,6 +44,8 @@ changes with 7853 and the act settle's field 677. Round 3 loads the act table
 act 1, pays each won act's coin from the act table, fields the act team and refuses the
 Theater's dungeons in co-op. The overlay round rolls each act's level at the cast pick from
 `Server/RoleCombatActRoll.json`. Rewards, rentals, cards and settings are later rounds.
+Theater's dungeons in co-op. Round 6 handles the client's back to rest request (29278) and maps the
+act settle's extra targets (677's field 5). Rewards, rentals, cards and settings are later rounds.
 
 ## The client module
 
@@ -223,16 +225,48 @@ support character): every Theater character is a mirror of a source, like the to
   Nothing on that path, nor anywhere in the module, builds `PlayerQuitDungeonReq` or
   `PlayerEnterDungeonReq`, so the client does not leave the act on its own after 21673. 20120 sets
   the surrender page's pending flag (shown on event 474) and carries the run-end summary; the
-  request that asks for it was not found.
-- **Act end page buttons.** Again 4559, leave 4666, reset 25643, refresh cast 614, check end
-  20463, back trace 27539 (after a confirm dialog), next act or back to rest 666 or 29278; on
-  the enter page, review 7683, support 21938, perform 29957 or 2740. None is built yet.
+  request that asks for it was not found. Round 6: event 474 is `LevelLoadFinish` (the 7.2 notify
+  enum names its members). The run-end summary page (`DHEJKKMDIGJ`, view
+  `MonoRoleCombatSurrenderPage`: medal, difficulty, round reached, stars, rewards) is built in one
+  place only, the module's `OnNotify` (0x149D70290, call at 0x149D7063B), on a level load into
+  the lounge (dungeon type 84, `DUNGEON_ROLE_COMBAT_REST`) while 20120's flag is set; the same
+  level load clears the flag wherever it lands. So the summary shows only when the server sends
+  20120 and then moves the player into the lounge; a 20120 followed by a move to the big world
+  drops it silently. The 7.2 layout gives 20120 a retcode at 13, which fits it being a reply.
+- **Act end page buttons.** Round 6 (static): the act end page (`ANAIFNODCHN`, view
+  `MonoRoleCombatStageEndPage`) binds each button its view names (`get_btnCheckEnd` and the
+  others) in `BindViewCallbacks` (0x14BD784B0), and the 7.2 client's metadata usages name each
+  callback: `btnCheckEnd` sends 20463 (`LFOBIEPNOGG`), `btnAgain` 4559 (`DEHCFLEGGIL`),
+  `btnResetStage` 25643 (`EJEEAFOGEPE`), `btnRefreshAvatar` 614 (`IODBFDONLAK`), `btnBackTrace`
+  27539 (`JCPMHHLKHNH`, through a table helper's confirm), `btnAwayStage` 4666 while the run's
+  bool at 555 is set and 29278 otherwise (`BDBJOKIDEBL`; the apply stores 555 at the module's
+  0x1FB, 0x149D8045A). `btnNextStage` and `btnBackToRest` share `BEIBAFNCCPE` (0x14BD75D80):
+  with a next act picked on the page (0x284) both send 666 with it at 12; without one, next opens
+  a dialog and back to rest sends 29278. The page also counts down to a deadline (0x278) and,
+  when it runs out, sends 29278 once by itself (`UpdateView`, 0x14BD77520). The page is not the
+  only sender: the Theater module's 29278 sender (0x149D828D0) has 18 call sites, so 29278 is the
+  client's general way out of an act. Among them: the generic dungeon exit dialog (0x148B9ACE0)
+  sends 29278 instead of its own close path while the player stands in a `DUNGEON_ROLE_COMBAT`
+  dungeon (type 83), another page sends it once when its own deadline runs out (0x147520060), and
+  the season end (0x149D81A80) sends it. That one runs when an applied schedule replaces a
+  nonzero one: it posts notify 1808 (`RoleCombatScheduleEnd`), then inside an act sends 29278 at
+  once, and in the lounge (type 84) opens a dialog whose confirm (0x149D83740) and timer
+  (0x149D82890) both send it, so the client then expects to be moved out of the lounge. No
+  sender waits on a reply. On the enter page, review 7683, support 21938, perform 29957 or 2740.
+  Only 29278 is built (round 6).
 - **Act settle.** An act's fight ends in `DungeonSettleNotify` with field 677: the settle info
   (2 the act result `DNEGNBJNIHA`, 5 [] {10, 4 coin, 7 bool, 15 is_finish}, 3 []uint32,
   11 `avatar_guid_list`, 13 []uint64, 6 `difficulty_id`, 7 the coin, 9 an enum, 12 `use_time`,
   4 a bool, 14 a bool that skips the act end page, 15 uint32). The act result's own field 7 is
   its `difficulty_id`. 25787 carries the same act result on its own at 4 and only posts event
-  1817; no listener of 1817 was found in the Theater's pages, so 25787 is not sent yet.
+  1817; no listener of 1817 was found in the Theater's pages, so 25787 is not sent yet. Round 6:
+  1817 is `RoleCombatAllFinish` in the 7.2 notify enum, so 25787 is the run's all-finish notify.
+  The settle info's list at 5 is the act's extra targets (`MJKCKLKJGOD`, mapped as
+  `RoleCombatLevelTarget`): the act end page's target row (0x14BD76370) looks each
+  `RoleCombatExtraLevelTarget` id of the act up in that list by its 10, ticks the row by its 15
+  (`is_finish`) and shows its 4 (the coin's token) beside it, or a fixed text instead when its
+  bool at 7 is set; a target with no entry falls back to the row's own flag and value. The
+  current act's list at 13 has the same entry type. A target's count is not on the wire.
 - **Coin.** 7853 carries the coin with a reason: `INIT`, `LEVEL_REWARD`, `CARD_COST`,
   `CHANCE_EFFECT`, `GM`, `BONUS_REBATE`, `TAROT_LEVEL_REWARD`. `RoleCombatCoin` (player prop
   10053) is a separate player prop; how it relates to the in-run coin is open question 5.
@@ -291,19 +325,19 @@ other reference is the method table) and opens it. Every way to the page goes th
   a player who can pick a cast sees the entry only in that window. Its sub page (`OCNPGOPEEKC`,
   `MonoActivityRoleCombatResetSubPage`) shows the opening cast, elements and rewards from the
   client tables with the detail's 915 and 554; which of its handlers the goto button runs is not
-  settled (open question 30), but none of them reaches 26752, so the entry cannot open the page.
+  settled (open question 31), but none of them reaches 26752, so the entry cannot open the page.
 - **The season detail (`JAPEBHGGEMD`).** Parser 0x14C002D00. uint32 at 1 (compared with the
   module's copy at 0x1CC; a change resets the client's per-season local save, so likely the
   season), 2, 3, 5, 6, 8 to 11, 15, 33, 162, 229, 554, 786, 915, 963 (kept as a time, the Events
   window above), 1054, 1354 and 1814; bools at 7 (handed to the enter page), 1014, 1103 and 1573;
   repeated uint32 at 13, 14, 226, 1147, 1410, 1419, 1483, 1777, 1952 and 2041; repeated messages
-  at 78, 276, 335 and 908; a message at 12. What each holds is not recovered (open question 29).
+  at 78, 276, 335 and 908; a message at 12. What each holds is not recovered (open question 30).
 
 Design for the round that maps them (not built: this round was not cleared to change the
 protocol repository, and the build needs it):
 
 ```rust
-/// 26752: answered by 28867; the request's bool is ignored (open question 28).
+/// 26752: answered by 28867; the request's bool is ignored (open question 29).
 fn on_open_page(world: &mut World, player: Entity, req: RoleCombatOpenPageReq)
     -> RoleCombatOpenPageRsp;
 ```
@@ -318,7 +352,7 @@ fn on_open_page(world: &mut World, player: Entity, req: RoleCombatOpenPageReq)
 - Tests through the registry: a valid request answers `SUCC` with the empty run, a run going is
   carried as it stands, a closed open state and no current season answer their retcodes. In-game:
   FUT-11, the book spawned by hand in the lounge, since its group is missing.
-- The Events entry needs the 163 notify and a value at 963; it waits on open question 29.
+- The Events entry needs the 163 notify and a value at 963; it waits on open question 30.
 
 ## Client tables
 
@@ -690,6 +724,20 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   return point, the lounge when the act started there. Elsewhere nothing moves. The run is kept,
   as nothing says a quit ends it; feature-role-combat keeps its answer-only handler as the
   fallback for a build without world-dungeon.
+- **Back to rest (round 6).** 29278 (`RoleCombatBackToRestReq`, empty) is a notify to the server:
+  none of its senders (see "Act end page buttons") waits on a reply, and which Theater reply
+  official sends back, if any, is not paired. The game's seam handles it as 23111 does, without the
+  answer: in a `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit` as a client
+  quit, which takes them back into the lounge when the act started there; elsewhere nothing moves,
+  the lounge included, so a season end's 29278 from the lounge leaves the player there (open
+  question 28). The run is kept. 666 (the next act) and the page's other requests stay unanswered;
+  4666 is never sent while Open Shen leaves 555 unset.
+
+```rust
+/// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
+fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestReq);
+```
+
 - **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
@@ -764,6 +812,9 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 - Unit, round 5: a valid cast pick is answered `SUCC`; a refused one with its refusal (a closed
   open state, an ended season, an unowned avatar, a run already going). Golden: 5533 with the
   retcode at 1.
+- Unit, round 6 (the game's seam, through the registry): 29278 after a won act entered from the
+  lounge heads back into the lounge and keeps the run on the next act; outside an act it moves
+  nothing. Golden: 29278 empty; 677 with one target at 5 (10, 4 and 15).
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
 
@@ -773,7 +824,7 @@ The 7.2 dump names only `RoleCombatSettleInfo` (and three of its fields: `avatar
 `use_time` 12, `difficulty_id` 6) and `DungeonSettleNotify`'s 677; every other Theater message is
 unnamed, so its base name is an Open Shen name in the protocol's `names.toml`, with the client
 reading that backs it. Every field number is read from the 7.2 client's own parser or writer, not
-from the obfuscated layouts (009). Base commands 1880 to 1888 and 1898; v72 goldens in
+from the obfuscated layouts (009). Base commands 1880 to 1888, 1898 and 1907; v72 goldens in
 `v72/tests/golden.rs`.
 
 | Base | 7.2 | Fields mapped (7.2 number) | Read from |
@@ -795,11 +846,16 @@ from the obfuscated layouts (009). Base commands 1880 to 1888 and 1898; v72 gold
 | `RoleCombatSettleInfo` | `LNHPNLGHINM` (`DungeonSettleNotify` 677) | `act_result` 2, `difficulty_id` 6, `coin_num` 7, `use_time` 12 | parser 0x14B6AB530 |
 | `RoleCombatActResult` | `DNEGNBJNIHA` | `difficulty_id` 7 | parser 0x148C370F0 (tag 56) |
 | `RoleCombatState`, `RoleCombatAvatarType` | `EJADLDCFKHO`, `JOCFDGNABEJ` | values 0 to 5, 0 to 3 | the 7.2 enums |
+| `RoleCombatBackToRestReq` (round 6) | 29278 `IAPLLHEHEDD` | empty | cmd id getter 0x15219EB90, sender 0x149D828D0 |
+| `RoleCombatSettleInfo` (round 6) | `LNHPNLGHINM` | `target_list` 5 | parser 0x14B6AB530 (tag 42) |
+| `RoleCombatLevelTarget` (round 6) | `MJKCKLKJGOD` | `coin` 4, `target_id` 10, `is_finish` 15 | writer 0x15252E0E0 (tags 32, 80, 120) |
 
 Left unmapped, since nothing built sends them: the run's fields 1, 6 to 9, 11 to 13, 15, 446 and
-555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13, the cast entry's uint32 at
-9, the pick's bool at 4, 7853's field 11, the settle info's 3, 4, 5, 9, 11, 13, 14 and 15, and the
-rest of the act result. The parser of `DEOJOFKEACJ` confirms every field number of the layout table
+555, the act's 5 to 8 and 11, the current act's 5 and its entries at 13 (the same
+`RoleCombatLevelTarget`, read through a static codec whose tag was not read), the target's bool
+at 7, the cast entry's uint32 at 9, the pick's bool at 4, 7853's field 11, the settle info's 3,
+4, 9, 11, 13, 14 and 15, and the rest of the act result. The parser of `DEOJOFKEACJ` confirms
+every field number of the layout table
 above.
 
 The run's field 1 is not the season: the apply checks a larger value with a lookup (0x152163B70)
@@ -835,9 +891,11 @@ the cast pick check expects 5533 `SUCC` after 312 and the team confirm page movi
 refused pick's popup. From the overlay round (blocked: server data,
 `079#imaginarium-theater-acts-and-scenes`): on a pack carrying `Server/RoleCombatActRoll.json`
 rows for the season, the page shows each act's rolled level after the cast pick and the act
-entered is that level's. From the entry path round (blocked: 26752 and 28867 unmapped): in the
+entered is that level's.
+refused pick's popup. From round 6: the act end page's back to rest (and its countdown) taking the
+player from a won act back into the lounge. From the entry path round (blocked: 26752 and 28867 unmapped): in the
 lounge with the book spawned by hand, touching it opens the enter page. The Events entry gets no
-check yet: it needs 163 (open question 29).
+check yet: it needs 163 (open question 30).
 
 ## Open questions
 
@@ -848,6 +906,10 @@ check yet: it needs 163 (open question 29).
    send: 24372 and 1375, 29804 and 3556, 23111 and 21673. Answered (round 5): 5537 is answered
    by 5533, read from the team confirm page's notify (see "The client module"). The page's
    request lock is no evidence on its own: one lock type is cleared by 11 Theater replies.
+   Round 6: the act end page's requests are named by its buttons (see "Act end page buttons");
+   29278 needs no reply (its senders set no lock), and the replies to 20463, 4559, 4666, 25643,
+   614, 666 and 27539 are still unpaired. 7303's notify is `RoleCombatBackTrackPreview` (1796),
+   which makes it the likely answer to 27539, and 20120 the likely answer to 20463 (question 10).
 3. Assumed (q264): at login and on every run change. Whether official also sends it on opening
    the page is still open.
 4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 is a difficulty id of
@@ -864,7 +926,10 @@ check yet: it needs 163 (open question 29).
    does not name what they count. Live trace wanted: with a run going, trace those four getters
    (`KNHOHKIKNEC.IMMOCMJPAPK`, `CAPNMGCJLJC`, `KMNLNFEKIHA`, `KPCJPPEEEGM`, `stack` 8) and
    open the Theater page, the team page and the act end page; each call's stack names a script
-   that reads the field (the inlined reads above never call them).
+   that reads the field (the inlined reads above never call them). Round 6: 555 is stored at the
+   module's 0x1FB (0x149D8045A) and switches the act end page's away-stage button from 29278 to
+   4666; what sets it on official is not on the client. The apply also skips its "new" compares
+   while the module's byte at 0x39 is set, the byte 4666's sender sets (0x149D81910).
 5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
@@ -875,7 +940,13 @@ check yet: it needs 163 (open question 29).
    settle handler (0x149D704E5) and against 1 on the page that shows field 8 (0x14BD741A0). No
    read found in the module's or the Theater pages' code tests 2, so the state after a pick is
    not settled statically; a recording of an official run's 312 after a pick and after a won
-   act settles 6 and 9.
+   act settles 6 and 9. Round 6: the read against 3 at 0x149D704E5 is in the module's
+   `OnNotify` (0x149D70290) on `LevelLoadFinish`, not a settle handler: when the module's check
+   of the loaded scene's id (0x149D70F90) fails, a state other than `READY_ENTER_FIGHT` sets the
+   module's byte at 0x1FA, read nowhere this round. Static reads leave 6 where it was. Live trace
+   wanted: with a run going, hook `KNHOHKIKNEC.BGJDLDDMKOK` (the apply, 0x149D7F5A0) with `stack` 2 and log its argument's
+   field 5 (`DEOJOFKEACJ` instance offset 0x6C) on an official server's 312 after a cast pick,
+   after a won act, after a lost act and after the last act; the four values settle 6 and 9.
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -888,7 +959,10 @@ check yet: it needs 163 (open question 29).
    last act. Assumed (orchestrator, round 4 review): winning the last act with a row finishes the
    run (`AllFinish`, saved), 29804 then answers `FAIL` (official's answer for a finished run is
    not recovered), and a cast pick in the same season starts a fresh run on act 1. The state
-   after an ordinary won act is still open.
+   after an ordinary won act is still open. Round 6: 25787's notify is `RoleCombatAllFinish`
+   (1817), so official tells the client a run is over with 25787; nothing in the module listens
+   to 1817, and whether a lost act sends it is not on the client. Which of the act end page's
+   buttons show after a loss is decided in page code not read here.
 10. The give-up request: the surrender page shows 20120, but no sender of its request was found.
     Round 2 builds no give-up; the stage quit (23111) is the only way out of an act, and from
     round 3 the server takes the player out on it. Round 5: matched by the pool handle each
@@ -901,7 +975,14 @@ check yet: it needs 163 (open question 29).
     request for it, but a shared lock pairs nothing. Live trace wanted: hook
     `KNHOHKIKNEC.IFLDAKKOCDG` (0x149D83C20) and `ANAIFNODCHN.LFOBIEPNOGG` (0x14BD73CF0) with
     `stack` 4 and press the act end page's give-up button; the hook that fires names the
-    request.
+    request. Round 6: 20463 is `btnCheckEnd`'s, the act end page's "check end" button (the view's
+    getter names it), and the summary 20120 carries opens only on a level load into the lounge
+    after it (see "Stage quit"), which fits 20463 ending the run, 20120 answering it and the
+    server then moving the player into the lounge, not to the big world, where the summary would
+    never show. That is still a reading: a shared lock pairs nothing, and whether official sends
+    20120 for any other end of a run is not on the client. The trace above stays wanted, now with
+    `KNHOHKIKNEC.HKNFLAGFAPN` (20120's handler, 0x149D78030) hooked too: press check end on an
+    official server and see whether 20120 follows 20463 and whether the lounge loads next.
 11. Answered (round 3 task): which dungeon (149 to 151) each act enters is loaded from
     `Server/RoleCombatAct.json` when present. 7853's field 11: the 7.2 handler (0x149D787A0)
     never reads it, so the client holds nothing to recover; it stays unset (round 5).
@@ -980,21 +1061,35 @@ check yet: it needs 163 (open question 29).
     value. Where that list comes from is not traced, and no 7.2 message carries the target type
     enum (`MKKPIGMAKGA`). How a target's progress reaches the client is not recovered: no
     Theater message names a target. The act's `[]uint32` at 6 is the likely carrier and
-    unproven. Not built.
-28. Open (entry path): what 26752's bool means. Its one sender always sets it, so the client
+    unproven. Not built. Answered (round 6, static): the page's list at 0x250 is the act settle
+    info (`LNHPNLGHINM`, the page's field at 0x250), and the entries it walks are that info's
+    list at 5 (`MJKCKLKJGOD`): a target is reported by its id at 10, finished at 15, a coin at 4
+    shown beside it and a bool at 7 that swaps the coin for a fixed text. The current act's list
+    at 13 has the same entries. Only completion reaches the client, never the count, so the
+    server counts the reactions and sets `is_finish`; which client event lets it count one is
+    the open part (061's `ELEMENT_REACTION`). Mapped as `RoleCombatSettleInfo.target_list`;
+    nothing fills it yet.
+28. Open (round 6 review): where a 29278 from the lounge takes the player. The season end
+    (0x149D81A80, notify 1808) sends it from the lounge after a dialog or a timer and the client
+    then expects to be moved, but official 3.4 has no Theater, so there is no lounge quit to
+    copy. Leaving the lounge through 050's `quit` would return the player to the Theater's
+    entrance in scene 1004, where they entered it; whether official does that, or keeps the
+    player in the lounge for the next season, is not on the client. Not built: a 29278 from the
+    lounge moves nothing. A recording of a season end while standing in the lounge settles it.
+29. Open (entry path): what 26752's bool means. Its one sender always sets it, so the client
     gives no second value to compare; the design ignores it.
-29. Open (entry path): what the season detail's fields hold, above all 1 (likely the season) and
+30. Open (entry path): what the season detail's fields hold, above all 1 (likely the season) and
     963 (a time the Events entry is listed for 7 days after; the season's opening is the likely
     reading), and when official sends 163. Neither 163 nor any detail field is built until a
     recording of an official 163 settles them. Without 163 no player sees the entry, and with an
     empty detail a player past parent quest 70676 would not either.
-30. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
+31. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
     delegates whose targets are filled at run time. Live trace wanted: hook `OCNPGOPEEKC`'s
     `HFFPFDFELOJ`, `DPOMGAONAPG`, `PEHIGEANNNJ`, `NMGFAGGJGAE`, `GKAFGGMLNJB` and `IEEBOHKKCDJ`
     (0x14E8ECD70, 0x14E8ECE50, 0x14E8ECEA0, 0x14E8EE970, 0x14E8EE9D0, 0x14E8EC850) with `stack`
     4, open the Theater's Events entry (listed only once 163 is sent) and press goto; the hook
     that fires, and what it calls, names it.
-31. Agent pick (entry path): 26752 is refused with `OPEN_STATE_NOT_OPEN` while 4700 is closed and
+32. Agent pick (entry path): 26752 is refused with `OPEN_STATE_NOT_OPEN` while 4700 is closed and
     `ROLE_COMBAT_SCHEDULE_NOT_MEET` without a current season, as the cast pick; official's checks
     are not recovered.
 
@@ -1120,9 +1215,23 @@ check yet: it needs 163 (open question 29).
 - [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`: an act with
   no `RoleCombatAct` or `RoleCombatActRoll` row of the run's season takes the `scheduleId` 0 rows,
   a difficulty two seasons share (q331 assumed).
+- [11-29-2026] (01:30:36) Round 6 static recovery on `docs/theater-stygian-client-recovery`, with
+  the 7.2 notify enum's member names and the 7.2 client's metadata usages: the act end page's
+  buttons and the request each sends (29278 is back to rest, also sent when the page's countdown
+  runs out), 555 switching away stage to 4666, 25787 as `RoleCombatAllFinish`, the run-end summary opening
+  only on the level load after 20120, and the extra targets reported by 677's list at 5
+  (question 27). Protocol: `RoleCombatBackToRestReq` (command 1907, 29278) and
+  `RoleCombatSettleInfo.target_list` with `RoleCombatLevelTarget`, goldens. Built: the game's
+  seam takes the player out of the act on 29278, as on 23111. Still open: 6, 9 and 10, each with
+  its live trace.
+- [11-29-2026] (02:19:59) Round 6 review: 29278 has 18 call sites, not only the act end page
+  (the dungeon exit dialog inside an act, another page's deadline and the season end, which sends
+  it from the lounge too); "Act end page buttons", "Back to rest" and the protocol's evidence say
+  so. The run-end summary opens only on a level load into the lounge (question 10 narrowed). The
+  lounge's 29278 is open question 28, not built.
 - [11-29-2026] (03:20:47) Entry path recovery on `feat/feature-role-combat-entry-path`, static
   reads of the 7.2 client (see "Reaching the enter page"): the enter page opens only from 28867,
   which answers 26752, sent by a `UI_TRIGGER` hook only inside the lounge with no run going,
   from the lounge's book 70350506 (its group 248000001 is missing, 079); the Events entry 6007 is
-  the client's own, listed after the detail notify 163 (open questions 28 to 31). Nothing built:
+  the client's own, listed after the detail notify 163 (open questions 29 to 32). Nothing built:
   the three messages need a protocol change this round was not cleared for.
