@@ -720,7 +720,7 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
   - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as unlocked on the talents page without a relog.
 - [x] **ACC-134** Ascension reward chests (`AvatarPromoteGetRewardReq`) are listed until taken and granted once.
   - unit-tested: player-core `a_promote_reward_is_listed_until_taken_and_granted_once`, `a_level_without_a_reward_and_a_stranger_s_avatar_are_refused`, `the_promote_reward_handler_echoes_the_request_and_names_the_reward_on_success`
-  - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its ascension page; its 7.2 reward is added (reward 900061: Acquaint Fate x1), the chest shows as claimed and stays so after a relog.
+  - [x] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its ascension page; its 7.2 reward is added (reward 900061: Acquaint Fate x1), the chest shows as claimed and stays so after a relog.
 - [x] **ACC-135** Levels 95 and 100 (`AvatarExtraLevelUpgradeReq`): at the top ascension and level 90, Masterless Stella Fortuna raises the level per the 7.2 rows, the level sent by `AvatarPropNotify` only.
   - unit-tested: player-core `an_extra_level_pays_the_row_and_raises_the_level_with_the_props_and_the_event`, `an_extra_level_needs_the_top_promote_row_its_cap_and_a_row_for_the_level`, `an_extra_level_short_of_the_cost_answers_the_cost_retcode`, `the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal`
   - [x] **In-game:** type `tp 2031 230 -686 3 @<uid>` on stdin (scene 3), then send the server contact `prop player_level 50`, `give 104003 420`, `give 202 1000000` three times, then the traveler's ascension materials `give 104101 1`, `give 104102 9`, `give 104103 9`, `give 104104 6`, `give 100024 168`, `give 112005 18`, `give 112006 30` and `give 112007 36`; level and ascend the traveler to 90 at ascension 6. `give 104300 3`; the traveler's level page offers the Masterless Stella Fortuna step for one. Confirm it: the level shows 95 and the attributes page's base HP, ATK and DEF rise. Confirm the next step for two: it shows 100, the max level panel shows, and both hold after a relog.
@@ -882,10 +882,10 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - [x] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
 - [x] **ACC-165** Collecting a reward (`AvatarExpeditionGetRewardReq`) rolls the hours' drop once, frees the avatar and lists the items per avatar (the 7.2 `item_data_list` with its guid).
   - unit-tested: player-core `taking_the_reward_rolls_its_drop_and_frees_the_avatar`, `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`
-  - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items granted on a row that shows the avatar, not `?`.
+  - [x] **In-game:** collect a finished expedition's reward; the reward screen lists the items granted on a row that shows the avatar, not `?`.
 - [x] **ACC-267** Claim-all takes every finished expedition in guid order in one answer, past a refused one.
   - unit-tested: player-core `claim_all_picks_every_waiting_avatar_in_guid_order`, `claim_all_takes_every_finished_expedition_in_one_answer`, `claim_all_takes_the_rest_past_a_refused_expedition`
-  - [ ] **In-game:** with two expeditions finished, press the expedition page's claim-all button; both avatars come back free and the reward screen lists both rewards.
+  - [x] **In-game:** with two expeditions finished, press the expedition page's claim-all button; both avatars come back free and the reward screen lists both rewards.
 - [x] **ACC-166** A passive that raises expedition output (`PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT`) adds its share of the reward as extra items.
   - unit-tested: player-core `the_extra_ratio_is_the_best_hit_for_the_city_and_the_hours`, `the_extra_share_takes_the_ratio_of_each_item`, `an_extra_output_passive_adds_its_share_of_the_reward`
   - [ ] **In-game:** send an avatar whose passive raises expedition output (7.2 proud skill 602301 or another `PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT` row) on a 20 hour expedition in that passive's city and collect it; the reward screen shows the extra items (about a quarter of the drop) apart from the drop, and the bag gains both.
@@ -1118,7 +1118,7 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
   - [x] **In-game:** `time shift +7d` (past the next Monday reset), defeat Andrius and claim his chest, then `time reset`, relog, defeat another Mondstadt (scene 3) open-world boss and claim its chest; `time shift +7d` again and relog; Andrius's chest claim is still refused with the weekly limit message.
 - [x] **ACC-207** Domain rosters and daily domains rotate by time in the daily zone (a roster's pool for the current cycle, an entrance's domains by week day turning at the reset).
   - unit-tested: player-core `each_whole_cycle_since_the_open_moves_to_the_next_pool_and_wraps`, `the_open_time_is_read_in_the_daily_zone`, `the_week_day_turns_at_the_daily_reset_not_at_midnight`, `the_week_day_follows_the_region_time_zone`
-  - [ ] **In-game:** open the Forsaken Rift's domain list in Mondstadt, then `time set` past the next 4 am reset and relog; the list shows the next week day's domains.
+  - [x] **In-game:** open the Forsaken Rift's domain list in Mondstadt, then `time set` past the next 4 am reset and relog; the list shows the next week day's domains.
 
 ### 1.39 Consoles, targets and permissions
 Crates: game (`console/`), admin, feature-social (server contact). Plans: 034, 035, 066. Milestones: M2, M6.
@@ -2334,7 +2334,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `opening_and_closing_moves_the_owner_scene_weather_areas`,
     `the_area_by_position_is_the_open_height_area_there`,
     `opening_one_height_area_of_a_shut_weather_area_keeps_it_open`
-  - [ ] **In-game:** in scene 3 walk from x -3034, z -4300 south past z -4390; the sunny sky of
+  - [x] **In-game:** in scene 3 walk from x -3034, z -4300 south past z -4390; the sunny sky of
     weather area 3084 turns to area 3048's mist within a load cell past the line and back on walking
     north, with no reload (no script or quest exec toggles either area).
 - [x] **WLD-80** The GM `weather` command forces a climate over the player's height area's default
@@ -2417,15 +2417,15 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `a_fractional_damping_time_rounds_to_the_millisecond`,
     `a_type_two_templates_name_or_an_unknown_type_fails_the_read`,
     `a_template_without_a_climate_type_reads_as_normal`
-  - [ ] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
+  - [x] **In-game:** with `climate_meter = true`, walk into Dragonspine's cold; the meter fills and
     the cold debuff shows, then the second debuff once full.
 - [x] **WLD-362** Outside every climate area the meter waits out the damping second, then drains and
   the debuffs drop.
-  - [ ] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
+  - [x] **In-game:** with `climate_meter = true`, walk out of the cold; after the damping second the
     meter drains and the debuffs drop.
 - [x] **WLD-363** The meter rides in the player props (10035 to 10038) and resumes from its saved
   value after a relog.
-  - [ ] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
+  - [x] **In-game:** with `climate_meter = true`, stand in Dragonspine's cold; `PlayerPropNotify`
     carries 10035 to 10038 rising each second and `ServerBuffChangeNotify` adds the cold buffs;
     relog in place and the meter resumes from its saved value.
 - [x] **WLD-84** Climate resistance (world-ability's resist sum) scales the meter's rise and fade,
@@ -2439,7 +2439,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `an_ability_change_reads_the_resist_hook_as_another_source`,
     `with_the_meter_off_an_ability_change_does_nothing`
   - see also: CMB-114
-  - [ ] **In-game:** with `climate_meter = true`, eat a cold-resist dish, then walk into
+  - [x] **In-game:** with `climate_meter = true`, eat a cold-resist dish, then walk into
     Dragonspine's cold; the meter fills visibly slower than without it.
 - [x] **WLD-85** A full trans climate meter (`TransClimate`, `TsurumiMist`) moves the player to the
   area's nearest unlocked trans point and starts the meter again.
@@ -2450,7 +2450,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`,
     `a_trans_meter_is_never_full_without_a_climate_config`,
     `a_full_trans_meter_that_did_not_change_this_tick_moves_nobody`
-  - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
+  - [x] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
     (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills the
     player is moved to the nearest unlocked trans point of that area with enter reason 73 (75 in
     area 7), and the meter starts again from empty.
@@ -3812,7 +3812,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
   - [ ] **In-game:** with `Server/GadgetController.json` in the pack, go to windmill 127001 of group
     133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it turns
     (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it.
-  - [ ] **In-game:** go to group 133001360 (scene 3, near x 1418, y 236, z -1472) and hit the unlit
+  - [x] **In-game:** go to group 133001360 (scene 3, near x 1418, y 236, z -1472) and hit the unlit
     torch 360001 (`ImmortalFire`, not a monument) with a Hydro attack, then a Pyro one; Hydro does
     nothing, Pyro lights it (`GearStart`) and chest 360004 appears.
 - [x] **WLD-196** Elemental monuments light only on their own element (their `OnBeHurt` controller),
@@ -3843,7 +3843,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
   - unit-tested: script-world-gadget `set_hp_takes_a_percent_of_max_hp_and_refuses_zero`,
     `hp_getters_read_the_percent_and_ceil_the_monster_values`,
     `lock_and_unlock_set_the_base_invincible_slot_of_an_own_group_monster`
-  - [ ] **In-game:** walk to group 133303431 (scene 3, near x -1400, y 182, z 3472); when its
+  - [x] **In-game:** walk to group 133303431 (scene 3, near x -1400, y 182, z 3472); when its
     monster 431003 appears, `ANY_MONSTER_LIVE_431004` calls `SetMonsterHp` at 51 %, so its HP bar
     shows just over half before it is hit.
   - [ ] **In-game:** with suite 4 of group 133003504 up (scene 3, near x 2758, y 195, z -1734),
@@ -5070,12 +5070,12 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console spawns on
     the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s after the
     spawn.
-  - [ ] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand still
+  - [x] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand still
     until `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m from it and
     wait 7 s; it disappears.
-  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m and
+  - [x] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m and
     40 m from it for 61 s; it flies off (gather escape) without a death.
-  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m of it;
+  - [x] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m of it;
     it flies off and is gone within 3 s.
 - [x] **WLD-285** Catching a monster env animal (lizard, crab) gives its items, records it dead
   without a kill event and removes it for every viewer; it stays gone after an unload.
@@ -5111,7 +5111,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** `tp -358 202 -695 3` and stand still; once the first butterflies fly off at the
     end of their 60 s alive time, new ones appear within a minute, long before the zone's 600 s
     refresh.
-  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
+  - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
   - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
@@ -9783,7 +9783,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
     - blocked: prerequisite (an activity listing watcher 1300126; no 7.2 activity does)
 - [x] **FEA-139** Blossom camps and records are saved on the world owner (`feature-exploration/blossom`).
   - unit-tested: feature-exploration `blossoms_round_trip_without_the_delayed_unloads`, `only_blossoms_area_points_group_links_and_death_zones_belong_to_the_world_owner`
-  - [ ] **In-game:** with a ley line blossom on the map, relog; the blossom shows at the same camp.
+  - [x] **In-game:** with a ley line blossom on the map, relog; the blossom shows at the same camp.
 
 ### 10.10 Offerings and world routines
 Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration.rs`). Plans: 069, 053. Milestone: M8.
@@ -10445,7 +10445,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [x] **In-game:** as a guest in another player's world, stand at Domain 5008's entrance (`tp 1699 257 -666 3`); no F prompt shows, so the domain page and its co-op matching never open, and the gate trace shows no `PlayerStartMatchReq` from the guest. The 7.2 client offers a domain entrance in co-op only to the scene owner, so it never reaches this refusal.
 - [x] **FEA-208** While co-op matching the co-op setting shows "enter freely"; every match end sets "enter after apply"; a card game match leaves it.
   - unit-tested: feature-match `a_dungeon_start_sets_enter_freely_and_a_card_game_start_leaves_the_setting`, `every_match_end_sets_enter_after_apply`, `a_stop_tells_the_world_and_sets_enter_after_apply`
-  - [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
+  - [x] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
     the co-op setting shows "enter freely" while matching and "enter after apply" after cancelling.
     Start card game matching; the setting does not change.
 - [x] **FEA-209** Multi's match pushes: a guest offer opens the confirm prompt (`PlayerConfirmMatchReq` relays the answer), a host event moves the unit to hosting, a requeue returns a confirming guest to the queue, and a removal stops the match with its reason; a queued unit syncs every 10 s.
@@ -11335,8 +11335,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: feature-activity `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`, `chess_exp_is_capped_at_the_days_limits_so_far`, `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`, `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`; player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`; player-watcher `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`
   - partial: built / in official only the chess play's rewards grant item 129, and the play is not built (FEA-345), so `give 129 <n>` is its source on main; the item hint shows the count given, official's the capped count
   - see also: FEA-345, QST-181
-  - [ ] **In-game:** with the 5037 entry of FEA-345's checks begun after today's 04:00 reset, log in and run `give 129 3500`; the next `ActivityInfoNotify` for 5037 shows `chess_info` level 5 and exp 0 (day 1 caps at 3000), and `give 129 100` changes nothing.
-  - [ ] **In-game:** with the 5037 entry begun before yesterday's 04:00 reset and a `battle-pass` calendar entry on schedule 2000, log in and run `give 129 3000`; battle pass mission 75703 (chess level 6) stays open at level 5. `give 129 1000` then shows level 6 and the mission completes.
+  - [x] **In-game:** with the 5037 entry of FEA-345's checks begun after today's 04:00 reset, log in and run `give 129 3500`; the next `ActivityInfoNotify` for 5037 shows `chess_info` level 5 and exp 0 (day 1 caps at 3000), and `give 129 100` changes nothing.
+  - [x] **In-game:** with the 5037 entry begun before yesterday's 04:00 reset and a `battle-pass` calendar entry on schedule 2000, log in and run `give 129 3000`; battle pass mission 75703 (chess level 6) stays open at level 5. `give 129 1000` then shows level 6 and the mission completes.
 - [ ] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
   - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`)
 - [ ] **FEA-346** The gacha activity kind's quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`).
@@ -11684,7 +11684,7 @@ Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 0
   - [x] **In-game:** with a ripe crop, leave the realm and come back; the crop stands where it was and can still be harvested.
 - [x] **HOM-50** Weeding a sown sub field (`HomePlantWeedReq`) clears it and its crop.
   - unit-tested: world-home `weeding_clears_a_sown_sub_field`, `weeding_takes_the_crop_away`
-  - [ ] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
+  - [x] **In-game:** sow a field, then remove the seedling from the field's menu; the slot shows empty at once and can be sown again.
 - [ ] **HOM-51** The client asks for the plant data (`HomePlantInfoReq`).
   - partial: `HomePlantInfoNotify` is sent after init / the request has no 7.2 id
   - blocked: prerequisite (the 7.2 client handles no `HomePlantInfoRsp`: 26057 is in none of its dispatchers, so it has no use for the request and reads the plant data from `HomePlantInfoNotify` (5720) alone)
@@ -12038,8 +12038,8 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [ ] **In-game:** edit the deck chosen for the arena in the deck builder, then reopen the arena page; it still shows the deck as it was set.
   - [x] **In-game:** in an arena run, cancel the challenge; the page leaves its in-challenge state (`GCGCancelArenaChallengeRsp` 22671, retcode 0) and lets a deck be set again.
   - [ ] **In-game:** with a second player joined to the world, open the arena page with a deck set and start the challenge; the client shows a refusal and the page stays out of the challenge (`GCGStartArenaChallengeRsp` 27846 with retcode 12346).
-  - [ ] **In-game:** stay online with the arena page open while the server wall clock is shifted past the open schedule's close (the 1st or 16th at 04:00 region time); the client gets `GCGArenaScheduleBriefInfoNotify` 545 naming the next schedule, and setting a deck on the reopened page answers `GCGSetArenaDeckRsp` 29778 with retcode 0.
   - [x] **In-game:** open the arena page's history; it opens without an error (`GCGGetArenaHistoryInfoRsp` 26385), and once a past schedule holds a run, picking its deck shows the run's cards (`GCGGetArenaHistoryDeckDetailInfoRsp` 25844, retcode 0).
+  - [x] **In-game:** stay online with the arena page open while the server wall clock is shifted past the open schedule's close (the 1st or 16th at 04:00 region time); the client gets `GCGArenaScheduleBriefInfoNotify` 545 naming the next schedule, and setting a deck on the reopened page answers `GCGSetArenaDeckRsp` 29778 with retcode 0.
   - [ ] **In-game:** with an arena schedule open, set an arena deck and start the arena challenge; the duel table loads, and the settle shows the run's wins out of 5 and three hearts, one dimmed per loss.
     - blocked: server data (079 "GCG arena match pool")
 - [ ] **GCG-103** Card game PvE activity duels (business type `PVE_ACTIVITY`, activity kinds `GCG_PVE`, `GCG_PVE_INFINITE`, `GCG_PVE_PUZZLE`): `GCGPVEStartGameReq` with its affixes and the PvE settle (`GCGPVEActivitySettle`).
@@ -12233,7 +12233,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
 - [x] **GCG-40** Tavern characters (official `GCGTavernChallenge`): free characters join at login with the levels of the reached Invokation level, levels grow on a level-up and after a win a level's `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify`); inviting a paid character spends its unlock item once (`GCGTCInviteReq` 8457), and the invite starts its level.
   - unit-tested: feature-gcg `only_free_characters_join_and_each_once`, `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`, `a_level_up_grows_the_held_characters_only`, `inviting_a_paid_character_pays_once_and_announces_it`, `a_win_named_by_a_characters_finish_cond_grows_its_levels`, `a_character_start_needs_the_invite_of_its_character_and_level`, `any_other_duel_dismisses_the_invited_character_and_tells_the_tavern`
   - [ ] **In-game:** with the tavern states (3301, 3309) open, log in; the tavern character list shows each character that needs no unlock item, with the levels of the reached Invokation level.
-  - [ ] **In-game:** holding one unlock item 107020, invite a character that needs it; the item is spent once and the character's levels show, and a second invite spends nothing.
+  - [x] **In-game:** holding one unlock item 107020, invite a character that needs it; the item is spent once and the character's levels show, and a second invite spends nothing.
   - [x] **In-game:** invite a tavern character, then start its level from the invite; the card table loads (7.2: `GCGTCInviteReq` 8457, `GCGStartChallengeByCheckRewardReq` 834).
 - [ ] **GCG-41** Tavern characters waiting on their pre-quest, busy during their cond quests, their sit points, `GCGTCTavernInfoNotify`, `character_npc` and the regulars' quest broadcast.
   - partial: every character without an unlock item joins at login and none is ever busy / the invited character's sit and stand points, `GCGTCTavernInfoNotify` (on tavern entry, sit, stand and dismissal, with `is_owner_in_duel` from the owner's entry into the duel dungeon until they leave it and `is_last_duel_win` from the last tavern settle) and `character_npc` are built; the owner leaving the tavern is not
@@ -12255,8 +12255,8 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
     - partial: the bar reads the `GCGWeekRewardExcelConfigData` row at or below the notify's `uint32` at 15 and the count of that row's first item in the `ItemParam` list at 4, against the item's `EIJJFPIGGEL` (074 "Weekly guests") / nothing is sent at 4 or 15
   - [ ] **In-game:** reach Invokation level 2 from level 1; the weekly guest list fills without a relog.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
-  - [ ] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
-  - [ ] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
+  - [x] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
+  - [x] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
   - [ ] **In-game:** beat every challenge of an unlocked week guest's level, then stay logged in through `time shift` past the Monday reset; the client gets `GCGLevelChallengeDeleteNotify` (7.2 4888) listing that level at 6, and the level's challenges show unfinished again without a relog (official `refreshNpcInfo`).
   - [ ] **In-game:** beat an unlocked week guest in the tavern until each of its challenges is done; the weekly guest list marks it finished at once and after a relog, and the Adventurer Handbook's weekly guest target (investigation 40001, the only 7.2 `GCG_FINISH_WEEK_CHALLENGE` watcher) completes. No achievement watches a week finish in 7.2; a card game achievement moves only by a counter the duel's challenges count.
 - [ ] **GCG-43** Weekly guests gated by their open condition (`openQuestId`).
@@ -12290,7 +12290,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-48** Phases run as official: the opening five cards each, redraw, choosing the opening character, round 1 announced before the dice roll, reroll, main, end; the first side to pass holds the End Phase (its end-phase triggers, Electric Shocks and draws go first, as official `switchHand`) and acts first next round.
   - unit-tested: gcg-engine `phases_run_draw_onstage_dice_premain_main_end_then_dice`, `the_opening_deals_five_cards_each_with_the_first_side_first`, `completing_the_opening_choice_announces_round_one_before_the_dice`, `redraw_returns_the_chosen_cards_and_draws_as_many`, `main_ends_only_after_both_controllers_pass`, `the_first_controller_to_pass_acts_first_next_round`, `the_end_phase_resolves_for_whoever_passed_first`
   - [x] **In-game:** both sides choose their opening characters; the client shows round 1 before the dice roll.
-  - [ ] **In-game:** with a summon that deals damage at the End Phase on each side, let the opponent pass first in a round you started, then pass; the opponent's summon hits first, then yours, and both clients show the hits in that order with no desync.
+  - [x] **In-game:** with a summon that deals damage at the End Phase on each side, let the opponent pass first in a round you started, then pass; the opponent's summon hits first, then yours, and both clients show the hits in that order with no desync.
 - [x] **GCG-86** Each side done with a shared wait (redraw, opening character, reroll, defeat replacement) is told who is still allowed (`GCGMsgUpdateController`, official `notifyControllerDone`).
   - unit-tested: gcg-engine `each_kept_opening_hand_updates_the_allowed_controllers_before_on_stage`
   - see also: PRO-150
@@ -12550,7 +12550,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 246 @<uid>` (alone, it unlocks at once), challenge weekly guest 246 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 248 @<uid>` (alone, it unlocks at once), challenge weekly guest 248 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 264 @<uid>` (alone, it unlocks at once), challenge weekly guest 264 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 269 @<uid>` (alone, it unlocks at once), challenge weekly guest 269 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 269 @<uid>` (alone, it unlocks at once), challenge weekly guest 269 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Nature and Wisdom, build a deck holding it and duel an NPC guest; played, it draws one card and opens Switch Hand, and after confirming two switched cards your turn goes on.
   - [ ] **In-game:** `give` Genesis of Starsigns, build a deck with Mona holding it and duel an NPC guest; played with Mona active, she equips it and uses her Normal Attack, Genesis of Starsigns (In Effect) shows in your combat statuses, and her next Normal Attack costs one unaligned die less.
   - [ ] **In-game:** `give` The Overflow, build a deck with Candace holding it and duel an NPC guest; played with Candace active and 2 energy, she equips it and uses her Burst, and after her next Normal Attack the opposing active character takes 1 more Hydro, once that round.
@@ -12561,15 +12561,15 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** in a week whose roll holds weekly guest 277, challenge it and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 273 @<uid>` (alone, it unlocks at once), challenge weekly guest 273 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 278 @<uid>` (alone, it unlocks at once), challenge weekly guest 278 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 281 @<uid>` (alone, it unlocks at once), challenge weekly guest 281 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 281 @<uid>` (alone, it unlocks at once), challenge weekly guest 281 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 284 @<uid>` (alone, it unlocks at once), challenge weekly guest 284 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 289 @<uid>` (alone, it unlocks at once), challenge weekly guest 289 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 296 @<uid>` (alone, it unlocks at once), challenge weekly guest 296 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 272 @<uid>` (alone, it unlocks at once), challenge weekly guest 272 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 275 @<uid>` (alone, it unlocks at once), challenge weekly guest 275 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 279 @<uid>` (alone, it unlocks at once), challenge weekly guest 279 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 283 @<uid>` (alone, it unlocks at once), challenge weekly guest 283 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 286 @<uid>` (alone, it unlocks at once), challenge weekly guest 286 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 279 @<uid>` (alone, it unlocks at once), challenge weekly guest 279 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 283 @<uid>` (alone, it unlocks at once), challenge weekly guest 283 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 286 @<uid>` (alone, it unlocks at once), challenge weekly guest 286 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 294 @<uid>` (alone, it unlocks at once), challenge weekly guest 294 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** with the invitation board open (GCG-41's first check) and three Match Invitation Letters (107020), start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
   - [ ] **In-game:** `give` Xilonen, build a deck holding her with a Hydro and a Pyro character and duel an NPC guest; she starts with Source Sample: Geo at 1 stack and the Hydro and Pyro Samples, her Elemental Skill attaches Combat Blading Gear and Nightsoul's Blessing with 1 point and is then greyed out, her Normal Attack deals Geo and fills the points to 2, at the next Round Start the opponent gains Take Extra Geo, Hydro and Pyro DMG and the Gear and Blessing leave, and High-Speed Leap draws three cards.
@@ -12587,13 +12587,13 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** `give` "Humanity's Name" Unfettered (213151), build a deck with Mavuika holding it and duel an NPC guest; played on her it offers the three Flamestrider cards, and the first Technique card you play in a round with her below 2 Nightsoul points raises them by one.
   - [x] **In-game:** type `gcg week 287 @<uid>` (alone, it unlocks at once), challenge weekly guest 287 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 290 @<uid>` (alone, it unlocks at once), challenge weekly guest 290 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 291 @<uid>` (alone, it unlocks at once), challenge weekly guest 291 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 291 @<uid>` (alone, it unlocks at once), challenge weekly guest 291 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 292 @<uid>` (alone, it unlocks at once), challenge weekly guest 292 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 293 @<uid>` (alone, it unlocks at once), challenge weekly guest 293 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 293 @<uid>` (alone, it unlocks at once), challenge weekly guest 293 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 295 @<uid>` (alone, it unlocks at once), challenge weekly guest 295 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 280 @<uid>` (alone, it unlocks at once), challenge weekly guest 280 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 282 @<uid>` (alone, it unlocks at once), challenge weekly guest 282 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 285 @<uid>` (alone, it unlocks at once), challenge weekly guest 285 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 280 @<uid>` (alone, it unlocks at once), challenge weekly guest 280 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 282 @<uid>` (alone, it unlocks at once), challenge weekly guest 282 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 285 @<uid>` (alone, it unlocks at once), challenge weekly guest 285 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 288 @<uid>` (alone, it unlocks at once), challenge weekly guest 288 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 297 @<uid>` (alone, it unlocks at once), challenge weekly guest 297 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Varka and Dawn's Return (215172), build a deck with Varka holding it and duel an NPC guest; played, Dawn's Return puts Windbound Execution in your hand, and that card played offers Four Winds' Ascension and Azure Devour, the picked one shows as Varka's In Effect status, and as the next round starts one die goes, Varka switches in and uses the prepared skill (6 Anemo, or two hits of 2).
@@ -15248,7 +15248,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** open the enter page from the lounge: inside the Theater's lounge (dungeon 156, entered from its entrance in scene 1004) with no run, type `spawn gadget 70350506 @<uid>` (the lounge's book; the pack lacks its group 248000001) and touch the book's open option; the client sends 26752 with its bool set, the server answers 28867 with retcode 0, the empty run and the season detail (11: the season at 1, its end at 15), and the enter page (`MonoRoleCombatEnterPage`) opens on the current season, its header counting down the time left to the season's end (schedule 31 ends 2026-12-01 03:59:59), not "This event has finished". On the page, Season Rules opens the rules page and its close returns to the page; Performance Prep sends 29957 (`flag` true) and the server answers 25789 with retcode 0 and one `AvatarInfo` per trial guest of the season's `RoleCombatAvatarConfig` row, on which the prep page opens and shows them (a second press opens it without asking again); Supporting Cast sends 21938 and the server answers 3785 with retcode 0 and a rent count of 0, on which the support page opens; Reward Preview opens its page; and after any of them the X closes the enter page back to the lounge. A closed 4700 or a day outside every season answers 28867 with `OPEN_STATE_NOT_OPEN` or `ROLE_COMBAT_SCHEDULE_NOT_MEET` and its popup, and no page opens. The book is spawned by hand until the lounge's group 248000001 lands (079 "Imaginarium Theater acts and scenes"); without the GM spawn nothing in the lounge opens the page.
     - FAIL 2026-11-29 L29-3: 28867 answered retcode 0 with the empty run and the enter page opened, but its header read "Time Remaining: This event has finished", Performance Prep and Season Rules did nothing and the page could not be closed until a relog. The header counts down to the season detail's end (11, field 15), which 28867 never carried. Fixed for rerun: 28867 carries the detail with the season at 1 and its end at 15 (082 and 009, 11-29 L29-3 entries).
     - FAIL 2026-11-29 L30-1: the header counted down ("1 day(s) 13 hour(s)") and Season Rules opened and closed, but Performance Prep, Supporting Cast, Reward Preview and the X then did nothing. The client did send 29957 on Performance Prep, which the server could not decode; every button and the close wait on the Theater's request lock that 29957 took and only its answer frees. Fixed for rerun: 29957 is answered by 25789 and Supporting Cast's 21938 by 3785 (082 and 009, 11-29 L30-1 entries).
-  - [ ] **In-game:** with `OPEN_STATE_ROLE_COMBAT` (4700) open and no run, log in and open the Imaginarium Theater page; the login burst carries an empty `RoleCombatDataNotify` (312) and the page shows the current season (schedule 31 in November 2026, 32 in December) with its difficulties and the time left to its end, not a blank page or "This event has finished".
+  - [x] **In-game:** with `OPEN_STATE_ROLE_COMBAT` (4700) open and no run, log in and open the Imaginarium Theater page; the login burst carries an empty `RoleCombatDataNotify` (312) and the page shows the current season (schedule 31 in November 2026, 32 in December) with its difficulties and the time left to its end, not a blank page or "This event has finished".
     - FAIL 2026-11-29 L29-3: the page read "This event has finished" (312 and 28867 both `{data:{}}`); same cause as the enter page check above, fixed for rerun with it.
   - [ ] **In-game:** from the enter page press Performance Prep (25789 answers 29957 and the prep page opens), then pick a difficulty and a cast of own characters and the season's trial guests and confirm; the prep page shows the season's trial guests from 25789 and they can be picked (082 open question 33); the server sends 312 with the run in `READY_ENTER_FIGHT` and the cast, then 5533 with retcode 0, and the team confirm page moves on to the stage with that cast. A friend's support character is refused with 5533 carrying `ROLE_COMBAT_RENT_AVATAR_NOT_FOUND`, no 312, and the client shows its popup and stays on the page.
   - [ ] **In-game:** enter act 1: inside the Theater's lounge (dungeon 156, entered from its entrance in scene 1004) with a run going, pick four of the cast on the team page and start; 1375 answers `SUCC` and the start animation plays, then on a pack without `Server/RoleCombatAct.json` rows 29804 is answered with 3556 `FAIL` and the client stays in the lounge on the Theater page without hanging; on a pack whose `Server/RoleCombatAct.json` has the run's act 1 with a `dungeonId`, 3556 answers `SUCC` and the client leaves the lounge and loads that dungeon's scene at its born point (an empty scene until the act scenes' group scripts land).
