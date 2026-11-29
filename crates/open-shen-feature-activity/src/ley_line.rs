@@ -328,7 +328,7 @@ fn set_reliquary(world: &mut World, player: Entity, reliquary_id: u32) -> Result
     Ok(())
 }
 
-/// What a 22026 claim pays from: the picked domain's dungeon and its row of the claim's cost type.
+/// What a 22026 claim pays from: the picked domain's dungeon and its drop row, if any.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReliquaryClaim {
     pub dungeon_id: DungeonId,
