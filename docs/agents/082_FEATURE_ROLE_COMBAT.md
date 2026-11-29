@@ -248,12 +248,13 @@ support character): every Theater character is a mirror of a source, like the to
   client's general way out of an act. Among them: the generic dungeon exit dialog (0x148B9ACE0)
   sends 29278 instead of its own close path while the player stands in a `DUNGEON_ROLE_COMBAT`
   dungeon (type 83), another page sends it once when its own deadline runs out (0x147520060), and
-  the season end (0x149D81A80) sends it. That one runs when an applied schedule replaces a
-  nonzero one: it posts notify 1808 (`RoleCombatScheduleEnd`), then inside an act sends 29278 at
-  once, and in the lounge (type 84) opens a dialog whose confirm (0x149D83740) and timer
-  (0x149D82890) both send it, so the client then expects to be moved out of the lounge. No
-  sender waits on a reply. On the enter page, review 7683, support 21938, perform 29957 or 2740.
-  Only 29278 is built (round 6).
+  the season end (0x149D81A80) sends it. That one runs only from the season detail's apply
+  (0x149D7E790), when the detail's season (+200) replaces a nonzero one the module kept at 0x1CC
+  (written by that apply alone, never by 312): it posts notify 1808 (`RoleCombatScheduleEnd`),
+  then inside an act sends 29278 at once, and in the lounge (type 84) opens a dialog whose
+  confirm (0x149D83740) and timer (0x149D82890) both send it, so the client then expects to be
+  moved out of the lounge. No sender waits on a reply. On the enter page, review 7683, support
+  21938, perform 29957 or 2740. Only 29278 is built (round 6).
 - **Act settle.** An act's fight ends in `DungeonSettleNotify` with field 677: the settle info
   (2 the act result `DNEGNBJNIHA`, 5 [] {10, 4 coin, 7 bool, 15 is_finish}, 3 []uint32,
   11 `avatar_guid_list`, 13 []uint64, 6 `difficulty_id`, 7 the coin, 9 an enum, 12 `use_time`,
@@ -336,7 +337,7 @@ other reference is the method table) and opens it. Every way to the page goes th
 Built in the enter page round (`handlers::on_open_page`, a request handler of the plugin):
 
 ```rust
-/// 26752: answered by 28867; the request's bool is ignored (open question 29).
+/// 26752: 28867 opens the enter page for a run in state `NONE`; the request's bool is unread.
 fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
     -> RoleCombatOpenPageRsp;
 ```
@@ -352,6 +353,13 @@ fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
 - Tests through the registry: a valid request answers `SUCC` with the empty run, a run going is
   carried as it stands, a closed open state and no current season answer their retcodes. In-game:
   FUT-11, the book spawned by hand in the lounge, since its group is missing.
+- Risks, not checked against a client. The reply carries no season detail (11) and 163 is never
+  sent, so the module's season (0x1CC) and every detail-derived field stay 0: the page may show a
+  blank or default season (its bool at 7 is never set). After a finished run the page cannot be
+  reached for the rest of the season: the run survives login within its season in state
+  `ALL_FINISH`, the book offers its `_InGame` interaction whenever the state is not `NONE`, and
+  only the `NONE` path sends 26752, so a cast pick after a finished run is unreachable from the
+  client.
 - The Events entry needs the 163 notify and a value at 963; it waits on open question 30. 163 is
   not mapped: a minimal 163 would set the client's entry flag with an empty detail, whose 963 of
   0 lists the entry only before parent quest 70676, and nothing the entry opens reaches 26752.
@@ -732,12 +740,14 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   answer: in a `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit` as a client
   quit, which takes them back into the lounge when the act started there. In the lounge
   (`DUNGEON_ROLE_COMBAT_REST`) it quits the lounge the same way, back to where the player entered
-  it, the Theater's entrance in scene 1004 (open question 28, q333 assumed). Elsewhere nothing
-  moves. The run is kept. 666 (the next act) and the page's other requests stay unanswered;
+  it, the Theater's entrance in scene 1004 (open question 28, q333 assumed), but only once the
+  season is over: no season is current, or the run's season is no longer the current one
+  (`season_over`). Any other 29278 in the lounge moves nothing. Elsewhere nothing moves. The run
+  is kept. 666 (the next act) and the page's other requests stay unanswered;
   4666 is never sent while Open Shen leaves 555 unset.
 
 ```rust
-/// 29278, no reply: the way out of an act, and of the lounge at a season end.
+/// 29278, no reply: the way out of an act, and of the lounge at a season end to its entrance.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestReq);
 ```
 
@@ -816,8 +826,11 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, req: RoleCombatBackToRestRe
   open state, an ended season, an unowned avatar, a run already going). Golden: 5533 with the
   retcode at 1.
 - Unit, round 6 (the game's seam, through the registry): 29278 after a won act entered from the
-  lounge heads back into the lounge and keeps the run on the next act; in the lounge it quits to
-  where the lounge was entered from; elsewhere it moves nothing. Golden: 29278 empty; 677 with
+  lounge heads back into the lounge and keeps the run on the next act; in the lounge mid-season it
+  moves nothing; in the lounge after the season ends, entered directly or come back from an act,
+  it quits to where the lounge was entered from and keeps the run; elsewhere it moves nothing.
+  feature-role-combat: `season_over` holds with no current season or another season than the
+  run's, not mid-season with or without a run. Golden: 29278 empty; 677 with
   one target at 5 (10, 4 and 15).
 - Golden: one per message once mapped (encode, decode, same bytes), per rust.md.
 - In-game: below, recorded under FUT-11.
@@ -903,7 +916,9 @@ player from a won act back into the lounge. From the entry path round: in the lo
 book spawned by hand (its group is missing, 079), touching it opens the enter page on 28867's
 `SUCC`, and a closed open state or a day outside every season shows the refusal. The Events
 entry gets no check yet: it needs 163 (open question 30). From the lounge's back to rest (q333
-assumed): a 29278 sent while standing in the lounge lands the player at the Theater's entrance.
+assumed): a 29278 sent by trace while standing in the lounge after the season ends (time shift)
+lands the player at the Theater's entrance; the client's own season end cannot send it without
+163.
 
 ## Open questions
 
@@ -1084,7 +1099,11 @@ assumed): a 29278 sent while standing in the lounge lands the player at the Thea
     entrance in scene 1004, where they entered it; whether official does that, or keeps the
     player in the lounge for the next season, is not on the client. Answered (q333 assumed): the
     lounge's 29278 quits it through 050's `quit`, as leaving it normally, back to the entrance.
-    A recording of a season end while standing in the lounge would confirm it.
+    A recording of a season end while standing in the lounge would confirm it. It quits only
+    once the season is over (no current season, or the run's season is no longer current): the
+    client's season end runs only from the detail apply, and Open Shen sends no detail (11 or
+    163), so it cannot fire here, while late duplicates still reach the lounge (the act end page's
+    button and its countdown each send one, and 11 other senders are unclassified).
 29. Open (entry path): what 26752's bool means. Its one sender always sets it, so the client
     gives no second value to compare; the design ignores it.
 30. Open (entry path): what the season detail's fields hold, above all 1 (likely the season) and
@@ -1253,3 +1272,7 @@ assumed): a 29278 sent while standing in the lounge lands the player at the Thea
 - [11-29-2026] (03:43:40) Same branch, orchestrator add: a 29278 in the lounge quits it through
   050's `quit` back to the Theater's entrance (open question 28, q333 assumed); in-game check
   under FUT-11.
+- [11-29-2026] (05:09:49) Same branch, review fixes: the lounge's 29278 quits only once
+  `season_over` holds (open question 28), since the client's season end cannot fire without the
+  detail and late duplicates reach the lounge; the enter page's blank season and the finished
+  run's unreachable page recorded as risks under "Reaching the enter page".
