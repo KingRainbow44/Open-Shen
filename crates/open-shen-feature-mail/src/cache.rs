@@ -17,6 +17,8 @@ pub struct MailboxCache {
     pub(crate) next_transaction: u32,
     /// The latest fetch asked; a reply to an older one is dropped.
     pub(crate) fetch_gen: u32,
+    /// A fetch landed since spawn, so a later one reports the mails it adds.
+    fetched: bool,
 }
 
 /// One mail in the client's shape, with the item limit type multi stored on it.
@@ -122,9 +124,23 @@ impl MailboxCache {
             .collect()
     }
 
-    pub(crate) fn replace(&mut self, mails: Vec<CachedMail>) {
+    /// The mails this fetch adds, none on the first since spawn (the client lists that one).
+    pub(crate) fn replace(&mut self, mails: Vec<CachedMail>) -> Vec<CachedMail> {
+        let added = if self.fetched {
+            mails
+                .iter()
+                .filter(|mail| !self.mails.contains_key(&mail.data.mail_id))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.fetched = true;
+
         self.mails.clear();
         self.merge(mails);
+
+        added
     }
 }
 
@@ -215,6 +231,31 @@ pub(crate) mod tests {
 
         cache.remove(&[1, 9]);
         assert_eq!(ids(&cache.list(Collected::Inbox, NOW)), [2]);
+    }
+
+    #[test]
+    fn the_first_fetch_since_spawn_reports_no_added_mails() {
+        let mut cache = MailboxCache::default();
+
+        let added = cache.replace(cached(vec![mail(1), mail(2)]));
+
+        assert!(added.is_empty());
+        assert_eq!(ids(&cache.list(Collected::Inbox, NOW)), [1, 2]);
+    }
+
+    #[test]
+    fn a_later_fetch_reports_only_the_mails_the_cache_lacked() {
+        let mut cache = MailboxCache::default();
+        cache.replace(cached(vec![mail(1), mail(2)]));
+
+        let mut read = mail(1);
+        read.is_read = true;
+        let added = cache.replace(cached(vec![read, mail(3)]));
+
+        let added_ids: Vec<u32> = added.iter().map(|mail| mail.data.mail_id).collect();
+        assert_eq!(added_ids, [3]);
+        assert_eq!(ids(&cache.list(Collected::Inbox, NOW)), [1, 3]);
+        assert!(cache.get(1).unwrap().is_read);
     }
 
     #[test]
