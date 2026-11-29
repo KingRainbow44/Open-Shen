@@ -177,8 +177,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   fight at the despawn (083, 11-28 entry). The five-item dropdown is the client hiding Dire until
   a Fearless clear (read from the table); the check now expects five. Still open: the domain's
   exit button sends nothing. Client side: the 7.2 exit path hands a Stygian Onslaught domain to
-  the mode, which returns at once without the fight context 21710 this server never sends; what
-  its confirm dialog sends once 21710 goes out waits on a live trace (083 open question 14).
+  the mode, which returns at once without the fight context 21710 this server never sends. With
+  one, the owner in `BATTLE` gets a dialog sending 158 (and 6042 solo), anyone else a
+  `DungeonDieOptionReq` quit while activity 5701 is missing or flagged, else a text dialog; what
+  158 and 6042 mean and which replies answer them wait on a live trace (083 open question 14).
   Tests: FUT-12.
 - [ ] **L25-3** (fixed for rerun on 7.2.0-wave54) Main 24007 finished, then 2400702 was accepted
   again 2 ms later and the main was open again after a relog. Official 3.4 does the same with
@@ -476,10 +478,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags): PLT-92
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (7.2 reaction to a worn weapon skin: what refreshes the field weapon model): ACC-156
-- [ ] client recovery (Imaginarium Theater extra targets: which message reports a `TRIGGER_ELEMENT_REACTION` target's progress; its params and the server's count are recovered, 082 open question 27): QST-240
-- [ ] client recovery (Imaginarium Theater give-up request, the run state after a cast pick or a won act, whether a lost act ends the run, and what the run fields 1, 2, 8 and 446 mean, 082 open questions 4, 6, 9, 10 and 26): FUT-11
+- [ ] client recovery (Imaginarium Theater extra targets: which client event lets the server count a `TRIGGER_ELEMENT_REACTION` target; its params and its report, 677's target list with `is_finish`, are recovered, 082 open question 27): QST-240
+- [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, the run state after a cast pick or a won act, whether a lost act ends the run, and what the run fields 1, 2, 8, 446 and 555 mean, 082 open questions 4, 6, 9, 10 and 26): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
-- [ ] client recovery (Stygian Onslaught request-reply pairs, the detail's record fields, the boss's dungeon and difficulty unlock, the fight context 21710 the exit button waits on, 083 open questions; live trace 11-28 confirms the wait): FUT-12
+- [ ] client recovery (Stygian Onslaught request-reply pairs, the detail's record fields, the boss's dungeon and difficulty unlock, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 4, 5, 9 and 14 with the live trace in 14): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a capture of a live grant tells them apart): PRO-60
 
 - [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389

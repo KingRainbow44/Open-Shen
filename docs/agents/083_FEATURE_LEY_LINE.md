@@ -457,7 +457,12 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
    handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 21 requests and 29 handlers do not pair by cmd id.
    Round 1 pairs 20391 with 28510 on its handler's evidence alone (see "Protocol mapping"); the
-   rest needs the reply handlers' callers or a capture.
+   rest needs the reply handlers' callers or a capture. Round 6: the replies 1139, 8502, 25898,
+   26896 and 29523 carry only a retcode and their handlers only show a non-zero one
+   (0x15291E240, 0x1529193A0, 0x1529185A0, 0x15291CF50, 0x15291D790), so none of them can be
+   paired statically; the exit dialog's 158 and 6042 (question 14) are among the requests they
+   may answer. The "raises" names in "The client module" are the 7.2 notify enum's own members
+   (2494 to 2508, `LeyLineChallenge*`).
 3. Whether the page opens on an empty `LeyLineChallengeDetailInfo`, and which of its fields the
    page reads first. Round 1 sends it empty; the first in-game check answers it.
 4. Fields 2, 10 and 12 of the detail (best, last and history records are the candidates; 12 is
@@ -522,7 +527,26 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
     and `DHABIHPMOAH.DGJAPCHJMLN` (0x15122CDA0) with `stack` 4, press the exit button and read
     the module's `HJMKDFPEIPP` (the context); then, once 21710 is mapped and sent, trace the
     dialog's confirm (`DHABIHPMOAH.DEDCMIKCBCJ`, 0x15121ADF0, the client's send) to name the
-    request.
+    request. Answered in part (round 6, static, the 7.2 client's metadata usages naming each
+    dialog option's callback): `GBGNGIMADJM` (0x15291EB00) reads the owner as 21710's `owner_uid` at
+    0x68 against the player's uid and the stage at 0x60. For the owner in `BATTLE` the dialog
+    always offers `OOIANLDPCAF` (0x152920620), which sends 158 (`HFPCMAKICNO`, empty), and on a
+    solo run (fewer than two in the player list at 0x20) also `EHPDAEJAIPF` (0x15291FB30), which
+    sends 6042 (`KEDNMKDFBKC`; only when the difficulty row from 0x147E27110 has its bool at 61
+    does it carry the module's uint32 set at 0x10 at 9 and true at 12, else it goes empty). For anyone else, or another stage:
+    with activity 5701 missing or flagged at 162, `DGJAPCHJMLN` (0x15122CDA0) sends
+    `DungeonDieOptionReq` (2504) with `die_option` 2 and `is_quit_immediately` true, the quit
+    Open Shen already answers; otherwise a text dialog (`JDLIAOJFCEG`) with the season level's
+    text, whose buttons were not read. So a 21710 is enough to make the button work only on the
+    path that ends in 2504, and which stage and activity state official holds in a running fight
+    is not on the client. Still not built: what 158 and 6042 mean and which replies answer them.
+    Live trace wanted: on an official server, inside a Stygian Onslaught fight entered by a team
+    confirm, alone and then in co-op, press the exit button and pick each option; hook
+    `CBPJDAJJCJC.OOIANLDPCAF`, `CBPJDAJJCJC.EHPDAEJAIPF` and `DHABIHPMOAH.DGJAPCHJMLN`, and the
+    handlers `CBPJDAJJCJC.AADHJFFIFFF` (29523), `ALFFKBPLMJL` (26896), `JHJDOOHGCCM` (25898),
+    `GGALLPHJMBL` (1139) and `LAKJFOKFHHC` (8502) with `stack` 2; log 21710's stage, owner and
+    player list (`HJMKDFPEIPP`) before the press. The handler that fires after each option
+    pairs it, and the scene loaded next says what the option does.
 
 ## Progress
 
@@ -580,3 +604,9 @@ the intro quest's talk taking its cond-met branch once a pack carries group 5269
   (instance 0x38) reads null. Conclusion: confirms round 5, the button waits on 21710's context; the
   dialog's request stays unnamed until 21710 is sent. Log (session scratch `agents/trace632/`):
   q14-traces.json.
+- [11-29-2026] (01:30:36) Round 6 static recovery on `docs/theater-stygian-client-recovery`,
+  open question 14: the exit dialog of the fight owner in `BATTLE` sends 158 (and 6042 on a solo
+  run); every other case sends `DungeonDieOptionReq` with option 2 while activity 5701 is missing
+  or flagged, else opens a text dialog. Open question 2: the five retcode-only replies cannot be
+  paired statically. The live trace that pairs 158 and 6042 is in question 14. Nothing built or
+  mapped.

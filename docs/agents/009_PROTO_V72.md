@@ -5899,3 +5899,18 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
   value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
   only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
+- [11-29-2026] (01:30:36) `docs/theater-stygian-client-recovery` (plans 082 and 083), static, 7.2
+  client: two Imaginarium Theater mappings, each seen failing as a golden test before the
+  regeneration. `RoleCombatBackToRestReq` (base command 1907) is 29278 (`IAPLLHEHEDD`, cmd id
+  getter 0x15219EB90), empty, sent by the act end page's back to rest and its countdown.
+  `RoleCombatSettleInfo.target_list` is 5 (parser 0x14B6AB530, tag 42) of the new
+  `RoleCombatLevelTarget` (`MJKCKLKJGOD`; writer 0x15252E0E0: `coin` 4, `target_id` 10,
+  `is_finish` 15; the bool at 7 is left unmapped). Golden tests
+  `v72_role_combat_back_to_rest_is_the_empty_class_at_29278` and
+  `v72_role_combat_settle_info_carries_the_act_targets_at_5`. Read for the first time this round:
+  the 7.2 client's notify enum carries its member names (`RoleCombatAllFinish` 1817,
+  `LevelLoadFinish` 474, `LeyLineChallengeDungeonContextUpdate` 2504 and the rest), and the
+  client's metadata usages name a button's callback from the method info its binding loads. Not
+  mapped:
+  the act end page's other requests (20463, 4559, 4666, 25643, 614, 666, 27539) and the Stygian
+  Onslaught exit dialog's 158 and 6042, whose replies are not paired (082, 083).

@@ -3948,7 +3948,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - The act team (up, 24372, reply 1375) and the start fight request (up, 29804, reply 3556),
     then the scene entry that follows: which dungeon and scene each act loads.
   - The run-end summary (down, 20120: levels at 7, `difficulty_id` at 10), shown on the
-    surrender page: the levels and difficulty a finished or abandoned run reached.
+    surrender page: the levels and difficulty a finished or abandoned run reached. Round 6: the
+    act end page's check end (up, 20463) right before it, and the scene entry after it: whether
+    20463 ends the run and where official sends the player.
+  - The run state at 5 of every 312 after a cast pick, a won act, a lost act and the last act,
+    and the all-finish notify (down, 25787): the run's state machine (082 open questions 6 and
+    9), which the 7.2 client only reads.
   - `SceneEntityAppearNotify` (down) in each act's dungeon scene: the monsters, levels and gadgets
     the act spawned, and the group ids they carry.
   - The coin change notify (down, 7853: reason at 2, the coin at 12) on every coin change: the
@@ -3967,7 +3972,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   payout; the hint items per reward row give the paid rewards (one take of each row).
 - **Recoverable:** partial: the rolls' weights and the scripts' logic beyond what the notifies
   show stay a guess; the coin amounts and rewards are full.
-- **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`.
+- **Recorded:** `[11-28-2026]` plan 082, `docs/role-combat-recovery`. `[11-29-2026]` round 6:
+  the run state and run-end packets.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -3993,8 +3999,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - The popular-character list notify (down, 8055, `LeyLineChallengePopularAvatarNotify`: the list at 6) at login and on
     opening the page.
   - The team confirm (up, 20391, `LeyLineChallengeConfirmTeamReq`: difficulty at 4, teams at 13) and the dungeon context notify
-    (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12) through the
-    prepare and battle stages.
+    (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12, owner at 13,
+    player list at 11) through the prepare and battle stages. Round 6: the exit dialog's
+    requests (up, 158 and 6042) and the reply after each, solo and in co-op: what each exit
+    option does on the server (083 open question 14).
   - `SceneEntityAppearNotify` (down) in each boss's dungeon scene: the monsters, levels and
     gadgets the fight spawned, and the group ids they carry.
   - `GalleryStartNotify` (down, 21594) for galleries of type 178 and 179, and
@@ -4015,7 +4023,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the fight scripts' logic beyond what the notifies show and the drop
   weights stay a guess; the spawns, the timing rule, each season's popular list and the unlock
   value's rule are full.
-- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`.
+- **Recorded:** `[11-28-2026]` plan 083, `docs/stygian-onslaught-recovery`. `[11-29-2026]`
+  round 6: 21710's owner and player list and the exit dialog's requests.
 
 ### Hide and seek reply command ids
 
