@@ -10449,7 +10449,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [x] **In-game:** as a guest in another player's world, stand at Domain 5008's entrance (`tp 1699 257 -666 3`); no F prompt shows, so the domain page and its co-op matching never open, and the gate trace shows no `PlayerStartMatchReq` from the guest. The 7.2 client offers a domain entrance in co-op only to the scene owner, so it never reaches this refusal.
 - [x] **FEA-208** While co-op matching the co-op setting shows "enter freely"; every match end sets "enter after apply"; a card game match leaves it.
   - unit-tested: feature-match `a_dungeon_start_sets_enter_freely_and_a_card_game_start_leaves_the_setting`, `every_match_end_sets_enter_after_apply`, `a_stop_tells_the_world_and_sets_enter_after_apply`
-  - [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
+  - [x] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
     the co-op setting shows "enter freely" while matching and "enter after apply" after cancelling.
     Start card game matching; the setting does not change.
 - [x] **FEA-209** Multi's match pushes: a guest offer opens the confirm prompt (`PlayerConfirmMatchReq` relays the answer), a host event moves the unit to hosting, a requeue returns a confirming guest to the queue, and a removal stops the match with its reason; a queued unit syncs every 10 s.
