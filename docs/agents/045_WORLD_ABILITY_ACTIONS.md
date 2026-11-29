@@ -1677,7 +1677,9 @@ side) under the feature each proves:
   `site.rs` numbers them after the 3.4 members, so their ids are right only if they are 7.2
   additions. Which are renamed 3.4 members waits for 018's name map. Evidence (044's 11-28
   19:40 entry): a 7.2 client invoke on Columbina's skill numbers `AvatarCombatMixin`'s
-  `DALABPIBIAE` as config 1, the place of `onExitCombat`.
+  `DALABPIBIAE` as config 1, the place of `onExitCombat`. Answered for `DALABPIBIAE` (live
+  trace, 11-28-2026 20:15:38): it is `onExitCombat`, and `site.rs` reads it under that member
+  (Progress, 11-28-2026 20:45:00). The other candidates stay open (same entry).
 - Do 7.2-only mixins number a base class's lists first, as official `foreachMember` does? Key
   order says no, and only Arlecchino's `HPDebtsMixin` is confirmed (044's 11-28 19:40 entry).
   Two families hint at a base class: `GrapplingHookMoveMixin` numbers `onArrived` then its 7.2
@@ -2965,3 +2967,54 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   unrelated. Conclusion: the client sends no payload for the switch, so the built behaviour stands;
   the two empty entries carry nothing to decode, and their missing invoke site is a server local id
   gap. Log and shot: cmb71-log.txt, c1-39.png.
+- [11-28-2026] (20:45:00) `AvatarCombatMixin`'s `DALABPIBIAE` read as `onExitCombat`, on
+  `fix/resources-combat-mixin-exit-key`, from the 20:15:38 live trace. `site.rs` gains
+  `OBFUSCATED_MEMBERS`, 3.4 members the 7.2 pack still spells obfuscated: a member is read under its
+  3.4 key or that key, and the obfuscated key is no longer gathered as a 7.2 list, so a config stays
+  `Final`. All 39 pack uses sit in `AvatarCombatMixin`, none beside `onExitCombat`. Columbina's
+  4228156 (`Avatar_Columbina_ElementalArt`, `SendEffectTrigger` at config 1, action 2) now has its
+  site (`the_columbina_moon_timer_combat_exit_site_matches_the_7_2_client_invoke`, failing before).
+  The pack's `names/binout/7.2.0/Ability.json` should carry `"DALABPIBIAE": "onExitCombat"` with a
+  `names/SOURCES.md` row citing the trace; the server reads both spellings, so the pack row can land
+  on its own.
+  - Candidates, open and not built: obfuscated action list keys of a 3.4 mixin (pack 7.2.0-wave57)
+    whose 3.4 member is never present beside them. Each stays numbered after the 3.4 members until
+    traced. To trace one: carry an ability holding it, trigger the event the candidate member
+    names, and read the local id of the client's invoke for that list (or the `no invoke site`
+    line at `open_shen_world_ability=debug`); its config id against the 3.4 member order settles it.
+    - `ListenWindZoneMixin` `HPCKEGNBAOA` (1 use, `ConfigAbility_Scene_Desert`; `onWindZone`
+      never present): enter the desert wind zone that gadget holds.
+    - `VelocityDetectMixin` `CFFBCBJINHF` (5 uses, `ConfigAbility_Activity_V7_1_RogueBall` among
+      them; beside `onNegedge`, `onPoseedge` never present): push the ball past its `maxSpeed`.
+    - `InputActionHoldChargeMixin` `NDAAKHHFBPJ` (4 uses, `ConfigAbility_Animal_Electrohercules`
+      among them; `onBeginSecondCharged` never present): hold the charge past `secondChargeTime`.
+    - `DoActionByEventMixin` `ABDEOINCMAJ` (11 uses, `ConfigAbility_Scene_Environment_*Material`
+      and `ConfigAbility_Scene_Event`; a state struct list beside `onAbilityStateAdded`,
+      `onAbilityStateRemoved` never present): set the state (`ElementBurning` on the grass
+      material) and let it end. A struct list outside the 3.4 table is not numbered at all, so
+      this one has no site either way until it is named.
+    - `AttachToWidgetStateMixin` `DHKHIFJGOCA` (5 uses, `ConfigAbility_Activity_CatchAnimal`
+      among them; beside `onActive`, `onDisable` and `onRemoved` never present): use the widget,
+      then put it away.
+    - `ElementShieldMixin` `APMCCEAIGHC` (5 uses, `ConfigAbility_Monster_Chimera_Manticore` among
+      them; `onShieldSuccess` and `onShieldFailed` never present): hit its shield with the right
+      and the wrong element.
+    - `TumbleweedMoveMixin` `OLGLINPGCAD` (2 uses, `ConfigAbility_Scene_Desert`; beside
+      `onStartMove`, `onDirectionChanged` and `onStopMove` never present): let a tumbleweed turn
+      and stop.
+    - `ModifyDamageCountMixin` `NEHFOLEBPGM` (22 uses) and `LPMJOPLDCKM` (9, `Avatar_Lauma`
+      among them; `maxCountActions` never present): use up the count, `maxModifyCount` hits.
+    - `DoActionByEnergyChangeMixin` `FAFLEGNHBPD` (1 use, `Avatar_Flins`, no 3.4 member
+      present): gain energy until full, then by a particle.
+    - `OnAvatarUseSkillMixin` `DKCLDLLGDMK` and `KCJFDINOJLA` (1 use,
+      `ConfigAbility_Scene_UnderSea`, no 3.4 member present): normal attack, then skill,
+      inside that gadget's area.
+    - `ElectricCoreMoveMixin` `FJOBAHLOFGI` and `KLJAPKGLLNK` (3 uses, `ConfigAbility_Activity`;
+      beside `onStartSuccess`): start, interrupt and fail a core move. `KLJAPKGLLNK` is also a
+      7.2 key of `GrapplingHookMoveMixin` beside its only 3.4 member, so if one source name is one
+      identifier it is a 7.2 addition there and likely here.
+    - `AttachModifierToGlobalValueMixin` `MKKFKDOEBCN` and `PCDJBKIAAGB` (9 uses each, never
+      beside `actionQueues`): step the global value across `valueSteps`.
+    - Not candidates: `AttackChainReceiverMixin` `GGIJMEJCCLI` and `GrapplingHookMoveMixin`
+      `KLJAPKGLLNK` sit beside every 3.4 member of their class, so they are 7.2 additions.
+  - In-game check: CMB-166 (Columbina's combat exit). Not run.

@@ -60,10 +60,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (the 16 Stage 1 `By*` predicates, the four hit ones and 7.2's heal tag check, nested ones parsed), `ActionTarget`, `RelationalOperator`,
   `RelationType` and `HasShieldType`.
 - `binout/ability/site.rs`: `Site`, `Sites` (with each ability and modifier's mixin list) and
-  the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
-  action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
-  order for types and fields 3.4 lacks, and `AttackReviveEnergyMixin`'s `fireEffectActions` map
-  as one list in key order (the 7.2 client numbers it, 3.4's server did not).
+  `number_sites`, every action and mixin by local id: official 3.4 list orders and member tables
+  (`ACTION_NESTING`, `MIXIN_NESTING`; an absent list keeps its config id, a list of lists takes
+  one per inner list), 7.2's `onBeingHealed`, `MIXIN_SIBLINGS` (7.2 mixins in a 3.4 class's
+  order), `OBFUSCATED_MEMBERS` (3.4 members 7.2 still spells obfuscated), and `ExtraLists`, each
+  type's 7.2 list keys gathered over the load and numbered after the members in key order.
 - `binout/ability_group.rs`: `AbilityGroupTable`, every `BinOutput/AbilityGroup/**` group by
   name (a name in two files keeps the first in path order), `AbilityGroup` (target type and
   `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
