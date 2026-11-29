@@ -1217,8 +1217,11 @@ the page's in-challenge flag that `GCGCancelArenaChallengeRsp` (22671, after
 - `GCGGetArenaScheduleInfoReq`: rolls over, then answers the open schedule's detail
   (`schedule_id`, the deck, `is_in_challenge`, the counts, `best_win_count`), or
   `GCG_ARENA_SCHEDULE_INACTIVE` with none open. `challenge_finish_info` and `look_back_info`
-  stay empty, and so do the detail's `character_card_list` (7.2 2) and its three unplaced
-  counts: what fills them is not recovered.
+  stay empty, and so do the detail's `character_card_list` (7.2 2) and its two unplaced
+  counts: what fills them is not recovered. The detail's `schedule_end_time` is the schedule
+  row's `endTime` in unix seconds, as official 3.4 sends a schedule's configured end time; the
+  7.2 arena page counts down to it and reads 0 as "This event has finished" (client recovery
+  under the 11-29 L29-7 entry). The start and cancel replies carry the same detail.
 - Login: after the roll over, `GCGArenaScheduleBriefInfoNotify` with `cur_schedule_id` (0 with
   none open) and `is_in_challenge`; `end_schedule_id` stays 0, not recovered.
 - History: `GCGGetArenaHistoryInfoReq` lists `history` oldest first, each with its schedule,
@@ -2634,3 +2637,15 @@ proves:
 - [11-29-2026] (14:30:00) L28-5: the arena schedule request is 28600 (009, same date), so the
   page's request reaches `on_schedule_info` and its 27786 carries `detail_info`; the 11-26 entry's
   26854 is the replay list request. No server change. GCG-102's page check is fixed for rerun.
+- [11-29-2026] (16:30:00) L29-7 on `fix/feature-activity-finished-label`: the arena page still
+  said "This event has finished" with 27786 answered. Client recovery (static, 7.2): the arena
+  page context `ADEPCJPOBHG` copies the detail (`JANLPEDJDNE`) into its model on the 27786
+  notify (0x14A4FEAB0: the uint32 at class offset 0x28, field 12 by the class's writer
+  0x148446290, tag 96, into model 0x20), and its refresh (0x14A501300) formats the page's `time`
+  text with the remaining-time formatter (0x14E675C60), which returns "This event has finished"
+  once server time reaches that value. Field 12 is `schedule_end_time` (base 8); the server
+  never set it, so it went out as 0. Built: `arena::detail` fills `schedule_end_time` from the
+  schedule row (`schedule_end_time`, 0 for an unknown schedule). Tests first, seen failing.
+  Not built: the 7.2 mapping of `schedule_end_time` at 12, a protocol change this task was not
+  cleared for; until it lands the field stays off the 7.2 wire and the label stays.
+  In-game: GCG-102's page check reworded, not run.

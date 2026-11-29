@@ -332,7 +332,18 @@ other reference is the method table) and opens it. Every way to the page goes th
   season), 2, 3, 5, 6, 8 to 11, 15, 33, 162, 229, 554, 786, 915, 963 (kept as a time, the Events
   window above), 1054, 1354 and 1814; bools at 7 (handed to the enter page), 1014, 1103 and 1573;
   repeated uint32 at 13, 14, 226, 1147, 1410, 1419, 1483, 1777, 1952 and 2041; repeated messages
-  at 78, 276, 335 and 908; a message at 12. What each holds is not recovered (open question 30).
+  at 78, 276, 335 and 908; a message at 12. What each holds is not recovered (open question 30),
+  except 15 (L29-3): the end of the season, below.
+- **The enter page's time remaining.** The enter page context (`LMKEFOBMLLB`, over
+  `MonoRoleCombatEnterPage`) refreshes its `txtTime` every 10 s in `UpdateView` (0x14B6A5910)
+  from 0x14D75BF80, which formats the module's uint32 at 0x1E0 with the remaining-time formatter
+  0x14E675C60: "This event has finished" once server time reaches it, else the days and hours
+  left. The detail apply (0x149D7E790) copies the detail's uint32 at class offset 0xB8 there, the
+  parser's tag 120: field 15, the season's end in unix seconds. 28867's handler (0x149D77A90)
+  applies its detail at 11 only when present, before the run at 15; 163 reaches the same apply.
+  The apply runs the season end (0x149D81A80) when field 1 changes from a non-zero season, so a
+  detail naming the current season on every 28867 never fires it. `SetupView` (0x14B6A64A0)
+  hands the page the detail's bool at 7 (module 0x204).
 
 Built in the enter page round (`handlers::on_open_page`, a request handler of the plugin):
 
@@ -355,7 +366,9 @@ fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
   FUT-11, the book spawned by hand in the lounge, since its group is missing.
 - Risks, not checked against a client. The reply carries no season detail (11) and 163 is never
   sent, so the module's season (0x1CC) and every detail-derived field stay 0: the page may show a
-  blank or default season (its bool at 7 is never set). After a finished run the page cannot be
+  blank or default season (its bool at 7 is never set). Seen in-game (L29-3): the page's header
+  reads "Time Remaining: This event has finished", since it counts down to the detail's 15
+  (below, open question 30). After a finished run the page cannot be
   reached for the rest of the season: the run survives login within its season in state
   `ALL_FINISH`, the book offers its `_InGame` interaction whenever the state is not `NONE`, and
   only the `NONE` path sends 26752, so a cast pick after a finished run is unreachable from the
@@ -1108,7 +1121,8 @@ lands the player at the Theater's entrance; the client's own season end cannot s
     gives no second value to compare; the design ignores it.
 30. Open (entry path): what the season detail's fields hold, above all 1 (likely the season) and
     963 (a time the Events entry is listed for 7 days after; the season's opening is the likely
-    reading), and when official sends 163. Neither 163 nor any detail field is built until a
+    reading), and when official sends 163. Answered for 15 (L29-3, static): the season's end in
+    unix seconds, which the enter page counts down to ("The enter page's time remaining"). Neither 163 nor any detail field is built until a
     recording of an official 163 settles them. Without 163 no player sees the entry, and with an
     empty detail a player past parent quest 70676 would not either.
 31. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
@@ -1276,3 +1290,13 @@ lands the player at the Theater's entrance; the client's own season end cannot s
   `season_over` holds (open question 28), since the client's season end cannot fire without the
   detail and late duplicates reach the lounge; the enter page's blank season and the finished
   run's unreachable page recorded as risks under "Reaching the enter page".
+- [11-29-2026] (16:30:00) L29-3 on `fix/feature-activity-finished-label`: the enter page opened
+  on 28867 but read "Time Remaining: This event has finished". Client recovery (static, 7.2): the
+  header counts down to the season detail's 15, the season's end (see "The enter page's time
+  remaining", open question 30), and 28867 carries no detail at 11, so it counts to 0. The fix
+  is 28867 carrying a detail with 1 (the season, `RoleCombatSchedule`'s `scheduleId`) and 15
+  (that row's end time in unix seconds; the row is the client's, not server-only): a protocol
+  change (a base detail message, 28867's field 11 and the detail's 1 and 15 in v72) this task was
+  not cleared for, so nothing is built. Performance Prep, Season Rules and the close doing
+  nothing on that page were not traced; rerun them once the detail is sent. In-game: FUT-11's
+  enter page and login checks reworded, not run.
