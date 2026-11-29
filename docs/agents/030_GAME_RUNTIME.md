@@ -675,7 +675,8 @@ so autosave, the ping timeout and every wall timer keep their remaining delays. 
 operator set one. `instant_at` maps a game time back through the current offset, so a timer
 wakes when `now` reaches it. `real_now` is for what is not a game rule: the account ban check at
 login. 011's `follow_clock` lists sdk's `clock/<region>` (035) at start and every 60 s and
-applies `G.sdk.setting.changed` between; a change to a non-zero offset logs at `warn!`, back to 0
+applies `G.sdk.setting.changed` between, dropping a change older than the stamp it last applied
+(023's setting stamps); a change to a non-zero offset logs at `warn!`, back to 0
 at `info!`, an unreadable value at `warn!` and keeps the offset. Running worlds follow a lower
 offset as above; other absolute times a world holds (a saved deadline, a cooldown stamp) stay at
 the later clock, and the ones a player notices tolerate that on their own: the daily reset (054),

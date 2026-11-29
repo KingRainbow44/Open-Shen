@@ -1034,6 +1034,9 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
   dispatch health checks probe `/healthz` instead of `--health`. Built: no `serve_ping` in
   `src/open-shen-sdk/src/lib.rs` or dispatch, and `resources/deploy-compose.yml` probes `/healthz`.
+- [x] `SettingStamp` in `settings.rs`, and `follow_clock` drops a clock change older than the
+  stamp it last applied while a list applies whatever its stamp (023's setting stamps), tests
+  first.
 
 ## Open questions
 

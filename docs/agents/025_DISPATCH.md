@@ -246,7 +246,8 @@ running: they are runtime settings in sdk's database (below).
 
 ```rust
 #[derive(Default)]
-pub struct Maintenance { windows: HashMap<Region, StopServerWindow> }
+pub struct Maintenance { windows: HashMap<Region, StopServerWindow>,
+                         stamps: HashMap<String, SettingStamp> }
 
 impl Maintenance {
     /// The runtime window when sdk holds one for the region, else the config's.
@@ -254,8 +255,10 @@ impl Maintenance {
         -> Option<&'a StopServerWindow>;
     /// One `maintenance/<region>` setting; an empty value removes the region's entry.
     pub fn apply(&mut self, key: &str, value_json: &str) -> Result<(), MaintenanceError>;
+    /// A notify older than the key's last applied one is dropped; an unstamped (0) one applies.
+    pub fn change(&mut self, setting: &Setting) -> Result<(), MaintenanceError>;
     /// Replaces every entry from a full `G.sdk.setting.list` answer; bad values are skipped.
-    pub fn reload<'s>(&mut self, settings: impl IntoIterator<Item = (&'s str, &'s str)>)
+    pub fn reload<'s>(&mut self, settings: impl IntoIterator<Item = &'s Setting>)
         -> Vec<MaintenanceError>;
 }
 
@@ -266,9 +269,13 @@ pub(crate) async fn follow(broker: Broker, changes: Subscription<SettingChangedN
 
 `start` subscribes `G.sdk.setting.changed` (`Delivery::Fanout`, every dispatch sees every change)
 before it returns, so a change published once `start` has returned is never missed; a failed
-subscribe is `DispatchError::Broker`. `follow` maps each `Setting` to its `(key, value_json)`.
-A list answer and a change are handled one at a time, so a change that arrives while a list is
-in flight is applied after it.
+subscribe is `DispatchError::Broker`. A list answer and a change are handled one at a time, so a
+change that arrives while a list is in flight is applied after it. With several sdk instances
+changes can arrive out of commit order, so `change` keeps each key's last applied
+`Setting.updated_at_ms` (023: the row's stamp, never moving back) and drops an older change; an
+equal stamp applies, and 0 is an sdk from before the stamp, so it always applies. A list answer is
+applied whatever its stamps, since it heals a lost or misordered change, and raises each listed
+key's held stamp.
 
 - At start, and then every 60 s, dispatch asks `G.sdk.setting.list { prefix: "maintenance/" }`
   and reloads; between those it applies each `G.sdk.setting.changed` whose key has that prefix.
@@ -706,7 +713,8 @@ Unit tests:
 - `maintenance.rs`: `a_runtime_window_replaces_the_config_window`,
   `an_empty_setting_falls_back_to_the_config_window`,
   `an_unparsable_or_inverted_setting_is_skipped`, `reload_replaces_every_entry`,
-  `settings_outside_the_maintenance_prefix_are_ignored`.
+  `settings_outside_the_maintenance_prefix_are_ignored`,
+  `a_change_older_than_the_region_s_last_is_dropped_and_an_unstamped_one_applies`.
 - `cur_region.rs`: `decide_checks_region_then_version_then_stop_window_then_gate`,
   `an_unaccepted_version_answers_force_update_with_the_configured_url`,
   `inside_the_stop_window_a_listed_ip_is_still_served`,
@@ -831,6 +839,8 @@ proves:
   expiry (open question 6, human), tests first.
 - [x] `GateHeartbeatNotify`, `G.dispatch.gate.heartbeat` and the gate's sender are removed from
   `open-shen-transport` and `027_GATE_ROUTING`.
+- [x] A maintenance change older than the region's last applied one is dropped (023's setting
+  stamps), test first.
 
 ## Open questions
 
