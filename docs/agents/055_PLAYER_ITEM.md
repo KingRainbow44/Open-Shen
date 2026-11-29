@@ -560,8 +560,9 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   starts again after the region's reset (`DailyRules`), a weekly one after Monday's, a monthly one
   after the first's; `PERSISTENT` and `NONE` never.
 - A line is forbidden when its held count plus the line passes twice its cap and its row sets
-  `isForbidOutput` (official `checkIsItemLimitValid` then `isCanForbidItemOutput`). Past the cap
-  alone official only alerts, which is not built.
+  `isForbidOutput` (official `checkIsItemLimitValid` then `isCanForbidItemOutput`); a zero-count
+  line never is, as official accepts a zero count outright. Past the cap alone official only
+  alerts, which is not built.
 - `check_grant` first answers `ITEM_EXCEED_OUTPUT_LIMIT` (649) when any line, each alone against
   the record, is forbidden, as official `checkOutputLimitBeforeCheckAddItemBatch`; it counts
   nothing. `check_loose` does not check, as official `checkFrontLooseAddItemBatch`.
@@ -589,7 +590,10 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   dropped: no trifle and no bag line for it, the rest of the roll lands as before, and a strict
   bag check after the roll no longer sees it, so it no longer refuses the roll with 649. Each
   caller passes the limit type it grants under, as each official caller builds one reason for
-  its `dropItems` and its grant. A trifle that dropped while under its cap still meets the grant's
+  its `dropItems` and its grant. The daily score reward is the exception: official
+  `takeScoreReward` runs `checkGrantDropItems` first, a strict check of the drop's most
+  (017's `drop::max_items`, official `max_drop_item_map`), so a line that could be forbidden
+  refuses the whole reward with 649 before any roll, and the reward stays taken. A trifle that dropped while under its cap still meets the grant's
   filter at its pickup, so one picked up after the cap filled is lost then.
 - The gacha token items pass `limit_drop` under `GACHA_TOKEN_DROP` (20) before their grant, as
   official `doGacha` rolls the token drop under it and grants under the pull's own reason: the
@@ -657,13 +661,12 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   rewards `BATTLE_PASS_PAID_REWARD` (13); the month card's daily primogems `MONTH_CARD` (65); tower
   first pass and floor star chests `TOWER_REWARD` (71) on an entrance floor, else `TOWER_MONTHLY`
   (44), as official `isIdEntranceFloor` picks; tree wood `HIT_TREE_DROP` (1501), fishing
-  `FISH_REWARD` (2102), the capture widget's grant `CAPTURE_REWARD` (2300). Item mails carry their
-  sender's pair (065).
-- Gadget death drops: official `Gadget::dropDie` under `GADGET_DIE` with
-  `getGadgetItemLimitType`, resolved at spawn as for chests (`item_limit::gadget_limit`, kept on
-  `DieDrop::item_limit`, on `GadgetDied::item_limit`): the script's `drop_tag` row's `sourceType`
-  at the script level, else the scene's by the script's `isOneoff`. Only a script gadget has a
-  `drop_id`, so no quest or console gadget drops on its death.
+  `FISH_REWARD` (2102). Item mails carry their sender's pair (065).
+- Gadget death drops: official `Gadget::dropDie` under `GADGET_DIE` with `getGadgetItemLimitType`,
+  resolved at spawn as for chests (`item_limit::gadget_limit`, kept on `DieDrop::item_limit`,
+  carried by `GadgetDied::drop`): the script's `drop_tag` row's `sourceType` at the script level,
+  else the scene's by the script's `isOneoff`. Only a script gadget has a `drop_id`, so no quest
+  or console gadget drops on its death.
 - The general reward gadget: its creator's type, official `GroupGadgetGeneralRewardParam`'s
   `item_limit_type` (`GeneralReward::item_limit`), not `getGadgetItemLimitType`: Aster mid
   rewards `ACTIVITY_ASTER_DROP` (85), slab camps `ACTIVITY_CHANNELLER_SLAB` (1503), treasure map
@@ -674,17 +677,29 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   `DropSubfieldExcelConfig`'s item limit column, read from `Server/DropSubfield`), under
   `SUBFIELD_DROP`; the 7.2.0 pack's rows lack it, so none until the pack carries it (079
   "Subfield drops").
+- Capture drops: each under its tag's row in `CaptureTagsExcelConfigData` (official
+  `checkAndGetDropResult` pairs each drop with `CaptureTagsExcelConfig.item_limit_type`; the 7.2
+  rows give `CAPTURE_REWARD` (2300) or `CAPTURE_NONE_DROP` (2303)), and a tag without a row gives
+  nothing, as official. Official reuses one reason across the drops, so the bag grant lands under
+  the last drop's type, `CAPTURE_REWARD` when there is none.
+- The group link bundle reward: its activity type's `dropItemLimitType` in
+  `Server/NewActivityItemLimit` (official `getDropItemLimitTypeByActivityId`), `NONE` for an
+  activity without one, under `GROUP_LINK_BUNDLE_FINISH`. Official also swaps in the open
+  activity's own reason type, which is not built.
 - The card game challenge reward: `GCG_CHALLENGE_REWARD` (3303), or
   `GCG_REPEATABLE_CHALLENGE_REWARD` (3304) for a level some `GcgWeekLevel` row's `levelCondList`
   names (official `isRepeatableLevel`, its `repeatable_level_set_`), under `GCG_CHALLENGE_FINISH`.
   Official picks by the level's group redirect (`getGroupRedirectLevelId`), which is not built
-  here, so by the settled level, the one its rewards are read from.
-- Still none, though built here: a captured animal's trifles (the capture row's type per item,
-  unrecovered) and tribal reputation rewards (post-3.4, no official type). Official's other typed
-  sources are not built here: unlock point and player level limit up rewards, recharge card
-  purchases, the sign in bonus activity, rebate, birthday and share rewards, reunion, home plant
-  and fetter collects, the client trivial entity hit (`DAILY_SUBFIELD_DROP`), tower commemorative
-  rewards and the event activities without a grant here.
+  here, so by the settled level, the one its rewards are read from. The duel start's check of
+  the unfinished challenges' rewards passes none: official builds the same reason there, but
+  `checkFrontLooseGrantRewards` reads it only for the exceed notify, which that call turns off.
+- Still none, though built here: a captured animal's trifles (their tag row's type, read for the
+  drops, is not passed to the trifles yet) and tribal reputation rewards (post-3.4, no official
+  type). Official's other typed sources are not built here: unlock point and player level limit up
+  rewards, recharge card purchases, the sign in bonus activity, rebate, birthday and share
+  rewards, reunion, home plant and fetter collects, the client trivial entity hit
+  (`DAILY_SUBFIELD_DROP`), tower commemorative rewards and the event activities without a grant
+  here.
 
 ### Store notifies and their order (`notify.rs`)
 
