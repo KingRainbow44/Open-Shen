@@ -262,11 +262,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
   `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
   waits on them. The check now follows that branch. Tests: QST-286.
-- [ ] **L29-8** (fixed for rerun) A forced 7165401 got no progress on entering the realm. Cause:
-  058's begin exec deviation. The realm entry is a home world login, whose rollback accepts the
-  rewind step 7165401 again unforced and drops it while 7165404 is unfinished; official 3.4 resets
-  a target with no begin exec in place, so the forced step would survive. The check now finishes
-  7165404 first. Tests: QST-286.
 
 ## 2. Unbuilt work
 
