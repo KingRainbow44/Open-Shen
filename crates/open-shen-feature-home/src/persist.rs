@@ -119,6 +119,7 @@ fn load_copy(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         slots: bin.slots.into_iter().map(make_slot).collect(),
     };
     cx.world().entity_mut(root).insert(copy);
+
     Ok(())
 }
 
