@@ -19,7 +19,9 @@ use open_shen_proto::game::{
     scene_entity_info,
 };
 use open_shen_resources::{MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack};
-use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
+use open_shen_types::{
+    DropId, EntityCategory, GadgetId, ItemLimitType, LifeState, MonsterId, Uid, Vec3,
+};
 use open_shen_world_ability::{
     Abilities, MonsterEmbryos, ability_sync_state, init_monster_abilities,
 };
@@ -41,6 +43,7 @@ use crate::client::sight_visibility;
 use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, insert_authority_prefs, insert_config_tags, vision_level};
 use crate::guest_ban::GuestBanDrop;
+use crate::item_limit::{in_dungeon, monster_limit};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::persist::SavedMonsters;
 use crate::weapon::init_weapon;
@@ -102,6 +105,8 @@ pub struct Monster {
     pub drop: Option<DropId>,
     /// The script's `drop_tag`, read only without `drop`.
     pub drop_tag: Option<String>,
+    /// Official `getMonsterItemLimitType`, resolved at spawn: the script drop counts under it.
+    pub drop_limit: ItemLimitType,
     pub weapons: Vec<Entity>,
 }
 
@@ -244,6 +249,18 @@ pub(crate) fn spawn_monster_as(
             world.spawn(weapon).id()
         })
         .collect();
+    let drop = script
+        .and_then(|script| script.drop_id)
+        .filter(|id| *id != 0)
+        .map(DropId);
+    let drop_tag = script.and_then(|script| script.drop_tag.clone());
+    let drop_limit = monster_limit(
+        script.map(|script| script.is_oneoff),
+        drop,
+        drop_tag.as_deref(),
+        &data.monster().drop_tag_limits,
+        in_dungeon(world, spawn.scene),
+    );
     let state = Monster {
         monster_id: spawn.monster_id,
         kind: MonsterKind::from_name(&row.monster_type),
@@ -256,11 +273,9 @@ pub(crate) fn spawn_monster_as(
         title_id: names.title_id,
         special_name_id: names.special_name_id,
         ai_config_id: script.and_then(|script| script.ai_config_id).unwrap_or(0),
-        drop: script
-            .and_then(|script| script.drop_id)
-            .filter(|id| *id != 0)
-            .map(DropId),
-        drop_tag: script.and_then(|script| script.drop_tag.clone()),
+        drop,
+        drop_tag,
+        drop_limit,
         weapons: weapons.clone(),
     };
     let slots = summon_slots(&data, row);

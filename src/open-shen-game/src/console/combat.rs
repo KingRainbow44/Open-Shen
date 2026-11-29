@@ -135,7 +135,8 @@ mod tests {
     };
     use open_shen_proto::game::MonsterBornType;
     use open_shen_types::{
-        ConfigId, EntityCategory, EntityId, FightProp, Guid, LifeState, MonsterId, Uid, UnixMillis,
+        ConfigId, EntityCategory, EntityId, FightProp, Guid, ItemLimitType, LifeState, MonsterId,
+        Uid, UnixMillis,
     };
     use open_shen_world_combat::{
         CreatureDied, DieRecords, FightProps, HpGuards, Life, PileSlot, refresh, set_hp_ratio,
@@ -286,6 +287,7 @@ mod tests {
             ai_config_id: 0,
             drop: None,
             drop_tag: None,
+            drop_limit: ItemLimitType::NONE,
             weapons: Vec::new(),
         };
         let id = EntityId::new(EntityCategory::Monster, seq).unwrap();

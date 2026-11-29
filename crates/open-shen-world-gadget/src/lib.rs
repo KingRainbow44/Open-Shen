@@ -19,6 +19,7 @@ pub mod gather;
 pub mod gear;
 mod guest_ban;
 pub mod interact;
+mod item_limit;
 mod kill_self;
 pub mod monster;
 pub mod npc;

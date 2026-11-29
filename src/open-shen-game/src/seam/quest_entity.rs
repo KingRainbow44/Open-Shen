@@ -12,10 +12,10 @@ use open_shen_proto::game::{
     QuestDestroyNpcRsp, Retcode, VisionType, create_entity_info,
 };
 use open_shen_types::{
-    BlockId, DropId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, MonsterId, NpcId, QuestId,
-    SceneId, SceneType, Uid, Vec3,
+    BlockId, DropId, EntityId, GadgetId, ItemCount, ItemId, ItemLimitType, MainQuestId, MonsterId,
+    NpcId, QuestId, SceneId, SceneType, Uid, Vec3,
 };
-use open_shen_world_gadget::chest::set_chest_drop;
+use open_shen_world_gadget::chest::{set_by_quest, set_chest_drop};
 use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_gadget::npc::{NpcSpawn, spawn_npc};
@@ -207,6 +207,7 @@ fn create(
                 level: info.level,
             };
             let gadget = spawn_gadget(world, spawn).map_err(|_| "gadget spawn failed")?;
+            set_by_quest(world, gadget);
             if chest_drop != 0 {
                 set_chest_drop(world, gadget, DropId(chest_drop));
             }
@@ -225,6 +226,7 @@ fn create(
                 born,
                 owner: ctx.uid,
                 reason: ActionReasonType::QUEST_ITEM,
+                item_limit: ItemLimitType::NONE,
                 room: info.room_id,
             };
             let one = ItemCount { item, count: 1 };
