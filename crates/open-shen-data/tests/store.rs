@@ -472,6 +472,7 @@ suite!(
         deleting_blocks_removes_only_the_listed_ids_and_counts_them,
         replacing_permissions_changes_only_accounts_with_the_exact_string,
         a_put_setting_overwrites_and_is_listed_by_prefix,
+        a_setting_write_stamped_behind_the_row_never_moves_updated_at_back,
         audit_rows_list_newest_first_within_the_filter,
         deleting_audit_before_keeps_newer_rows,
         parking_an_offline_op_twice_keeps_one_dead_row,
@@ -3008,8 +3009,50 @@ async fn a_put_setting_overwrites_and_is_listed_by_prefix(db: &TestDb) {
     );
     assert_eq!(store.list_settings("").await.unwrap().len(), 3);
     assert!(store.list_settings("gate.").await.unwrap().is_empty());
-    assert!(store.delete_setting("sdk.country").await.unwrap());
-    assert!(!store.delete_setting("sdk.country").await.unwrap());
+    let deleted = store.delete_setting("sdk.country", "admin", UnixMillis(3));
+    assert!(deleted.await.unwrap().is_some());
+    let again = store.delete_setting("sdk.country", "admin", UnixMillis(4));
+    assert_eq!(again.await.unwrap(), None);
+    assert_eq!(store.list_settings("").await.unwrap().len(), 2);
+}
+
+async fn a_setting_write_stamped_behind_the_row_never_moves_updated_at_back(db: &TestDb) {
+    let store = db.store().await;
+    let (key, behind) = ("clock/dev", UnixMillis(10));
+    let setting = |value: &str, at| SettingRow {
+        key: key.into(),
+        value: value.into(),
+        updated_at: at,
+        updated_by: "admin".into(),
+    };
+    let ahead = store.put_setting(&setting("1", UnixMillis(5000))).await;
+    assert_eq!(ahead.unwrap(), UnixMillis(5000));
+
+    let put = store.put_setting(&setting("2", behind)).await.unwrap();
+    let listed = store.list_settings(key).await.unwrap();
+    assert!(
+        put >= UnixMillis(5000),
+        "put moved updated_at back to {put:?}"
+    );
+    assert_eq!(listed, [setting("2", put)]);
+
+    let deleted = store.delete_setting(key, "admin", behind).await.unwrap();
+    let deleted = deleted.expect("the setting was stored");
+    assert!(
+        deleted >= put,
+        "delete moved updated_at back to {deleted:?}"
+    );
+    assert!(store.list_settings(key).await.unwrap().is_empty());
+
+    let again = store.put_setting(&setting("3", behind)).await.unwrap();
+    assert!(
+        again >= deleted,
+        "a put after the delete went back to {again:?}"
+    );
+    assert_eq!(
+        store.list_settings(key).await.unwrap(),
+        [setting("3", again)]
+    );
 }
 
 async fn audit_rows_list_newest_first_within_the_filter(db: &TestDb) {

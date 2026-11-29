@@ -195,17 +195,24 @@ impl Store {
         forward!(self.replace_account_permissions(from, to, now))
     }
 
-    /// Keys starting with `prefix`, in key order; `""` lists every setting.
+    /// Keys starting with `prefix`, in key order, deleted ones left out; `""` lists every setting.
     pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError> {
         forward!(self.list_settings(prefix))
     }
 
-    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError> {
+    /// Stores and returns `GREATEST(updated_at + 1, row.updated_at)`: the stamp never moves back.
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<UnixMillis, DataError> {
         forward!(self.put_setting(row))
     }
 
-    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError> {
-        forward!(self.delete_setting(key))
+    /// Leaves an empty-value row so a later put stamps past it; `None` when none was listed.
+    pub async fn delete_setting(
+        &self,
+        key: &str,
+        by: &str,
+        now: UnixMillis,
+    ) -> Result<Option<UnixMillis>, DataError> {
+        forward!(self.delete_setting(key, by, now))
     }
 
     /// Ignores `row.id` and returns the assigned one.

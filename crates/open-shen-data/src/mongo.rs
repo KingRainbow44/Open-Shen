@@ -459,11 +459,12 @@ impl MongoStore {
         for found in collect(cursor).await? {
             let fields = Fields::new(&found, SETTING, "list");
             let key = fields.text("_id")?;
-            if !key.starts_with(prefix) {
+            let value = fields.text("value")?;
+            if !key.starts_with(prefix) || value.is_empty() {
                 continue;
             }
             settings.push(SettingRow {
-                value: fields.text("value")?,
+                value,
                 updated_at: fields.millis("updated_at")?,
                 updated_by: fields.text("updated_by")?,
                 key,
@@ -472,22 +473,41 @@ impl MongoStore {
         Ok(settings)
     }
 
-    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError> {
-        let set = doc! {
-            "value": row.value.as_str(),
-            "updated_at": stored_millis(row.updated_at),
-            "updated_by": row.updated_by.as_str(),
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<UnixMillis, DataError> {
+        let update = doc! {
+            "$set": { "value": row.value.as_str(), "updated_by": row.updated_by.as_str() },
+            "$max": stamp(row.updated_at),
         };
-        self.table(SETTING)
-            .update_one(doc! { "_id": row.key.as_str() }, doc! { "$set": set })
+        let stored = self
+            .table(SETTING)
+            .find_one_and_update(doc! { "_id": row.key.as_str() }, update)
             .upsert(true)
-            .await?;
-        Ok(())
+            .return_document(ReturnDocument::After)
+            .await?
+            .expect("an upsert returning the new document always has one");
+        Fields::new(&stored, SETTING, &row.key).millis("updated_at")
     }
 
-    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError> {
-        let deleted = self.table(SETTING).delete_one(doc! { "_id": key }).await?;
-        Ok(deleted.deleted_count > 0)
+    pub async fn delete_setting(
+        &self,
+        key: &str,
+        by: &str,
+        now: UnixMillis,
+    ) -> Result<Option<UnixMillis>, DataError> {
+        let filter = doc! { "_id": key, "value": { "$ne": "" } };
+        let update = doc! { "$set": { "value": "", "updated_by": by }, "$max": stamp(now) };
+        let deleted = self
+            .table(SETTING)
+            .find_one_and_update(filter, update)
+            .return_document(ReturnDocument::After)
+            .await?;
+        let Some(deleted) = deleted else {
+            return Ok(None);
+        };
+
+        Fields::new(&deleted, SETTING, key)
+            .millis("updated_at")
+            .map(Some)
     }
 
     pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError> {

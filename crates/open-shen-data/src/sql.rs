@@ -113,11 +113,17 @@ const DELETE_EXPIRED_TOKENS: &str =
     "DELETE FROM account_token WHERE expires_at <= $1 RETURNING token_key";
 
 const LIST_SETTINGS: &str = "SELECT key, value, updated_at, updated_by FROM setting \
-    WHERE substr(key, 1, length($1)) = $1 ORDER BY key";
+    WHERE substr(key, 1, length($1)) = $1 AND value <> '' ORDER BY key";
+/// Qualified, since `excluded` puts a second `updated_at` in scope.
 const PUT_SETTING: &str = "INSERT INTO setting (key, value, updated_at, updated_by) \
     VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO UPDATE SET value = excluded.value, \
-    updated_at = excluded.updated_at, updated_by = excluded.updated_by";
-const DELETE_SETTING: &str = "DELETE FROM setting WHERE key = $1 RETURNING key";
+    updated_at = CASE WHEN setting.updated_at >= $3 THEN setting.updated_at + 1 ELSE $3 END, \
+    updated_by = excluded.updated_by RETURNING updated_at";
+const DELETE_SETTING: &str = concat!(
+    "UPDATE setting SET value = '', updated_by = $2, ",
+    stamp!("$3"),
+    " WHERE key = $1 AND value <> '' RETURNING updated_at"
+);
 
 const APPEND_AUDIT: &str = "INSERT INTO admin_audit \
     (at, caller, op, region, target_uid, outcome) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id";
@@ -574,23 +580,35 @@ where
         Ok(settings)
     }
 
-    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError> {
-        sqlx::query(PUT_SETTING)
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<UnixMillis, DataError> {
+        let stored = sqlx::query(PUT_SETTING)
             .bind(row.key.as_str())
             .bind(row.value.as_str())
             .bind(stored_millis(row.updated_at))
             .bind(row.updated_by.as_str())
-            .execute(&self.pool)
+            .fetch_one(&self.pool)
             .await?;
-        Ok(())
+        Columns::new(&stored, "setting", &row.key).millis("updated_at")
     }
 
-    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError> {
+    pub async fn delete_setting(
+        &self,
+        key: &str,
+        by: &str,
+        now: UnixMillis,
+    ) -> Result<Option<UnixMillis>, DataError> {
         let deleted = sqlx::query(DELETE_SETTING)
             .bind(key)
+            .bind(by)
+            .bind(stored_millis(now))
             .fetch_optional(&self.pool)
             .await?;
-        Ok(deleted.is_some())
+        let Some(deleted) = deleted else {
+            return Ok(None);
+        };
+        Columns::new(&deleted, "setting", key)
+            .millis("updated_at")
+            .map(Some)
     }
 
     pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError> {

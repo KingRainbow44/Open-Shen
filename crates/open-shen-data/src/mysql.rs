@@ -6,7 +6,7 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 use sqlx::migrate::Migrator;
 use sqlx::mysql::{MySqlArguments, MySqlPoolOptions};
 use sqlx::query::Query;
-use sqlx::{AssertSqlSafe, MySql, Pool, Row};
+use sqlx::{AssertSqlSafe, MySql, Pool, Row, Transaction};
 use tracing::warn;
 
 use crate::sql::{
@@ -85,10 +85,13 @@ const DELETE_TOKENS: &str = "DELETE FROM account_token WHERE account_id = ? AND 
 const DELETE_EXPIRED_TOKENS: &str = "DELETE FROM account_token WHERE expires_at <= ?";
 
 const LIST_SETTINGS: &str = "SELECT `key`, value, updated_at, updated_by FROM setting \
-    WHERE LEFT(`key`, CHAR_LENGTH(?)) = ? ORDER BY `key`";
+    WHERE LEFT(`key`, CHAR_LENGTH(?)) = ? AND value <> '' ORDER BY `key`";
 const PUT_SETTING: &str = "INSERT INTO setting (`key`, value, updated_at, updated_by) \
-    VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE value = ?, updated_at = ?, updated_by = ?";
-const DELETE_SETTING: &str = "DELETE FROM setting WHERE `key` = ?";
+    VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE value = ?, \
+    updated_at = GREATEST(updated_at + 1, ?), updated_by = ?";
+const DELETE_SETTING: &str = "UPDATE setting SET value = '', updated_by = ?, \
+    updated_at = GREATEST(updated_at + 1, ?) WHERE `key` = ? AND value <> ''";
+const SETTING_STAMP: &str = "SELECT updated_at FROM setting WHERE `key` = ?";
 
 const APPEND_AUDIT: &str = "INSERT INTO admin_audit \
     (at, caller, op, region, target_uid, outcome) VALUES (?, ?, ?, ?, ?, ?)";
@@ -617,7 +620,8 @@ impl MySqlStore {
         Ok(settings)
     }
 
-    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError> {
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<UnixMillis, DataError> {
+        let mut put = self.pool.begin().await?;
         sqlx::query(PUT_SETTING)
             .bind(row.key.as_str())
             .bind(row.value.as_str())
@@ -626,17 +630,35 @@ impl MySqlStore {
             .bind(row.value.as_str())
             .bind(stored_millis(row.updated_at))
             .bind(row.updated_by.as_str())
-            .execute(&self.pool)
+            .execute(&mut *put)
             .await?;
-        Ok(())
+        let stamp = setting_stamp(&mut put, &row.key).await?;
+        put.commit().await?;
+
+        Ok(stamp)
     }
 
-    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError> {
+    pub async fn delete_setting(
+        &self,
+        key: &str,
+        by: &str,
+        now: UnixMillis,
+    ) -> Result<Option<UnixMillis>, DataError> {
+        let mut delete = self.pool.begin().await?;
         let deleted = sqlx::query(DELETE_SETTING)
+            .bind(by)
+            .bind(stored_millis(now))
             .bind(key)
-            .execute(&self.pool)
+            .execute(&mut *delete)
             .await?;
-        Ok(deleted.rows_affected() > 0)
+        if deleted.rows_affected() == 0 {
+            return Ok(None);
+        }
+
+        let stamp = setting_stamp(&mut delete, key).await?;
+        delete.commit().await?;
+
+        Ok(Some(stamp))
     }
 
     pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError> {
@@ -1464,6 +1486,18 @@ impl MySqlStore {
         }
         Ok(records)
     }
+}
+
+/// Read before the write commits, while it still locks the row, so no later write shows.
+async fn setting_stamp(
+    write: &mut Transaction<'_, MySql>,
+    key: &str,
+) -> Result<UnixMillis, DataError> {
+    let stored = sqlx::query(SETTING_STAMP)
+        .bind(key)
+        .fetch_one(&mut **write)
+        .await?;
+    Columns::new(&stored, "setting", key).millis("updated_at")
 }
 
 /// Newest first: the uid, one `?` per type, then `since`, the limit and the offset.
