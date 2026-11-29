@@ -416,8 +416,8 @@ mod tests {
         }
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_formed_card_game_team_creates_one_duel_of_its_match_s_game_for_both_games() {
+    /// Forms a card game team on `game_id` and returns the create request multi sent.
+    async fn formed_card_game_create(game_id: u32) -> CreateGcgDuelReq {
         use match_result_notify::Event;
 
         let region = region().await;
@@ -430,14 +430,14 @@ mod tests {
             &region,
             4,
             &multi::MATCH_UNIT_ADD,
-            &card_game_unit(1, GUIDE_GAME),
+            &card_game_unit(1, game_id),
         )
         .await;
         call(
             &region,
             5,
             &multi::MATCH_UNIT_ADD,
-            &card_game_unit(2, GUIDE_GAME),
+            &card_game_unit(2, game_id),
         )
         .await;
         tokio::time::sleep(DEAL_EVERY).await;
@@ -466,13 +466,6 @@ mod tests {
         let (confirmed, request): (ConfirmMatchRsp, CreateGcgDuelReq) = tokio::join!(second, stub);
 
         assert_eq!(confirmed.retcode, 0);
-        let seated: Vec<(u32, u32)> = request
-            .players
-            .iter()
-            .map(|player| (player.uid, player.game))
-            .collect();
-        assert_eq!(seated, [(1, 4), (2, 5)]);
-        assert_eq!((request.business_type, request.game_id), (2, GUIDE_GAME));
         for inbox in [&mut four, &mut five] {
             let formed = loop {
                 if let (_, Event::Formed(formed)) = event(inbox).await {
@@ -481,5 +474,27 @@ mod tests {
             };
             assert_eq!(formed.duel.map(|duel| duel.duel_id), Some(9));
         }
+
+        request
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_formed_card_game_team_creates_one_duel_and_pushes_it_to_both_games() {
+        let request = formed_card_game_create(0).await;
+
+        let seated: Vec<(u32, u32)> = request
+            .players
+            .iter()
+            .map(|player| (player.uid, player.game))
+            .collect();
+        assert_eq!(seated, [(1, 4), (2, 5)]);
+        assert_eq!((request.business_type, request.game_id), (2, 0));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_formed_festival_team_creates_its_duel_on_the_festival_game() {
+        let request = formed_card_game_create(GUIDE_GAME).await;
+
+        assert_eq!((request.business_type, request.game_id), (2, GUIDE_GAME));
     }
 }
