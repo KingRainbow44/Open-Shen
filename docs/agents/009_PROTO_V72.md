@@ -6458,3 +6458,12 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `PlayerApplyCreateBlueprintResultNotify` 1537 but its listener (`GEJJFABBMBL`) has no case for
   it, so the notify is dropped (in-game L28-2); 0x151B74D90 is not reached for it. The override's
   evidence text says so now. The field numbers stand.
+- [11-29-2026] (12:40:00) PRO-118: `CombineRsp.total_return_item_list` at 3 and
+  `total_extra_item_list` at 11. The parser (0x14A6FE4B0) reads six `ItemParam` lists: 6, 9 and 12
+  as mapped, and 3, 11 and 5. The handler (0x153CBBCE0) multiplies 6 by `combine_count`, then
+  adds 3, 11 and 5 in that order as identical bonus lines, then 12 plainly. The 7.2 client
+  cannot tell the three apart, so return and extra take the first two in the order base and 3.4
+  both list them, and 5, the list 3.4 lacks, stays unmapped; the assignment is a pick, not a
+  reading. The server already fills both lists as official `onCombineReq` does. Golden test
+  `v72_cook_and_combine_read_their_recovered_fields` seen failing on the old tree (3 and 11 left
+  unknown), green on the regenerated one. In-game: PRO-118's Mona and Sucrose check, not run.
