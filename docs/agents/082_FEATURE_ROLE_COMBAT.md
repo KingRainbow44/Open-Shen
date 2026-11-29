@@ -605,14 +605,14 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   return point, the lounge when the act started there. Elsewhere nothing moves. The run is kept,
   as nothing says a quit ends it; feature-role-combat keeps its answer-only handler as the
   fallback for a build without world-dungeon.
-- **Back to rest (round 6).** 29278 (`RoleCombatBackToRestReq`, empty) is a notify to the
-  server: none of its senders (see "Act end page buttons") waits on a reply, and which Theater
-  reply official sends back, if any, is not paired. The game's seam handles it as 23111 does,
-  without the answer: in a `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit`
-  as a client quit, which takes them back into the lounge when the act started there; elsewhere
-  nothing moves, the lounge included, so a season end's 29278 from the lounge leaves the player
-  there (open question 28). The run is kept. 666 (the next act) and the page's other requests stay unanswered; 4666 is never sent
-  while Open Shen leaves 555 unset.
+- **Back to rest (round 6).** 29278 (`RoleCombatBackToRestReq`, empty) is a notify to the server:
+  none of its senders (see "Act end page buttons") waits on a reply, and which Theater reply
+  official sends back, if any, is not paired. The game's seam handles it as 23111 does, without the
+  answer: in a `DUNGEON_ROLE_COMBAT` dungeon the player quits it through 050's `quit` as a client
+  quit, which takes them back into the lounge when the act started there; elsewhere nothing moves,
+  the lounge included, so a season end's 29278 from the lounge leaves the player there (open
+  question 28). The run is kept. 666 (the next act) and the page's other requests stay unanswered;
+  4666 is never sent while Open Shen leaves 555 unset.
 
 ```rust
 /// 29278, no reply: the way out of an act, and of the lounge at a season end; only an act is left.
