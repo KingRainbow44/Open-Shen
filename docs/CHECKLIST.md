@@ -254,10 +254,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L29-7** (fixed for rerun) The card game arena page kept "This event has finished": it
   counts down to the detail's `schedule_end_time` (7.2 12), sent as 0. The server fills it from
   the schedule row and v72 maps it at 12 (074 and 009, 11-29 L29-7 entries). Tests: GCG-102.
-- [ ] **L29-4** (fixed for rerun) 7604502 never finished as main 76098 did:
-  `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` had no handler. It is recovered from its
-  `QUEST_STATE_EQUAL` sibling, moved by a main's state change and read at the start; a main with
-  no record reads state 0, as official 3.4's `getQuestState` (059, 11-29 entries). Tests: QST-286.
 - [ ] **L29-5** (fixed for rerun) 4001503 failed at its accept. The check was wrong: official 3.4
   reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
   `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
