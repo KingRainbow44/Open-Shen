@@ -5874,3 +5874,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     writes the masked zeros.
   - PRO-81's in-game check waits on an activity that opens an mp play. 25607 and 26588 are
     recorded under question 5 as live traces wanted.
+- [11-28-2026] (19:36:25) `feat/feature-home-craft-state-for-visitors`, `FurnitureMakeHelpReq`
+  (HOM-42, PRO-158), static, 7.2 client: still open. Official 3.4 sends a visitor no owner craft
+  state, and 2044's handler only toasts, so no reply opens or fills a help page (075). Talk
+  6890112's dialog runs `actionAfter` `UI/open_homeworld_build_page_visitor`, whose handler is
+  resolved by name and is not reachable statically. The next live trace hooks that UI action and
+  records every unmapped command the visitor sends after `NpcTalkReq` 6890112.

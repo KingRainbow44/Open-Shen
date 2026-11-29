@@ -1441,3 +1441,33 @@ marked blocked in the crate's `INDEX.md`.
   does not send to a visitor. Both candidates are sent only from the craft and quick get pages, and
   neither page opened for the visitor. Shots (session scratch `agents/trace632/`): c2-14.png,
   c2-16a.png, c1-29.png.
+- [11-28-2026] (19:36:25) HOM-42 and PRO-158 on `feat/feature-home-craft-state-for-visitors`
+  (official 3.4 read end to end, static 7.2). Nothing built: the hypothesis of the live trace
+  above does not hold for official 3.4.
+  - Official 3.4 sends a visitor nothing about the owner's crafts. The owner's slots are mirrored
+    server side on the home (`HomeFurnitureMakeComp`, refreshed by `syncHomeCompData`) and read only
+    by `onHelpHomeOwner` when a visitor's empty `FurnitureMakeHelpReq` arrives. No home message
+    carries another player's `FurnitureMakeSlot`: every message holding one (`FurnitureMakeRsp`,
+    `FurnitureMakeStartRsp`, `FurnitureMakeCancelRsp`, `TakeFurnitureMakeRsp`,
+    `FurnitureMakeBeHelpedNotify`) goes to the slots' own player. A visitor's `FurnitureMakeReq`
+    answers the visitor's own slots plus `help_data_list`, the owners it helped today and how often.
+  - `onHelpHomeOwner` checks, in order: not in a home 9713, own home 9757, no owner slots 9760,
+    every running slot at `maxAccelerateTime` 9759 (9756 when none runs), the visitor's helps to
+    this owner at `getFurnitureMakeHelpCount` 9758; then counts the help, sends the help offline op
+    to the owner (`onHelpPlayer`), speeds every running mirrored slot by
+    `min(getFurnitureMakeHelpSecond, max - accelerated)` and answers the visitor's help list.
+  - 7.2 client: 2044's handler (0x151B82110) toasts 9756 to 9760, sends any other failure to the
+    shared retcode toast and, on success, toasts and plays an effect. It fills no page: the help is
+    a request answered by a toast, matching 3.4's reply, which carries only the retcode and the
+    visitor's help list.
+  - 7.2 client's talk data: talk 6890112's only dialog (689011201, the speed up option) runs
+    `actionAfter` `UI/open_homeworld_build_page_visitor`. Some `UI/` actions are code string
+    literals (`UI/open_namepage`); this one is not (the disassembly holds no string literals, and
+    the 7.1 and 6.7 symbol dumps do not list it), so it is resolved by name from data and static
+    reading does not reach its handler or what gates it. The live trace saw the craft page's
+    `SetupView` stay silent, so the action either opened nothing or opened another page.
+  - Not settled: `FurnitureMakeHelpReq`'s 7.2 id. The next live trace hooks the UI action
+    dispatcher for `open_homeworld_build_page_visitor` (the method that takes the `UI/` prefixed
+    `actionAfter`) and records what it calls, plus every unmapped command the visitor sends after
+    `NpcTalkReq` 6890112. HOM-42 and PRO-158 stay blocked.
+  - In-game checks added under HOM-42 (catalogue), unticked, not run.
