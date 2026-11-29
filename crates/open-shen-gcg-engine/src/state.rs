@@ -673,7 +673,7 @@ fn check_mode(catalog: &CardCatalog, mode: &DuelMode) -> Result<(), SetupError> 
         .combat_statuses
         .iter()
         .copied()
-        .filter(|id| catalog.card(*id).is_none() || !catalog.is_playable(*id))
+        .filter(|id| !catalog.is_playable(*id))
         .collect();
     unplayable.sort_unstable();
     unplayable.dedup();
