@@ -1167,7 +1167,7 @@ impl GcgTables {
             limits: limits(pack, &mut load.errors),
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
             pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
-            pick_drafts: load.optional_table(PICK_DRAFT_OVERLAY),
+            pick_drafts: pick_drafts(&mut load),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
@@ -1272,6 +1272,22 @@ impl GcgLoad<'_> {
             Table::default()
         })
     }
+}
+
+/// A draft whose rounds cannot finish fails the load, as the player would be left on its page.
+fn pick_drafts(load: &mut GcgLoad<'_>) -> Table<GcgPickDraftRow> {
+    let drafts: Table<GcgPickDraftRow> = load.optional_table(PICK_DRAFT_OVERLAY);
+    for (row, draft) in drafts.iter().enumerate() {
+        if let Err(message) = draft.check() {
+            load.errors.push(PackError::Invalid {
+                path: PICK_DRAFT_OVERLAY.to_owned(),
+                row,
+                message,
+            });
+        }
+    }
+
+    drafts
 }
 
 fn limits(pack: &PackDir, errors: &mut Vec<PackError>) -> GcgLimits {
