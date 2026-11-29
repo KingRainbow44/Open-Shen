@@ -983,7 +983,8 @@ pub fn slab_camp_reward(tables: &ActivityTables, oneoff_dungeon: Option<DungeonI
   dungeon, as official), then puts `ActivityDungeon` and the revise level on the returned scene.
   None of the three has a 7.2 command id, so the client never sends them; 034's `actdungeon`
   console command runs the same path.
-- Not built: the kinds' detail infos, scores, first pass and score rewards, the settle notifies,
+- Not built (the details, and effigy's and the slab loop's scores and settles, are built since,
+  under "Effigy and slab loop settles"): first pass and score rewards,
   `SelectEffigyChallengeConditionReq` and the slab buffs, camps and assist; the V2 skill's
   ability and level gating (`isLevelOpen`); effigy's `EFFIGY_CONDITION_LEVEL_CONFIG` init level
   configs; 051's stage B `EFFIGY_CHALLENGE_V2` gallery. Each waits on its 7.2 command ids, and
@@ -1183,8 +1184,10 @@ message EffigyDetailBin {
 - Scores: effigy is `ceil((baseScore + each picked row's score) * scoreRatio)` of the
   `(challengeId, difficulty)` row, in doubles, a `TIME_LIMIT` pick counted only when asked; the
   slab loop the same over the `(stageId, difficulty)` row in floats. 0 without the difficulty (or
-  effigy challenge) row; unknown pick ids are skipped. 017's rows gain `baseScore`,
-  `scoreRatio`, `score`, effigy's `finishChallengeIndex` and the slab's `finishChallengeId`.
+  effigy challenge) row; unknown pick ids are skipped. A pick's `score` is signed (official
+  int32; 7.2's effigy level picks score -100), and a negative total clamps to 0. 017's rows gain
+  `baseScore`, `scoreRatio`, `score`, effigy's `finishChallengeIndex` and the slab's
+  `finishChallengeId`.
 - The challenge settle, per viewer with an opening activity of the context's kind (else no
   detail): the result is empty unless the challenge index is the difficulty row's
   `finishChallengeIndex` (effigy) or `finishChallengeId` (slab). Effigy: the score with the time
@@ -1202,15 +1205,15 @@ message EffigyDetailBin {
 - The details: effigy lists each challenge row by day with its best and the day's begin time,
   and `cur_score` the summed bests; the slab loop dungeons carry their best.
 - 047's `ChallengeSettleHook` (`world-group`): official sends each group viewer its own copy of
-  `DungeonChallengeFinishNotify` after the dungeon's settle callback filled it. The hook runs per
+  `DungeonChallengeFinishNotify` whenever the dungeon has a settle callback. The hook runs per
   viewer; when it fills no viewer's detail, the one notify goes to all as before. The game seam
   sets it to `challenge_settle_detail` on the scene's `ActivityDungeon`, with the group's
   `IS_IN_LIMIT_TIME`; its dungeon settle adds `dungeon_settle_detail`.
 - 7.2: `DungeonChallengeFinishNotify` carries the effigy result at 1006 and the slab result at
   990, `DungeonSettleNotify` at 71 and 663 (009, the last two mapped here with golden tests).
-- Server data: the slab difficulty rows' `finishChallengeId` (101 on every 3.4 row) is
-  server-only (079#slab-loop-dungeon-finish-challenge); until the pack seeds it, no slab loop
-  challenge settles.
+- Pack seed: the 7.2 slab difficulty rows lack `finishChallengeId`. The pack seeds it from
+  official 3.4 rows (101 on ids 17 to 28, the father challenge the pack's loop group Lua
+  creates); until it does, no slab loop challenge settles.
 - Not built: first pass and score rewards, `last_difficulty_id` and the slab's last picks (set at
   entry), the effigy start's score above 0 check, the condition pick requests (no 7.2 command
   ids) and refreshing either watcher at its add.
@@ -1224,9 +1227,10 @@ message EffigyDetailBin {
   `the_loop_score_is_base_and_picks_times_the_ratio_rounded_up`,
   `a_won_loop_challenge_keeps_the_best_and_moves_its_schedules_total_watcher`,
   `a_win_out_of_time_drops_the_limit_picks`, `a_loss_resends_the_info_and_scores_nothing`,
-  `the_detail_shows_each_loop_dungeons_best`; 061's leaf test; 047's
-  `a_settle_hook_fills_each_viewers_own_finish_notify`; 017's score column test. The settles
-  against a client are in-game checks (FEA-245, FEA-247).
+  `the_detail_shows_each_loop_dungeons_best`, `a_cancelled_loop_run_names_its_dungeon`; 061's
+  leaf test; 047's `a_settle_hook_fills_each_viewers_own_finish_notify` and
+  `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all`; 017's score column test, with a
+  negative pick. The settles against a client are in-game checks (FEA-367, FEA-368).
 
 ### Play watcher leaves (agent, M8 sweep)
 
@@ -4129,8 +4133,8 @@ most need an operator calendar entry, set through admin:
 - [x] `effigy.rs` and `slab_loop.rs`, a `KINDS` entry for the effigy, 047's settle hook and 061's
   two leaves, as designed under "Effigy and slab loop settles"; 017's score rows; tests first
   (FEA-367, FEA-368).
-  - [ ] The slab loop settle against a real pack: its difficulty rows' `finishChallengeId`
-    (`079#slab-loop-dungeon-finish-challenge`).
+  - [ ] The slab loop settle against a real pack: the pack seed of its difficulty rows'
+    `finishChallengeId` from official 3.4 rows.
   - [ ] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
 
 ## Open questions
@@ -5268,6 +5272,11 @@ most need an operator calendar entry, set through admin:
 - [11-29-2026] Effigy and slab loop settles (`feat/feature-activity-effigy-slab-settle`): built as
   designed under "Effigy and slab loop settles". The protocol pairs the dump's
   `ChannellerSlabLoopDungeonResultInfo` with base's single-L name, so the two notifies carry the
-  slab result at 990 and 663 (PRO-317). The slab rows' `finishChallengeId` is server-only
-  (`079#slab-loop-dungeon-finish-challenge`), so the slab settle stays inert on the 7.2 pack.
+  slab result at 990 and 663 (PRO-317). The 7.2 slab rows lack `finishChallengeId`, so the slab
+  settle stays inert until the pack seeds it from official 3.4 rows.
   Tests seen failing on `todo!()` first; FEA-367's and FEA-368's in-game checks are unticked.
+- [11-29-2026] Effigy and slab loop review (`feat/feature-activity-effigy-slab-settle`): pick
+  scores are read signed, as official's int32; the 7.2 effigy rows' -100 level picks failed the
+  whole pack load on `u32`. The fixtures and score tests gained a negative pick, seen failing
+  first, and the real pack loads. The slab `finishChallengeId` is a pack seed (wave59), not
+  server data, so its 079 entry is dropped and FEA-368 and PRO-317 wait on that seed.

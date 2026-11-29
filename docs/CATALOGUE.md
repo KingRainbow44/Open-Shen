@@ -10716,7 +10716,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     (difficulty 3's level 69 as the scene revise, on the pool row's 1) with affix 5030 (condition
     66).
 - [x] **FEA-367** The effigy challenge settle (`DungeonChallengeFinishNotify`'s effigy result at 1006, a cancel's at `DungeonSettleNotify` 71): the finish challenge index scores `(base + picks) x ratio` rounded up, a win out of its time limit without the time limit pick; a win above the day's best keeps it, resends the detail (each challenge day with its best, `cur_score` the summed bests) and sets `EFFIGY_CHALLENGE_SCORE` to the total.
-  - unit-tested: feature-activity `the_challenge_score_is_base_and_picks_times_the_ratio_rounded_up`, `a_won_challenge_keeps_the_days_best_and_moves_the_score_watcher`, `a_win_out_of_time_scores_without_its_time_limit`, `a_loss_or_a_lower_score_keeps_the_best_and_moves_nothing`, `a_challenge_other_than_the_finish_index_fills_an_empty_result`, `the_detail_lists_each_challenge_day_with_its_best_and_the_total`, `a_cancelled_run_reports_the_score_with_its_time_limit_and_the_best`; world-group `a_settle_hook_fills_each_viewers_own_finish_notify`, `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all`; player-watcher `the_effigy_and_slab_loop_score_kinds_are_leaves_their_settles_report`; resources `the_score_rows_read_their_base_ratio_finish_challenge_and_pick_scores`
+  - unit-tested: feature-activity `the_challenge_score_is_base_and_picks_times_the_ratio_rounded_up`, `a_won_challenge_keeps_the_days_best_and_moves_the_score_watcher`, `a_win_out_of_time_scores_without_its_time_limit`, `a_loss_or_a_lower_score_keeps_the_best_and_moves_nothing`, `a_challenge_other_than_the_finish_index_fills_an_empty_result`, `the_detail_lists_each_challenge_day_with_its_best_and_the_total`, `a_cancelled_run_reports_the_score_with_its_time_limit_and_the_best`; world-group `a_settle_hook_fills_each_viewers_own_finish_notify`, `a_settle_hook_filling_no_viewer_keeps_one_notify_to_all`; player-watcher `the_effigy_and_slab_loop_score_kinds_are_leaves_their_settles_report`; resources `the_score_rows_read_their_base_ratio_finish_challenge_and_signed_pick_scores`
   - partial: the score, best and total / first pass and score rewards, `last_difficulty_id` and the start's score above 0 check
   - plan: 062 ("Effigy and slab loop settles"), 047, 061
   - crates: feature-activity (`effigy.rs`), world-group (`challenge/mod.rs`), game (seam `activity_dungeon.rs`)
@@ -10777,7 +10777,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     to 4, so 7 monsters spawn (6 without it).
 - [x] **FEA-368** The slab loop dungeon settle (`DungeonChallengeFinishNotify`'s slab result at 990, a cancel's at `DungeonSettleNotify` 663): the finish challenge scores a win `(base + picks) x ratio` rounded up, its `LIMIT` picks dropped when out of time; a win above the dungeon's best keeps it and sets `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (p0 the activity, p1 its schedule) to the summed bests; the detail's loop dungeons show their best, resent on each settle.
   - unit-tested: feature-activity `the_loop_score_is_base_and_picks_times_the_ratio_rounded_up`, `a_won_loop_challenge_keeps_the_best_and_moves_its_schedules_total_watcher`, `a_win_out_of_time_drops_the_limit_picks`, `a_loss_resends_the_info_and_scores_nothing`, `the_detail_shows_each_loop_dungeons_best`, `a_cancelled_loop_run_names_its_dungeon`; proto-v72 `v72_dungeon_challenge_finish_carries_the_slab_loop_result_at_990`, `v72_dungeon_settle_carries_the_slab_loop_result_at_663`
-  - blocked: server data (079 "Slab loop dungeon finish challenge")
+  - blocked: pack seed (finishChallengeId, wave59)
   - plan: 062 ("Effigy and slab loop settles"), 047, 061
   - crates: feature-activity (`slab_loop.rs`, `channeller_slab.rs`), world-group, game (seam `activity_dungeon.rs`)
   - see also: FEA-247, FEA-367, PRO-317, QST-181
@@ -10785,13 +10785,13 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`, and
     clear every tide inside 10:00. The gate trace shows `DungeonChallengeFinishNotify` for
     challenge 101 with the slab result at 990: index 5, success, score 525, best 525, in time.
-    - blocked: server data (079 "Slab loop dungeon finish challenge")
+    - blocked: pack seed (finishChallengeId, wave59)
   - [ ] **In-game:** in the same setup let the 10:00 run out before the last tide; the result
     carries 375 and not in time.
-    - blocked: server data (079 "Slab loop dungeon finish challenge")
+    - blocked: pack seed (finishChallengeId, wave59)
   - [ ] **In-game:** after a win, the gate trace shows `ActivityInfoNotify` for 2004 whose loop
     dungeon 5 carries score 525.
-    - blocked: server data (079 "Slab loop dungeon finish challenge")
+    - blocked: pack seed (finishChallengeId, wave59)
   - [ ] **In-game:** with battle pass schedule 1500 running, win a loop dungeon; mission 75505
     moves to the summed bests.
     - blocked: prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack)
@@ -14620,7 +14620,7 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
 - [x] **PRO-317** The slab loop result decodes at its 7.2 fields: `DungeonChallengeFinishNotify` 990 and `DungeonSettleNotify` 663, the dump's `ChannellerSlabLoopDungeonResultInfo` paired with base's `ChannelerSlabLoopDungeonResultInfo`. Behaviour: FEA-368.
   - unit-tested: proto-v72 `v72_dungeon_challenge_finish_carries_the_slab_loop_result_at_990`, `v72_dungeon_settle_carries_the_slab_loop_result_at_663`
   - [ ] **In-game:** win a slab loop dungeon (FEA-368's first check); the 7.2 client shows the loop dungeon result screen with the score, and the gate trace shows the result at 990, never undecodable.
-    - blocked: server data (079 "Slab loop dungeon finish challenge")
+    - blocked: pack seed (finishChallengeId, wave59)
 - [x] **PRO-260** The rest of the Spiral Abyss messages decode on their 7.2 ids: `TowerCurLevelRecordChangeNotify` (4645), `TowerFloorRecordChangeNotify` (23941), `TowerTeamSelectReq` (25913), `TowerTeamSelectRsp` (3450), `TowerBuffSelectReq` (705), `TowerBuffSelectRsp` (8282), `TowerSurrenderRsp` (2048), `TowerGetFloorStarRewardReq` (22750), `TowerGetFloorStarRewardRsp` (6516), `TowerEnterLevelRsp` (28131), `TowerLevelStarCondNotify` (27584), `TowerMiddleLevelChangeTeamNotify` (23124). Behaviour: DUN-57, DUN-71, DUN-61, DUN-64.
   - [ ] **In-game:** in the Abyss, pick a team for each half, pick a blessing, clear a chamber and claim a floor star reward; the gate trace shows `TowerTeamSelectReq` (25913), `TowerBuffSelectReq` (705), `TowerEnterLevelRsp` (28131), `TowerLevelStarCondNotify` (27584) and `TowerGetFloorStarRewardReq` (22750), none undecodable.
 - [x] **PRO-261** The rest of the matching messages decode on their 7.2 ids: `PlayerCancelMatchReq` (2937), `PlayerCancelMatchRsp` (28081), `PlayerConfirmMatchRsp` (26126), `PlayerGCGMatchConfirmNotify` (37), `PlayerGCGMatchDismissNotify` (23926), `PlayerGeneralMatchConfirmNotify` (26973), `PlayerGeneralMatchDismissNotify` (26019), `PlayerGetForceQuitBanInfoRsp` (26490), `PlayerMatchStopNotify` (5621), `PlayerMatchSuccNotify` (20579), `PlayerStartMatchRsp` (21663), `PlayerMatchAgreedResultNotify` (23917). Behaviour: FEA-207.

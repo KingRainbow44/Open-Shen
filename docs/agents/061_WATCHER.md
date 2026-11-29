@@ -2768,4 +2768,4 @@ achievements) under the feature each proves:
   (`feat/feature-activity-effigy-slab-settle`, 062): `EFFIGY_CHALLENGE_SCORE` (no params, set to
   the summed daily bests) and `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (p0 the
   activity, p1 its schedule, set to the summed loop dungeon bests), both leaves. The slab's
-  waits on `079#slab-loop-dungeon-finish-challenge` to move on the 7.2 pack. 49 remain.
+  waits on the pack seed of `finishChallengeId` (062) to move on the 7.2 pack. 49 remain.
