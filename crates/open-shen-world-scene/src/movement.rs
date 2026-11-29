@@ -355,6 +355,12 @@ pub(crate) fn on_sync_transform(
     let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
         return InvokeVerdict::Drop;
     };
+    // Official still forwards a bad rotation, it just keeps the old transform.
+    if rot.is_some_and(|rot| !valid_rot(rot)) {
+        return InvokeVerdict::Forward {
+            about: Some(entity),
+        };
+    }
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
         return InvokeVerdict::Drop;
     }
@@ -1375,6 +1381,38 @@ mod tests {
             sent[0].1.invoke_list[0].combat_data.argument(),
             CombatTypeArgument::SYNC_TRANSFORM
         );
+    }
+
+    #[test]
+    fn a_sync_transform_with_an_invalid_rotation_is_forwarded_but_moves_nothing() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let platform = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let id = harness.world.get::<InScene>(platform).unwrap().id.raw();
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::SyncTransform(EvtSyncTransform {
+                entity_pos: Some(to_vector(Vec3::new(0.0, 7.0, 0.0))),
+                entity_rot: Some(to_vector(Vec3::new(0.0, f32::NAN, 0.0))),
+                entity_id: id,
+                ..EvtSyncTransform::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+
+        harness.invoke(harness.owner, msg);
+        assert_eq!(
+            *harness.world.get::<Transform>(platform).unwrap(),
+            Transform::default()
+        );
+        assert_eq!(harness.sent::<CombatInvocationsNotify>().len(), 1);
     }
 
     #[test]
