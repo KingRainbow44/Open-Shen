@@ -734,7 +734,7 @@ pub(crate) fn finish(
     Ok(())
 }
 
-/// Official sends each viewer its own copy once the settle hook filled it; one copy when none is.
+/// Official sends a copy per viewer whenever a hook is set; one copy if the hook fills none.
 fn send_finish(
     world: &mut World,
     settle: &ChallengeSettle,
