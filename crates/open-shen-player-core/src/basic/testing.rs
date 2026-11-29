@@ -35,7 +35,7 @@ use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::avatar::{CostumeId, FlycloakId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
-use crate::intent::{SendOverflowMail, SubmitAudit};
+use crate::intent::{SendMail, SendOverflowMail, SubmitAudit, SubmitRenameAudit};
 use crate::item::Currency;
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -272,6 +272,12 @@ pub(crate) const QUEST_ONLY_RENAME: u32 = 2;
 pub(crate) const RENAME_PRE_QUEST: u32 = 990_501;
 /// Refused for `ITEM_RENAME`.
 pub(crate) const INAPPROPRIATE_NAME: &str = "Jester";
+/// Made up: renames `UNARMED_AVATAR` for one `ORE`, on a row the pack seeded no mails for.
+pub(crate) const UNSEEDED_RENAME: u32 = 3;
+/// `ITEM_RENAME`'s mails, the 3.4 Wanderer row's.
+pub(crate) const AUDIT_FAIL_MAIL: u32 = 90;
+pub(crate) const RESET_MAIL: u32 = 89;
+pub(crate) const IP_RESET_MAIL: u32 = 99;
 /// The 7.2 `needExp` of friendship levels 1 to 10.
 pub(crate) const FETTER_EXP_7_2: [u32; 10] =
     [1000, 1550, 2050, 2600, 3175, 3750, 4350, 4975, 5650, 6325];
@@ -309,6 +315,12 @@ fn quest_finished(world: &World, _: Entity, params: [u32; 2]) -> bool {
 #[derive(Resource, Default)]
 struct Mailed(Vec<SendOverflowMail>);
 
+#[derive(Resource, Default)]
+struct Posted(Vec<SendMail>);
+
+#[derive(Resource, Default)]
+struct RenamesSubmitted(Vec<SubmitRenameAudit>);
+
 const EVENT_LOG: Plugin = Plugin {
     name: "test-event-log",
     api: 1,
@@ -325,6 +337,15 @@ const EVENT_LOG: Plugin = Plugin {
         });
         registrar.on_intent::<SendOverflowMail>(|world, intent| {
             world.get_resource_or_init::<Mailed>().0.push(intent);
+        });
+        registrar.on_intent::<SendMail>(|world, intent| {
+            world.get_resource_or_init::<Posted>().0.push(intent);
+        });
+        registrar.on_intent::<SubmitRenameAudit>(|world, intent| {
+            world
+                .get_resource_or_init::<RenamesSubmitted>()
+                .0
+                .push(intent);
         });
     },
 };
@@ -1057,6 +1078,9 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         related_avatar_id: OTHER_AVATAR,
         rename_item_id: ORE,
         rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
+        audit_fail_mail_id: AUDIT_FAIL_MAIL,
+        reset_mail_id: RESET_MAIL,
+        ip_reset_mail_id: IP_RESET_MAIL,
         ..Default::default()
     };
     let quest_only = AvatarRenameRow {
@@ -1065,7 +1089,14 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
         ..Default::default()
     };
-    vec![item_rename, quest_only]
+    let unseeded = AvatarRenameRow {
+        id: UNSEEDED_RENAME,
+        related_avatar_id: UNARMED_AVATAR,
+        rename_item_id: ORE,
+        rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
+        ..Default::default()
+    };
+    vec![item_rename, quest_only, unseeded]
 }
 
 fn inappropriate_name_rows() -> Vec<AvatarInappropriateNameRow> {
@@ -1737,6 +1768,11 @@ fn const_values() -> ConstValues {
         ),
         row("CONST_VALUE_EXPEDITION_INIT_LIMIT", &["2"]),
         row("CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME", &["5"]),
+        row("CONST_VALUE_AVATAR_RENAME_AUTO_FAIL_HOUR", &["24"]),
+        row(
+            "CONST_VALUE_AVATAR_RENAME_COOL_DOWM",
+            &["1", "1440", "3", "10080", "", ""],
+        ),
     ];
     ConstValues::from_rows("consts", rows).unwrap()
 }
@@ -1867,6 +1903,24 @@ impl Harness {
         self.settle();
         self.world
             .get_resource_mut::<Mailed>()
+            .map(|mut log| std::mem::take(&mut log.0))
+            .unwrap_or_default()
+    }
+
+    /// Settles, then takes every `SendMail` executed so far.
+    pub fn posted(&mut self) -> Vec<SendMail> {
+        self.settle();
+        self.world
+            .get_resource_mut::<Posted>()
+            .map(|mut log| std::mem::take(&mut log.0))
+            .unwrap_or_default()
+    }
+
+    /// Settles, then takes every `SubmitRenameAudit` executed so far.
+    pub fn renames_submitted(&mut self) -> Vec<SubmitRenameAudit> {
+        self.settle();
+        self.world
+            .get_resource_mut::<RenamesSubmitted>()
             .map(|mut log| std::mem::take(&mut log.0))
             .unwrap_or_default()
     }
