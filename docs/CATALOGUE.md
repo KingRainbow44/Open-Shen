@@ -550,7 +550,7 @@ Crates: player-core (`item/stacks.rs`), game (`save/offline.rs`, console `prop`)
 
 - [x] **ACC-106** A charge back past what the player holds becomes debt on the currency (not on resin or Legendary Keys); a player in debt cannot pay with it, and grants repay the debt first; the debt props show it.
   - unit-tested: player-core `a_charge_back_past_zero_becomes_debt`, `a_charge_back_adds_to_what_is_already_owed`, `a_debt_past_u32_max_is_refused_and_changes_nothing`, `resin_and_legendary_keys_cannot_be_charged_back`, `a_player_in_debt_cannot_pay_even_with_the_count_held`, `currency_debt_round_trips_and_drops_a_currency_without_debt`
-  - [ ] **In-game:** holding 160 Primogems, type `prop player_wait_sub_hcoin 50 @<uid>` on stdin, then press Buy in the resin panel; the purchase is refused and the counter still reads 160.
+  - [x] **In-game:** holding 160 Primogems, type `prop player_wait_sub_hcoin 50 @<uid>` on stdin, then press Buy in the resin panel; the purchase is refused and the counter still reads 160.
 
 ### 1.16 Item use and cooldowns
 Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.rs`, `intents.rs`), world-combat. Plans: 055, 032, 043. Milestones: M4, M5.
@@ -3599,7 +3599,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
     `an_unknown_point_or_another_uid_answers_minus_one`
-  - [ ] **In-game:** in scene 3 at group 133217262 (near x -4406, z -3807), step into a region whose
+  - [x] **In-game:** in scene 3 at group 133217262 (near x -4406, z -3807), step into a region whose
     enter action calls `MoveAvatarByPointArray`; the avatar travels the point array facing its way
     and stops at the last point.
 - [x] **WLD-184** Eye point and group vision calls (`SetPlayerEyePoint`, `SetPlayerEyePointStream`,
@@ -7915,7 +7915,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (no handler: one use and no sibling, 059 Progress 11-27)
   - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_END`: `quest accept 7551201 --force @<uid>` (main 75512) with schedule 5328001 past its end in the calendar, then relog; 7551201 finishes at the login refresh.
   - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE`: with activity 5082 open, `quest accept 7051502 --force @<uid>` (main 70515, Evermotion Mechanical Painting: Finale) and play the activity's step that counts key 101; 7051502 finishes.
-  - [ ] **In-game:** `QUEST_CONTENT_ANY_MANUAL_TRANSPORT`: `quest accept 7228722 --force @<uid>` (main 72287, Mushounin) and teleport to any waypoint from the map; the client sends `SceneTransToPointReq` and 7228722 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_ANY_MANUAL_TRANSPORT`: `quest accept 7228722 --force @<uid>` (main 72287, Mushounin) and teleport to any waypoint from the map; the client sends `SceneTransToPointReq` and 7228722 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_AVATAR_CAPTURE_ANIMAL`: `quest accept 7618903 --force @<uid>` (main 76189, Animal Research: Chic Badgers) and capture animal 28021403 with avatar 10000130; 7618903 finishes.
     - blocked: prerequisite (no handler, 059 Progress 11-27)
   - [ ] **In-game:** `QUEST_CONTENT_AVATAR_RENAME_COMPLETE`: `quest accept 303202 --force @<uid>` (main 3032, As Though Morning Dew) and confirm the name in the rename box; the client sends `QuestRenameAvatarReq` with rename id 1 and 303202 finishes.
@@ -9758,7 +9758,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
 - [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
   - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `a_level_up_raises_the_tps_stamina_limit_and_leaves_the_current`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`; player-core `prop_ids_match_the_client_prop_type_numbers`, `a_first_login_starts_tps_stamina_full_at_its_base_limit`, `the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra`, `stamina_rules_read_the_7_2_const_values`
-  - [ ] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
+  - [x] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
     Nod-Krai shrine); cutscene 188 plays, the client gets `OpenStateChangeNotify` with 6013 at 1,
     and waypoint 1708 of scene 3 shows unlocked on the map.
   - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
@@ -12466,7 +12466,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** `give` the three Flamestrider cards (113154 to 113156), build a deck with Mavuika holding them and duel an NPC guest; Soaring Ascent's Technique deals 4 Pyro for a Nightsoul point, Blazing Trail's switches to the next character, turns two dice Omni and keeps your turn, and Full Throttle's has Mavuika prepare on your next turn, adds 2 Omni dice at the next round's start and, used up, draws four cards.
   - [ ] **In-game:** `give` "Humanity's Name" Unfettered (213151), build a deck with Mavuika holding it and duel an NPC guest; played on her it offers the three Flamestrider cards, and the first Technique card you play in a round with her below 2 Nightsoul points raises them by one.
   - [x] **In-game:** type `gcg week 287 @<uid>` (alone, it unlocks at once), challenge weekly guest 287 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 290 @<uid>` (alone, it unlocks at once), challenge weekly guest 290 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 290 @<uid>` (alone, it unlocks at once), challenge weekly guest 290 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 291 @<uid>` (alone, it unlocks at once), challenge weekly guest 291 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 292 @<uid>` (alone, it unlocks at once), challenge weekly guest 292 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 293 @<uid>` (alone, it unlocks at once), challenge weekly guest 293 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
