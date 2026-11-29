@@ -343,8 +343,8 @@ other reference is the method table) and opens it. Every way to the page goes th
   applies its detail at 11 only when present, before the run at 15; 163 reaches the same apply.
   The apply runs the season end (0x149D81A80) when field 1 changes from a non-zero season, so a
   detail naming the current season on every 28867 never fires it. Built (L29-3): 28867 carries
-  the detail (base `RoleCombatScheduleDetail`) with the season at 1 and its end at 15. `SetupView` (0x14B6A64A0)
-  hands the page the detail's bool at 7 (module 0x204).
+  the detail (base `RoleCombatScheduleDetail`) with the season at 1 and its end at 15.
+  `SetupView` (0x14B6A64A0) hands the page the detail's bool at 7 (module 0x204).
 
 Built in the enter page round (`handlers::on_open_page`, a request handler of the plugin):
 
@@ -368,11 +368,11 @@ fn on_open_page(world: &mut World, ctx: &HandlerCtx, req: RoleCombatOpenPageReq)
 - Risks, not checked against a client. 163 is never sent and 28867's season detail (11) carries
   only the season (1) and its end (15), so every other detail-derived field stays 0 (its bool at
   7 is never set). Before L29-3 the reply carried no detail and the page's header read "Time
-  Remaining: This event has finished" (below, open question 30). After a finished run the page cannot be
-  reached for the rest of the season: the run survives login within its season in state
-  `ALL_FINISH`, the book offers its `_InGame` interaction whenever the state is not `NONE`, and
-  only the `NONE` path sends 26752, so a cast pick after a finished run is unreachable from the
-  client.
+  Remaining: This event has finished" (below, open question 30). After a finished run the page
+  cannot be reached for the rest of the season: the run survives login within its season in
+  state `ALL_FINISH`, the book offers its `_InGame` interaction whenever the state is not `NONE`,
+  and only the `NONE` path sends 26752, so a cast pick after a finished run is unreachable from
+  the client.
 - The Events entry needs the 163 notify and a value at 963; it waits on open question 30. 163 is
   not mapped: a minimal 163 would set the client's entry flag with an empty detail, whose 963 of
   0 lists the entry only before parent quest 70676, and nothing the entry opens reaches 26752.
