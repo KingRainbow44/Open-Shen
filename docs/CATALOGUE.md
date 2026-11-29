@@ -717,7 +717,7 @@ Crates: player-core (`avatar/level.rs`), game (seam `equip.rs`). Plans: 056. Mil
   - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as unlocked on the talents page without a relog.
 - [x] **ACC-134** Ascension reward chests (`AvatarPromoteGetRewardReq`) are listed until taken and granted once.
   - unit-tested: player-core `a_promote_reward_is_listed_until_taken_and_granted_once`, `a_level_without_a_reward_and_a_stranger_s_avatar_are_refused`, `the_promote_reward_handler_echoes_the_request_and_names_the_reward_on_success`
-  - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its ascension page; its 7.2 reward is added (reward 900061: Acquaint Fate x1), the chest shows as claimed and stays so after a relog.
+  - [x] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its ascension page; its 7.2 reward is added (reward 900061: Acquaint Fate x1), the chest shows as claimed and stays so after a relog.
 - [x] **ACC-135** Levels 95 and 100 (`AvatarExtraLevelUpgradeReq`): at the top ascension and level 90, Masterless Stella Fortuna raises the level per the 7.2 rows, the level sent by `AvatarPropNotify` only.
   - unit-tested: player-core `an_extra_level_pays_the_row_and_raises_the_level_with_the_props_and_the_event`, `an_extra_level_needs_the_top_promote_row_its_cap_and_a_row_for_the_level`, `an_extra_level_short_of_the_cost_answers_the_cost_retcode`, `the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal`
   - [x] **In-game:** type `tp 2031 230 -686 3 @<uid>` on stdin (scene 3), then send the server contact `prop player_level 50`, `give 104003 420`, `give 202 1000000` three times, then the traveler's ascension materials `give 104101 1`, `give 104102 9`, `give 104103 9`, `give 104104 6`, `give 100024 168`, `give 112005 18`, `give 112006 30` and `give 112007 36`; level and ascend the traveler to 90 at ascension 6. `give 104300 3`; the traveler's level page offers the Masterless Stella Fortuna step for one. Confirm it: the level shows 95 and the attributes page's base HP, ATK and DEF rise. Confirm the next step for two: it shows 100, the max level panel shows, and both hold after a relog.
@@ -2447,7 +2447,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `an_ability_change_filling_a_trans_meter_asks_for_the_transfer`,
     `a_trans_meter_is_never_full_without_a_climate_config`,
     `a_full_trans_meter_that_did_not_change_this_tick_moves_nobody`
-  - [ ] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
+  - [x] **In-game:** with `climate_meter = true`, walk into one of scene 3's trans climate areas
     (climate area 4 or 5, `TransClimate`, or 7, `TsurumiMist`) and stay; once the meter fills the
     player is moved to the nearest unlocked trans point of that area with enter reason 73 (75 in
     area 7), and the meter starts again from empty.
@@ -9787,7 +9787,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
     - blocked: prerequisite (an activity listing watcher 1300126; no 7.2 activity does)
 - [x] **FEA-139** Blossom camps and records are saved on the world owner (`feature-exploration/blossom`).
   - unit-tested: feature-exploration `blossoms_round_trip_without_the_delayed_unloads`, `only_blossoms_area_points_group_links_and_death_zones_belong_to_the_world_owner`
-  - [ ] **In-game:** with a ley line blossom on the map, relog; the blossom shows at the same camp.
+  - [x] **In-game:** with a ley line blossom on the map, relog; the blossom shows at the same camp.
 
 ### 10.10 Offerings and world routines
 Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration.rs`). Plans: 069, 053. Milestone: M8.
@@ -11340,8 +11340,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: feature-activity `chess_exp_levels_up_and_moves_the_reach_level_mission_once_past_p0`, `chess_exp_is_capped_at_the_days_limits_so_far`, `chess_exp_at_the_highest_level_stops_at_its_exp_to_next_and_a_gm_level_clears_it`, `chess_exp_without_an_opening_chess_is_lost`; resources `the_chess_rows_read_their_7_2_shapes`; player-core `classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else`; player-watcher `chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report`
   - partial: built / in official only the chess play's rewards grant item 129, and the play is not built (FEA-345), so `give 129 <n>` is its source on main; the item hint shows the count given, official's the capped count
   - see also: FEA-345, QST-181
-  - [ ] **In-game:** with the 5037 entry of FEA-345's checks begun after today's 04:00 reset, log in and run `give 129 3500`; the next `ActivityInfoNotify` for 5037 shows `chess_info` level 5 and exp 0 (day 1 caps at 3000), and `give 129 100` changes nothing.
-  - [ ] **In-game:** with the 5037 entry begun before yesterday's 04:00 reset and a `battle-pass` calendar entry on schedule 2000, log in and run `give 129 3000`; battle pass mission 75703 (chess level 6) stays open at level 5. `give 129 1000` then shows level 6 and the mission completes.
+  - [x] **In-game:** with the 5037 entry of FEA-345's checks begun after today's 04:00 reset, log in and run `give 129 3500`; the next `ActivityInfoNotify` for 5037 shows `chess_info` level 5 and exp 0 (day 1 caps at 3000), and `give 129 100` changes nothing.
+  - [x] **In-game:** with the 5037 entry begun before yesterday's 04:00 reset and a `battle-pass` calendar entry on schedule 2000, log in and run `give 129 3000`; battle pass mission 75703 (chess level 6) stays open at level 5. `give 129 1000` then shows level 6 and the mission completes.
 - [ ] **FEA-286** The gear kind's quest content caller (`GearActivityFinishPlayPictureReq`, its `quest_state_trigger_id`).
   - blocked: prerequisite (the 7.2 client lacks `GearActivityFinishPlayPictureReq`)
 - [ ] **FEA-346** The gacha activity kind's quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`).
@@ -12565,7 +12565,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 275 @<uid>` (alone, it unlocks at once), challenge weekly guest 275 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 279 @<uid>` (alone, it unlocks at once), challenge weekly guest 279 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 283 @<uid>` (alone, it unlocks at once), challenge weekly guest 283 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 286 @<uid>` (alone, it unlocks at once), challenge weekly guest 286 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 286 @<uid>` (alone, it unlocks at once), challenge weekly guest 286 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** type `gcg week 294 @<uid>` (alone, it unlocks at once), challenge weekly guest 294 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** with the invitation board open (GCG-41's first check) and three Match Invitation Letters (107020), start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
   - [ ] **In-game:** `give` Xilonen, build a deck holding her with a Hydro and a Pyro character and duel an NPC guest; she starts with Source Sample: Geo at 1 stack and the Hydro and Pyro Samples, her Elemental Skill attaches Combat Blading Gear and Nightsoul's Blessing with 1 point and is then greyed out, her Normal Attack deals Geo and fills the points to 2, at the next Round Start the opponent gains Take Extra Geo, Hydro and Pyro DMG and the Gear and Blessing leave, and High-Speed Leap draws three cards.
@@ -12583,13 +12583,13 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** `give` "Humanity's Name" Unfettered (213151), build a deck with Mavuika holding it and duel an NPC guest; played on her it offers the three Flamestrider cards, and the first Technique card you play in a round with her below 2 Nightsoul points raises them by one.
   - [x] **In-game:** type `gcg week 287 @<uid>` (alone, it unlocks at once), challenge weekly guest 287 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 290 @<uid>` (alone, it unlocks at once), challenge weekly guest 290 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 291 @<uid>` (alone, it unlocks at once), challenge weekly guest 291 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 291 @<uid>` (alone, it unlocks at once), challenge weekly guest 291 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 292 @<uid>` (alone, it unlocks at once), challenge weekly guest 292 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 293 @<uid>` (alone, it unlocks at once), challenge weekly guest 293 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 293 @<uid>` (alone, it unlocks at once), challenge weekly guest 293 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 295 @<uid>` (alone, it unlocks at once), challenge weekly guest 295 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 280 @<uid>` (alone, it unlocks at once), challenge weekly guest 280 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 282 @<uid>` (alone, it unlocks at once), challenge weekly guest 282 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 285 @<uid>` (alone, it unlocks at once), challenge weekly guest 285 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 285 @<uid>` (alone, it unlocks at once), challenge weekly guest 285 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 288 @<uid>` (alone, it unlocks at once), challenge weekly guest 288 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 297 @<uid>` (alone, it unlocks at once), challenge weekly guest 297 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** `give` Varka and Dawn's Return (215172), build a deck with Varka holding it and duel an NPC guest; played, Dawn's Return puts Windbound Execution in your hand, and that card played offers Four Winds' Ascension and Azure Devour, the picked one shows as Varka's In Effect status, and as the next round starts one die goes, Varka switches in and uses the prepared skill (6 Anemo, or two hits of 2).
