@@ -267,6 +267,7 @@ pub enum CommandError {
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `randtask` | | `randtask <rand_task_id>` | `command.randtask` | Online | custom | 060, 032 |
 | `dailytask` | | `dailytask set <daily_task_id...>` | `command.dailytask` | Online | custom | 060 |
+| `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
@@ -439,6 +440,14 @@ task <id>`) before anything changes, as is a target in another player's world. I
 the daily tasks of <uid> to <ids>`. Named `set` as requested, since official has no one-step
 form; official `CLEAR`, `REFRESH`, `ADD`, `FINISH`, `ADDSURE`, `ADDPOSSIBLE`, `SETVAR`,
 `RESETVAR`, `SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
+
+`daily refresh` has no official GM twin: 054's `daily::force_refresh` runs the target's daily
+reset now as a crossed boundary does (one `DailyRefresh` with `boundaries` 1, `bought_today`
+cleared, the monthly audit roll, the resin and `ServerTimeNotify` packets, the audit auto pass)
+and saves now's boundary over the one it held, even one on a later day. 054's later clock rule
+still holds such a save at login and at the boundary timer; this is how a tester clears one a
+`time shift` then `time reset` left. It answers `refreshed the day of <uid>; its saved reset was
+at <ms> ms`. Online targets only, as every custom command, since the offline op is not built.
 
 `dungeon <dungeon_id>` is official GM `DUNGEON <id>` (`procDungeon`'s last branch):
 `PlayerDungeonComp::enterDungeon` with point 0 and no level config, so the seam's
@@ -1065,6 +1074,8 @@ feature each proves:
   `week::pin_guests`.
 - [x] `exec.rs`: `unlockmap` emits each point and area event from its own deferred call (the
   full map tripped the settle guard and left achievement 80031 at 0/23); compile and gate.
+- [x] `commands.rs`: the argument test, then the stock `daily refresh` custom command over 054's
+  `daily::force_refresh`.
 
 ## Open questions
 
@@ -1554,3 +1565,9 @@ None.
   - STALE, the 31 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under ACC-209 to ACC-291 and FEA-95, where their state lives (one was ticked here, none
     was run in this task). The list now names the catalogue features per file.
+- [11-29-2026] (12:41:30) On `feat/game-console-daily-refresh`: the stock `daily refresh` custom
+  command over 054's new `daily::force_refresh`, for an account whose saved daily reset sits on a
+  later day (both test accounts, so FEA-151's 20737 never came back). Tests
+  `daily_takes_only_refresh` and player-core's
+  `a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once`, seen failing on
+  `todo!()` stubs first. In-game check under ACC-294, not run.

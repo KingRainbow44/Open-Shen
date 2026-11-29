@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, Recipient, World, send};
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
+use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::scene_progress::relock_points;
@@ -288,6 +289,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(daily_task),
         },
         CommandSpec {
+            name: "daily",
+            aliases: &[],
+            usage: DAILY_USAGE,
+            summary: "run the player's daily reset now, even before a saved reset on a later day",
+            node: Some("command.daily"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(daily),
+        },
+        CommandSpec {
             name: "permission",
             aliases: &["perm"],
             usage: "permission set <account_id> <P,...> | permission replace <FROM> <TO>",
@@ -514,6 +524,27 @@ fn daily_task_arg(args: &[String]) -> Result<Vec<u32>, String> {
     ids.iter()
         .map(|id| id.parse().map_err(|_| usage()))
         .collect()
+}
+
+const DAILY_USAGE: &str = "daily refresh";
+
+/// For a save whose reset a `time shift` then `time reset` left on a later day.
+fn daily(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    daily_arg(args)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
+    let held = force_refresh(world, player).ok_or("no daily reset here")?;
+    Ok(vec![format!(
+        "refreshed the day of {uid}; its saved reset was at {} ms",
+        held.0
+    )])
+}
+
+fn daily_arg(args: &[String]) -> Result<(), String> {
+    match args {
+        [action] if action.eq_ignore_ascii_case("refresh") => Ok(()),
+        _ => Err(format!("usage: {DAILY_USAGE}")),
+    }
 }
 
 /// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
@@ -2315,6 +2346,18 @@ mod tests {
         assert_eq!(parse("SET 43211 43060"), Ok(vec![43211, 43060]));
         let usage = Err(format!("usage: {DAILYTASK_USAGE}"));
         for refused in ["", "set", "add 43211", "set x", "set 43211 -1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn daily_takes_only_refresh() {
+        let parse = |line: &str| daily_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("refresh"), Ok(()));
+        assert_eq!(parse("REFRESH"), Ok(()));
+        let usage = Err(format!("usage: {DAILY_USAGE}"));
+        for refused in ["", "reset", "refresh now"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
