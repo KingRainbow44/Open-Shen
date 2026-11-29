@@ -5992,3 +5992,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Not recovered, the widget `$type` registry (FEA-182, FEA-201's check): no class in the 7.2
     metadata dump and no native string carries any `$type` name, so the registry is filled at run
     time (072).
+- [11-29-2026] (02:07:47) `feat/feature-exploration-city-total-reward` (FEA-315): the 4144 handler
+  (0x14EBAE600) reads the retcode first; on any non-zero one it shows that retcode's text
+  (0x14CD33EA0) and returns, so only a retcode 0 answer adds the id to the taken list and
+  refreshes the red points. Echoing the id on a refusal is harmless.

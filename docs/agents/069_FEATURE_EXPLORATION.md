@@ -670,7 +670,8 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
     `GetCityTribalReputationInfoRsp` (28423: the city's tribe simple infos, the taken total
     reward ids, the city, retcode). A row's claim button sends `TakeCityReputationTotalRewardReq`
     (26462, the city and the row id as `config_id`), answered by `TakeCityReputationTotalRewardRsp`
-    (4144, the same pair and a retcode), on which the client adds the id to its taken list. The
+    (4144, the same pair and a retcode); on retcode 0 the client adds the id to its taken list,
+    on any other it shows the retcode's text and keeps the row as it was (009, 11-29). The
     client shows a row claimable when it is not taken and the city's tribes at their max level
     number at least its `LLJPGFLHBBJ`; the refusal retcodes are server rules
     (`079#tribal-reputation-refusals-and-info-extras`).
@@ -686,9 +687,10 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
     ```
 
     - 5191: own world (`NOT_IN_SELF_SCENE`) and a city with tribe rows (`FAIL` otherwise, as
-      city reputation's info answers a city without a row), then one simple info per tribe of the
-      city (the login notify's brief: tribe, level, `max_level`, `is_open`) and the taken ids of
-      the city's rows. The city is echoed on every answer.
+      city reputation's info answers a city without a row; an agent pick, since 7203
+      `CITY_REPUTATION_NOT_OPEN_TRIBAL` may be official's answer and its request is unrecorded,
+      079), then one simple info per tribe of the city (the login notify's brief: tribe, level,
+      `max_level`, `is_open`) and the taken ids of the city's rows. The city is echoed on every answer.
     - 26462, in this order: own world (`NOT_IN_SELF_SCENE`); a row with that id in that city
       (`FAIL`, official 3.4's answer for a missing level row); not taken
       (`CITY_REPUTATION_TOTAL_REWARD_TAKEN`, 7207); `finish_num(city)` at least the row's
@@ -699,6 +701,9 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
       taken check runs before the reach check, as 3.4's `takeLevelReward`; the reward reason is
       `CITY_REPUTATION_LEVEL` with no item limit, as the tribal level claim (3.4 has no total
       reward to copy).
+    - Not built: a city open check before the row check, as 3.4's `takeLevelReward` runs
+      `checkCityReputationOpen` first. Natlan has no `ReputationCity` row, so that check would
+      refuse every claim with `FAIL`.
     - Not built: a claimable total row on the reputation map (`CITY_REPUTATION_REWARD_TYPE_TOTAL`);
       nothing recovered says the 7.2 client reads it there, and its 4144 handler refreshes the
       city's tribe red points itself (009, 11-29).
@@ -2748,3 +2753,7 @@ None.
   not reach (7208), then pays the row's reward once under `CITY_REPUTATION_LEVEL`. Agent picks:
   the two retcodes, the check order and the reward reason (no 3.4 analogue); `079`'s entry keeps
   the recording that would replace them. In-game check under FEA-315, not run.
+- [11-29-2026] (02:07:47) `feat/feature-exploration-city-total-reward` (FEA-315), review fixes:
+  the 7.2 client's 4144 handler marks a row taken only on retcode 0 (009), so the claim's refusals
+  keep echoing the id. 5191 keeps `FAIL` for a city with no tribe rows and 26462 runs no city open
+  check (Natlan has no `ReputationCity` row); both recorded under "The total reward, built".
