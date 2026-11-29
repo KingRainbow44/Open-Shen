@@ -669,6 +669,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   same entity kind (for example ore vein 70520001) across one server day, counting the breaks
   whose `DropHintNotify` (down, 24196) still names items; the count where drops stop is the row's
   value, and none stopping by a few hundred means the const.
+- `[11-29-2026]` 055: the server reads each `Server/DropSubfield.json` row's optional
+  `sourceType`, official `DropSubfieldExcelConfig`'s item limit type (one-off or daily subfield
+  drop), which the subfield's drop counts under (ACC-101); the 7.2.0 pack's rows lack it, so those
+  drops count under none. No packet carries a limit type: the column is filled from the official
+  rows of the subfield ids, and a subfield newer than them stays untyped.
 
 ### Drop landing and spread constants
 

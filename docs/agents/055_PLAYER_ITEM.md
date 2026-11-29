@@ -581,9 +581,25 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   counted, none forbidden) and grants them whole, so nothing that passed the claim's check is
   lost (065, 036). The dungeon and tower first pass rewards and the rename audit fail's fallback
   pass theirs to `grant_or_mail`.
+- Every drop roll goes through `roll_drop(world, player, drop, count, level, limit)`, official
+  `DropUtils::dropItems`: 017's `drop::roll`, then `limit_drop(world, player, items, limit)`,
+  official `checkOutputLimitAndModifyItemParamsOnDrop`: the record is refreshed, each line of the
+  merged roll is checked alone against it and a forbidden one is left out of the drop, and
+  nothing is counted (official counts only in the grant's filter above). A capped line is never
+  dropped: no trifle and no bag line for it, the rest of the roll lands as before, and a strict
+  bag check after the roll no longer sees it, so it no longer refuses the roll with 649. Each
+  caller passes the limit type it grants under, as each official caller builds one reason for
+  its `dropItems` and its grant. A trifle that dropped while under its cap still meets the grant's
+  filter at its pickup, so one picked up after the cap filled is lost then.
+- The gacha token items pass `limit_drop` under `GACHA_TOKEN_DROP` (20) before their grant, as
+  official `doGacha` rolls the token drop under it and grants under the pull's own reason: the
+  type filters and never counts, and `token_item_list` lists what is left. Here the tokens come
+  from `Server/GachaTokenDrop` rows, not a drop roll (063).
 - Not built: official's forbid-all switch `CONST_VALUE_OUTPUT_LIMIT_SWITCH` (empty in 7.2, so
   off) with the zero caps `isAllowUnspecifiedItemLimit` gives unlisted sources under it, the drop
-  time filter (`checkOutputLimitAndModifyItemParamsOnDrop`), the alerts and their white lists, and
+  row counts `checkAndRecordBeforeDrop` keeps (`everydayLimit`, `historyLimit`,
+  `activityLimit`), the total obtain count both filters start with
+  (`checkAndModifyTotalObtainCountAndModifyItemCount`), the alerts and their white lists, and
   official's per-source output control counts (`OutputControlLimitData`'s count columns).
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
@@ -611,9 +627,8 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   runtime `drop_tag_` are not built.
 - A drop carries its limit type to the ground (`DropOrigin::item_limit`, `Trifle::item_limit`, as
   official `TrifleParam` copies the drop's `ActionReason`): its bag lines grant under it at once,
-  a trifle's pickup under it. Official also counts the whole roll at the drop
-  (`checkOutputLimitAndModifyItemParamsOnDrop`, not built), so here a trifle counts once, at its
-  pickup.
+  a trifle's pickup under it. The drop itself only filters (`limit_drop`, above), so a trifle
+  counts once, at its pickup, as official.
 - Constant types, as official: dungeon reward statues (`StatueComp`) `NORMAL_DUNGEON` (27); city
   level rewards and the crystal return (the Statue of The Seven) `CITY_UPGRADE` (4); investigation
   and investigation target rewards `INVESTIGATION` (7); achievement rewards `ACHIEVEMENT_REWARD`
@@ -644,17 +659,32 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   (44), as official `isIdEntranceFloor` picks; tree wood `HIT_TREE_DROP` (1501), fishing
   `FISH_REWARD` (2102), the capture widget's grant `CAPTURE_REWARD` (2300). Item mails carry their
   sender's pair (065).
-- Still none, though built here: gadget death drops and the general reward gadget (official
-  `getGadgetItemLimitType` too), subfield drops (the subfield row's), the card game challenge
-  reward (official picks `GCG_CHALLENGE_REWARD` or the repeatable one by `isRepeatableLevel`,
-  not built), a captured animal's trifles (the capture row's type per item, unrecovered) and
-  tribal reputation rewards (post-3.4, no official type). The gacha token drop is typed only at
-  the roll (`GACHA_TOKEN_DROP`), which is the drop time count, not built; the pulls themselves
-  are `UNLIMITED`. Official's other typed sources are not built here: unlock point and player
-  level limit up rewards, recharge card purchases, the sign in bonus activity, rebate, birthday
-  and share rewards, reunion, home plant and fetter collects, the client trivial entity hit
-  (`DAILY_SUBFIELD_DROP`), tower commemorative rewards and the event activities without a grant
-  here.
+- Gadget death drops: official `Gadget::dropDie` under `GADGET_DIE` with
+  `getGadgetItemLimitType`, resolved at spawn as for chests (`item_limit::gadget_limit`, kept on
+  `DieDrop::item_limit`, on `GadgetDied::item_limit`): the script's `drop_tag` row's `sourceType`
+  at the script level, else the scene's by the script's `isOneoff`. Only a script gadget has a
+  `drop_id`, so no quest or console gadget drops on its death.
+- The general reward gadget: its creator's type, official `GroupGadgetGeneralRewardParam`'s
+  `item_limit_type` (`GeneralReward::item_limit`), not `getGadgetItemLimitType`: Aster mid
+  rewards `ACTIVITY_ASTER_DROP` (85), slab camps `ACTIVITY_CHANNELLER_SLAB` (1503), treasure map
+  spots `ACTIVITY_TREASURE_MAP_REWARD` (95). The take checks, grants and rolls its drops under
+  `TAKE_GENERAL_REWARD` with it, and its drops carry it to the ground. Official's scene play
+  battle creator (`getGeneralRewardItemLimitType`) is not built: no 7.2 player starts a battle.
+- Subfield drops: the subfield row's `sourceType` (official `findSubfieldDropIdAndItemLimit`,
+  `DropSubfieldExcelConfig`'s item limit column, read from `Server/DropSubfield`), under
+  `SUBFIELD_DROP`; the 7.2.0 pack's rows lack it, so none until the pack carries it (079
+  "Subfield drops").
+- The card game challenge reward: `GCG_CHALLENGE_REWARD` (3303), or
+  `GCG_REPEATABLE_CHALLENGE_REWARD` (3304) for a level some `GcgWeekLevel` row's `levelCondList`
+  names (official `isRepeatableLevel`, its `repeatable_level_set_`), under `GCG_CHALLENGE_FINISH`.
+  Official picks by the level's group redirect (`getGroupRedirectLevelId`), which is not built
+  here, so by the settled level, the one its rewards are read from.
+- Still none, though built here: a captured animal's trifles (the capture row's type per item,
+  unrecovered) and tribal reputation rewards (post-3.4, no official type). Official's other typed
+  sources are not built here: unlock point and player level limit up rewards, recharge card
+  purchases, the sign in bonus activity, rebate, birthday and share rewards, reunion, home plant
+  and fetter collects, the client trivial entity hit (`DAILY_SUBFIELD_DROP`), tower commemorative
+  rewards and the event activities without a grant here.
 
 ### Store notifies and their order (`notify.rs`)
 
@@ -2096,3 +2126,11 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   (only 7 and 1512 forbid), so every new type only counts, and the ticked in-game checks over
   these paths (common, boss and co-op chests among them) stay ticked: nothing the client sees
   changed.
+- [11-29-2026] ACC-101 leftovers (`feat/player-item-limit-drops`): every drop roll goes through
+  `roll_drop`, which leaves out a line past twice its cap on a forbidding row and counts nothing,
+  as official `dropItems` (the gacha tokens through `limit_drop` under `GACHA_TOKEN_DROP`);
+  gadget death drops, the general reward gadget, subfield drops and the card game challenge
+  reward pass their official 3.4 types (the sources bullets above). Official counts nothing at
+  the drop, so the brief's drop time count is the filter alone. The general reward's type is its
+  creator's, not `getGadgetItemLimitType`. Tests were seen failing on `todo!()` stubs or the old
+  behaviour first. In-game checks under ACC-101, not run.

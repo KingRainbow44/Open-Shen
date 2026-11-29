@@ -527,6 +527,10 @@ NPC duel (world, boss, character, quest, guide levels):
    restart). A settle that does not match is still applied (rewards, unlocks, proficiency),
    since multi is the authority and the offline op queue makes it exactly once, and logged at
    `debug!`, but sends no `GCGSettleNotify` and keeps `GcgActiveDuel` and the link.
+   The challenge rewards are granted under `GCG_CHALLENGE_FINISH` with official
+   `grantLevelChallengeReward`'s item limit type: `GCG_REPEATABLE_CHALLENGE_REWARD` (3304) for a
+   level some `GcgWeekLevel` row's `levelCondList` names (`isRepeatableLevel`), else
+   `GCG_CHALLENGE_REWARD` (3303), by the settled level (`challenge::reward_limit`; 055).
    The forbidden challenges are official `getUnfinishedCanTakeRewardChallengeSet`'s exceeded
    set, built at the start as official `fillGCGDuelExtra`: `start_duel` puts each unfinished
    challenge of the level whose reward `loose_exceeded` refuses (a reward id the pack lacks is
