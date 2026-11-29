@@ -30,7 +30,7 @@ pub struct TimerView {
     pub deadline: DuelTime,
 }
 
-/// What `GCGDuel` needs for one viewer: every card outside the decks, both fields, the waits.
+/// What `GCGDuel` needs for one viewer: cards in hand, in play or on offer, both fields, waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuelView {
     pub viewer: Controller,
@@ -46,10 +46,18 @@ pub struct DuelView {
 
 impl Duel {
     pub fn view(&self, viewer: Controller) -> DuelView {
+        let offered = match &self.awaiting {
+            Awaiting::Discover { offered, .. } => offered.as_slice(),
+            _ => &[],
+        };
         let cards = self
             .cards
             .values()
-            .filter(|card| card.zone != Zone::Deck && card.zone != Zone::Removed)
+            .filter(|card| match card.zone {
+                Zone::Deck => false,
+                Zone::Removed => offered.contains(&card.guid),
+                _ => true,
+            })
             .map(|card| redact(self.snapshot(card.guid), viewer))
             .collect();
         let timers = Controller::ALL
@@ -273,8 +281,8 @@ mod tests {
         assert_eq!(duel.render(&henshin, Controller::B), henshin);
     }
 
-    #[test]
-    fn a_discover_offer_and_its_pick_show_only_to_the_picker() {
+    /// A's two-card `Discover` event played and waiting on the pick, with the packs so far.
+    fn pending_discover() -> (CardCatalog, Duel, Vec<Pack>, Vec<CardGuid>) {
         let (event, offers) = (900_020, [900_021, 900_022]);
         let body = r#""on_use": [{"type": "Discover", "cards": [900021, 900022],
             "offer": 2, "place": {"type": "Hand"}}]"#;
@@ -284,6 +292,7 @@ mod tests {
                 catalog.card(offer, GcgCardType::Event, &[], &[])
             });
         let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 1);
         let card = duel.add_card(CardId(event), Controller::A, Zone::Hand);
@@ -294,10 +303,18 @@ mod tests {
             targets: Vec::new(),
             replace: None,
         };
-        let mut packs = duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let packs = duel.apply(&catalog, Controller::A, play, T0).unwrap();
+
         let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
             panic!("no discover wait: {:?}", duel.awaiting());
         };
+
+        (catalog, duel, packs, offered)
+    }
+
+    #[test]
+    fn a_discover_offer_and_its_pick_show_only_to_the_picker() {
+        let (catalog, mut duel, mut packs, offered) = pending_discover();
         let pick = Operation::Discover { card: offered[0] };
         packs.extend(duel.apply(&catalog, Controller::A, pick, T0).unwrap());
 
@@ -325,6 +342,31 @@ mod tests {
             seen_by_a
                 .iter()
                 .all(|card| card.id != CardId(0) && card.show)
+        );
+    }
+
+    #[test]
+    fn a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent() {
+        let (_, duel, _, offered) = pending_discover();
+
+        let removed = |view: &DuelView| -> Vec<CardSnapshot> {
+            view.cards
+                .iter()
+                .filter(|card| card.zone == Zone::Removed)
+                .cloned()
+                .collect()
+        };
+        let picker = removed(&duel.view(Controller::A));
+        let opponent = removed(&duel.view(Controller::B));
+
+        let guids = |cards: &[CardSnapshot]| cards.iter().map(|card| card.guid).collect::<Vec<_>>();
+        assert_eq!(guids(&picker), offered);
+        assert_eq!(guids(&opponent), offered);
+        assert!(picker.iter().all(|card| card.id != CardId(0) && card.show));
+        assert!(
+            opponent
+                .iter()
+                .all(|card| card.id == CardId(0) && !card.show)
         );
     }
 
