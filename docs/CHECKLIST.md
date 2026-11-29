@@ -642,6 +642,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks the three Sea Lamp requests): PRO-174
 - [ ] prerequisite (the 7.2 client never sent 6391 in any recorded session): PRO-50 (test)
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
+- [ ] prerequisite (the Theater's enter page request 26752, its reply 28867 and the season detail notify 163 mapped in the protocol, 082 "Reaching the enter page"): FUT-11 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block, scene play battles): MP-7

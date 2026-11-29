@@ -5996,3 +5996,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   (0x14EBAE600) reads the retcode first; on any non-zero one it shows that retcode's text
   (0x14CD33EA0) and returns, so only a retcode 0 answer adds the id to the taken list and
   refreshes the red points. Echoing the id on a refusal is harmless.
+- [11-29-2026] (03:20:47) `feat/feature-role-combat-entry-path` (plan 082, FUT-11), recovered and
+  not mapped (the round was not cleared to change the protocol repository): 26752
+  `APIGMAFAIEL` (bool at 1, writer 0x148CDE720) is answered by 28867 `MKGEEABCKKJ` (retcode 12,
+  `RoleCombatData` 15, the season detail `JAPEBHGGEMD` 11; parser 0x14795C400), paired by the
+  continuation the sender keeps and only the 28867 handler runs; 163 `GDCFHAKONGE` carries the
+  same detail at 8 (parser 0x14A6B0660). The detail's field numbers are in 082 "Reaching the enter
+  page"; their meanings are not recovered.

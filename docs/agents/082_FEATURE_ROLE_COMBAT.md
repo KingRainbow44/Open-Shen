@@ -242,6 +242,84 @@ Other 7.2 values the build needs: watcher triggers 4706 to 4714 and 6001
 item limits 4700, 4705 and 5605, action reasons 117, 118 and 131, dungeons 149 to 151 (scenes
 48001 to 48003, type `DUNGEON_ROLE_COMBAT`, single player only).
 
+### Reaching the enter page
+
+Recovered statically for the entry path round (FUT-11: the lead could not start a run, since the
+lounge spawns nothing and the Events page lists no Theater entry). The enter page
+(`MonoRoleCombatEnterPage`, its context `LMKEFOBMLLB`) is built in one place only: the 28867
+handler (`MKGEEABCKKJ`, 0x149D77A90) inlines the context's constructor (0x14B6A5250, whose only
+other reference is the method table) and opens it. Every way to the page goes through 28867.
+
+- **The page request, 26752.** `APIGMAFAIEL` (cmd id getter 0x148CDE8D0) carries one bool at 1
+  (writer 0x148CDE720, tag 8). Its only sender (`KNHOHKIKNEC.PMAHAAPMPAF`, 0x149D7E5A0) keeps the
+  caller's continuation at the module's 0x90, and only the 28867 handler runs it, so 28867
+  answers 26752. The sender's one caller (0x150F02A30) is a hook of the `UI_TRIGGER` interaction
+  dispatcher (0x150EF6610) the stage quit uses too. It sends, always with the bool set, only
+  while the player stands in a `DUNGEON_ROLE_COMBAT_REST` dungeon (dungeon type 84: the lounge,
+  156) and the module's run state (0x1B4) is `NONE`, after pointing at the lounge gadget
+  `CONST_VALUE_ROLE_COMBAT_GADGET_PARAM` names first (70350506) when the scene holds it.
+- **The reply, 28867.** Its parser (0x14795C400) reads the retcode at 12 (tag 96), the run
+  (`DEOJOFKEACJ`) at 15 (tag 122) and the season detail (`JAPEBHGGEMD`) at 11 (tag 90). A
+  non-zero retcode shows its text and finishes the interaction. Retcode 0 applies the detail (when
+  present) and the run as 312 does, then opens the page only if the player is still in the lounge
+  and the applied run's state is `NONE`: a reply carrying a run already going opens nothing.
+- **What sends 26752.** The 7.2 config of gadget 70350506 (`..._RoleCombat_MagicBook_01`) offers,
+  while no run is going (`ROLE_COMBAT_IN_GAME` not met), an interaction whose touch pushes
+  `UI/open_RoleCombat_MagicBook`, and with a run going `..._MagicBook_InGame` instead. The
+  interaction configs are client assets the pack lacks and the 7.2 binary keeps no string
+  literals, so that `UI/open_RoleCombat_MagicBook` is the trigger reaching 0x150F02A30 is read
+  from the sender's book lookup and run-state gate, not from the config. The book belongs to the
+  lounge's group 248000001 (`CONST_VALUE_ROLE_COMBAT_DUNGEON_PARAM`: 156, 248000001), which the
+  pack lacks (`079#imaginarium-theater-acts-and-scenes`), with the team editor 70350507
+  (`UI/open_RoleCombat_EditTeam`), the fortune teller 70350505 and the phonograph 70350504. The
+  lounge's scene points are a `RoleCombat` dungeon entry without a gadget (point 1) and the
+  record book building (point 3); neither opens the page.
+- **The entrance.** Scene 1004's point 2 is a `RoleCombat` dungeon entry into 156 with gadget
+  70350510 (`UI/open_RoleCombat_Entry`, shown on `ROLE_COMBAT_OPEN` and `SINGLE`): it enters the
+  lounge, not the page. Scene 3's point 1218 is the Theater's map marker, with its interaction
+  disabled. `CONST_VALUE_ROLE_COMBAT_POINT` (1004 2, 48000 2) names both points the client uses.
+- **The Events entry.** The Theater's entry is the client's own: entry 6007 of
+  `NewActivityEntryConfigData` (`NEW_ACTIVITY_ROLE_COMBAT_RESET`, 4704), added by the activity
+  module (`FAGDKPJILCF.CMKLAAPJHKE`, 0x14997C590) without any `ActivityInfo` or activity row. It
+  is reevaluated on the season detail notify 163 (`GDCFHAKONGE`, cmd id getter 0x14A6B0530, the
+  detail at 8, tag 66; handler 0x149D77CA0, the only writer of the module's flag at 0x19A), on
+  parent quest changes and from 0x14997FB20. It needs player level 35 and parent quest 70045
+  finished (`CONST_VALUE_ROLE_COMBAT_OPEN_LIMIT`) and the 163 flag. Then, with parent quest 70676
+  (`_PRE_LIMIT`'s first value) unfinished, the entry is listed; with it finished, only while the
+  server time is past the detail's uint32 at 963 by at most 7 days
+  (`CONST_VALUE_ROLE_COMBAT_RESET_PARAM`), and removed otherwise. Since 4700 opens inside 70676,
+  a player who can pick a cast sees the entry only in that window. Its sub page (`OCNPGOPEEKC`,
+  `MonoActivityRoleCombatResetSubPage`) shows the opening cast, elements and rewards from the
+  client tables with the detail's 915 and 554; which of its handlers the goto button runs is not
+  settled (open question 30), but none of them reaches 26752, so the entry cannot open the page.
+- **The season detail (`JAPEBHGGEMD`).** Parser 0x14C002D00. uint32 at 1 (compared with the
+  module's copy at 0x1CC; a change resets the client's per-season local save, so likely the
+  season), 2, 3, 5, 6, 8 to 11, 15, 33, 162, 229, 554, 786, 915, 963 (kept as a time, the Events
+  window above), 1054, 1354 and 1814; bools at 7 (handed to the enter page), 1014, 1103 and 1573;
+  repeated uint32 at 13, 14, 226, 1147, 1410, 1419, 1483, 1777, 1952 and 2041; repeated messages
+  at 78, 276, 335 and 908; a message at 12. What each holds is not recovered (open question 29).
+
+Design for the round that maps them (not built: this round was not cleared to change the
+protocol repository, and the build needs it):
+
+```rust
+/// 26752: answered by 28867; the request's bool is ignored (open question 28).
+fn on_open_page(world: &mut World, player: Entity, req: RoleCombatOpenPageReq)
+    -> RoleCombatOpenPageRsp;
+```
+
+- Protocol: base `RoleCombatOpenPageReq` (bool `flag`) and `RoleCombatOpenPageRsp` (`retcode`,
+  `data` a `RoleCombatData`), v72 on 26752 (`flag` 1) and 28867 (`retcode` 12, `data` 15); the
+  detail at 11 stays unmapped. Goldens for both.
+- Behaviour: `OPEN_STATE_NOT_OPEN` while 4700 is closed, `ROLE_COMBAT_SCHEDULE_NOT_MEET`
+  without a current season, as the cast pick and `act_dungeon` refuse (agent pick, open question
+  31); otherwise `SUCC` with the current run, the empty run with state `NONE` when none is going,
+  as 312 carries. No 312 follows: nothing changed.
+- Tests through the registry: a valid request answers `SUCC` with the empty run, a run going is
+  carried as it stands, a closed open state and no current season answer their retcodes. In-game:
+  FUT-11, the book spawned by hand in the lounge, since its group is missing.
+- The Events entry needs the 163 notify and a value at 963; it waits on open question 29.
+
 ## Client tables
 
 Every table below is in the 7.2 pack. Most columns are obfuscated; the reading is from values.
@@ -757,7 +835,9 @@ the cast pick check expects 5533 `SUCC` after 312 and the team confirm page movi
 refused pick's popup. From the overlay round (blocked: server data,
 `079#imaginarium-theater-acts-and-scenes`): on a pack carrying `Server/RoleCombatActRoll.json`
 rows for the season, the page shows each act's rolled level after the cast pick and the act
-entered is that level's.
+entered is that level's. From the entry path round (blocked: 26752 and 28867 unmapped): in the
+lounge with the book spawned by hand, touching it opens the enter page. The Events entry gets no
+check yet: it needs 163 (open question 29).
 
 ## Open questions
 
@@ -901,6 +981,22 @@ entered is that level's.
     enum (`MKKPIGMAKGA`). How a target's progress reaches the client is not recovered: no
     Theater message names a target. The act's `[]uint32` at 6 is the likely carrier and
     unproven. Not built.
+28. Open (entry path): what 26752's bool means. Its one sender always sets it, so the client
+    gives no second value to compare; the design ignores it.
+29. Open (entry path): what the season detail's fields hold, above all 1 (likely the season) and
+    963 (a time the Events entry is listed for 7 days after; the season's opening is the likely
+    reading), and when official sends 163. Neither 163 nor any detail field is built until a
+    recording of an official 163 settles them. Without 163 no player sees the entry, and with an
+    empty detail a player past parent quest 70676 would not either.
+30. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
+    delegates whose targets are filled at run time. Live trace wanted: hook `OCNPGOPEEKC`'s
+    `HFFPFDFELOJ`, `DPOMGAONAPG`, `PEHIGEANNNJ`, `NMGFAGGJGAE`, `GKAFGGMLNJB` and `IEEBOHKKCDJ`
+    (0x14E8ECD70, 0x14E8ECE50, 0x14E8ECEA0, 0x14E8EE970, 0x14E8EE9D0, 0x14E8EC850) with `stack`
+    4, open the Theater's Events entry (listed only once 163 is sent) and press goto; the hook
+    that fires, and what it calls, names it.
+31. Agent pick (entry path): 26752 is refused with `OPEN_STATE_NOT_OPEN` while 4700 is closed and
+    `ROLE_COMBAT_SCHEDULE_NOT_MEET` without a current season, as the cast pick; official's checks
+    are not recovered.
 
 ## Follow-ups
 
@@ -1024,3 +1120,9 @@ entered is that level's.
 - [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`: an act with
   no `RoleCombatAct` or `RoleCombatActRoll` row of the run's season takes the `scheduleId` 0 rows,
   a difficulty two seasons share (q331 assumed).
+- [11-29-2026] (03:20:47) Entry path recovery on `feat/feature-role-combat-entry-path`, static
+  reads of the 7.2 client (see "Reaching the enter page"): the enter page opens only from 28867,
+  which answers 26752, sent by a `UI_TRIGGER` hook only inside the lounge with no run going,
+  from the lounge's book 70350506 (its group 248000001 is missing, 079); the Events entry 6007 is
+  the client's own, listed after the detail notify 163 (open questions 28 to 31). Nothing built:
+  the three messages need a protocol change this round was not cleared for.
