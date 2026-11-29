@@ -3661,6 +3661,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   tribe's bounty count, donations and refresh time across a week give what each one counts.
 - **Recoverable:** partial (a refusal no recorded action provokes stays unknown).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-tribal-reputation`.
+- `[11-29-2026]` The Natlan total reward claim is mapped (`TakeCityReputationTotalRewardReq`
+  26462, `Rsp` 4144) with the city info it reads (`GetCityTribalReputationInfoReq` 5191, `Rsp`
+  28423). Which retcodes official answers a claim not yet reached or already taken is a server
+  rule too: record 4144 after a claim of each kind beside 28423's taken list.
 
 ### Distance check const slot order
 
@@ -4124,6 +4128,23 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   whether deleting a saved slot touches the author's record. One recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-28-2026]` plan 075, `feat/feature-home-answered-decisions`.
+
+### Eye point region ids
+
+- **Plans:** `040_WORLD_SCENE_AOI.md` (`open-shen-world-scene` `aoi/eye.rs`), `009_PROTO_V72.md`
+  (the v72 map of `PlayerEyePointStateNotify`).
+- **Missing:** which of `PlayerEyePointStateNotify`'s two unmapped 7.2 uint32s, 13 and 14, is
+  `region_config_id` and which `region_group_id`. Open Shen leaves both out of the 7.2 notify.
+- **Why server-side:** the 7.2 client stores both and never reads either (009, 11-27 and 11-29
+  entries), so nothing in it orders them; only a notify the official server sent shows which
+  number carries which id.
+- **Packets:**
+  - `PlayerEyePointStateNotify` (down, 28986): entering a group region whose script sets a player
+    eye point (a camera-led puzzle), in a group whose id and region config id differ in value.
+- **Derivation:** the value at 13 or 14 equal to the region's config id in the group's script is
+  `region_config_id`, the one equal to the group id `region_group_id`; one recording settles it.
+- **Recoverable:** full.
+- **Recorded:** `[11-29-2026]` plan 009, `docs/proto-v72-recovery-batch-11-29`.
 
 ### Slab loop dungeon finish challenge
 

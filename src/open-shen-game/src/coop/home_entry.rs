@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::{
     Component, Entity, GameData, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock,
     World, WorldKind, WorldOwner, send,
 };
+use open_shen_feature_home::blueprint::FriendCopyOption;
 use open_shen_feature_home::{EnterHome, EnterTarget};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_proto::game::{FriendEnterHomeOption, TryEnterHomeRsp};
@@ -301,6 +302,8 @@ fn facts_to_wire(facts: &OwnerFacts) -> HomeOwnerFacts {
         bgms: unlocks.bgms.iter().copied().collect(),
         nickname: facts.nickname.clone(),
         enter_option: facts.enter_option,
+        allow_friend_copy: facts.blueprint_option.allow_copy,
+        need_owner_confirm: facts.blueprint_option.owner_confirms,
         ..HomeOwnerFacts::default()
     }
 }
@@ -322,6 +325,10 @@ fn facts_from_wire(wire: HomeOwnerFacts) -> OwnerFacts {
         unlocks,
         nickname: wire.nickname,
         enter_option: wire.enter_option,
+        blueprint_option: FriendCopyOption {
+            allow_copy: wire.allow_friend_copy,
+            owner_confirms: wire.need_owner_confirm,
+        },
     }
 }
 
@@ -1238,6 +1245,10 @@ mod tests {
             },
             nickname: "Owner".to_owned(),
             enter_option: FriendEnterHomeOption::REFUSE.0 as u32,
+            blueprint_option: FriendCopyOption {
+                allow_copy: true,
+                owner_confirms: true,
+            },
         };
         let targets = [
             EnterTarget::Default,

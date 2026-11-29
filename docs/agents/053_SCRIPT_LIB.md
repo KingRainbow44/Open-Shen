@@ -1602,8 +1602,9 @@ The reminders (core `fns/client.rs`, the stateless client notifies):
   handler of 4838 shows a reminder, the opposite of stopping one, so `StopReminder` must not send
   it to a 7.2 client until 009's open question on 4838 is settled. The
   `SetLimitOptimizationNotify` one, picked by shape alone, is unconfirmed: 7.0 sent it at command
-  21715 with `is_active` at 10,
-  and no 7.2 handler or class name ties either reading to the 7.2 message (Open questions).
+  21715 with `is_active` at 10.
+  Neither message has a 7.2 command at all (009, 11-29 entry), so nothing could carry either to
+  a 7.2 client (Open questions).
   Their catalogue fallback is -1 (2026-11-21), official's failure, so a call reads no success
   that nothing delivered.
 
@@ -3284,6 +3285,13 @@ the feature each proves:
 
 ## Open questions
 
+- `StopReminder` and `SetLimitOptimization` again: the 7.2 client has no command for either
+  message (009, 11-29 entry: both 7.2 classes have no cmd id and their handlers are unreachable,
+  and the cmd-less reminder class shows a reminder rather than stopping one). The 11-23 answer
+  left both unbound while a stop notify might still turn up. Bind them now as official's return
+  values with nothing sent on 7.2 (0, and -1 for `SetLimitOptimization` without the uid in the
+  scene), or keep them unbound with their -1 stubs? Agent recommendation: bind them, since no 7.2
+  message exists to wait for. Nothing changes until answered.
 - Answered (human, 11-19-2026): `CreateMonster` truncates a fractional `delay_time` toward zero,
   as built (47 call sites in 7.1-era scripts, such as 0.5 and 1.5 in group 133002115).
 - Answered (human, 11-26-2026): `GetConfigIdByEntityId` answers 0 for a missing entity, as
@@ -4333,3 +4341,7 @@ the feature each proves:
     1032's `unlock_input` is WLD-173's, still open there and not run here.
   - STALE, removed: the plan-wide "Full gate" task; every change merged to main runs the gate
     (AGENTS.md), so it marks nothing left to build.
+- [11-29-2026] (01:28:00) `docs/proto-v72-recovery-batch-11-29` (WLD-160, WLD-365): static
+  analysis finds no 7.2 command for `StopReminderNotify` or `SetLimitOptimizationNotify` (009,
+  11-29 entry); asked under Open questions whether to bind both with nothing sent. Both stay
+  unbound with their -1 stubs.

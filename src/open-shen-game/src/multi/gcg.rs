@@ -659,6 +659,7 @@ mod tests {
             dungeon_id: DungeonId(2162),
             point_id: PointId(0),
             forbid_finish_challenges: vec![ChallengeId(13)],
+            pve: None,
         }
     }
 

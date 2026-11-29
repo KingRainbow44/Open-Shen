@@ -78,6 +78,8 @@ message HomeOwnerFacts {
   repeated uint32 bgms = 6;
   string nickname = 7;
   uint32 enter_option = 8;               // the client's FriendEnterHomeOption value
+  bool allow_friend_copy = 9;            // the blueprint friend option
+  bool need_owner_confirm = 10;
 }
 
 // Visitor's game to the home's game; the client's `TryEnterHomeReq` is a different message.

@@ -248,7 +248,12 @@ and info hooks, and the moderation callout.
   075's `on_spot_rolled`) and the current realm's
   `HomeComfortInfoNotify`, between 075's comp info and the rest of its notifies; it registers
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`,
-  and the multi glue's `BlueprintCall` executor (`multi/blueprint.rs`).
+  and the multi glue's `BlueprintCall` executor (`multi/blueprint.rs`); 075's `AwayOwnerCall`
+  executor (the copy apply to an owner outside its home, through the locator to the owner's
+  world here, else `owner_unreachable`, and the run-out reason by whether the owner is online
+  here) and `PlayerApplyCreateBlueprintResultReq` (075's `on_apply_result` in the own home, else
+  relayed into the owner's home with `on_apply_result_away` and its reply sent back, `FAIL` with
+  no home of the owner here).
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (the blocks the 7.2 client leaves out kept as they are, then
   052's `check_update` with the owner's furniture, avatars, suites, bgms, open state and granted blocks,
@@ -260,12 +265,14 @@ and info hooks, and the moderation callout.
   then 075's `HomeBlueprintInfoNotify`), `HomePreviewBlueprintReq` (075's `blueprint::preview`
   with 052's edit mode, the current realm and its unlocked exterior blocks, and the scene the
   player stands in),
-  `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
+  `HomeCreateBlueprintReq` (075's `blueprint::on_create` with 052's current realm and room and
+  the owner card's nickname), `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
   `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
   notify on a player's first home scene of the world (the owner's home open state and
   `OwnerFacts` applied first), the basic info alone on each later home scene entry (the 7.2
   client asks for the scene's arrangement on it) and both after a room change. `OwnerFacts`,
-  `owner_facts` and `apply_owner_facts`: unlocks, friend option and nickname, and for a home
+  `owner_facts` and `apply_owner_facts`: unlocks, friend option, nickname and the blueprint
+  friend option (075's `keep_home_option`), and for a home
   without a realm the owner's current realm (else the first) at its trust rank, from the default
   save. After a successful save or realm change, `LayoutSaved` queues behind 052's facts and
   calls 075's `snapshot::on_layout`; the owner's first home scene reports 075's

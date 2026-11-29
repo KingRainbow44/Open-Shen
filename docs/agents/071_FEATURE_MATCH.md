@@ -1122,3 +1122,12 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
     are ticked there, the card game and draft ones open; the draft items' stub-only notes are
     superseded by FEA-218 and FEA-219; none was run in this task). The list now names the
     catalogue features.
+- [11-29-2026] (01:36:00) FEA-331 on `docs/proto-v72-recovery-batch-11-29`: official 3.4
+  `onPlayerGetForceQuitBanInfoReq` (hk4e-sources `match_handler.cpp`) reads the match of the
+  scene owner's current hide and seek multistage play, so the request belongs to that play's leave
+  flow, not to the co-op menu or the matching page the earlier sweeps searched. 7.2 schedules no
+  hide and seek, so no 7.2 session reaches the sender. Static search not finished: the 7.2
+  multistage play module's senders were not swept for an unmapped empty request. Live trace
+  wanted once a matched multistage play opens: hook the client's network send (0x15121ADF0) and
+  press the play's leave button; the unmapped empty request sent just before `BackMyWorldReq`
+  (28289) or the 26490 reply is this one.
