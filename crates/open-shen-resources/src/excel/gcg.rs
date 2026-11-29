@@ -1142,7 +1142,7 @@ pub struct GcgTables {
     pub card_limits: Table<GcgCardLimitRow>,
     /// The optional `Server/Gcg/PveIntention.json`; a game without rows sends no intentions.
     pub pve_intentions: Table<GcgPveIntentionRow>,
-    /// The optional `Server/GCGPickDraft.json`; a draft without a row is closed.
+    /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
     pub pick_drafts: Table<GcgPickDraftRow>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
