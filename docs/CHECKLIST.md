@@ -267,7 +267,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L29-5** (fixed for rerun) 4001503 failed at its accept. The check was wrong: official 3.4
   reads `NOT_UNLOCKED_RECIPE` as 1 while its recipe is unknown, and 4001503's fail list is
   `LOGIC_OR`, so a player missing any of the three recipes takes the 4001520 branch, whose 4001530
-  waits on them. The check now follows that branch. Tests: QST-286.
+  waits on them. The check now follows that branch, alone in Teyvat (a realm or co-op world skips
+  main 40015) on an account that has not learned the recipes. Tests: QST-286.
 - [ ] **L30-5** (fixed for rerun) The Heated Battle Mode 'Matching...' counter showed the wall
   clock's minutes and seconds: v72 had no number for 29576's `match_begin_time`, so the client
   counted from 0. v72 now maps it at 9 and the estimate at 7 (037 and 009, 11-29 L30-5 entries).
@@ -387,7 +388,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (5 tests): WLD-207, WLD-208
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-217, WLD-219
 - [ ] **WLD 4.2** Chests and search points (8 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
-- [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (8 tests): WLD-234, WLD-235, WLD-236, WLD-240
+- [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (9 tests): WLD-234, WLD-235, WLD-236, WLD-240, WLD-241
 - [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-248, WLD-249
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371
@@ -581,7 +582,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
-- [ ] client recovery (whether the 7.2 boss chest dialog offers Condensed Resin): WLD-241
 - [ ] human decision (005 open questions: the agent's eviction choices, the `Evicted` close cause and its `Timeout` code, await confirmation): PLT-68
 - [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
 - [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
