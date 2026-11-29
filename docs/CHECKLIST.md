@@ -272,7 +272,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official; the kinds left wait on the mp play settles, 073's custom dungeons, FEA-195, the miracle ring widget, an activity score source and the 062 plays of 51 battle pass kinds)
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-106 (the match rows past 102, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`), GCG-104 (a journey opener, the two-player draft room, the replies, the six random action cards), GCG-106 (the match rows past 102, `closeDay`, the festival watchers and the invite's mode), GCG-107 (how official places 510101)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -548,7 +548,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a captured `AbilityControlBlock` and a captured session's local ids): CMB-101
 
 - [ ] client recovery (the 7.2 Stellar Reunion messages and client logic): FUT-13
-- [ ] client recovery (what the 7.2 pick festival page sends, 074 "Heated Battle Mode"): GCG-110, GCG-111
 - [ ] client recovery (the 7.2 `SwitchHealToHPDebtsMixin` invoke, if any: a live trace of Arlecchino's burst heal, 045): CMB-71
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
 - [ ] client recovery (the 7.2 pose notify; live trace 11-28 20:21: none needed, the pose page reads the fetter list's `FETTER_STATE_FINISH`, 056): ACC-158
@@ -595,7 +594,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (072 Q1): FEA-195
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open question 3: seat the invited character on 8, where the 7.2 client looks for it): GCG-41
-- [ ] human decision (074 open question 5: how a 7.2 player starts a pick duel; the 7.2 client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`): GCG-104
+- [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a draft with no round time whose player never returns): GCG-104
 
 - [ ] human decision (q077 follow-up): QST-123 (test)
 - [ ] human decision (062 open question: confirm the GM fungus cultivation taking official's cultivate row and step, built on that reading, for `FUNGUS_FIGHTER_CULTIVATE_FUNGUS`): QST-273
@@ -633,6 +632,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5002005): QST-160 (test)
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
+- [ ] prerequisite (a Heated Battle Mode pick match that forms against the AI: its match rows and AI fallback, 079 "GCG Heated Battle Mode rules"): GCG-104 (test), GCG-110 (test), GCG-111 (test)
 - [ ] prerequisite (a battle pass season on schedule 1200; none runs on the 7.2 pack): FEA-367 (test)
 - [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a control group on gallery 5001; neither the 3.4 nor the 7.2 gallery table names one): DUN-8
@@ -730,7 +730,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
 - [ ] server data (079 "GCG card preview flags"): GCG-68
 - [ ] server data (079 "GCG match punish times"): GCG-46
-- [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-106, GCG-107, GCG-108, GCG-109, GCG-110
+- [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-104, GCG-106, GCG-107, GCG-108, GCG-109, GCG-110, GCG-111
 - [ ] server data (079 "GCG pick draft rules"): GCG-104, GCG-110, GCG-111
 - [ ] server data (079 "GCG PvE affix skills"): GCG-103
 - [ ] server data (079 "GCG PvE intentions"): GCG-68

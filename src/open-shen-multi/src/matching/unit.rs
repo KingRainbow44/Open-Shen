@@ -70,6 +70,8 @@ pub(crate) struct GcgUnit {
     /// The game its match plays; 0 is the default PvP game.
     pub(crate) game_id: u32,
     pub(crate) ai_after: Option<Duration>,
+    /// A pick game's team drafts its decks before the duel.
+    pub(crate) pick: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

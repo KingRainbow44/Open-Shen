@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::{
-    Entity, PlayerIndex, PlayerUid, Registrar, Resource, World, request as push_intent,
+    Entity, GameData, PlayerIndex, PlayerUid, Registrar, Resource, World, request as push_intent,
 };
 use open_shen_feature_gcg::challenge::{DuelStats, Settle};
 use open_shen_feature_gcg::duel::{self, Created, DuelPlan, DuelProfile, MatchDuel, OpAnswer};
@@ -15,6 +15,7 @@ use open_shen_feature_gcg::matching::{MatchSeat, check_can_match, refusal_end, r
 use open_shen_feature_gcg::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
 };
+use open_shen_feature_gcg::pick::{self, PickStart};
 use open_shen_feature_match::request::{CardGameCheck, MatchRefusal};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GCGAskDuelRsp, GCGGameBriefData, GCGGameBriefDataNotify};
@@ -23,7 +24,7 @@ use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
     GcgBackToDuelReq, GcgDuelStats, GcgGiveUpReq, GcgInitFinishNotify, GcgMatchDeck,
-    GcgOperateNotify, GcgPlayerData, GcgPushNotify, GcgSettle, OfflineOp, offline_op,
+    GcgOperateNotify, GcgPickStart, GcgPlayerData, GcgPushNotify, GcgSettle, OfflineOp, offline_op,
 };
 use open_shen_transport::{BrokerError, Delivery, PartitionRpc, PartitionTopic};
 use open_shen_types::{Retcode, Uid};
@@ -398,11 +399,17 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
         ..seat(*uid, &plan.deck, plan.fixed_deck, player)
     };
 
+    let ai_seat = plan
+        .opponent
+        .as_ref()
+        .map(|deck| seat(Uid(0), deck, true, &DuelProfile::default()));
+
     CreateGcgDuelReq {
         business_type,
         game_id: plan.game_id.0,
         custom_params: plan.custom_params.clone(),
         players: vec![player],
+        ai_seat,
         ..CreateGcgDuelReq::default()
     }
 }
@@ -458,15 +465,20 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
         player,
         game_id,
     } = check_can_match(world, player, match_id)?;
+    let games = &world.resource::<GameData>().0.gcg().games;
+    let pick = games
+        .get(game_id.0)
+        .is_some_and(|game| game.mode_type.is_pick());
 
     Ok(GcgMatchDeck {
         deck: seat(uid, &deck, false, &player).encode_to_vec(),
         game_id: game_id.0,
+        pick,
         ..GcgMatchDeck::default()
     })
 }
 
-/// A refused card game match punishes; a formed team's duel takes the player.
+/// A refused card game match punishes; a formed team's duel, or its pick draft, takes the player.
 pub(super) fn on_match_result(
     world: &mut World,
     uid: Uid,
@@ -476,8 +488,20 @@ pub(super) fn on_match_result(
     if let Some(match_id) = refused {
         refuse_match(world, uid, match_id);
     }
-    if let Some(rsp) = duel {
-        duel::on_match_formed(world, uid, match_duel(rsp));
+    let Some(rsp) = duel else {
+        return;
+    };
+    match &rsp.pick {
+        Some(start) => pick::on_match_formed(world, uid, &pick_start(start)),
+        None => duel::on_match_formed(world, uid, match_duel(rsp)),
+    }
+}
+
+fn pick_start(start: &GcgPickStart) -> PickStart {
+    PickStart {
+        match_id: start.match_id,
+        game_id: start.game_id,
+        playable: start.groups.iter().copied().collect(),
     }
 }
 
@@ -665,6 +689,7 @@ mod tests {
             point_id: PointId(0),
             forbid_finish_challenges: vec![ChallengeId(13)],
             pve: None,
+            opponent: None,
         }
     }
 
@@ -699,6 +724,32 @@ mod tests {
         assert_eq!((seat.card_back_id, seat.field_id), (7, 8));
         assert!(seat.fixed_deck);
         assert_eq!(seat.forbid_finish_challenges, [13]);
+        assert_eq!(request.ai_seat, None);
+    }
+
+    #[test]
+    fn a_pick_duel_s_create_seats_the_drafted_opponent_as_a_fixed_ai_deck() {
+        let opponent = GcgDeck {
+            characters: vec![GcgCardId(1201), GcgCardId(1202)],
+            cards: vec![GcgCardId(312101)],
+            ..GcgDeck::default()
+        };
+        let intent = CreateDuel {
+            uid: Uid(100),
+            plan: DuelPlan {
+                opponent: Some(opponent),
+                ..plan()
+            },
+            player: DuelProfile::default(),
+        };
+
+        let request = create_request(&intent);
+
+        let ai = request.ai_seat.unwrap();
+        assert_eq!(ai.uid, 0);
+        assert_eq!(ai.characters, [1201, 1202]);
+        assert_eq!(ai.cards, [312101]);
+        assert!(ai.fixed_deck);
     }
 
     #[test]

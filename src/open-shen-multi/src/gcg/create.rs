@@ -16,6 +16,8 @@ use crate::config::GcgConfig;
 
 /// Omnipotent Guide's mode card; its skill fixes each roll to eight Omni.
 const OMNIPOTENT_GUIDE: CardId = CardId(510_101);
+/// Sprinting Stratagems' hidden mode card; the catalog refuses it until its skills are scripted.
+const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 
 /// What a create request turns into before a room is built around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +37,7 @@ pub(crate) struct CreateData<'a> {
     pub(crate) default_pvp_game: Option<u32>,
 }
 
-/// Seats the request's players; one player meets the game row's enemy deck, or `ai_deck`.
+/// Seats the request's players; one player meets `ai_seat`, else `ai_deck`, else the enemy deck.
 pub(crate) fn plan(
     request: &CreateGcgDuelReq,
     sender: ServerId,
@@ -70,14 +72,11 @@ pub(crate) fn plan(
     };
     let [(first_seat, first_show, first_setup), second] = match request.players.as_slice() {
         [one] => {
-            let deck = match request.ai_deck {
-                0 => DeckId(game.enemy_card_group_id),
-                deck => DeckId(deck),
+            let (deck, list) = match &request.ai_seat {
+                Some(drafted) => (DeckId(0), deck_list(drafted)),
+                None => ai_deck(request, game, data.catalog)?,
             };
-            let Some(list) = data.catalog.deck(deck) else {
-                return Err(Retcode::GCG_GAME_ID_INVALID);
-            };
-            let mut setup = fixed(list.clone());
+            let mut setup = fixed(list);
             setup.intentions = planned_intentions(data.tables, game_id);
             let ai = (Seat::Ai { deck }, SeatShow::default(), setup);
             [player_seat(one)?, ai]
@@ -158,15 +157,41 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
     }
 }
 
-/// Any game row's mode cards and reroll skip; a Heated Battle Mode not built refuses the game.
+/// `ai_deck`, else the game's enemy deck, from the catalog.
+fn ai_deck(
+    request: &CreateGcgDuelReq,
+    game: &GcgGameRow,
+    catalog: &CardCatalog,
+) -> Result<(DeckId, DeckList), Retcode> {
+    let deck = match request.ai_deck {
+        0 => DeckId(game.enemy_card_group_id),
+        deck => DeckId(deck),
+    };
+    let list = catalog.deck(deck).ok_or(Retcode::GCG_GAME_ID_INVALID)?;
+
+    Ok((deck, list.clone()))
+}
+
+/// The pick groups whose character and cards the engine can run, for a pick team's draft.
+pub(crate) fn playable_pick_groups(tables: &GcgTables, catalog: &CardCatalog) -> Vec<u32> {
+    let playable = |card: &u32| catalog.is_playable(CardId(*card));
+
+    tables
+        .pick_groups
+        .iter()
+        .filter(|group| playable(&group.character_id) && group.cards.iter().all(playable))
+        .map(|group| group.id)
+        .collect()
+}
+
+/// Any game row's mode cards and reroll skip; a Heated Battle Mode with no rules refuses the game.
 fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     let combat_statuses = match game.mode_type {
-        GcgFestivalMode::None => Vec::new(),
+        GcgFestivalMode::None | GcgFestivalMode::Pick => Vec::new(),
         GcgFestivalMode::Paimon => vec![OMNIPOTENT_GUIDE],
+        GcgFestivalMode::RushPick => vec![SPRINTING_STRATAGEMS],
         GcgFestivalMode::CostReduction
         | GcgFestivalMode::Fast
-        | GcgFestivalMode::Pick
-        | GcgFestivalMode::RushPick
         | GcgFestivalMode::Abc
         | GcgFestivalMode::Unknown => return Err(Retcode::GCG_GAME_ID_INVALID),
     };
@@ -177,11 +202,15 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     })
 }
 
-fn player_setup(player: &GcgPlayerData) -> SeatSetup {
-    let deck = DeckList {
+fn deck_list(player: &GcgPlayerData) -> DeckList {
+    DeckList {
         characters: player.characters.iter().copied().map(CardId).collect(),
         cards: player.cards.iter().copied().map(CardId).collect(),
-    };
+    }
+}
+
+fn player_setup(player: &GcgPlayerData) -> SeatSetup {
+    let deck = deck_list(player);
     let kind = if player.fixed_deck {
         SeatKind::Fixed
     } else {
@@ -242,7 +271,7 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
-    use open_shen_resources::{GcgDeckRow, GcgPveIntentionRow, Table};
+    use open_shen_resources::{GcgDeckRow, GcgPickGroupRow, GcgPveIntentionRow, Table};
 
     use super::*;
     use crate::config::OperationTimers;
@@ -250,6 +279,7 @@ mod tests {
     const ENEMY: u32 = 7;
     const GUIDE_GAME: u32 = 21;
     const REINFORCEMENTS_GAME: u32 = 23;
+    const TACTICAL_GAME: u32 = 24;
 
     fn tables() -> GcgTables {
         let deck = TestCatalog::deck();
@@ -275,7 +305,12 @@ mod tests {
             mode_type: GcgFestivalMode::Fast,
             ..game(REINFORCEMENTS_GAME)
         };
-        let games = vec![game(1101), game(10), guide, reinforcements];
+        let tactical = GcgGameRow {
+            mode_type: GcgFestivalMode::Pick,
+            enemy_card_group_id: 0,
+            ..game(TACTICAL_GAME)
+        };
+        let games = vec![game(1101), game(10), guide, reinforcements, tactical];
         tables.games = Table::from_rows("games", games).unwrap();
         let intention = |game_id, round, character_index, skill_ids| GcgPveIntentionRow {
             game_id,
@@ -361,6 +396,50 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_player_with_a_drafted_opponent_meets_it_as_a_fixed_ai_seat() {
+        let drafted = player(0);
+        let lone = CreateGcgDuelReq {
+            ai_seat: Some(drafted.clone()),
+            ..request(TACTICAL_GAME, vec![player(1)])
+        };
+
+        let drafted_plan = planned(&lone, &GcgConfig::default()).unwrap();
+
+        assert_eq!(drafted_plan.seats[1], Seat::Ai { deck: DeckId(0) });
+        let ai = &drafted_plan.setup.seats[1];
+        assert_eq!(ai.kind, SeatKind::Fixed);
+        assert_eq!(ai.deck, deck_list(&drafted));
+        assert_eq!(drafted_plan.setup.mode, DuelMode::default());
+        let without = request(TACTICAL_GAME, vec![player(1)]);
+        assert_eq!(
+            planned(&without, &GcgConfig::default()),
+            Err(Retcode::GCG_GAME_ID_INVALID),
+            "a pick game has no enemy deck of its own"
+        );
+    }
+
+    #[test]
+    fn playable_pick_groups_leave_out_a_group_with_a_card_the_engine_cannot_run() {
+        let deck = TestCatalog::deck();
+        let ids = |cards: &[CardId]| -> Vec<u32> { cards.iter().map(|card| card.0).collect() };
+        let group = |id, cards: Vec<u32>| GcgPickGroupRow {
+            id,
+            character_id: deck.characters[0].0,
+            cards,
+            weight: 100,
+        };
+        let mut tables = tables();
+        let groups = vec![
+            group(171_101, ids(&deck.cards[..4])),
+            group(171_102, vec![TestCatalog::UNWRITTEN.0]),
+        ];
+        tables.pick_groups = Table::from_rows("groups", groups).unwrap();
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        assert_eq!(playable_pick_groups(&tables, &catalog), [171_101]);
+    }
+
+    #[test]
     fn the_ai_seat_carries_its_games_recorded_intentions_and_a_player_seat_none() {
         let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
 
@@ -431,7 +510,26 @@ mod tests {
     }
 
     #[test]
-    fn duel_mode_runs_exactly_the_festival_modes_resources_call_built() {
+    fn a_pick_game_has_no_mode_status_and_sprinting_stratagems_its_hidden_card() {
+        let game = |mode_type| GcgGameRow {
+            mode_type,
+            is_ignore_dice_phase: mode_type == GcgFestivalMode::RushPick,
+            ..GcgGameRow::default()
+        };
+
+        let tactical = duel_mode(&game(GcgFestivalMode::Pick));
+        let sprinting = duel_mode(&game(GcgFestivalMode::RushPick));
+
+        assert_eq!(tactical, Ok(DuelMode::default()));
+        let expected = DuelMode {
+            combat_statuses: vec![CardId(510_401)],
+            skip_reroll: true,
+        };
+        assert_eq!(sprinting, Ok(expected));
+    }
+
+    #[test]
+    fn duel_mode_runs_every_festival_mode_resources_call_built() {
         let modes = [
             GcgFestivalMode::None,
             GcgFestivalMode::Paimon,
@@ -450,7 +548,7 @@ mod tests {
             };
             let runs = duel_mode(&game).is_ok();
             let built = mode_type == GcgFestivalMode::None || mode_type.is_built();
-            assert_eq!(runs, built, "{mode_type:?}");
+            assert!(runs || !built, "{mode_type:?}");
         }
     }
 

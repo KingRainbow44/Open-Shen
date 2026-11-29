@@ -13,14 +13,15 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
     GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify,
-    GcgOperateNotify, GcgPushNotify, GcgSettle, OfflineOp, OfflineOpNotify, offline_op,
+    GcgOperateNotify, GcgPickStart, GcgPushNotify, GcgSettle, OfflineOp, OfflineOpNotify,
+    offline_op,
 };
 use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
 use open_shen_types::{Retcode, Uid};
 use tokio::task::JoinSet;
 use tracing::{debug, error, warn};
 
-use super::create::{CreateData, plan, room_times, setup_retcode};
+use super::create::{CreateData, plan, playable_pick_groups, room_times, setup_retcode};
 use super::room::{
     Delivery, DuelId, NewRoom, Room, RoomTimes, Seat, Settle, VerifyCode, seat_characters,
     seat_faces,
@@ -196,19 +197,43 @@ impl Shard {
         }
     }
 
-    /// Builds the room under `id`, freeing the id again on a refusal.
+    /// Builds the room under `id`, freeing the id again on a refusal or a pick team's draft.
     pub(super) fn create(
         &mut self,
         id: DuelId,
         request: CreateGcgDuelReq,
         sender: ServerId,
     ) -> CreateGcgDuelRsp {
+        if request.pick_match_id != 0 {
+            self.free(id);
+            return self.pick_start(&request);
+        }
+
         let created = self.build(id, request, sender);
         if created.retcode != Retcode::SUCC.0 {
             self.free(id);
         }
 
         created
+    }
+
+    /// A lone player drafts against the AI seat; two players need a draft room multi lacks.
+    fn pick_start(&self, request: &CreateGcgDuelReq) -> CreateGcgDuelRsp {
+        if request.players.len() != 1 {
+            return refused(Retcode::FEATURE_CLOSED);
+        }
+
+        let groups = playable_pick_groups(self.shared.pack.gcg(), &self.shared.catalog);
+        let pick = GcgPickStart {
+            match_id: request.pick_match_id,
+            game_id: request.game_id,
+            groups,
+            ..GcgPickStart::default()
+        };
+        CreateGcgDuelRsp {
+            pick: Some(pick),
+            ..CreateGcgDuelRsp::default()
+        }
     }
 
     /// The reply carries the brief the caller forwards to the client.
@@ -855,6 +880,23 @@ mod tests {
         );
         let again = region.create(&[1, 2]).await;
         assert_eq!(Retcode(again.retcode), Retcode::SUCC);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pick_team_gets_the_playable_pick_groups_and_no_duel() {
+        let region = Region::new().await;
+
+        let lone = region.create_pick(&[1], 104).await;
+        let pair = region.create_pick(&[1, 2], 104).await;
+
+        assert_eq!(Retcode(lone.retcode), Retcode::SUCC);
+        assert_eq!(lone.duel_id, 0);
+        let pick = lone.pick.unwrap();
+        assert_eq!((pick.match_id, pick.game_id), (104, 1101));
+        assert_eq!(pick.groups, [PLAYABLE_GROUP]);
+        assert_eq!(Retcode(pair.retcode), Retcode::FEATURE_CLOSED);
+        let duel = region.create(&[1, 2]).await;
+        assert_eq!(Retcode(duel.retcode), Retcode::SUCC);
     }
 
     #[tokio::test(start_paused = true)]

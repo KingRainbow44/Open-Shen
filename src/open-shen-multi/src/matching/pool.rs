@@ -1572,6 +1572,7 @@ mod tests {
             ai_deck: Some(9),
             game_id: 0,
             ai_after: Some(Duration::from_secs(20)),
+            pick: false,
         });
         pool.add(unit, now).unwrap();
         assert!(team_of(&pool.tick(now, &mut rng())).is_none());

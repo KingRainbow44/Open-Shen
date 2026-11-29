@@ -1223,11 +1223,16 @@ each proves:
     seated uid (checked within the process).
   - `GcgPlayerData.game` names each player's game (0: the request's sender), `CreateGcgDuelReq`
     game 0 is `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and `ai_deck` replaces the enemy deck for a
-    lone player; `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's
+    lone player, and `ai_seat` (a pick draft's AI picks, 074 "Pick duels") replaces both as a
+    fixed deck; `GcgMatchDeck.deck` is an encoded `GcgPlayerData`, and its `game_id` (074's
     festival game, else 0) is the formed team's `CreateGcgDuelReq.game_id`; `MatchTeamFormed.duel`
-    is the create reply. Any game row becomes the setup's `DuelMode` (`duel_mode`): its Heated
-    Battle Mode's cards (Omnipotent Guide's 510101) and its `isIgnoreDicePhase` as no reroll; a
-    mode with no rules built answers `GCG_GAME_ID_INVALID` (074 "Heated Battle Mode").
+    is the create reply. A unit whose `GcgMatchDeck.pick` is set (a pick game) asks the create
+    for its team's draft instead (`pick_match_id`, the match id): one player gets `GcgPickStart`
+    (match id, game, the pick groups the engine runs, `playable_pick_groups`) and no room, two
+    players `FEATURE_CLOSED`. Any game row becomes the setup's `DuelMode` (`duel_mode`): its
+    Heated Battle Mode's cards (Omnipotent Guide's 510101, Sprinting Stratagems' 510401, none for
+    Tactical Formation) and its `isIgnoreDicePhase` as no reroll; a mode with no rules answers
+    `GCG_GAME_ID_INVALID` (074 "Heated Battle Mode").
   - The AI seat is a stand-in until 076's stage 4: after `gcg.ai_think_ms` it plays the engine's
     timeout default for its wait (keep the hand, first living character, keep the dice, pass).
   - A give-up, a disconnect and the init timeout end the duel through `Duel::end`, which is not
@@ -1445,3 +1450,8 @@ each proves:
   Discover bool 6 means" are back in the GCG-30 blocker and "Still to recover" (naming 2
   `is_can_refresh` does not locate the button's reader); the name-based proof for
   `is_can_refresh` is added under "Discover refresh and character order (7.2)".
+- [11-29-2026] `feat/feature-gcg-pick-draft` (074 "Pick duels"): `CreateGcgDuelReq.ai_seat` seats
+  a pick draft's AI picks as the fixed AI deck; `GcgMatchDeck.pick` and
+  `CreateGcgDuelReq.pick_match_id` make a formed pick team's create answer `GcgPickStart` (the
+  pick groups the engine runs) instead of a room; `duel_mode` plays `PICK` and `RUSH_PICK`.
+  Tests seen failing first. In-game: 074's GCG-104, GCG-110 and GCG-111 checks, not run.

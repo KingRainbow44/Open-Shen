@@ -298,7 +298,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
   `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
-  `is_ignore_dice_phase`), padding
+  `is_ignore_dice_phase`), the optional pick groups (`GcgPickGroupRow`,
+  `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
+  keys) and journey pick stages (`GcgPickStageRow`,
+  `ActivityJourneyGCGPickStageExcelConfigData`: levels and the eight-group list through its
+  scrambled 7.2 key), padding
   dropped, the rule's hand sizes through their scrambled 7.2 keys; the weekly
   guest, week refresh (`week_refresh`, official `getWeekRefreshExcelConfig`), tavern seating,
   scene point and tavern regular rows, the refresh and seating keys through their scrambled 7.2
@@ -569,6 +573,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
+- `server/gcg_pick_draft.rs`: `GcgPickDraftRow`, the optional `Server/GCGPickDraft.json` (card
+  game pick draft rules by business type, game id and match id: rounds with picker, pick number
+  and optional duration, the candidate source and count) read as `GcgTables::pick_drafts`; a
+  repeated key, an unknown field or rounds that cannot finish (`check`: in order, each seat 1
+  to `PICK_SEAT_CHARACTERS_MAX` picks, no more than `count`) fail the load.
 - `server/gcg_pve_intention.rs`: `GcgPveIntentionRow`, the optional `Server/Gcg/PveIntention.json`
   (recorded PvE intentions by game, round and character slot) read as
   `GcgTables::pve_intentions`; a repeated game, round and slot or an unknown field fails the load.

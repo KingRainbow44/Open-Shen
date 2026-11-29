@@ -12,6 +12,7 @@ use crate::excel::tower::{LocalTime, local_time};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
+use crate::server::gcg_pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
 use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
 use crate::table::{Row, Table};
 
@@ -42,6 +43,8 @@ const ARENA_SCHEDULE_EXCEL: &str = "ExcelBinOutput/GCGArenaScheduleExcelConfigDa
 const ARENA_VALUE_EXCEL: &str = "ExcelBinOutput/GCGArenaValueExcelConfigData.json";
 const PVE_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEExcelConfigData.json";
 const PVE_AFFIX_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEAffixExcelConfigData.json";
+const PICK_GROUP_EXCEL: &str = "ExcelBinOutput/GCGPickGroupExcelConfigData.json";
+const PICK_STAGE_EXCEL: &str = "ExcelBinOutput/ActivityJourneyGCGPickStageExcelConfigData.json";
 const FESTIVAL_EXCEL: &str = "ExcelBinOutput/ActivityGCGFestivalExcelConfigData.json";
 const WEEK_LEVEL_EXCEL: &str = "ExcelBinOutput/GCGWeekLevelExcelConfigData.json";
 const WEEK_REFRESH_EXCEL: &str = "ExcelBinOutput/GCGWeekRefreshExcelConfigData.json";
@@ -815,6 +818,11 @@ impl GcgFestivalMode {
     pub const fn is_built(self) -> bool {
         matches!(self, Self::Paimon)
     }
+
+    /// The modes whose players draft their characters before the duel.
+    pub const fn is_pick(self) -> bool {
+        matches!(self, Self::Pick | Self::RushPick)
+    }
 }
 
 /// `ActivityGCGFestivalExcelConfigData`: the rule set of one Heated Battle Mode schedule.
@@ -862,6 +870,47 @@ pub struct GcgPveAffixRow {
 }
 
 impl Row for GcgPveAffixRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `GCGPickGroupExcelConfigData`: a pick draft candidate, a character and its cards (7.2 only).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPickGroupRow {
+    pub id: u32,
+    pub character_id: u32,
+    /// The action cards the character brings, four on most 7.2 rows and ten on some.
+    #[serde(rename = "ILKELMDBGIO")]
+    pub cards: Vec<u32>,
+    #[serde(rename = "HCGOAMBFGDM")]
+    pub weight: u32,
+}
+
+impl Row for GcgPickGroupRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityJourneyGCGPickStageExcelConfigData`: a journey pick stage's levels (7.2 only).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPickStageRow {
+    pub id: u32,
+    pub normal_level_id: u32,
+    pub hard_level_id: u32,
+    /// The stage's eight pick group ids; its three other lists are not read.
+    #[serde(rename = "DKJKEBIACBM")]
+    pub candidates: Vec<u32>,
+}
+
+impl Row for GcgPickStageRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -1078,6 +1127,8 @@ pub struct GcgTables {
     pub arena_values: Table<GcgArenaValueRow>,
     pub pve_challenges: Table<GcgPveChallengeRow>,
     pub pve_affixes: Table<GcgPveAffixRow>,
+    pub pick_groups: Table<GcgPickGroupRow>,
+    pub pick_stages: Table<GcgPickStageRow>,
     /// Keyed by activity schedule id.
     pub festivals: Table<GcgFestivalRow>,
     pub week_levels: Table<GcgWeekLevelRow>,
@@ -1091,6 +1142,8 @@ pub struct GcgTables {
     pub card_limits: Table<GcgCardLimitRow>,
     /// The optional `Server/Gcg/PveIntention.json`; a game without rows sends no intentions.
     pub pve_intentions: Table<GcgPveIntentionRow>,
+    /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
+    pub pick_drafts: Table<GcgPickDraftRow>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
     /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
@@ -1131,6 +1184,8 @@ impl GcgTables {
             arena_values: load.optional_table(ARENA_VALUE_EXCEL),
             pve_challenges: load.optional_table(PVE_CHALLENGE_EXCEL),
             pve_affixes: load.optional_table(PVE_AFFIX_EXCEL),
+            pick_groups: load.optional_table(PICK_GROUP_EXCEL),
+            pick_stages: load.optional_table(PICK_STAGE_EXCEL),
             festivals: load.optional_table(FESTIVAL_EXCEL),
             week_levels: load.table(WEEK_LEVEL_EXCEL),
             week_refreshes: load.table(WEEK_REFRESH_EXCEL),
@@ -1140,6 +1195,7 @@ impl GcgTables {
             limits: limits(pack, &mut load.errors),
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
             pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
+            pick_drafts: pick_drafts(&mut load),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
@@ -1180,6 +1236,8 @@ impl GcgTables {
             self.arena_values.len(),
             self.pve_challenges.len(),
             self.pve_affixes.len(),
+            self.pick_groups.len(),
+            self.pick_stages.len(),
             self.festivals.len(),
             self.week_levels.len(),
             self.week_refreshes.len(),
@@ -1243,6 +1301,22 @@ impl GcgLoad<'_> {
             Table::default()
         })
     }
+}
+
+/// A draft whose rounds cannot finish fails the load, as the player would be left on its page.
+fn pick_drafts(load: &mut GcgLoad<'_>) -> Table<GcgPickDraftRow> {
+    let drafts: Table<GcgPickDraftRow> = load.optional_table(PICK_DRAFT_OVERLAY);
+    for (row, draft) in drafts.iter().enumerate() {
+        if let Err(message) = draft.check() {
+            load.errors.push(PackError::Invalid {
+                path: PICK_DRAFT_OVERLAY.to_owned(),
+                row,
+                message,
+            });
+        }
+    }
+
+    drafts
 }
 
 fn limits(pack: &PackDir, errors: &mut Vec<PackError>) -> GcgLimits {
@@ -1429,6 +1503,31 @@ mod tests {
         assert_eq!(row.id, 101);
         assert_eq!(row.affix_type, "GCG_AFFIX_CHALLENGE");
         assert_eq!((row.param, row.score), (16, 500));
+    }
+
+    #[test]
+    fn a_pick_group_row_reads_its_cards_and_weight_through_their_7_2_names() {
+        let json = r#"{"HCGOAMBFGDM": 100, "ILKELMDBGIO": [211011, 211011, 312011, 311204],
+            "characterId": 1101, "id": 101101}"#;
+
+        let row: GcgPickGroupRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.character_id, row.weight), (101_101, 1101, 100));
+        assert_eq!(row.cards, [211_011, 211_011, 312_011, 311_204]);
+    }
+
+    #[test]
+    fn a_pick_stage_row_reads_its_levels_and_candidates_through_their_7_2_names() {
+        let json = r#"{"DKJKEBIACBM": [111503, 111504], "GFNDGBDMBHP": [101304],
+            "hardLevelId": 50312, "id": 1001, "normalLevelId": 50311}"#;
+
+        let row: GcgPickStageRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.normal_level_id, row.hard_level_id),
+            (1001, 50311, 50312)
+        );
+        assert_eq!(row.candidates, [111_503, 111_504]);
     }
 
     #[test]
@@ -1901,5 +2000,43 @@ mod tests {
         let invite = tables.scene_points.get(seating.invite_scene_point).unwrap();
         assert_eq!(invite.motion_type, GcgPointMotionType::Sit);
         assert_eq!(tables.scene_const_npcs.get(1).unwrap().level_id, 40001);
+    }
+
+    #[test]
+    fn every_7_2_pick_group_brings_a_character_card_and_its_cards_with_a_weight() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        assert_eq!(tables.pick_groups.len(), 682);
+        for group in tables.pick_groups.iter() {
+            assert!(
+                tables.characters.contains(group.character_id),
+                "{}",
+                group.id
+            );
+            assert!(matches!(group.cards.len(), 4 | 10), "{}", group.id);
+            assert!(group.weight >= 100, "{}", group.id);
+            assert!(group.cards.iter().all(|card| tables.cards.contains(*card)));
+        }
+    }
+
+    #[test]
+    fn every_7_2_journey_pick_stage_offers_eight_known_pick_groups() {
+        let Some(pack) = test_pack() else {
+            return;
+        };
+
+        let tables = GcgTables::load(&pack).unwrap();
+
+        assert_eq!(tables.pick_stages.len(), 4);
+        for stage in tables.pick_stages.iter() {
+            assert_eq!(stage.candidates.len(), 8, "{}", stage.id);
+            let known = |id: &u32| tables.pick_groups.contains(*id);
+            assert!(stage.candidates.iter().all(known), "{}", stage.id);
+            assert!(tables.games.contains(stage.normal_level_id), "{}", stage.id);
+        }
     }
 }

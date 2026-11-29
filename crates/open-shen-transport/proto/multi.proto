@@ -282,7 +282,7 @@ message MatchPlayerInfo {
   uint32 head_avatar_id = 8;
   uint32 head_costume_id = 9;
 }
-message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game
+message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; bool pick = 4; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game; pick: the team drafts first
 message AddMatchUnitReq {
   MatchKindBin kind = 1;
   uint32 target_id = 2;
@@ -360,12 +360,20 @@ message CreateGcgDuelReq {
   repeated uint32 custom_params = 3;
   repeated GcgPlayerData players = 4;  // one, against the game row's enemy deck, or two
   uint32 ai_deck = 5;              // a lone player's opponent instead of the enemy deck; 0: none
+  uint32 pick_match_id = 6;        // a pick team's match: answer GcgPickStart, create nothing; 0: none
+  GcgPlayerData ai_seat = 7;       // a lone player's drafted opponent, a fixed deck; overrides ai_deck
 }
 message CreateGcgDuelRsp {
   int32 retcode = 1;
   uint32 duel_id = 2;
   uint32 verify_code = 3;
   GamePayload brief = 4;           // GCGGameBriefDataNotify with is_new_game set
+  GcgPickStart pick = 5;           // answers pick_match_id
+}
+message GcgPickStart {
+  uint32 match_id = 1;
+  uint32 game_id = 2;
+  repeated uint32 groups = 3;      // GCGPickGroupExcelConfigData ids whose cards the engine runs
 }
 message GcgInitFinishNotify {
   uint32 duel_id = 1;

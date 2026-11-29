@@ -79,6 +79,7 @@ pub fn plan_start(
             level_id: req.level_id,
             affixes: req.affix_list.clone(),
         }),
+        opponent: None,
     })
 }
 
