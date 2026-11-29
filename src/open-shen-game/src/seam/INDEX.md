@@ -253,8 +253,7 @@ and info hooks, and the moderation callout.
   033's `EnterHome` executor (`coop/home_entry.rs`), whose `start_home` runs `apply_pending`,
   and the multi glue's `BlueprintCall` executor (`multi/blueprint.rs`); 075's `AwayOwnerCall`
   executor (the copy apply to an owner outside its home, through the locator to the owner's
-  world here, else `owner_unreachable`, and the run-out reason by whether the owner is online
-  here) and `PlayerApplyCreateBlueprintResultReq` (075's `on_apply_result` in the own home, else
+  world here, else `owner_unreachable`) and `PlayerApplyCreateBlueprintResultReq` (075's `on_apply_result` in the own home, else
   relayed into the owner's home with `on_apply_result_away` and its reply sent back, `FAIL` with
   no home of the owner here).
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
