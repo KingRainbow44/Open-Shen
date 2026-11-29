@@ -216,7 +216,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   refresh);
   `unlock_value` (resident info 14, this season's clears under `UNLOCK_CLEARS`) and the confirm's
   lock below a difficulty's threshold; `SeasonWatch` and `next_season_edge` (a timer at each
-  season edge, re-checked on `WallClockShifted`, resending 8055 and the detail);
+  season edge, re-checked on `WallClockShifted`, cancelled on leaving, resending 8055 and the
+  detail);
   the season's popular list from `Server/LeyLinePopularAvatar.json` (8055) in the login burst
   (`notify_page_lists`), on opening, on a calendar landing after the login and at the daily
   refresh, and every domain as open (5027) the same but for the daily refresh.

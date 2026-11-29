@@ -120,6 +120,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, lifecycle::on_spawned);
     r.on_player(PlayerPhase::Spawned, ley_line::on_spawned);
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
+    r.on_player(PlayerPhase::Leaving, ley_line::on_leaving);
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);

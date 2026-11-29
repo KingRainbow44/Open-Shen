@@ -551,6 +551,16 @@ pub(crate) fn on_clock_shifted(world: &mut World, _: &WallClockShifted) {
     }
 }
 
+/// The timer outlives a leave otherwise: `fire_due` drops it only at its edge, weeks away.
+pub(crate) fn on_leaving(world: &mut World, player: Entity) {
+    let timer = world
+        .get::<SeasonWatch>(player)
+        .and_then(|watch| watch.timer);
+    if let Some(timer) = timer {
+        cancel(world, timer);
+    }
+}
+
 fn season_edge(world: &mut World, fired: Fired) {
     check_season(world, fired.owner);
 }
@@ -1750,6 +1760,17 @@ mod tests {
         assert!(page_refreshes(&last_second).is_empty(), "{last_second:?}");
         assert_eq!(page_refreshes(&after), [POPULAR, RESEND]);
         assert_eq!(sent_times(after), [Vec::new()]);
+    }
+
+    #[test]
+    fn leaving_cancels_the_season_timer() {
+        let mut harness = handing_over();
+        let watch = harness.world.get::<SeasonWatch>(harness.player).copied();
+        let timer = watch.and_then(|watch| watch.timer).expect("a season timer");
+
+        harness.extract();
+
+        assert!(!cancel(&mut harness.world, timer));
     }
 
     #[test]
