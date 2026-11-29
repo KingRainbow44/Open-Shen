@@ -224,7 +224,17 @@ pub(crate) const EFFIGY: u32 = 5014;
 pub(crate) const EFFIGY_V2: u32 = 5107;
 pub(crate) const SLAB: u32 = 2004;
 pub(crate) const PRIMER: u32 = 1;
+/// The slab's `LOOP_INDEX` only.
+pub(crate) const NORMAL: u32 = 2;
 pub(crate) const HARD: u32 = 3;
+/// `CHALLENGE`'s difficulties' `finishChallengeIndex` and the slab's `finishChallengeId`.
+pub(crate) const FINISH_INDEX: u32 = 1;
+/// `EFFIGY`'s `EFFIGY_CHALLENGE_SCORE` watcher, far from its target.
+pub(crate) const EFFIGY_SCORE_WATCHER: u32 = 7_520_901;
+/// The slab's loop total score watcher on its own schedule, 1, far from its target.
+pub(crate) const SLAB_LOOP_SCORE_WATCHER: u32 = 7_550_501;
+/// The slab's loop total score watcher on schedule 2.
+pub(crate) const SLAB_OTHER_LOOP_SCORE_WATCHER: u32 = 7_550_502;
 /// Day 1, in `EFFIGY_DUNGEON`; picks `TIME_300`, `TIME_240`, `MONSTER_A` and `MONSTER_B`.
 pub(crate) const CHALLENGE: u32 = 1;
 /// Day 3.
@@ -902,6 +912,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         params: Default::default(),
     };
     let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
+    let effigy_score = WatcherTriggerType::EffigyChallengeScore;
+    let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
     let chess_level = WatcherTriggerType::ChessReachLevel;
     let zero_level = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
@@ -949,6 +961,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
+        exhibition_watcher(EFFIGY_SCORE_WATCHER, effigy_score, [0, 0], 100_000),
+        exhibition_watcher(SLAB_LOOP_SCORE_WATCHER, loop_score, [SLAB, 1], 100_000),
+        exhibition_watcher(
+            SLAB_OTHER_LOOP_SCORE_WATCHER,
+            loop_score,
+            [SLAB, 2],
+            100_000,
+        ),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
@@ -1038,7 +1058,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         other,
         zero_banner,
         summer,
-        kind(EFFIGY, NewActivityType::Effigy),
+        with_watchers(EFFIGY, NewActivityType::Effigy, vec![EFFIGY_SCORE_WATCHER]),
         with_watchers(
             EFFIGY_V2,
             NewActivityType::EffigyChallengeV2,
@@ -1049,7 +1069,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ..with_watchers(
                 SLAB,
                 NewActivityType::ChannelerSlab,
-                vec![SLAB_ALL_CAMP_WATCHER, SLAB_OTHER_SCHEDULE_WATCHER],
+                vec![
+                    SLAB_ALL_CAMP_WATCHER,
+                    SLAB_OTHER_SCHEDULE_WATCHER,
+                    SLAB_LOOP_SCORE_WATCHER,
+                    SLAB_OTHER_LOOP_SCORE_WATCHER,
+                ],
             )
         },
         with_watchers(
@@ -1796,20 +1821,25 @@ fn effigy_tables() -> EffigyTables {
         dungeon_id: EFFIGY_DUNGEON,
         conditions,
     };
-    let difficulty = |id, difficulty, monster_level| EffigyDifficultyRow {
+    let difficulty = |id, difficulty, monster_level, score_ratio| EffigyDifficultyRow {
         id,
         challenge_id: CHALLENGE,
         difficulty,
         monster_level,
+        base_score: 150,
+        score_ratio,
+        finish_challenge_index: FINISH_INDEX,
     };
-    let condition =
-        |id, condition_type, condition_param1, pools: &[u32], exclusive_id| EffigyConditionRow {
+    let condition = |id, condition_type, condition_param1, pools: &[u32], exclusive_id, score| {
+        EffigyConditionRow {
             id,
             condition_type,
             condition_param1,
             condition_param2: pools.to_vec(),
             exclusive_id,
-        };
+            score,
+        }
+    };
     let level = |id, day_index| EffigyV2LevelRow {
         id,
         day_index,
@@ -1825,11 +1855,11 @@ fn effigy_tables() -> EffigyTables {
     };
     let monster = EffigyConditionType::MonsterConfig;
     let conditions = vec![
-        condition(TIME_300, EffigyConditionType::TimeLimit, 300, &[], 1),
-        condition(TIME_240, EffigyConditionType::TimeLimit, 240, &[], 1),
-        condition(MONSTER_A, monster, AFFIX_A, &[POOL_A, POOL_B], 0),
-        condition(MONSTER_B, monster, AFFIX_B, &[POOL_A], 0),
-        condition(OTHER_CHALLENGE_CONDITION, monster, AFFIX_B, &[], 0),
+        condition(TIME_300, EffigyConditionType::TimeLimit, 300, &[], 1, 50),
+        condition(TIME_240, EffigyConditionType::TimeLimit, 240, &[], 1, 80),
+        condition(MONSTER_A, monster, AFFIX_A, &[POOL_A, POOL_B], 0, 70),
+        condition(MONSTER_B, monster, AFFIX_B, &[POOL_A], 0, 35),
+        condition(OTHER_CHALLENGE_CONDITION, monster, AFFIX_B, &[], 0, 10),
     ];
     let all = vec![TIME_300, TIME_240, MONSTER_A, MONSTER_B];
     let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow {
@@ -1851,8 +1881,8 @@ fn effigy_tables() -> EffigyTables {
         difficulties: Table::from_rows(
             "effigy difficulties",
             vec![
-                difficulty(1, ChallengeDifficulty::Primer, 29),
-                difficulty(3, ChallengeDifficulty::Hard, 69),
+                difficulty(1, ChallengeDifficulty::Primer, 29, 1.0),
+                difficulty(3, ChallengeDifficulty::Hard, 69, 1.5),
             ],
         )
         .unwrap(),
@@ -1983,22 +2013,26 @@ fn slab_tables() -> SlabTables {
         open_day,
         conditions: vec![SLAB_LIMIT, SLAB_CONFIG_A, SLAB_CONFIG_B],
     };
-    let condition = |id, condition_type, condition_param1, exclusive_id| SlabConditionRow {
+    let condition = |id, condition_type, condition_param1, exclusive_id, score| SlabConditionRow {
         id,
         condition_type,
         condition_param1,
         exclusive_id,
+        score,
     };
-    let difficulty = |id, stage_id| SlabLoopDifficultyRow {
+    let difficulty = |id, stage_id, difficulty, score_ratio| SlabLoopDifficultyRow {
         id,
         stage_id,
-        difficulty: ChallengeDifficulty::Primer,
+        difficulty,
         dungeon_id: LOOP_DUNGEON,
+        base_score: 300,
+        score_ratio,
+        finish_challenge_id: FINISH_INDEX,
     };
     let conditions = vec![
-        condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 0),
-        condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2),
-        condition(SLAB_CONFIG_B, SlabConditionType::Config, 1402, 2),
+        condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 0, 150),
+        condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2, 45),
+        condition(SLAB_CONFIG_B, SlabConditionType::Config, 1402, 2, 60),
     ];
     let camp = |id, stage_id, group_id, reward_id| SlabCampRow {
         id,
@@ -2042,7 +2076,11 @@ fn slab_tables() -> SlabTables {
         .unwrap(),
         loop_difficulties: Table::from_rows(
             "loop difficulties",
-            vec![difficulty(17, LOOP_INDEX), difficulty(21, LATE_LOOP_INDEX)],
+            vec![
+                difficulty(17, LOOP_INDEX, ChallengeDifficulty::Primer, 1.0),
+                difficulty(18, LOOP_INDEX, ChallengeDifficulty::Normal, 2.5),
+                difficulty(21, LATE_LOOP_INDEX, ChallengeDifficulty::Primer, 1.0),
+            ],
         )
         .unwrap(),
         loop_conditions: Table::from_rows("loop conditions", conditions).unwrap(),

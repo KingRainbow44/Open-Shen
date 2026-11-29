@@ -124,6 +124,10 @@ pub struct EffigyDifficultyRow {
     #[serde(rename = "monsterDifficulty")]
     pub difficulty: ChallengeDifficulty,
     pub monster_level: u32,
+    pub base_score: u32,
+    pub score_ratio: f32,
+    /// The challenge index whose finish settles the run.
+    pub finish_challenge_index: u32,
 }
 
 impl Row for EffigyDifficultyRow {
@@ -144,6 +148,7 @@ pub struct EffigyConditionRow {
     /// Pool ids, on a `MonsterConfig` row.
     pub condition_param2: Vec<u32>,
     pub exclusive_id: u32,
+    pub score: u32,
 }
 
 impl Row for EffigyConditionRow {
@@ -257,6 +262,10 @@ pub struct SlabLoopDifficultyRow {
     pub stage_id: u32,
     pub difficulty: ChallengeDifficulty,
     pub dungeon_id: DungeonId,
+    pub base_score: u32,
+    pub score_ratio: f32,
+    /// Server-only, 0 until the pack seeds it: the challenge index whose finish settles the run.
+    pub finish_challenge_id: u32,
 }
 
 impl Row for SlabLoopDifficultyRow {
@@ -275,6 +284,7 @@ pub struct SlabConditionRow {
     pub condition_type: SlabConditionType,
     pub condition_param1: u32,
     pub exclusive_id: u32,
+    pub score: u32,
 }
 
 impl Row for SlabConditionRow {
@@ -672,6 +682,32 @@ mod tests {
         assert_eq!(camp.reward_id, RewardId(3031008));
         assert_eq!((camp.stage_id, camp.wave_id), (2, 1));
         assert!(tables.camp_of_group(GroupId(1)).is_none());
+    }
+
+    #[test]
+    fn the_score_rows_read_their_base_ratio_finish_challenge_and_pick_scores() {
+        let effigy: EffigyDifficultyRow = serde_json::from_str(
+            r#"{"baseScore": 150, "challengeId": 7, "finishChallengeIndex": 1, "id": 28,
+                "monsterDifficulty": "EFFIGY_DIFFICULTY_EXPERT", "monsterLevel": 89,
+                "scoreRatio": 5.0}"#,
+        )
+        .unwrap();
+        let effigy_pick: EffigyConditionRow =
+            serde_json::from_str(r#"{"conditionParam1": 1324, "id": 1, "score": 80}"#).unwrap();
+        let slab: SlabLoopDifficultyRow = serde_json::from_str(
+            r#"{"baseScore": 300, "difficulty": "CHANNELLER_SLAB_DIFFICULTY_HARD",
+                "dungeonId": 7229, "finishChallengeId": 101, "id": 19, "scoreRatio": 3.0,
+                "stageId": 5}"#,
+        )
+        .unwrap();
+        let slab_pick: SlabConditionRow =
+            serde_json::from_str(r#"{"conditionParam1": 600, "id": 1, "score": 150}"#).unwrap();
+
+        assert_eq!((effigy.base_score, effigy.score_ratio), (150, 5.0));
+        assert_eq!(effigy.finish_challenge_index, 1);
+        assert_eq!((slab.base_score, slab.score_ratio), (300, 3.0));
+        assert_eq!(slab.finish_challenge_id, 101);
+        assert_eq!((effigy_pick.score, slab_pick.score), (80, 150));
     }
 
     #[test]
