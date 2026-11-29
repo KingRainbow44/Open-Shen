@@ -180,14 +180,19 @@ fn on_massive_element_op(
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
-    let Ok(mut scene) = world.get_entity_mut(scene) else {
+    let Ok(mut scene_entity) = world.get_entity_mut(scene) else {
         return;
     };
-    let mut next = scene.entry::<MassiveOpIndex>().or_default().into_mut();
+
+    let mut next = scene_entity
+        .entry::<MassiveOpIndex>()
+        .or_default()
+        .into_mut();
     msg.op_idx = next.0;
     next.0 = next.0.wrapping_add(1);
 
-    on_to_whole_scene(world, ctx, msg);
+    let everyone = players_in_scene(world, scene);
+    send(world, Recipient::Players(everyone), msg);
 }
 
 /// Official `Vector3::isValid` on each vector, and the sphere radius.
