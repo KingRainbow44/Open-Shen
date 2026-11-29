@@ -488,7 +488,10 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::persist::{mark_dirty, restore_into, snapshot};
+
     use super::*;
+    use crate::testing::Harness;
 
     fn filled() -> HomeParts {
         let modules = BTreeSet::from([HomeModuleId(1), HomeModuleId(4)]);
@@ -615,6 +618,48 @@ mod tests {
         let loaded = from_bin(HomeCompBin::decode(&bytes[..]).unwrap());
 
         assert_eq!(loaded, parts);
+    }
+
+    /// A bare home root of `harness`'s world, restored from `envelope` so it has a save cursor.
+    fn home_root(harness: &mut Harness, envelope: &SaveEnvelope) -> Entity {
+        let root = harness.world.spawn_empty().id();
+        let registry = harness.registry.clone();
+        let home = PersistScope::Home;
+        restore_into(&mut harness.world, registry.persist(), root, home, envelope).unwrap();
+
+        root
+    }
+
+    #[test]
+    fn the_home_craft_copy_round_trips() {
+        let mut harness = Harness::in_home_of(Uid(10009));
+        let root = home_root(&mut harness, &SaveEnvelope::default());
+        let slot = MakeSlot {
+            make_id: 38,
+            avatar_id: AvatarId(10000003),
+            begin_secs: 1_795_000_000,
+            duration_secs: 50400,
+            accelerated_secs: 600,
+        };
+        let copy = HomeMakeCopy {
+            slots: vec![
+                slot,
+                MakeSlot {
+                    make_id: 39,
+                    ..slot
+                },
+            ],
+        };
+        harness.world.entity_mut(root).insert(copy.clone());
+
+        mark_dirty(&mut harness.world, root);
+        let registry = harness.registry.clone();
+        let saved = snapshot(&mut harness.world, registry.persist(), root).unwrap();
+        let mut loaded = Harness::in_home_of(Uid(10009));
+        let loaded_root = home_root(&mut loaded, &saved.envelope);
+
+        assert!(saved.envelope.components.contains_key(MAKE_COPY.tag));
+        assert_eq!(loaded.world.get::<HomeMakeCopy>(loaded_root), Some(&copy));
     }
 
     #[test]
