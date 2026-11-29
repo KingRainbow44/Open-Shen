@@ -1057,11 +1057,12 @@ client:
   is corrected (11-28, review) to `is_copy_need_approval`: the 7.0 tree of Starlight-Protocol
   names field 4 so in its schema and in its name translation, a review found the 3.8 message
   with the same eight fields and that bool beside `is_allow_copy`, and a 6.7 name translation
-  with `_is_copy_need_approval`; the 6.5 and 6.6 messages that carry `is_save_from_other` hold it
-  at 13 and 9, beside a field 7.x lacks. Nothing here sets it: official 3.4 has no per-slot
-  approval, and 7.2's `HomeSetBlueprintSlotOptionReq` sends only `slot_id` and `is_allow_copy`.
-  The generated v72 field still carries the old name until the protocol repository renames it,
-  and the save to slot keeps its mark server-side only (`BlueprintSlotBin.saved_from_other`).
+  with `_is_copy_need_approval`; the 6.5 and 6.6 messages hold the same eight fields, that bool
+  at 13 and 9 under Starlight-Protocol's old base name `is_save_from_other`. Nothing here sets
+  it: official 3.4 has no per-slot approval, and 7.2's `HomeSetBlueprintSlotOptionReq` sends only
+  `slot_id` and `is_allow_copy`. Base, v65, v66 and the generated v72 field now carry
+  `is_copy_need_approval` (protocol `0420f7b`), and the save to slot keeps its mark server-side
+  only (`BlueprintSlotBin.saved_from_other`).
 
 Live trace wanted, the save to slot (HOM-76, open question 1's note): on account B, search a
 code account A published, press save on the search result, then open the slot list. Trace the
@@ -1540,3 +1541,6 @@ marked blocked in the crate's `INDEX.md`.
     `actionAfter`) and records what it calls, plus every unmapped command the visitor sends after
     `NpcTalkReq` 6890112. HOM-42 and PRO-158 stay blocked.
   - In-game checks added under HOM-42 (catalogue), unticked, not run.
+- [11-28-2026] (20:07:25) `fix/proto-v72-blueprint-copy-approval-flag` (HOM-76, PRO-316): the
+  slot info's field 4 is `is_copy_need_approval` in base and every version (009). The save to slot
+  test now asserts that flag stays unset; nothing else in `blueprint.rs` changed.
