@@ -6449,3 +6449,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_post_3_4_combat_payloads_read_their_entity_ids`,
     `v72_logged_steer_blink_force_set_pos_rush_and_special_motion_bodies_decode_typed`. Generator
     `--check` clean. In-game: WLD-72's two co-op checks, not run.
+- [11-29-2026] (14:30:00) L28-5: `GCGGetArenaScheduleInfoReq` is 28600, not 26854. The arena
+  page is created, filled with a null reply, then sends the empty 28600 (sender 0x1505C7D30, called
+  from the open-page switch 0x150F2A730), and the 27786 handler fills that same page class;
+  26854 is `GCGGetReplayListReq` (empty in the dump, sent by the replay page), left unmapped.
+  The 11-26 entry's 26854 was the wrong empty request. Override and golden test changed.
