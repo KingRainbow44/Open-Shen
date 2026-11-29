@@ -12,10 +12,11 @@ The game server: world tasks, login and save, offline operations.
 - `proto/save.proto`: Save envelopes `PlayerData`, `PartData`, `GroupData`, `BlockData`,
   `HomeData`, and the game's own part `OfflineOpCursorBin`; pinned by `proto/schema.lock`.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
-  `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
-  register last, the stock offline op handlers are `GrantItems`, `AuditResult` and
-  `ChargeBack` (with `feature-gcg`, `GcgSettle` too), and the stock commands come before the
-  builder's own; `game-coop` registers between login and the seam.
+  `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
+  and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
+  `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
+  too), and the stock commands come before the builder's own; `game-coop` registers between login
+  and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and

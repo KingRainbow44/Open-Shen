@@ -111,7 +111,7 @@ message ReplacePermissionsRsp {
 message Setting {
   string key = 1;             // "maintenance/<region>"
   string value_json = 2;
-  uint64 updated_at_ms = 3;
+  uint64 updated_at_ms = 3;   // the row's last write; receivers drop a notify older than they hold
   string updated_by = 4;
 }
 message ListSettingsReq {

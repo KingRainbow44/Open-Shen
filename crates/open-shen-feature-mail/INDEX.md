@@ -10,12 +10,15 @@ the new-mail badge, the first-login mails and the bag overflow mails.
 ---
 
 - `src/cache.rs`: `MailboxCache` (runtime only, refetched on every spawn, the latest fetch's
-  generation), `CacheState`, `Collected`, `merge`, `remove`, `counts` for the badge, `list` per
-  tab with expired mails left out, `pages`.
+  generation), `CachedMail` (the client's `MailData` with the mail's item limit type),
+  `CacheState`, `Collected`, `merge`, `remove`, `counts` for the badge, `list` per tab with
+  expired mails left out, `pages`.
 - `src/handlers.rs`: `GetAllMailReq`, `GetAllMailNotify`, `ReadMailNotify`, `ChangeMailStarNotify`,
   `DelMailReq` and `GetMailItemReq`, all as notifies answered with `Outbox::respond` (`SVR_ERROR`
   at once past eight waiting for the first fetch); `check_claim` (`MAIL_ITEM_NOT_GET`,
-  `MAIL_EXPIRED`, a strict `check_grant` under `MAIL_ATTACHMENT` refused as `ITEM_EXCEED_LIMIT`).
+  `MAIL_EXPIRED`, then official `takeMailAttachment`'s strict `check_grant` under
+  `MAIL_ATTACHMENT` over each item limit type's items summed by item id and over the whole claim
+  `UNLIMITED`, the first refusal's retcode answered; a claim still in flight counts as granted).
 - `src/intent.rs`: The multi intents `FetchMailbox`, `UpdateMails`, `ClaimMails` and `MailOp`.
 - `src/lib.rs`: `PLUGIN` (`feature-mail`).
 - `src/reply.rs`: Multi's answers back on the world task: `on_mailbox_fetched` (drops an older
@@ -26,5 +29,5 @@ the new-mail badge, the first-login mails and the bag overflow mails.
   flag is set while either count is above zero.
 - `src/system.rs`: `MailSettings`, `MAX_ATTACHMENTS`, the `FirstLogin` mails, `split_items` and
   `overflow_mails` (one mail per 50 attachments, the reason's template or the overflow text).
-- `src/testing.rs`: Test-only `Harness`: a restored player over a one-material pack, every pushed
-  intent captured.
+- `src/testing.rs`: Test-only `Harness`: a restored player over a one-material pack (its output
+  capped under `CAPPED`), every pushed intent captured.

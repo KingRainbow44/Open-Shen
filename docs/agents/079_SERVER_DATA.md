@@ -1615,6 +1615,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and on the other six adds client-only conds the official row leaves out. The packets above
   still settle it: a cond of the range that never shows in a recorded activity's
   `meet_cond_list` or `ActivityCondStateChangeNotify` while its items hold is not in the group.
+- `[11-28-2026]` 062: score rewards read `NewActivityItemLimitData`'s reward column from the
+  optional `Server/NewActivityItemLimit` (018), not yet seeded. Seeded from the official 3.4
+  rows it covers 3.4's activity types only; newer types stay uncapped.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -3323,6 +3326,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   an operator's reset or a list change, so they stay a guess unless one happens on a recorded
   account).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-leftovers`.
+- `[11-28-2026]` The audit and both resets are built (056, `feat/player-avatar-rename-audit`,
+  q131). The row reads the three mails as `auditFailMailId`, `resetMailId` and `ipResetMailId`;
+  the 3.4 Wanderer row holds 90, 89 and 99, which the pack tool can seed, and the recordings
+  above give rows 3 and 4. A row without `auditFailMailId` never parks a rename, a fail whose
+  `auditFailMailId` is 0 by then grants the rename item straight back, the login inappropriate
+  name reset skips a row without `ipResetMailId`, and an operator reset whose mail column is 0
+  sends no mail. Also server-side, the slot order of `CONST_VALUE_AVATAR_RENAME_COOL_DOWM` (7.2:
+  1, 1440, 3, 10080): record `ItemRenameAvatarRsp` for three item renames in a row on one
+  account, each answered after its verdict; the `cd_time` of the reply refused
+  `AVATAR_RENAME_IN_CD` after the first two gives the interval and after the third the
+  punishment, which leaves the window the other one of 1440 and 10080.
 
 ### Codex capture and fish counts
 

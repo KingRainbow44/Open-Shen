@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_bootstrap::ConfigDoc;
-use open_shen_data::{NewAccount, Store};
+use open_shen_data::{NewAccount, SettingRow, Store};
 use open_shen_protobuf::Message;
 use open_shen_sdk::accounts::{Accounts, ClientPassword, CreateAccount, NewAccountSource};
 use open_shen_sdk::audit::Audit;
@@ -533,6 +533,34 @@ async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
         .ask(DISPATCH, &sdk::SETTING_LIST, &ListSettingsReq::default())
         .await;
     assert_eq!(every.settings.len(), 2);
+}
+
+#[tokio::test]
+async fn a_setting_change_carries_the_row_s_stamp_past_a_later_stamped_write() {
+    let sdk = harness().await;
+    let later = UnixMillis(4_000_000_000_000);
+    let ahead = SettingRow {
+        key: "maintenance/dev".into(),
+        value: "{}".into(),
+        updated_at: later,
+        updated_by: "console 2".into(),
+    };
+    sdk.store.put_setting(&ahead).await.unwrap();
+    let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
+
+    let window = r#"{"begin":1763300000,"end":1763303600}"#;
+    sdk.ask(ADMIN, &sdk::SETTING_PUT, &put("maintenance/dev", window))
+        .await;
+    let put_stamp = next(&mut changes).await.setting.unwrap().updated_at_ms;
+    let list = ListSettingsReq::default();
+    let listed = sdk.ask(DISPATCH, &sdk::SETTING_LIST, &list).await;
+    sdk.ask(ADMIN, &sdk::SETTING_PUT, &put("maintenance/dev", ""))
+        .await;
+    let delete_stamp = next(&mut changes).await.setting.unwrap().updated_at_ms;
+
+    assert!(put_stamp > later.0);
+    assert_eq!(listed.settings[0].updated_at_ms, put_stamp);
+    assert!(delete_stamp > put_stamp);
 }
 
 #[tokio::test]

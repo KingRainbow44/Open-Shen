@@ -5,7 +5,8 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    DungeonId, Guid, ItemCount, ItemId, ItemLimitType, PointId, SceneId, Uid, UnixMillis, Vec3,
+    AvatarId, DungeonId, Guid, ItemCount, ItemId, ItemLimitType, PointId, SceneId, Uid, UnixMillis,
+    Vec3,
 };
 
 use crate::basic::audit::AuditKind;
@@ -95,10 +96,28 @@ pub struct SubmitAudit {
     pub auto_pass_at: UnixMillis,
 }
 
+/// Post an item rename waiting for its verdict to the operator's moderation service.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubmitRenameAudit {
+    pub uid: Uid,
+    pub rename_id: u32,
+    pub avatar: AvatarId,
+    pub name: String,
+    pub auto_fail_at: UnixMillis,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SendMail {
     pub to: Uid,
     pub mail: OutgoingMail,
+}
+
+/// `SendMail` appended under `key`, so a replay while the first append is queued mails once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendKeyedMail {
+    pub to: Uid,
+    pub mail: OutgoingMail,
+    pub key: u64,
 }
 
 /// A whole reward the bag could not place; the mail feature picks the template from `reason`.
@@ -165,6 +184,8 @@ impl Intent for AddServerBuff {}
 impl Intent for DelServerBuff {}
 impl Intent for RequestSave {}
 impl Intent for SubmitAudit {}
+impl Intent for SubmitRenameAudit {}
 impl Intent for SendMail {}
+impl Intent for SendKeyedMail {}
 impl Intent for SendOverflowMail {}
 impl Intent for EnterDungeon {}

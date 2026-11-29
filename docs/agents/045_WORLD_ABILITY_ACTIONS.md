@@ -2967,6 +2967,23 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   unrelated. Conclusion: the client sends no payload for the switch, so the built behaviour stands;
   the two empty entries carry nothing to decode, and their missing invoke site is a server local id
   gap. Log and shot: cmb71-log.txt, c1-39.png.
+- [11-28-2026] (20:15:38) Live trace result, `AvatarCombatMixin`'s `DALABPIBIAE` (open question on
+  obfuscated mixin list keys; a runtime trace of the 7.2 client on MAIN104-OPT): uid 12 with
+  Columbina in the team cast her elemental skill, which puts
+  `Avatar_Columbina_ElementalArt_MoonTimer_OnTeam` (modifier 7 of `Avatar_Columbina_ElementalArt`:
+  `AttachModifierToSelfGlobalValueMixin`, then `AvatarCombatMixin` with `onEnterCombat` and
+  `DALABPIBIAE`) on the team entity, then two spawned hilichurls started and ended combat. The
+  gate trace shows the mixin's own invoke, `ABILITY_MIXIN_AVATAR_COMBAT` at local id 1084 (tag 4,
+  modifier 7, mixin field 2, list 0, action 0), with `is_enter_combat` true at 01:14:23Z and
+  with an empty message at 01:14:26.995Z when combat ended; the server raised no fail for 1084.
+  The lead18b log (11-26, MAIN44) holds the failed id 4228156 (tag 4, modifier 7, mixin field 2,
+  list 1, action field 2, `ABILITY_NONE`, `TO_ALL_EXCEPT_CUR`) in the same frame as that run's
+  combat exit invoke on 1084, and never with an enter. `DALABPIBIAE`'s only action sets the
+  effect's `IsInBattle` with no value, where `onEnterCombat`'s sets it to 1. Conclusion:
+  `DALABPIBIAE` is 3.4's `onExitCombat` renamed, not a 7.2 addition; the client numbers it as list
+  1, the 3.4 slot, so numbering it after the 3.4 members is what leaves 4228156 without a site.
+  This run sent no 4228156 (solo; its forward type is to the other peers). Log (session scratch
+  `agents/trace665/`): cmb-columbina-invokes.txt; shot c1-c10.png (the skill cast).
 - [11-28-2026] (20:45:00) `AvatarCombatMixin`'s `DALABPIBIAE` read as `onExitCombat`, on
   `fix/resources-combat-mixin-exit-key`, from the 20:15:38 live trace. `site.rs` gains
   `OBFUSCATED_MEMBERS`, 3.4 members the 7.2 pack still spells obfuscated: a member is read under its

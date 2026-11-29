@@ -58,9 +58,11 @@ async fn a_delete_says_whether_the_setting_existed() {
         .put(&maintenance, "{}", "console 1", NOW)
         .await
         .unwrap();
-    assert!(settings.delete(&maintenance).await.unwrap());
+    let deleted = settings.delete(&maintenance, "console 1", NOW).await;
+    assert!(deleted.unwrap().is_some());
     assert!(settings.list("").await.unwrap().is_empty());
-    assert!(!settings.delete(&maintenance).await.unwrap());
+    let again = settings.delete(&maintenance, "console 1", NOW).await;
+    assert_eq!(again.unwrap(), None);
 }
 
 #[tokio::test]

@@ -12,7 +12,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
   prop, quest, quest report, heal, kick, online count, announce, mail, custom, grant product,
-  unlock map, godmode, audit result, charge-back), `AdminErrorCode`,
+  unlock map, godmode, audit result, charge-back, rename verdict, rename reset), `AdminErrorCode`,
   `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`, `ExportedPlayer` and
   `ExportedBlock`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
@@ -40,7 +40,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `CommandInfo`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
-  item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack` and multi's
+  item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
+  `AvatarRenameAuditResult`, `ResetAvatarRename` with `ResetAvatarRenameReason`, and multi's
   `OfflineOpNotify` push.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
@@ -52,17 +53,17 @@ the `Broker` handle and its NATS, hub and in-process backends.
   frame's `TRACE_ID` flag, field 7 reserved).
 - `src/admin/`: `Caller`, `AdminRequest`, `AdminOutcome`, `AdminError` and its reply codes,
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node`, `flag_node` (a forced quest's
-  `command.quest.force`), `required_nodes`, `AdminNode` and the `check_grant` guard
-  (`nodes.rs`); `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only
-  check for a custom op, kick and count through node, the announce topic, a quest report on the
-  named or lowest live game, mail, an offline grant, audit result and charge-back through the
-  uid's multi partition, a named region), `run_command`, the account calls behind the grant guard
-  (`replace_permissions` too), `find_players`, `player_status`, `list_servers`, export and the
+  `command.quest.force`), `required_nodes`, `AdminNode` and the `check_grant` guard (`nodes.rs`);
+  `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a custom
+  op, kick and count through node, the announce topic, a quest report on the named or lowest live
+  game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
+  the uid's multi partition, a named region), `run_command`, the account calls behind the grant
+  guard (`replace_permissions` too), `find_players`, `player_status`, `list_servers`, export and the
   whole-player import, account and uid bans, deletes and reactivation, global mail and calendar
-  entries on partition 0, the dead-letter list, show, replay and discard, `proto_op` on every
-  gate, `set_maintenance`, `list_audit`, the region clock op on sdk's `clock/<region>`;
-  `next_offset` and `clock_lines`, the clock op's arithmetic and reply (`clock.rs`); `audit` and
-  the one row each call ends with (`audit.rs`).
+  entries on partition 0, the dead-letter list, show, replay and discard, `proto_op` on every gate,
+  `set_maintenance`, `list_audit`, the region clock op on sdk's `clock/<region>`; `next_offset` and
+  `clock_lines`, the clock op's arithmetic and reply (`clock.rs`); `audit` and the one row each call
+  ends with (`audit.rs`).
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
@@ -114,7 +115,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   queue group round robin, reply inboxes, no-responders.
 - `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and
   `maintenance_key`; `ClockSetting`, the `clock/<region>` value (an empty one is offset 0), and
-  `clock_key`.
+  `clock_key`; `SettingStamp`, the `updated_at_ms` a receiver last applied for a key.
 - `src/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
   `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
 - `src/ticket.rs`: `GateTicket` (`os1:<client_version>:<region>:<sig>`, signed with the server

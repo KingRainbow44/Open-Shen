@@ -74,13 +74,27 @@ message AvatarCompBin {
   fixed64 choose_avatar_guid = 7;
   // Ascending avatar id.
   repeated AvatarRenameBin renames = 8;
+  RenameCooldownBin rename_cooldown = 9;
 }
 
-// Official `AvatarRenameBin` without its audit, which is not built.
 message AvatarRenameBin {
   uint32 avatar_id = 1;
   string name = 2;
   bool by_quest = 3;
+  // Set only while an item rename waits for its verdict.
+  AvatarRenameAuditBin audit = 4;
+}
+
+message AvatarRenameAuditBin {
+  string name = 1;
+  fixed64 submit_time_ms = 2;
+}
+
+// Official `avatar_rename_during_last_time_count` and its two times.
+message RenameCooldownBin {
+  uint32 count = 1;
+  fixed64 window_end_ms = 2;
+  fixed64 next_rename_ms = 3;
 }
 
 // Official `TrialAvatar::toBin` keeps only the id and the grant; the rest is rebuilt on load.

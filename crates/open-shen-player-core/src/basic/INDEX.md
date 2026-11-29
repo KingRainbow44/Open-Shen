@@ -58,7 +58,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
   skill and proud skill rows, three 7.2 weapons, the store limit constants, the 7.2 level, level
   lock, exp overflow and some open state rows, and quest evaluators fed by `finish_quest`; it logs
-  the `SubmitAudit` and `SendOverflowMail` intents.
+  the `SubmitAudit`, `SubmitRenameAudit`, `SendMail`, `SendKeyedMail` and `SendOverflowMail`
+  intents. `test_pack_with` takes the constants, `const_values_without` drops one of them.
 - `time.rs`: `Registration`, `LoginTimes` (official `last_login_time_` and `cur_login_time_`,
   saved; each `Login` moves `cur` to `last`, stamps now and emits `LoggedIn`), `TickPivot` (the
   game's total tick time pivot and highest total, saved here), `register_time`, the `FirstLogin`

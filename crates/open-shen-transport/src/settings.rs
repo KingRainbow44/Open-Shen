@@ -60,6 +60,21 @@ pub fn clock_key(region: &Region) -> String {
     format!("{CLOCK_PREFIX}{}", region.as_str())
 }
 
+/// The `Setting.updated_at_ms` a receiver last applied for one key; 0 is unstamped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SettingStamp(u64);
+
+impl SettingStamp {
+    /// Raises the held stamp; `false` for an older one, whose notify the receiver drops.
+    pub fn advance(&mut self, updated_at_ms: u64) -> bool {
+        if updated_at_ms != 0 && updated_at_ms < self.0 {
+            return false;
+        }
+        self.0 = self.0.max(updated_at_ms);
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +92,20 @@ mod tests {
         );
         assert_eq!(ClockSetting::value_of(0), "");
         assert_eq!(ClockSetting::offset_of("").unwrap(), 0);
+    }
+
+    #[test]
+    fn a_setting_stamp_drops_an_older_one_and_takes_an_equal_or_unstamped_one() {
+        let mut held = SettingStamp::default();
+
+        let first = held.advance(20);
+        let older = held.advance(10);
+        let equal = held.advance(20);
+        let unstamped = held.advance(0);
+
+        assert!(first && equal && unstamped);
+        assert!(!older);
+        assert_eq!(held, SettingStamp(20));
     }
 
     #[test]
