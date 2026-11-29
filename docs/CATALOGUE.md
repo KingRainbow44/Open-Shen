@@ -9319,7 +9319,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
 - [x] **FEA-74** A global mail refetches every mailbox in the world, so online players see it at once.
   - unit-tested: feature-mail `a_global_mail_refetches_every_mailbox_in_the_world`
   - see also: MP-45, MP-47
-  - [ ] **In-game:** with a player online, send a global mail through admin; the mailbox badge rises and the mail is listed without a relog.
+  - [x] **In-game:** with a player online, send a global mail through admin; the mailbox badge rises and the mail is listed without a relog.
 - [x] **FEA-75** First-login mails: each mail configured in `MailSettings` is sent once on an account's first login (none in the stock config), through the offline operation queue's `SendMail` op so it survives a multi outage.
   - unit-tested: feature-mail `first_login_pushes_one_send_per_configured_mail`, `the_stock_config_has_no_first_login_mails`
   - [x] **In-game:** with one first-login mail configured, create a new account; after the first
