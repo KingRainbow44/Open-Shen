@@ -234,7 +234,8 @@ pub struct FurnitureMaking {
 #[derive(Component)]                           // on the home root, official HomeFurnitureMakeComp
 pub struct HomeMakeCopy { pub slots: Vec<MakeSlot> }
 pub struct MakeSlotsChanged { pub owner: Uid, pub slots: Vec<MakeSlot> }   // Event
-pub struct SendFurnitureHelp { pub owner: Uid, pub helper: HelpRecord }   // Intent
+pub struct SendFurnitureHelp { pub ctx: HandlerCtx, pub owner: Uid, pub helper: HelpRecord } // Intent
+struct HelpInFlight { owner: Uid }             // on the helper until multi answers, not saved
 pub struct TakeEntry { pub make_id: u32, pub index: u32, pub fast: bool }
 pub struct MakeSlot { pub make_id: u32, pub avatar_id: AvatarId, pub begin_secs: u32,
                       pub duration_secs: u32, pub accelerated_secs: u32 }
@@ -282,31 +283,43 @@ Crafting runs only in the owner's own home world (official `isInMyHome`,
   and `FurnitureMakeRsp.furniture_make_slot_num` returns it, so the effect plays once per new
   slot instead of after every take and cancel.
 - `FurnitureMakeHelpReq` (7.2 2237, empty; the visitor's Tubby speed up option, live trace
-  11-28): official `onHelpHomeOwner`, `make::help_owner(world, player, root)`, called by the game
+  11-28): official `onHelpHomeOwner`, `make::help_owner(world, ctx, root)`, called by the game
   seam (`seam/home_world.rs`) with the home root of the world the visitor stands in. The checks,
   in official order (`check_help`, pure): not in a home 9713, the own home 9757, then
   `check_can_accelerate` over the root's `HomeMakeCopy` (no slots 9760, no running slot 9756,
   every running slot of a known row at its `maxAccelerateTime` 9759; a slot of an unknown row is
   skipped), then the helps this visitor gave this owner today at
-  `CONST_VALUE_HOME_ACCELERATE_PARAM[0]` 9758. On success it counts the help in `helps_given`,
-  requests `SendFurnitureHelp { owner, helper }` (the visitor's nickname, head picture id as the
-  icon, now as the time), speeds the copy (`speed_up`, pure: each running slot of a known row gains
-  `min(CONST_VALUE_HOME_ACCELERATE_PARAM[1], max - accelerated)`) and answers
-  `FurnitureMakeHelpRsp` with `helps_given` as `help_data_list`. A refusal answers the retcode only.
+  `CONST_VALUE_HOME_ACCELERATE_PARAM[0]` 9758, a help still waiting on multi counted with them.
+  A refusal answers the retcode at once. Otherwise it marks `HelpInFlight` and requests
+  `SendFurnitureHelp { ctx, owner, helper }` (the visitor's nickname, head picture id as the
+  icon, now as the time); the reply waits for multi. `make::help_sent` takes multi's answer:
+  only a queued op counts the help in `helps_given` and speeds the copy (`speed_up`, pure: each
+  running slot of a known row gains `min(CONST_VALUE_HOME_ACCELERATE_PARAM[1], max -
+  accelerated)`); queued or not, it clears `HelpInFlight` and answers `FurnitureMakeHelpRsp` with
+  retcode 0 and `helps_given` as `help_data_list`. Official counts and speeds before the send and
+  only logs a failed one (`onSendOfflineOpRsp`), so its visitor also sees success (agent: a lost
+  help is not counted, so the visitor may help again that day; a visitor who left the world
+  before multi answered gets no reply and the help, sent, is not counted).
 - The game sends `SendFurnitureHelp` to the owner as an `OfflineOp::FurnitureMakeHelp { helper_uid,
-  helper_name, helper_icon, time_secs }` through multi's `offline_op.add`, which pushes it to the
-  owner's game when online. Applying it (`apply_help`, the game's offline op handler) runs the same
+  helper_name, helper_icon, time_secs }` through multi's `offline_op.add`, as the visitor
+  (`request_as`), which pushes it to the owner's game when online. Official caps the help ops
+  queued for one owner at 10 (`OfflineOpData.max_length`); ours has only dbgate's whole-queue cap,
+  since multi cannot count one kind of queued op without a store query (Open questions 2). Applying it (`apply_help`, the game's offline op handler) runs the same
   `speed_up` over the owner's slots, records `helped_by` and sends `FurnitureMakeBeHelpedNotify`.
 - The owner's slots reach a visitor's game as official `syncHomeCompData` does: start, take,
   cancel, an applied help and a live clock rewind emit `MakeSlotsChanged` when the player is in
-  the own home (`in_own_home`), and the seam stores it as `HomeMakeCopy` on that home's root,
-  saved with the home (Persistence). The seam also copies the slots on the owner's first home
+  the own home (`in_own_home`), and the seam stores it as `HomeMakeCopy` on that home's root
+  (`make::store_copy`, which leaves an equal copy untouched so the home is not saved again),
+  saved with the home (Persistence). A dev clock rewind (`WallClockRewound`) moves only the slots
+  of players in the rewinding world, so a copy in a home its owner is not in keeps its old begin
+  times until the owner's next craft change there or first home scene; a visitor's help then
+  reads the slots as running longer, for that dev-only window. The seam also copies the slots on the owner's first home
   scene of a home world, so a home saved before the copy existed gets one (agent; official copies
   only on a craft change).
 - `FurnitureMakeReq` answers the player's own slots and `help_data_list`, the owners it helped
   today and how often, as official.
-- The day start clears only `helps_given`, as official `clearPlayerHelpData`; `helped_by` is never
-  cleared, only capped at 20.
+- The day start clears only `helps_given`, as official `clearPlayerHelpData`, and leaves an empty
+  one untouched so the part is not saved again; `helped_by` is never cleared, only capped at 20.
 
 ### Limited shop (`shop.rs`)
 
@@ -893,12 +906,18 @@ Unit tests:
   `accelerating_needs_a_slot_then_a_running_one_then_one_below_its_cap`,
   `a_speed_up_adds_the_help_to_each_running_slot_up_to_its_cap`,
   `help_checks_run_in_the_official_order`,
-  `a_help_speeds_the_copy_counts_the_help_and_asks_the_owner`,
+  `a_help_asks_the_owner_and_waits_for_multi_before_counting`,
+  `a_queued_help_is_counted_speeds_the_copy_and_is_answered`,
+  `a_help_multi_did_not_queue_is_answered_but_neither_counted_nor_applied`,
+  `a_lost_help_leaves_the_copy_alone`, `a_help_asked_again_before_multi_answers_is_refused`,
   `a_help_past_the_daily_count_is_refused_until_a_new_day`,
+  `a_day_start_with_no_helps_given_marks_nothing`, `an_unchanged_copy_is_not_stored_again`,
+  `a_first_copy_is_stored_on_a_bare_root`,
   `the_craft_page_lists_the_helps_given_today`,
   `a_craft_change_in_the_own_home_is_announced_for_the_copy`,
   `a_help_applied_outside_the_own_home_announces_nothing`; `persist.rs`'s round trip carries
-  `unlocked_slots` and `helps_given`; the game's `a_sent_help_applies_as_the_owner_s_offline_op`. In-game: claim-all, Get Now and the slot unlock effect (`docs/CATALOGUE.md`).
+  `unlocked_slots` and `helps_given`, and `the_home_craft_copy_round_trips` the
+  `feature-home/make-copy` part; the game's `a_sent_help_applies_as_the_owner_s_offline_op`. In-game: claim-all, Get Now and the slot unlock effect (`docs/CATALOGUE.md`).
 - `return_share.rs`: `the_talent_reads_probability_categories_and_ratio`,
   `a_share_below_one_unit_still_returns_one`.
 - `shop.rs`: `a_refresh_stores_the_merchant_spots_for_the_owner`,
@@ -1163,6 +1182,11 @@ marked blocked in the crate's `INDEX.md`.
    describes; the trace is under Client recovery ("Live trace wanted, the save to slot") and the
    capture is [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot).
    Both still to run.
+2. Official caps the `FurnitureMakeHelp` ops queued for one owner at 10 (`onHelpPlayer` sets
+   `OfflineOpData.max_length`), so a crowd of visitors cannot fill the owner's queue. Ours queues
+   through dbgate's whole-queue cap only: neither multi nor dbgate counts one kind of queued op,
+   and adding it means a per-kind count in both stores. Not built; the visitor's reply would not
+   change either way (official only logs the refused send).
 
 ## Progress
 
@@ -1621,3 +1645,14 @@ marked blocked in the crate's `INDEX.md`.
   picks: the help's icon is the visitor's head picture id (the op carries no profile picture);
   the copy is also refreshed on the owner's entry. In-game checks under HOM-42 and PRO-158
   (catalogue), unticked, not run.
+- [11-29-2026] (02:50:41) Review fixes for HOM-42 on `feat/feature-home-craft-help`: a help is
+  counted and speeds the home copy only once multi answers that the offline op is queued
+  (`help_sent`); the reply waits for that answer and is retcode 0 either way, as official, with
+  the helps actually counted. A help waiting on multi counts against the daily limit
+  (`HelpInFlight`), so a resent request cannot pass it. The op is sent as the visitor
+  (`request_as`). The day start leaves an empty help map untouched and `store_copy` an equal copy,
+  so neither saves again; the craft copy part has a round trip test. Official's cap of 10 queued
+  help ops per owner is Open questions 2, not built; the dev clock rewind leaving a copy stale in a
+  home its owner is not in is documented under Furniture making. Tests seen failing against
+  `todo!()` stubs first. HOM-40, HOM-41, HOM-94 and HOM-103 stay ticked: nothing they show the
+  client changed. In-game checks under HOM-42 and PRO-158, unticked, not run.
