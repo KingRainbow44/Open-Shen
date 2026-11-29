@@ -1063,6 +1063,7 @@ pub(crate) mod tests {
         };
         let mut pack = test_pack();
         pack.set_item(items);
+
         pack
     }
 

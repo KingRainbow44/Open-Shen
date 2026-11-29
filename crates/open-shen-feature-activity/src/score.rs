@@ -311,6 +311,7 @@ mod tests {
             ActivityId(BANNER),
             SCORE_LIMIT_300,
         );
+
         harness
     }
 
