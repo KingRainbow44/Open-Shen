@@ -4210,6 +4210,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   time. Without a row the draft is closed. The pick groups' weights are not all 100: 196 of 682
   rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
   recording sees also say which blocks a draft draws from.
+- `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a recording lands, a Heated Battle
+  Mode match without a row plays the Fandom wiki's draft (first 1, second 2, first 2, second 1,
+  every group of the newest edition offered, no round time); the official round time, candidate
+  count and the six random action cards per character are still wanted.
 
 ### Home blueprint save to slot
 
