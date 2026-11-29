@@ -3,15 +3,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_transport::catalogue::sdk;
-use open_shen_transport::proto::{ListSettingsReq, ListSettingsRsp, SettingChangedNotify};
+use open_shen_transport::proto::{ListSettingsReq, ListSettingsRsp, Setting, SettingChangedNotify};
 use open_shen_transport::{
-    Broker, BrokerError, Context, MAINTENANCE_PREFIX, Region, StopServerWindow, SubjectError,
-    Subscription,
+    Broker, BrokerError, Context, MAINTENANCE_PREFIX, Region, SettingStamp, StopServerWindow,
+    SubjectError, Subscription,
 };
 use open_shen_types::Retcode;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::config::RegionConfig;
 use crate::{DispatchError, Failures, Shared};
@@ -22,6 +22,7 @@ const RELOAD_INTERVAL: Duration = Duration::from_secs(60);
 #[derive(Default)]
 pub struct Maintenance {
     windows: HashMap<Region, StopServerWindow>,
+    stamps: HashMap<String, SettingStamp>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -75,16 +76,41 @@ impl Maintenance {
         Ok(())
     }
 
+    /// A notify older than the key's last applied one is dropped; an unstamped (0) one applies.
+    pub fn change(&mut self, setting: &Setting) -> Result<(), MaintenanceError> {
+        if !setting.key.starts_with(MAINTENANCE_PREFIX) {
+            return Ok(());
+        }
+
+        let held = self.stamps.entry(setting.key.clone()).or_default();
+        if !held.advance(setting.updated_at_ms) {
+            debug!(
+                "{}: a change older than the one applied is dropped",
+                setting.key
+            );
+            return Ok(());
+        }
+
+        self.apply(&setting.key, &setting.value_json)
+    }
+
     /// Replaces every entry from a full `G.sdk.setting.list` answer; bad values are skipped.
     pub fn reload<'s>(
         &mut self,
-        settings: impl IntoIterator<Item = (&'s str, &'s str)>,
+        settings: impl IntoIterator<Item = &'s Setting>,
     ) -> Vec<MaintenanceError> {
         self.windows.clear();
-        settings
-            .into_iter()
-            .filter_map(|(key, value_json)| self.apply(key, value_json).err())
-            .collect()
+        let mut errors = Vec::new();
+        for setting in settings {
+            // Applied whatever its stamp: the list heals a lost or misordered notify.
+            let held = self.stamps.entry(setting.key.clone()).or_default();
+            held.advance(setting.updated_at_ms);
+            if let Err(error) = self.apply(&setting.key, &setting.value_json) {
+                errors.push(error);
+            }
+        }
+
+        errors
     }
 }
 
@@ -150,9 +176,7 @@ impl Follower {
             Err(error) => return self.sdk.fail(format_args!("sdk did not list: {error}")),
         };
         self.sdk.recover("sdk lists the windows again");
-        let settings = reply.settings.iter();
-        let pairs = settings.map(|setting| (setting.key.as_str(), setting.value_json.as_str()));
-        let errors = self.shared.maintenance().reload(pairs);
+        let errors = self.shared.maintenance().reload(&reply.settings);
         if errors.is_empty() {
             self.values
                 .recover("every window sdk lists is usable again");
@@ -167,10 +191,7 @@ impl Follower {
         let Some(setting) = change.setting else {
             return;
         };
-        let applied = self
-            .shared
-            .maintenance()
-            .apply(&setting.key, &setting.value_json);
+        let applied = self.shared.maintenance().change(&setting);
         // Unthrottled: a change is one operator put, and the list's count must not hide it.
         if let Err(error) = applied {
             warn!("maintenance: {error}");
@@ -209,6 +230,15 @@ mod tests {
     }
 
     const RUNTIME: &str = r#"{"begin": 100, "end": 200, "message": "runtime"}"#;
+
+    fn setting(key: &str, value_json: &str, updated_at_ms: u64) -> Setting {
+        Setting {
+            key: key.into(),
+            value_json: value_json.into(),
+            updated_at_ms,
+            ..Setting::default()
+        }
+    }
 
     #[test]
     fn a_runtime_window_replaces_the_config_window() {
@@ -270,14 +300,34 @@ mod tests {
         let eu = Region::new("eu").unwrap();
         let mut maintenance = Maintenance::default();
         maintenance.apply("maintenance/dev", RUNTIME).unwrap();
-        let errors =
-            maintenance.reload([("maintenance/eu", RUNTIME), ("maintenance/xy", "not json")]);
+        let errors = maintenance.reload(&[
+            setting("maintenance/eu", RUNTIME, 0),
+            setting("maintenance/xy", "not json", 0),
+        ]);
         assert_eq!(errors.len(), 1);
         assert_eq!(maintenance.window(&dev(), &region(None)), None);
         assert_eq!(
             maintenance.window(&eu, &region(None)).unwrap().message,
             "runtime"
         );
+    }
+
+    #[test]
+    fn a_change_older_than_the_region_s_last_is_dropped_and_an_unstamped_one_applies() {
+        let mut maintenance = Maintenance::default();
+        let stale = r#"{"begin": 1, "end": 2, "message": "stale"}"#;
+
+        maintenance.reload(&[setting("maintenance/dev", RUNTIME, 20)]);
+        maintenance
+            .change(&setting("maintenance/dev", stale, 10))
+            .unwrap();
+        let kept = maintenance.window(&dev(), &region(None)).cloned();
+        maintenance
+            .change(&setting("maintenance/dev", "", 0))
+            .unwrap();
+
+        assert_eq!(kept, Some(window(100, 200, "runtime")));
+        assert_eq!(maintenance.window(&dev(), &region(None)), None);
     }
 
     #[test]
