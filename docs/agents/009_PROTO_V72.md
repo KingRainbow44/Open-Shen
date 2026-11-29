@@ -5888,3 +5888,12 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   6890112's dialog runs `actionAfter` `UI/open_homeworld_build_page_visitor`, whose handler is
   resolved by name and is not reachable statically. The next live trace hooks that UI action and
   records every unmapped command the visitor sends after `NpcTalkReq` 6890112.
+- [11-28-2026] (20:07:25) `fix/proto-v72-blueprint-copy-approval-flag` (PRO-316): base's
+  `HomeBlueprintSlotInfo` field 7 is renamed `is_copy_need_approval` (lock blessed), with v65's 13,
+  v66's 9 and the port's fix table, so v70's field 4 now correlates and v72's override, generated
+  field 4, name translation (`MLDFAKBNNEJ`) and golden test
+  `v72_home_blueprint_slot_info_takes_is_copy_need_approval_at_4` follow; the test was seen
+  failing before the regeneration. Protocol `0420f7b`. The 6.5 and 6.6 messages carry the same
+  eight fields as 7.0 and 7.2; their `name_translation.toml` files keep Starlight-Protocol's old
+  value. The earlier notes calling `is_save_from_other` official 3.4 were wrong: 3.4's message has
+  only seven fields. Generator `--check` clean, bun tests, prettier, tsc and `compare check` pass.
