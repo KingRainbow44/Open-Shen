@@ -355,7 +355,7 @@ mod tests {
         assert_eq!((rsp.retcode, rsp.activity_id), (Retcode::SUCC.0, BANNER));
         assert_eq!(rsp.watcher_id_list, [WATCHER, MIXED_WATCHER]);
         let items: Vec<(u32, u32)> = rsp.item_list.iter().map(|p| (p.item_id, p.count)).collect();
-        assert_eq!(items, [(NOT_MATERIAL.0, 1), (GEM.0, 13)]);
+        assert_eq!(items, [(GEM.0, 13), (MARKET_QUEST_ITEM.0, 1)]);
         assert_eq!(harness.count(GEM), 13);
     }
 

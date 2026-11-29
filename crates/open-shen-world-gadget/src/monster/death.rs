@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_resources::KillSelfType;
-use open_shen_types::{ConfigId, DropId, ElementType, EntityId, GroupId, MonsterId, Uid, Vec3};
+use open_shen_types::{
+    ConfigId, DropId, ElementType, EntityId, GroupId, ItemLimitType, MonsterId, Uid, Vec3,
+};
 use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason};
 use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
@@ -48,6 +50,8 @@ pub struct MonsterDied {
     pub drop: Option<DropId>,
     /// The script's `drop_tag`, read at `level` only without `drop`.
     pub drop_tag: Option<String>,
+    /// The item limit type `drop` or `drop_tag` counts under, `Monster::drop_limit`.
+    pub drop_limit: ItemLimitType,
     pub level: u32,
     /// The excel `killDropId`, dropped on top of `drop`.
     pub kill_drop: Option<DropId>,
@@ -152,6 +156,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         kind: state.kind,
         drop: state.drop,
         drop_tag: state.drop_tag.clone(),
+        drop_limit: state.drop_limit,
         level: state.level,
         kill_drop: kill_drop(world, state.monster_id),
         kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),
@@ -490,6 +495,7 @@ mod tests {
         let died = harness.events::<MonsterDied>();
         assert_eq!(died[0].drop, None);
         assert_eq!(died[0].drop_tag.as_deref(), Some("丘丘人"));
+        assert_eq!(died[0].drop_limit, ItemLimitType::SMALL_MONSTER_DIE);
         assert_eq!(died[0].level, level);
     }
 

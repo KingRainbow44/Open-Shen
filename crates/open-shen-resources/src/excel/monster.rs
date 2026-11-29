@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, ItemId, MonsterId};
+use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, ItemId, ItemLimitType, MonsterId};
 use serde::{Deserialize, Deserializer};
 
+use crate::error::PackError;
 use crate::excel::avatar::{AvatarCurveRow, PropGrowCurve};
 use crate::excel::item_counts;
 use crate::index::PathHash;
@@ -160,6 +161,54 @@ pub struct MonsterMultiPlayerRow {
 pub struct MultiPlayerProp {
     pub prop_type: FightProp,
     pub prop_value: Vec<f32>,
+}
+
+/// `{"id": 101, "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER", "tagStr": "史莱姆"}`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MonsterRelationshipRow {
+    pub tag_str: String,
+    pub monster_rarity: String,
+}
+
+/// Official `drop_tag_item_limit_type_map_`: each monster drop tag's limit type, by its rarity.
+#[derive(Debug, Default, PartialEq)]
+pub struct MonsterDropTagLimits(HashMap<String, ItemLimitType>);
+
+impl MonsterDropTagLimits {
+    /// Official `rewriteMonsterRelationshpExcelConfig`: a tag given two limit types fails.
+    pub fn from_rows(path: &str, rows: Vec<MonsterRelationshipRow>) -> Result<Self, PackError> {
+        let mut limits = HashMap::new();
+        for (row, relationship) in rows.into_iter().enumerate() {
+            let limit = rarity_limit(&relationship.monster_rarity);
+            let held = *limits.entry(relationship.tag_str.clone()).or_insert(limit);
+            if held != limit {
+                return Err(PackError::Invalid {
+                    path: path.to_owned(),
+                    row,
+                    message: format!("drop tag {} has two rarities", relationship.tag_str),
+                });
+            }
+        }
+
+        Ok(Self(limits))
+    }
+
+    /// Official `getItemLimitTypeByMonsterDropTag`; an unknown tag is none.
+    pub fn get(&self, drop_tag: &str) -> ItemLimitType {
+        self.0.get(drop_tag).copied().unwrap_or(ItemLimitType::NONE)
+    }
+}
+
+fn rarity_limit(rarity: &str) -> ItemLimitType {
+    match rarity {
+        "MONSTER_RARITY_SMALL_MONSTER" => ItemLimitType::SMALL_MONSTER_DIE,
+        "MONSTER_RARITY_ELITE_MONSTER" => ItemLimitType::ELITE_MONSTER_DIE,
+        "MONSTER_RARITY_BOSS_MONSTER" => ItemLimitType::BOSS_MONSTER_DIE,
+        "MONSTER_RARITY_BIG_BOSS_MONSTER" => ItemLimitType::BIG_BOSS_MONSTER_DIE,
+        "MONSTER_RARITY_SMALL_ENV_ANIMAL" => ItemLimitType::SMALL_ENV_ANIMAL_DIE,
+        _ => ItemLimitType::NONE,
+    }
 }
 
 /// Keyed by entity type and id, as official `findEnvAnimalGatherConfig` looks it up.
@@ -515,5 +564,48 @@ mod tests {
         assert_eq!(multi[0].key(), 1);
         assert_eq!(multi[0].prop_per[0].prop_type, FightProp::HpMpPercent);
         assert_eq!(multi[0].prop_per[0].prop_value, [0.5, 1.0]);
+    }
+
+    #[test]
+    fn each_rarity_gives_its_drop_tag_its_die_limit_type_and_an_unknown_tag_none() {
+        let row = |tag: &str, rarity: &str| MonsterRelationshipRow {
+            tag_str: tag.to_owned(),
+            monster_rarity: rarity.to_owned(),
+        };
+        let rows = vec![
+            row("small", "MONSTER_RARITY_SMALL_MONSTER"),
+            row("elite", "MONSTER_RARITY_ELITE_MONSTER"),
+            row("boss", "MONSTER_RARITY_BOSS_MONSTER"),
+            row("big boss", "MONSTER_RARITY_BIG_BOSS_MONSTER"),
+            row("animal", "MONSTER_RARITY_SMALL_ENV_ANIMAL"),
+            row("animal", "MONSTER_RARITY_SMALL_ENV_ANIMAL"),
+            row("other", "MONSTER_RARITY_NONE"),
+        ];
+
+        let limits = MonsterDropTagLimits::from_rows("relationships", rows).unwrap();
+
+        assert_eq!(limits.get("small"), ItemLimitType::SMALL_MONSTER_DIE);
+        assert_eq!(limits.get("elite"), ItemLimitType::ELITE_MONSTER_DIE);
+        assert_eq!(limits.get("boss"), ItemLimitType::BOSS_MONSTER_DIE);
+        assert_eq!(limits.get("big boss"), ItemLimitType::BIG_BOSS_MONSTER_DIE);
+        assert_eq!(limits.get("animal"), ItemLimitType::SMALL_ENV_ANIMAL_DIE);
+        assert_eq!(limits.get("other"), ItemLimitType::NONE);
+        assert_eq!(limits.get("unlisted"), ItemLimitType::NONE);
+    }
+
+    #[test]
+    fn a_drop_tag_given_two_rarities_fails_naming_the_row() {
+        let rows: Vec<MonsterRelationshipRow> = serde_json::from_str(
+            r#"[{"id": 101, "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER", "tagStr": "slime"},
+                {"id": 102, "monsterRarity": "MONSTER_RARITY_ELITE_MONSTER", "tagStr": "slime"}]"#,
+        )
+        .unwrap();
+
+        let error = MonsterDropTagLimits::from_rows("relationships", rows).unwrap_err();
+
+        assert!(
+            matches!(error, PackError::Invalid { row: 1, .. }),
+            "{error}"
+        );
     }
 }

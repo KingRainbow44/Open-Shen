@@ -63,6 +63,7 @@ message MailBody
   field 4 expire_days uint32 implicit
   field 5 importance MailImportance implicit
   field 6 item_limit_type uint32 implicit
+  field 7 reason_type uint32 implicit
 message MailTemplate
   field 1 config_id uint32 implicit
   field 2 arguments string repeated

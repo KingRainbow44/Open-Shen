@@ -7,6 +7,7 @@ use open_shen_common::proto::{MailAttachment, MailBody, MailImportance, MailText
 use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
 use open_shen_data::OfflineOpRequestId;
 use open_shen_types::{ItemId, ItemLimitType, UnixMillis};
+use tracing::warn;
 
 use super::global::{GlobalMail, GlobalMailId, Window};
 
@@ -17,6 +18,28 @@ const MAX_ADMIN_ITEMS: usize = 20;
 /// Under `BlobStore`'s 1 MiB by enough for a later read and claim mark on every mail.
 const MAX_MAILBOX_BYTES: usize = 960 * 1024;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The `ActionReasonType` code a mail's claim grants under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct GrantReason(pub(crate) u32);
+
+impl GrantReason {
+    /// Official `takeMailAttachment`'s reason for a mail sent with none.
+    pub(crate) const MAIL_ATTACHMENT: Self = Self(12);
+
+    /// A body's `reason_type`; none, or one past `i32` the game would park, is `MAIL_ATTACHMENT`.
+    pub(crate) fn of_body(reason_type: u32) -> Self {
+        if reason_type == 0 {
+            return Self::MAIL_ATTACHMENT;
+        }
+        if i32::try_from(reason_type).is_err() {
+            warn!("mail reason {reason_type} is out of range; its claim grants as an attachment");
+            return Self::MAIL_ATTACHMENT;
+        }
+
+        Self(reason_type)
+    }
+}
 
 /// Per mailbox, increasing, never reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -89,6 +112,7 @@ pub(crate) struct Mail {
     pub(crate) collect: CollectState,
     pub(crate) source: MailSource,
     pub(crate) item_limit: ItemLimitType,
+    pub(crate) reason: GrantReason,
 }
 
 /// A mail before a mailbox gives it an id and a send time.
@@ -100,6 +124,7 @@ pub(crate) struct NewMail {
     pub(crate) importance: Importance,
     pub(crate) source: MailSource,
     pub(crate) item_limit: ItemLimitType,
+    pub(crate) reason: GrantReason,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,12 +146,14 @@ pub(crate) enum MailUpdate {
     Delete,
 }
 
-/// Mails of one item limit type moved to `Claiming` under one request id, items merged by id.
+/// Mails of one item limit type and reason moved to `Claiming` under one request id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Claim {
     pub(crate) claimed: Vec<MailId>,
+    /// Merged by item id.
     pub(crate) items: Vec<MailItem>,
     pub(crate) item_limit: ItemLimitType,
+    pub(crate) reason: GrantReason,
     pub(crate) request: OfflineOpRequestId,
 }
 
@@ -186,6 +213,7 @@ impl NewMail {
             importance,
             source,
             item_limit: ItemLimitType(body.item_limit_type),
+            reason: GrantReason::of_body(body.reason_type),
         })
     }
 }
@@ -316,6 +344,7 @@ impl Mailbox {
             collect: CollectState::NotCollectible,
             source: mail.source,
             item_limit: mail.item_limit,
+            reason: mail.reason,
         };
 
         let counted = self
@@ -398,14 +427,14 @@ impl Mailbox {
         changed
     }
 
-    /// Marks the unclaimed, unexpired mails among `ids` `Claiming`, one claim per limit type.
+    /// Marks the unclaimed, unexpired mails among `ids` `Claiming`, one claim per type and reason.
     pub(crate) fn claim(
         &mut self,
         ids: &[MailId],
         now: UnixMillis,
         mut next_request: impl FnMut() -> OfflineOpRequestId,
     ) -> Vec<Claim> {
-        let mut claims: BTreeMap<ItemLimitType, Claim> = BTreeMap::new();
+        let mut claims: BTreeMap<(ItemLimitType, GrantReason), Claim> = BTreeMap::new();
         for &id in ids {
             let Some(mail) = self.mails.get_mut(&id) else {
                 continue;
@@ -414,10 +443,12 @@ impl Mailbox {
                 continue;
             }
 
-            let claim = claims.entry(mail.item_limit).or_insert_with(|| Claim {
+            let key = (mail.item_limit, mail.reason);
+            let claim = claims.entry(key).or_insert_with(|| Claim {
                 claimed: Vec::new(),
                 items: Vec::new(),
                 item_limit: mail.item_limit,
+                reason: mail.reason,
                 request: next_request(),
             });
             mail.attachment = Attachment::Claiming(claim.request);
@@ -442,6 +473,7 @@ impl Mailbox {
                         claimed: Vec::new(),
                         items: Vec::new(),
                         item_limit: mail.item_limit,
+                        reason: mail.reason,
                         request,
                     });
                     claims.len() - 1
@@ -519,6 +551,7 @@ pub(crate) mod tests {
     use std::num::NonZeroU64;
 
     use open_shen_common::proto::{ItemCount, MailAttachment};
+    use open_shen_proto::game::ActionReasonType;
 
     use super::*;
 
@@ -549,6 +582,7 @@ pub(crate) mod tests {
             importance: Importance::Normal,
             source: MailSource::Game,
             item_limit: ItemLimitType::NONE,
+            reason: GrantReason::MAIL_ATTACHMENT,
         }
     }
 
@@ -568,6 +602,30 @@ pub(crate) mod tests {
                 .unwrap();
         }
         mailbox
+    }
+
+    #[test]
+    fn a_body_s_reason_grants_its_claim_and_none_or_one_past_i32_grants_as_an_attachment() {
+        let reason = |reason_type| {
+            let body = MailBody {
+                reason_type,
+                ..MailBody::default()
+            };
+            NewMail::from_body(body, MailSource::Game, 30)
+                .unwrap()
+                .reason
+        };
+
+        assert_eq!(reason(55), GrantReason(55));
+        assert_eq!(reason(0), GrantReason::MAIL_ATTACHMENT);
+        assert_eq!(reason(u32::MAX), GrantReason::MAIL_ATTACHMENT);
+    }
+
+    #[test]
+    fn mail_attachment_is_the_client_s_mail_attachment_reason() {
+        let client = ActionReasonType::MAIL_ATTACHMENT.0;
+
+        assert_eq!(i32::try_from(GrantReason::MAIL_ATTACHMENT.0), Ok(client));
     }
 
     #[test]
@@ -894,12 +952,14 @@ pub(crate) mod tests {
                 claimed: vec![id(1), id(3)],
                 items: vec![item(201, 4)],
                 item_limit: ItemLimitType::NONE,
+                reason: GrantReason::MAIL_ATTACHMENT,
                 request: request(2),
             },
             Claim {
                 claimed: vec![id(2)],
                 items: vec![item(202, 2)],
                 item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
+                reason: GrantReason::MAIL_ATTACHMENT,
                 request: request(1),
             },
         ];
@@ -920,12 +980,14 @@ pub(crate) mod tests {
                 claimed: vec![id(1), id(2)],
                 items: vec![item(201, 3)],
                 item_limit: ItemLimitType::NONE,
+                reason: GrantReason::MAIL_ATTACHMENT,
                 request: request(5),
             },
             Claim {
                 claimed: vec![id(3)],
                 items: vec![item(202, 1)],
                 item_limit: ItemLimitType::NONE,
+                reason: GrantReason::MAIL_ATTACHMENT,
                 request: request(4),
             },
         ];

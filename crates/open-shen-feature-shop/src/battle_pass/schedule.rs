@@ -14,8 +14,9 @@ use open_shen_player_core::intent::{
 use open_shen_player_watcher::{
     self as watcher, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
+use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{BattlePassMissionRefresh, BattlePassMissionRow, ResourcePack};
-use open_shen_types::UnixMillis;
+use open_shen_types::{ItemLimitType, UnixMillis};
 use tracing::{debug, warn};
 
 use super::handlers::{send_cur_schedule, send_mission_del, send_missions};
@@ -562,6 +563,8 @@ fn reminder_mail(
         items: Vec::new(),
         expire_days: None,
         importance: MailImportance::Normal,
+        reason: ActionReasonType::BATTLE_PASS_NOTIFY,
+        item_limit: ItemLimitType::BATTLE_PASS_NOTIFY_MAIL_REWARD,
     };
     let uid = world.get::<PlayerUid>(player)?.0;
     Some(SendMail { to: uid, mail })
@@ -1147,6 +1150,12 @@ mod tests {
         };
         assert_eq!((mail.to, *config_id), (UID, MAIL_CONFIG));
         assert_eq!(arguments, &["2026-12-28 04:00:00"]);
+        let reason = (mail.mail.reason, mail.mail.item_limit);
+        let official = (
+            ActionReasonType::BATTLE_PASS_NOTIFY,
+            ItemLimitType::BATTLE_PASS_NOTIFY_MAIL_REWARD,
+        );
+        assert_eq!(reason, official);
     }
 
     #[test]

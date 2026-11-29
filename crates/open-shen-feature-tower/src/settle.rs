@@ -268,7 +268,8 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
         }
     };
 
-    let reason = ActionReason::new(ActionReasonType::TOWER_FIRST_PASS_REWARD);
+    let limit = reward::item_limit(passed.tables, passed.floor);
+    let reason = ActionReason::limited(ActionReasonType::TOWER_FIRST_PASS_REWARD, limit);
     item::grant_or_mail(world, player, &lines, reason);
     lines
         .iter()

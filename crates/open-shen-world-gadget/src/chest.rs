@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_proto::game::Retcode;
 use open_shen_resources::{ChestDropFixRow, ChestDrops};
-use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, Uid};
+use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, ItemLimitType, Uid};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::ids::InScene;
@@ -11,6 +11,7 @@ use tracing::{debug, warn};
 use crate::consts::GadgetState;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, report_death};
 use crate::interact::{InteractReward, ItemLimit, is_guest};
+use crate::item_limit::{SpawnedBy, gadget_limit, in_dungeon};
 use crate::state::{set_state, write_interactable};
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -23,6 +24,8 @@ pub struct Chest {
     pub kind: ChestKind,
     /// The script's `autopick`: the roll goes straight to the bag when it all fits.
     pub auto_pick: bool,
+    /// Official `getGadgetItemLimitType`, resolved at spawn: the roll counts under it.
+    pub item_limit: ItemLimitType,
 }
 
 /// Official `ChestComp`, `BossChestComp` and `BlossomChestComp`; the last is `blossom_chest`'s.
@@ -54,6 +57,7 @@ impl Chest {
                 _ => ChestKind::Common,
             },
             auto_pick: script.is_some_and(|script| script.autopick),
+            item_limit: ItemLimitType::NONE,
         }
     }
 }
@@ -73,6 +77,25 @@ impl Event for ChestOpened {}
 pub fn set_chest_drop(world: &mut World, gadget: Entity, drop: DropId) {
     if let Some(mut chest) = world.get_mut::<Chest>(gadget) {
         chest.drop = Some(drop);
+    }
+}
+
+/// Official `is_by_quest_`: a quest-made chest's roll counts under the scene's one-off limit.
+pub fn set_by_quest(world: &mut World, gadget: Entity) {
+    let Some(scene) = world.get::<InScene>(gadget).map(|in_scene| in_scene.scene) else {
+        return;
+    };
+    let dungeon = in_dungeon(world, scene);
+    let data = world.resource::<GameData>().0.clone();
+    if let Some(mut chest) = world.get_mut::<Chest>(gadget) {
+        let (tag, level) = (chest.drop_tag.as_deref(), chest.level);
+        chest.item_limit = gadget_limit(
+            SpawnedBy::Quest,
+            tag,
+            level,
+            &data.drops().chest_drops,
+            dungeon,
+        );
     }
 }
 
@@ -114,7 +137,7 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
     Ok(InteractReward::Drop {
         drop,
         count,
-        owner_items: ItemLimit::Chest,
+        owner_items: ItemLimit::Chest(chest.item_limit),
     })
 }
 
@@ -185,6 +208,8 @@ mod tests {
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const OPENABLE: &str = ", chest_drop_id = 1000100";
+    /// The `sourceType` of the test pack's `low chest` rows.
+    const BIG_WORLD_CHEST: ItemLimitType = ItemLimitType(19);
 
     fn source(level: u32, fields: &str) -> String {
         format!(
@@ -343,7 +368,7 @@ mod tests {
             let expected = InteractReward::Drop {
                 drop: DropId(drop),
                 count,
-                owner_items: ItemLimit::Chest,
+                owner_items: ItemLimit::Chest(BIG_WORLD_CHEST),
             };
             assert_eq!(planned_reward(&harness, chest), expected, "level {level}");
         }
@@ -374,7 +399,7 @@ mod tests {
         let expected = InteractReward::Drop {
             drop: DropId(1000100),
             count: 1,
-            owner_items: ItemLimit::Chest,
+            owner_items: ItemLimit::Chest(ItemLimitType::NONE),
         };
         assert_eq!(planned_reward(&harness, chest), expected);
 
@@ -394,12 +419,38 @@ mod tests {
     }
 
     #[test]
+    fn a_quest_made_chest_counts_under_the_scenes_one_off_limit() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: CHEST,
+            pos: AT,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::IN_AIR,
+            state: GadgetState::DEFAULT,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let chest = spawn_gadget(&mut harness.world, spawn).unwrap();
+
+        set_by_quest(&mut harness.world, chest);
+
+        let limit = harness.world.get::<Chest>(chest).unwrap().item_limit;
+        assert_eq!(limit, ItemLimitType::ONEOFF_BIG_WORLD_DROP);
+    }
+
+    #[test]
     fn a_chest_drop_id_wins_over_the_drop_tag() {
         let (harness, _, chest) = harness_at(6, ", chest_drop_id = 2000, drop_tag = \"low chest\"");
         let expected = InteractReward::Drop {
             drop: DropId(2000),
             count: 1,
-            owner_items: ItemLimit::Chest,
+            owner_items: ItemLimit::Chest(BIG_WORLD_CHEST),
         };
         assert_eq!(planned_reward(&harness, chest), expected);
     }
@@ -531,7 +582,7 @@ mod tests {
         let expected = InteractReward::Drop {
             drop: DropId(3001),
             count: 1,
-            owner_items: ItemLimit::Chest,
+            owner_items: ItemLimit::Chest(BIG_WORLD_CHEST),
         };
         assert_eq!(planned_reward(&harness, chest), expected);
     }
@@ -572,7 +623,7 @@ mod tests {
         let expected = InteractReward::Drop {
             drop: DropId(2000),
             count: 1,
-            owner_items: ItemLimit::Chest,
+            owner_items: ItemLimit::Chest(ItemLimitType::DAILY_BIG_WORLD_DROP),
         };
         assert_eq!(planned_reward(&harness, chest), expected);
     }

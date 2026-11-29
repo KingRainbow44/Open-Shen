@@ -11,7 +11,9 @@ use open_shen_proto::game::{
     ActionReasonType, VisionType, WidgetCaptureAnimalReq, WidgetCaptureAnimalRsp,
 };
 use open_shen_resources::{MaterialType, drop};
-use open_shen_types::{DropId, EntityId, ItemCount, ItemId, MonsterId, Retcode, Uid, Vec3};
+use open_shen_types::{
+    DropId, EntityId, ItemCount, ItemId, ItemLimitType, MonsterId, Retcode, Uid, Vec3,
+};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
 use open_shen_world_gadget::monster::Monster;
 use open_shen_world_gadget::trifle::{self, Landed, Landing};
@@ -151,7 +153,10 @@ fn catch(
     let cost = check_stock(world, ctx.player, config)?;
     let loot = capture::loot(&data, material, prey.monster)?;
     let items = roll(world, ctx.player, &loot.drops);
-    let reason = ActionReason::new(ActionReasonType::CAPTURE_ANIMAL_SUCC);
+    let reason = ActionReason::limited(
+        ActionReasonType::CAPTURE_ANIMAL_SUCC,
+        ItemLimitType::CAPTURE_REWARD,
+    );
     item::check_loose(world, ctx.player, &items, reason)
         .map_err(|_| Retcode::WIDGET_CAPTURE_ANIMAL_DROP_BAG_LIMIT)?;
 

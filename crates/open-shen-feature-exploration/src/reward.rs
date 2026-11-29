@@ -11,13 +11,25 @@ use crate::tribal::{self, TribeId};
 use crate::{CityId, reputation};
 
 /// A checked reward: bag lines, city and tribe exp lines, and every line for the reply.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RewardPlan {
     pub bag: Vec<ItemCount>,
     pub city_exp: Vec<(CityId, u32)>,
     pub tribe_exp: Vec<(TribeId, u32)>,
     pub shown: Vec<ItemCount>,
-    pub reason: ActionReasonType,
+    pub reason: ActionReason,
+}
+
+impl Default for RewardPlan {
+    fn default() -> Self {
+        Self {
+            bag: Vec::new(),
+            city_exp: Vec::new(),
+            tribe_exp: Vec::new(),
+            shown: Vec::new(),
+            reason: ActionReason::new(ActionReasonType::default()),
+        }
+    }
 }
 
 impl RewardPlan {
@@ -38,12 +50,11 @@ pub(crate) fn check(
     world: &mut World,
     player: Entity,
     reward_id: RewardId,
-    reason: ActionReasonType,
+    reason: impl Into<ActionReason>,
 ) -> Result<RewardPlan, Retcode> {
-    let plan = split(world, reward_id, reason)?;
+    let plan = split(world, reward_id, reason.into())?;
     if !plan.bag.is_empty() {
-        item::check_grant(world, player, &plan.bag, ActionReason::new(reason))
-            .map_err(|code| Retcode(code.0))?;
+        item::check_grant(world, player, &plan.bag, plan.reason).map_err(|code| Retcode(code.0))?;
     }
 
     Ok(plan)
@@ -54,9 +65,9 @@ pub(crate) fn grant(
     world: &mut World,
     player: Entity,
     reward_id: RewardId,
-    reason: ActionReasonType,
+    reason: impl Into<ActionReason>,
 ) -> Vec<ItemCount> {
-    let Ok(plan) = split(world, reward_id, reason) else {
+    let Ok(plan) = split(world, reward_id, reason.into()) else {
         return Vec::new();
     };
 
@@ -64,11 +75,7 @@ pub(crate) fn grant(
     plan.shown
 }
 
-fn split(
-    world: &World,
-    reward_id: RewardId,
-    reason: ActionReasonType,
-) -> Result<RewardPlan, Retcode> {
+fn split(world: &World, reward_id: RewardId, reason: ActionReason) -> Result<RewardPlan, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let shown = reward::items(&data, reward_id).map_err(|error| {
         warn!("reward {}: {error}", reward_id.0);
@@ -95,7 +102,7 @@ fn split(
 
 pub(crate) fn pay(world: &mut World, player: Entity, plan: &RewardPlan) {
     if !plan.bag.is_empty() {
-        item::grant(world, player, &plan.bag, ActionReason::new(plan.reason));
+        item::grant(world, player, &plan.bag, plan.reason);
     }
     for &(city, exp) in &plan.city_exp {
         reputation::add_exp(world, player, city, exp);

@@ -17,7 +17,7 @@ use open_shen_proto::game::{
     TakeAllForgeOutputReq, TakeAllForgeOutputRsp,
 };
 use open_shen_resources::{ForgeRow, ForgeUpdateRow, ResourcePack, Table, drop};
-use open_shen_types::{AvatarId, ItemCount, ItemId, UnixMillis};
+use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, UnixMillis};
 use tracing::warn;
 
 use crate::compound::now_secs;
@@ -407,7 +407,8 @@ pub fn manipulate(
     if take.output.is_empty() && take.returned.is_empty() {
         return Err(Retcode::FORGE_QUEUE_EMPTY);
     }
-    let output_reason = ActionReason::new(ActionReasonType::FORGE_OUTPUT);
+    let output_reason =
+        ActionReason::limited(ActionReasonType::FORGE_OUTPUT, ItemLimitType::FORGE_DROP);
     let return_reason = ActionReason::new(ActionReasonType::FORGE_RETURN);
     item::check_grant(world, player, &take.output, output_reason)?;
     item::check_grant(world, player, &take.returned, return_reason)?;

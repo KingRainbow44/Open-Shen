@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::HpDrop;
-use open_shen_types::{DropId, MonsterId, Uid};
+use open_shen_types::{DropId, ItemLimitType, MonsterId, Uid};
 use open_shen_world_combat::HpRatioChanged;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -117,6 +117,7 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     };
     // Official drops on HP before the death, but our killing hit is Dead by the time we run.
     origin.born = GadgetBornType::MONSTER_HIT;
+    origin.item_limit = ItemLimitType::MONSTER_EXCEL_DROP;
 
     for drop in drops {
         let dropped = MonsterHpDropped {
@@ -278,6 +279,7 @@ mod tests {
         let origin = dropped[0].origin;
         assert_eq!((origin.source, origin.pos), (id, AT));
         assert_eq!(origin.born, GadgetBornType::MONSTER_HIT);
+        assert_eq!(origin.item_limit, ItemLimitType::MONSTER_EXCEL_DROP);
         assert_eq!(
             (dropped[0].monster_id, dropped[0].owners.as_slice()),
             (SLIME, &[OWNER][..])

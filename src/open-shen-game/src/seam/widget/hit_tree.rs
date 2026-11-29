@@ -8,7 +8,7 @@ use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies
 use open_shen_player_core::scene_progress::{self, HitTrees, QuickHitLimits};
 use open_shen_proto::game::{ActionReasonType, WidgetQuickHitTreeReq, WidgetQuickHitTreeRsp};
 use open_shen_resources::{ResourcePack, drop};
-use open_shen_types::{DropId, ItemCount, Retcode, Uid, Vec3};
+use open_shen_types::{DropId, ItemCount, ItemLimitType, Retcode, Uid, Vec3};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::{debug, warn};
@@ -17,7 +17,10 @@ use super::super::monster_drop::player_level;
 use super::super::tree;
 use super::{avatar_pos, retcode};
 
-const REASON: ActionReason = ActionReason::new(ActionReasonType::HIT_TREE_DROP);
+const REASON: ActionReason = ActionReason::limited(
+    ActionReasonType::HIT_TREE_DROP,
+    ItemLimitType::HIT_TREE_DROP,
+);
 
 pub(super) fn on_quick_hit_tree(
     world: &mut World,

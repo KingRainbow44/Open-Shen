@@ -370,7 +370,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle
-  `itemID`).
+  `itemID`); `MonsterRelationshipRow` and `MonsterDropTagLimits` (official
+  `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and

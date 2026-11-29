@@ -36,7 +36,9 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     ExplorationTables, HuntingPointType, InvestigationMonsterRow, ResourcePack, drop,
 };
-use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_types::{
+    ConfigId, EntityId, GadgetId, GroupId, ItemLimitType, MonsterId, SceneId, Uid, Vec3,
+};
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_gadget::Gadget;
@@ -726,6 +728,7 @@ fn bundle_reward_origin(
         born: GadgetBornType::NONE,
         owner: intent.uid,
         reason,
+        item_limit: ItemLimitType::NONE,
         room: 0,
     })
 }
