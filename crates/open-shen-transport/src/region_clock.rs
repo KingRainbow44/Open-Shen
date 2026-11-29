@@ -74,9 +74,7 @@ pub async fn follow_clock(
                     listed = broker.request(&route, &request, &context) => listed,
                 };
                 if let Some(setting) = listed_setting(&key, listed) {
-                    // Applied whatever its stamp: the list heals a lost or misordered notify.
-                    held.advance(setting.updated_at_ms);
-                    apply(&offset, &setting.value_json);
+                    apply_listed(&offset, &mut held, &setting);
                 }
             }
             change = changes.next(), if feed => match change {
@@ -114,6 +112,12 @@ fn listed_setting(key: &str, listed: Result<ListSettingsRsp, BrokerError>) -> Op
         .into_iter()
         .find(|setting| setting.key == key);
     Some(stored.unwrap_or_default())
+}
+
+/// Applied whatever its stamp: the list heals a lost or misordered notify.
+fn apply_listed(offset: &ClockOffset, held: &mut SettingStamp, setting: &Setting) {
+    held.advance(setting.updated_at_ms);
+    apply(offset, &setting.value_json);
 }
 
 /// A notify older than the one last applied is dropped; an unstamped (0) one applies.
@@ -186,6 +190,19 @@ mod tests {
 
         assert_eq!(kept, 2000);
         assert_eq!(offset.get(), 0);
+    }
+
+    #[test]
+    fn a_listed_clock_older_than_the_one_applied_still_applies() {
+        let (offset, mut held) = (ClockOffset::default(), SettingStamp::default());
+
+        apply_change(&offset, &mut held, &clock(r#"{"offset_ms":2000}"#, 20));
+        apply_listed(&offset, &mut held, &clock(r#"{"offset_ms":1000}"#, 10));
+        let listed = offset.get();
+        apply_change(&offset, &mut held, &clock(r#"{"offset_ms":3000}"#, 15));
+
+        assert_eq!(listed, 1000);
+        assert_eq!(offset.get(), 1000);
     }
 
     #[test]
