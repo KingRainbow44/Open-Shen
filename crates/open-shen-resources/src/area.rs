@@ -1508,12 +1508,14 @@ impl RoleCombatTables {
             load.errors.push(error);
             Vec::new()
         });
+
         let tables = Self {
             schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
             avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
             acts: MultiTable::from_rows(ROLE_COMBAT_ACT_OVERLAY, acts),
             act_rolls: load.optional_table(ROLE_COMBAT_ACT_ROLL_OVERLAY),
         };
+
         load.finish(tables)
     }
 
