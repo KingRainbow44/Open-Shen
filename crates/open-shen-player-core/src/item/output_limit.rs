@@ -176,7 +176,8 @@ fn capped(data: &ResourcePack, limit: &OutputLimit, item: ItemId) -> Option<Item
 fn forbids(limit: &OutputLimit, record: &ItemLimitRecord, key: ItemLimitKey, count: u32) -> bool {
     let cap = limit.caps.get(&key).copied().unwrap_or(u32::MAX);
     let held = record.counts.get(&key).copied().unwrap_or(0);
-    held.saturating_add(count) > cap.saturating_mul(2) && limit.forbiddable.contains(&key)
+    let past = count > 0 && held.saturating_add(count) > cap.saturating_mul(2);
+    past && limit.forbiddable.contains(&key)
 }
 
 /// Runs `f` on the player's record for `limit_type`, refreshed first as official does on each use.
@@ -399,6 +400,26 @@ mod tests {
 
         assert_eq!(refreshed, roll);
         assert_eq!(counted(&harness, DAILY_LIMIT, material(ORE)), None);
+    }
+
+    #[test]
+    fn a_zero_count_line_is_never_forbidden_even_past_twice_its_cap() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = limited(PERSISTENT_LIMIT);
+        count_output(
+            &mut harness.world,
+            player,
+            &[line(ORE, 201)],
+            PERSISTENT_LIMIT,
+        );
+        let empty = [line(ORE, 0)];
+
+        let dropped = limit_drop(&mut harness.world, player, &empty, PERSISTENT_LIMIT);
+        let checked = check_grant(&mut harness.world, player, &empty, reason);
+
+        assert_eq!(dropped, empty);
+        assert_eq!(checked, Ok(()));
     }
 
     #[test]
