@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
-use open_shen_resources::{ScoreRewardRow, reward};
-use open_shen_types::Retcode;
+use open_shen_resources::{ResourcePack, ScoreRewardRow, reward};
+use open_shen_types::{ItemLimitType, Retcode};
 use tracing::warn;
 
 use crate::cond::update_conds;
@@ -153,7 +153,8 @@ fn grant(
         })?;
         items.extend(row_items);
     }
-    let reason = ActionReason::new(ActionReasonType::ACTIVITY_SCORE);
+    let item_limit = reward_item_limit(&data, activity);
+    let reason = ActionReason::limited(ActionReasonType::ACTIVITY_SCORE, item_limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
     item::grant(world, player, &items, reason);
@@ -168,10 +169,23 @@ fn grant(
     Ok(())
 }
 
+/// Official `getRewardItemLimitTypeByActivityId`.
+fn reward_item_limit(data: &ResourcePack, activity: ActivityId) -> ItemLimitType {
+    let tables = data.activity();
+    let row = tables.activities.get(activity.0);
+    row.map_or(ItemLimitType::NONE, |row| {
+        tables.item_limits.reward(&row.activity_type)
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_types::ItemCount;
+    use open_shen_proto::game::{ActivityInfoNotify, Retcode as ProtoRetcode};
+    use open_shen_resources::{
+        ActivityItemLimits, ActivityTables, ItemLimitKey, ItemLimits, ItemTables, NewActivityType,
+        OutputLimit, TypeName,
+    };
+    use open_shen_types::{ItemCount, ItemType};
 
     use super::*;
     use crate::info::activity_info;
@@ -265,6 +279,54 @@ mod tests {
 
         assert_eq!(taken, Ok(vec![SCORE_100, SCORE_200]));
         assert_eq!(harness.count(GEM), 15);
+    }
+
+    /// `GENERAL_BANNER` rewards counted under `BLOSSOM_CHEST_DROP`, which caps `GEM` at 2.
+    fn capped_rewards() -> Harness {
+        let gem = ItemLimitKey {
+            item_type: ItemType::Material,
+            index: GEM.0,
+        };
+        let capped = OutputLimit {
+            caps: [(gem, 2)].into(),
+            forbiddable: [gem].into(),
+            ..OutputLimit::default()
+        };
+        let mut pack = test_pack();
+        pack.set_item(ItemTables {
+            item_limits: ItemLimits([(ItemLimitType::BLOSSOM_CHEST_DROP, capped)].into()),
+            ..item_tables()
+        });
+        let banner = TypeName::Known(NewActivityType::GeneralBanner);
+        pack.set_activity(ActivityTables {
+            item_limits: ActivityItemLimits([(banner, ItemLimitType::BLOSSOM_CHEST_DROP)].into()),
+            ..activity_tables()
+        });
+
+        let mut harness = Harness::open_in(BANNER, pack);
+        let player = harness.player;
+        set_score_limit(
+            &mut harness.world,
+            player,
+            ActivityId(BANNER),
+            SCORE_LIMIT_300,
+        );
+        harness
+    }
+
+    #[test]
+    fn a_score_reward_counts_against_its_activity_types_reward_limit() {
+        let mut harness = capped_rewards();
+        add_score(&mut harness.world, harness.player, ActivityId(BANNER), 250);
+
+        let player = harness.player;
+        let one = take_score_reward(&mut harness.world, player, ActivityId(BANNER), SCORE_100);
+        let all = take_all_score_rewards(&mut harness.world, player, ActivityId(BANNER));
+
+        let refused = Err(Retcode(ProtoRetcode::ITEM_EXCEED_OUTPUT_LIMIT.0));
+        assert_eq!((one, all.map(|_| ())), (refused, refused));
+        assert_eq!(harness.count(GEM), 0);
+        assert!(harness.record(BANNER).taken_score_rewards.is_empty());
     }
 
     #[test]

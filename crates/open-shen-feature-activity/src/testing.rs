@@ -2319,7 +2319,12 @@ impl Harness {
 
     /// `activity` open for a month from `BEGIN` as schedule 1, everything sent so far dropped.
     pub(crate) fn open(activity: u32) -> Self {
-        let mut harness = Self::new();
+        Self::open_in(activity, test_pack())
+    }
+
+    /// `open`, on `pack`.
+    pub(crate) fn open_in(activity: u32, pack: ResourcePack) -> Self {
+        let mut harness = Self::restored_in(&SaveEnvelope::default(), pack);
         harness.apply_next(vec![month(1, activity)]);
         harness.sent();
         harness
