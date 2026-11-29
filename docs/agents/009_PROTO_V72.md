@@ -6861,3 +6861,42 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     worth one pass over `GachaItem` (the result page's readers of 0x30 and 0x31, from the wish
     result UI rather than the module) and `ShopGoods`' levels (the goods wrapper 0x14C6AC670 and
     the buy button's level check), then the audit can close on its in-game checks.
+- [11-29-2026] (14:33:30) `docs/proto-v72-field-audit-34`, PRO-148's batch 34, the closing batch:
+  the two groups batch 33 said a swap would visibly break, then the gacha pairs, read by static
+  analysis of the 7.2 client. Nothing was wrong, so no override, v72 line or golden test changes.
+  Instance offsets come from the single-file export (`GachaItem` 15 at 0x30, 14 at 0x31;
+  `ShopGoods` 4 at 0x50, 12 at 0x88).
+  - `GachaItem`, settled by the wish result page: the module keeps the reply's items at 0x28 and
+    the page reads them through the same list. The grid fill (0x1501E0DF0) and the single card
+    (0x1501E2540) pass each item's 0x31 to the result cell (0x1519D65D0, 0x1525E2C60), which turns
+    one of its objects on by it, and the reveal step (0x1501E1C00) runs the new character path
+    only for an avatar card with 0x31 set. Nothing on the page or in the module reads 0x30.
+    Official 3.4 sets `is_flash_card` from a roll on the banner's flash card chance, a cosmetic
+    the 7.2 page ignores, so `is_gacha_item_new` 14 holds and `is_flash_card` is 15.
+  - `ShopGoods`' levels, settled by the level lock: the goods wrapper keeps the message at 0x18;
+    its getter 0x14B677C50 returns 0x50, the lock test 0x14B6788A0 is true when 0x50 is above
+    the player level (the player module's 0x124), the buy check 0x14B680270 refuses below it, and
+    the goods cell (0x153F4FB90) shows the lock text formatted with 0x50. 0x88's getter
+    (0x14B67BBE0) has no native caller. So `min_level` 4 and `max_level` 12 hold, as the logged
+    7.2 buys of rows sent with 1 and 99 also say. 0x14C6AC670, which batch 33 named the goods
+    wrapper, is a widget's setup, not the goods.
+  - Read, not settled: `DoGachaRsp` 7 against 11 and `GachaInfo` 15 against 12. The 0x88 loads in
+    the gacha module read its own pending wish count, not the banner record's, nothing there or on
+    the result page loads a dword at 0x6C, and the banner page's one 0x6C load (0x148E0BC60) reads
+    an excel row. FEA-14's new check (batch 34) would show a swap.
+  - The audit closes. 13 server-filled same-typed fields stay unsettled by reading, each resting
+    on an in-game check or showing nowhere:
+    - `DoGachaRsp` 7 and 11, `GachaInfo` 15 and 12: FEA-14's batch 34 check (unticked).
+    - `TowerLevelStarCondData` 2 and 15: DUN-61's ticked check, where a star past its time greys
+      out from 2, the only bool the server sets (a paused star's look was never seen).
+    - `OneoffGatherPointDetectorData` 11: PRO-152's ticked check, whose hint circle is drawn from
+      the radius at 11.
+    - `SceneTeamAvatar` 549 beside 15: ACC-181's ticked switch check (a swap shows only
+      mid-switch).
+    - `PlayerLoginRsp` 7 and 15: none; each is the only field of its group the server fills and
+      the login handler reads neither.
+    - `VehicleLocationInfo` 5 and 9: none; the 20584 handler reads no float of the entry.
+    - `CrystalLinkDungeonSettleInfo` 6: none; the 7.2 client lacks the crystal link entry
+      (FEA-255), so the settle is never sent.
+  - Still open from earlier batches, outside the 13: ACC-10's hotfix login check, unticked since
+    batch 33's md5 fix, and FEA-19's batch 33 new mark check, which now only confirms 14.
