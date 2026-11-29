@@ -135,6 +135,8 @@ fn build(r: &mut Registrar) {
     r.on_request(tribal::on_take_level_reward);
     r.on_request(tribal::on_take_explore_reward);
     r.on_request(tribal::on_take_parent_quest_reward);
+    r.on_request(tribal::on_get_city_info);
+    r.on_request(tribal::on_take_total_reward);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
     r.on_notify(blossom::on_open_guide);

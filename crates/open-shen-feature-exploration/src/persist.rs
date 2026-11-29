@@ -31,7 +31,7 @@ use crate::proto::{
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
 use crate::routine::{RoutineProgress, RoutineTypeRecord, Routines};
-use crate::tribal::{TribeId, TribeReputation, Tribes};
+use crate::tribal::{TakenTotalRewards, TribeId, TribeReputation, Tribes};
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
 pub const BLOSSOM: PersistEntry = PersistEntry {
@@ -155,10 +155,12 @@ pub const TRIBAL: PersistEntry = PersistEntry {
     scope: PersistScope::Player,
     schema: SchemaVersion(1),
     steps: &[],
-    changed: |cx| changed_on_root::<Tribes>(cx),
+    changed: |cx| changed_on_root::<Tribes>(cx) || changed_on_root::<TakenTotalRewards>(cx),
     save: |cx, out| {
-        let tribes = cx.root().get::<Tribes>().cloned().unwrap_or_default();
-        tribes_to_bin(&tribes).encode(out);
+        let root = cx.root();
+        let tribes = root.get::<Tribes>().cloned().unwrap_or_default();
+        let taken = root.get::<TakenTotalRewards>().cloned().unwrap_or_default();
+        tribes_to_bin(&tribes, &taken).encode(out);
         Ok(())
     },
     load: |cx, bytes| {
@@ -658,7 +660,7 @@ fn investigation_from_bin(bin: InvestigationCompBin) -> Investigations {
     }
 }
 
-fn tribes_to_bin(tribes: &Tribes) -> TribesCompBin {
+fn tribes_to_bin(tribes: &Tribes, taken: &TakenTotalRewards) -> TribesCompBin {
     let tribes = tribes.0.iter().map(|(tribe, record)| TribeBin {
         tribe_id: tribe.0,
         level: record.level,
@@ -671,11 +673,12 @@ fn tribes_to_bin(tribes: &Tribes) -> TribesCompBin {
 
     TribesCompBin {
         tribes: tribes.collect(),
+        taken_total_rewards: taken.0.iter().copied().collect(),
         ..TribesCompBin::default()
     }
 }
 
-fn tribes_from_bin(bin: TribesCompBin) -> Tribes {
+fn tribes_from_bin(bin: TribesCompBin) -> (Tribes, TakenTotalRewards) {
     let tribes = bin.tribes.into_iter().map(|tribe| {
         let parent_quests = tribe.taken_parent_quests.into_iter().map(MainQuestId);
         let record = TribeReputation {
@@ -688,7 +691,9 @@ fn tribes_from_bin(bin: TribesCompBin) -> Tribes {
         (TribeId(tribe.tribe_id), record)
     });
 
-    Tribes(tribes.collect())
+    let taken = TakenTotalRewards(bin.taken_total_rewards.into_iter().collect());
+
+    (Tribes(tribes.collect()), taken)
 }
 
 fn pair_to_bin(pair: HuntingPair) -> HuntingPairBin {
@@ -1032,10 +1037,11 @@ mod tests {
             (TribeId(1), record),
             (TribeId(2), TribeReputation::default()),
         ]));
+        let taken = TakenTotalRewards(BTreeSet::from([1, 6]));
 
-        let loaded = tribes_from_bin(decode(tribes_to_bin(&tribes)));
+        let loaded = tribes_from_bin(decode(tribes_to_bin(&tribes, &taken)));
 
-        assert_eq!(loaded, tribes);
+        assert_eq!(loaded, (tribes, taken));
     }
 
     #[test]

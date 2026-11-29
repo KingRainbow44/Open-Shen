@@ -117,6 +117,8 @@ message BlossomInitialSectionBin {
 // The `feature-exploration/tribal` part: one record per Natlan tribe, recovered from the 7.2 data.
 message TribesCompBin {
   repeated TribeBin tribes = 1;
+  // `ReputationCityTotalReward` row ids taken, every city's together.
+  repeated uint32 taken_total_rewards = 2;
 }
 
 message TribeBin {

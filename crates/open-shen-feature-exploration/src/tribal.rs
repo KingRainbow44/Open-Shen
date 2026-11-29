@@ -8,13 +8,14 @@ use open_shen_player_core::basic::is_open as is_state_open;
 use open_shen_player_core::basic::open_state;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{
-    ActionReasonType, GetTribalReputationInfoReq, GetTribalReputationInfoRsp,
-    TakeTribalReputationExploreRewardReq, TakeTribalReputationExploreRewardRsp,
-    TakeTribalReputationLevelRewardReq, TakeTribalReputationLevelRewardRsp,
-    TakeTribalReputationParentQuestReq, TakeTribalReputationParentQuestRsp,
-    TribalReputationDataNotify, TribalReputationExpNotify, TribalReputationExploreInfo,
-    TribalReputationHuntInfo, TribalReputationInfo, TribalReputationQuestInfo,
-    TribalReputationSimpleInfo,
+    ActionReasonType, GetCityTribalReputationInfoReq, GetCityTribalReputationInfoRsp,
+    GetTribalReputationInfoReq, GetTribalReputationInfoRsp, TakeCityReputationTotalRewardReq,
+    TakeCityReputationTotalRewardRsp, TakeTribalReputationExploreRewardReq,
+    TakeTribalReputationExploreRewardRsp, TakeTribalReputationLevelRewardReq,
+    TakeTribalReputationLevelRewardRsp, TakeTribalReputationParentQuestReq,
+    TakeTribalReputationParentQuestRsp, TribalReputationDataNotify, TribalReputationExpNotify,
+    TribalReputationExploreInfo, TribalReputationHuntInfo, TribalReputationInfo,
+    TribalReputationQuestInfo, TribalReputationSimpleInfo,
 };
 use open_shen_resources::{EntranceCondType, ExplorationTables, ReputationEntrance, ResourcePack};
 use open_shen_types::{ItemCount, ItemId, MainQuestId, Retcode};
@@ -40,6 +41,10 @@ pub struct TribeReputation {
     pub explore_rewards: BTreeSet<u32>,
     pub parent_quest_rewards: BTreeSet<MainQuestId>,
 }
+
+/// `ReputationCityTotalReward` row ids taken, every city's together.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TakenTotalRewards(pub BTreeSet<u32>);
 
 /// One `warn!` per tribe open state the 7.2 data names but no known id backs.
 pub(crate) fn warn_unresolved(world: &mut World) {
@@ -554,6 +559,132 @@ pub(crate) fn on_take_parent_quest_reward(
     }
 }
 
+/// A city reward for `finish_num` of its tribes at their max level; 3.4 has no total reward.
+pub fn take_total_reward(
+    world: &mut World,
+    player: Entity,
+    city: CityId,
+    config_id: u32,
+) -> Result<Vec<ItemCount>, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .exploration()
+        .city_total_rewards
+        .get(config_id)
+        .filter(|row| row.city_id == city.0)
+        .ok_or(Retcode::FAIL)?;
+    let mut taken = world
+        .get::<TakenTotalRewards>(player)
+        .cloned()
+        .unwrap_or_default();
+    if taken.0.contains(&config_id) {
+        return Err(Retcode::CITY_REPUTATION_TOTAL_REWARD_TAKEN);
+    }
+    if finish_num(world, player, city) < row.finish_num {
+        return Err(Retcode::CITY_REPUTATION_TOTAL_REWARD_NOT_REACH);
+    }
+    let reason = ActionReasonType::CITY_REPUTATION_LEVEL;
+    let plan = reward::check(world, player, row.reward_id, reason)?;
+
+    taken.0.insert(config_id);
+    world.entity_mut(player).insert(taken);
+    reward::pay(world, player, &plan);
+
+    Ok(plan.shown)
+}
+
+fn city_info(
+    world: &World,
+    player: Entity,
+    city: CityId,
+) -> Result<GetCityTribalReputationInfoRsp, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.exploration();
+    let tribe_info_list: Vec<_> = tables
+        .tribes
+        .iter()
+        .filter(|row| row.city_id == city.0)
+        .map(|row| {
+            let tribe = TribeId(row.tribe_id);
+            let tribe_level = level(world, player, tribe).unwrap_or(0);
+            brief(world, player, tables, tribe, tribe_level)
+        })
+        .collect();
+    if tribe_info_list.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    let taken = world
+        .get::<TakenTotalRewards>(player)
+        .cloned()
+        .unwrap_or_default();
+    let in_city = |id: &u32| {
+        let row = tables.city_total_rewards.get(*id);
+        row.is_some_and(|row| row.city_id == city.0)
+    };
+    let taken_total_reward_list = taken.0.into_iter().filter(in_city).collect();
+
+    Ok(GetCityTribalReputationInfoRsp {
+        tribe_info_list,
+        taken_total_reward_list,
+        city_id: city.0,
+        ..GetCityTribalReputationInfoRsp::default()
+    })
+}
+
+pub(crate) fn on_get_city_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetCityTribalReputationInfoReq,
+) -> GetCityTribalReputationInfoRsp {
+    let result = if in_own_world(world, ctx.player) {
+        city_info(world, ctx.player, CityId(req.city_id))
+    } else {
+        Err(Retcode::NOT_IN_SELF_SCENE)
+    };
+
+    result.unwrap_or_else(|retcode| GetCityTribalReputationInfoRsp {
+        city_id: req.city_id,
+        retcode: retcode.0,
+        ..GetCityTribalReputationInfoRsp::default()
+    })
+}
+
+pub(crate) fn on_take_total_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeCityReputationTotalRewardReq,
+) -> TakeCityReputationTotalRewardRsp {
+    let result = if in_own_world(world, ctx.player) {
+        take_total_reward(world, ctx.player, CityId(req.city_id), req.config_id)
+    } else {
+        Err(Retcode::NOT_IN_SELF_SCENE)
+    };
+
+    TakeCityReputationTotalRewardRsp {
+        city_id: req.city_id,
+        config_id: req.config_id,
+        retcode: result.err().unwrap_or(Retcode::SUCC).0,
+        ..TakeCityReputationTotalRewardRsp::default()
+    }
+}
+
+fn brief(
+    world: &World,
+    player: Entity,
+    tables: &ExplorationTables,
+    tribe: TribeId,
+    level: u32,
+) -> TribalReputationSimpleInfo {
+    TribalReputationSimpleInfo {
+        tribe_id: tribe.0,
+        level,
+        max_level: max_level(tables, tribe),
+        is_open: check_open(world, player, tribe).is_ok(),
+        ..TribalReputationSimpleInfo::default()
+    }
+}
+
 /// Every tribe's brief; the 7.2 client opens a tribe page's level conds from it.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let tribes = world.get::<Tribes>(player).cloned().unwrap_or_default();
@@ -562,13 +693,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let brief_info_list = tribes
         .0
         .iter()
-        .map(|(&tribe, record)| TribalReputationSimpleInfo {
-            tribe_id: tribe.0,
-            level: record.level,
-            max_level: max_level(tables, tribe),
-            is_open: check_open(world, player, tribe).is_ok(),
-            ..TribalReputationSimpleInfo::default()
-        })
+        .map(|(&tribe, record)| brief(world, player, tables, tribe, record.level))
         .collect();
 
     let notify = TribalReputationDataNotify {
@@ -961,5 +1086,104 @@ mod tests {
         let refused = Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
         assert_eq!(explored, refused);
         assert_eq!(quest, refused);
+    }
+
+    #[test]
+    fn a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        let city = CityId(TRIBE_CITY);
+
+        let early = take_total_reward(world, player, city, TOTAL_REWARD_ONE);
+        add_exp(world, player, tribe(), 200);
+        let first = take_total_reward(world, player, city, TOTAL_REWARD_ONE);
+        let again = take_total_reward(world, player, city, TOTAL_REWARD_ONE);
+        let two = take_total_reward(world, player, city, TOTAL_REWARD_TWO);
+
+        let not_reached = Err(Retcode::CITY_REPUTATION_TOTAL_REWARD_NOT_REACH);
+        assert_eq!(early, not_reached);
+        assert_eq!(first.map(|items| items.len()), Ok(1));
+        assert_eq!(again, Err(Retcode::CITY_REPUTATION_TOTAL_REWARD_TAKEN));
+        assert_eq!(two, not_reached);
+        assert_eq!(harness.count(GEM), LEVEL_1_GEMS);
+    }
+
+    #[test]
+    fn an_unknown_total_reward_or_one_of_another_city_is_refused() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        add_exp(world, player, tribe(), 200);
+
+        let unknown = take_total_reward(world, player, CityId(TRIBE_CITY), 999);
+        let elsewhere =
+            take_total_reward(world, player, CityId(TRIBE_CITY), TOTAL_REWARD_ELSEWHERE);
+        let wrong_city = take_total_reward(world, player, CityId(CITY), TOTAL_REWARD_ONE);
+
+        assert_eq!(unknown, Err(Retcode::FAIL));
+        assert_eq!(elsewhere, unknown);
+        assert_eq!(wrong_city, unknown);
+        assert_eq!(harness.count(GEM), 0);
+    }
+
+    fn city_info_req(city: u32) -> GetCityTribalReputationInfoReq {
+        GetCityTribalReputationInfoReq {
+            city_id: city,
+            ..GetCityTribalReputationInfoReq::default()
+        }
+    }
+
+    #[test]
+    fn the_city_info_lists_its_tribes_and_only_its_taken_total_rewards() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        add_exp(world, player, tribe(), 200);
+        take_total_reward(world, player, CityId(TRIBE_CITY), TOTAL_REWARD_ONE).unwrap();
+        take_total_reward(world, player, CityId(CITY), TOTAL_REWARD_ELSEWHERE).unwrap();
+
+        let rsp = harness.call(on_get_city_info, city_info_req(TRIBE_CITY));
+        let no_tribes = harness.call(on_get_city_info, city_info_req(CITY));
+
+        assert_eq!((rsp.retcode, rsp.city_id), (0, TRIBE_CITY));
+        let briefs: Vec<_> = rsp
+            .tribe_info_list
+            .iter()
+            .map(|brief| (brief.tribe_id, brief.level, brief.max_level, brief.is_open))
+            .collect();
+        assert_eq!(briefs, [(TRIBE, 2, 2, true), (TRIBE_CLOSED, 0, 0, false)]);
+        assert_eq!(rsp.taken_total_reward_list, [TOTAL_REWARD_ONE]);
+        assert_eq!(
+            (no_tribes.retcode, no_tribes.city_id),
+            (Retcode::FAIL.0, CITY)
+        );
+        assert!(no_tribes.tribe_info_list.is_empty());
+    }
+
+    #[test]
+    fn the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world() {
+        let mut harness = Harness::new();
+        add_exp(&mut harness.world, harness.player, tribe(), 200);
+        let req = TakeCityReputationTotalRewardReq {
+            city_id: TRIBE_CITY,
+            config_id: TOTAL_REWARD_ONE,
+            ..TakeCityReputationTotalRewardReq::default()
+        };
+        let guest = WorldFacts {
+            in_own_world: false,
+            ..WorldFacts::default()
+        };
+
+        let first = harness.call(on_take_total_reward, req.clone());
+        let again = harness.call(on_take_total_reward, req.clone());
+        harness.world.entity_mut(harness.player).insert(guest);
+        let away = harness.call(on_take_total_reward, req);
+        let info = harness.call(on_get_city_info, city_info_req(TRIBE_CITY));
+
+        let echoed = (first.city_id, first.config_id, first.retcode);
+        assert_eq!(echoed, (TRIBE_CITY, TOTAL_REWARD_ONE, 0));
+        assert_eq!(again.retcode, Retcode::CITY_REPUTATION_TOTAL_REWARD_TAKEN.0);
+        assert_eq!(away.retcode, Retcode::NOT_IN_SELF_SCENE.0);
+        let refused = (info.retcode, info.city_id);
+        assert_eq!(refused, (Retcode::NOT_IN_SELF_SCENE.0, TRIBE_CITY));
+        assert_eq!(harness.count(GEM), LEVEL_1_GEMS);
     }
 }

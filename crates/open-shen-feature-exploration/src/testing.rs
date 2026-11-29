@@ -29,8 +29,8 @@ use open_shen_resources::{
     AranaraCollectionRow, AranaraCollectionType, AvatarRow, AvatarTables, BlossomCampRow,
     BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType,
     BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction,
-    CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, CountRange,
-    DeathZoneConfig, DropEntry, DropRow, DropTables, EntranceCond, EntranceCondType,
+    CityLevelupCost, CityLevelupRow, CityRow, CityTotalRewardRow, ConstValueRow, ConstValues,
+    CountRange, DeathZoneConfig, DropEntry, DropRow, DropTables, EntranceCond, EntranceCondType,
     ExplorationTables, ExploreAreaTotalRow, GadgetChainRow, GadgetTables, GroupLinkRewardType,
     GroupLinksBundleRewardRow, GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow,
     HuntingDifficulty, HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType,
@@ -258,6 +258,11 @@ pub(crate) const TRIBE_EXP_ITEM: ItemId = ItemId(319);
 pub(crate) const TRIBE_EXPLORE_20: u32 = 201;
 pub(crate) const TRIBE_PARENT_QUEST: u32 = 15000;
 const TRIBE_EXPLORE_REWARD: RewardId = RewardId(8108);
+/// `TRIBE_CITY`'s rewards for one and two tribes at max level; both pay `LEVEL_1_GEMS`.
+pub(crate) const TOTAL_REWARD_ONE: u32 = 1;
+pub(crate) const TOTAL_REWARD_TWO: u32 = 2;
+/// A total reward of `CITY`, which has no tribes.
+pub(crate) const TOTAL_REWARD_ELSEWHERE: u32 = 3;
 /// `TRIBE_CITY`'s two bounty regions; `TRIBE`'s hunter page needs tribe level 1.
 pub(crate) const NATLAN_REGION: u32 = 101;
 pub(crate) const NATLAN_REGION_2: u32 = 102;
@@ -785,6 +790,19 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
     }
     tables.tribe_entrances = Table::from_rows("tribe entrances", entrances).unwrap();
     tables.natlan_bounty_regions = Table::from_rows("natlan bounty regions", regions).unwrap();
+
+    let total = |id, city_id, finish_num| CityTotalRewardRow {
+        id,
+        city_id,
+        finish_num,
+        reward_id: LEVEL_REWARD,
+    };
+    let totals = vec![
+        total(TOTAL_REWARD_ONE, TRIBE_CITY, 1),
+        total(TOTAL_REWARD_TWO, TRIBE_CITY, 2),
+        total(TOTAL_REWARD_ELSEWHERE, CITY, 0),
+    ];
+    tables.city_total_rewards = Table::from_rows("city total rewards", totals).unwrap();
 }
 
 /// Draws `ROUTINE_SPECIAL_NUM` of the two tagged, then the normal one, then the backup.

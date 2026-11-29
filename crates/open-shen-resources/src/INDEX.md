@@ -453,8 +453,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `index_of_dungeon` (official `dungeon_to_trial_map`); both files optional.
 - `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
   4), `TribeExploreRow`, `TribeQuestRow` (keyed by parent quest), `TribeEntranceRow` (keyed by
-  tribe and page) and `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
-  obfuscated key).
+  tribe and page), `NatlanBountyRegionRow` (`HuntingV2Region`, its bundles read from the
+  obfuscated key) and `CityTotalRewardRow` (`ReputationCityTotalReward`, `finish_num` read from
+  the obfuscated key).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`
