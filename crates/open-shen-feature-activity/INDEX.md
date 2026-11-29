@@ -147,6 +147,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   row's `taskId`. A newly held fungus moves its `FUNGUS_FIGHTER_CAPTURE_FUNGUS` watchers, every
   GM cultivation the `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` ones its row and step match.
   Cultivation by request, the training runtime and round settle are not built.
+- `src/gcg_pve.rs`: The `GCG_PVE` kind's detail (`GCGPVEDetailInfo`): each challenge's best of
+  the record's schedule from `GcgPveReads` (feature-gcg's bests, installed by the game seam);
+  `best_kept` resends the opening record after a win kept a new best.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam), `GroupBundleReads` (069's held and finished answers), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
@@ -181,9 +184,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriFlowerThemeFinished` and reporting `IRODORI_FINISH_FLOWER_THEME` once per theme) and
   the detail's finished flower themes; the
   flower and poetry requests have no 7.2 command id.
-  slab, expedition, find hilichurl, fungus fighter, hide and seek, Irodori, Lantern Rite, luminance,
-  summer time, treasure map, treasure seelie, vintage, winter camp) and the type code lookup; a
-  type with no 3.4 code runs on the base.
+  slab, expedition, find hilichurl, fungus fighter, GCG PvE, hide and seek, Irodori, Lantern Rite,
+  luminance, summer time, treasure map, treasure seelie, vintage, winter camp) and the type code
+  lookup; a type with no 3.4 code runs on the base.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind (official `LanternRiteActivity`): its Lua-use
   value, runtime only, 0 after a relog or a new schedule (`opening_lantern_rite`,
   `lua_use_value` and `set_lua_use_value` for 053); the salvage stages in `LanternRiteDetailBin`,
