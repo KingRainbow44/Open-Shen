@@ -331,6 +331,27 @@ mod tests {
     }
 
     #[test]
+    fn a_listed_window_older_than_the_region_s_last_still_applies() {
+        let mut maintenance = Maintenance::default();
+        let listed = r#"{"begin": 1, "end": 2, "message": "listed"}"#;
+        let stale = r#"{"begin": 3, "end": 4, "message": "stale"}"#;
+
+        maintenance
+            .change(&setting("maintenance/dev", RUNTIME, 20))
+            .unwrap();
+        let errors = maintenance.reload(&[setting("maintenance/dev", listed, 10)]);
+        maintenance
+            .change(&setting("maintenance/dev", stale, 15))
+            .unwrap();
+
+        assert!(errors.is_empty());
+        assert_eq!(
+            maintenance.window(&dev(), &region(None)),
+            Some(&window(1, 2, "listed"))
+        );
+    }
+
+    #[test]
     fn settings_outside_the_maintenance_prefix_are_ignored() {
         let mut maintenance = Maintenance::default();
         maintenance.apply("feature/dev", RUNTIME).unwrap();
