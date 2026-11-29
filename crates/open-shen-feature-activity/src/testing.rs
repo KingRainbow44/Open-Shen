@@ -249,6 +249,8 @@ pub(crate) const MONSTER_A: u32 = 58;
 pub(crate) const MONSTER_B: u32 = 59;
 /// `LATE_CHALLENGE`'s only.
 pub(crate) const OTHER_CHALLENGE_CONDITION: u32 = 60;
+/// A `LEVEL_CONFIG` pick scoring -100, as 7.2's id 7; no challenge lists it.
+pub(crate) const LEVEL_EASED: u32 = 7;
 pub(crate) const POOL_A: u32 = 15_007;
 pub(crate) const POOL_B: u32 = 15_008;
 pub(crate) const AFFIX_A: u32 = 5014;
@@ -302,6 +304,8 @@ pub(crate) const SLAB_LIMIT: u32 = 1;
 /// Exclusive with `SLAB_CONFIG_B`.
 pub(crate) const SLAB_CONFIG_A: u32 = 11;
 pub(crate) const SLAB_CONFIG_B: u32 = 12;
+/// A `CONFIG` pick scoring -100; no loop dungeon lists it.
+pub(crate) const SLAB_EASED: u32 = 13;
 pub(crate) const AMUSEMENT: u32 = 5099;
 /// Day 1, its first level on gallery 28009 of scene 51008.
 pub(crate) const AMUSEMENT_STAGE: u32 = 1;
@@ -1854,12 +1858,14 @@ fn effigy_tables() -> EffigyTables {
         ..level(V2_LATE_LEVEL, 3)
     };
     let monster = EffigyConditionType::MonsterConfig;
+    let level_config = EffigyConditionType::LevelConfig;
     let conditions = vec![
         condition(TIME_300, EffigyConditionType::TimeLimit, 300, &[], 1, 50),
         condition(TIME_240, EffigyConditionType::TimeLimit, 240, &[], 1, 80),
         condition(MONSTER_A, monster, AFFIX_A, &[POOL_A, POOL_B], 0, 70),
         condition(MONSTER_B, monster, AFFIX_B, &[POOL_A], 0, 35),
         condition(OTHER_CHALLENGE_CONDITION, monster, AFFIX_B, &[], 0, 10),
+        condition(LEVEL_EASED, level_config, 1330, &[], 0, -100),
     ];
     let all = vec![TIME_300, TIME_240, MONSTER_A, MONSTER_B];
     let difficulties = (1..=4).map(|id| EffigyV2DifficultyRow {
@@ -2033,6 +2039,7 @@ fn slab_tables() -> SlabTables {
         condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 0, 150),
         condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2, 45),
         condition(SLAB_CONFIG_B, SlabConditionType::Config, 1402, 2, 60),
+        condition(SLAB_EASED, SlabConditionType::Config, 1403, 0, -100),
     ];
     let camp = |id, stage_id, group_id, reward_id| SlabCampRow {
         id,

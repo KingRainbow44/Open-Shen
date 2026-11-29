@@ -228,6 +228,7 @@ mod tests {
 
         assert_eq!(score(NORMAL, &PICKS), 1238);
         assert_eq!(score(PRIMER, &[404, SLAB_CONFIG_B]), 360);
+        assert_eq!(score(PRIMER, &[SLAB_EASED, SLAB_CONFIG_B]), 260);
         assert_eq!(score(HARD, &PICKS), 0);
     }
 

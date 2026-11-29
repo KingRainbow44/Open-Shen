@@ -63,7 +63,7 @@ pub(crate) fn challenge_score(
         total + f64::from(pick.score)
     });
 
-    // Saturating cast: a negative ratio clamps to 0 as official's `>= 0` check does.
+    // Saturating cast: a negative total clamps to 0 as official's `>= 0` check does.
     (total * f64::from(row.score_ratio)).ceil() as u32
 }
 
@@ -263,7 +263,9 @@ mod tests {
         assert_eq!(score(HARD, &PICKS, TimeLimit::Counted), 353);
         assert_eq!(score(HARD, &PICKS, TimeLimit::Dropped), 278);
         assert_eq!(score(PRIMER, &[404, MONSTER_A], TimeLimit::Counted), 220);
-        assert_eq!(score(2, &PICKS, TimeLimit::Counted), 0);
+        assert_eq!(score(PRIMER, &[LEVEL_EASED], TimeLimit::Counted), 50);
+        assert_eq!(score(PRIMER, &[LEVEL_EASED; 2], TimeLimit::Counted), 0);
+        assert_eq!(score(NORMAL, &PICKS, TimeLimit::Counted), 0);
         let late = challenge_score(tables, LATE_CHALLENGE, PRIMER, &[], TimeLimit::Counted);
         assert_eq!(late, 0);
     }
