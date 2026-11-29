@@ -106,18 +106,22 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   batches), `check_equipment_cost` for weapons and
   artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
+- `obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`: `ObtainTotals`
+  (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
+  filters start with, counted on a grant, not on a drop.
 - `output_limit.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the
   per limit type counts since the last refresh, capped keys only, none for a type capping
   nothing), `check_output_limit` (official
   `checkOutputLimitBeforeCheckAddItemBatch`, 649 for a line past twice its cap on a forbidding
-  row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line: such a
-  line cut, the rest counted), `roll_drop` (official `DropUtils::dropItems`, every drop roll:
-  017's roll, nothing past its row's counts, then `limit_drop`, official
-  `checkOutputLimitAndModifyItemParamsOnDrop`, each line alone, a forbidden one left out,
-  nothing counted) and `count_output`, each after the daily, weekly or monthly refresh.
+  row) and `limit_output` (official `checkOutputLimitAndModifyItemParams`, line by line after the
+  total obtain cut: such a line cut, the rest counted), `roll_drop` (official
+  `DropUtils::dropItems`, every drop roll: 017's roll, nothing past its row's counts, then
+  `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total obtain cut, then
+  each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
+  daily, weekly or monthly refresh.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
-  item limit counts and the drop row counts; trial gear is not saved.
+  item limit counts, the drop row counts and the obtain totals; trial gear is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when

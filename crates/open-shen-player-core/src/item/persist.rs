@@ -10,6 +10,7 @@ use super::cooldown::ItemCooldowns;
 use super::drop_count::{ActivityDropCounts, DropCounts};
 use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
 use super::expire::{DeleteReturns, MaterialDeletes};
+use super::obtain_total::ObtainTotals;
 use super::output_limit::{ItemLimitRecord, ItemLimitRecords};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
 use crate::proto::{
@@ -36,6 +37,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<DeleteReturns>(cx)
         || changed_on_root::<ItemLimitRecords>(cx)
         || changed_on_root::<DropCounts>(cx)
+        || changed_on_root::<ObtainTotals>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -87,6 +89,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .map(item_limits_to_bin)
             .unwrap_or_default(),
         drop_counts: root.get::<DropCounts>().map(drop_counts_to_bin),
+        obtain_totals: root
+            .get::<ObtainTotals>()
+            .map(totals_to_bin)
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -107,11 +113,16 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         returns: ids_from_bin(bin.returns_owed),
     };
     let item_limits = item_limits_from_bin(bin.item_limits);
+    let totals = bin.obtain_totals.into_iter();
+    let totals = ObtainTotals(totals.map(|(item, count)| (ItemId(item), count)).collect());
     let root = cx.root();
     let mut root = cx.world().entity_mut(root);
     root.insert((stacks, history, debt, cooldowns, deletes, owed, item_limits));
     if let Some(drop_counts) = bin.drop_counts {
         root.insert(drop_counts_from_bin(drop_counts));
+    }
+    if !totals.0.is_empty() {
+        root.insert(totals);
     }
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
@@ -227,6 +238,14 @@ fn item_limits_from_bin(bins: BTreeMap<u32, ItemLimitRecordBin>) -> ItemLimitRec
     }
 
     ItemLimitRecords(records)
+}
+
+fn totals_to_bin(totals: &ObtainTotals) -> BTreeMap<u32, u32> {
+    totals
+        .0
+        .iter()
+        .map(|(item, &count)| (item.0, count))
+        .collect()
 }
 
 fn drop_counts_to_bin(counts: &DropCounts) -> DropCountsBin {

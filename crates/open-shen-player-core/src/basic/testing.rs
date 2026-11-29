@@ -74,6 +74,8 @@ pub(crate) const ORE: ItemId = ItemId(104_011);
 /// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
 pub(crate) const FINE_ORE: ItemId = ItemId(104_012);
 pub(crate) const MYSTIC_ORE: ItemId = ItemId(104_013);
+/// The 7.2 quest item 101501: `stackLimit` 100, `globalItemLimit` 10.
+pub(crate) const KEEPSAKE: ItemId = ItemId(101_501);
 /// Made-up caps kept for all time: ore 100 and Dull Blade's rank 1 forbid, fine ore 1 doesn't.
 pub(crate) const PERSISTENT_LIMIT: ItemLimitType = ItemLimitType(7);
 /// Made-up output caps, kept for the day: ore 10, forbidding.
@@ -882,6 +884,10 @@ fn material_rows() -> Vec<MaterialRow> {
             &[ITEM_CHAIN.to_string().as_str(), "2", ""],
             1,
         ),
+        MaterialRow {
+            global_item_limit: 10,
+            ..material(KEEPSAKE, 100, false)
+        },
         weapon_ore(ORE, "400"),
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),

@@ -916,7 +916,7 @@ mod tests {
         ItemAddHintNotify, Material, StoreItemChangeNotify, StoreType, equip, item,
     };
     use open_shen_proto::{MessageKind, Packet};
-    use open_shen_resources::AvatarTables;
+    use open_shen_resources::{AvatarTables, ItemTables, WeaponTables};
     use open_shen_types::ItemLimitType;
 
     use super::*;
@@ -1309,6 +1309,8 @@ mod tests {
         let player = harness.player;
         let mut bare = ResourcePack::for_tests("7.2.0");
         bare.set_avatar(AvatarTables::default());
+        bare.set_item(ItemTables::default());
+        bare.set_weapon(WeaponTables::default());
         harness.world.insert_resource(GameData(Arc::new(bare)));
         let report = give(&mut harness, &[(ADVENTURE_EXP, 100)]);
         assert!(report.obtained.is_empty());

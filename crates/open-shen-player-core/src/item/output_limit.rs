@@ -9,6 +9,7 @@ use tracing::debug;
 
 use super::ActionReason;
 use super::drop_count;
+use super::obtain_total::{Obtain, cut_to_totals};
 use crate::basic::daily::{DailyRules, last_boundary, local_month, local_week};
 
 /// Official `item_limit_record_map_`: per limit type, what it handed out since its last refresh.
@@ -48,21 +49,22 @@ pub(super) fn check_output_limit(
     Ok(())
 }
 
-/// Official `checkOutputLimitAndModifyItemParams`: forbidden lines out, the kept ones counted.
+/// Official `checkOutputLimitAndModifyItemParams`: cut to the totals, forbidden lines out, counted.
 pub(super) fn limit_output(
     world: &mut World,
     player: Entity,
     items: &[ItemCount],
     reason: ActionReason,
 ) -> (Vec<ItemCount>, Vec<ItemCount>) {
+    let (items, mut lost) = cut_to_totals(world, player, items, reason.item_limit, Obtain::Granted);
     let data = world.resource::<GameData>().0.clone();
     let Some(limit) = output_limit(&data, reason.item_limit) else {
-        return (items.to_vec(), Vec::new());
+        return (items, lost);
     };
 
     with_record(world, player, reason.item_limit, limit.refresh, |record| {
-        let (mut kept, mut forbidden) = (Vec::new(), Vec::new());
-        for &line in items {
+        let mut kept = Vec::new();
+        for line in items {
             let Some(key) = capped(&data, limit, line.item) else {
                 kept.push(line);
                 continue;
@@ -72,7 +74,7 @@ pub(super) fn limit_output(
                     "{} of item {} past twice its output cap",
                     line.count, line.item
                 );
-                forbidden.push(line);
+                lost.push(line);
                 continue;
             }
 
@@ -81,7 +83,7 @@ pub(super) fn limit_output(
             kept.push(line);
         }
 
-        (kept, forbidden)
+        (kept, lost)
     })
 }
 
@@ -123,16 +125,17 @@ pub fn roll_drop(
     Ok(limit_drop(world, player, &rolled, limit))
 }
 
-/// Official `checkOutputLimitAndModifyItemParamsOnDrop`: each line alone, forbidden ones out.
+/// Official `checkOutputLimitAndModifyItemParamsOnDrop`: cut to the totals, forbidden lines out.
 pub fn limit_drop(
     world: &mut World,
     player: Entity,
     items: &[ItemCount],
     limit: ItemLimitType,
 ) -> Vec<ItemCount> {
+    let (items, _) = cut_to_totals(world, player, items, limit, Obtain::Dropped);
     let data = world.resource::<GameData>().0.clone();
     let Some(output) = output_limit(&data, limit) else {
-        return items.to_vec();
+        return items;
     };
 
     with_record(world, player, limit, output.refresh, |record| {
