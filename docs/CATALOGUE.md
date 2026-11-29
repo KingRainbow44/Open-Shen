@@ -6630,7 +6630,7 @@ Crates: world-combat (`forward.rs`, `invoke.rs`), world-ability (`init.rs`, `inv
 Crates: world-combat (`chair.rs`). Plans: 043. Milestones: M3, M6.
 - [x] **CMB-80** Sitting on a chair (`EvtAvatarLockChairReq`, sit-down, stand-up): solo the lock is echoed and nothing held; in co-op a chair another current avatar holds is refused (`FAIL`), a lock frees after three seconds unless seated, and sit-down and stand-up reach the whole scene; leaving the scene frees the chair.
   - unit-tested: world-combat `a_lock_frees_its_chair_three_seconds_on_unless_seated`, `a_solo_lock_echoes_the_chair_and_holds_nothing`, `a_lock_without_a_current_avatar_fails`, `in_coop_a_locked_chair_refuses_everyone_until_its_timer_runs_out`, `a_sit_down_holds_the_chair_until_the_stand_up`, `a_sit_down_and_a_stand_up_reach_the_whole_scene`, `a_sit_down_without_a_current_avatar_is_dropped`, `an_avatar_leaving_the_scene_frees_its_chair`, `a_sit_down_and_a_stand_up_go_to_the_whole_scene_sender_included`
-  - [ ] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
+  - [x] **In-game:** on quest 398's "Take a seat by Amber" step, walk to the bench near (2242, 216, -895) in scene 3 and sit; the avatar sits down and the quest step completes.
   - [x] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host sit down and stand up, and the host's own avatar does both as before.
   - [x] **In-game:** in co-op, the host sits on a bench and the guest tries the same seat; the guest's avatar does not sit. Once the host stands up, the guest can sit there.
 
