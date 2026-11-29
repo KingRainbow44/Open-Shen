@@ -1251,6 +1251,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
     use crate::model::{DeckSlot, GcgPve};
+    use crate::pve::GcgPveBestKept;
     use crate::testing::{Harness, PVE_CHALLENGE, PVE_SCHEDULE, UID};
 
     #[test]
@@ -2315,6 +2316,21 @@ pub(crate) mod tests {
         assert_eq!(first, [scored(true)]);
         assert_eq!(again, [scored(false)]);
         assert_eq!(best_score(&harness), Some(1500));
+    }
+
+    #[test]
+    fn only_a_win_that_keeps_a_new_best_announces_it() {
+        let mut harness = Harness::new();
+        for is_win in [true, true, false] {
+            running_pve_duel(&mut harness);
+            apply_settle(&mut harness.world, UID, &pve_settle(is_win));
+            harness.settle();
+        }
+
+        let kept = GcgPveBestKept {
+            player: harness.player,
+        };
+        assert_eq!(harness.captured().pve_bests, [kept]);
     }
 
     #[test]
