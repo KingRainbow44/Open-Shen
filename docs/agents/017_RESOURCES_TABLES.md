@@ -1822,3 +1822,12 @@ character's stats at level 1 and after a level and ascension).
   `AvatarFlycloakRow::flycloak_id` now reads `flycloakId`, with `FLEHHGDBLBH` as its alias (the
   name map's key once the glider pair lands in `names/excel/`); test
   `a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by`, seen failing first. The 7.2 values are equal on every row, so nothing changes on the 7.2 pack.
+- [11-28-2026] (18:04:53) `Server/GroupLinksBundleDefault.json` is seeded (pack format 2.21,
+  018's entry of the same time): official 3.4's `isDefaultActivate` for the 209 bundles it shares
+  with 7.2, 153 `true` and 56 `false`; the 355 post-3.4 bundles have no row and stay `false`
+  (`079#group-link-bundle-server-fields`). `server/group_link_default.rs` reads it unchanged, and
+  `the_real_pack_group_link_bundles_match_the_7_2_data` now expects 153 activated bundles (camp
+  20160112 among them) and the overlay's 56 `false` rows, seen failing on `7.2.0-wave56` first.
+  The glider pair is in `names/excel/` in the same pack format, so pack `7.2.0-wave57` keys
+  `AvatarFlycloakExcelConfigData` by `flycloakId` and `materialId` and the `FLEHHGDBLBH` alias
+  goes unused there.

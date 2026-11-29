@@ -2668,3 +2668,11 @@ None.
   data one. Docs only.
 - [11-28-2026] (18:20:00) PRO-97 live trace: opening the map with the reply's bools set calls none
   of the four getters, so the reader is still unknown (009, same time).
+- [11-28-2026] (18:04:53) `isDefaultActivate` is seeded for the 209 bundles official 3.4 shares
+  with 7.2 (017 and 079 entries of the same time). Official 3.4 reads it in one place,
+  `registerGroupBundle`, as the new bundle's `is_activated`; nothing activates a bundle at login
+  that no activity registered, and a held bundle keeps its saved state. `register` already does
+  the same, so no code changed; test
+  `a_default_activated_bundle_registers_active_with_no_activate_call` covers the `true` path
+  (held active, `GroupLinkChangeNotify` says so, `activate` refused). In-game check under PLT-175,
+  not run.

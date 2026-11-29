@@ -10014,8 +10014,8 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     for one page, 202 for two), and picking worktop option 75 on gadget 87002 collects them and
     resets it to 0.
 - [x] **FEA-171** Group link bundles: an open activity registers its bundles (or the `grouplink` console command), each with its map mark and groups; the owner and a joining guest get `GroupLinkAllNotify` (rank 5800, after the owner's first scene init); a settled or removed activity drops its bundles and their marks.
-  - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
-  - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069); `isDefaultActivate` comes only from the optional `Server/GroupLinksBundleDefault.json` overlay, so other bundles start deactivated
+  - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `a_default_activated_bundle_registers_active_with_no_activate_call`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
+  - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069), and `isDefaultActivate` the `Server/GroupLinksBundleDefault.json` overlay, seeded from official 3.4 for the 209 bundles it shares with 7.2 (153 active, pack format 2.21) / the 355 post-3.4 bundles have no row and start deactivated
   - blocked: server data (079 "Group link bundle server fields")
   - see also: ACC-241, PLT-175
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2016001 2016
@@ -13463,10 +13463,14 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - blocked: server data (079 "Quest accept data")
   - plan: 017, 058
 - [x] **PLT-175** The group link default overlay (`Server/GroupLinksBundleDefault.json`) marks a bundle active from the start.
-  - unit-tested: resources `a_row_sets_its_bundle_either_way_and_the_rest_keep_theirs`, `a_bundle_listed_twice_names_file_and_row`, `a_bundle_the_excel_lacks_fails_the_load`, `a_row_without_its_flag_or_with_another_field_is_refused`
+  - unit-tested: resources `a_row_sets_its_bundle_either_way_and_the_rest_keep_theirs`, `a_bundle_listed_twice_names_file_and_row`, `a_bundle_the_excel_lacks_fails_the_load`, `a_row_without_its_flag_or_with_another_field_is_refused`, `the_real_pack_group_link_bundles_match_the_7_2_data`; feature-exploration `a_default_activated_bundle_registers_active_with_no_activate_call`
+  - partial: seeded from official 3.4 for the 209 bundles it shares with 7.2, 153 active and 56 not (pack format 2.21) / the 355 post-3.4 bundles have no row (FEA-171)
   - see also: FEA-171
-  - [ ] **In-game:** on a pack whose overlay sets `isDefaultActivate` true for a bundle an open activity registers, log in and reach that activity's area; the bundle shows active on the map at once, with no group script activating it first.
-  - blocked: server data (079 "Group link bundle server fields")
+  - [ ] **In-game:** on a fresh account and a pack of format 2.21 or later, run `open-shen-cli
+    activity calendar set activity 2016001 2016 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and
+    relog, then `grouplink register 20160112 2016 @<uid>` (official 3.4 starts it active) and
+    open the map near `tp 2031 230 -686 3` (scene 3); the camp shows active at once, with no group
+    script activating it first (the first `GroupLinkChangeNotify` for it carries `is_activated`).
   - plan: 017, 069
 - [x] **PLT-176** The pack build tool turns the extracted 7.2 data into a pack: excel merge, rename and normalisation, binout with real path hashes, name indexes from both text map sets, scripts with a compile check and scene point arrays, placeholder file names recovered, `build --zip`, format 2, and a `validate` command against `open-shen-resources`.
   - [ ] **In-game:** build `packs/7.2.0` from animegamedata2 and AstaPS-Resource, point `resources.path` at it, log in and walk to the Statue of The Seven at Mondstadt; the statue and the nearby teleport waypoint are interactable.
@@ -13483,7 +13487,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - blocked: prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from)
   - plan: 018
 - [ ] **PLT-282** `names/excel/` is seeded for the M1 and M2 tables from evidence.
-  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`), the special proud skill open keys are located by type (018, 11-27-2026; no source names their params), and the glider pair is recovered (`FLEHHGDBLBH` `flycloakId`, the key the 7.2 client tables its rows by; `FBBOPPGICOK` `materialId`, inferred from 3.4's field order; 018, 11-28-2026) / the glider pair is not yet in `names/excel/`
+  - partial: every M1 and M2 key a plan reads or waits on and evidence locates is named (`unlockType`, `transformBaseCount`, `shareCDID`, the three special energy keys, `isDeleteMapMarkPoint`), the special proud skill open keys are located by type (018, 11-27-2026; no source names their params), and the glider pair is recovered (`FLEHHGDBLBH` `flycloakId`, the key the 7.2 client tables its rows by; `FBBOPPGICOK` `materialId`, inferred from 3.4's field order; 018, 11-28-2026) / the glider pair's `names/excel/` entry is on the pack repository's unmerged `feat/resources-glider-names-and-link-defaults` (pack format 2.21), not yet on its main
   - unit-tested: resources `a_flycloak_row_takes_its_id_from_the_key_the_7_2_client_tables_it_by`
   - plan: 018
 - [x] **PLT-283** The obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys are named (`filterType`, `filterFactor`, `filterParamList`).

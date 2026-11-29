@@ -531,6 +531,26 @@ mod tests {
     }
 
     #[test]
+    fn a_default_activated_bundle_registers_active_with_no_activate_call() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let mut reads = harness.world.resource_mut::<GroupLinkReads>();
+        reads.group_place = |_, _| Some((SceneId(3), Vec3::new(0.0, 0.0, 0.0)));
+
+        assert!(register_open(&mut harness, UNPAID_BUNDLE));
+
+        assert!(held(&harness).bundles[&UNPAID_BUNDLE].activated);
+        let [change] = harness
+            .sent_of::<GroupLinkChangeNotify>()
+            .try_into()
+            .unwrap();
+        let sent = change.bundle.unwrap();
+        assert_eq!(sent.bundle_id, UNPAID_BUNDLE);
+        assert!(sent.is_activated);
+        assert!(!activate(&mut harness.world, player, UNPAID_BUNDLE));
+    }
+
+    #[test]
     fn activate_and_deactivate_need_a_held_bundle_in_the_other_state() {
         let mut harness = Harness::new();
         let player = harness.player;
