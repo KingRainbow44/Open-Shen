@@ -316,7 +316,7 @@ fn set_reliquary(world: &mut World, player: Entity, reliquary_id: u32) -> Result
         opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_open)?;
     let tables = &world.resource::<GameData>().0.activity().ley_line;
     if tables.reliquaries.get(reliquary_id).is_none() {
-        return Err(Retcode::LEY_LINE_CHALLENGE_RELIQUARY_DUNGEON_LOCKED);
+        return Err(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR);
     }
 
     let mut detail = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
@@ -972,9 +972,9 @@ mod tests {
         pick(&mut harness, 3);
         harness.sent();
 
-        let locked = Retcode::LEY_LINE_CHALLENGE_RELIQUARY_DUNGEON_LOCKED;
-        assert_eq!(pick(&mut harness, 2), locked);
-        assert_eq!(pick(&mut harness, 0), locked);
+        let refused = Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR;
+        assert_eq!(pick(&mut harness, 2), refused);
+        assert_eq!(pick(&mut harness, 0), refused);
 
         assert!(sent_picks(&mut harness).is_empty());
         assert_eq!(picked(&harness), Some(3));
