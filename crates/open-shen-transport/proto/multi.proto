@@ -362,6 +362,7 @@ message CreateGcgDuelReq {
   uint32 ai_deck = 5;              // a lone player's opponent instead of the enemy deck; 0: none
   uint32 pick_match_id = 6;        // a pick team's match: answer GcgPickStart, create nothing; 0: none
   GcgPlayerData ai_seat = 7;       // a lone player's drafted opponent, a fixed deck; overrides ai_deck
+  uint32 ai_match_id = 8;          // a lone player's match: its row's aiGameId replaces game_id; 0: none
 }
 message CreateGcgDuelRsp {
   int32 retcode = 1;

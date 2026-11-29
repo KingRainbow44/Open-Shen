@@ -286,42 +286,15 @@ impl MatchService {
             retcode: retcode.0,
             ..CreateGcgDuelRsp::default()
         };
-        let mut players = Vec::new();
-        for uid in members {
-            let decoded = self
-                .gcg_decks
-                .get(uid)
-                .map(|unit| GcgPlayerData::decode(unit.deck.as_slice()));
-            let Some(Ok(mut player)) = decoded else {
-                warn!("card game team member {uid} has no readable deck");
-                return failed(Retcode::GCG_CUR_DECK_INVALID);
-            };
-            player.uid = uid.0;
-            player.game = self.games.get(uid).map_or(0, |game| game.get());
-            players.push(player);
-        }
-        let Some(first) = members.first() else {
-            return failed(Retcode::FAIL);
-        };
-        let game_id = self.gcg_decks.get(first).map_or(0, |unit| unit.game_id);
-        let pick = self.gcg_decks.get(first).is_some_and(|unit| unit.pick);
-        let ai_deck = match members {
-            [alone] => self.gcg_decks.get(alone).and_then(|unit| unit.ai_deck),
-            _ => None,
+        let (first, request) = match self.duel_request(members, match_id) {
+            Ok(planned) => planned,
+            Err(retcode) => return failed(retcode),
         };
 
-        let request = CreateGcgDuelReq {
-            business_type: u32::try_from(GCGGameBusinessType::MATCH.0)
-                .expect("business types are positive"),
-            game_id,
-            players,
-            ai_deck: ai_deck.unwrap_or(0),
-            pick_match_id: if pick { match_id } else { 0 },
-            ..CreateGcgDuelReq::default()
-        };
         let route = self
             .broker
-            .route_part(&multi::GCG_DUEL_CREATE, self.partitions.of_uid(*first).0);
+            .route_part(&multi::GCG_DUEL_CREATE, self.partitions.of_uid(first).0);
+
         match self
             .broker
             .request(&route, &request, &Context::default())
@@ -333,6 +306,53 @@ impl MatchService {
                 failed(Retcode::FAIL)
             }
         }
+    }
+
+    /// The team's create request and its first player; a lone player is the match's AI fallback.
+    fn duel_request(
+        &self,
+        members: &[Uid],
+        match_id: u32,
+    ) -> Result<(Uid, CreateGcgDuelReq), Retcode> {
+        let mut players = Vec::new();
+        for uid in members {
+            let decoded = self
+                .gcg_decks
+                .get(uid)
+                .map(|unit| GcgPlayerData::decode(unit.deck.as_slice()));
+            let Some(Ok(mut player)) = decoded else {
+                warn!("card game team member {uid} has no readable deck");
+                return Err(Retcode::GCG_CUR_DECK_INVALID);
+            };
+            player.uid = uid.0;
+            player.game = self.games.get(uid).map_or(0, |game| game.get());
+            players.push(player);
+        }
+        let Some(&first) = members.first() else {
+            return Err(Retcode::FAIL);
+        };
+        let game_id = self.gcg_decks.get(&first).map_or(0, |unit| unit.game_id);
+        let pick = self.gcg_decks.get(&first).is_some_and(|unit| unit.pick);
+        let (ai_deck, ai_match_id) = match members {
+            [alone] => (
+                self.gcg_decks.get(alone).and_then(|unit| unit.ai_deck),
+                match_id,
+            ),
+            _ => (None, 0),
+        };
+
+        let request = CreateGcgDuelReq {
+            business_type: u32::try_from(GCGGameBusinessType::MATCH.0)
+                .expect("business types are positive"),
+            game_id,
+            players,
+            ai_deck: ai_deck.unwrap_or(0),
+            pick_match_id: if pick { match_id } else { 0 },
+            ai_match_id,
+            ..CreateGcgDuelReq::default()
+        };
+
+        Ok((first, request))
     }
 
     async fn publish(&self, uid: Uid, notify: &MatchResultNotify) {
@@ -517,6 +537,33 @@ mod tests {
         assert!(service.rules(MatchKind::General(1)).is_none());
         let gcg = service.rules(MatchKind::Gcg(1)).unwrap();
         assert_eq!((gcg.min_players, gcg.max_players), (2, 2));
+    }
+
+    fn card_game_deck(ai_deck: Option<u32>) -> GcgUnit {
+        GcgUnit {
+            deck: GcgPlayerData::default().encode_to_vec(),
+            ai_deck,
+            game_id: 10,
+            ai_after: None,
+            pick: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_lone_player_s_ai_fallback_names_its_match_and_a_pair_none() {
+        let mut service = service();
+        service.gcg_decks.insert(Uid(1), card_game_deck(Some(9)));
+        service.gcg_decks.insert(Uid(2), card_game_deck(None));
+
+        let (first, alone) = service.duel_request(&[Uid(1)], 3).unwrap();
+        let (_, pair) = service.duel_request(&[Uid(1), Uid(2)], 3).unwrap();
+
+        assert_eq!(first, Uid(1));
+        assert_eq!(
+            (alone.game_id, alone.ai_deck, alone.ai_match_id),
+            (10, 9, 3)
+        );
+        assert_eq!((pair.ai_deck, pair.ai_match_id), (0, 0));
     }
 
     #[tokio::test]

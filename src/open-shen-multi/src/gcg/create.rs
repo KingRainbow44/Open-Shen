@@ -44,9 +44,10 @@ pub(crate) fn plan(
     data: &CreateData<'_>,
     config: &GcgConfig,
 ) -> Result<Plan, Retcode> {
-    let game_id = match request.game_id {
-        0 => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
-        id => id,
+    let game_id = match (match_ai_game(request, data.tables), request.game_id) {
+        (Some(id), _) => id,
+        (None, 0) => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
+        (None, id) => id,
     };
     let Some(game) = data.tables.games.get(game_id) else {
         return Err(Retcode::GCG_GAME_ID_INVALID);
@@ -155,6 +156,12 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
         Some(Seat::Player { .. }) => Retcode::GCG_CUR_DECK_INVALID,
         _ => Retcode::GCG_GAME_ID_INVALID,
     }
+}
+
+/// Official `getAIGameIdByMatchId`: the match row's `aiGameId`, `None` without one.
+fn match_ai_game(request: &CreateGcgDuelReq, tables: &GcgTables) -> Option<u32> {
+    let row = tables.matches.get(request.ai_match_id)?;
+    Some(row.ai_game_id).filter(|&id| id != 0)
 }
 
 /// `ai_deck`, else the game's enemy deck, from the catalog.
@@ -280,7 +287,9 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
-    use open_shen_resources::{GcgDeckRow, GcgPickGroupRow, GcgPveIntentionRow, Table};
+    use open_shen_resources::{
+        GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow, Table,
+    };
 
     use super::*;
     use crate::config::OperationTimers;
@@ -289,6 +298,8 @@ mod tests {
     const GUIDE_GAME: u32 = 21;
     const REINFORCEMENTS_GAME: u32 = 23;
     const TACTICAL_GAME: u32 = 24;
+    const AI_GAME_MATCH: u32 = 1;
+    const PLAIN_MATCH: u32 = 2;
 
     fn tables() -> GcgTables {
         let deck = TestCatalog::deck();
@@ -333,6 +344,17 @@ mod tests {
             intention(10, 1, 0, vec![12011]),
         ];
         tables.pve_intentions = Table::from_rows("intentions", intentions).unwrap();
+        let matches = vec![
+            GcgMatchRow {
+                id: AI_GAME_MATCH,
+                ai_game_id: 1101,
+            },
+            GcgMatchRow {
+                id: PLAIN_MATCH,
+                ai_game_id: 0,
+            },
+        ];
+        tables.matches = Table::from_rows("matches", matches).unwrap();
         tables
     }
 
@@ -425,6 +447,23 @@ mod tests {
             Err(Retcode::GCG_GAME_ID_INVALID),
             "a pick game has no enemy deck of its own"
         );
+    }
+
+    #[test]
+    fn a_match_ai_fallback_plays_its_match_row_s_ai_game_else_the_match_s_game() {
+        let fallback = |ai_match_id| CreateGcgDuelReq {
+            ai_match_id,
+            ..request(10, vec![player(1)])
+        };
+        let config = GcgConfig::default();
+
+        let ai_game = planned(&fallback(AI_GAME_MATCH), &config).unwrap();
+        let without_ai_game = planned(&fallback(PLAIN_MATCH), &config).unwrap();
+        let without_row = planned(&fallback(99), &config).unwrap();
+
+        assert_eq!(ai_game.game_id, 1101);
+        assert_eq!(without_ai_game.game_id, 10);
+        assert_eq!(without_row.game_id, 10);
     }
 
     #[test]
