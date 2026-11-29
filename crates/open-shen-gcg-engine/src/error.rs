@@ -85,8 +85,14 @@ pub enum AiError {
     TooDeep(String),
     #[error("AI tree {0} inlines past the node limit")]
     TooLarge(String),
-    #[error("AiDecks.json does not parse: {0}")]
-    BadDecks(#[source] serde_json::Error),
-    #[error("AiDecks.json names {0}, which is not a deck id")]
-    BadDeckId(String),
+    #[error("AI tree {tree} is not a readable tree file: {message}")]
+    BadXml { tree: String, message: String },
+    #[error("AI tree {tree} holds {node}, which no official tree file uses")]
+    UnknownNode { tree: String, node: String },
+    #[error("AI tree {tree}: {node} has the invalid parameter {value:?}")]
+    BadParam {
+        tree: String,
+        node: String,
+        value: String,
+    },
 }

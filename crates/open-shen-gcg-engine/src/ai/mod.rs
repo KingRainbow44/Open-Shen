@@ -4,6 +4,7 @@ mod monster;
 mod nodes;
 mod plans;
 mod tree;
+mod xml;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -60,6 +61,7 @@ fn tree_choice(
 ) -> Option<Operation> {
     let phase = PhaseKind::of(duel.awaiting())?;
     let mut tick = Tick::new(duel, catalog, who, phase);
+    tick.protected = &tree.protected;
     tick.run(&tree.root);
 
     tick.board.chosen
@@ -70,8 +72,12 @@ struct Tick<'a> {
     duel: &'a Duel,
     catalog: &'a CardCatalog,
     who: Controller,
+    /// The deck's `protected_priority_list` by character card.
+    protected: &'a BTreeMap<CardId, u32>,
     board: Blackboard,
 }
+
+static NO_PROTECTED: BTreeMap<CardId, u32> = BTreeMap::new();
 
 impl<'a> Tick<'a> {
     fn new(duel: &'a Duel, catalog: &'a CardCatalog, who: Controller, phase: PhaseKind) -> Self {
@@ -79,6 +85,7 @@ impl<'a> Tick<'a> {
             duel,
             catalog,
             who,
+            protected: &NO_PROTECTED,
             board: Blackboard::new(phase),
         }
     }
@@ -203,6 +210,7 @@ mod tests {
         let catalog = CardCatalog::for_tests().build();
         let duel = in_main(&catalog, [0, 0]);
         let tree = AiTree {
+            protected: BTreeMap::new(),
             root: AiNode::Sequence(vec![
                 AiNode::Action(AiAction::GenCandidateOnstageCharacter(
                     CandidateParams::default(),

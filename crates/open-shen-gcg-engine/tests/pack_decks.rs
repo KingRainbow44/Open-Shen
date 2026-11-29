@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use open_shen_gcg_engine::ai::{self, AiTree};
+use open_shen_gcg_engine::ai::{self, AiTree, AiTrees};
 use open_shen_gcg_engine::{
     CardCatalog, CardGuid, CardId, Controller, DeckId, DeckList, Duel, DuelMode, DuelSetup,
     DuelTime, FirstHand, Operation, RuleId, SeatKind, SeatSetup,
@@ -297,11 +297,10 @@ fn play_any(duel: &Duel, catalog: &CardCatalog, who: Controller) -> Option<Opera
     None
 }
 
-/// Plays `ROUNDS` rounds: every hand card the duel takes first, else the AI's choice.
-fn play_out(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Duel {
+/// Plays `ROUNDS` rounds: every hand card the duel takes first, else `tree`'s choice.
+fn play_out(catalog: &CardCatalog, setup: DuelSetup, seed: u64, tree: &AiTree) -> Duel {
     let mut duel = Duel::new(catalog, setup, seed).unwrap();
     duel.start(catalog, T0);
-    let tree = AiTree::reconstructed();
 
     for _ in 0..STEP_CAP {
         if duel.outcome().is_some() || duel.round() > ROUNDS {
@@ -361,7 +360,8 @@ fn starter_deck_duels_against_each_scripted_deck_run_a_few_rounds() {
 
     for game in scripted_games() {
         for seed in SEEDS {
-            let duel = play_out(&catalog, against(&catalog, &tables, game), seed);
+            let setup = against(&catalog, &tables, game);
+            let duel = play_out(&catalog, setup, seed, AiTree::reconstructed());
             assert!(
                 duel.outcome().is_some() || duel.round() > ROUNDS,
                 "game {game} seed {seed}"
@@ -388,6 +388,27 @@ fn the_starter_deck_mirror_runs_a_few_rounds() {
     };
 
     for seed in SEEDS {
-        play_out(&catalog, setup.clone(), seed);
+        play_out(&catalog, setup.clone(), seed, AiTree::reconstructed());
+    }
+}
+
+#[test]
+fn every_deck_ai_row_loads_and_its_official_tree_plays_the_scripted_decks() {
+    let Some((catalog, tables)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let trees = AiTrees::load(&tables, &catalog).unwrap();
+
+    for game in scripted_games() {
+        let deck = DeckId(tables.games.get(game).unwrap().enemy_card_group_id);
+        for seed in SEEDS {
+            let setup = against(&catalog, &tables, game);
+            let duel = play_out(&catalog, setup, seed, trees.for_deck(deck));
+            assert!(
+                duel.outcome().is_some() || duel.round() > ROUNDS,
+                "game {game} seed {seed}"
+            );
+        }
     }
 }

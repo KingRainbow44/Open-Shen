@@ -670,6 +670,11 @@ impl Duel {
         }
         self.stats[who.index()].cards_played += 1;
         self.fields[who.index()].round_vars.plays += 1;
+        *self.fields[who.index()]
+            .round_vars
+            .played
+            .entry(def.id)
+            .or_default() += 1;
         let targets = match placement {
             Placement::Event { targets } => targets,
             Placement::Support { .. } | Placement::Equip { .. } => Vec::new(),
@@ -1217,6 +1222,8 @@ mod tests {
         assert_eq!(duel.field(Controller::A).dice.len(), 1);
         assert!(!duel.field(Controller::A).hand.contains(&card));
         assert_eq!(duel.field(Controller::A).round_vars.plays, 1);
+        let played = std::collections::BTreeMap::from([(TestCatalog::EVENT, 1)]);
+        assert_eq!(duel.field(Controller::A).round_vars.played, played);
     }
 
     #[test]

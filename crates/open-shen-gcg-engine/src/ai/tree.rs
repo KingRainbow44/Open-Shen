@@ -1,13 +1,17 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use open_shen_resources::GcgTables;
 use serde::Deserialize;
 
 use super::Tick;
 use super::nodes::AiAction;
+use super::xml;
+use crate::catalog::CardCatalog;
 use crate::error::AiError;
-use crate::ids::DeckId;
+use crate::ids::{CardId, DeckId};
 use crate::phase::Awaiting;
+use crate::setup::DeckList;
 
 /// Official `MAX_INCLUDE_RECURSIVE_DEPTH`: the parser refuses a node nested this deep.
 const MAX_NODE_LEVEL: usize = 99;
@@ -49,7 +53,7 @@ pub enum PhaseKind {
 
 impl PhaseKind {
     /// Official `convertToBlackboardPhase` for the duel's wait.
-    pub(super) fn of(awaiting: &Awaiting) -> Option<Self> {
+    pub fn of(awaiting: &Awaiting) -> Option<Self> {
         match awaiting {
             Awaiting::Redraw { .. } => Some(Self::Draw),
             Awaiting::SelectOnStage { .. } | Awaiting::DieSelect { .. } => {
@@ -78,10 +82,12 @@ impl From<bool> for Status {
     }
 }
 
-/// One loaded tree, its includes inlined.
+/// One NPC deck's tree, its includes inlined, and the deck's protected priority per character.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiTree {
     pub(super) root: AiNode,
+    /// Official `getDeckCardProtectedPriority`; a character without one reads 0.
+    pub(super) protected: BTreeMap<CardId, u32>,
 }
 
 impl AiTree {
@@ -100,46 +106,74 @@ impl AiTree {
         let mut budget = MAX_INLINED_NODES;
         let root = inline(parse(name, files)?, files, name, 0, &mut budget)?;
 
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            protected: BTreeMap::new(),
+        })
     }
 }
 
-/// The pack's trees by NPC deck: `Server/Gcg/Ai/<name>.json` and `Server/Gcg/AiDecks.json`.
+/// The pack's trees by NPC deck: `Server/Gcg/DeckAi.json` rows over `Server/Gcg/Ai/*.xml`.
 #[derive(Clone, Debug)]
 pub struct AiTrees {
     decks: BTreeMap<DeckId, AiTree>,
     default: AiTree,
 }
 
+impl Default for AiTrees {
+    fn default() -> Self {
+        Self {
+            decks: BTreeMap::new(),
+            default: AiTree::reconstructed().clone(),
+        }
+    }
+}
+
 impl AiTrees {
-    /// `trees` by file stem; `decks` reads `{"<deck id>": "<tree name>"}`.
-    pub fn load(trees: &BTreeMap<String, Box<[u8]>>, decks: &[u8]) -> Result<Self, AiError> {
-        let names: BTreeMap<String, String> =
-            serde_json::from_slice(decks).map_err(AiError::BadDecks)?;
-        let mut by_deck = BTreeMap::new();
-        for (deck, name) in names {
-            let Ok(deck) = deck.parse() else {
-                return Err(AiError::BadDeckId(deck));
+    /// Each `DeckAi` row's tree file; a row naming a file the pack lacks fails the load.
+    pub fn load(tables: &GcgTables, catalog: &CardCatalog) -> Result<Self, AiError> {
+        let mut roots: BTreeMap<&str, AiNode> = BTreeMap::new();
+        let mut decks = BTreeMap::new();
+        for row in tables.deck_ais.iter() {
+            let name = row.behavior_tree.as_str();
+            if !roots.contains_key(name) {
+                let bytes = tables
+                    .ai_trees
+                    .get(name)
+                    .ok_or_else(|| AiError::MissingTree(name.to_owned()))?;
+                roots.insert(name, xml::parse(name, bytes)?);
+            }
+            let deck = DeckId(row.deck_id);
+            let tree = AiTree {
+                root: roots[name].clone(),
+                protected: protected_priorities(catalog.deck(deck), &row.protect_priority),
             };
-            by_deck.insert(DeckId(deck), AiTree::load(&name, trees)?);
+            decks.insert(deck, tree);
         }
 
-        let default = if trees.contains_key(DEFAULT_TREE) {
-            AiTree::load(DEFAULT_TREE, trees)?
-        } else {
-            AiTree::reconstructed().clone()
-        };
-
         Ok(Self {
-            decks: by_deck,
-            default,
+            decks,
+            ..Self::default()
         })
     }
 
-    /// The deck's tree, or `default` for a deck with no entry.
+    /// The deck's tree, or `default` for a deck with no `DeckAi` row.
     pub fn for_deck(&self, deck: DeckId) -> &AiTree {
         self.decks.get(&deck).unwrap_or(&self.default)
     }
+}
+
+/// Official `rewriteDeckConfig`: `priorities[i]` belongs to the deck's `characterList[i]`.
+fn protected_priorities(deck: Option<&DeckList>, priorities: &[u32]) -> BTreeMap<CardId, u32> {
+    let Some(deck) = deck else {
+        return BTreeMap::new();
+    };
+
+    deck.characters
+        .iter()
+        .copied()
+        .zip(priorities.iter().copied())
+        .collect()
 }
 
 fn parse(name: &str, files: &BTreeMap<String, Box<[u8]>>) -> Result<AiNode, AiError> {
@@ -236,8 +270,9 @@ impl Tick<'_> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{GcgDeckAiRow, GcgDeckRow, Table};
+
     use super::*;
-    use crate::catalog::CardCatalog;
     use crate::ids::Controller;
     use crate::testing::in_main;
 
@@ -358,21 +393,72 @@ mod tests {
         assert!(matches!(loaded, Err(AiError::TooLarge(tree)) if tree == "t0"));
     }
 
-    #[test]
-    fn a_deck_id_that_is_not_a_number_fails_the_load() {
-        let loaded = AiTrees::load(&BTreeMap::new(), br#"{"seven": "aggro"}"#);
+    const HARD_XML: &str = r#"<root entry_id="main"><BehaviorTree ID="main"><Selector>
+        <Action name="ActionSortAndExecPlan"/></Selector></BehaviorTree></root>"#;
 
-        assert!(matches!(loaded, Err(AiError::BadDeckId(deck)) if deck == "seven"));
+    /// The test catalog's tables with NPC deck 7 (Cryo, Hydro, Pyro) and these `DeckAi` rows.
+    fn tables(rows: &[(u32, &str, &[u32])]) -> GcgTables {
+        let mut tables = CardCatalog::for_tests().tables();
+        let deck = GcgDeckRow {
+            id: 7,
+            character_list: vec![1101, 1201, 1301],
+            card_list: Vec::new(),
+        };
+        tables.decks = Table::from_rows("decks", vec![deck]).unwrap();
+        let rows = rows.iter().map(|(deck, tree, priorities)| GcgDeckAiRow {
+            deck_id: *deck,
+            behavior_tree: (*tree).to_owned(),
+            protect_priority: priorities.to_vec(),
+        });
+        tables.deck_ais = Table::from_rows("deck ai", rows.collect()).unwrap();
+        tables.ai_trees = files(&[("ai_hard", HARD_XML)]);
+
+        tables
     }
 
     #[test]
-    fn a_deck_without_a_tree_entry_uses_the_default_tree() {
-        let files = files(&[("aggro", r#"{"Action": "SortAndExecPlan"}"#)]);
+    fn a_deck_with_a_row_plays_its_tree_and_any_other_deck_the_default() {
+        let tables = tables(&[(7, "ai_hard", &[])]);
+        let catalog = CardCatalog::load(&tables).unwrap();
 
-        let trees = AiTrees::load(&files, br#"{"7": "aggro"}"#).unwrap();
+        let trees = AiTrees::load(&tables, &catalog).unwrap();
 
-        let aggro = AiNode::Action(AiAction::SortAndExecPlan);
-        assert_eq!(trees.for_deck(DeckId(7)).root, aggro);
+        let sort = AiNode::Action(AiAction::SortAndExecPlan);
+        assert_eq!(trees.for_deck(DeckId(7)).root, AiNode::Selector(vec![sort]));
         assert_eq!(trees.for_deck(DeckId(8)), AiTree::reconstructed());
+    }
+
+    #[test]
+    fn protected_priorities_pair_with_the_decks_characters_in_order() {
+        let tables = tables(&[(7, "ai_hard", &[2, 0, 1])]);
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        let trees = AiTrees::load(&tables, &catalog).unwrap();
+
+        let protected = &trees.for_deck(DeckId(7)).protected;
+        let expected = [(CardId(1101), 2), (CardId(1201), 0), (CardId(1301), 1)];
+        assert_eq!(*protected, BTreeMap::from(expected));
+    }
+
+    #[test]
+    fn a_shorter_priority_list_covers_only_the_first_characters() {
+        let deck = DeckList {
+            characters: vec![CardId(1101), CardId(1201)],
+            cards: Vec::new(),
+        };
+
+        let protected = protected_priorities(Some(&deck), &[5]);
+
+        assert_eq!(protected, BTreeMap::from([(CardId(1101), 5)]));
+    }
+
+    #[test]
+    fn a_row_naming_a_tree_the_pack_lacks_fails_the_load() {
+        let tables = tables(&[(7, "ai_missing", &[])]);
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        let loaded = AiTrees::load(&tables, &catalog);
+
+        assert!(matches!(loaded, Err(AiError::MissingTree(tree)) if tree == "ai_missing"));
     }
 }

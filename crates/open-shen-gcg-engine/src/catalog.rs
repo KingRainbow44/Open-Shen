@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_resources::{
-    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement,
-    GcgLimits, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables,
+    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue,
+    GcgElement, GcgLimits, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables,
 };
 use serde::Deserialize;
 
@@ -168,6 +168,17 @@ pub struct DeckLimits {
     pub copy_limit: usize,
 }
 
+/// Official `GCGCardExcelConfig`'s AI columns, which only the NPC's card plans read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CardAi {
+    pub priority_fix: i32,
+    /// 0 is no bound, as is `max_dice`.
+    pub min_dice: usize,
+    pub max_dice: usize,
+    /// Not planned while its owner has one of these in play.
+    pub blocking: Vec<CardId>,
+}
+
 /// Everything a duel reads from the pack, by id.
 #[derive(Clone, Debug, Default)]
 pub struct CardCatalog {
@@ -181,6 +192,8 @@ pub struct CardCatalog {
     scripts: BTreeMap<String, SkillScript>,
     script_bytes: BTreeMap<String, Box<[u8]>>,
     declared: BTreeMap<String, DeclaredValues>,
+    /// Left out of `fingerprint`: AI moves are replayed from the log, never re-decided.
+    card_ai: BTreeMap<CardId, CardAi>,
 }
 
 impl CardCatalog {
@@ -273,6 +286,7 @@ impl CardCatalog {
             scripts,
             script_bytes: files,
             declared,
+            card_ai: tables.card_ais.iter().map(card_ai).collect(),
         };
 
         Ok(catalog)
@@ -406,6 +420,10 @@ impl CardCatalog {
 
     pub fn deck(&self, id: DeckId) -> Option<&DeckList> {
         self.decks.get(&id)
+    }
+
+    pub fn card_ai(&self, id: CardId) -> Option<&CardAi> {
+        self.card_ai.get(&id)
     }
 
     pub fn reactions(&self) -> &ReactionTable {
@@ -733,6 +751,17 @@ fn row_timers(row: &GcgRuleRow) -> Option<PhaseTimers> {
 /// A rule row without the key keeps official `GCGRule`'s own default.
 fn or_default(value: u32, default: u32) -> u32 {
     if value == 0 { default } else { value }
+}
+
+fn card_ai(row: &GcgCardAiRow) -> (CardId, CardAi) {
+    let ai = CardAi {
+        priority_fix: row.ai_priority_fix,
+        min_dice: usize::try_from(row.min_dice).unwrap_or(usize::MAX),
+        max_dice: usize::try_from(row.max_dice).unwrap_or(usize::MAX),
+        blocking: row.blocking_card_ids.iter().copied().map(CardId).collect(),
+    };
+
+    (CardId(row.card_id), ai)
 }
 
 fn deck_list(characters: &[u32], cards: &[u32]) -> DeckList {

@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use open_shen_resources::{
-    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement,
-    GcgLimits, GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
+    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgDeclaredValue,
+    GcgElement, GcgLimits, GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row,
+    Table,
 };
 
 use crate::catalog::{CardCatalog, SkillTag};
@@ -19,6 +20,7 @@ pub struct TestCatalog {
     skills: Vec<GcgSkillRow>,
     reactions: Vec<GcgReactionRow>,
     rules: Vec<GcgRuleRow>,
+    card_ais: Vec<GcgCardAiRow>,
     scripts: BTreeMap<String, Box<[u8]>>,
     declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
@@ -281,6 +283,14 @@ impl TestCatalog {
         self
     }
 
+    /// A `Server/Gcg/CardAi.json` row.
+    pub fn card_ai(mut self, row: GcgCardAiRow) -> Self {
+        self.card_ais.retain(|old| old.card_id != row.card_id);
+        self.card_ais.push(row);
+
+        self
+    }
+
     /// The standard rule's opening hands and hand limit.
     pub fn hands(mut self, first: u32, second: u32, limit: u32) -> Self {
         for row in &mut self.rules {
@@ -311,6 +321,7 @@ impl TestCatalog {
             skills: table(self.skills),
             reactions: table(self.reactions),
             rules: table(self.rules),
+            card_ais: table(self.card_ais),
             limits: GcgLimits {
                 deck_size: 30,
                 character_count: 3,

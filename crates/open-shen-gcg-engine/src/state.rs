@@ -92,6 +92,8 @@ pub struct CardState {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoundVars {
     pub plays: u32,
+    /// Plays by card id, as official `round_play_card_count_map_`.
+    pub played: BTreeMap<CardId, u32>,
     pub switches: u32,
     pub tunes: u32,
     /// Cards discarded from the hand by effects or tunes.

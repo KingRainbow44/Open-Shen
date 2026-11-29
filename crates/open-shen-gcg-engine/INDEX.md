@@ -25,10 +25,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   (`CandidateParams`, `SkillPlanParams`, `CardPlanParams`, `ChangeParams`, `RebootParams`,
   `HandDiceParams`, `HandCardParams`).
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
-  `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators.
-- `src/ai/tree.rs`: `AiNode`, `AiTree`, `AiTrees` (per-deck trees, `default` fallback),
-  `PhaseKind`; include inlining with the official depth limit and a node limit, and the node
-  runtime.
+  `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators,
+  card plans checked against the `CardAi` row and the per-tag round limit.
+- `src/ai/tree.rs`: `AiNode`, `AiTree` (with the deck's protected priorities), `AiTrees`
+  (`DeckAi` rows over the official XML trees, `default` fallback), `PhaseKind`; include inlining
+  with the official depth limit and a node limit, and the node runtime.
+- `src/ai/xml.rs`: The official `Server/Gcg/Ai/*.xml` reader: `Selector`, `Sequence`, the phase
+  `Condition`s and the 14 `Action`s with their `param1` to `param6`, as `parseNode` reads them.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117),
   their created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field) and
   Omnipotent Guide's `Effect_Fix_Paimon_8`, loaded for any skill row naming one the pack lacks; a
@@ -37,7 +40,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef` (with tags),
   `SkillDef` with `SkillRun` (parsed `Script`, generic `Effect_Damage_<Element>_<N>` skills from
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
-  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks; `script`, `declared`,
+  `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks, `CardAi` rows; `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
   (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
   reading a declared key its set lacks, or holding a `DamageRevise` outside a reaction skill's
