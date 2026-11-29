@@ -1348,6 +1348,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GroupSuiteNotify` (down, 22857) right after the step starts, at that dummy point, give the
   pattern group's members and offsets, as for a random task. `QuestProgressUpdateNotify` on the
   step shows when its monsters count as cleared. Recoverable: partial, as the task scripts.
+- [11-29-2026] Sweep: the live pack carries `Scripts/RandTask/pattern_1.lua` to `pattern_34.lua`,
+  official 3.4's script for each of the 34 7.2 random tasks, patterns 1, 19, 23, 29 and 30
+  among them, so every random task and random quest template spawns. Left to confirm in game:
+  the reward cap's slot pick (`CONST_VALUE_RAND_TASK_REFRESH_PARAM`).
 
 ### Daily commission pools
 
