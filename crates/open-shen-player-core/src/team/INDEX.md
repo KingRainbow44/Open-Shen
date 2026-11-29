@@ -16,6 +16,8 @@ The `player-core/teams` part: team presets and the active team written into the 
   `onChangeMpTeamAvatarReq` past its scene checks; when the player's own world turns co-op it
   starts on the quest lock if one is held, else a snapshot of the selected team, dropped on
   leaving co-op), `restore_mp_team` (a kept co-op team put back unchecked, only in co-op),
+  `selected_avatars` (the selected preset's own avatars, trials left out) and
+  `share_grown_field` (a field a co-op leave grew back becomes the co-op share),
   `write_active` (the mode's list led by its lead; for
   a preset official `getAvatarTeamWithTempAvatar`: the preset less avatars a trial stands in for,
   then the trial avatars; a lock or co-op list with no avatar left falls back to it; a new

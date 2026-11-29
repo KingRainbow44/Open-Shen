@@ -311,7 +311,11 @@ fn leave_single_avatar(world: &mut World) {
         .map(|(_, player)| player)
         .collect();
     for player in players {
-        grow_field(world, player);
+        let team = world
+            .get::<ActiveTeam>(player)
+            .map(|team| team.avatars.clone())
+            .unwrap_or_default();
+        grow_field(world, player, &team);
     }
 }
 

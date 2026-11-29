@@ -287,8 +287,8 @@ mod tests {
     use open_shen_player_quest::PendingRewindMove;
     use open_shen_proto::Packet;
     use open_shen_proto::game::{
-        ChangeAvatarReq, EnterSceneDoneReq, EnterSceneReadyReq, PostEnterSceneReq,
-        SceneInitFinishReq,
+        ChangeAvatarReq, ChangeMpTeamAvatarReq, EnterSceneDoneReq, EnterSceneReadyReq,
+        PostEnterSceneReq, SceneInitFinishReq,
     };
     use open_shen_types::{AvatarId, Guid, SceneId, Vec3};
     use open_shen_world_combat::{HpReason, ReviveRules, kill};
@@ -300,9 +300,10 @@ mod tests {
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW};
+    use crate::runtime::WorldKey;
     use crate::runtime::testing::LEVEL;
     use crate::seam::facts::tests::{
-        ANEMO, ELECTRO, HYDRO, PYRO, obtained, resonance_pack, send_request,
+        ANEMO, ELECTRO, HYDRO, PYRO, PYRO_TWO, obtained, resonance_pack, send_request,
     };
 
     fn downed_guest(mode: WorldMode) -> (World, Entity) {
@@ -466,9 +467,8 @@ mod tests {
         }
     }
 
-    /// L25-4: a host wiped on the share a guest's arrival cut for it is revived on that share.
-    #[test]
-    fn a_co_op_host_revived_after_its_share_died_fields_the_share_again() {
+    /// The host entered in its multiplayer world on `ids`, then a guest arrived and entered.
+    fn host_joined_by_a_guest(ids: &[AvatarId]) -> (World, Arc<Registry>, Entity, Vec<Entity>) {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(crate::coop::plugin());
@@ -479,7 +479,7 @@ mod tests {
         let mut world = testing::world(&registry, HOST);
         world.insert_resource(GameData(resonance_pack()));
         world.init_resource::<ReviveRules>();
-        let team = restored_with(&mut world, &registry, HOST, &[PYRO, HYDRO, ELECTRO]);
+        let team = restored_with(&mut world, &registry, HOST, ids);
         let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
         set_mode(&mut world, WorldMode::Multi);
         let login = LoginEnter {
@@ -500,6 +500,14 @@ mod tests {
         };
         begin_arrival(&mut world, guest, arrival).unwrap();
         entered(&mut world, &registry, GUEST);
+
+        (world, registry, host, team)
+    }
+
+    /// L25-4: a host wiped on the share a guest's arrival cut for it is revived on that share.
+    #[test]
+    fn a_co_op_host_revived_after_its_share_died_fields_the_share_again() {
+        let (mut world, registry, host, team) = host_joined_by_a_guest(&[PYRO, HYDRO, ELECTRO]);
         let share = [team[2], team[0]];
         assert_eq!(on_field(&world, host), share);
         let switch = ChangeAvatarReq {
@@ -533,5 +541,41 @@ mod tests {
         let current = world.get::<ActiveTeam>(host).unwrap().current;
         assert!(share.contains(&current));
         assert!(share.iter().all(|avatar| alive(&world, *avatar)));
+    }
+
+    #[test]
+    fn a_host_left_alone_on_its_picked_pair_fields_its_selected_team_again_through_a_relog() {
+        let ids = [PYRO, PYRO_TWO, HYDRO, ELECTRO];
+        let (mut world, registry, host, team) = host_joined_by_a_guest(&ids);
+        let guid = |avatar: Entity| world.get::<ObjectGuid>(avatar).unwrap().0.0;
+        let pick = ChangeMpTeamAvatarReq {
+            avatar_guid_list: vec![guid(team[1]), guid(team[2])],
+            cur_avatar_guid: guid(team[1]),
+            ..ChangeMpTeamAvatarReq::default()
+        };
+        send_request(&mut world, &registry, HOST, pick.into());
+        assert_eq!(on_field(&world, host), [team[1], team[2]]);
+
+        let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+        registry.extract_player(&mut world, GUEST).unwrap();
+        if world.get_entity(guest).is_ok() {
+            world.despawn(guest);
+        }
+        let key = WorldKey {
+            kind: WorldKind::Big,
+            owner: HOST,
+        };
+        crate::coop::left(&mut world, key, GUEST);
+        let grown = vec![team[1], team[2], team[0], team[3]];
+        assert_eq!(on_field(&world, host), grown);
+        assert_eq!(world.get::<ActiveTeam>(host).unwrap().avatars, grown);
+
+        let relog = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+        begin_login_enter(&mut world, host, relog).unwrap();
+        entered(&mut world, &registry, HOST);
+        assert_eq!(on_field(&world, host), grown);
+        assert_eq!(world.get::<ActiveTeam>(host).unwrap().current, team[1]);
     }
 }

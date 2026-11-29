@@ -213,8 +213,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   field avatar's new weapon id, official `createAndSetWeaponGadget`), `allowed_avatars`,
   `SingleAvatarMode` and `allowed_avatars_now` (1 per player during hide and seek, what every field
   size reads), `field_avatars`, `sync_scene_team` (switches and member changes), `grown_field` and
-  `grow_field` (a field cut for co-op grows back once a player has left), `resized_field` and
-  `resize_fields` (every other field in the scene cut to the player count on an entry), `Unentered`
+  `grow_field` (a field cut for co-op grows back from the given team once a player has left, not
+  in a dungeon), `resized_field` and `resize_fields` (every other field in the scene cut to the
+  player count on an entry), `Unentered`
   and `field_players` (the count every field size reads, a guest on its way in left out until its
   `join_scene` succeeds), `field_players_counting` (that count with the asking player itself
   counted, for its own share).

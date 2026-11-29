@@ -103,8 +103,9 @@ and the world chat channel.
   when alone, with `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else
   every guest is kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld`
   and the world chat's leave line, or for a guest gone before its world enter the facts refresh and
-  the monster rescale, its TIMEOUT left to the slot timer; then every field grown back; the world
-  stays multiplayer until the host asks or leaves it for good).
+  the monster rescale, its TIMEOUT left to the slot timer; then every field grown back from its
+  selected team and kept as the co-op share; the world stays multiplayer until the host asks or
+  leaves it for good).
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
   071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (the guest's checks, else
   `REASON_SELF_MP_UNAVAILABLE`, then its host asked over `mp.match_join`); `serve_match_join`,

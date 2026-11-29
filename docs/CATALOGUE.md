@@ -1661,6 +1661,8 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
   join succeeds.
   - unit-tested: world-scene `a_guest_joining_shrinks_the_host_team_to_two`,
     `a_cut_field_grows_back_from_the_team_once_the_others_have_left`,
+    `a_cut_field_grows_from_the_team_it_is_given_not_the_active_one`,
+    `a_field_cut_in_a_dungeon_stays_cut`,
     `a_field_stays_cut_mid_entry_or_outside_multiplayer_mode`,
     `a_guest_on_its_way_in_cuts_no_field_until_its_scene_join`,
     `a_guest_on_its_way_in_counts_itself_for_its_own_share`,
@@ -12699,11 +12701,13 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: ACC-85
   - [x] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
 - [x] **MP-24** A co-op player whose whole team dies sees the "Down" screen and is revived 5 s later (`rebornTeam`) at the nearest waypoint the host unlocked, since the 7.2 co-op down screen has no revive button. The revive, like every co-op entry into a world scene, fields the player's co-op share again (official `initEnterSceneAvatar` reads the world's scene team), not its team's first avatars.
-  - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`
+  - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`, `a_host_left_alone_on_its_picked_pair_fields_its_selected_team_again_through_a_relog`
   - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
   - see also: WLD-20, WLD-303, CMB-6
   - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
+  - [ ] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
+    - FAIL 2026-11-29 L29-1: on MAIN119 the host kept only the picked pair (Zhongli and Sucrose) after the guest left, through a teleport and a relog; its selected team 6 still listed four. Fixed for rerun: a leave tops the field up from the selected team, not the picked pair, and the grown field becomes the share.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
   - see also: WLD-22
   - [x] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and the guest can teleport to one of them.
@@ -12727,7 +12731,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - see also: PRO-296
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
-  - [x] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to B's preset members.
   - [x] **In-game:** A in B's world presses "return to my world"; A loads into A's own world at the spot A left from, and a chest A had opened there is still opened.
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no
