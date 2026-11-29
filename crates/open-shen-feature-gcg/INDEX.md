@@ -121,7 +121,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
   carrying its `PveChoice`. `on_created` keeps the choice, `on_settle` scores a win (the level's
   base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
-  keeps the challenge's best (`is_new_record`), raising `GcgPveBestKept` on a new one;
+  keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one;
   `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`.
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,

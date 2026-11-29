@@ -14,13 +14,20 @@ use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoi
 /// The affix type whose `param` is a `GCGChallengeExcelConfigData` id.
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
 
-/// A win kept a new best; the seam resends the PvE activity's detail.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GcgPveBestKept {
-    pub player: Entity,
+/// Filled by the game seam; until then a new best tells nobody.
+#[derive(Resource, Clone, Copy)]
+pub struct GcgPveHooks {
+    /// A win kept a new best; runs before its `GCGSettleNotify`, as official sends state first.
+    pub best_kept: fn(&mut World, Entity),
 }
 
-impl Event for GcgPveBestKept {}
+impl Default for GcgPveHooks {
+    fn default() -> Self {
+        Self {
+            best_kept: |_, _| {},
+        }
+    }
+}
 
 /// The player's side of a PvE start; `schedule` is the opening `GCG_PVE` activity's.
 pub struct PveView<'a> {
@@ -119,7 +126,8 @@ pub(crate) fn on_settle(
     let total = score_list.iter().sum();
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
     if is_new_record {
-        emit(world, GcgPveBestKept { player });
+        let hooks = world.get_resource::<GcgPveHooks>().copied();
+        (hooks.unwrap_or_default().best_kept)(world, player);
     }
 
     Some(GCGPVEActivitySettle {
@@ -190,7 +198,7 @@ pub fn level_data(pve: &GcgPve, schedule: u32, tables: &GcgTables) -> Vec<GCGPVE
     let mut levels = Vec::new();
     for (&level_id, best) in &pve.bests {
         let row = tables.pve_challenges.get(level_id);
-        if !row.is_some_and(|row| row.schedule_id == schedule) {
+        if !row.is_some_and(|challenge| challenge.schedule_id == schedule) {
             continue;
         }
         levels.push(GCGPVELevelDataInfo {

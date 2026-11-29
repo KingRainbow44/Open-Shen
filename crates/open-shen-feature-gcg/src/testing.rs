@@ -22,7 +22,6 @@ use crate::intent::{
     BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, CreateInviteDuel,
     ForwardDuelInit, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
 };
-use crate::pve::GcgPveBestKept;
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -61,7 +60,6 @@ pub(crate) struct Captured {
     pub inits: Vec<ForwardDuelInit>,
     pub infos: Vec<BroadcastTavernInfo>,
     pub npcs: Vec<BroadcastTavernNpcs>,
-    pub pve_bests: Vec<GcgPveBestKept>,
 }
 
 fn captured(world: &mut World) -> Mut<'_, Captured> {
@@ -83,7 +81,6 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<ForwardDuelInit>(|world, intent| captured(world).inits.push(intent));
         r.on_intent::<BroadcastTavernInfo>(|world, intent| captured(world).infos.push(intent));
         r.on_intent::<BroadcastTavernNpcs>(|world, intent| captured(world).npcs.push(intent));
-        r.on_event::<GcgPveBestKept>(|world, event| captured(world).pve_bests.push(*event));
     },
 };
 
