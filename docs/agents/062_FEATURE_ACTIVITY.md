@@ -1812,7 +1812,7 @@ pub struct MistTrialStatRaised { pub scene: Entity, pub uid: Uid, pub dungeon: D
     pub stat_id: u32, pub delta: u32 }   // official updatePlayerStat's watcher trigger
 pub fn enable(world: &mut World, scene: Entity, dungeon: DungeonId, owner: Uid, stat_ids: &[u32]);
 pub fn settle(world: &mut World, scene: Entity);
-pub fn on_reaction(world: &mut World, target: Entity, uid: Uid, reaction: ReactionType);
+pub(crate) fn on_reaction(world: &mut World, triggered: &ElementReactionTriggered); // world-combat's own event
 pub fn on_gadget_state(world: &mut World, scene: Entity, gadget_id: u32, state: u32);
 pub fn on_challenge_finished(world: &mut World, scene: Entity, index: u32, success: bool);
 
@@ -1842,10 +1842,13 @@ pub struct MistTrialSettle { .., pub strongest_blow: u32,
     float compare) keeps the truncated hit and the avatar's guid.
   - A monster death: kill count for the scene owner, kill by attack tag for the killing avatar's
     player. World-combat's client-hit kills now carry the hit's attack tag, as official's.
-  - A server reaction on a monster (`WatchedReaction`, the 7.2 client's reaction meta has no type):
-    every reaction counts in `reaction_counts`; a related one counts a type num stat once per
-    reaction per player and a count stat every time. Only the 26 attack tags world-combat maps
-    and its freeze modifier reach this.
+  - A client-reported reaction on a monster (`ElementReactionTriggered`, from the
+    `AbilityMetaTriggerElementReaction` meta, whose type 7.2 maps), as official only
+    `metaHandleUpdateElementReaction` calls `onMonsterTriggerElementReaction`: a trigger whose top
+    owner (or itself) is not an avatar counts nothing; else every reaction counts in
+    `reaction_counts`, and a related one counts a type num stat once per reaction per player and a
+    count stat every time. The server's own hit and freeze modifier reactions (`WatchedReaction`)
+    feed only the watchers, so no reaction counts twice.
   - An owned avatar's HP rising (world-combat `write_hp`): recover HP by the truncated rise.
   - A gadget going to `GEAR_STOP` (202): its disable gear stats for every player in the scene.
   - A won challenge: its finish challenge stats for every player in the scene.
@@ -1854,7 +1857,7 @@ pub struct MistTrialSettle { .., pub strongest_blow: u32,
   - Everything but hurts and bursts stops once the dungeon settles.
 - Game seam (`seam/mist_trial.rs`): the first joining of a `MistTrial` context scene enables the
   stats with the dungeon's creator as owner. `MistTrialStatRaised` for a player still in the scene
-  reports `DUNGEON_MIST_TRIAL_STAT`; `WatchedReaction`, world-gadget's `GadgetStateChanged`
+  reports `DUNGEON_MIST_TRIAL_STAT`; world-gadget's `GadgetStateChanged`
   (which now names the gadget entity) and world-group's `ChallengeFinished` feed the counts;
   `DungeonSettled` settles them, then calls `dungeon_settled` per settled player with their
   values; the gallery settle passes the strongest blow and the avatar that dealt it (when the
@@ -1875,8 +1878,9 @@ pub struct MistTrialSettle { .., pub strongest_blow: u32,
   and settle exhibition maps (`079#mist-trial-exhibition-server-keys`; the record holds the
   shortest time and strongest blow instead, and 7.2's settle notify has no exhibition maps).
 - Tests: world-combat `mist_trial.rs` (init keys and drops, avatar hurt, strongest blow, monster
-  death, reaction kinds and counts, burst, hits and a kill through the hit pipeline, settled
-  gating, gear, challenge and heal), feature-activity `mist_trial.rs` (each ordering, the two
+  death, reaction kinds and counts, a reported reaction by an avatar's trigger only, burst, hits
+  and a kill through the hit pipeline, settled gating, gear, challenge and heal), world-ability
+  `reaction_source.rs` (a reported freeze counts once, the modifier's own not), feature-activity `mist_trial.rs` (each ordering, the two
   watcher steps, try counts, the strongest blow record), 017's stat row and real-pack asserts.
   The seam wiring is in-game only.
 
@@ -5368,3 +5372,11 @@ most need an operator calendar entry, set through admin:
   `PlayerDataNotify`; winter camp's info resend at a login race start goes out with
   `GetActivityInfoRsp` instead. `TrialAvatarInDungeonIndexNotify` moved from a login hook to the
   burst at rank 3200 ("Trial avatar activity"). In-game check under PRO-308, not run.
+- [11-29-2026] (15:45:06) Mist trial reactions on `fix/game-mist-trial-reported-reactions`: read
+  against official 3.4, only `metaHandleUpdateElementReaction` reaches
+  `DungeonScene::onMonsterTriggerElementReaction`; `tryTriggerElementReactionByHurt` feeds only
+  the player watcher. The stats now count world-combat's `ElementReactionTriggered` (the client's
+  report, its type mapped in 7.2), registered by world-combat itself, for the trigger's avatar's
+  player, and no longer `WatchedReaction`, so a reaction is never counted from both. The seam's
+  forwarder and its stale "no type" comment are gone. Tests seen failing on a `todo!()` stub,
+  then passing. In-game check under CMB-85, not run.

@@ -526,7 +526,7 @@ which this crate cannot depend on. Not wired here: 044's modifier mirror and the
 `record_reaction` follows official 3.4 `metaHandleUpdateElementReaction`: only a monster's
 ability component handles it, the trigger is looked up in the monster's scene by
 `trigger_entity_id`, and the reaction goes to the scene (`onMonsterTriggerElementReaction`, the
-mist trial stats, not built) and the monster's group challenge (`ChallengeComp::
+mist trial stats, 062) and the monster's group challenge (`ChallengeComp::
 onTriggerElementReaction`). Here it emits `ElementReactionTriggered` for those consumers, with
 `source_uid` from `original_player` and `by_avatar` (the trigger's top owner, official
 `findTopOwnerOrSelf`, is an avatar) decided at once, as official's conditions decide it inside
