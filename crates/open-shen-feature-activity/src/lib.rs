@@ -164,7 +164,7 @@ fn init(world: &mut World, init: &WorldInit) {
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
-    // From the login hook it lands before `PlayerDataNotify`, which the 7.2 client drops.
+    // A login hook's send is truncated on a fresh login and precedes `PlayerDataNotify` on a relog.
     if world.get::<lifecycle::LoggingIn>(player).is_some() {
         return;
     }
