@@ -5,15 +5,15 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic;
+use open_shen_player_core::basic::{self, profile::Profile};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_proto::game::{
     ActionReasonType, FunitureMakeMakeInfoChangeNotify, FurnitureMakeBeHelpedData,
     FurnitureMakeBeHelpedNotify, FurnitureMakeCancelReq, FurnitureMakeCancelRsp, FurnitureMakeData,
-    FurnitureMakeFinishNotify, FurnitureMakeMakeInfo, FurnitureMakeReq, FurnitureMakeRsp,
-    FurnitureMakeSlot, FurnitureMakeSlotUnlockReq, FurnitureMakeSlotUnlockRsp,
-    FurnitureMakeStartReq, FurnitureMakeStartRsp, ItemParam, Retcode, TakeFurnitureMakeAllReq,
-    TakeFurnitureMakeAllRsp, TakeFurnitureMakeReq, TakeFurnitureMakeRsp,
+    FurnitureMakeFinishNotify, FurnitureMakeHelpData, FurnitureMakeHelpRsp, FurnitureMakeMakeInfo,
+    FurnitureMakeReq, FurnitureMakeRsp, FurnitureMakeSlot, FurnitureMakeSlotUnlockReq,
+    FurnitureMakeSlotUnlockRsp, FurnitureMakeStartReq, FurnitureMakeStartRsp, ItemParam, Retcode,
+    TakeFurnitureMakeAllReq, TakeFurnitureMakeAllRsp, TakeFurnitureMakeReq, TakeFurnitureMakeRsp,
 };
 use open_shen_types::{AvatarId, ItemCount, ItemId, Uid};
 use tracing::warn;
@@ -36,6 +36,46 @@ pub struct FurnitureMaking {
     pub helped_by: Vec<HelpRecord>,
     /// 7.2's slot count the client has played the unlock effect for; 3.4 has none.
     pub unlocked_slots: u32,
+    /// Official `player_help_map_`: helps this player gave today, by the owner helped.
+    pub helps_given: BTreeMap<Uid, u32>,
+}
+
+/// Official `HomeFurnitureMakeComp`: the owner's slots as its home last saw them, on the root.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct HomeMakeCopy {
+    pub slots: Vec<MakeSlot>,
+}
+
+/// Official `syncHomeCompData`: the owner's slots changed in its own home; the seam copies them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MakeSlotsChanged {
+    pub owner: Uid,
+    pub slots: Vec<MakeSlot>,
+}
+
+impl Event for MakeSlotsChanged {}
+
+/// Official `onHelpPlayer`: the game sends it to the owner as the `FurnitureMakeHelp` offline op.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendFurnitureHelp {
+    pub owner: Uid,
+    pub helper: HelpRecord,
+}
+
+impl Intent for SendFurnitureHelp {}
+
+/// What `check_help` reads, gathered where the helper stands.
+#[derive(Clone, Copy, Debug)]
+pub struct HelpFacts<'a> {
+    /// The owner of the home world the helper is in; `None` outside a home.
+    pub owner: Option<Uid>,
+    pub helper: Uid,
+    pub copy: &'a [MakeSlot],
+    pub now: u32,
+    /// Helps the helper gave this owner today.
+    pub given: u32,
+    /// `CONST_VALUE_HOME_ACCELERATE_PARAM[0]`, official `getFurnitureMakeHelpCount`.
+    pub limit: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,6 +217,7 @@ pub fn start(
     };
     making_mut(world, player).slots.push(slot);
     check_finish(world, player);
+    announce_slots(world, player);
     Ok(())
 }
 
@@ -267,6 +308,7 @@ pub fn take(
     send_to(world, player, notify);
     watchers::furniture_made(world, player);
     check_finish(world, player);
+    announce_slots(world, player);
     Ok(Taken {
         output,
         returned,
@@ -321,7 +363,126 @@ pub fn cancel_make(
     making_mut(world, player).slots.remove(index as usize);
     item::grant(world, player, &row.material_items, reason);
     check_finish(world, player);
+    announce_slots(world, player);
     Ok(())
+}
+
+/// Official `checkCanAccelerate`: a running slot below its cap; a slot of an unknown row is skipped.
+pub fn check_can_accelerate(
+    slots: &[MakeSlot],
+    now: u32,
+    max_of: impl Fn(u32) -> Option<u32>,
+) -> Result<(), Retcode> {
+    if slots.is_empty() {
+        return Err(Retcode::FURNITURE_MAKE_NO_MAKE_DATA);
+    }
+
+    let mut refusal = Retcode::FURNITURE_MAKE_IS_FINISH;
+    for slot in slots.iter().filter(|slot| slot.finish_at() > now) {
+        let Some(max) = max_of(slot.make_id) else {
+            continue;
+        };
+        if slot.accelerated_secs < max {
+            return Ok(());
+        }
+        refusal = Retcode::FURNITURE_MAKE_ACCELERATE_LIMIT;
+    }
+
+    Err(refusal)
+}
+
+/// Official `setAcclerate`: each running slot gains `help_secs`, up to its row's cap.
+pub fn speed_up(
+    slots: &mut [MakeSlot],
+    help_secs: u32,
+    now: u32,
+    max_of: impl Fn(u32) -> Option<u32>,
+) {
+    for slot in slots.iter_mut().filter(|slot| slot.finish_at() > now) {
+        let Some(max) = max_of(slot.make_id) else {
+            continue;
+        };
+        let room = max.saturating_sub(slot.accelerated_secs);
+        slot.accelerated_secs += help_secs.min(room);
+    }
+}
+
+/// Official `onHelpHomeOwner`'s checks in its order; the owner helped on success.
+pub fn check_help(facts: &HelpFacts, max_of: impl Fn(u32) -> Option<u32>) -> Result<Uid, Retcode> {
+    let Some(owner) = facts.owner else {
+        return Err(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD);
+    };
+    if owner == facts.helper {
+        return Err(Retcode::FURNITURE_MAKE_NOT_IN_CORRECT_HOME);
+    }
+    check_can_accelerate(facts.copy, facts.now, max_of)?;
+    if facts.given >= facts.limit {
+        return Err(Retcode::FURNITURE_MAKE_NO_COUNT);
+    }
+
+    Ok(owner)
+}
+
+/// Official `onHelpHomeOwner`; `root` is the home root of the world the helper stands in.
+pub fn help_owner(world: &mut World, player: Entity, root: Option<Entity>) -> FurnitureMakeHelpRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let max_of = |make_id| {
+        let row = data.home().furniture_makes.get(make_id);
+        row.map(|row| row.max_accelerate_secs)
+    };
+    let consts = &data.item().const_values;
+    let helper = world
+        .get::<PlayerUid>(player)
+        .expect("a requesting player has its uid")
+        .0;
+    let owner = root.and(world.get_resource::<WorldOwner>().map(|owner| owner.uid));
+    let copy = root.and_then(|root| world.get::<HomeMakeCopy>(root));
+    let copy = copy.map(|copy| copy.slots.clone()).unwrap_or_default();
+    let given = owner.map_or(0, |owner| {
+        let making = making(world, player);
+        making.helps_given.get(&owner).copied().unwrap_or(0)
+    });
+    let now = now_secs(world);
+
+    let facts = HelpFacts {
+        owner,
+        helper,
+        copy: &copy,
+        now,
+        given,
+        limit: consts.u32_at(ACCELERATE, 0).unwrap_or(0),
+    };
+    let owner = match check_help(&facts, max_of) {
+        Ok(owner) => owner,
+        Err(retcode) => {
+            return FurnitureMakeHelpRsp {
+                retcode: retcode.0,
+                ..FurnitureMakeHelpRsp::default()
+            };
+        }
+    };
+
+    *making_mut(world, player)
+        .helps_given
+        .entry(owner)
+        .or_default() += 1;
+    let profile = world.get::<Profile>(player).cloned().unwrap_or_default();
+    let helper = HelpRecord {
+        uid: helper,
+        name: profile.nickname,
+        icon: profile.head_image.picture.0,
+        time_secs: now,
+    };
+    request(world, SendFurnitureHelp { owner, helper });
+    let help_secs = consts.u32_at(ACCELERATE, 1).unwrap_or(0);
+    if let Some(mut copy) = root.and_then(|root| world.get_mut::<HomeMakeCopy>(root)) {
+        speed_up(&mut copy.slots, help_secs, now, max_of);
+    }
+
+    FurnitureMakeHelpRsp {
+        help_data_list: help_data(&making(world, player)),
+        ..FurnitureMakeHelpRsp::default()
+    }
 }
 
 /// Official `onOfflineOpExec` for a friend's help: each unfinished slot gains time up to its cap.
@@ -329,16 +490,12 @@ pub fn apply_help(world: &mut World, player: Entity, helper: HelpRecord) {
     let data = world.resource::<GameData>().0.clone();
     let help_secs = data.item().const_values.u32_at(ACCELERATE, 1).unwrap_or(0);
     let now = now_secs(world);
+    let max_of = |make_id| {
+        let row = data.home().furniture_makes.get(make_id);
+        row.map(|row| row.max_accelerate_secs)
+    };
     let mut making = making_mut(world, player);
-    for slot in &mut making.slots {
-        let Some(row) = data.home().furniture_makes.get(slot.make_id) else {
-            continue;
-        };
-        if slot.finish_at() > now && slot.accelerated_secs < row.max_accelerate_secs {
-            let room = row.max_accelerate_secs - slot.accelerated_secs;
-            slot.accelerated_secs += help_secs.min(room);
-        }
-    }
+    speed_up(&mut making.slots, help_secs, now, max_of);
     making.helped_by.push(helper);
     if making.helped_by.len() > HELPED_KEPT {
         making.helped_by.remove(0);
@@ -351,6 +508,26 @@ pub fn apply_help(world: &mut World, player: Entity, helper: HelpRecord) {
     };
     send_to(world, player, notify);
     check_finish(world, player);
+    announce_slots(world, player);
+}
+
+/// Official `syncHomeCompData`, called only where official calls it: in the owner's own home.
+fn announce_slots(world: &mut World, player: Entity) {
+    if !in_own_home(world, player) {
+        return;
+    }
+    let Some(&PlayerUid(owner)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let slots = making(world, player).slots;
+    emit(world, MakeSlotsChanged { owner, slots });
+}
+
+/// Official `clearPlayerHelpData`: the day start resets the helps given, not the helps received.
+pub(crate) fn on_daily_refresh(world: &mut World, player: Entity) {
+    if let Some(mut making) = world.get_mut::<FurnitureMaking>(player) {
+        making.helps_given.clear();
+    }
 }
 
 /// Official `checkAndNotifyFurnitureFinish`: a due slot is announced, else the next one is timed.
@@ -406,6 +583,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
         let pushed = make_rsp(&making(world, player));
         send_to(world, player, pushed);
         check_finish(world, player);
+        announce_slots(world, player);
     }
 }
 
@@ -450,7 +628,7 @@ fn item_params(lines: &[ItemCount]) -> Vec<ItemParam> {
         .collect()
 }
 
-/// Official `onFurnitureMakeReq`; the helps this player gave are stage 2's.
+/// Official `onFurnitureMakeReq`.
 pub(crate) fn on_make(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -473,8 +651,21 @@ fn make_rsp(making: &FurnitureMaking) -> FurnitureMakeRsp {
         helped_data_list: making.helped_by.iter().map(helped_proto).collect(),
         make_info_list: make_info.collect(),
         furniture_make_slot_num: making.unlocked_slots,
+        help_data_list: help_data(making),
         ..FurnitureMakeRsp::default()
     }
+}
+
+fn help_data(making: &FurnitureMaking) -> Vec<FurnitureMakeHelpData> {
+    let given = making
+        .helps_given
+        .iter()
+        .map(|(owner, &times)| FurnitureMakeHelpData {
+            uid: owner.0,
+            times,
+            ..FurnitureMakeHelpData::default()
+        });
+    given.collect()
 }
 
 pub(crate) fn on_start(
@@ -965,6 +1156,192 @@ mod tests {
         crate::on_player_event(&mut harness.world, &refresh);
 
         assert_eq!(making(&harness.world, harness.player).helped_by.len(), 1);
+    }
+
+    const OWNER: Uid = Uid(10009);
+
+    fn row_max(make_id: u32) -> Option<u32> {
+        match make_id {
+            CHAIR_MAKE => Some(MAX_ACCELERATE_SECS),
+            LONG_MAKE => Some(MAX_ACCELERATE_SECS * 2),
+            _ => None,
+        }
+    }
+
+    fn running(make_id: u32, accelerated_secs: u32) -> MakeSlot {
+        MakeSlot {
+            make_id,
+            ..slot(1000, accelerated_secs)
+        }
+    }
+
+    fn facts(copy: &[MakeSlot], given: u32) -> HelpFacts<'_> {
+        HelpFacts {
+            owner: Some(OWNER),
+            helper: UID,
+            copy,
+            now: 2000,
+            given,
+            limit: 1,
+        }
+    }
+
+    #[test]
+    fn accelerating_needs_a_slot_then_a_running_one_then_one_below_its_cap() {
+        let capped = running(CHAIR_MAKE, MAX_ACCELERATE_SECS);
+        let finished = slot(0, MAKE_SECS);
+        let unknown = running(7, 0);
+
+        let check = |slots: &[MakeSlot]| check_can_accelerate(slots, 2000, row_max);
+
+        assert_eq!(check(&[]), Err(Retcode::FURNITURE_MAKE_NO_MAKE_DATA));
+        assert_eq!(
+            check(&[finished, unknown]),
+            Err(Retcode::FURNITURE_MAKE_IS_FINISH)
+        );
+        assert_eq!(
+            check(&[finished, capped]),
+            Err(Retcode::FURNITURE_MAKE_ACCELERATE_LIMIT)
+        );
+        assert_eq!(
+            check(&[capped, running(LONG_MAKE, MAX_ACCELERATE_SECS)]),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_speed_up_adds_the_help_to_each_running_slot_up_to_its_cap() {
+        let mut slots = [
+            slot(0, MAKE_SECS),
+            running(CHAIR_MAKE, MAX_ACCELERATE_SECS - 100),
+            running(LONG_MAKE, 0),
+            running(7, 0),
+        ];
+
+        speed_up(&mut slots, 600, 2000, row_max);
+
+        let accelerated = slots.map(|slot| slot.accelerated_secs);
+        assert_eq!(accelerated, [MAKE_SECS, MAX_ACCELERATE_SECS, 600, 0]);
+    }
+
+    #[test]
+    fn help_checks_run_in_the_official_order() {
+        let ok = [running(CHAIR_MAKE, 0)];
+        let capped = [running(CHAIR_MAKE, MAX_ACCELERATE_SECS)];
+        let check = |facts: HelpFacts| check_help(&facts, row_max);
+
+        let outside = HelpFacts {
+            owner: None,
+            ..facts(&[], 1)
+        };
+        let own = HelpFacts {
+            owner: Some(UID),
+            ..facts(&[], 1)
+        };
+
+        assert_eq!(check(outside), Err(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD));
+        assert_eq!(check(own), Err(Retcode::FURNITURE_MAKE_NOT_IN_CORRECT_HOME));
+        assert_eq!(
+            check(facts(&[], 1)),
+            Err(Retcode::FURNITURE_MAKE_NO_MAKE_DATA)
+        );
+        assert_eq!(
+            check(facts(&capped, 1)),
+            Err(Retcode::FURNITURE_MAKE_ACCELERATE_LIMIT)
+        );
+        assert_eq!(check(facts(&ok, 1)), Err(Retcode::FURNITURE_MAKE_NO_COUNT));
+        assert_eq!(check(facts(&ok, 0)), Ok(OWNER));
+    }
+
+    /// The helper in `OWNER`'s home, whose root holds a copy of one running chair.
+    fn visiting() -> (Harness, Entity) {
+        let mut harness = Harness::in_home_of(OWNER);
+        let copy = HomeMakeCopy {
+            slots: vec![slot(harness.now_secs() - 10, 0)],
+        };
+        let root = harness.world.spawn(copy).id();
+        (harness, root)
+    }
+
+    #[test]
+    fn a_help_speeds_the_copy_counts_the_help_and_asks_the_owner() {
+        let (mut harness, root) = visiting();
+        let now = harness.now_secs();
+
+        let rsp = help_owner(&mut harness.world, harness.player, Some(root));
+        harness.settle();
+
+        let given = FurnitureMakeHelpData {
+            uid: OWNER.0,
+            times: 1,
+            ..FurnitureMakeHelpData::default()
+        };
+        assert_eq!((rsp.retcode, rsp.help_data_list), (0, vec![given]));
+        let copy = harness.world.get::<HomeMakeCopy>(root).unwrap();
+        assert_eq!(copy.slots[0].accelerated_secs, MAX_ACCELERATE_SECS);
+        let [sent] = harness.recorded::<SendFurnitureHelp>().try_into().unwrap();
+        assert_eq!((sent.owner, sent.helper.uid), (OWNER, UID));
+        assert_eq!(sent.helper.time_secs, now);
+    }
+
+    #[test]
+    fn a_help_past_the_daily_count_is_refused_until_a_new_day() {
+        let (mut harness, root) = visiting();
+        harness.world.get_mut::<HomeMakeCopy>(root).unwrap().slots[0].make_id = LONG_MAKE;
+        help_owner(&mut harness.world, harness.player, Some(root));
+
+        let again = help_owner(&mut harness.world, harness.player, Some(root));
+        let refresh = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::DailyRefresh { boundaries: 1 },
+        };
+        crate::on_player_event(&mut harness.world, &refresh);
+        let next_day = help_owner(&mut harness.world, harness.player, Some(root));
+
+        assert_eq!(again.retcode, Retcode::FURNITURE_MAKE_NO_COUNT.0);
+        assert!(again.help_data_list.is_empty());
+        assert_eq!(next_day.retcode, 0);
+    }
+
+    #[test]
+    fn the_craft_page_lists_the_helps_given_today() {
+        let (mut harness, root) = visiting();
+        help_owner(&mut harness.world, harness.player, Some(root));
+        let ctx = ctx(&harness);
+
+        let rsp = on_make(&mut harness.world, &ctx, FurnitureMakeReq::default());
+
+        let [given] = rsp.help_data_list.try_into().unwrap();
+        assert_eq!((given.uid, given.times), (OWNER.0, 1));
+    }
+
+    #[test]
+    fn a_craft_change_in_the_own_home_is_announced_for_the_copy() {
+        let mut harness = crafting();
+
+        start_chair(&mut harness).unwrap();
+        harness.settle();
+
+        let slots = making(&harness.world, harness.player).slots;
+        let changed = MakeSlotsChanged { owner: UID, slots };
+        assert_eq!(harness.recorded::<MakeSlotsChanged>(), [changed]);
+    }
+
+    #[test]
+    fn a_help_applied_outside_the_own_home_announces_nothing() {
+        let mut harness = Harness::new();
+        let helper = HelpRecord {
+            uid: Uid(10002),
+            name: "Friend".to_owned(),
+            icon: 1,
+            time_secs: harness.now_secs(),
+        };
+
+        apply_help(&mut harness.world, harness.player, helper);
+        harness.settle();
+
+        assert!(harness.recorded::<MakeSlotsChanged>().is_empty());
     }
 
     #[test]

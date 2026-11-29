@@ -48,6 +48,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::HOME);
+    r.persist(persist::MAKE_COPY);
     r.init_world(unlock::claim_ops);
     r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, on_spawned);
@@ -108,6 +109,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             resource::on_open_state(world, event.player, id);
         }
         PlayerEventKind::ItemUsed { item, .. } => unlock::on_item_used(world, event.player, item),
+        PlayerEventKind::DailyRefresh { .. } => make::on_daily_refresh(world, event.player),
         PlayerEventKind::ItemsObtained { ref items, .. } => {
             let coin = items
                 .iter()

@@ -67,6 +67,8 @@ pub(crate) const LOCKED_BGM: u32 = 102;
 
 pub(crate) const CHAIR_MAKE: u32 = 38;
 pub(crate) const TABLE_MAKE: u32 = 39;
+/// A chair craft whose speed-up cap is twice `MAX_ACCELERATE_SECS`.
+pub(crate) const LONG_MAKE: u32 = 40;
 pub(crate) const MAKE_SECS: u32 = 50400;
 pub(crate) const MAX_ACCELERATE_SECS: u32 = 14400;
 pub(crate) const CHAIR_EXP: u32 = 60;
@@ -284,6 +286,10 @@ fn home_tables() -> HomeTables {
             vec![
                 make(CHAIR_MAKE, CHAIR, CHAIR_EXP),
                 make(TABLE_MAKE, TABLE, 30),
+                FurnitureMakeRow {
+                    max_accelerate_secs: MAX_ACCELERATE_SECS * 2,
+                    ..make(LONG_MAKE, CHAIR, CHAIR_EXP)
+                },
             ],
         )
         .unwrap(),
@@ -376,6 +382,8 @@ const TEST_PLUGIN: Plugin = Plugin {
     build: |registrar| {
         registrar.add(crate::PLUGIN);
         registrar.on_intent(record::<crate::AddHomeExp>);
+        registrar.on_intent(record::<crate::make::SendFurnitureHelp>);
+        registrar.on_event(record_event::<crate::make::MakeSlotsChanged>);
         registrar.on_intent(record::<crate::EnterHome>);
         registrar.on_intent(record::<crate::blueprint::BlueprintCall>);
         registrar.on_event(record_event::<crate::HomeCreated>);
