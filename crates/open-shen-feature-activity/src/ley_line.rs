@@ -1,6 +1,7 @@
 //! Stygian Onslaught (plan 083): the season, the team confirm's checks and the clear records.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
@@ -75,15 +76,19 @@ pub(crate) fn current_schedule<'a>(
         .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
 }
 
-/// The first begin or end after `now`; an end is its listed last second, where its window shuts.
+/// The first begin, or second after a listed end, past `now`, so a handover fires once.
 pub(crate) fn next_season_edge<'a>(
     rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
     zone: TimeZone,
     now: UnixMillis,
 ) -> Option<UnixMillis> {
-    let edges = rows
-        .into_iter()
-        .flat_map(|row| [row.begin_time.in_zone(zone), row.end_time.in_zone(zone)]);
+    let edges = rows.into_iter().flat_map(|row| {
+        let after_end = row
+            .end_time
+            .in_zone(zone)
+            .saturating_add(Duration::from_secs(1));
+        [row.begin_time.in_zone(zone), after_end]
+    });
     edges.filter(|&at| at > now).min()
 }
 
@@ -680,7 +685,7 @@ mod tests {
     }
 
     #[test]
-    fn the_next_season_edge_is_a_begin_or_the_last_listed_second_after_now() {
+    fn the_next_season_edge_is_a_begin_or_the_second_after_a_listed_end() {
         let rows = [
             season(5_269_012, "2026-09-30 10:00:00", "2026-11-11 09:59:59"),
             season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59"),
@@ -688,9 +693,10 @@ mod tests {
         let edge = |now| next_season_edge(&rows, TimeZone::default(), at(now));
 
         assert_eq!(edge("2026-01-01 00:00:00"), Some(at("2026-09-30 10:00:00")));
-        assert_eq!(edge("2026-11-01 00:00:00"), Some(at("2026-11-11 09:59:59")));
+        assert_eq!(edge("2026-11-01 00:00:00"), Some(at("2026-11-11 10:00:00")));
         assert_eq!(edge("2026-11-11 09:59:59"), Some(at("2026-11-11 10:00:00")));
-        assert_eq!(edge("2026-12-23 09:59:59"), None);
+        assert_eq!(edge("2026-12-23 09:59:59"), Some(at("2026-12-23 10:00:00")));
+        assert_eq!(edge("2026-12-23 10:00:00"), None);
     }
 
     #[test]
@@ -1722,10 +1728,13 @@ mod tests {
 
         harness.advance_to(at("2026-11-19 09:59:58"));
         let before = harness.sent();
+        harness.advance_to(at("2026-11-19 09:59:59"));
+        let last_second = harness.sent();
         harness.advance_to(at("2026-11-19 10:00:00"));
         let after = harness.sent();
 
         assert!(page_refreshes(&before).is_empty(), "{before:?}");
+        assert!(page_refreshes(&last_second).is_empty(), "{last_second:?}");
         assert_eq!(page_refreshes(&after), [POPULAR, RESEND]);
         assert_eq!(sent_times(after), [Vec::new()]);
     }
