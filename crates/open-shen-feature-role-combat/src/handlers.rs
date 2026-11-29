@@ -5,10 +5,11 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_notify};
 use open_shen_proto::game::{
     RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify, RoleCombatCoinChangeReason,
-    RoleCombatData, RoleCombatDataNotify, RoleCombatOpenPageReq, RoleCombatOpenPageRsp,
-    RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatScheduleDetail,
-    RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp, RoleCombatSetFightTeamReq,
-    RoleCombatSetFightTeamRsp, RoleCombatStartFightReq, RoleCombatStartFightRsp,
+    RoleCombatData, RoleCombatDataNotify, RoleCombatGetRentCountReq, RoleCombatGetRentCountRsp,
+    RoleCombatOpenPageReq, RoleCombatOpenPageRsp, RoleCombatQuitStageReq, RoleCombatQuitStageRsp,
+    RoleCombatScheduleDetail, RoleCombatSelectAvatarReq, RoleCombatSelectAvatarRsp,
+    RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatStartFightReq,
+    RoleCombatStartFightRsp, RoleCombatTrialAvatarPreviewReq, RoleCombatTrialAvatarPreviewRsp,
 };
 use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode, TimeZone};
@@ -71,15 +72,27 @@ fn open_page(
     world: &World,
     player: Entity,
 ) -> Result<(RoleCombatData, RoleCombatScheduleDetail), Retcode> {
+    let row = page_season(world, player)?;
+    let zone = world.resource::<DailyRules>().timezone;
+    Ok((data(world, player), schedule_detail(&row, zone)))
+}
+
+/// The enter page and its buttons need the open state and a current season.
+fn page_season(world: &World, player: Entity) -> Result<RoleCombatScheduleRow, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    let Some(row) = current_row(world) else {
-        return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
-    };
+    current_row(world).ok_or(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET)
+}
 
-    let zone = world.resource::<DailyRules>().timezone;
-    Ok((data(world, player), schedule_detail(&row, zone)))
+fn page_retcode(world: &World, ctx: &HandlerCtx, button: &str) -> Retcode {
+    match page_season(world, ctx.player) {
+        Ok(_) => Retcode::SUCC,
+        Err(retcode) => {
+            debug!("{} cannot use the Theater's {button}: {retcode:?}", ctx.uid);
+            retcode
+        }
+    }
 }
 
 /// The enter page counts down to `end_time` and reads 0 as "This event has finished".
@@ -89,6 +102,32 @@ fn schedule_detail(row: &RoleCombatScheduleRow, zone: TimeZone) -> RoleCombatSch
         schedule_id: row.schedule_id,
         end_time: u32::try_from(end).unwrap_or(u32::MAX),
         ..RoleCombatScheduleDetail::default()
+    }
+}
+
+/// 29957: Performance Prep's lock holds every enter page button, the close too, until 25789.
+pub(crate) fn on_trial_avatar_preview(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _req: RoleCombatTrialAvatarPreviewReq,
+) -> RoleCombatTrialAvatarPreviewRsp {
+    // Which avatars the client wants listed is not recovered; it reads an empty list.
+    RoleCombatTrialAvatarPreviewRsp {
+        retcode: page_retcode(world, ctx, "Performance Prep").0,
+        ..RoleCombatTrialAvatarPreviewRsp::default()
+    }
+}
+
+/// 21938: Supporting Cast's lock holds the page like 29957's; 3785 opens the support page.
+pub(crate) fn on_get_rent_count(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _req: RoleCombatGetRentCountReq,
+) -> RoleCombatGetRentCountRsp {
+    RoleCombatGetRentCountRsp {
+        retcode: page_retcode(world, ctx, "Supporting Cast").0,
+        rent_count: 0,
+        ..RoleCombatGetRentCountRsp::default()
     }
 }
 
@@ -540,6 +579,60 @@ mod tests {
             ..RoleCombatScheduleDetail::default()
         };
         assert_eq!(rsp.combat_detail, Some(detail));
+    }
+
+    fn request_trial_preview(harness: &mut Harness) -> RoleCombatTrialAvatarPreviewRsp {
+        let req = RoleCombatTrialAvatarPreviewReq {
+            flag: true,
+            ..RoleCombatTrialAvatarPreviewReq::default()
+        };
+        harness.request(req)
+    }
+
+    fn request_rent_count(harness: &mut Harness) -> RoleCombatGetRentCountRsp {
+        harness.request(RoleCombatGetRentCountReq::default())
+    }
+
+    #[test]
+    fn performance_prep_is_answered_succ_with_no_trial_avatars_and_no_312() {
+        let mut harness = Harness::new();
+
+        let rsp = request_trial_preview(&mut harness);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(rsp.avatar_info_list.is_empty());
+        assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+    }
+
+    #[test]
+    fn supporting_cast_is_answered_succ_with_no_rentals_and_no_312() {
+        let mut harness = Harness::new();
+
+        let rsp = request_rent_count(&mut harness);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.rent_count, 0);
+        assert!(harness.sent_of::<RoleCombatDataNotify>().is_empty());
+    }
+
+    #[test]
+    fn the_enter_page_buttons_are_answered_with_the_page_s_refusal() {
+        let mut closed = Harness::new();
+        closed.close_theater();
+        let mut off_season = Harness::new();
+        off_season.set_now(at("2027-01-15 12:00:00"));
+        let cases = [
+            (closed, Retcode::OPEN_STATE_NOT_OPEN),
+            (off_season, Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET),
+        ];
+
+        for (mut harness, retcode) in cases {
+            let preview = request_trial_preview(&mut harness);
+            let rent = request_rent_count(&mut harness);
+
+            assert_eq!(preview.retcode, retcode.0);
+            assert_eq!(rent.retcode, retcode.0);
+        }
     }
 
     #[test]

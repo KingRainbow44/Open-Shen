@@ -48,6 +48,8 @@ fn build(r: &mut Registrar) {
     r.persist(persist::RUN);
     r.on_player(PlayerPhase::Login, handlers::on_login);
     r.on_request(handlers::on_open_page);
+    r.on_request(handlers::on_trial_avatar_preview);
+    r.on_request(handlers::on_get_rent_count);
     r.on_request(handlers::on_select_avatar);
     r.on_request(handlers::on_set_fight_team);
     r.on_request_fallback(handlers::on_start_fight);
