@@ -1862,3 +1862,13 @@ None.
   core earlier in the same union. Official `killSelfHandler` skips client gadgets, and ours now
   does too, so the burst is expected to reach the level element check, pending CMB-165's rerun.
   Details in 044's entry of the same time.
+- [11-29-2026] (07:12:50) `fix/proto-v72-massive-element-op-fields`: v72 now maps the notify's
+  `reaction_source_type` 1, `user_id` 6, `source_element_type` 8 and `op_idx` 10 (009, 11-29).
+  `on_massive_element_op` stamps `op_idx` from the scene's `MassiveOpIndex` (from 0, as official
+  `Scene::getNextMassiveEntityOpIndex`) before the whole-scene send; official neither fills nor
+  checks `user_id`, so it goes out as the client sent it. Test
+  `a_massive_element_op_gets_the_scene_op_index_and_keeps_the_sender_fields`, seen failing first.
+  CMB-78's grass check is unticked for the change.
+  - Review fixes: tests `a_dropped_massive_element_op_takes_no_op_index` (seen failing with the
+    stamp moved above the finite check) and `each_scene_counts_its_own_massive_element_op_index`;
+    CMB-78's check now also asks that A sees its own burn and the trace shows `op_idx` rising.

@@ -160,11 +160,15 @@ fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotif
     }
 }
 
+/// Official `Scene::getNextMassiveEntityOpIndex`: one count per scene, from 0.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct MassiveOpIndex(u32);
+
 /// Official `onMassiveEntityElementOpBatchNotify`: grass and foliage element hits, to everyone.
 fn on_massive_element_op(
     world: &mut World,
     ctx: &HandlerCtx,
-    msg: MassiveEntityElementOpBatchNotify,
+    mut msg: MassiveEntityElementOpBatchNotify,
 ) {
     if !msg.attack_element_durability.is_finite()
         || !msg.check_shape.as_ref().is_none_or(shape_is_finite)
@@ -173,7 +177,23 @@ fn on_massive_element_op(
         return;
     }
 
-    on_to_whole_scene(world, ctx, msg);
+    let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
+        return;
+    };
+    let Ok(mut scene_entity) = world.get_entity_mut(scene) else {
+        debug!("element op from {} names a missing scene, dropped", ctx.uid);
+        return;
+    };
+
+    let mut next = scene_entity
+        .entry::<MassiveOpIndex>()
+        .or_default()
+        .into_mut();
+    msg.op_idx = next.0;
+    next.0 = next.0.wrapping_add(1);
+
+    let everyone = players_in_scene(world, scene);
+    send(world, Recipient::Players(everyone), msg);
 }
 
 /// Official `Vector3::isValid` on each vector, and the sphere radius.
@@ -707,6 +727,96 @@ mod tests {
         let everyone = Recipient::Players(vec![OWNER, GUEST]);
         let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
         assert_eq!(sent, vec![(everyone, burn)]);
+    }
+
+    #[test]
+    fn a_massive_element_op_gets_the_scene_op_index_and_keeps_the_sender_fields() {
+        let (mut scene, ctx) = setup();
+        let fire = MassiveEntityElementOpBatchNotify {
+            source_element_type: 1,
+            reaction_source_type: 2,
+            user_id: OWNER.into(),
+            op_idx: 7,
+            attack_element_durability: 25.0,
+            ..MassiveEntityElementOpBatchNotify::default()
+        };
+
+        on_massive_element_op(&mut scene.world, &ctx, fire.clone());
+        on_massive_element_op(&mut scene.world, &ctx, fire.clone());
+
+        let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
+        let first = MassiveEntityElementOpBatchNotify {
+            op_idx: 0,
+            ..fire.clone()
+        };
+        let second = MassiveEntityElementOpBatchNotify { op_idx: 1, ..fire };
+        let everyone = Recipient::Players(vec![OWNER, GUEST]);
+        assert_eq!(sent, vec![(everyone.clone(), first), (everyone, second)]);
+    }
+
+    #[test]
+    fn a_dropped_massive_element_op_takes_no_op_index() {
+        let (mut scene, ctx) = setup();
+        let burn = MassiveEntityElementOpBatchNotify {
+            attack_element_durability: 50.0,
+            op_idx: 7,
+            ..MassiveEntityElementOpBatchNotify::default()
+        };
+        let broken = MassiveEntityElementOpBatchNotify {
+            attack_element_durability: f32::INFINITY,
+            ..burn.clone()
+        };
+
+        on_massive_element_op(&mut scene.world, &ctx, broken);
+        on_massive_element_op(&mut scene.world, &ctx, burn.clone());
+
+        let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
+        let first = MassiveEntityElementOpBatchNotify { op_idx: 0, ..burn };
+        assert_eq!(sent, vec![(Recipient::Players(vec![OWNER, GUEST]), first)]);
+    }
+
+    #[test]
+    fn each_scene_counts_its_own_massive_element_op_index() {
+        let (mut scene, ctx) = setup();
+        let (guest, _) = scene
+            .world
+            .query::<(Entity, &PlayerUid)>()
+            .iter(&scene.world)
+            .find(|(_, uid)| uid.0 == GUEST)
+            .unwrap();
+        let elsewhere = scene.world.spawn_empty().id();
+        scene.world.get_mut::<ScenePresence>(guest).unwrap().scene = elsewhere;
+        let guest_ctx = HandlerCtx {
+            uid: GUEST,
+            player: guest,
+            ..ctx
+        };
+        let burn = MassiveEntityElementOpBatchNotify {
+            attack_element_durability: 50.0,
+            ..MassiveEntityElementOpBatchNotify::default()
+        };
+
+        on_massive_element_op(&mut scene.world, &ctx, burn.clone());
+        on_massive_element_op(&mut scene.world, &ctx, burn.clone());
+        on_massive_element_op(&mut scene.world, &guest_ctx, burn.clone());
+
+        let stamped = |op_idx| MassiveEntityElementOpBatchNotify {
+            op_idx,
+            ..burn.clone()
+        };
+        let (owner, guest) = (
+            Recipient::Players(vec![OWNER]),
+            Recipient::Players(vec![GUEST]),
+        );
+        let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
+        assert_eq!(
+            sent,
+            vec![
+                (owner.clone(), stamped(0)),
+                (owner, stamped(1)),
+                (guest, stamped(0)),
+            ]
+        );
     }
 
     #[test]
