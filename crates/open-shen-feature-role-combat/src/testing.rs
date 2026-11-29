@@ -27,7 +27,7 @@ pub(crate) const DIFFICULTY: u32 = 127;
 pub(crate) const GUEST: u32 = 6062;
 pub(crate) const GUEST_AVATAR: AvatarId = AvatarId(10_000_096);
 pub(crate) const GUEST_LEVEL: u32 = 70;
-/// The dungeon of `SCHEDULE`'s first act at `DIFFICULTY`, which pays `ACT_COIN`.
+/// The dungeon of `SCHEDULE`'s first act at `DIFFICULTY`; pays `ACT_COIN` with no target finished.
 pub(crate) const ACT_DUNGEON: DungeonId = DungeonId(149);
 pub(crate) const ACT_COIN: u32 = 150;
 /// The second act's dungeon; the act pays nothing.
@@ -80,7 +80,7 @@ fn role_combat_tables() -> RoleCombatTables {
         scene_id: SceneId(48_001),
         dungeon_id: Some(ACT_DUNGEON),
         entries: vec![
-            entry(TIME_TARGET, ACT_COIN - SWIRL_OR_OVERLOADED_COIN),
+            entry(TIME_TARGET, ACT_COIN),
             entry(SWIRL_OR_OVERLOADED_TARGET, SWIRL_OR_OVERLOADED_COIN),
         ],
         ..RoleCombatActRow::default()

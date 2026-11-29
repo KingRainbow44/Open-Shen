@@ -7,7 +7,7 @@ use tracing::{debug, warn};
 use crate::fight::{act_coin, act_row};
 use crate::handlers::{change_coin, notify_data};
 use crate::run::RoleCombat;
-use crate::target::settled_targets;
+use crate::target::{settled_targets, withheld_coin};
 
 /// How an act's dungeon ended, as the game's seam reads it from the dungeon settle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +56,7 @@ fn end_act(
     let run = role_combat.bypass_change_detection().run.as_mut()?;
     let won = run.end_act(outcome)?;
     let act = act_row(acts, run, won);
-    let coin = act.map_or(0, act_coin);
+    let coin = act.map_or(0, |act| act_coin(act) - withheld_coin(&run.targets, act));
     if let Err(retcode) = run.coin_after(coin) {
         warn!("act {won} stays unpaid and unfinished: its {coin} coin is refused, {retcode:?}");
         return None;

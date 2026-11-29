@@ -144,6 +144,20 @@ fn entry_coin(act: Option<&RoleCombatActRow>, id: u32) -> Option<u32> {
     Some(entry.coin)
 }
 
+/// The coin of the act row's entries keyed by a reaction target still short of its count.
+pub(crate) fn withheld_coin(progress: &[TargetProgress], act: &RoleCombatActRow) -> i64 {
+    let unfinished = |key| {
+        progress
+            .iter()
+            .any(|progress| progress.target.id == key && !progress.is_finished())
+    };
+    act.entries
+        .iter()
+        .filter(|entry| unfinished(entry.key))
+        .map(|entry| i64::from(entry.coin))
+        .sum()
+}
+
 /// For the game's seam: one reaction by the player's team; nothing while no fight is under way.
 pub fn count_reaction(world: &mut World, player: Entity, kind: ReactionKind) {
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
@@ -272,12 +286,15 @@ mod tests {
         assert!(act_targets(&tables, &act_of_level(902)).is_empty());
     }
 
-    #[test]
-    fn a_settled_target_is_finished_at_its_count_and_shows_its_entry_s_coin_over_its_row_s() {
-        let progress = |id, count, reached| TargetProgress {
+    fn progress(id: u32, count: u32, reached: u32) -> TargetProgress {
+        TargetProgress {
             target: reaction(id, &[ReactionKind::Swirl], count),
             reached,
-        };
+        }
+    }
+
+    #[test]
+    fn a_settled_target_is_finished_at_its_count_and_shows_its_entry_s_coin_over_its_row_s() {
         let act = RoleCombatActRow {
             entries: vec![RoleCombatActEntry { key: 13, coin: 30 }],
             ..RoleCombatActRow::default()
@@ -290,6 +307,19 @@ mod tests {
             .map(|target| (target.target_id, target.coin, target.is_finish))
             .collect();
         assert_eq!(shown, [(13, 30, true), (50, ROW_COIN, false)]);
+    }
+
+    #[test]
+    fn only_the_entries_of_unfinished_reaction_targets_are_withheld() {
+        let entry = |key, coin| RoleCombatActEntry { key, coin };
+        let act = RoleCombatActRow {
+            entries: vec![entry(3, 100), entry(13, 30), entry(50, 40)],
+            ..RoleCombatActRow::default()
+        };
+
+        let withheld = withheld_coin(&[progress(13, 5, 5), progress(50, 5, 4)], &act);
+
+        assert_eq!(withheld, 40);
     }
 
     /// A run of Furina, standing in act 1 as 29804 leaves it.
@@ -314,6 +344,24 @@ mod tests {
             .iter()
             .map(|target| (target.target_id, target.is_finish))
             .collect()
+    }
+
+    fn won_coin(harness: &mut Harness) -> u32 {
+        let player = harness.player;
+        let info = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95).unwrap();
+        info.coin_num
+    }
+
+    #[test]
+    fn a_reaction_target_s_entry_coin_is_paid_only_once_it_is_finished() {
+        let (mut short, mut finished) = (in_act(), in_act());
+
+        let count = SWIRL_OR_OVERLOADED_COUNT;
+        react(&mut short, ReactionKind::Overloaded, count - 1);
+        react(&mut finished, ReactionKind::Overloaded, count);
+
+        let paid = [won_coin(&mut short), won_coin(&mut finished)];
+        assert_eq!(paid, [ACT_COIN, ACT_COIN + SWIRL_OR_OVERLOADED_COIN]);
     }
 
     #[test]
