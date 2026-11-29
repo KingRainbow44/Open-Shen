@@ -610,8 +610,8 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   requester's `PlayerCard` as `src_player_info` (`src_app_id` left 0: no 7.2 reader of it is
   known). An owner in the home hears it directly; an owner elsewhere is asked through the game
   (`AwayOwnerCall`), which hands it to the owner's world on this game server. No path carries it
-  to an owner on another game (nothing relays a client packet across games, and multi holds no
-  session), so the game answers `owner_unreachable` then, also for an offline owner. A second
+  to an owner on another game yet (co-op's cross-game apply relay, `mp.apply`, is not wired for
+  it), so the game answers `owner_unreachable` then, also for an offline owner. A second
   create while one waits answers `FAIL` on another slot, `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE`
   on the same slot, which the held slot meets first (agent pick; the 7.2 page locks its button
   meanwhile). The owner's `PlayerApplyCreateBlueprintResultReq` (7.2 25479) answers it, in the
@@ -1036,7 +1036,7 @@ Unit tests:
   `an_apply_answer_outside_the_own_home_is_refused`,
   `a_friend_copies_by_the_homes_option_with_the_owner_elsewhere`,
   `with_the_owner_elsewhere_the_apply_is_asked_through_the_game`,
-  `an_unreachable_owner_ends_the_apply_as_a_reply_timeout`,
+  `an_unreachable_owner_ends_the_apply_as_owner_offline`,
   `the_owners_answer_from_elsewhere_reaches_its_apply`,
   `a_run_out_with_the_owner_elsewhere_answers_the_create_here`; the game's
   `the_requested_spot_and_the_owners_facts_survive_home_enter` carries the option between games.
@@ -1764,7 +1764,8 @@ marked blocked in the crate's `INDEX.md`.
   stock 7.2 client drops every `PlayerApplyCreateBlueprintResultNotify` (1537): its listener
   has no case for it (Client recovery, corrected). An apply that ends without an agreement now
   answers the requester's create with a `HomeCreateBlueprintRsp` retcode and sends no 1537: 9817
-  when the owner refuses, 9819 when the 10 s run out or the owner is offline or on another game,
+  when the owner refuses, 9819 when the 10 s run out, 9719 (`HOME_OWNER_OFFLINE`, as co-op home applies answer) when the
+  owner is offline or on another game,
   9810 for an agree after copies were turned off (agent pick). Official 3.4 has no owner
   confirmation, no 1537 and neither retcode; 9817 and 9819 follow their 7.x names. With no reason
   left to choose, the run-out no longer goes through the game: `AwayStep::RanOut`,

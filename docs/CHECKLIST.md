@@ -231,7 +231,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **L28-2** (fixed for rerun) A friend's blueprint copy refused by the owner, run out, or
   agreed after copies were turned off showed no toast: the refusal went out only as
   `PlayerApplyCreateBlueprintResultNotify` 1537, which the stock 7.2 client drops. Those ends now
-  answer the friend's create with `HomeCreateBlueprintRsp` 9817 (refused), 9819 (run out, owner
+  answer the friend's create with `HomeCreateBlueprintRsp` 9817 (refused), 9819 (run out), 9719 (owner
   offline or on another game) or 9810 (copies off), and no 1537; the waiting button still comes
   back only at the client's own 10 s (075, 11-29 entry). Tests: HOM-77, PRO-315.
 - [ ] **L28-3** (fixed for rerun) The Stygian Onslaught page lists (8055 and 5027) never reached
@@ -250,7 +250,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.1** Wishes (M8): FEA-7, FEA-8
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
-- [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: nothing carries a client packet across games, so that friend's apply ends as a run-out, 9819)
+- [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: co-op's cross-game apply relay, `mp.apply`, is not wired for it yet, so that friend's apply ends at once as owner offline, 9719)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
