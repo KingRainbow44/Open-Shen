@@ -834,7 +834,7 @@ mod tests {
     #[test]
     fn the_detail_counts_down_to_its_schedule_s_end_time_and_an_unknown_one_to_0() {
         let tables = gcg_tables();
-        let zone = TimeZone::default();
+        let zone: TimeZone = "Etc/GMT+5".parse().unwrap();
         let end = LocalTime::parse("2026-12-01 03:59:59")
             .unwrap()
             .in_zone(zone);
