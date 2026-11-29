@@ -576,16 +576,23 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   `is_agreed` with `FAIL`.
 - `HomeSaveBlueprintToSlotReq` (7.2 2900, reply 22291; 3.4 has none, built from open question
   1's answer): in the own home (`in_own_home`'s two refusals); a code that does not parse as a
-  share code `HOME_BLUEPRINT_SHARE_CODE_INVALID`, one already in a slot of the player's
-  `HOME_BLUEPRINT_SEARCH_SELF`, no empty row of the slot table `HOME_BLUEPRINT_SLOT_FULL` (9816,
-  the 7.2 client's slot full dialog). Pushes `Lookup` (`Save`); an unknown code or one whose slot
-  denies copies answers `HOME_BLUEPRINT_SHARE_CODE_INVALID`, as search does. The reply fills the
-  first empty slot in table order (9816 when none is left by then) with the searched code itself,
-  the found layout's realm, scene and block, the time, and `saved_from_other` (sent as
-  `is_save_from_other`, which the 7.2 slot row shows with no copy button and no code), and
-  answers its slot info. The author's record stays the author's: deleting a saved slot clears it
-  without `blueprint.delete`, and a copy option change on it is refused by multi's owner check.
-  A search for a code a slot holds answers `HOME_BLUEPRINT_SEARCH_SELF`, saved slots included.
+  share code `HOME_BLUEPRINT_SHARE_CODE_INVALID`, one of the player's own published codes
+  `HOME_BLUEPRINT_SEARCH_SELF`, one already saved `HOME_BLUEPRINT_SLOT_HAS_EXIST_SHARE_CODE`
+  (9804; agent pick, no 7.2 retcode names a duplicate save), no free row of the slot table
+  `HOME_BLUEPRINT_SLOT_FULL` (9816, the 7.2 client's slot full dialog). The slot is picked now:
+  the first empty one in table order that no pending save or create holds. It stays held until
+  the reply, so a create into it is refused with 9804 and never publishes a code no slot can
+  name, and a create holds its own slot the same way. Pushes `Lookup` (`Save { slot }`); an
+  unknown code or one whose slot denies copies answers `HOME_BLUEPRINT_SHARE_CODE_INVALID`, as
+  search does. The reply checks the duplicate again (two saves of one code in flight fill one
+  slot), then fills the held slot with the searched code itself, the found layout's realm, scene
+  and block, the time, and `saved_from_other`, and answers its slot info. The mark stays on the
+  server: the 7.2 slot's field 4 is the copy approval flag (Client recovery), so a saved slot
+  goes out with it unset. The author's record
+  stays the author's: deleting a saved slot clears it without `blueprint.delete`, and a copy
+  option change on it is refused by multi's owner check. A search answers
+  `HOME_BLUEPRINT_SEARCH_SELF` only for the player's own published codes; a saved one is looked
+  up as any other code.
   The save cooldown (9818) waits on 079 "Home blueprint cooldown slots" with the others.
 - Not built: a friend's create in a home whose owner allows copies (official reads the owner's
   `getIsAllowFriendCopy`; here the layout check reads the requester's own snapshot, so a friend's
@@ -1046,21 +1053,27 @@ client:
   9816. Which empty slot official picks is not shown.
 - The slot info's 7.2 field 4 (offset 0x34) turns a slot's shown state to 2 ahead of
   `is_allow_copy` (15); the slot row (0x1511220D0) then hides the copy button and shows a fixed
-  text in place of the share code. It is mapped (11-28) as base's `is_save_from_other` (7): the
-  slot's only other bool, base's only unmapped field, and the name 6.5 and 6.6 give it. The 7.0
-  tree of Starlight-Protocol calls it `is_copy_need_approval`, a label no client string backs;
-  a per-slot approval would also need a setter, and 7.2's `HomeSetBlueprintSlotOptionReq` sends
-  only `slot_id` and `is_allow_copy`. Official 3.4 never fills it; the save to slot sets it
-  (open question 1's answer).
+  text in place of the share code. It was mapped (11-28) as base's `is_save_from_other` (7) and
+  is corrected (11-28, review) to `is_copy_need_approval`: the 7.0 tree of Starlight-Protocol
+  names field 4 so in its schema and in its name translation, a review found the 3.8 message
+  with the same eight fields and that bool beside `is_allow_copy`, and a 6.7 name translation
+  with `_is_copy_need_approval`; the 6.5 and 6.6 messages that carry `is_save_from_other` hold it
+  at 13 and 9, beside a field 7.x lacks. Nothing here sets it: official 3.4 has no per-slot
+  approval, and 7.2's `HomeSetBlueprintSlotOptionReq` sends only `slot_id` and `is_allow_copy`.
+  The generated v72 field still carries the old name until the protocol repository renames it,
+  and the save to slot keeps its mark server-side only (`BlueprintSlotBin.saved_from_other`).
 
 Live trace wanted, the save to slot (HOM-76, open question 1's note): on account B, search a
 code account A published, press save on the search result, then open the slot list. Trace the
 save reply handler (0x151B84DE0) and the slot store (0x14C240F50) for the `slot_info` the server
-answered, and the slot row (0x1511220D0) for the shown state; B's slot list should show the saved
-slot as another player's layout with no copy button. The trace checks only how the 7.2 client
+answered, and the slot row (0x1511220D0) for the shown state; note what B's slot row shows for
+the saved slot, whose field 4 is unset. The trace checks only how the 7.2 client
 takes our answer: which empty slot official fills and whether official kept the searched code
 are not on the client, and [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot)
-says how a recording settles them.
+says how a recording settles them. The same trace shows whether the slot row offers a copy
+toggle on a saved slot: the slot answers `is_allow_copy` true whatever the author sets later,
+and a toggle sent for it is refused by multi's owner check (`FAIL`). The copy option stays as
+built until the trace shows that toggle.
 
 A friend's copy with owner confirmation, read from the 7.2 client (HOM-77):
 
@@ -1470,3 +1483,16 @@ marked blocked in the crate's `INDEX.md`.
   `deleting_a_saved_slot_clears_it_without_touching_the_authors_code`, seen failing on `todo!()`
   stubs first; `home_state_round_trips` now carries a saved slot. In-game: two HOM-76 checks and
   PRO-316's, not run.
+- [11-28-2026] (19:27:24) On `feat/feature-home-answered-decisions`, review fixes (HOM-76): a
+  search answers `HOME_BLUEPRINT_SEARCH_SELF` only for the player's own published codes; a save
+  of a code already saved answers 9804 (agent pick), checked again at the reply; a save picks
+  its slot at the request and holds it (`HeldSlots`, runtime only) until the reply, as a create
+  now holds its own, so neither can take the other's slot and no published code is left without
+  one. The 7.2 slot's field 4 is corrected to `is_copy_need_approval` (Client recovery), so a
+  saved slot no longer sets it; the mark stays in `BlueprintSlotBin.saved_from_other`. The copy
+  option of a saved slot stays as built, noted under the pending client trace. Tests
+  `searching_a_code_saved_from_another_player_looks_it_up`,
+  `saving_a_code_already_saved_is_refused_as_a_filled_slot`,
+  `two_saves_of_one_code_in_flight_fill_one_slot` and
+  `a_pending_save_and_a_pending_create_each_keep_their_slot_from_the_other`, seen failing first;
+  `a_refused_save_gives_its_slot_back`.

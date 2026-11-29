@@ -4013,7 +4013,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `075_FEATURE_HOME.md` (`open-shen-feature-home` `blueprint.rs`, open question 1).
 - **Missing:** which empty slot official's `HomeSaveBlueprintToSlotReq` fills, and what the saved
   slot holds: the searched share code itself or the layout published again under a new code, and
-  the `is_save_from_other`, `create_time`, `is_allow_copy`, realm, scene and block it answers.
+  the field 4 (`is_copy_need_approval`), `create_time`, `is_allow_copy`, realm, scene and block
+  it answers.
   Built on the human's answer (the first empty slot in table order, the searched code kept) until
   a recording confirms it.
 - **Why server-side:** 3.4 has no such request, and the 7.2 client only stores the `slot_info`

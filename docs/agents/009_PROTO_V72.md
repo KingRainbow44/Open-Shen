@@ -5674,3 +5674,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_investigation_read_quest_daily_notify_takes_22957_and_is_empty`. Generator `--check`
     clean. In-game: FEA-151, not run.
 
+- [11-28-2026] (19:27:24) Correction on `feat/feature-home-answered-decisions` (PRO-316, HOM-76,
+  review): `HomeBlueprintSlotInfo` field 4 is `is_copy_need_approval`, not base's
+  `is_save_from_other`. The 7.0 tree of Starlight-Protocol names field 4 so in its schema and its
+  name translation, the 3.8 message has the same eight fields with that bool beside
+  `is_allow_copy`, and a 6.7 name translation carries `_is_copy_need_approval`; 6.5 and 6.6 hold
+  `is_save_from_other` at 13 and 9 beside a field 7.x lacks. The server no longer sets field 4
+  on a saved slot. Still to do in the protocol repository: rename the v72 field and its
+  override, and the golden test `v72_home_blueprint_slot_info_takes_is_save_from_other_at_4`.

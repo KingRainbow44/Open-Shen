@@ -753,7 +753,9 @@ runs on the visitor's game (A):
      past the visitor's window. Beyond official (human, on by default, `[game.coop]
      refuse_home_apply_run_out`): when A's `ApplyingHome` runs out unanswered, A sends
      `PlayerApplyEnterHomeResultNotify { is_agreed: false, reason: SYSTEM_JUDGE }`, then
-     `TryEnterHomeRsp` 9737; an answer arriving after it is dropped as before. `SYSTEM_JUDGE`,
+     `TryEnterHomeRsp` 9737; an answer arriving after it is dropped as before. The timer carries
+     the wait's end and fires the refusal only for that wait, so an admin clock set back during
+     it still ends it. `SYSTEM_JUDGE`,
      not the owner decline's `PLAYER_JUDGE`, because A's game does not know the owner's
      nickname, which `PLAYER_JUDGE`'s toast names (agent pick). Off, nothing is sent, as
      official.
@@ -812,7 +814,15 @@ entry now names the winning game. Under the owner's home lock, the home world dr
 winner's copy from dbgate is the one node vouches for, and changes since the loser's last save
 are lost); every player inside quits the home as a `BackMyWorldReq` does (`leave_home`: the quit
 notify `BACK_TO_MY_WORLD`, then `leave_world(Transfer(own))`, open question 2), keeping its
-session; the claim is forgotten in `HomeHosts` without a release, and the world shuts down.
+session, and a leave whose snapshot fails goes unsaved as a stop's does rather than staying to
+be kicked; the home's allowances, arrivals and pending owner answers go too, so a visitor that
+reaches it before the shutdown falls back to its own world; the claim is forgotten in
+`HomeHosts` without a release, and the world shuts down. This covers a live home only. A drop
+that arrives after an idle home was unlisted for its stop is ignored, and that stop's save and
+its release (naming the old epoch, which node ignores) still go out; a save the timer or an
+owner's leave queued before the drop is not withdrawn either, since the save queue cannot take
+back a job in flight. Either can reach dbgate after the winner loaded the home, whose next save
+then meets a newer row (`Foreign`).
 
 Leaving a home: `BackMyWorldReq` in a home world or a waypoint teleport to a big-world scene is
 `PlayerQuitFromHomeNotify { QUIT_REASON_BACK_TO_MY_WORLD }` then `leave_world(Transfer(own))`.
@@ -1235,8 +1245,15 @@ Unit tests:
   `a_cross_world_transfer_into_the_own_home_takes_the_home_path`,
   `a_cross_world_transfer_into_a_strangers_world_is_refused`,
   `a_home_drop_naming_another_epoch_is_ignored`,
-  `a_dropped_home_with_this_epoch_is_unloaded_without_a_save_or_a_release` and
+  `a_dropped_home_with_this_epoch_is_unloaded_without_a_save_or_a_release`,
   `a_home_lost_in_the_reannounce_reply_is_unloaded_without_a_save`,
+  `a_home_drop_naming_another_epoch_leaves_the_home_running`,
+  `everyone_in_a_dropped_home_goes_back_to_its_own_world_even_when_dropped_twice`,
+  `a_visitor_allowed_into_a_home_as_it_is_dropped_is_turned_back`,
+  `a_visitor_whose_owner_never_answers_is_refused_when_its_wait_runs_out`,
+  `with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official`,
+  `an_owners_answer_after_the_run_out_refusal_is_dropped`,
+  `a_wait_runs_out_into_a_refusal_even_after_the_clock_was_set_back`,
   `need_confirm_with_a_pending_owner_answers_home_owner_offline`.
 - `home_apply.rs`: `the_owners_answer_counts_for_ten_seconds_and_only_once`,
   `an_answer_past_ten_seconds_finds_no_apply_and_drops_it`,
@@ -1400,7 +1417,7 @@ the feature each proves:
   home's, reaching the home. Built: `home.owner_facts` in `coop/home_entry.rs`.
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
-- [x] `home.rs`: unloading a dropped home and its two tests (open questions 1 and 2 answered).
+- [x] `home.rs`: unloading a dropped home and its tests (open questions 1 and 2 answered).
 - [x] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [x] `matchjoin.rs`: the host-side answer of a matched guest (071's report): `mp.match_join`,
@@ -2419,3 +2436,16 @@ the feature each proves:
   home enter option keeps coming from its game over `home.owner_facts` (HOM-15), and an offline
   owner's from the option its social brief published (HOM-107), both as built on 11-25; nothing
   changes.
+- [11-28-2026] (19:27:24) On `feat/feature-home-answered-decisions`, review fixes (HOM-14,
+  HOM-65): a dropped home now also drops its allowances, arrivals and pending owner answers
+  (`home_apply::turn_away_visitors`), so a visitor reaching it before the stop falls back to its
+  own world instead of being kicked, and each player inside leaves through
+  `leave_stopping_world`, so an aborted snapshot goes unsaved instead of staying to be kicked.
+  The run-out timer carries the wait's end as its payload and refuses only that wait, so an
+  admin clock set back still ends it. The idle stop race and a save queued before the drop are
+  documented under Home world tasks, not closed: the save queue cannot take back a job in
+  flight. Tests `everyone_in_a_dropped_home_goes_back_to_its_own_world_even_when_dropped_twice`
+  (the owner and a visitor, two drops; seen failing with the leave loop removed),
+  `a_visitor_allowed_into_a_home_as_it_is_dropped_is_turned_back` and
+  `a_wait_runs_out_into_a_refusal_even_after_the_clock_was_set_back`, each seen failing first,
+  and `an_owners_answer_after_the_run_out_refusal_is_dropped`.

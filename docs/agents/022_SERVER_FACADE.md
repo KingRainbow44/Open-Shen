@@ -234,6 +234,9 @@ match_punish_secs = []
 [game.home]                   # 052, 075
 # limited_shop_pools = [{ level = 1, pool_id = 1, count = 2 }]   unset: AstaPS-Resource's rows
 # furniture_make_slots_fallback = [1, 2, 3, 4, 5, 6, 7, 8, 9, 15]   unset: name map only
+leave_room_at_main_house = true   # beyond official, which lands at the born point
+[game.coop]                   # 033
+refuse_home_apply_run_out = true  # beyond official, which leaves the visitor waiting
 [game.mail]                   # 065
 [multi]                       # 036, 037
 [multi.gcg]                   # 076
