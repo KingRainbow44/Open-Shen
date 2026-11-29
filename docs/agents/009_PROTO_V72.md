@@ -6009,6 +6009,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   mapped:
   the act end page's other requests (20463, 4559, 4666, 25643, 614, 666, 27539) and the Stygian
   Onslaught exit dialog's 158 and 6042, whose replies are not paired (082, 083).
+- [11-29-2026] (02:07:47) `feat/feature-exploration-city-total-reward` (FEA-315): the 4144 handler
+  (0x14EBAE600) reads the retcode first; on any non-zero one it shows that retcode's text
+  (0x14CD33EA0) and returns, so only a retcode 0 answer adds the id to the taken list and
+  refreshes the red points. Echoing the id on a refusal is harmless.
 - [11-29-2026] (02:19:59) `docs/theater-stygian-client-recovery` review: `RoleCombatBackToRestReq`'s
   `names.toml` evidence and its 29278 override's `how` now cite every sender, not only the act end
   page (082 "Act end page buttons"). Text only, nothing generated changes. Protocol `f7874b1`;
