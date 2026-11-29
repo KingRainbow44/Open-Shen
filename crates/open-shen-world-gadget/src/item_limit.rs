@@ -7,7 +7,7 @@ use open_shen_world_scene::kind::SceneDungeon;
 
 /// What spawned a gadget, as official `getGadgetItemLimitType` reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpawnedBy {
+pub(crate) enum SpawnedBy {
     /// A group script entry, with its `isOneoff`.
     Script { is_oneoff: bool },
     /// Official `is_by_quest_`: a quest's `QuestCreateEntityReq`.
