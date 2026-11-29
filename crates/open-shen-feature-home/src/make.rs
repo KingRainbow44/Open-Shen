@@ -55,14 +55,21 @@ pub struct MakeSlotsChanged {
 
 impl Event for MakeSlotsChanged {}
 
-/// Official `onHelpPlayer`: the game sends it to the owner as the `FurnitureMakeHelp` offline op.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Official `onHelpPlayer`: sent as the owner's `FurnitureMakeHelp` op; `help_sent` answers `ctx`.
+#[derive(Clone, Debug)]
 pub struct SendFurnitureHelp {
+    pub ctx: HandlerCtx,
     pub owner: Uid,
     pub helper: HelpRecord,
 }
 
 impl Intent for SendFurnitureHelp {}
+
+/// A help sent and not yet answered by multi; it counts against the daily limit meanwhile.
+#[derive(Component, Clone, Copy, Debug)]
+struct HelpInFlight {
+    owner: Uid,
+}
 
 /// What `check_help` reads, gathered where the helper stands.
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +79,7 @@ struct HelpFacts<'a> {
     helper: Uid,
     copy: &'a [MakeSlot],
     now: u32,
-    /// Helps the helper gave this owner today.
+    /// Helps the helper gave this owner today, the one in flight included.
     given: u32,
     /// `CONST_VALUE_HOME_ACCELERATE_PARAM[0]`, official `getFurnitureMakeHelpCount`.
     limit: u32,
@@ -418,65 +425,97 @@ fn check_help(facts: &HelpFacts, max_of: impl Fn(u32) -> Option<u32>) -> Result<
     Ok(owner)
 }
 
-/// Official `onHelpHomeOwner`; `root` is the home root of the world the helper stands in.
-pub fn help_owner(world: &mut World, player: Entity, root: Option<Entity>) -> FurnitureMakeHelpRsp {
+/// Official `onHelpHomeOwner` up to the send; a refusal is answered now, a help by `help_sent`.
+pub fn help_owner(world: &mut World, ctx: &HandlerCtx, root: Option<Entity>) {
     let data = world.resource::<GameData>().0.clone();
     let max_of = |make_id| {
         let row = data.home().furniture_makes.get(make_id);
         row.map(|row| row.max_accelerate_secs)
     };
-    let consts = &data.item().const_values;
-    let helper = world
-        .get::<PlayerUid>(player)
-        .expect("a requesting player has its uid")
-        .0;
     let owner = root.and(world.get_resource::<WorldOwner>().map(|owner| owner.uid));
     let copy = root.and_then(|root| world.get::<HomeMakeCopy>(root));
     let copy = copy.map(|copy| copy.slots.clone()).unwrap_or_default();
-    let given = owner.map_or(0, |owner| {
-        let making = making(world, player);
-        making.helps_given.get(&owner).copied().unwrap_or(0)
-    });
+    let given = owner.map_or(0, |owner| helps_counted(world, ctx.player, owner));
     let now = now_secs(world);
 
     let facts = HelpFacts {
         owner,
-        helper,
+        helper: ctx.uid,
         copy: &copy,
         now,
         given,
-        limit: consts.u32_at(ACCELERATE, 0).unwrap_or(0),
+        limit: data.item().const_values.u32_at(ACCELERATE, 0).unwrap_or(0),
     };
     let owner = match check_help(&facts, max_of) {
         Ok(owner) => owner,
         Err(retcode) => {
-            return FurnitureMakeHelpRsp {
+            let rsp = FurnitureMakeHelpRsp {
                 retcode: retcode.0,
                 ..FurnitureMakeHelpRsp::default()
             };
+            world.resource_mut::<Outbox>().respond(ctx, rsp);
+            return;
         }
     };
+
+    world.entity_mut(ctx.player).insert(HelpInFlight { owner });
+    let profile = world
+        .get::<Profile>(ctx.player)
+        .cloned()
+        .unwrap_or_default();
+    let helper = HelpRecord {
+        uid: ctx.uid,
+        name: profile.nickname,
+        icon: profile.head_image.picture.0,
+        time_secs: now,
+    };
+    let ctx = *ctx;
+    request(world, SendFurnitureHelp { ctx, owner, helper });
+}
+
+/// Helps given to `owner` today, plus the one still waiting on multi.
+fn helps_counted(world: &World, player: Entity, owner: Uid) -> u32 {
+    let given = making(world, player).helps_given.get(&owner).copied();
+    let in_flight = world.get::<HelpInFlight>(player);
+    let in_flight = in_flight.is_some_and(|in_flight| in_flight.owner == owner);
+    given.unwrap_or(0) + u32::from(in_flight)
+}
+
+/// Official `onHelpHomeOwner` after the send: only a queued help is counted and speeds the copy.
+pub fn help_sent(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    root: Option<Entity>,
+    owner: Uid,
+    queued: bool,
+) {
+    world.entity_mut(ctx.player).remove::<HelpInFlight>();
+    if queued {
+        count_help(world, ctx.player, root, owner);
+    }
+
+    let rsp = FurnitureMakeHelpRsp {
+        help_data_list: help_data(&making(world, ctx.player)),
+        ..FurnitureMakeHelpRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+}
+
+fn count_help(world: &mut World, player: Entity, root: Option<Entity>, owner: Uid) {
+    let data = world.resource::<GameData>().0.clone();
+    let max_of = |make_id| {
+        let row = data.home().furniture_makes.get(make_id);
+        row.map(|row| row.max_accelerate_secs)
+    };
+    let help_secs = data.item().const_values.u32_at(ACCELERATE, 1).unwrap_or(0);
+    let now = now_secs(world);
 
     *making_mut(world, player)
         .helps_given
         .entry(owner)
         .or_default() += 1;
-    let profile = world.get::<Profile>(player).cloned().unwrap_or_default();
-    let helper = HelpRecord {
-        uid: helper,
-        name: profile.nickname,
-        icon: profile.head_image.picture.0,
-        time_secs: now,
-    };
-    request(world, SendFurnitureHelp { owner, helper });
-    let help_secs = consts.u32_at(ACCELERATE, 1).unwrap_or(0);
     if let Some(mut copy) = root.and_then(|root| world.get_mut::<HomeMakeCopy>(root)) {
         speed_up(&mut copy.slots, help_secs, now, max_of);
-    }
-
-    FurnitureMakeHelpRsp {
-        help_data_list: help_data(&making(world, player)),
-        ..FurnitureMakeHelpRsp::default()
     }
 }
 
@@ -1258,13 +1297,45 @@ mod tests {
         (harness, root)
     }
 
+    /// Asks for a help and, once sent, answers it as multi would; the reply sent, if any.
+    fn help(harness: &mut Harness, root: Entity, queued: bool) -> Option<FurnitureMakeHelpRsp> {
+        let ctx = ctx(harness);
+        help_owner(&mut harness.world, &ctx, Some(root));
+        harness.settle();
+        if !harness.recorded::<SendFurnitureHelp>().is_empty() {
+            help_sent(&mut harness.world, &ctx, Some(root), OWNER, queued);
+        }
+
+        harness.sent_of::<FurnitureMakeHelpRsp>().pop()
+    }
+
     #[test]
-    fn a_help_speeds_the_copy_counts_the_help_and_asks_the_owner() {
+    fn a_help_asks_the_owner_and_waits_for_multi_before_counting() {
         let (mut harness, root) = visiting();
         let now = harness.now_secs();
+        let ctx = ctx(&harness);
 
-        let rsp = help_owner(&mut harness.world, harness.player, Some(root));
+        help_owner(&mut harness.world, &ctx, Some(root));
         harness.settle();
+
+        let [sent] = harness.recorded::<SendFurnitureHelp>().try_into().unwrap();
+        assert_eq!((sent.owner, sent.helper.uid), (OWNER, UID));
+        assert_eq!((sent.ctx.uid, sent.helper.time_secs), (UID, now));
+        assert!(harness.sent_of::<FurnitureMakeHelpRsp>().is_empty());
+        assert!(
+            making(&harness.world, harness.player)
+                .helps_given
+                .is_empty()
+        );
+        let copy = harness.world.get::<HomeMakeCopy>(root).unwrap();
+        assert_eq!(copy.slots[0].accelerated_secs, 0);
+    }
+
+    #[test]
+    fn a_queued_help_is_counted_speeds_the_copy_and_is_answered() {
+        let (mut harness, root) = visiting();
+
+        let rsp = help(&mut harness, root, true).unwrap();
 
         let given = FurnitureMakeHelpData {
             uid: OWNER.0,
@@ -1274,25 +1345,62 @@ mod tests {
         assert_eq!((rsp.retcode, rsp.help_data_list), (0, vec![given]));
         let copy = harness.world.get::<HomeMakeCopy>(root).unwrap();
         assert_eq!(copy.slots[0].accelerated_secs, MAX_ACCELERATE_SECS);
-        let [sent] = harness.recorded::<SendFurnitureHelp>().try_into().unwrap();
-        assert_eq!((sent.owner, sent.helper.uid), (OWNER, UID));
-        assert_eq!(sent.helper.time_secs, now);
+    }
+
+    #[test]
+    fn a_help_multi_did_not_queue_is_answered_but_neither_counted_nor_applied() {
+        let (mut harness, root) = visiting();
+
+        let lost = help(&mut harness, root, false).unwrap();
+        let retried = help(&mut harness, root, true).unwrap();
+
+        assert_eq!((lost.retcode, lost.help_data_list), (0, vec![]));
+        assert_eq!(retried.help_data_list.len(), 1);
+    }
+
+    #[test]
+    fn a_lost_help_leaves_the_copy_alone() {
+        let (mut harness, root) = visiting();
+
+        help(&mut harness, root, false);
+
+        let copy = harness.world.get::<HomeMakeCopy>(root).unwrap();
+        assert_eq!(copy.slots[0].accelerated_secs, 0);
+        assert!(
+            making(&harness.world, harness.player)
+                .helps_given
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_help_asked_again_before_multi_answers_is_refused() {
+        let (mut harness, root) = visiting();
+        harness.world.get_mut::<HomeMakeCopy>(root).unwrap().slots[0].make_id = LONG_MAKE;
+        let ctx = ctx(&harness);
+        help_owner(&mut harness.world, &ctx, Some(root));
+        harness.settle();
+        harness.recorded::<SendFurnitureHelp>();
+
+        let again = help(&mut harness, root, true).unwrap();
+
+        assert_eq!(again.retcode, Retcode::FURNITURE_MAKE_NO_COUNT.0);
     }
 
     #[test]
     fn a_help_past_the_daily_count_is_refused_until_a_new_day() {
         let (mut harness, root) = visiting();
         harness.world.get_mut::<HomeMakeCopy>(root).unwrap().slots[0].make_id = LONG_MAKE;
-        help_owner(&mut harness.world, harness.player, Some(root));
+        help(&mut harness, root, true);
 
-        let again = help_owner(&mut harness.world, harness.player, Some(root));
+        let again = help(&mut harness, root, true).unwrap();
         let refresh = PlayerEvent {
             uid: UID,
             player: harness.player,
             kind: PlayerEventKind::DailyRefresh { boundaries: 1 },
         };
         crate::on_player_event(&mut harness.world, &refresh);
-        let next_day = help_owner(&mut harness.world, harness.player, Some(root));
+        let next_day = help(&mut harness, root, true).unwrap();
 
         assert_eq!(again.retcode, Retcode::FURNITURE_MAKE_NO_COUNT.0);
         assert!(again.help_data_list.is_empty());
@@ -1302,7 +1410,7 @@ mod tests {
     #[test]
     fn the_craft_page_lists_the_helps_given_today() {
         let (mut harness, root) = visiting();
-        help_owner(&mut harness.world, harness.player, Some(root));
+        help(&mut harness, root, true);
         let ctx = ctx(&harness);
 
         let rsp = on_make(&mut harness.world, &ctx, FurnitureMakeReq::default());

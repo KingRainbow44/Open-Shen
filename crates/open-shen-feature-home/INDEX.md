@@ -32,8 +32,9 @@ is 052's.
 - `src/make.rs`: `FurnitureMaking`, `MakeSlot`, `max_slots`, `MakeSlotFallback`, start, take
   (fast finish, the return talent, first-make `AddHomeExp`), 7.2's `take_all` (with the taken
   make ids) and slot unlock count, cancel, friend help (`apply_help`), the visitor's help
-  (`check_help`, `check_can_accelerate`, `speed_up`, `help_owner`, `SendFurnitureHelp`), the home
-  root's `HomeMakeCopy` fed by `MakeSlotsChanged`, the finish timer, `on_clock_rewound` (every
+  (`check_help`, `check_can_accelerate`, `speed_up`, `help_owner`, `SendFurnitureHelp`,
+  `help_sent` counting only a queued help), the home root's `HomeMakeCopy` fed by
+  `MakeSlotsChanged`, the finish timer, `on_clock_rewound` (every
   craft moved back by a live rewind).
 - `src/persist.rs`: The `feature-home/home` part (every module's comfort, suites with guids,
   the blueprint slots, the wood exchange counts, the helps given) and the home root's

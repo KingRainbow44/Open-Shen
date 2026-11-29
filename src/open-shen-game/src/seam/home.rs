@@ -11,9 +11,11 @@ use open_shen_feature_home::{
     HomeSnapshot, HomeUnlocksChanged, snapshot,
 };
 use open_shen_proto::game::{HomeBasicInfo, HomeBasicInfoNotify, HomeLimitedShopInfo};
-use open_shen_transport::catalogue::multi;
-use open_shen_transport::proto::{AddOfflineOpReq, FurnitureMakeHelp, OfflineOp, offline_op};
-use open_shen_types::Uid;
+use open_shen_transport::catalogue::multi::OFFLINE_OP_ADD;
+use open_shen_transport::proto::{
+    AddOfflineOpReq, AddOfflineOpRsp, FurnitureMakeHelp, OfflineOp, offline_op,
+};
+use open_shen_types::{Retcode, Uid};
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, OwnerShopCopy, owner_shop_info};
 use open_shen_world_home::{
@@ -24,6 +26,7 @@ use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
 
 use crate::login::burst::RANK_HOME;
+use crate::multi::calls;
 use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
 use crate::save::offline::OfflineOpRejected;
 
@@ -347,23 +350,48 @@ fn add_exp(world: &mut World, intent: AddHomeExp) {
 
 /// Official `onHelpPlayer`: queued for the owner, whose game applies it now if the owner is online.
 fn send_furniture_help(world: &mut World, intent: SendFurnitureHelp) {
-    let owner = intent.owner;
+    let SendFurnitureHelp { ctx, owner, helper } = intent;
     let request = AddOfflineOpReq {
         uid: owner.0,
-        op: Some(furniture_help_op(intent.helper)),
+        op: Some(furniture_help_op(helper)),
         ..AddOfflineOpReq::default()
     };
 
-    crate::multi::calls(world).call(&multi::OFFLINE_OP_ADD, owner, request, move |_, added| {
-        match added {
-            Ok(rsp) if rsp.retcode == 0 => {}
-            Ok(rsp) => warn!(
+    let calls = calls(world);
+    let sender = calls.clone();
+    calls.spawn_then(
+        async move {
+            sender
+                .request_as(ctx.uid, owner, &OFFLINE_OP_ADD, &request)
+                .await
+        },
+        move |cx, added| {
+            let queued = help_queued(owner, added);
+            if cx.world.resource::<PlayerIndex>().get(ctx.uid) != Some(ctx.player) {
+                return debug!("furniture help reply for {}, who left, dropped", ctx.uid);
+            }
+            let root = home_root(cx.world);
+            make::help_sent(cx.world, &ctx, root, owner, queued);
+        },
+    );
+}
+
+/// Official `onSendOfflineOpRsp` only logs a failed send.
+fn help_queued(owner: Uid, added: Result<AddOfflineOpRsp, String>) -> bool {
+    match added {
+        Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => true,
+        Ok(rsp) => {
+            warn!(
                 "furniture help for {owner} refused: retcode {}",
                 rsp.retcode
-            ),
-            Err(error) => warn!("furniture help for {owner} not queued: {error}"),
+            );
+            false
         }
-    });
+        Err(error) => {
+            warn!("furniture help for {owner} not queued: {error}");
+            false
+        }
+    }
 }
 
 fn furniture_help_op(helper: HelpRecord) -> OfflineOp {

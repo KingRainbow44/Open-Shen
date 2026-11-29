@@ -16,14 +16,14 @@ use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
-    ActionReasonType, FurnitureMakeHelpReq, FurnitureMakeHelpRsp, HomeChangeModuleReq,
-    HomeChangeModuleRsp, HomeEditCustomFurnitureReq, HomeEditCustomFurnitureRsp,
-    HomeFishFarmingInfo, HomeLimitedShop, HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp,
-    HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp,
-    HomePreviewBlueprintReq, HomeSceneInitFinishReq, HomeSceneInitFinishRsp,
-    HomeScenePointFishFarmingInfo, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp,
-    HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp,
-    HomeUpdateScenePointFishFarmingInfoReq, HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
+    ActionReasonType, FurnitureMakeHelpReq, HomeChangeModuleReq, HomeChangeModuleRsp,
+    HomeEditCustomFurnitureReq, HomeEditCustomFurnitureRsp, HomeFishFarmingInfo, HomeLimitedShop,
+    HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq,
+    HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp, HomePreviewBlueprintReq,
+    HomeSceneInitFinishReq, HomeSceneInitFinishRsp, HomeScenePointFishFarmingInfo,
+    HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, HomeUpdateFishFarmingInfoReq,
+    HomeUpdateFishFarmingInfoRsp, HomeUpdateScenePointFishFarmingInfoReq,
+    HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{AvatarId, ItemCount, ItemId, QuestId, SceneId, Uid};
@@ -67,8 +67,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
-    r.on_request(on_make_help);
     r.on_notify(on_preview_blueprint);
+    r.on_notify(on_make_help);
     r.on_player(PlayerPhase::Leaving, owner_leaving_home);
     r.on_event(companion_costume_changed);
 }
@@ -258,13 +258,9 @@ fn plant_gathered(world: &mut World, event: &HomePlantGathered) {
 }
 
 /// Official `onFurnitureMakeHelpReq`: the helper reads the owner's slots off this home's root.
-fn on_make_help(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    _: FurnitureMakeHelpReq,
-) -> FurnitureMakeHelpRsp {
+fn on_make_help(world: &mut World, ctx: &HandlerCtx, _: FurnitureMakeHelpReq) {
     let root = home_root(world);
-    make::help_owner(world, ctx.player, root)
+    make::help_owner(world, ctx, root);
 }
 
 /// Official `syncHomeCompData`: the owner's slots copied onto its home for a visitor's help.
