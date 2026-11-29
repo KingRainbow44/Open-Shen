@@ -9419,7 +9419,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     profile card show it.
 - [x] **FEA-90** The showcase: `UpdatePlayerShowAvatarListReq` (up to twelve owned characters, no repeats) and `UpdatePlayerShowNameCardListReq` (up to sixteen unlocked name cards) with official 3.4's checks, saved in the `feature-social/showcase` save part.
   - unit-tested: feature-social `show_avatars_reject_unowned_avatars_then_repeats`, `show_avatars_over_the_limit_are_refused`, `a_seventeenth_name_card_is_refused`, `a_repeated_or_locked_name_card_cannot_be_shown`, `a_stored_showcase_is_echoed_and_announced`, `showcase_round_trips`, `showcase_matches_golden_bytes`, `a_save_without_the_part_loads_an_empty_hidden_showcase`, `schema_matches_the_lock_file`
-  - [ ] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen order
+  - [x] **In-game:** show sixteen name cards, relog; the profile card shows them in the chosen order
     and the client offers no seventeenth slot.
   - [x] **In-game:** choose four showcase characters; another player opening this profile sees them
     in that order.
