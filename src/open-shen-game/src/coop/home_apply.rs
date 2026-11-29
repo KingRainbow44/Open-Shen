@@ -126,18 +126,17 @@ impl ApplyingHome {
 }
 
 /// Beyond official, which sends nothing and leaves the 7.2 visitor on "Pending Approval".
-pub(super) fn refuse_when_run_out(world: &mut World, player: Entity) {
+pub(super) fn refuse_when_run_out(world: &mut World, player: Entity, until: UnixMillis) {
     if times(world).refuse_home_apply_run_out {
-        after(world, player, HOME_APPLY_WINDOW, 0, run_out);
+        after(world, player, HOME_APPLY_WINDOW, until.0, run_out);
     }
 }
 
-/// An answered wait has no `ApplyingHome` left, and a later apply's own timer answers that one.
+/// Matched by its end, not by the clock: an admin offset set back fires the timer before `until`.
 fn run_out(world: &mut World, fired: Fired) {
     let player = fired.owner;
-    let now = world.resource::<WallClock>().now();
     let applying = world.get::<ApplyingHome>(player).copied();
-    let Some(applying) = applying.filter(|applying| now >= applying.until) else {
+    let Some(applying) = applying.filter(|applying| applying.until.0 == fired.payload) else {
         return;
     };
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
