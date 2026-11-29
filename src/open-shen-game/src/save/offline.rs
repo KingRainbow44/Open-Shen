@@ -47,16 +47,20 @@ pub enum OfflineOpKind {
     SendMail = 4,
     AuditResult = 5,
     ChargeBack = 6,
+    AvatarRenameAuditResult = 7,
+    ResetAvatarRename = 8,
 }
 
 impl OfflineOpKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::GrantItems,
         Self::GcgSettle,
         Self::FurnitureMakeHelp,
         Self::SendMail,
         Self::AuditResult,
         Self::ChargeBack,
+        Self::AvatarRenameAuditResult,
+        Self::ResetAvatarRename,
     ];
 
     pub fn from_raw(raw: u32) -> Option<Self> {
@@ -76,6 +80,8 @@ impl OfflineOpKind {
             offline_op::Op::SendMail(_) => Self::SendMail,
             offline_op::Op::AuditResult(_) => Self::AuditResult,
             offline_op::Op::ChargeBack(_) => Self::ChargeBack,
+            offline_op::Op::AvatarRenameAuditResult(_) => Self::AvatarRenameAuditResult,
+            offline_op::Op::ResetAvatarRename(_) => Self::ResetAvatarRename,
         }
     }
 
@@ -87,6 +93,8 @@ impl OfflineOpKind {
             Self::SendMail => "send_mail",
             Self::AuditResult => "audit_result",
             Self::ChargeBack => "charge_back",
+            Self::AvatarRenameAuditResult => "avatar_rename_audit_result",
+            Self::ResetAvatarRename => "reset_avatar_rename",
         }
     }
 }
@@ -952,6 +960,8 @@ pub(crate) mod tests {
             offline_op::Op::SendMail(Default::default()),
             offline_op::Op::AuditResult(Default::default()),
             offline_op::Op::ChargeBack(Default::default()),
+            offline_op::Op::AvatarRenameAuditResult(Default::default()),
+            offline_op::Op::ResetAvatarRename(Default::default()),
         ];
         for variant in ops {
             let kind = OfflineOpKind::of(&variant);
