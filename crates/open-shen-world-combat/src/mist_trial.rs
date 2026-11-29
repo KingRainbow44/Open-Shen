@@ -499,6 +499,7 @@ mod tests {
     use open_shen_types::{ElementType, FightProp};
 
     use super::*;
+    use crate::element::ReactionType;
     use crate::hit::{PendingHits, apply_pending_hits};
     use crate::props::testing::with_base;
     use crate::testing::{GUID, OWNER, Scene};
@@ -722,7 +723,7 @@ mod tests {
         ElementReactionTriggered {
             target,
             source,
-            reaction: crate::element::ReactionType::STREAM,
+            reaction: ReactionType::STREAM,
             source_uid: Some(OWNER),
             by_avatar,
         }
