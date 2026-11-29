@@ -993,7 +993,8 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
             Err(error) => debug!("challenge reward {reward_id:?} skipped: {error}"),
         }
     }
-    let reason = ActionReason::new(ActionReasonType::GCG_CHALLENGE_FINISH);
+    let limit = challenge::reward_limit(data.gcg(), settle.game_id);
+    let reason = ActionReason::limited(ActionReasonType::GCG_CHALLENGE_FINISH, limit);
     grant(world, player, &rewarded, reason);
     if let Some(notify) = challenge_finish_notify(settle.game_id, &result.newly_finished) {
         send(world, Recipient::Player(uid), notify);

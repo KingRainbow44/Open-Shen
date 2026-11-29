@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use open_shen_resources::{GcgChallengeRow, GcgGameRewardRow, GcgTables};
-use open_shen_types::RewardId;
+use open_shen_resources::{GcgChallengeRow, GcgGameRewardRow, GcgTables, GcgWeekLevelRow};
+use open_shen_types::{ItemLimitType, RewardId};
 use tracing::warn;
 
 use crate::model::{BusinessType, ChallengeId, GameId, GcgCardId, GcgChallenges, GcgProgress};
@@ -110,6 +110,20 @@ pub fn settle(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> Se
     result
 }
 
+/// Official `isRepeatableLevel` picks: a level a weekly guest plays repeats its rewards.
+pub fn reward_limit(tables: &GcgTables, level: GameId) -> ItemLimitType {
+    let names = |row: &GcgWeekLevelRow| {
+        row.level_cond_list
+            .iter()
+            .any(|cond| cond.level_id == level.0)
+    };
+    if tables.week_levels.iter().any(names) {
+        return ItemLimitType::GCG_REPEATABLE_CHALLENGE_REWARD;
+    }
+
+    ItemLimitType::GCG_CHALLENGE_REWARD
+}
+
 /// A won settle's proficiency alone, for a settle whose challenges stay as they are.
 pub fn proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables) -> SettleResult {
     let mut result = SettleResult::default();
@@ -210,7 +224,9 @@ fn finished_count(ch: &GcgChallenges, level: GameId) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgChallengeReward, GcgGameRow, GcgLevelCond, Table};
+    use open_shen_resources::{
+        GcgChallengeReward, GcgGameRow, GcgLevelCond, GcgWeekLevelCond, Table,
+    };
 
     use super::*;
 
@@ -274,6 +290,32 @@ mod tests {
         assert_eq!(first.proficiency, [GcgCardId(1301)]);
         assert!(second.newly_finished.is_empty() && second.rewards.is_empty());
         assert!(ch.won.contains(&GameId(11002)));
+    }
+
+    #[test]
+    fn a_level_a_weekly_guest_names_rewards_as_repeatable_and_any_other_as_a_challenge() {
+        let cond = |gcg_level, level_id| GcgWeekLevelCond {
+            gcg_level,
+            level_id,
+        };
+        let guest = GcgWeekLevelRow {
+            id: 201,
+            level_cond_list: vec![cond(1, 2011), cond(3, 2012)],
+            ..GcgWeekLevelRow::default()
+        };
+        let tables = GcgTables {
+            week_levels: Table::from_rows("week levels", vec![guest]).unwrap(),
+            ..tables()
+        };
+
+        assert_eq!(
+            reward_limit(&tables, GameId(2012)),
+            ItemLimitType::GCG_REPEATABLE_CHALLENGE_REWARD
+        );
+        assert_eq!(
+            reward_limit(&tables, GameId(11002)),
+            ItemLimitType::GCG_CHALLENGE_REWARD
+        );
     }
 
     #[test]
