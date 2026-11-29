@@ -54,7 +54,7 @@ pub struct Gallery {
     pub kind: GalleryKind,
     pub scene: Entity,
     pub owner: Uid,
-    /// The uid set it started for, present or not; one who leaves stays listed.
+    /// The uid set it started for, present or not; only a home gallery drops a guest who leaves.
     pub players: Vec<Uid>,
     /// Official `getPlayerCount`: how many of `players` stood in the scene at the start.
     pub player_count: u32,
