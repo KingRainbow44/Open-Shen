@@ -10787,7 +10787,6 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     to 4, so 7 monsters spawn (6 without it).
 - [x] **FEA-368** The slab loop dungeon settle (`DungeonChallengeFinishNotify`'s slab result at 990, a cancel's at `DungeonSettleNotify` 663): the finish challenge scores a win `(base + picks) x ratio` rounded up, its `LIMIT` picks dropped when out of time; a win above the dungeon's best keeps it and sets `ACTIVITY_CHANNELLER_SLAB_LOOP_DUNGEON_TOTAL_SCORE` (p0 the activity, p1 its schedule) to the summed bests; the detail's loop dungeons show their best, resent on each settle.
   - unit-tested: feature-activity `the_loop_score_is_base_and_picks_times_the_ratio_rounded_up`, `a_won_loop_challenge_keeps_the_best_and_moves_its_schedules_total_watcher`, `a_win_out_of_time_drops_the_limit_picks`, `a_loss_resends_the_info_and_scores_nothing`, `the_detail_shows_each_loop_dungeons_best`, `a_cancelled_loop_run_names_its_dungeon`; proto-v72 `v72_dungeon_challenge_finish_carries_the_slab_loop_result_at_990`, `v72_dungeon_settle_carries_the_slab_loop_result_at_663`
-  - blocked: pack seed (finishChallengeId, wave59)
   - plan: 062 ("Effigy and slab loop settles"), 047, 061
   - crates: feature-activity (`slab_loop.rs`, `channeller_slab.rs`), world-group, game (seam `activity_dungeon.rs`)
   - see also: FEA-247, FEA-367, PRO-317, QST-181
@@ -10795,13 +10794,10 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`, and
     clear every tide inside 10:00. The gate trace shows `DungeonChallengeFinishNotify` for
     challenge 101 with the slab result at 990: index 5, success, score 525, best 525, in time.
-    - blocked: pack seed (finishChallengeId, wave59)
   - [ ] **In-game:** in the same setup let the 10:00 run out before the last tide; the result
     carries 375 and not in time.
-    - blocked: pack seed (finishChallengeId, wave59)
   - [ ] **In-game:** after a win, the gate trace shows `ActivityInfoNotify` for 2004 whose loop
     dungeon 5 carries score 525.
-    - blocked: pack seed (finishChallengeId, wave59)
   - [ ] **In-game:** with battle pass schedule 1500 running, win a loop dungeon; mission 75505
     moves to the summed bests.
     - blocked: prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack)
@@ -14630,7 +14626,6 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
 - [x] **PRO-317** The slab loop result decodes at its 7.2 fields: `DungeonChallengeFinishNotify` 990 and `DungeonSettleNotify` 663, the dump's `ChannellerSlabLoopDungeonResultInfo` paired with base's `ChannelerSlabLoopDungeonResultInfo`. Behaviour: FEA-368.
   - unit-tested: proto-v72 `v72_dungeon_challenge_finish_carries_the_slab_loop_result_at_990`, `v72_dungeon_settle_carries_the_slab_loop_result_at_663`
   - [ ] **In-game:** win a slab loop dungeon (FEA-368's first check); the 7.2 client shows the loop dungeon result screen with the score, and the gate trace shows the result at 990, never undecodable.
-    - blocked: pack seed (finishChallengeId, wave59)
 - [x] **PRO-260** The rest of the Spiral Abyss messages decode on their 7.2 ids: `TowerCurLevelRecordChangeNotify` (4645), `TowerFloorRecordChangeNotify` (23941), `TowerTeamSelectReq` (25913), `TowerTeamSelectRsp` (3450), `TowerBuffSelectReq` (705), `TowerBuffSelectRsp` (8282), `TowerSurrenderRsp` (2048), `TowerGetFloorStarRewardReq` (22750), `TowerGetFloorStarRewardRsp` (6516), `TowerEnterLevelRsp` (28131), `TowerLevelStarCondNotify` (27584), `TowerMiddleLevelChangeTeamNotify` (23124). Behaviour: DUN-57, DUN-71, DUN-61, DUN-64.
   - [ ] **In-game:** in the Abyss, pick a team for each half, pick a blessing, clear a chamber and claim a floor star reward; the gate trace shows `TowerTeamSelectReq` (25913), `TowerBuffSelectReq` (705), `TowerEnterLevelRsp` (28131), `TowerLevelStarCondNotify` (27584) and `TowerGetFloorStarRewardReq` (22750), none undecodable.
 - [x] **PRO-261** The rest of the matching messages decode on their 7.2 ids: `PlayerCancelMatchReq` (2937), `PlayerCancelMatchRsp` (28081), `PlayerConfirmMatchRsp` (26126), `PlayerGCGMatchConfirmNotify` (37), `PlayerGCGMatchDismissNotify` (23926), `PlayerGeneralMatchConfirmNotify` (26973), `PlayerGeneralMatchDismissNotify` (26019), `PlayerGetForceQuitBanInfoRsp` (26490), `PlayerMatchStopNotify` (5621), `PlayerMatchSuccNotify` (20579), `PlayerStartMatchRsp` (21663), `PlayerMatchAgreedResultNotify` (23917). Behaviour: FEA-207.
