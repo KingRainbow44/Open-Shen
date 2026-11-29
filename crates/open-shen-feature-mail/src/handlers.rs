@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{ActionReason, check_grant};
 use open_shen_proto::game::{
     ActionReasonType, ChangeMailStarNotify, DelMailReq, GetAllMailNotify, GetAllMailReq,
-    GetMailItemReq, MailData, MailItem, ReadMailNotify,
+    GetMailItemReq, MailData, ReadMailNotify,
 };
 use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, UnixMillis};
 
@@ -86,6 +86,9 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
     request(world, claim);
 }
 
+/// Item id to count, as official's `map<item_id, count>`.
+type Counts = BTreeMap<ItemId, u32>;
+
 /// Ids that may be claimed now, or the first refusal of official `takeMailAttachment`'s checks.
 pub(crate) fn check_claim(
     cache: &MailboxCache,
@@ -99,8 +102,8 @@ pub(crate) fn check_claim(
 
     let mut kept = Vec::new();
     let mut expired = 0;
-    let mut by_limit: BTreeMap<ItemLimitType, Vec<ItemCount>> = BTreeMap::new();
-    let mut items: Vec<ItemCount> = Vec::new();
+    let mut by_limit: BTreeMap<ItemLimitType, Counts> = BTreeMap::new();
+    let mut total = Counts::new();
     for id in &asked {
         let Some(mail) = cache.get(*id) else {
             continue;
@@ -114,12 +117,8 @@ pub(crate) fn check_claim(
         }
 
         kept.push(*id);
-        let attached = attachments(mail);
-        by_limit
-            .entry(cache.item_limit(*id))
-            .or_default()
-            .extend(&attached);
-        items.extend(attached);
+        add_attachments(by_limit.entry(cache.item_limit(*id)).or_default(), mail);
+        add_attachments(&mut total, mail);
     }
 
     if kept.is_empty() && expired > 0 && expired == asked.len() {
@@ -128,24 +127,47 @@ pub(crate) fn check_claim(
     if kept.is_empty() {
         return Err(Retcode::MAIL_ITEM_NOT_GET);
     }
+
+    add_in_flight(cache, &mut by_limit, &mut total);
     // Official `checkTakeAttachment` refuses the whole claim rather than mail the spill.
-    for (limit, limited) in &by_limit {
-        fits(limited, *limit)?;
+    for (limit, counts) in &by_limit {
+        fits(&lines(counts), *limit)?;
     }
-    fits(&items, ItemLimitType::UNLIMITED)?;
+    fits(&lines(&total), ItemLimitType::UNLIMITED)?;
 
     Ok(kept)
 }
 
-fn attachments(mail: &MailData) -> Vec<ItemCount> {
-    let counted = |item: &MailItem| {
-        let param = item.equip_param.as_ref()?;
-        Some(ItemCount {
-            item: ItemId(param.item_id),
-            count: param.item_num,
-        })
-    };
-    mail.item_list.iter().filter_map(counted).collect()
+/// Official checks and grants in one step; here a claim in flight is counted as granted.
+fn add_in_flight(
+    cache: &MailboxCache,
+    by_limit: &mut BTreeMap<ItemLimitType, Counts>,
+    total: &mut Counts,
+) {
+    for id in &cache.claiming {
+        let Some(mail) = cache.get(*id) else {
+            continue;
+        };
+        if let Some(counts) = by_limit.get_mut(&cache.item_limit(*id)) {
+            add_attachments(counts, mail);
+        }
+        add_attachments(total, mail);
+    }
+}
+
+fn add_attachments(counts: &mut Counts, mail: &MailData) {
+    for item in &mail.item_list {
+        let Some(param) = &item.equip_param else {
+            continue;
+        };
+        let counted = counts.entry(ItemId(param.item_id)).or_default();
+        *counted = counted.saturating_add(param.item_num);
+    }
+}
+
+fn lines(counts: &Counts) -> Vec<ItemCount> {
+    let line = |(&item, &count)| ItemCount { item, count };
+    counts.iter().map(line).collect()
 }
 
 /// A client that keeps asking while multi is silent gets `SVR_ERROR`, not a growing queue.
@@ -511,10 +533,47 @@ mod tests {
         assert_eq!(ids, Ok(vec![1, 2, 3]));
         let expected = [
             (ItemLimitType::NONE, vec![3]),
-            (CAPPED, vec![2, 1]),
-            (ItemLimitType::UNLIMITED, vec![2, 3, 1]),
+            (CAPPED, vec![3]),
+            (ItemLimitType::UNLIMITED, vec![6]),
         ];
         assert_eq!(checked, expected);
+    }
+
+    #[test]
+    fn two_capped_mails_claimed_together_are_checked_as_their_sum() {
+        let mut harness = Harness::new();
+        harness.ready_cached(vec![ore_mail(1, 2, CAPPED), ore_mail(3, 1, CAPPED)]);
+
+        let refused = claim(&mut harness, &[1, 3]);
+
+        assert_eq!(claim_refused(&refused), OUTPUT_LIMIT.0);
+        assert!(harness.pushed().claims.is_empty());
+    }
+
+    #[test]
+    fn a_claim_counts_the_items_of_a_claim_still_in_flight() {
+        let mut harness = Harness::new();
+        harness.ready_cached(vec![
+            ore_mail(1, 2, CAPPED),
+            ore_mail(2, 1, CAPPED),
+            ore_mail(3, 9, ItemLimitType::NONE),
+        ]);
+        assert!(claim(&mut harness, &[1]).is_empty());
+        assert_eq!(harness.pushed().claims[0].ids, [1]);
+
+        let capped = claim(&mut harness, &[2]);
+        let bag = claim(&mut harness, &[3]);
+
+        assert_eq!(claim_refused(&capped), OUTPUT_LIMIT.0);
+        let [
+            Packet::CheckAddItemExceedLimitNotify(_),
+            Packet::GetMailItemRsp(rsp),
+        ] = packets(&bag)[..]
+        else {
+            panic!("the exceed notice, then the response, expected, got {bag:?}");
+        };
+        assert_eq!(rsp.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
+        assert!(harness.pushed().claims.is_empty());
     }
 
     #[test]
