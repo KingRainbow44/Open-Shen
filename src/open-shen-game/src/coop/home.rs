@@ -20,7 +20,7 @@ use tracing::{debug, error, warn};
 use super::{Return, Target, send_now};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
 use crate::save::queue::{AfterAck, AggregateKey, SaveEvent, SaveJob};
-use crate::save::{LeaveReason, leave_world};
+use crate::save::{LeaveReason, leave_stopping_world, leave_world};
 
 /// The game's claim on the home its world hosts; not node's `HomeClaim` outcome.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +95,15 @@ fn back_to_own_world(
 
 /// Official `quitHome`: the quit notify straight onto the session, then the own world.
 pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid, reason: TransferReason) {
+    quit_home(cx, uid, reason, leave_world);
+}
+
+fn quit_home(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    reason: TransferReason,
+    leave: fn(&mut WorldCx<'_>, Uid, LeaveReason),
+) {
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return;
     }
@@ -104,7 +113,7 @@ pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid, reason: TransferReason)
     };
     send_now(cx, uid, quit.into());
     let back = own_return(cx.key(), uid, reason);
-    leave_world(cx, uid, LeaveReason::Transfer(back));
+    leave(cx, uid, LeaveReason::Transfer(back));
 }
 
 /// Official `jumpToScene` reads `cur_world_owner_uid_`: only the player's own home is a jump.
@@ -270,13 +279,19 @@ async fn drop_home(env: &RuntimeEnv, owner: Uid, epoch: Option<u64>) {
 }
 
 /// On the home: a matching claim is taken away and everyone inside goes back to its own world.
-fn unload_dropped(cx: &mut WorldCx<'_>, owner: Uid, epoch: Option<u64>) -> Option<HomeClaim> {
+pub(super) fn unload_dropped(
+    cx: &mut WorldCx<'_>,
+    owner: Uid,
+    epoch: Option<u64>,
+) -> Option<HomeClaim> {
     let claim = cx.world.get_resource::<HomeClaim>().copied();
     if !drops(claim, owner, epoch) {
         return None;
     }
     // Without its claim neither the stop nor an owner's leave saves the home.
     cx.world.remove_resource::<HomeClaim>();
+    #[cfg(all(feature = "world-home", feature = "feature-home"))]
+    super::home_apply::turn_away_visitors(cx.world);
 
     let present: Vec<Uid> = cx
         .world
@@ -284,8 +299,9 @@ fn unload_dropped(cx: &mut WorldCx<'_>, owner: Uid, epoch: Option<u64>) -> Optio
         .iter()
         .map(|(uid, _)| uid)
         .collect();
+    // The home stops next: a leave whose snapshot fails goes unsaved instead of being kicked.
     for uid in present {
-        leave_home(cx, uid, TransferReason::TeamBack);
+        quit_home(cx, uid, TransferReason::TeamBack, leave_stopping_world);
     }
 
     claim

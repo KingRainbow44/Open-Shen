@@ -303,6 +303,13 @@ async fn request_owner(
     })
 }
 
+/// A dropped home lets nobody in, so a visitor reaching it before the stop falls back home.
+pub(super) fn turn_away_visitors(world: &mut World) {
+    world.remove_resource::<AllowedGuests>();
+    world.remove_resource::<HomeArrivals>();
+    world.remove_resource::<PendingVisits>();
+}
+
 fn expect_answer(world: &mut World, uid: Uid, target: EnterTarget, visitor_game: ServerId) {
     let now = world.resource::<WallClock>().now();
     let ttl = world
