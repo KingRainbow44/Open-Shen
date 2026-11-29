@@ -299,7 +299,10 @@ mod tests {
         });
         let banner = TypeName::Known(NewActivityType::GeneralBanner);
         pack.set_activity(ActivityTables {
-            item_limits: ActivityItemLimits([(banner, ItemLimitType::BLOSSOM_CHEST_DROP)].into()),
+            item_limits: ActivityItemLimits {
+                rewards: [(banner, ItemLimitType::BLOSSOM_CHEST_DROP)].into(),
+                ..ActivityItemLimits::default()
+            },
             ..activity_tables()
         });
 
