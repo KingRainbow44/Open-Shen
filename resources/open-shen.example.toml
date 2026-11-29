@@ -130,7 +130,7 @@ unlisted_npc_born = true
 nickname_monthly_limit = 5
 signature_monthly_limit = 5
 auto_pass_hours = 72
-# With `url` set, item renames wait for a verdict too; this names their queue for the service.
+# With `url` set, a rename row whose fail mail the pack seeds waits for a verdict; names its queue.
 rename_queue_key = ""
 
 # The region's time zone: 4 am resets and a friend's "Today" or days offline use its midnights.

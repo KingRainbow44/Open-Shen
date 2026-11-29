@@ -2420,3 +2420,11 @@ feature each proves:
   official, and the operator channel (two offline ops, `RunOp` and the CLI). Agent picks: the
   cooldown slot order (Open questions), the auto fail gated on the item switch, and no audit for
   a row without its fail mail. The mail ids wait on the pack seed (079#avatar-rename-mails).
+- [11-28-2026] (23:25:00) Review fixes on `feat/player-avatar-rename-audit`: the login auto fail
+  runs whatever the switch and fails at once without the const, the callout's `auto_fail_time`
+  is the submit time plus the const's hours, a fail with its mail id gone grants the item back,
+  the fail mail is keyed by the rename id and submit time, the login inappropriate name reset
+  skips a row without its IP reset mail, and an op that changed nothing parks as rejected.
+  Agent picks: the item granted back when the fail mail id is 0 (an audit kept parked would fail
+  again at every login), non-applied ops rejected to the dead letters, the reset mails not keyed
+  (the window is under the design).
