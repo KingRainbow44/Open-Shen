@@ -2131,6 +2131,12 @@ are emptied, as official `toClient` fills them only for their own controller; ev
 table is public. A played card opens its placement with a `CardUpdate` from the hand marked
 `revealed` (official `SHOW_STATE_SHOW_BOTH` in `GCGActionPlayCard`), which `render` never hides,
 so the opponent learns its id before the `RemoveCards` or `MoveCard` takes it from the hand.
+A `Discover` offer's cards, created outside every zone (`Zone::Removed`), show only to their
+owner in the same way, so the opponent learns neither the offer nor the pick (official 3.4 has no
+`Discover`; its `getCardShowStateByZoneType` hides a card outside the hand and table zones, and a
+new card starts `SHOW_STATE_HIDDEN`). Whether the 7.2 client draws the opponent's offer at all is
+not recovered. `TokenChange` goes to both sides unredacted, hand cards included, as official
+`GCGMsgTokenChange::toClient` fills it the same for every viewer.
 
 `DuelView` carries what `GCGDuel` needs: visible cards, both fields with zones, the viewer's dice
 and the opponent's dice count, phase, round, current controller, timers, the controller ids.
@@ -3382,4 +3388,16 @@ proves; 037 (duel play) and 074 (player side) have their own:
   its element card went out with its id, skills and `is_show`. A henshin of a hidden hand or deck
   card now renders as a card back with no skills. Test
   `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, seen failing first. In-game check
+  under GCG-57, not run.
+- [11-29-2026] (13:45:57) Review follow-up on `fix/gcg-engine-hidden-offer-redaction` (GCG-57): a
+  `Discover` offer's cards, created in `Zone::Removed` and sent as `NewCard`, reached the
+  opponent with their ids, so the opponent saw what the picker chose from. `redact` now hides
+  the opponent's unrevealed cards outside every zone as it hides hand and deck cards (official
+  3.4 has no `Discover`; a card outside the hand and table zones, and a new card, is
+  `SHOW_STATE_HIDDEN`). `TokenChange` on a hand card stays public, as official 3.4 sends it to
+  every viewer unchanged. Sweep of the other messages: `MoveCard`, `RemoveCards`, `AddCards`,
+  `SelectOnStage` and the PvE intentions carry guids only, a burned overflow draw shows only to
+  its owner, `CostRevise` is empty for the opponent, history renders through `render` and the
+  rejoin view leaves removed cards out. Test
+  `a_discover_offer_and_its_pick_show_only_to_the_picker`, seen failing first. In-game check
   under GCG-57, not run.
