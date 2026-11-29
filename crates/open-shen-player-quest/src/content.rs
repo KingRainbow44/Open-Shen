@@ -926,6 +926,7 @@ mod tests {
             vec![],
             vec![0, 0],
             vec![i64::from(QUEST.0), 2],
+            vec![i64::from(MAIN.0), 1],
             vec![1, 1, 1],
         ];
 
