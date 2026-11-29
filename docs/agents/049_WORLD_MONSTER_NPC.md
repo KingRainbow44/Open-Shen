@@ -1783,3 +1783,9 @@ feature each proves:
   resolved at spawn (world-gadget `item_limit::monster_limit`); a drop tag's type is its
   `MonsterRelationshipExcelConfigData` rarity's (`MonsterTables::drop_tag_limits`, 017). The
   excel kill drop and the HP drops count under `MONSTER_EXCEL_DROP` (055).
+- [11-29-2026] (12:25:26) L29-6 (WLD-286): no butterfly came back within 3 minutes of `weather
+  clear` in zone 165 (cap 5, `refreshTime` 600). Not a server bug: official 3.4 `createAnimal`
+  answers 0 for an empty draw, so every rain pass that lands in the zone counts one against its
+  cap, and `onWeatherChange`'s `VISION_GATHER_ESCAPE` never reaches `onEnvAnimalTimeout`, so the
+  flown-off butterflies give no slot back. The zone stays full until its refresh resets it, up to
+  600 s after the clear; the spawner already does both. WLD-286's check now waits for that.
