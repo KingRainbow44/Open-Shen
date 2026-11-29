@@ -4737,7 +4737,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `kill_self_removes_a_monster_whose_hp_change_is_refused`, `kill_self_removes_an_hp_less_gadget`,
     `kill_self_removes_an_hp_less_gadget_before_the_next_action`,
     `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`
-  - [ ] **In-game:** in co-op, Bloom a Hydro-affected hilichurl with Dendro and let a core burst
+  - [x] **In-game:** in co-op, Bloom a Hydro-affected hilichurl with Dendro and let a core burst
     (either player may create it); the core vanishes on the creator's client when it bursts, while
     the other client may keep showing it briefly until the creator's destroy. The server sends no
     `LifeStateChangeNotify` for the core, and its only disappear is the other client's `MISS`
@@ -8697,7 +8697,7 @@ Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 
   - plan: 061 (task "032 routes into `feed`"), 062
   - crates: player-watcher (`table.rs`), feature-activity (`irodori.rs`, `treasure_map.rs`)
   - see also: FEA-273, QST-58
-  - [ ] **In-game:** open activity 2012 as in QST-58's check and log in; with its watcher 12012301 (`IRODORI_FINISH_FLOWER_THEME` 1) listed on the event page, run `irodori flowerfinish 2`; 12012301 stays open. Run `irodori flowerfinish 1`; 12012301 completes.
+  - [x] **In-game:** open activity 2012 as in QST-58's check and log in; with its watcher 12012301 (`IRODORI_FINISH_FLOWER_THEME` 1) listed on the event page, run `irodori flowerfinish 2`; 12012301 stays open. Run `irodori flowerfinish 1`; 12012301 completes.
   - [ ] **In-game:** with a battle pass season on schedule 1200 running and treasure map activity 5011 open, finish region 14 of schedule 5011001; mission 75205 (`TREASURE_MAP_DONE_REGION`) completes.
     - blocked: prerequisite (region 14 of activity 5011 reachable while a battle pass season on schedule 1200 runs)
 - [x] **QST-272** `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_CAMP` moves its watcher as official `ChannellerSlabActivity::onTakeGeneralRewardEvent`: each camp reward take sets a watcher of the slab's activity (p0) and schedule (p1) to 1 once every round of every stage is past its last camp, else to 0.
