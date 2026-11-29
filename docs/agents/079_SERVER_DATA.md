@@ -254,6 +254,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (05:13:37) A dated line under the drop trees entry: the statue drops the pack lacks
   for `LeyLineReliquary` ids 12 to 22; the fallback line now points there (083,
   `feat/feature-activity-ley-line-claim-fallback`).
+- [11-29-2026] (08:10:49) A dated line under the Stygian Onslaught entry: when the detail's
+  artifact claim switch is on (083, `fix/feature-activity-ley-line-relic-group`).
 
 ## Entries
 
@@ -4110,6 +4112,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dungeon column), as that statue's claim does. Only the drop id is client data: the tree it rolls
   is server data under [Drop trees](#drop-trees), which the pack lacks for `LeyLineReliquary` ids
   12 to 22. The rows above, which win when present, are server data too.
+- `[11-29-2026]` 083 (`fix/feature-activity-ley-line-relic-group`, L28-6): when the detail's
+  artifact claim switch (`LeyLineChallengeDetailInfo` bool at 4, `is_reliquary_reward_open`) is
+  on. The 7.2 client only reads it (it shows the artifact domain group while true); this server
+  sends it true while activity 5269 is opening. Packets: `GetActivityInfoRsp` (down, 26746) and
+  `ActivityInfoNotify` (down, 3191) for 5269, field 90 then 4, from players below and above the
+  claim's level (the client's red dot reads `LeyLineChallengeConst`'s level apart), before any
+  clear and after one, and across a season handover; a 4 that is false on an open activity, set
+  against what each player has, gives the rule.
 
 ### Hide and seek reply command ids
 

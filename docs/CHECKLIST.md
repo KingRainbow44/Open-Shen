@@ -240,6 +240,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   The login burst now sends both at rank 2300 after the schedule and the activity login hook sends
   nothing; the trial dungeon index notify moved to the burst the same way (083 and 062, 11-29
   entries). Tests: FUT-12, PRO-308.
+- [ ] **L28-6** (fixed for rerun) The Stygian Onslaught page kept its artifact domain group hidden:
+  the 7.2 client shows it only while activity 5269's detail carries its bool at 4, which the
+  server never sent. The detail now carries it, `is_reliquary_reward_open`, true while 5269 is
+  opening (083, 11-29 L28-6 entry). Tests: FUT-12.
 
 ## 2. Unbuilt work
 
