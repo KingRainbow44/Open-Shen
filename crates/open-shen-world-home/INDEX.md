@@ -63,7 +63,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
 - `src/galleries.rs`: The home gallery kinds on world-play's engine, registered in a home world
   (official `HomeRacingGallery`, `HomeBalloonGallery`, `HomeSeekFurnitureGallery`): the control
   group from the row's `groupFurnitureId` config, `HomeGalleryInPlayingNotify` to a player entering
-  who is not in it, the scores, the settle notifies and the runs added to the group's record.
+  who is not in it, `on_left_scene` (a leaving guest drops out and gets `GalleryStopNotify`), the
+  scores, the settle notifies and the runs added to the group's record.
 - `src/groups.rs`: `home_groups` (official `updateSceneGroups` and `updateHomeGroupData`: each
   group piece's scene group from 017's `furniture_groups`, centred on the root, its virtual pieces
   posing their member config ids, poses moved by the block's `block_centers`), `reload` (046's

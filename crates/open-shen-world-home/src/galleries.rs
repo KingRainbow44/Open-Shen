@@ -6,19 +6,20 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    BalloonGallerySettleInfo, GalleryStopReason, HomeBalloonGalleryScoreNotify,
+    BalloonGallerySettleInfo, GalleryStopNotify, GalleryStopReason, HomeBalloonGalleryScoreNotify,
     HomeBalloonGallerySettleNotify, HomeGalleryInPlayingNotify, HomeGroupPlayerInfo,
     HomeRacingGallerySettleNotify, HomeSeekFurnitureGalleryScoreNotify, RacingGallerySettleInfo,
     SceneGalleryHomeBalloonInfo, SceneGalleryHomeSeekFurnitureInfo, SceneGalleryInfo,
     scene_gallery_info,
 };
 use open_shen_types::{GroupId, Retcode, Uid};
-use open_shen_world_play::gallery::{mark_info, recipients, scene_s};
+use open_shen_world_play::gallery::{SceneGalleries, mark_info, recipients, scene_s};
 use open_shen_world_play::{
     Gallery, GalleryKind, GalleryKindDef, GalleryStage, ScoreUpdate, StopReason,
     register_gallery_kind,
 };
-use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
+use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 
 use crate::records::{
     Rank, Run, SeekRound, SeekScore, add_run, add_seek_round, group_player, now_s, seek_to_client,
@@ -135,6 +136,40 @@ fn tell_in_playing(world: &mut World, gallery: Entity, uid: Uid) {
         ..HomeGalleryInPlayingNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `BaseHomeGallery::onPlayerLeaveScene`; after 051's, so its leave event still fires.
+pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    let Some(scene) = scene_entity(world, left.scene_id) else {
+        return;
+    };
+    let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
+        return;
+    };
+
+    for gallery in galleries.0.into_values() {
+        let Some(held) = world.get::<Gallery>(gallery) else {
+            continue;
+        };
+        let id = held.id;
+        let stopped = matches!(held.stage, GalleryStage::Stopped(_));
+        let guest = held.owner != left.uid && starter(world, gallery).is_some();
+        if stopped || !held.kind.is_home() || !guest {
+            continue;
+        }
+
+        if let Some(mut held) = world.get_mut::<Gallery>(gallery)
+            && held.players.contains(&left.uid)
+        {
+            held.players.retain(|uid| *uid != left.uid);
+            held.player_count = held.player_count.saturating_sub(1);
+        }
+        let notify = GalleryStopNotify {
+            gallery_id: id.0,
+            ..GalleryStopNotify::default()
+        };
+        send(world, Recipient::Player(left.uid), notify);
+    }
 }
 
 fn stop_reason(reason: StopReason) -> GalleryStopReason {
@@ -400,8 +435,11 @@ fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
 mod tests {
     use open_shen_proto::Packet;
     use open_shen_proto::game::{HomeBalloonGallerySettleNotify, HomeRacingGallerySettleNotify};
-    use open_shen_resources::{DungeonTables, GalleryRow, Table};
+    use open_shen_resources::{
+        AbilityGroup, AbilityGroupTable, AvatarTables, DungeonTables, GalleryRow, Table,
+    };
     use open_shen_types::{ItemId, SceneId};
+    use open_shen_world_ability::{AbilityGroups, GroupTarget};
     use open_shen_world_play::GalleryId;
     use open_shen_world_play::gallery::{start_home, stop, update_player_score};
     use open_shen_world_scene::enter::ScenePresence;
@@ -420,6 +458,8 @@ mod tests {
     const RACING_GALLERY: GalleryId = GalleryId(410001);
     const BALLOON_GALLERY: GalleryId = GalleryId(410002);
     const SEEK_GALLERY: GalleryId = GalleryId(20001);
+    /// The balloon row's start ability group, which comes off whoever leaves its gallery.
+    const BALLOON_ABILITY_GROUP: &str = "AbilityGroup_Test_HomeBalloon";
 
     fn row(id: GalleryId, kind: &str, piece: ItemId) -> GalleryRow {
         GalleryRow {
@@ -433,12 +473,25 @@ mod tests {
 
     /// The live exterior with `uids` standing in it and the three home gallery rows.
     fn gallery_world(uids: &[Uid]) -> (World, Entity) {
+        let balloon = GalleryRow {
+            ability_group_list: vec![BALLOON_ABILITY_GROUP.to_owned()],
+            ..row(BALLOON_GALLERY, "GALLERY_TYPE_HOME_BALLOON", BALLOON_PIECE)
+        };
         let rows = vec![
             row(RACING_GALLERY, "GALLERY_TYPE_HOME_RACING", GROUP_PIECE),
-            row(BALLOON_GALLERY, "GALLERY_TYPE_HOME_BALLOON", BALLOON_PIECE),
+            balloon,
             row(SEEK_GALLERY, "GALLERY_TYPE_HOME_SEEK_FURNITURE", SEEK_PIECE),
         ];
+        let group = AbilityGroup {
+            target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
+            target_abilities: Vec::new(),
+        };
+        let groups = [(BALLOON_ABILITY_GROUP.to_owned(), group)].into();
         let mut pack = live_pack();
+        pack.set_avatar(AvatarTables {
+            ability_groups: AbilityGroupTable::from_files(vec![groups]),
+            ..AvatarTables::default()
+        });
         pack.set_dungeon(DungeonTables {
             galleries: Table::from_rows("galleries", rows).unwrap(),
             ..DungeonTables::default()
@@ -649,6 +702,129 @@ mod tests {
         let refused = score(&mut world, gallery, GUEST, &[("score", 1)]);
 
         assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    fn leave(world: &mut World, uid: Uid) {
+        let left = LeftScene {
+            uid,
+            scene_id: EXTERIOR,
+        };
+        on_left_scene(world, &left);
+    }
+
+    #[test]
+    fn a_guest_leaving_a_running_home_gallery_drops_out_and_is_told_it_stopped() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, BALLOON_GALLERY, &[OWNER, GUEST]);
+        world.resource_mut::<Outbox>().take();
+
+        leave(&mut world, GUEST);
+
+        assert_eq!(world.get::<Gallery>(gallery).unwrap().players, [OWNER]);
+        let sent = world.resource_mut::<Outbox>().take();
+        let [entry] = sent.as_slice() else {
+            panic!("one notify expected: {sent:?}");
+        };
+        assert_eq!(entry.to, Recipient::Player(GUEST));
+        let notify = GalleryStopNotify::try_from(entry.packet.clone()).unwrap();
+        assert_eq!(notify.gallery_id, BALLOON_GALLERY.0);
+    }
+
+    #[test]
+    fn a_listed_guest_leaving_lowers_the_player_count_the_gallery_reports() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, SEEK_GALLERY, &[OWNER, GUEST]);
+
+        leave(&mut world, GUEST);
+
+        assert_eq!(world.get::<Gallery>(gallery).unwrap().player_count, 1);
+    }
+
+    #[test]
+    fn a_leaver_outside_the_gallery_keeps_its_count_but_is_still_told_it_stopped() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, SEEK_GALLERY, &[OWNER]);
+        world.resource_mut::<Outbox>().take();
+
+        leave(&mut world, GUEST);
+
+        assert_eq!(world.get::<Gallery>(gallery).unwrap().player_count, 1);
+        let sent = sent::<GalleryStopNotify>(&mut world);
+        assert_eq!(sent.len(), 1);
+    }
+
+    /// Delivers the pending signals through the real plugins, so world-play's handlers go first.
+    fn deliver(world: &mut World) {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        let registry = registrar.finish().unwrap();
+
+        let mut react = Schedule::default();
+        settle(
+            world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+    }
+
+    fn holds_balloon_group(world: &World, uid: Uid) -> bool {
+        let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+        world.get::<AbilityGroups>(player).is_some_and(|groups| {
+            let held = groups.held(GroupTarget::Avatars);
+            held.contains(BALLOON_ABILITY_GROUP)
+        })
+    }
+
+    #[test]
+    fn a_guest_leaving_through_the_plugins_still_hears_world_plays_leave_first() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, BALLOON_GALLERY, &[OWNER, GUEST]);
+        let held_at_start = holds_balloon_group(&world, GUEST);
+        let left = LeftScene {
+            uid: GUEST,
+            scene_id: EXTERIOR,
+        };
+
+        emit(&mut world, left);
+        deliver(&mut world);
+
+        assert!(held_at_start);
+        assert!(!holds_balloon_group(&world, GUEST));
+        assert_eq!(world.get::<Gallery>(gallery).unwrap().players, [OWNER]);
+    }
+
+    #[test]
+    fn a_guest_leaving_while_the_starter_is_offline_stays_listed_and_is_told_nothing() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, RACING_GALLERY, &[OWNER, GUEST]);
+        let owner = world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        world.despawn(owner);
+        world.resource_mut::<Outbox>().take();
+
+        leave(&mut world, GUEST);
+
+        let held = world.get::<Gallery>(gallery).unwrap();
+        assert_eq!(
+            (held.players.clone(), held.player_count),
+            (vec![OWNER, GUEST], 2)
+        );
+        assert!(world.resource_mut::<Outbox>().take().is_empty());
+    }
+
+    #[test]
+    fn the_starter_leaving_keeps_their_place_and_is_told_nothing_here() {
+        let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
+        let gallery = start(&mut world, scene, RACING_GALLERY, &[OWNER, GUEST]);
+        world.resource_mut::<Outbox>().take();
+
+        leave(&mut world, OWNER);
+
+        assert_eq!(
+            world.get::<Gallery>(gallery).unwrap().players,
+            [OWNER, GUEST]
+        );
+        assert!(world.resource_mut::<Outbox>().take().is_empty());
     }
 
     #[test]

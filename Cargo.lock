@@ -3972,6 +3972,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "open-shen-world-ability",
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-play",

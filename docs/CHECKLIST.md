@@ -239,7 +239,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-281, FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-102, GCG-103 (the affixes' effects, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **HOM 11.13** Blueprints (M8): HOM-77 (the copy apply to an owner on another game server: nothing carries a client packet across games, so that friend's create is refused as with copies off)
-- [ ] **HOM 11.15** Home galleries and group records (M8): HOM-81 (the gallery kinds, their records and the stake record; the pieces' group configs are in the pack)
 - [ ] **GCG 12.12** NPC opponents and the AI (M8): GCG-68
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **PLT 14.16** The resource pack (M1, M2, then each consuming plan's milestone): PLT-180
@@ -427,7 +426,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
 - [ ] **HOM 11.13** Blueprints (two accounts) (2 tests): HOM-76
-- [ ] **HOM 11.15** Home galleries and group records (7 tests): HOM-81
+- [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (13 tests): GCG-22, GCG-102, GCG-103
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
@@ -517,6 +516,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 `SwitchHealToHPDebtsMixin` invoke, if any: a live trace of Arlecchino's burst heal, 045): CMB-71
 - [ ] client recovery (the 7.2 fields of those mixins): CMB-32
 - [ ] client recovery (the 7.2 pose notify; live trace 11-28 20:21: none needed, the pose page reads the fetter list's `FETTER_STATE_FINISH`, 056): ACC-158
+- [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
 - [ ] client recovery (the 7.2 tank config, `Fishtank.json` unreadable in the dump; no raw copy to re-read, so a runtime read): HOM-56
 - [ ] client recovery (the 7.2 widget type registry, filled at run time; 072's live trace 11-29): FEA-182
 - [ ] client recovery (the table behind the `PLAYER_*_AVATAR` feature tags: the pack's avatar feature tag groups or a config table it lacks): QST-39
@@ -716,7 +716,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Hide and seek reply command ids"): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes"): WLD-386, FEA-275, WLD-347
 - [ ] server data (079 "Home block auto-gen configs"): HOM-21 (test), HOM-22
-- [ ] server data (079 "Home furniture group configs"): HOM-80
 - [ ] server data (079 "Home blueprint cooldown slots"): HOM-77
 - [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
 - [ ] server data (079 "Home group follow members"): HOM-100

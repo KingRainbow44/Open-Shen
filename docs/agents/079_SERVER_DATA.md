@@ -2078,7 +2078,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Home furniture group configs
 
-- **Plans:** `052_WORLD_HOME.md` (`open-shen-world-home`, the unbuilt `groups.rs`).
+- **Plans:** `052_WORLD_HOME.md` (`open-shen-world-home`, `groups.rs`).
 - **Missing:** the `ConfigHomeworldGroup` json each group furniture names through its `jsonName`
   (`HomeworldGroup_0001` to `_0010` in the 7.2 furniture table): radius, height, group units and
   the `scene_group_map` from home scene to group id. Without it a placed racing, balloon, stake,

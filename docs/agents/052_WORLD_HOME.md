@@ -1217,6 +1217,11 @@ players, then 051's `start_home`) starts them. Shared by all three (official `Ba
 - The record's group is that control group; a gallery whose control group is 0 records nothing.
 - `on_player_enter`: `HomeGalleryInPlayingNotify` to a player entering who is not in the started
   gallery.
+- A player other than the starter leaving the scene while a gallery is not stopped (official
+  `BaseHomeGallery::onPlayerLeaveScene`, after 051's leave): with the starter online, the leaver
+  drops out of the gallery's players and gets `GalleryStopNotify` with the gallery id alone.
+  `galleries::on_left_scene` runs after 051's subscriber, which world-home's plugin adds first,
+  so 051 still raises the leave event for them.
 - Notifies go to the gallery's players in its scene (051's `recipients`), before 051's
   `GalleryStopNotify`.
 
@@ -1238,8 +1243,10 @@ Kinds:
   player in the world: the scores, highest first, as one round; a time-up adds it, then
   `HomeSeekFurnitureGalleryScoreNotify` with the round.
 
-The 7.2 protocol maps no `add_score` or `trigger_entity_id` on the balloon score notify and only
-`player_score_map` of the seek info; the rest is built and dropped by the codec.
+The 7.2 protocol maps the balloon score notify whole (`add_score` 6, `trigger_entity_id` 8,
+recovered from the 7.2 client) and the seek info's `player_score_map` and
+`cur_tide_duration_time` (3); `cur_tide_left_num` and `cur_tide_total_num` are the 7.2 client's
+uint32s at 6 and 14, not told apart yet, so the codec drops them (client recovery).
 
 A save (official `onHomeUpdateArrangementInfoReq`) clears the record of every group of the saved
 scene whose root piece's guid changed or which is gone (`groups::moved_groups`, official
@@ -1583,7 +1590,9 @@ Unit tests:
   `a_balloon_update_without_a_score_is_refused`,
   `a_seek_round_lists_the_players_highest_first_and_a_time_up_records_it`,
   `a_seek_score_for_someone_outside_the_gallery_is_refused`,
-  `a_player_entering_a_started_home_gallery_they_are_not_in_is_told`.
+  `a_player_entering_a_started_home_gallery_they_are_not_in_is_told`,
+  `a_guest_leaving_a_running_home_gallery_drops_out_and_is_told_it_stopped`,
+  `the_starter_leaving_keeps_their_place_and_is_told_nothing_here`.
 - `arrangement.rs` (record clear):
   `applying_drops_the_record_of_a_group_whose_root_piece_changed_guid`.
 - `groups.rs`: `a_group_piece_names_its_scenes_group_centred_on_the_root`,
@@ -1783,10 +1792,10 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
   `HomeUpdateFishFarmingInfoRsp` is 7.2 21303 and sent (Progress 11-28-2026 00:32:02).
 - [x] `frames.rs`: picture frames.
 - [x] Custom furniture in `frames.rs`.
-- [ ] `galleries.rs` on 051's base: the home gallery kinds and their `HomeGroupRecords` with the
-  `world-home/group-record` tag (official clears a group's record when its piece's guid changes
-  on a save, `onHomeUpdateArrangementInfoReq`); `groups.rs` now loads the groups and names each
-  group's record type (HOM-81).
+- [x] A guest leaving the scene drops out of a running home gallery and is told it stopped
+  (official `BaseHomeGallery::onPlayerLeaveScene`); tests first.
+- [ ] `SceneGalleryHomeSeekFurnitureInfo`'s `cur_tide_left_num` and `cur_tide_total_num`: tell the
+  7.2 client's uint32s at 6 and 14 apart (client recovery, HOM-81).
 - [x] `records.rs`: `HomeGroupRecords` with the stake record, its `world-home/group-record` save
   part, the players' `HomeGroupPlayerInfo` and `UpdateStakeHomePlayRecord` in 053's
   `open-shen-script-world-home`; tests first.
@@ -2485,3 +2494,12 @@ None.
   point. Tests `leaving_the_room_lands_at_the_main_house_by_default_and_at_the_born_point_when_off`
   and `leaving_a_room_with_no_main_house_lands_at_the_born_point`, seen failing on a `todo!()`
   stub first. HOM-19's leave check is reworded and unticked; not run.
+- [11-29-2026] (04:06:59) HOM-81 checked against official 3.4 on `feat/world-home-gallery-records`.
+  The records (racing and balloon placement, rank and new record mark, stake and seek fronts and
+  the limit), the three kinds' start, score updates and settles, the record board and the clear
+  already match. Built the one gap: a guest leaving the scene drops out of a running home gallery
+  and gets `GalleryStopNotify` (official `BaseHomeGallery::onPlayerLeaveScene`), tests seen
+  failing on a `todo!()` stub first. The protocol now maps the balloon score notify's `add_score`
+  (6) and `trigger_entity_id` (8) and the seek info's `cur_tide_duration_time` (3) from the 7.2
+  client; the two tide counts stay open. The stale open `galleries.rs` item and HOM-81's stale
+  partial line in `docs/CATALOGUE.md` are gone. In-game: one new check, none run.
