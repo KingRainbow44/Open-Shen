@@ -453,7 +453,7 @@ mod tests {
         }
     }
 
-    fn open_page(harness: &mut Harness) -> RoleCombatOpenPageRsp {
+    fn request_page(harness: &mut Harness) -> RoleCombatOpenPageRsp {
         let req = RoleCombatOpenPageReq {
             flag: true,
             ..RoleCombatOpenPageReq::default()
@@ -465,7 +465,7 @@ mod tests {
     fn opening_the_page_without_a_run_answers_succ_with_the_empty_run_and_no_312() {
         let mut harness = Harness::new();
 
-        let rsp = open_page(&mut harness);
+        let rsp = request_page(&mut harness);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.data, Some(RoleCombatData::default()));
@@ -478,7 +478,7 @@ mod tests {
         harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
         let notified = harness.sent_of::<RoleCombatDataNotify>().remove(0).data;
 
-        let rsp = open_page(&mut harness);
+        let rsp = request_page(&mut harness);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         let state = rsp.data.as_ref().map(|data| data.state);
@@ -499,7 +499,7 @@ mod tests {
         ];
 
         for (mut harness, retcode) in cases {
-            let rsp = open_page(&mut harness);
+            let rsp = request_page(&mut harness);
 
             assert_eq!(rsp.retcode, retcode.0);
             assert_eq!(rsp.data, None);
