@@ -114,7 +114,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id), the
   recovered `QUEST_VAR_NOT_EQUAL` and `QUEST_GLOBAL_VAR_NOT_EQUAL` (the `_EQUAL` sibling with `!=`)
-  and the recovered `PARENT_QUEST_STATE_EQUAL` (a main's state; a main with no record never moves).
+  and the recovered `PARENT_QUEST_STATE_EQUAL` (a main's state; a main with no record reads 0, as
+  official `getQuestState`).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never

@@ -871,7 +871,8 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::testing::{
-        Harness, MAIN, NEXT, PARENT_WAIT_QUEST, QUEST, SINGLE_QUEST, VAR_QUEST, kinds, of, plot,
+        Harness, MAIN, NEXT, PARENT_NONE_QUEST, PARENT_WAIT_QUEST, QUEST, SINGLE_QUEST, VAR_QUEST,
+        kinds, of, plot,
     };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
@@ -1156,6 +1157,23 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, PARENT_WAIT_QUEST),
             QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_step_on_state_0_of_a_never_accepted_main_finishes_as_it_starts() {
+        let mut harness = Harness::new();
+
+        accept_by_gm(&mut harness, PARENT_NONE_QUEST);
+        accept_by_gm(&mut harness, PARENT_WAIT_QUEST);
+
+        assert_eq!(
+            state(&harness.world, harness.player, PARENT_NONE_QUEST),
+            QuestState::Finished
+        );
+        assert_eq!(
+            state(&harness.world, harness.player, PARENT_WAIT_QUEST),
+            QuestState::Unfinished
         );
     }
 

@@ -7,6 +7,7 @@ use open_shen_types::{MainQuestId, QuestId};
 
 use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::api::{parent_state, state};
+use crate::state::ParentQuestState;
 use crate::vars::{parent_var, quest_global_var};
 
 /// `params[0]` names a quest, `params[1]` a state code.
@@ -77,10 +78,10 @@ pub(super) fn parent_quest_state_equal(
     (named == main && i64::from(state.code()) == want).then_some(Step::Set(1))
 }
 
-/// A main with no record stays unmoved: whether the client reads it as state 0 is unrecovered.
+/// A main with no record reads `None`, as official `getQuestState` reads a quest without one.
 pub(super) fn parent_quest_state_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (main, want) = named_main(content)?;
-    let state = parent_state(cx.world, cx.player, main)?;
+    let state = parent_state(cx.world, cx.player, main).unwrap_or(ParentQuestState::None);
     (i64::from(state.code()) == want).then_some(1)
 }
 
@@ -237,7 +238,7 @@ mod tests {
     use crate::api::state;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
-    use crate::state::{ParentQuestState, QuestState};
+    use crate::state::QuestState;
     use crate::testing::{
         BRANCH_AND_QUEST, BRANCH_QUEST, BRANCH_VAR, Harness, MAIN, NEXT, QUEST, SIDE_VAR, content,
     };
@@ -419,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn parent_quest_state_equal_reads_a_live_or_finished_parent_and_never_an_absent_one() {
+    fn parent_quest_state_equal_reads_an_absent_main_as_state_0() {
         let running = content(
             QuestContentType::ParentQuestStateEqual,
             &[i64::from(MAIN.0), 0],
@@ -430,7 +431,7 @@ mod tests {
         );
 
         let fresh = Harness::new();
-        assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &running), None);
+        assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &running), Some(1));
         assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &finished), None);
 
         let live = Harness::with_live_quest();
