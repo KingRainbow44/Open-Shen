@@ -24,7 +24,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   first; the run's season, else season 0) and `act_coin` (the row's entries), `level_list` and
   `cur_level` (the run's acts and current act for 312).
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change, the login drop of an
-  ended season's run and the `RoleCombatCoin` prop, `RoleCombatSelectAvatarReq` starting a run
+  ended season's run and the `RoleCombatCoin` prop, `RoleCombatOpenPageReq` answered with the run
+  (the refusals of a closed open state or no current season), `RoleCombatSelectAvatarReq` starting a run
   (a finished one replaced) with its acts' levels rolled,
   `RoleCombatSetFightTeamReq` keeping an accepted team on the run, the fallbacks of `RoleCombatStartFightReq` (refused) and
   `RoleCombatQuitStageReq` (answered, nothing moved) for a build without the game's dungeon seam,
