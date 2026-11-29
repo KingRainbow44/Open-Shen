@@ -1355,12 +1355,12 @@ async fn every_standing_write_stamps_updated_at(db: &TestDb) {
     assert_eq!(updated_at(&store, id).await, UnixMillis(2040));
 }
 
-/// Asserts the row's `updated_at` did not move back, then returns it as the new floor.
+/// Asserts the row's `updated_at` moved past `floor`, then returns it as the new floor.
 async fn not_behind(store: &Store, id: AccountId, floor: UnixMillis, write: &str) -> UnixMillis {
     let stamped = updated_at(store, id).await;
     assert!(
-        stamped >= floor,
-        "{write} moved updated_at back to {stamped:?}"
+        stamped > floor,
+        "{write} did not stamp past {floor:?}: {stamped:?}"
     );
     stamped
 }
@@ -3031,23 +3031,23 @@ async fn a_setting_write_stamped_behind_the_row_never_moves_updated_at_back(db: 
     let put = store.put_setting(&setting("2", behind)).await.unwrap();
     let listed = store.list_settings(key).await.unwrap();
     assert!(
-        put >= UnixMillis(5000),
-        "put moved updated_at back to {put:?}"
+        put > UnixMillis(5000),
+        "put did not stamp past the row: {put:?}"
     );
     assert_eq!(listed, [setting("2", put)]);
 
     let deleted = store.delete_setting(key, "admin", behind).await.unwrap();
     let deleted = deleted.expect("the setting was stored");
     assert!(
-        deleted >= put,
-        "delete moved updated_at back to {deleted:?}"
+        deleted > put,
+        "delete did not stamp past the put: {deleted:?}"
     );
     assert!(store.list_settings(key).await.unwrap().is_empty());
 
     let again = store.put_setting(&setting("3", behind)).await.unwrap();
     assert!(
-        again >= deleted,
-        "a put after the delete went back to {again:?}"
+        again > deleted,
+        "a put after the delete did not stamp past it: {again:?}"
     );
     assert_eq!(
         store.list_settings(key).await.unwrap(),

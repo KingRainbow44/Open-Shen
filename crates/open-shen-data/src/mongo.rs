@@ -223,7 +223,7 @@ impl MongoStore {
         fields.remove("updated_at");
 
         let filter = doc! { "_id": i64::from(row.id.0) };
-        let update = doc! { "$set": fields, "$max": stamp(now) };
+        let update = stamped(fields, now);
         match self.table(ACCOUNT).update_one(filter, update).await {
             Ok(_) => Ok(()),
             Err(error) if is_duplicate(&error) => Err(self
@@ -239,10 +239,7 @@ impl MongoStore {
         permissions: &PermissionSet,
         now: UnixMillis,
     ) -> Result<Option<AccountRow>, DataError> {
-        let update = doc! {
-            "$set": { "permissions": permissions.to_db_string() },
-            "$max": stamp(now),
-        };
+        let update = stamped(doc! { "permissions": permissions.to_db_string() }, now);
         let updated = self
             .table(ACCOUNT)
             .find_one_and_update(doc! { "_id": i64::from(account.0) }, update)
@@ -257,7 +254,7 @@ impl MongoStore {
         country: &str,
         now: UnixMillis,
     ) -> Result<bool, DataError> {
-        let update = doc! { "$set": { "country": country }, "$max": stamp(now) };
+        let update = stamped(doc! { "country": country }, now);
         let updated = self
             .table(ACCOUNT)
             .update_one(doc! { "_id": i64::from(account.0) }, update)
@@ -299,7 +296,7 @@ impl MongoStore {
             "banned_until": until.map(stored_millis),
             "ban_reason": until.map(|_| reason),
         };
-        let update = doc! { "$set": set, "$max": stamp(now) };
+        let update = stamped(set, now);
         self.table(ACCOUNT)
             .update_one(doc! { "_id": i64::from(account.0) }, update)
             .await?;
@@ -319,7 +316,7 @@ impl MongoStore {
             "purge_after": stored_millis(purge_after),
         };
         self.table(ACCOUNT)
-            .update_one(filter, doc! { "$set": set, "$max": stamp(stamp_at) })
+            .update_one(filter, stamped(set, stamp_at))
             .await?;
         Ok(())
     }
@@ -333,7 +330,7 @@ impl MongoStore {
         let set = doc! { "deleted_at": Bson::Null, "purge_after": Bson::Null };
         let updated = self
             .table(ACCOUNT)
-            .update_one(filter, doc! { "$set": set, "$max": stamp(now) })
+            .update_one(filter, stamped(set, now))
             .await?;
         Ok(updated.matched_count > 0)
     }
@@ -435,7 +432,7 @@ impl MongoStore {
         let mut changed = Vec::with_capacity(matching.len());
         for found in &matching {
             let id = Fields::new(found, ACCOUNT, "permissions").int("_id")?;
-            let update = doc! { "$set": { "permissions": to }, "$max": stamp(now) };
+            let update = stamped(doc! { "permissions": to }, now);
             let updated = self
                 .table(ACCOUNT)
                 .find_one_and_update(doc! { "_id": id, "permissions": from }, update)
@@ -474,10 +471,8 @@ impl MongoStore {
     }
 
     pub async fn put_setting(&self, row: &SettingRow) -> Result<UnixMillis, DataError> {
-        let update = doc! {
-            "$set": { "value": row.value.as_str(), "updated_by": row.updated_by.as_str() },
-            "$max": stamp(row.updated_at),
-        };
+        let set = doc! { "value": row.value.as_str(), "updated_by": row.updated_by.as_str() };
+        let update = stamped(set, row.updated_at);
         let stored = self
             .table(SETTING)
             .find_one_and_update(doc! { "_id": row.key.as_str() }, update)
@@ -495,7 +490,7 @@ impl MongoStore {
         now: UnixMillis,
     ) -> Result<Option<UnixMillis>, DataError> {
         let filter = doc! { "_id": key, "value": { "$ne": "" } };
-        let update = doc! { "$set": { "value": "", "updated_by": by }, "$max": stamp(now) };
+        let update = stamped(doc! { "value": "", "updated_by": by }, now);
         let deleted = self
             .table(SETTING)
             .find_one_and_update(filter, update)
@@ -1703,9 +1698,18 @@ fn account_fields(row: &AccountRow) -> Document {
     }
 }
 
-/// For `$max`, so a write stamped behind the row never moves its `updated_at` back.
-fn stamp(now: UnixMillis) -> Document {
-    doc! { "updated_at": stored_millis(now) }
+/// SQL's `stamp!` as a pipeline; `$literal` stops a `$`-led value (a hash) reading as a path.
+fn stamped(set: Document, now: UnixMillis) -> Vec<Document> {
+    let mut set: Document = set
+        .into_iter()
+        .map(|(field, value)| (field, Bson::Document(doc! { "$literal": value })))
+        .collect();
+    // A missing `updated_at` (an upsert's insert) adds to null, which `$max` skips.
+    set.insert(
+        "updated_at",
+        doc! { "$max": [{ "$add": ["$updated_at", 1] }, stored_millis(now)] },
+    );
+    vec![doc! { "$set": set }]
 }
 
 fn account_row(found: &Document) -> Result<AccountRow, DataError> {
